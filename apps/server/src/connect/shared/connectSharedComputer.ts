@@ -120,6 +120,7 @@ export class SharedComputer {
     this.#vault = vault;
     this.#sign = sign;
     this.#now = now;
+    store.attachVault(vault);
     this.#knows = new Set(store.kept.read<ReadonlyArray<string>>(NAMES.knows));
     this.#entries = new Map(store.kept.read<ReadonlyArray<readonly [string, string]>>(NAMES.cards));
     const statement = store.kept.read<ConnectSharedStatement>(NAMES.card);
@@ -401,7 +402,47 @@ export class SharedComputer {
         this.#keysOf(share).delete(number);
         this.#store.kept.forgetSecret(sharedKeyName(share, number));
       }
+      if (kept.end === undefined) this.#pruneActiveMedia(kept);
     });
+  }
+
+  /** Drops cached attachment pieces and decoded videos no longer needed by retained versions or drafts. */
+  #pruneActiveMedia(kept: KeptShare, extraShown?: ReadonlySet<string>): void {
+    const { book, guest } = kept;
+    const { share } = book;
+    const retainedDigests = new Set<string>(extraShown);
+    for (const thing of Object.values(book.things)) {
+      for (const file of thing.files) retainedDigests.add(file.digest);
+    }
+    for (const shown of [...(guest?.draft?.shows ?? []), ...(guest?.lastSent?.shows ?? [])]) {
+      for (const file of shown.files) retainedDigests.add(file.digest);
+    }
+    this.#store.keepShown(share, retainedDigests);
+    if (retainedDigests.size === 0) {
+      this.#store.keepVideoCache(share, new Set());
+      return;
+    }
+    const retainedSha256 = new Set<string>();
+    for (const shown of [...(guest?.draft?.shows ?? []), ...(guest?.lastSent?.shows ?? [])]) {
+      retainedSha256.add(shown.sha256);
+    }
+    let allShownVersionsKnown = true;
+    for (const at of book.versions) {
+      if (at.shows.length === 0) continue;
+      if (!this.hasText(share, at)) {
+        allShownVersionsKnown = false;
+        continue;
+      }
+      const read = this.version(kept, at);
+      if (read?.kind !== "good") {
+        if (read === undefined) allShownVersionsKnown = false;
+        continue;
+      }
+      for (const shown of read.text.shows.values()) retainedSha256.add(shown.sha256);
+    }
+    if (allShownVersionsKnown) {
+      this.#store.keepVideoCache(share, retainedSha256);
+    }
   }
 
   /** This computer begins it itself, or asks to be let into it. */
@@ -463,9 +504,12 @@ export class SharedComputer {
     if (guest === undefined) {
       const { guest: _guest, ...rest } = kept;
       this.#store.put(rest);
+      if (rest.end === undefined) this.#pruneActiveMedia(rest);
       return;
     }
-    this.#store.put({ ...kept, guest });
+    const updated = { ...kept, guest };
+    this.#store.put(updated);
+    if (updated.end === undefined) this.#pruneActiveMedia(updated);
   }
 
   // Addresses.
@@ -530,6 +574,7 @@ export class SharedComputer {
       const isListed = listed.has(share);
       if (end === undefined) {
         if (isMet !== true && !isListed) this.#forget(share);
+        else this.#pruneActiveMedia(kept, shown(share));
         continue;
       }
       const isLong = this.#now() - Date.parse(end.at) >= SHARED_END_COUNTS_MS;

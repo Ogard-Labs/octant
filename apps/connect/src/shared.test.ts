@@ -192,10 +192,15 @@ class Somebody {
     return sent === "done" ? this.saysOn(computer, share, says.version(text)) : sent;
   }
 
-  async begins(): Promise<TestShare> {
+  async begins(options?: { readonly after?: TestShare }): Promise<TestShare> {
     const share = new TestShare();
     const cards = this.computers.map(({ card }) => card);
-    expect(await this.says(share, says.open(cards))).toBe("done");
+    const prev = options?.after;
+    const after =
+      prev === undefined
+        ? undefined
+        : { share: prev.share, place: prev.last.place as never, entry: prev.last.entry };
+    expect(await this.says(share, says.open(cards, after))).toBe("done");
     return share;
   }
 
@@ -743,6 +748,78 @@ describe("a file", () => {
     await anna.lets(last, share);
     expect(await last.sends(share, sharedFile(half))).toBe("full");
     expect(await anna.writes(share, sharedFile(half))).toBe("done");
+  });
+
+  test("enforces individual and aggregate guest room limits across concurrent uploads and revalidates edit rights before commit", async () => {
+    const shares = open();
+    theStore().allowances.setStandard({ room: 4 * MB });
+    const { anna, ben, share } = await three(shares);
+    const dora = new Somebody(shares, "dora");
+    await anna.lets(dora, share);
+    const emil = new Somebody(shares, "emil");
+    await anna.lets(emil, share);
+
+    // Individual 1/8 limit = 512 KB. Two concurrent 350 KB uploads by Ben exceed 512 KB together.
+    const f1 = sharedFile(350 * 1024);
+    const f2 = sharedFile(350 * 1024);
+    const results = await Promise.all([ben.sends(share, f1), ben.sends(share, f2)]);
+    expect(results.toSorted()).toEqual(["done", "full"]);
+
+    // Aggregate 1/2 limit = 2 MB. Fill up to 1.7 MB across guests, then race two concurrent 250 KB uploads
+    // from distinct guests (each under individual 512 KB, each fits solo, together 2.2 MB > 2 MB).
+    const fill = new Somebody(shares, "finn");
+    await anna.lets(fill, share);
+    const gina = new Somebody(shares, "gina");
+    await anna.lets(gina, share);
+    const hans = new Somebody(shares, "hans");
+    await anna.lets(hans, share);
+    expect(await dora.writes(share, sharedFile(450 * 1024))).toBe("done");
+    expect(await emil.writes(share, sharedFile(450 * 1024))).toBe("done");
+    expect(await fill.writes(share, sharedFile(450 * 1024))).toBe("done");
+    const aggRace = await Promise.all([
+      gina.sends(share, sharedFile(250 * 1024)),
+      hans.sends(share, sharedFile(250 * 1024)),
+    ]);
+    expect(aggRace.toSorted()).toEqual(["done", "full"]);
+    expect(theStore().shares.bytesOfOthers(anna.accountId, ben.accountId).all).toBeLessThanOrEqual(
+      2 * MB,
+    );
+
+    // Post-write edit permission check: if owner revokes edit right while guest upload writes to disk, commit is refused.
+    const disk = theStore().shares.disk;
+    const origWrite = disk.write.bind(disk);
+    let revokedDuringWrite = false;
+    disk.write = async (targetShare, bytes) => {
+      if (!revokedDuringWrite && targetShare === share.share) {
+        revokedDuringWrite = true;
+        await anna.says(share, says.right(1, "view"));
+      }
+      return await origWrite(targetShare, bytes);
+    };
+    try {
+      const revokedOutcome = await ben.sends(share, sharedFile(16 * 1024));
+      expect(revokedOutcome).toBe("not-allowed");
+    } finally {
+      disk.write = origWrite;
+    }
+  });
+
+  test("lets a successor replacement share upload its initial version even when the predecessor fills the owner's room", async () => {
+    const shares = open();
+    theStore().allowances.setStandard({ room: 128 * 1024 });
+    const { anna, ben, share } = await three(shares);
+    // Fill most of Anna's 128 KB room on `share` with a 100 KB file.
+    expect(await anna.writes(share, sharedFile(100 * 1024))).toBe("done");
+    // A brand-new unrelated share would hit "full" when trying to upload 64 KB.
+    const unrelated = await anna.begins();
+    expect(await anna.sends(unrelated, sharedFile(64 * 1024))).toBe("full");
+    // A successor replacement share (`after: share`) receives replacement credit for `share`'s files
+    // through initial upload, version commit, and carrying existing guests over before closing `share`.
+    const successor = await anna.begins({ after: share });
+    const replacement = sharedFile(64 * 1024);
+    expect(await anna.writes(successor, replacement)).toBe("done");
+    expect(await anna.says(successor, says.give(1, "edit", [ben.first.card]))).toBe("done");
+    expect(await anna.says(share, { kind: "close", next: successor.share })).toBe("done");
   });
 });
 

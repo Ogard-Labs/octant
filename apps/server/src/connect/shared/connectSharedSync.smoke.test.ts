@@ -81,6 +81,7 @@ describe("letting somebody in", () => {
       const found = await ben.invitations.find(message);
       expect(found).toEqual({
         status: "found",
+        offer: expect.stringMatching(/^[0-9a-f]{64}$/),
         from: {
           name: "Anna",
           address: "me@example.com",
@@ -163,6 +164,62 @@ describe("letting somebody in", () => {
       expect(await anna.looks()).toBeUndefined();
       expect(anna.computer.isKnownOtherwise(OTHER, cardOf(stranger))).toBe(false);
       expect(anna.computer.isKnownOtherwise(CARA, cardOf(stranger))).toBe(false);
+
+      // Guest side: when the owner's account reappears with a new card, ask() requires
+      // `expected` bound to the exact checked offer digest and both participating cards.
+      await run(anna.host, { kind: "sign-out-everywhere", sharesAnyway: true });
+      const anna2 = await SharingComputer.signedIn(at, "Anna");
+      const share2 = await anna2.shares("aaaaaaaa-0000-4000-8000-000000000003");
+      const code2 = await anna2.invites(share2, "view");
+      const checked = await stranger.invitations.find(code2);
+      expect(checked).toMatchObject({
+        status: "found",
+        from: { address: "me@example.com", card: cardOf(anna2), mustCompare: true },
+      });
+      if (checked.status !== "found") throw new Error("expected found");
+      // Bare hasCompared without expected binding is rejected.
+      expect(
+        await stranger.invitations.ask({ pasted: code2, name: "Ben", hasCompared: true }),
+      ).toEqual({ status: "not-compared" });
+      // Mismatched offer digest is rejected.
+      expect(
+        await stranger.invitations.ask({
+          pasted: code2,
+          name: "Ben",
+          hasCompared: true,
+          expected: {
+            offer: "f".repeat(64),
+            card: checked.from.card,
+            ownCard: cardOf(stranger),
+          },
+        }),
+      ).toEqual({ status: "not-compared" });
+      // Mismatched ownCard is rejected.
+      expect(
+        await stranger.invitations.ask({
+          pasted: code2,
+          name: "Ben",
+          hasCompared: true,
+          expected: {
+            offer: checked.offer,
+            card: checked.from.card,
+            ownCard: "e".repeat(64),
+          },
+        }),
+      ).toEqual({ status: "not-compared" });
+      // Exact offer + sender card + own card succeeds.
+      expect(
+        await stranger.invitations.ask({
+          pasted: code2,
+          name: "Ben",
+          hasCompared: true,
+          expected: {
+            offer: checked.offer,
+            card: checked.from.card,
+            ownCard: cardOf(stranger),
+          },
+        }),
+      ).toEqual({ status: "asked" });
     },
     TEST_MS,
   );

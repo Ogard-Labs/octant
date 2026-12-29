@@ -95,6 +95,12 @@ export const ConnectSharedHostRefusalKind = Schema.Union([
     /** Something in it does not go to others. */
     "artifact-held-back",
     "artifact-too-large",
+    /** Who is in a share changed while the owner was reviewing it before beginning anew. */
+    "membership-changed",
+    /** Some pictures, videos, or fonts are missing on this computer and cannot be fetched. */
+    "media-missing",
+    /** Available media changed while confirming recovery. Review the list again. */
+    "media-changed",
   ]),
 ]);
 export type ConnectSharedHostRefusalKind = typeof ConnectSharedHostRefusalKind.Type;
@@ -213,6 +219,18 @@ export const ConnectSharedHostOther = Schema.Struct({
 });
 export type ConnectSharedHostOther = typeof ConnectSharedHostOther.Type;
 
+/** Media declared by a kept work item that is missing locally. */
+export const ConnectSharedHostMissingMedia = Schema.Struct({
+  images: NonNegativeInt,
+  videos: NonNegativeInt,
+  fonts: NonNegativeInt,
+  total: PositiveInt,
+  digest: Digest,
+  /** Whether the underlying share is still reachable so retrying may fetch the missing files. */
+  canFetch: Schema.Boolean,
+});
+export type ConnectSharedHostMissingMedia = typeof ConnectSharedHostMissingMedia.Type;
+
 /** What a person wrote on this computer, kept for 30 days after a share ended or moved on. */
 export const ConnectSharedHostWork = Schema.Struct({
   workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
@@ -222,6 +240,7 @@ export const ConnectSharedHostWork = Schema.Struct({
   from: Schema.optional(Schema.Struct(Somebody)),
   writtenAt: UtcTimestamp,
   keptUntil: UtcTimestamp,
+  missingMedia: Schema.optional(ConnectSharedHostMissingMedia),
 });
 export type ConnectSharedHostWork = typeof ConnectSharedHostWork.Type;
 
@@ -352,6 +371,7 @@ export type ConnectSharedHostPreview = typeof ConnectSharedHostPreview.Type;
 
 /** Somebody else's invitation, once it was pasted. */
 export const ConnectSharedHostFound = Schema.Struct({
+  offer: Digest,
   name: ConnectName,
   address: UserEmailAddress,
   card: Digest,
@@ -365,6 +385,36 @@ export type ConnectSharedHostFound = typeof ConnectSharedHostFound.Type;
 
 /** Whatever the code was copied with. */
 const Pasted = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(20_000));
+
+/** Reviewed membership snapshot for one share being begun anew. */
+export const ConnectSharedHostBeginAnewReviewed = Schema.Struct({
+  share: ConnectSharedId,
+  people: Schema.Array(
+    Schema.Struct({
+      person: PositiveInt,
+      may: ConnectSharedRight,
+      cards: Schema.Array(Digest).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(CONNECT_SHARED_MOST.cards),
+      ),
+    }),
+  ).check(Schema.isMaxLength(CONNECT_SHARED_MOST.entriesWithEnds)),
+});
+export type ConnectSharedHostBeginAnewReviewed = typeof ConnectSharedHostBeginAnewReviewed.Type;
+
+/** Which shared artifact (or kept 30-day work item) a page or media action refers to. */
+export const ConnectSharedPageTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("share"),
+    share: ConnectSharedId,
+    versionId: Schema.optional(CanvasVersionId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("work"),
+    workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  }),
+]);
+export type ConnectSharedPageTarget = typeof ConnectSharedPageTarget.Type;
 
 export const ConnectSharedHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("look") }),
@@ -385,6 +435,13 @@ export const ConnectSharedHostCommand = Schema.Union([
     answer: Digest,
     may: ConnectSharedRight,
     hasCompared: Schema.Boolean,
+    /** Participating cards shown to the owner when they compared 20-digit numbers. */
+    expected: Schema.optional(
+      Schema.Struct({
+        card: Digest,
+        ownCard: Schema.optional(Digest),
+      }),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("refuse"),
@@ -411,6 +468,14 @@ export const ConnectSharedHostCommand = Schema.Union([
     pasted: Pasted,
     name: ConnectName,
     hasCompared: Schema.Boolean,
+    /** Offer digest and participating cards shown to the guest when they checked the invitation. */
+    expected: Schema.optional(
+      Schema.Struct({
+        offer: Digest,
+        card: Digest,
+        ownCard: Schema.optional(Digest),
+      }),
+    ),
   }),
   /** Not any more in one of somebody else's, or in none that its owner shares with this person. */
   Schema.Struct({
@@ -422,21 +487,27 @@ export const ConnectSharedHostCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("begin-anew"),
     shares: Schema.Array(ConnectSharedId).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+    /** Exact membership reviewed by the owner for each share before beginning anew. */
+    reviewed: Schema.Array(ConnectSharedHostBeginAnewReviewed).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(500),
+    ),
   }),
   /** Keeps a standalone copy of a shared artifact (or of kept 30-day work) as the person's own. */
   Schema.Struct({
     kind: Schema.Literal("keep-copy"),
-    from: Schema.Union([
-      Schema.Struct({
-        kind: Schema.Literal("share"),
-        share: ConnectSharedId,
-        versionId: Schema.optional(CanvasVersionId),
-      }),
-      Schema.Struct({
-        kind: Schema.Literal("work"),
-        workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
-      }),
-    ]),
+    from: ConnectSharedPageTarget,
+  }),
+  /** Keeps a standalone copy of 30-day kept work with inert placeholders for missing media. */
+  Schema.Struct({
+    kind: Schema.Literal("keep-work-without-missing-media"),
+    workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+    expectedMissingDigest: Digest,
+  }),
+  /** Downloads uncached media for an open share or reachable kept work for offline use. */
+  Schema.Struct({
+    kind: Schema.Literal("cache-media"),
+    target: ConnectSharedPageTarget,
   }),
   /** Throws away a kept 30-day work item. */
   Schema.Struct({
@@ -516,19 +587,6 @@ export const decodeConnectSharedHostAnswer = Schema.decodeUnknownSync(
 // computer. Reuses Canvas contracts so the shared page can render through the
 // ordinary artifact view with a smaller client.
 
-export const ConnectSharedPageTarget = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("share"),
-    share: ConnectSharedId,
-    versionId: Schema.optional(CanvasVersionId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("work"),
-    workId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
-  }),
-]);
-export type ConnectSharedPageTarget = typeof ConnectSharedPageTarget.Type;
-
 export const ConnectSharedPagePassedOver = Schema.Struct({
   place: PositiveInt,
   person: NonNegativeInt,
@@ -552,6 +610,8 @@ export const ConnectSharedPageMeta = Schema.Struct({
   isNearlyFull: Schema.optional(Schema.Literal(true)),
   isCappedHistory: Schema.optional(Schema.Literal(true)),
   reportTo: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
+  missingMedia: Schema.optional(ConnectSharedHostMissingMedia),
+  uncachedMedia: Schema.optional(Schema.Struct({ count: PositiveInt, bytes: PositiveInt })),
   passedOver: Schema.Array(ConnectSharedPagePassedOver).check(Schema.isMaxLength(100)),
   versionAuthor: Schema.optional(
     Schema.Struct({
@@ -686,6 +746,8 @@ export const ConnectSharedPageEditAnswer = Schema.Struct({
     CanvasSpreadsheetImportResult,
   ]),
   shares: ConnectSharedHostStatus,
+  /** The exact kept work item created when preserving an unsaved edit buffer. */
+  workId: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128))),
 });
 export type ConnectSharedPageEditAnswer = typeof ConnectSharedPageEditAnswer.Type;
 export const decodeConnectSharedPageEditAnswer = Schema.decodeUnknownSync(

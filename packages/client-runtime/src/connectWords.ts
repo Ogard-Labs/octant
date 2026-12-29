@@ -67,6 +67,10 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "This computer cannot open everything that one sent yet. Another of your computers that syncs artifacts may.",
   "shares-last":
     "Only that computer is in some of your shared artifacts. After this, nobody can come back to those shares.",
+  "shares-unchecked":
+    "Octant could not check whether this is your only computer in any shared artifacts. Taking it off may end your access to those shares.",
+  "shares-incomplete":
+    "Octant could not finish closing or leaving your shared artifacts. If you continue, other people may still have access, and you may need another accepted computer to stop sharing.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {

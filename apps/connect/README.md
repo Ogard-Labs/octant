@@ -586,30 +586,31 @@ set `OCTANT_CONNECT_ADDRESS=http://localhost:4110` and
 Leave the address out and it is `http://127.0.0.1:4110`, where passkeys do not
 work.
 
-| Variable                                | Default                      | Meaning                                                                                     |
-| --------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `OCTANT_CONNECT_DATA_DIR`               | required                     | Where it keeps its data.                                                                    |
-| `OCTANT_CONNECT_ADDRESS`                | the loopback address         | The `https://` address apps use. Every request signs it.                                    |
-| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`          | Where it listens.                                                                           |
-| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                        | Added to the list on the first start only.                                                  |
-| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`                 | The mail server.                                                                            |
-| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`                   | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
-| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                        | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
-| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP           | The sender.                                                                                 |
-| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                        | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.               |
-| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend         | The sender, at a domain verified with Resend.                                               |
-| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                        | The sign-in provider.                                                                       |
-| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
-| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host        | What the button says.                                                                       |
-| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
-| `OCTANT_CONNECT_SHARE_REACHED_AT`       | the share origin             | Where Connect itself reaches the share service, such as `http://share:4100`.                |
-| `OCTANT_CONNECT_SERVER_CODES`           | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.          |
-| `OCTANT_CONNECT_TRUST_PROXY`            | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
-| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                        | What one account's connections may carry in a second. `0` for no limit.                     |
-| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                       | How many sockets of signed-in apps and computers may be open.                               |
-| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
-| `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                            |
-| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                   |
+| Variable                                | Default                      | Meaning                                                                                      |
+| --------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `OCTANT_CONNECT_DATA_DIR`               | required                     | Where it keeps its data.                                                                     |
+| `OCTANT_CONNECT_ADDRESS`                | the loopback address         | The `https://` address apps use. Every request signs it.                                     |
+| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`          | Where it listens.                                                                            |
+| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                        | Added to the list on the first start only.                                                   |
+| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`                 | The mail server.                                                                             |
+| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`                   | `starttls` or `tls`. `none` only for a mail server on the same computer.                     |
+| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                        | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                                |
+| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP           | The sender.                                                                                  |
+| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                        | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.                |
+| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend         | The sender, at a domain verified with Resend.                                                |
+| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                        | The sign-in provider.                                                                        |
+| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                      |
+| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host        | What the button says.                                                                        |
+| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key.  |
+| `OCTANT_CONNECT_SHARE_REACHED_AT`       | the share origin             | Where Connect itself reaches the share service, such as `http://share:4100`.                 |
+| `OCTANT_CONNECT_SERVER_CODES`           | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.           |
+| `OCTANT_CONNECT_TRUST_PROXY`            | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.         |
+| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                        | What one account's connections may carry in a second. `0` for no limit.                      |
+| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                       | How many sockets of signed-in apps and computers may be open.                                |
+| `OCTANT_CONNECT_REPORT_TO`              | unset                        | Default contact shown by **Report…** in a shared artifact when none is set with `report-to`. |
+| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.        |
+| `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                             |
+| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                    |
 
 Phone notifications are started apart, with `bun
 apps/connect/src/notifications/main.ts`, and your proxy sends

@@ -1036,12 +1036,14 @@ for secrets before it encrypts, as it does without a service.
   signed out but still accepted, by the name that computer knows it by, with
   **Take off…**. The phone and the page say to finish on a computer.
 - **Signing out here** takes the computers that came through Connect off this
-  app, and takes the app off the signed list, a phone too. What was paired with
-  a code stays, on both sides. Signing in again means being accepted again. When
-  the list could not be written, another list stands at the service or the
-  sign-in had ended before, the keys are deleted all the same, so what is left
-  of a phone on a computer opens nothing. The person is told that their other
-  computers may still accept this one, and to take it off on one of them.
+  app, signs `close` or `left` for any [shared artifact](connect-shared-artifacts.md#when-an-account-goes)
+  where this computer is the person's last one in the share, and takes the app off the signed list, a phone
+  too. What was paired with a code stays, on both sides. Signing in again means being accepted again. When
+  closing or checking shared artifacts fails, the desktop app lets the person retry or choose **Sign out here
+  anyway**; when the list could not be written, another list stands at the service or the sign-in had ended
+  before, the keys are deleted all the same, so what is left of a phone on a computer opens nothing. The
+  person is told that their other computers may still accept this one (and, if shares were unresolved, that
+  other people may still have access), and to finish on another accepted computer.
 - **Signing out everywhere** takes everyone off the signed list in one step,
   this computer last, and ends every sign-in. The next computer to sign in
   begins a new list. A computer that was away still learns how the old one ended,

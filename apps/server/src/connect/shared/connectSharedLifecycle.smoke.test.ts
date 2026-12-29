@@ -166,4 +166,132 @@ describe("Connect shared artifacts lifecycle rules", () => {
     expect(decision).toEqual({ decision: "refuse", reason: "written-by-others" });
     expect(mirrorRefusalText("written-by-others")).toContain("share");
   });
+
+  it("never loses a concurrent artifact deletion queued while draining another pending close", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const artA = await anna.has.write("Artifact A");
+    const artB = await anna.has.write("Artifact B");
+    const canvasA = String(artA.canvasId);
+    const canvasB = String(artB.canvasId);
+
+    const { code: codeA, share: shareA } = await gives(anna, canvasA, "view");
+    await ben.does({ kind: "ask", pasted: codeA, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const askA = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: askA.invitation,
+      answer: askA.answer,
+      may: "view",
+      hasCompared: false,
+    });
+    const { share: shareB } = await anna.does({
+      kind: "share",
+      canvasId: artB.canvasId,
+      may: "view",
+      name: "Anna",
+      known: { share: shareA, person: 1 },
+    });
+    await ben.looks();
+    expect(ben.status.others).toHaveLength(2);
+
+    // Queue artifact A's close while offline.
+    anna.instead.state = async () => ({ status: "refused", kind: "unreachable" });
+    anna.shares.purged([canvasA]);
+    await anna.shares.idle();
+
+    // Bring Connect back, but purge artifact B IN THE MIDDLE of draining share A's close!
+    delete anna.instead.state;
+    let purgedDuringDrain = false;
+    anna.instead.add = async (request) => {
+      if (!purgedDuringDrain && request.share === shareA) {
+        purgedDuringDrain = true;
+        anna.shares.purged([canvasB]);
+      }
+      return await anna.service.add(request);
+    };
+
+    await anna.looks();
+    await anna.shares.idle();
+    delete anna.instead.add;
+    await anna.looks();
+    await ben.looks();
+    expect(purgedDuringDrain).toBe(true);
+    expect(anna.status.own).toEqual([]);
+    expect(ben.status.others).toEqual([]);
+    expect(shareB).toBeDefined();
+  });
+
+  it("propagates unresolved share checks on offline and cold-engine sign-out, allows forced local sign-out, and keeps library vs sharing take-off checks independent", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Important");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "view");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const asker = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: asker.invitation,
+      answer: asker.answer,
+      may: "view",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    // Restart Ben (cold engine — local card not initialized in memory yet) while Connect is unreachable.
+    await ben.restarts();
+    ben.instead.state = async () => ({ status: "refused", kind: "unreachable" });
+    const blocked = await ben.host.connect.command({ kind: "sign-out" });
+    expect(blocked.status).toBe("refused");
+    if (blocked.status === "refused") {
+      expect(blocked.kind).toBe("shares-unchecked");
+    }
+    // Credentials are still kept so Ben can retry or explicitly force local sign-out.
+    expect(blocked.connect.signedIn).toBeDefined();
+
+    // Explicit forced local sign-out deletes local credentials even while offline!
+    const forced = await ben.host.connect.command({ kind: "sign-out", sharesAnyway: true });
+    expect(forced.connect.signedIn).toBeUndefined();
+
+    // Independent take-off checks: Anna's first computer is the ONLY computer in `share`.
+    // Anna accepts a second computer (Laptop), then Anna's first computer goes offline (lost)
+    // before admitting Laptop into `share`. Laptop tries to take Anna's first computer off.
+    const laptop = await anna.accepts("Laptop");
+
+    // Even if library confirmation (`anyway: true`) was already passed, sharing check still returns shares-last!
+    const account = await laptop.host.connect.account();
+    const annaEntry =
+      account.status === "ok"
+        ? account.entries.find((e) => !e.current && e.computer !== undefined)
+        : undefined;
+    expect(annaEntry).toBeDefined();
+
+    // Make Anna's first computer go offline (lost computer) — Laptop can STILL check & remove it via Connect without contacting it!
+    anna.host.connect.stop();
+    anna.shares.stop();
+    const blockedTakeOff = await laptop.host.connect.command({
+      kind: "sign-out-entry",
+      entryId: annaEntry!.entryId,
+      anyway: true,
+    });
+    expect(blockedTakeOff.status).toBe("refused");
+    if (blockedTakeOff.status === "refused") {
+      expect(blockedTakeOff.kind).toBe("shares-last");
+    }
+
+    // Confirming sharesAnyway: true removes the lost computer from the signed list cleanly!
+    const removed = await laptop.host.connect.command({
+      kind: "sign-out-entry",
+      entryId: annaEntry!.entryId,
+      anyway: true,
+      sharesAnyway: true,
+    });
+    expect(removed.status).toBe("ok");
+    expect(share).toBeDefined();
+  }, 15_000);
 });

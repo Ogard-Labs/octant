@@ -520,7 +520,12 @@ export class SharedSync {
     const computer = this.#computer;
     const { own } = computer;
     const kept = computer.share(share);
-    if (own === undefined || kept === undefined || !computer.isOwnersIn(kept)) {
+    if (
+      own === undefined ||
+      kept === undefined ||
+      kept.isMet !== true ||
+      !computer.isOwnersIn(kept)
+    ) {
       return NOT_ALLOWED;
     }
     const { signed } = signSharedEntry(

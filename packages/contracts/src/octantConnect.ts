@@ -954,6 +954,10 @@ export const ConnectHostRefusalKind = Schema.Union([
     "library-last",
     /** No other computer on the list is in some of this person's shared artifacts. */
     "shares-last",
+    /** Could not check whether a computer is the only one in any shared artifacts. */
+    "shares-unchecked",
+    /** Could not finish closing or leaving every affected shared artifact. */
+    "shares-incomplete",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
@@ -1118,7 +1122,11 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("remove-passkey"), passkeyId: GuidString }),
   Schema.Struct({ kind: Schema.Literal("enter-code"), code: ConnectTypedCode }),
   Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
-  Schema.Struct({ kind: Schema.Literal("sign-out") }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out"),
+    /** Sign out locally even if closing or leaving shared artifacts could not be finished. */
+    sharesAnyway: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("rename"), name: ConnectName }),
   Schema.Struct({ kind: Schema.Literal("reach"), reachable: Schema.Boolean }),
   /** Typed off the new device's screen; it names the request by itself. */
@@ -1162,13 +1170,20 @@ export const ConnectHostCommand = Schema.Union([
     entryId: ConnectEntryId,
     /** Also where the artifact library is not told exactly where its part ends. */
     anyway: Schema.optional(Schema.Literal(true)),
+    /** Also where shared artifacts could not be checked or this is the last computer in them. */
+    sharesAnyway: Schema.optional(Schema.Literal(true)),
   }),
-  Schema.Struct({ kind: Schema.Literal("sign-out-everywhere") }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out-everywhere"),
+    /** Proceed even if closing or leaving every shared artifact could not be finished. */
+    sharesAnyway: Schema.optional(Schema.Literal(true)),
+  }),
   /** Takes out one that is in the circle and signed in no more, by its key's fingerprint. */
   Schema.Struct({
     kind: Schema.Literal("take-off"),
     member: ConnectMemberKey,
     anyway: Schema.optional(Schema.Literal(true)),
+    sharesAnyway: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
   Schema.Struct({ kind: Schema.Literal("accept-terms"), from: ConnectDay }),
@@ -1176,7 +1191,12 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("take-copy") }),
   /** Answers whether this computer may delete the account, and changes nothing. */
   Schema.Struct({ kind: Schema.Literal("look-at-leaving") }),
-  Schema.Struct({ kind: Schema.Literal("delete-account"), when: ConnectLeaveWhen }),
+  Schema.Struct({
+    kind: Schema.Literal("delete-account"),
+    when: ConnectLeaveWhen,
+    /** Continue with immediate deletion even if closing or leaving shared artifacts did not finish. */
+    sharesAnyway: Schema.optional(Schema.Literal(true)),
+  }),
   /** Stops a deletion that waits. */
   Schema.Struct({ kind: Schema.Literal("keep-account") }),
 ]);

@@ -338,15 +338,30 @@ describe("Connect shared artifacts UI", () => {
         answer: ANSWER_DIGEST,
         may: "edit",
         hasCompared: true,
+        expected: { card: BEN_CARD, ownCard: ANNA_CARD },
       }),
     );
 
-    // Open the held-after-restore prompt and begin anew.
+    // Open the held-after-restore prompt, wait for recipient list to load, and begin anew.
     fireEvent.click(await screen.findByRole("button", { name: "Review & begin anew…" }));
     const restoreDialog = await screen.findByRole("dialog", { name: /Begin shares anew\?/i });
-    fireEvent.click(within(restoreDialog).getByRole("button", { name: "Begin anew" }));
+    expect(
+      await within(restoreDialog).findByText(/Ben \(ben@example\.org\) — Can edit/),
+    ).toBeVisible();
+    const beginBtn = within(restoreDialog).getByRole("button", { name: "Begin anew" });
+    await waitFor(() => expect(beginBtn).toBeEnabled());
+    fireEvent.click(beginBtn);
     expect(await within(restoreDialog).findByText(/Cara \(cara@example.org\)/)).toBeVisible();
-    expect(commands).toContainEqual({ kind: "begin-anew", shares: [SHARE_ID] });
+    expect(commands).toContainEqual({
+      kind: "begin-anew",
+      shares: [SHARE_ID],
+      reviewed: [
+        {
+          share: SHARE_ID,
+          people: [{ person: 1, may: "edit", cards: [BEN_CARD] }],
+        },
+      ],
+    });
   });
 
   it("lets an owner preview disclosures, copy an invitation, and stop sharing with close-preview", async () => {
@@ -471,6 +486,7 @@ describe("Connect shared artifacts UI", () => {
         if (command.kind === "find") {
           return {
             found: {
+              offer: "7".repeat(64),
               name: "Anna",
               address: "anna@example.org",
               card: ANNA_CARD,
@@ -532,6 +548,7 @@ describe("Connect shared artifacts UI", () => {
         pasted: "[octant-share pastedcode]",
         name: "Ben",
         hasCompared: true,
+        expected: { offer: "7".repeat(64), card: ANNA_CARD, ownCard: ANNA_CARD },
       }),
     );
   });
@@ -1145,5 +1162,356 @@ describe("Connect shared artifacts UI", () => {
     fireEvent.keyDown(screen.getByTestId("shared-artifact-page"), { key: "s", metaKey: true });
     await waitFor(() => expect(edits).toHaveLength(1));
     expect(edits[0]?.edit.kind).toBe("document");
+  });
+
+  it("invalidates a delayed invitation find response when the pasted text changes before it resolves", async () => {
+    let resolveFirst: ((value: unknown) => void) | undefined;
+    const OFFER_A = "a".repeat(64);
+    const OFFER_B = "b".repeat(64);
+    const CARD_A = "1".repeat(64);
+    const CARD_B = "2".repeat(64);
+    const commands: ConnectSharedHostCommand[] = [];
+    const status = emptyStatus({ name: "Ben", card: BEN_CARD });
+
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string, body?: unknown) => {
+        if (kind === "connect-shares") return { status: 200, body: status };
+        if (kind === "connect-shares-command") {
+          const command = body as ConnectSharedHostCommand;
+          commands.push(command);
+          if (command.kind === "find" && command.pasted === "[octant-share invite-A]") {
+            return await new Promise((resolve) => {
+              resolveFirst = resolve;
+            });
+          }
+          if (command.kind === "find" && command.pasted === "[octant-share invite-B]") {
+            return {
+              status: 200,
+              body: {
+                status: "ok",
+                shares: status,
+                found: {
+                  offer: OFFER_B,
+                  name: "Cara",
+                  address: "cara@example.org",
+                  card: CARD_B,
+                  may: "view",
+                  until: decodeUtcTimestamp("2027-01-05T12:00:00.000Z"),
+                  mustCompare: true,
+                },
+              },
+            };
+          }
+          if (command.kind === "numbers") {
+            return {
+              status: 200,
+              body: {
+                status: "ok",
+                shares: status,
+                numbers: command.cards.map(() => "1111 2222 3333 4444 5555"),
+              },
+            };
+          }
+          return { status: 200, body: { status: "ok", shares: status } };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    render(<ConnectSharedSection hub={hub} onOpenShared={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Paste an invitation…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Paste an invitation" });
+    const textarea = within(dialog).getByLabelText("Invitation message or code");
+
+    // Start checking invitation A, then swap textarea to B BEFORE A's response resolves.
+    fireEvent.change(textarea, { target: { value: "[octant-share invite-A]" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check invitation" }));
+    await waitFor(() => expect(resolveFirst).toBeDefined());
+
+    fireEvent.change(textarea, { target: { value: "[octant-share invite-B]" } });
+    resolveFirst!({
+      status: 200,
+      body: {
+        status: "ok",
+        shares: status,
+        found: {
+          offer: OFFER_A,
+          name: "Anna",
+          address: "anna@example.org",
+          card: CARD_A,
+          may: "edit",
+          until: decodeUtcTimestamp("2027-01-05T12:00:00.000Z"),
+          mustCompare: true,
+        },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    // Delayed response for A must NOT populate the UI!
+    expect(within(dialog).queryByRole("button", { name: "Ask to be let in" })).toBeNull();
+    expect(within(dialog).queryByText("Anna")).toBeNull();
+
+    // Now check B explicitly and confirm comparison -> ask carries B's exact offer, card, and ownCard.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check invitation" }));
+    const askBtn = await within(dialog).findByRole("button", { name: "Ask to be let in" });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(askBtn);
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "ask",
+        pasted: "[octant-share invite-B]",
+        name: "Ben",
+        hasCompared: true,
+        expected: { offer: OFFER_B, card: CARD_B, ownCard: BEN_CARD },
+      }),
+    );
+  });
+
+  it("keeps Begin anew disabled until every recipient list loads and offers Reload lists on failure", async () => {
+    let failFirst = true;
+    const { hub } = makeSharesHub({
+      status: emptyStatus({
+        own: [
+          {
+            share: SHARE_ID,
+            canvasId: CANVAS_ID,
+            title: "Held Doc",
+            people: 1,
+            standing: { kind: "held" },
+          },
+        ],
+      }),
+      onCommand: (command) => {
+        if (command.kind === "list") {
+          if (failFirst) {
+            failFirst = false;
+            return { refusedKind: "unavailable" as never };
+          }
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                {
+                  person: 1,
+                  name: "Ben",
+                  address: "ben@example.org",
+                  may: "view",
+                  cards: [BEN_CARD],
+                },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(<ConnectSharedInWindow hub={hub} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review & begin anew…" }));
+    const dialog = await screen.findByRole("dialog", { name: /Begin shares anew\?/i });
+    const beginBtn = within(dialog).getByRole("button", { name: "Begin anew" });
+    expect(beginBtn).toBeDisabled();
+
+    // After first list fails, Reload lists appears and Begin anew remains disabled.
+    const reloadBtn = await within(dialog).findByRole("button", { name: "Reload lists" });
+    expect(beginBtn).toBeDisabled();
+    fireEvent.click(reloadBtn);
+
+    // Once reloaded with full identity and right, Begin anew becomes enabled.
+    expect(await within(dialog).findByText(/Ben \(ben@example\.org\) — Can view/)).toBeVisible();
+    await waitFor(() => expect(beginBtn).toBeEnabled());
+  });
+
+  it("selects the exact workId created by preserve-work when older unsent drafts already exist", async () => {
+    let currentMay: "edit" | "view" = "edit";
+    const statusFor = (
+      may: "edit" | "view",
+      work?: ConnectSharedHostStatus["work"],
+    ): ConnectSharedHostStatus =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may,
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+        work,
+      });
+
+    const olderWork = {
+      workId: "work-older",
+      share: SHARE_ID,
+      kind: "unsent" as const,
+      title: "Quarterly Plan",
+      from: { name: "Anna", address: "anna@example.org" },
+      writtenAt: decodeUtcTimestamp("2026-12-28T10:00:00.000Z"),
+      keptUntil: decodeUtcTimestamp("2027-01-27T10:00:00.000Z"),
+    };
+    const newerWork = {
+      workId: "work-newer",
+      share: SHARE_ID,
+      kind: "unsent" as const,
+      title: "Quarterly Plan",
+      from: { name: "Anna", address: "anna@example.org" },
+      writtenAt: NOW_ISO,
+      keptUntil: decodeUtcTimestamp("2027-01-28T12:00:00.000Z"),
+    };
+
+    const commands: ConnectSharedHostCommand[] = [];
+    let currentStatus = statusFor("edit", [olderWork]);
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string, body?: unknown) => {
+        if (kind === "connect-shares") return { status: 200, body: currentStatus };
+        if (kind === "connect-shares-page-get") {
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: sampleVersion("Quarterly Plan", "- [ ] Newer unsaved edit"),
+              },
+              meta: {
+                share: SHARE_ID,
+                may: currentMay,
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                title: "Quarterly Plan",
+                passedOver: [],
+              },
+            },
+          };
+        }
+        if (kind === "connect-shares-page-edit") {
+          // Status is sorted newest-first: [newerWork, olderWork]!
+          currentStatus = statusFor("view", [newerWork, olderWork]);
+          return {
+            status: 200,
+            body: {
+              result: {
+                kind: "accepted",
+                canvasId: CANVAS_ID,
+                versionId: VERSION_2,
+                sequence: 2,
+              },
+              shares: currentStatus,
+              workId: "work-newer",
+            },
+          };
+        }
+        if (kind === "connect-shares-command") {
+          const command = body as ConnectSharedHostCommand;
+          commands.push(command);
+          if (command.kind === "keep-copy") {
+            return {
+              status: 200,
+              body: {
+                status: "ok",
+                shares: currentStatus,
+                copied: {
+                  canvasId: COPIED_CANVAS_ID,
+                  threadId: COPIED_THREAD_ID,
+                  title: "Quarterly Plan",
+                },
+              },
+            };
+          }
+          return { status: 200, body: { status: "ok", shares: currentStatus } };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    const onOpenCopied = vi.fn();
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        onOpenCopied={onOpenCopied}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    currentMay = "view";
+    currentStatus = statusFor("view", [olderWork]);
+    await connectSharesOf(hub).refresh();
+
+    expect(
+      await screen.findByText(
+        "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
+      ),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
+    expect(commands).toContainEqual({
+      kind: "keep-copy",
+      from: { kind: "work", workId: "work-newer" },
+    });
+  });
+
+  it("offers explicit Keep a copy without missing media recovery for kept work missing uncached video", async () => {
+    const MISSING_DIGEST = "d".repeat(64);
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        work: [
+          {
+            workId: "work-missing-1",
+            share: NEXT_SHARE_ID,
+            kind: "unsent",
+            title: "Video Notes",
+            from: { name: "Anna", address: "anna@example.org" },
+            writtenAt: NOW_ISO,
+            keptUntil: decodeUtcTimestamp("2027-01-28T12:00:00.000Z"),
+            missingMedia: {
+              images: 0,
+              videos: 1,
+              fonts: 0,
+              total: 1,
+              digest: MISSING_DIGEST,
+              canFetch: false,
+            },
+          },
+        ],
+      }),
+      onCommand: (command) => {
+        if (command.kind === "keep-work-without-missing-media") {
+          return {
+            copied: {
+              canvasId: COPIED_CANVAS_ID,
+              threadId: COPIED_THREAD_ID,
+              title: "Video Notes",
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    const onOpenCopied = vi.fn();
+    render(<ConnectSharedSection hub={hub} onOpenCopied={onOpenCopied} onOpenShared={() => {}} />);
+
+    expect(await screen.findByText(/1 video is missing/i)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    const recoveryDialog = await screen.findByRole("dialog", {
+      name: /Keep a copy of “Video Notes”\?/i,
+    });
+    fireEvent.click(
+      within(recoveryDialog).getByRole("button", { name: "Keep a copy without missing media" }),
+    );
+    await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
+    expect(commands).toContainEqual({
+      kind: "keep-work-without-missing-media",
+      workId: "work-missing-1",
+      expectedMissingDigest: MISSING_DIGEST,
+    });
   });
 });

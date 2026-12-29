@@ -9,7 +9,7 @@ import type {
   ConnectSharedHostOwn,
   ConnectSharedHostShare,
 } from "@octant/contracts/connect-shared-host";
-import { useContext, useEffect, useId, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { WindowNoticeContext } from "../shell/windowNotice";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -99,6 +99,10 @@ export function ConnectSharedAskerDialog(props: {
       answer: asker.answer,
       may,
       hasCompared,
+      expected: {
+        card: asker.card,
+        ...(myCard === undefined ? {} : { ownCard: myCard }),
+      },
     });
     if (outcome.refused === undefined) props.onClose();
     else setProblem(outcome.refused);
@@ -218,42 +222,88 @@ export function ConnectBeginAnewDialog(props: {
   const titleId = useId();
   const descriptionId = useId();
   const [lists, setLists] = useState<ReadonlyMap<string, ConnectSharedHostShare>>(new Map());
+  const [loadErrors, setLoadErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const [loadingLists, setLoadingLists] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<ReadonlyArray<ConnectSharedHostBegunAnew>>();
+  const loadTokenRef = useRef(0);
 
   const targetKey = targets.map((item) => String(item.share)).join(",");
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all(
+  const loadLists = useCallback(async () => {
+    const token = (loadTokenRef.current += 1);
+    setLoadingLists(true);
+    const pairs = await Promise.all(
       targets.map(async (item) => {
         const outcome = await shares.run({ kind: "list", share: item.share });
-        return [String(item.share), outcome.list] as const;
+        return [String(item.share), outcome.list, outcome.refused] as const;
       }),
-    ).then((pairs) => {
-      if (cancelled) return;
-      const next = new Map<string, ConnectSharedHostShare>();
-      for (const [share, list] of pairs) {
-        if (list !== undefined) next.set(share, list);
-      }
-      setLists(next);
-    });
-    return () => {
-      cancelled = true;
-    };
+    );
+    if (loadTokenRef.current !== token) return;
+    const next = new Map<string, ConnectSharedHostShare>();
+    const errors = new Map<string, string>();
+    for (const [share, list, refused] of pairs) {
+      if (list !== undefined) next.set(share, list);
+      else errors.set(share, refused ?? "Could not load who is in this share.");
+    }
+    setLists(next);
+    setLoadErrors(errors);
+    setLoadingLists(false);
   }, [targetKey, shares.run]);
 
+  useEffect(() => {
+    void loadLists();
+    return () => {
+      loadTokenRef.current += 1;
+    };
+  }, [loadLists]);
+
+  const allLoaded =
+    !loadingLists &&
+    targets.length > 0 &&
+    targets.every((item) => lists.has(String(item.share))) &&
+    loadErrors.size === 0;
+
   const begin = async () => {
-    if (submitting || targets.length === 0) return;
+    if (submitting || !allLoaded || targets.length === 0) return;
     setSubmitting(true);
     setProblem(undefined);
     try {
+      const reviewed: Array<{
+        readonly share: ConnectSharedHostOwn["share"];
+        readonly people: ReadonlyArray<{
+          readonly person: number;
+          readonly may: ConnectSharedRight;
+          readonly cards: ReadonlyArray<string>;
+        }>;
+      }> = [];
+      for (const item of targets) {
+        const list = lists.get(String(item.share));
+        if (list === undefined) return;
+        reviewed.push({
+          share: item.share,
+          people: list.people
+            .filter(
+              (person): person is typeof person & { readonly may: ConnectSharedRight } =>
+                person.own !== true && (person.may === "view" || person.may === "edit"),
+            )
+            .map((person) => ({
+              person: person.person,
+              may: person.may,
+              cards: [...person.cards].sort(),
+            })),
+        });
+      }
       const outcome = await shares.run({
         kind: "begin-anew",
         shares: targets.map((item) => item.share),
+        reviewed,
       });
       if (outcome.refused !== undefined) {
         setProblem(outcome.refused);
+        if (outcome.kind === "membership-changed") {
+          void loadLists();
+        }
         return;
       }
       setDone(outcome.begunAnew ?? []);
@@ -288,6 +338,7 @@ export function ConnectBeginAnewDialog(props: {
           <ul className="connect-shared__list">
             {targets.map((item) => {
               const list = lists.get(String(item.share));
+              const error = loadErrors.get(String(item.share));
               const guests = list?.people.filter((person) => person.own !== true) ?? [];
               const standing = connectSharedStandingWords(item.standing, { isOwner: true });
               return (
@@ -296,24 +347,48 @@ export function ConnectBeginAnewDialog(props: {
                     <span className="connect-shared__title">{item.title ?? "Shared artifact"}</span>
                     <span className="connect-shared__meta">
                       <span>{standing.state}</span>
-                      <span>
-                        {guests.length > 0
-                          ? guests
-                              .map(
-                                (guest) =>
-                                  `${guest.name ?? guest.address ?? "Someone"} (${connectSharedRightLabel(guest.may)})`,
-                              )
-                              .join(", ")
-                          : item.people === 1
-                            ? "1 person"
-                            : `${String(item.people)} people`}
-                      </span>
+                      {list === undefined ? (
+                        <span>{error !== undefined ? error : "Loading who is in this share…"}</span>
+                      ) : guests.length === 0 ? (
+                        <span>No other people</span>
+                      ) : (
+                        <span>
+                          {guests
+                            .map((guest) => {
+                              const identity =
+                                guest.name !== undefined && guest.address !== undefined
+                                  ? `${guest.name} (${guest.address})`
+                                  : (guest.name ?? guest.address ?? "Someone");
+                              return `${identity} — ${connectSharedRightLabel(guest.may)}`;
+                            })
+                            .join(", ")}
+                        </span>
+                      )}
                     </span>
                   </div>
                 </li>
               );
             })}
           </ul>
+          {loadErrors.size > 0 ? (
+            <OctantAlert
+              action={
+                <OctantButton
+                  disabled={loadingLists}
+                  onClick={() => void loadLists()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Reload lists
+                </OctantButton>
+              }
+              tone="warning"
+            >
+              Load who is in every share so you can review who will keep access before beginning
+              anew.
+            </OctantAlert>
+          ) : null}
           {reason === "restore" ? (
             <p className="connect-shared__detail">
               Anybody you let in after the backup was made is unknown to the service and will have
@@ -321,7 +396,15 @@ export function ConnectBeginAnewDialog(props: {
             </p>
           ) : null}
           {problem === undefined ? null : <OctantAlert tone="danger">{problem}</OctantAlert>}
-          <OctantDialogFooter>
+          <OctantDialogFooter
+            reason={
+              loadingLists
+                ? "Loading who is in each share…"
+                : loadErrors.size > 0
+                  ? "Load every recipient list before beginning anew."
+                  : undefined
+            }
+          >
             <OctantButton
               disabled={submitting}
               onClick={props.onClose}
@@ -331,7 +414,7 @@ export function ConnectBeginAnewDialog(props: {
               Cancel
             </OctantButton>
             <OctantButton
-              disabled={submitting}
+              disabled={submitting || !allLoaded}
               onClick={() => void begin()}
               type="button"
               variant="default"

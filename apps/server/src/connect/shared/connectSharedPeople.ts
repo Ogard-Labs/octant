@@ -116,9 +116,11 @@ export class SharedPeople {
 
   // Those that this person shares with already.
 
-  /** Shares of this person's own that go on. */
+  /** Shares of this person's own that are established and still open. */
   #own(): ReadonlyArray<KeptShare> {
-    return [...this.#computer.shares.values()].filter((kept) => this.#computer.isOwnersIn(kept));
+    return [...this.#computer.shares.values()].filter(
+      (kept) => kept.isMet === true && kept.end === undefined && this.#computer.isOwnersIn(kept),
+    );
   }
 
   /**
@@ -150,21 +152,43 @@ export class SharedPeople {
     from: SharedPersonIn,
     may: ConnectSharedRight,
   ): Promise<SharedStop | SharedNotMet | undefined> {
-    const found = this.#own().find(({ book }) => book.share === from.share);
-    const person = found?.book.people[from.person];
-    const name = found === undefined ? undefined : this.#nameOf(found.book, from.person);
-    if (found === undefined || person?.isIn !== true || name === undefined) return NOT_MET;
-    const cards = person.cards.flatMap((card) => {
-      const { receives, signs } = found.book.cards[card] ?? {};
-      return receives === undefined || signs === undefined ? [] : [{ receives, signs }];
-    });
-    return await this.#sync.say(share, (run) => {
-      if (person.cards.some((card) => run.book.cards[card] !== undefined)) {
+    const readFrom = () => {
+      const found = this.#own().find(({ book }) => book.share === from.share);
+      const person = found?.book.people[from.person];
+      const name = found === undefined ? undefined : this.#nameOf(found.book, from.person);
+      if (
+        found === undefined ||
+        from.person === SHARED_OWNER ||
+        person?.isIn !== true ||
+        name === undefined
+      ) {
+        return undefined;
+      }
+      const cards = person.cards.flatMap((card) => {
+        const { receives, signs } = found.book.cards[card] ?? {};
+        return receives === undefined || signs === undefined ? [] : [{ receives, signs }];
+      });
+      return cards.length === 0 ? undefined : { person, name, cards };
+    };
+    if (readFrom() === undefined) return NOT_MET;
+    let notMet = false;
+    const stop = await this.#sync.say(share, (run, kept) => {
+      if (kept.isMet !== true || kept.end !== undefined || !this.#computer.isOwnersIn(kept)) {
+        return { status: "refused", kind: "not-allowed" };
+      }
+      const current = readFrom();
+      if (current === undefined) {
+        notMet = true;
+        return undefined;
+      }
+      if (current.person.cards.some((card) => run.book.cards[card] !== undefined)) {
         return { status: "not-taken", why: "is-in" };
       }
-      run.give({ may, cards, name });
+      run.give({ may, cards: current.cards, name: current.name });
       return undefined;
     });
+    if (stop !== undefined) return stop;
+    return notMet ? NOT_MET : undefined;
   }
 
   /** What somebody may do from now on. */

@@ -648,7 +648,7 @@ export class ConnectHostService {
    * At once, it closes the person's list with the account, so that computers
    * that are away learn it too, and forgets this sign-in as when it signs out.
    */
-  async #deleteAccount(when: ConnectLeaveWhen): Promise<Refusal> {
+  async #deleteAccount(when: ConnectLeaveWhen, sharesAnyway = false): Promise<Refusal> {
     const ask = async (close?: ConnectCircleWrite) => {
       const reply = await this.#signed({
         method: "POST",
@@ -666,7 +666,12 @@ export class ConnectHostService {
     // One that cannot be read here is no list that this computer could close.
     const held = this.#isOnList() ? await this.#circle.held() : undefined;
     // Sign close / left for all shares while this computer's account and list are still live.
-    if (held !== undefined) await this.#options.shares?.leaving?.({ all: true });
+    if (held !== undefined && this.#options.shares?.leaving !== undefined) {
+      const leftShares = await this.#options.shares.leaving({ all: true });
+      if (!sharesAnyway && leftShares.status !== "ready") {
+        return leftShares.status === "incomplete" ? "shares-incomplete" : "shares-unchecked";
+      }
+    }
     const refusal =
       held === undefined ? (await ask())?.kind : await this.#circle.removeEveryone(ask);
     if (refusal !== undefined) return refusal;
@@ -761,7 +766,7 @@ export class ConnectHostService {
         await this.#dropPending();
         return undefined;
       case "sign-out":
-        return await this.#signOut();
+        return await this.#signOut(command.sharesAnyway === true);
       default:
     }
     // A local opt-out also works after the service ended this sign-in.
@@ -802,7 +807,11 @@ export class ConnectHostService {
         if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
         // This computer signs itself out by signing out, never by this.
         if (command.member === this.#options.computer().identityFingerprint) return "not-allowed";
-        return await this.#takeOff(command.member, command.anyway === true);
+        return await this.#takeOff(
+          command.member,
+          command.anyway === true,
+          command.sharesAnyway === true,
+        );
       case "let-back-in": {
         const read = await this.#circle.sync();
         const member = this.#circle.members.get(command.entryId);
@@ -840,7 +849,9 @@ export class ConnectHostService {
         return undefined;
       }
       case "sign-out-entry": {
-        if (command.entryId === signedIn.entryId) return await this.#signOut();
+        if (command.entryId === signedIn.entryId) {
+          return await this.#signOut(command.sharesAnyway === true);
+        }
         const read = await this.#circle.sync();
         const signsForAll =
           this.#circle.standing.kind === "in" && (await this.#circle.held()) !== undefined;
@@ -849,7 +860,9 @@ export class ConnectHostService {
           // Out of the circle first: signed out but still accepted, it would go
           // on reaching every computer directly.
           const kept =
-            member === undefined ? read : await this.#takeOff(member, command.anyway === true);
+            member === undefined
+              ? read
+              : await this.#takeOff(member, command.anyway === true, command.sharesAnyway === true);
           if (kept !== undefined) return kept;
         }
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, {
@@ -865,12 +878,17 @@ export class ConnectHostService {
       }
       case "sign-out-everywhere": {
         if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
+        if (this.#options.shares?.leaving !== undefined) {
+          const leftShares = await this.#options.shares.leaving({ all: true });
+          if (command.sharesAnyway !== true && leftShares.status !== "ready") {
+            return leftShares.status === "incomplete" ? "shares-incomplete" : "shares-unchecked";
+          }
+        }
         const own = this.#options.computer().identityFingerprint;
         const others = (await this.#computersOnList()).filter((member) => member !== own);
         // Nobody is left who could read on, so nothing about it is asked.
         await this.#options.library?.takingOff(others, { anyway: true });
         await this.#options.library?.leaving();
-        await this.#options.shares?.leaving?.({ all: true });
         const kept = await this.#circle.removeEveryone();
         if (kept !== undefined) return kept;
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, { kind: "all" });
@@ -895,7 +913,7 @@ export class ConnectHostService {
       case "look-at-leaving":
         return await this.#lookAtLeaving();
       case "delete-account":
-        return await this.#deleteAccount(command.when);
+        return await this.#deleteAccount(command.when, command.sharesAnyway === true);
       case "keep-account":
         return await this.#keepAccount();
     }
@@ -918,11 +936,13 @@ export class ConnectHostService {
   }
 
   /** The others are first told where that one's part of the artifact library ends. */
-  async #takeOff(member: string, anyway: boolean): Promise<Refusal> {
+  async #takeOff(member: string, libraryAnyway: boolean, sharesAnyway: boolean): Promise<Refusal> {
     if ((await this.#computersOnList()).includes(member)) {
-      const unsure = await this.#options.library?.takingOff([member], { anyway });
+      const unsure = await this.#options.library?.takingOff([member], { anyway: libraryAnyway });
       if (unsure !== undefined) return unsure;
-      const lastShare = await this.#options.shares?.takingOff?.([member], { anyway });
+      const lastShare = await this.#options.shares?.takingOff?.([member], {
+        anyway: sharesAnyway,
+      });
       if (lastShare !== undefined) return lastShare;
     }
     return await this.#circle.remove(member);
@@ -1256,24 +1276,34 @@ export class ConnectHostService {
   }
 
   /** What accepting gave here goes with the sign-in; what the person paired with a code stays. */
-  async #leaveCircle(signedIn: NonNullable<ConnectHostState["signedIn"]>): Promise<Refusal> {
+  async #leaveCircle(
+    signedIn: NonNullable<ConnectHostState["signedIn"]>,
+    { closeShares = true }: { readonly closeShares?: boolean } = {},
+  ): Promise<Refusal> {
     await this.#options.library?.leaving();
-    if (signedIn.ended !== true) await this.#options.shares?.leaving?.();
+    if (closeShares && signedIn.ended !== true) await this.#options.shares?.leaving?.();
     const refusal = signedIn.ended === true ? undefined : await this.#circle.leave();
     this.#save({ circle: undefined, joining: undefined, other: undefined });
     this.#introductions.settle(undefined);
     return refusal;
   }
 
-  async #signOut(): Promise<Refusal> {
+  async #signOut(sharesAnyway = false): Promise<Refusal> {
     const { signedIn } = this.#state;
     if (signedIn === undefined) return "no-sign-in";
+    // Check and close last-computer shares before forgetting local credentials unless forced.
+    if (signedIn.ended !== true && !sharesAnyway && this.#options.shares?.leaving !== undefined) {
+      const leftShares = await this.#options.shares.leaving({ all: false });
+      if (leftShares.status !== "ready") {
+        return leftShares.status === "incomplete" ? "shares-incomplete" : "shares-unchecked";
+      }
+    }
     // Every open connection ends now, whether or not Connect hears of it.
     this.#endContact();
     const own = this.#options.computer().identityFingerprint;
     const wasIn = (await this.#circle.held())?.members.has(own) === true;
     const replaced = this.#state.other !== undefined;
-    const left = await this.#leaveCircle(signedIn);
+    const left = await this.#leaveCircle(signedIn, { closeShares: false });
     const refusal =
       signedIn.ended === true
         ? undefined

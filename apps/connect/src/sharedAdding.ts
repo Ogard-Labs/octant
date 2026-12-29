@@ -99,12 +99,14 @@ export function sharedRoomFits(
   room: KeptRoom,
   { from, ownerId }: { readonly ownerId: string; readonly from: string },
   bytes: number,
+  replacementCredit = 0,
 ): boolean {
-  if (!room.fits(ownerId, bytes)) return false;
+  if (!room.fits(ownerId, bytes, from === ownerId ? replacementCredit : 0)) return false;
   if (from === ownerId) return true;
   const most = room.mostOf(ownerId);
   const { all, one } = shares.bytesOfOthers(ownerId, from);
-  return all + bytes <= most / 2 && one + bytes <= most / 8;
+  const coming = room.comingOthers(ownerId, from);
+  return all + coming.all + bytes <= most / 2 && one + coming.one + bytes <= most / 8;
 }
 
 /** What ends something or takes it away, and a person's own computers, fit however full it is. */
@@ -314,9 +316,26 @@ class Run {
       this.#book = shares.book(this.#share);
     }
     const bytes = read.reduce((sum, { signed }) => sum + sharedLengthOf(signed), 0);
-    const whose = { ownerId: held?.ownerId ?? accountId, from: accountId };
+    const ownerId = held?.ownerId ?? accountId;
+    const whose = { ownerId, from: accountId };
+    const afterShare =
+      held?.after ??
+      (read[0]?.entry.says.kind === "open" ? read[0].entry.says.after?.share : undefined);
+    const predecessor = afterShare === undefined ? undefined : shares.share(afterShare);
+    const replacementCredit =
+      accountId === ownerId &&
+      predecessor !== undefined &&
+      predecessor.overAt === undefined &&
+      predecessor.ownerId === ownerId &&
+      (this.#book === undefined ||
+        this.#book.versions.length === 0 ||
+        (this.#book.versions.length === 1 &&
+          read.every(({ entry }) => entry.says.kind === "give" || !needsRoom(entry.says))))
+        ? shares.shareFileBytes(predecessor.share)
+        : 0;
     const isFull =
-      read.some(({ entry }) => needsRoom(entry.says)) && !sharedRoomFits(store, room, whose, bytes);
+      read.some(({ entry }) => needsRoom(entry.says)) &&
+      !sharedRoomFits(store, room, whose, bytes, replacementCredit);
     if (isFull) throw no("full");
   }
 
@@ -463,7 +482,19 @@ class Run {
       throw no("people");
     }
     this.#guests.add(given);
-    if (shares.countIn(given) >= MOST.in || shares.countIn(given, accountId) >= MOST.toOne) {
+    const heldShare = shares.share(this.#share);
+    const from = heldShare?.after === undefined ? undefined : shares.share(heldShare.after);
+    const takesGuestPlace =
+      from !== undefined &&
+      from.overAt === undefined &&
+      from.ownerId === accountId &&
+      shares.personOf(from.share, given)?.outAt === undefined
+        ? 1
+        : 0;
+    if (
+      shares.countIn(given) - takesGuestPlace >= MOST.in ||
+      shares.countIn(given, accountId) - takesGuestPlace >= MOST.toOne
+    ) {
       throw no("too-many");
     }
   }

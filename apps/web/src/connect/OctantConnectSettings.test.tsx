@@ -1353,6 +1353,82 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(commands.slice(2)).toEqual([{ kind: "take-off", member: "cd".repeat(32) }]);
   });
 
+  it("keeps library and sharing take-off confirmations independent and offers forced local sign-out recovery", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [{ member: "cd".repeat(32), computer: true, acceptedAt: minutesAgo(5) }],
+      }),
+      answer: (command, status) => {
+        if (command.kind === "take-off") {
+          if (command.anyway !== true) {
+            return { status: "refused", kind: "library-last", connect: status };
+          }
+          if (command.sharesAnyway !== true) {
+            return { status: "refused", kind: "shares-unchecked", connect: status };
+          }
+          return { status: "ok", connect: status };
+        }
+        if (command.kind === "sign-out") {
+          if (command.sharesAnyway !== true) {
+            return { status: "refused", kind: "shares-incomplete", connect: status };
+          }
+          return { status: "ok", connect: connectStatus({}) };
+        }
+        return { status: "ok", connect: status };
+      },
+    });
+    show({ hub });
+
+    // Confirming the library warning sends `anyway: true` ONLY, then surfaces the separate sharing warning.
+    await userEvent.click(await screen.findByRole("button", { name: "Take off Earlier computer" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Take Earlier computer off?" })).getByRole(
+        "button",
+        { name: "Take off" },
+      ),
+    );
+    const libWarn = await screen.findByRole("dialog", {
+      name: "Take Earlier computer off anyway?",
+    });
+    await userEvent.click(within(libWarn).getByRole("button", { name: "Take off anyway" }));
+
+    // Now the separate `shares-unchecked` prompt appears with Try again + Take off anyway.
+    const shareWarn = await screen.findByRole("dialog", {
+      name: "Take Earlier computer off anyway?",
+    });
+    expect(within(shareWarn).getByRole("button", { name: "Try again" })).toBeVisible();
+    await userEvent.click(within(shareWarn).getByRole("button", { name: "Take off anyway" }));
+    await waitFor(() =>
+      expect(commands.slice(0, 3)).toEqual([
+        { kind: "take-off", member: "cd".repeat(32) },
+        { kind: "take-off", member: "cd".repeat(32), anyway: true },
+        { kind: "take-off", member: "cd".repeat(32), anyway: true, sharesAnyway: true },
+      ]),
+    );
+
+    // Local sign-out failure offers Try again and Sign out here anyway.
+    await userEvent.click(screen.getByRole("button", { name: "Sign out…" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Sign this computer out?" })).getByRole(
+        "button",
+        { name: "Sign out" },
+      ),
+    );
+    const recovery = await screen.findByRole("dialog", {
+      name: "Sign out without finishing shares?",
+    });
+    expect(within(recovery).getByRole("button", { name: "Try again" })).toBeVisible();
+    await userEvent.click(within(recovery).getByRole("button", { name: "Sign out here anyway" }));
+    await waitFor(() =>
+      expect(commands.slice(3)).toEqual([
+        { kind: "sign-out" },
+        { kind: "sign-out", sharesAnyway: true },
+      ]),
+    );
+  });
+
   it("says when a device it signed out may still be accepted by the others", async () => {
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),

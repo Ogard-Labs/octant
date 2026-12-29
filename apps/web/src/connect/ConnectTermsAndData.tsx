@@ -292,6 +292,7 @@ function ConnectDeleteDialog(props: {
   const [may, setMay] = useState<ConnectLeaving>();
   const [typed, setTyped] = useState("");
   const [refused, setRefused] = useState<string>();
+  const [sharesUnresolved, setSharesUnresolved] = useState<string>();
   useEffect(() => {
     let isClosed = false;
     void run({ kind: "look-at-leaving" }).then((outcome) => {
@@ -332,17 +333,39 @@ function ConnectDeleteDialog(props: {
   })();
   // Enter asks as the button does, so neither comes before what would be lost is said.
   const canDelete = when !== undefined && isRead && isTyped;
-  const remove = async () => {
+  const remove = async (sharesAnyway?: true) => {
     if (!canDelete || connect.busy) return;
-    const outcome = await run({ kind: "delete-account", when });
-    if (outcome.refused === undefined) props.onDone(when, outcome.status?.signedIn?.goesAt);
-    else setRefused(whyNot(outcome));
+    setRefused(undefined);
+    const outcome = await run(
+      sharesAnyway === true
+        ? { kind: "delete-account", when, sharesAnyway: true }
+        : { kind: "delete-account", when },
+    );
+    if (outcome.refused === undefined) {
+      setSharesUnresolved(undefined);
+      props.onDone(when, outcome.status?.signedIn?.goesAt);
+      return;
+    }
+    if (
+      when === "now" &&
+      (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked")
+    ) {
+      setSharesUnresolved(outcome.refused);
+      return;
+    }
+    setRefused(whyNot(outcome));
   };
   const errorId = `${id}-error`;
   return (
     <OctantFormDialog
       confirmDisabled={!canDelete}
-      confirmLabel={when === "later" ? "Delete in seven days" : "Delete account"}
+      confirmLabel={
+        when === "later"
+          ? "Delete in seven days"
+          : sharesUnresolved !== undefined
+            ? "Delete account anyway"
+            : "Delete account"
+      }
       confirmReason={
         may === undefined
           ? refused === undefined
@@ -377,6 +400,24 @@ function ConnectDeleteDialog(props: {
           {when === undefined || shareSummary === undefined ? null : (
             <OctantAlert tone="warning">{shareSummary}</OctantAlert>
           )}
+          {sharesUnresolved === undefined ? null : (
+            <OctantAlert
+              action={
+                <OctantButton
+                  disabled={!canDelete || connect.busy}
+                  onClick={() => void remove()}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Try again
+                </OctantButton>
+              }
+              tone="warning"
+            >
+              {sharesUnresolved}
+            </OctantAlert>
+          )}
           {when === undefined ? null : (
             <OctantField>
               <OctantFieldLabel htmlFor={`${id}-address`}>
@@ -396,7 +437,7 @@ function ConnectDeleteDialog(props: {
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
-                  void remove();
+                  void remove(sharesUnresolved !== undefined ? true : undefined);
                 }}
                 spellCheck={false}
                 value={typed}
@@ -409,7 +450,7 @@ function ConnectDeleteDialog(props: {
         </>
       }
       onCancel={props.onClose}
-      onConfirm={() => void remove()}
+      onConfirm={() => void remove(sharesUnresolved !== undefined ? true : undefined)}
       pending={connect.busy && when !== undefined}
       restoreFocus={props.restoreFocus}
       title="Delete your Octant Connect account"

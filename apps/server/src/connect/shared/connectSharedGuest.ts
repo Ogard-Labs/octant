@@ -94,11 +94,17 @@ import type { CanvasFontCatalogService } from "../../canvas/canvasFontCatalogSer
 import type { ClientPrincipal } from "../../clientPrincipal";
 import {
   copySharedEnclosuresToLocal,
+  inspectUncachedMedia,
+  inspectWorkMedia,
+  isSharedShownCachedLocally,
   issueSharedDesignRunTicket,
-  readAllSharedShownBytes,
+  missingMediaDigestOf,
   readSharedVideoFile,
   resolveSharedDesignAssets,
   resolveSharedLookFonts,
+  sanitizeDefinitionForMissingMedia,
+  SHARED_MEDIA_FREE_RESERVE_BYTES,
+  verifyAndCacheSharedShown,
   type SharedAssetSource,
   type SharedEnclosureCopyOutcome,
 } from "./connectSharedAssets";
@@ -130,6 +136,8 @@ const RESTS_MS = 10 * MINUTE;
 const TRIED_AT_MOST = 3;
 const NEARLY_FULL = 0.9;
 const TITLE_MOST = 500;
+/** Automatic background media preservation budget per locally authored guest snapshot (8 MB). */
+const GUEST_AUTO_PIN_MAX_BYTES = 8 * 1024 * 1024;
 const GUEST_ACTOR = decodeCanvasActor({
   kind: "local-user",
   actorId: "00000000-0000-4000-8000-000000000000",
@@ -316,15 +324,24 @@ export class SharedGuest {
           nextLastSent = undefined;
         }
       }
-      if (nextDraft !== guest.draft || nextLastSent !== guest.lastSent) {
+      if (
+        nextDraft !== guest.draft ||
+        nextLastSent !== guest.lastSent ||
+        (isOver && guest.floor !== undefined)
+      ) {
+        const nextFloor = isOver ? undefined : guest.floor;
         const next: SharedGuestKept = {
           ...(nextDraft === undefined ? {} : { draft: nextDraft }),
           ...(nextLastSent === undefined ? {} : { lastSent: nextLastSent }),
           ...(guest.both === undefined || isOver ? {} : { both: guest.both }),
+          ...(nextFloor === undefined ? {} : { floor: nextFloor }),
         };
         computer.setGuest(
           share,
-          next.draft === undefined && next.lastSent === undefined && next.both === undefined
+          next.draft === undefined &&
+            next.lastSent === undefined &&
+            next.both === undefined &&
+            next.floor === undefined
             ? undefined
             : next,
         );
@@ -370,7 +387,9 @@ export class SharedGuest {
     const { both: _both, ...rest } = kept.guest;
     computer.setGuest(
       share,
-      rest.draft === undefined && rest.lastSent === undefined ? undefined : rest,
+      rest.draft === undefined && rest.lastSent === undefined && rest.floor === undefined
+        ? undefined
+        : rest,
     );
   }
 
@@ -459,8 +478,11 @@ export class SharedGuest {
             shows: draft.shows,
           });
           const { draft: _drop, ...restGuest } = kept.guest ?? {};
+          const priorSequence = Math.max(draft.sequence, restGuest.floor?.sequence ?? 0);
+          const nextFloorSeq = Math.max(stands.at.place, priorSequence) + 1;
           computer.setGuest(share, {
             ...restGuest,
+            floor: { entry: currentEntry, place: stands.at.place, sequence: nextFloorSeq },
             both: {
               versionId: sharedEntryVersionId(currentEntry),
               twice: [],
@@ -477,13 +499,19 @@ export class SharedGuest {
         }
       }
 
+      const documentChanged = !sameConnectShared(outgoing, draft.artifact);
+
       // If the merged result equals what already stands in the book, drop the draft cleanly.
       if (stands !== undefined && sameConnectShared(stands.artifact, outgoing)) {
         const { draft: _drop, ...restGuest } = kept.guest ?? {};
         const currentPlace = stands.at.place;
+        const priorSequence = Math.max(draft.sequence, restGuest.floor?.sequence ?? 0);
+        const nextFloorSeq = documentChanged
+          ? Math.max(currentPlace, priorSequence) + 1
+          : Math.max(currentPlace, priorSequence);
         const floor =
-          draft.sequence > currentPlace
-            ? { entry: currentEntry, place: currentPlace, sequence: draft.sequence }
+          nextFloorSeq > currentPlace
+            ? { entry: currentEntry, place: currentPlace, sequence: nextFloorSeq }
             : restGuest.floor;
         const next: SharedGuestKept = {
           ...restGuest,
@@ -524,9 +552,16 @@ export class SharedGuest {
         updated !== undefined && addedRead?.kind === "good"
           ? keptShowsFrom(updated.book, addedRead.text.shows.values())
           : [];
+      const priorSequence = Math.max(draft.sequence, updated?.guest?.floor?.sequence ?? 0);
+      const nextFloorSeq =
+        added === undefined
+          ? 0
+          : documentChanged
+            ? Math.max(added.place, priorSequence) + 1
+            : Math.max(added.place, priorSequence);
       const floor =
-        added !== undefined && draft.sequence > added.place
-          ? { entry: added.entry, place: added.place, sequence: draft.sequence }
+        added !== undefined && nextFloorSeq > added.place
+          ? { entry: added.entry, place: added.place, sequence: nextFloorSeq }
           : updated?.guest?.floor;
       const nextGuest: SharedGuestKept = {
         ...(added === undefined
@@ -842,7 +877,11 @@ export class SharedGuest {
   async edit(
     share: string,
     edit: ConnectSharedPageEditCommand,
-  ): Promise<{ readonly result: SharedGuestEditResult; readonly dueAt?: number }> {
+  ): Promise<{
+    readonly result: SharedGuestEditResult;
+    readonly dueAt?: number;
+    readonly workId?: string;
+  }> {
     const { computer, goesAt, now, sync } = this.#options;
     const denied = (
       denialCode: "unauthorized" | "unavailable" | "stale-version" | "malformed-request",
@@ -1158,7 +1197,8 @@ export class SharedGuest {
       (max, entry) => Math.max(max, this.#sequenceOf(kept, entry)),
       0,
     );
-    const nextSequence = Math.max(latestBookSequence, currentVersion.sequence) + 1;
+    const nextSequence =
+      Math.max(latestBookSequence, currentVersion.sequence, kept.guest?.floor?.sequence ?? 0) + 1;
     const draft: SharedGuestDraft = {
       revision: nextRevision,
       sequence: nextSequence,
@@ -1224,6 +1264,96 @@ export class SharedGuest {
     };
   }
 
+  /**
+   * Low-priority background fetching of small declared media referenced by
+   * locally authored guest drafts/lastSent (within the 8 MB per-snapshot budget
+   * and 1 GiB free-space reserve). Never blocks editing or sending.
+   */
+  async pinSmallMedia(
+    share: string,
+    goesOn: () => boolean = () => true,
+  ): Promise<"more" | "nothing" | "waits"> {
+    const { client, computer, store, sync } = this.#options;
+    const kept = computer.share(share);
+    if (kept === undefined || kept.end !== undefined || kept.isMet !== true) return "nothing";
+    const { head, trouble } = sync.there(share);
+    if (trouble !== undefined || head?.stopped === true) return "nothing";
+    const shows = [...(kept.guest?.draft?.shows ?? []), ...(kept.guest?.lastSent?.shows ?? [])];
+    if (shows.length === 0) return "nothing";
+
+    const unique = new Map<string, SharedKeptShown>();
+    for (const shown of shows) {
+      const key = `${shown.sha256}/${String(shown.bytes)}`;
+      if (!unique.has(key)) unique.set(key, shown);
+    }
+
+    let alreadyCachedBytes = 0;
+    const uncached: SharedKeptShown[] = [];
+    for (const shown of unique.values()) {
+      if (isSharedShownCachedLocally(store, share, shown)) {
+        alreadyCachedBytes += shown.bytes;
+      } else {
+        uncached.push(shown);
+      }
+    }
+    if (uncached.length === 0) return "nothing";
+
+    uncached.sort((one, other) => one.bytes - other.bytes);
+    let spent = alreadyCachedBytes;
+    const source: SharedAssetSource = {
+      share,
+      canFetch: true,
+      shows: new Map(shows.map((each) => [each.name, each])),
+    };
+    for (const shown of uncached) {
+      if (spent + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
+      if (!goesOn()) return "waits";
+      const outcome = await verifyAndCacheSharedShown({ client, store }, source, shown, {
+        freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
+        goesOn,
+      });
+      if (outcome === "waits") return "waits";
+      if (outcome === "ok") {
+        spent += shown.bytes;
+        return "more";
+      }
+      if (outcome === "no-room") return "nothing";
+    }
+    return "nothing";
+  }
+
+  /** Explicitly fetches and caches remaining media for an open share or reachable kept work. */
+  async cacheMedia(
+    target: ConnectSharedPageTarget,
+  ): Promise<
+    | { readonly status: "done" }
+    | { readonly status: "refused"; readonly kind: ConnectSharedHostRefusalKind }
+  > {
+    const { client, store } = this.#options;
+    const resolved = await this.#resolveTarget(target);
+    if ("unavailable" in resolved) {
+      return { status: "refused", kind: "share-over" };
+    }
+    if (!resolved.source.canFetch) {
+      return { status: "refused", kind: "media-missing" };
+    }
+    const seen = new Set<string>();
+    for (const shown of resolved.source.shows.values()) {
+      const key = `${shown.sha256}/${String(shown.bytes)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (isSharedShownCachedLocally(store, resolved.source.share, shown, resolved.source.workId)) {
+        continue;
+      }
+      const outcome = await verifyAndCacheSharedShown({ client, store }, resolved.source, shown, {
+        freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
+      });
+      if (outcome === "no-room") return { status: "refused", kind: "shares-failed" };
+      if (outcome !== "ok") return { status: "refused", kind: "media-missing" };
+    }
+    return { status: "done" };
+  }
+
   // Keeping a standalone copy.
 
   async keepCopy(
@@ -1239,12 +1369,23 @@ export class SharedGuest {
       return { status: "refused", kind: "share-over" };
     }
     const at = now();
-    const prefetched =
-      enclosures !== undefined && resolved.source.shows.size > 0
-        ? await readAllSharedShownBytes({ store, client }, resolved.source)
-        : [];
-    if (prefetched === undefined) {
-      return { status: "refused", kind: "unavailable" };
+    // Verify and cache every declared asset piece-by-piece before creating any copy.
+    if (enclosures !== undefined && resolved.source.shows.size > 0) {
+      for (const shown of resolved.source.shows.values()) {
+        const verified = await verifyAndCacheSharedShown(
+          { store, client },
+          resolved.source,
+          shown,
+          { freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES },
+        );
+        if (verified === "no-room") return { status: "refused", kind: "shares-failed" };
+        if (verified !== "ok") {
+          return {
+            status: "refused",
+            kind: target.kind === "work" ? "media-missing" : "unavailable",
+          };
+        }
+      }
     }
     let enclosureResult: SharedEnclosureCopyOutcome | undefined;
     const copyEnclosures = async (
@@ -1263,7 +1404,6 @@ export class SharedGuest {
         targetVersionId,
         madeAt: at,
         enclosures,
-        prefetched,
       });
       return enclosureResult;
     };
@@ -1276,7 +1416,7 @@ export class SharedGuest {
     if (enclosureResult?.status === "failed") {
       return {
         status: "refused",
-        kind: enclosureResult.reason === "no-room" ? "shares-failed" : "unavailable",
+        kind: enclosureResult.reason === "no-room" ? "shares-failed" : "media-missing",
       };
     }
     if (created === undefined) return { status: "refused", kind: "unavailable" };
@@ -1284,7 +1424,94 @@ export class SharedGuest {
     if (copied.status === "failed") {
       return {
         status: "refused",
-        kind: copied.reason === "no-room" ? "shares-failed" : "unavailable",
+        kind: copied.reason === "no-room" ? "shares-failed" : "media-missing",
+      };
+    }
+    return { status: "copied", copied: created };
+  }
+
+  /**
+   * Explicitly confirmed recovery for 30-day kept work when some media is no
+   * longer available. Validates the host-computed missing-media manifest,
+   * replaces missing items with inert placeholders, copies all verified
+   * available assets atomically, and keeps the original 30-day work intact.
+   */
+  async keepWorkWithoutMissingMedia(
+    workId: string,
+    expectedMissingDigest: string,
+  ): Promise<
+    | { readonly status: "copied"; readonly copied: SharedGuestCopyCreated }
+    | { readonly status: "refused"; readonly kind: ConnectSharedHostRefusalKind }
+  > {
+    const { client, createCopy, enclosures, now, store } = this.#options;
+    if (createCopy === undefined) return { status: "refused", kind: "unavailable" };
+    const resolved = await this.#resolveTarget({ kind: "work", workId });
+    if ("unavailable" in resolved) {
+      return { status: "refused", kind: "share-over" };
+    }
+    const availableNames = new Set<string>();
+    const missing: SharedKeptShown[] = [];
+    const missingNames = new Set<string>();
+    // Verify each locally cached asset without fetching (never silently omit available verified media).
+    const localOnlySource: SharedAssetSource = { ...resolved.source, canFetch: false };
+    for (const [name, shown] of resolved.source.shows) {
+      const outcome = await verifyAndCacheSharedShown({ store, client }, localOnlySource, shown, {
+        freeReserveBytes: 0,
+      });
+      if (outcome === "ok") {
+        availableNames.add(name);
+      } else {
+        missing.push(shown);
+        missingNames.add(name);
+      }
+    }
+    if (missing.length === 0 || missingMediaDigestOf(missing) !== expectedMissingDigest) {
+      return { status: "refused", kind: "media-changed" };
+    }
+    const sanitized = sanitizeDefinitionForMissingMedia(resolved.definition, missingNames);
+    if (sanitized === undefined) {
+      return { status: "refused", kind: "unavailable" };
+    }
+    const at = now();
+    let enclosureResult: SharedEnclosureCopyOutcome | undefined;
+    const copyEnclosures = async (
+      targetCanvasId: string,
+      targetVersionId: string,
+    ): Promise<SharedEnclosureCopyOutcome> => {
+      if (enclosureResult !== undefined) return enclosureResult;
+      if (enclosures === undefined || availableNames.size === 0) {
+        enclosureResult = { status: "ok" };
+        return enclosureResult;
+      }
+      enclosureResult = await copySharedEnclosuresToLocal({
+        deps: { store, client },
+        source: localOnlySource,
+        targetCanvasId,
+        targetVersionId,
+        madeAt: at,
+        enclosures,
+        onlyNames: availableNames,
+      });
+      return enclosureResult;
+    };
+    const created = await createCopy({
+      title: sanitized.title,
+      definition: sanitized,
+      occurredAt: new Date(at).toISOString() as UtcTimestamp,
+      copyEnclosures,
+    });
+    if (enclosureResult?.status === "failed") {
+      return {
+        status: "refused",
+        kind: enclosureResult.reason === "no-room" ? "shares-failed" : "media-missing",
+      };
+    }
+    if (created === undefined) return { status: "refused", kind: "unavailable" };
+    const copied = await copyEnclosures(String(created.canvasId), String(created.versionId));
+    if (copied.status === "failed") {
+      return {
+        status: "refused",
+        kind: copied.reason === "no-room" ? "shares-failed" : "media-missing",
       };
     }
     return { status: "copied", copied: created };
@@ -1297,7 +1524,7 @@ export class SharedGuest {
   #preserveWork(
     share: string,
     command: Extract<ConnectSharedPageEditCommand, { readonly kind: "preserve-work" }>["command"],
-  ): { readonly result: SharedGuestEditResult } {
+  ): { readonly result: SharedGuestEditResult; readonly workId?: string } {
     const { computer, now, people, store, sync } = this.#options;
     const denied = (
       denialCode: "unauthorized" | "unavailable" | "stale-version" | "malformed-request",
@@ -1407,7 +1634,7 @@ export class SharedGuest {
       return denied("malformed-request", checked.refused);
     }
 
-    this.#saveWork({
+    const workId = this.#saveWork({
       share,
       kind: "unsent",
       ...(from === undefined ? {} : { from }),
@@ -1423,6 +1650,7 @@ export class SharedGuest {
         versionId: nextVersionId,
         sequence: baseSequence,
       },
+      workId,
     };
   }
 
@@ -1460,6 +1688,7 @@ export class SharedGuest {
         sync.there(work.share).trouble === undefined &&
         sync.there(work.share).head?.stopped !== true;
       const shows = new Map(work.shows.map((each) => [each.name, each]));
+      const missingMedia = inspectWorkMedia({ store, work, canFetch });
       return {
         share: work.share,
         canvasId,
@@ -1478,6 +1707,7 @@ export class SharedGuest {
           standing: { kind: "gone" },
           from: (work.from ?? {}) as ConnectSharedPageMeta["from"],
           title: work.title.slice(0, TITLE_MOST),
+          ...(missingMedia === undefined ? {} : { missingMedia }),
           passedOver: [],
         },
       };
@@ -1536,6 +1766,12 @@ export class SharedGuest {
       const definition = readConnectSharedArtifact(draft.artifact);
       if (definition !== undefined) {
         const ownWho = person === undefined ? {} : people.who(kept, person);
+        const source: SharedAssetSource = {
+          share,
+          canFetch,
+          shows: new Map(draft.shows.map((each) => [each.name, each])),
+        };
+        const uncachedMedia = inspectUncachedMedia(store, source);
         return {
           share,
           canvasId,
@@ -1544,13 +1780,16 @@ export class SharedGuest {
           createdAt: new Date(draft.last).toISOString() as UtcTimestamp,
           artifact: draft.artifact,
           definition,
-          source: {
-            share,
-            canFetch,
-            shows: new Map(draft.shows.map((each) => [each.name, each])),
-          },
+          source,
           meta: baseMeta({
             title: draft.artifact.title.slice(0, TITLE_MOST),
+            ...(uncachedMedia === undefined
+              ? {}
+              : {
+                  uncachedMedia: uncachedMedia as NonNullable<
+                    ConnectSharedPageMeta["uncachedMedia"]
+                  >,
+                }),
             versionAuthor: {
               person: person ?? 0,
               ...(ownWho.name === undefined ? {} : { name: ownWho.name }),
@@ -1685,6 +1924,8 @@ export class SharedGuest {
     const shows = new Map(
       keptShowsFrom(book, text.shows.values()).map((each) => [each.name, each]),
     );
+    const source: SharedAssetSource = { share, canFetch, shows };
+    const uncachedMedia = inspectUncachedMedia(this.#options.store, source);
     return {
       share,
       canvasId,
@@ -1693,9 +1934,14 @@ export class SharedGuest {
       createdAt: text.at.at as UtcTimestamp,
       artifact: text.artifact,
       definition,
-      source: { share, canFetch, shows },
+      source,
       meta: baseMeta({
         title: text.artifact.title.slice(0, TITLE_MOST),
+        ...(uncachedMedia === undefined
+          ? {}
+          : {
+              uncachedMedia: uncachedMedia as NonNullable<ConnectSharedPageMeta["uncachedMedia"]>,
+            }),
         versionAuthor: {
           person: text.at.person,
           ...(who.name === undefined ? {} : { name: who.name }),
@@ -1809,7 +2055,9 @@ export class SharedGuest {
       const { draft: _moved, ...rest } = oldGuest;
       computer.setGuest(
         oldKept.book.share,
-        rest.lastSent === undefined && rest.both === undefined ? undefined : rest,
+        rest.lastSent === undefined && rest.both === undefined && rest.floor === undefined
+          ? undefined
+          : rest,
       );
       return;
     }
@@ -1843,7 +2091,9 @@ export class SharedGuest {
       const { lastSent: _moved, ...rest } = oldGuest;
       computer.setGuest(
         oldKept.book.share,
-        rest.draft === undefined && rest.both === undefined ? undefined : rest,
+        rest.draft === undefined && rest.both === undefined && rest.floor === undefined
+          ? undefined
+          : rest,
       );
     }
   }
@@ -1856,7 +2106,7 @@ export class SharedGuest {
     readonly keptAt: string;
     readonly artifact: ConnectSharedArtifact;
     readonly shows: ReadonlyArray<SharedKeptShown>;
-  }): void {
+  }): string {
     const { store } = this.#options;
     // Deduplicate if the exact same share/kind/writtenAt was already saved.
     for (const existing of store.works.values()) {
@@ -1865,7 +2115,7 @@ export class SharedGuest {
         existing.kind === input.kind &&
         existing.writtenAt === input.writtenAt
       ) {
-        return;
+        return existing.workId;
       }
     }
     const workId = randomUUID();
@@ -1882,6 +2132,7 @@ export class SharedGuest {
       artifact: input.artifact,
       shows: input.shows,
     });
+    return workId;
   }
 
   #pacedAt({ book }: KeptShare): number {
@@ -1924,7 +2175,15 @@ export class SharedGuest {
       }
     }
     for (const shown of draftShows) {
-      if (kept.book.things[shown.thing] !== undefined) byName.set(shown.name, shown);
+      if (shown.secret !== undefined && kept.book.things[shown.thing] !== undefined) {
+        byName.set(shown.name, {
+          name: shown.name,
+          thing: shown.thing,
+          sha256: shown.sha256,
+          bytes: shown.bytes,
+          secret: shown.secret,
+        });
+      }
     }
     const names = [...byName.keys()];
     const result: SharedShowing[] = [];

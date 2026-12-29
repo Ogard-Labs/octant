@@ -16,7 +16,7 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type { ConnectSharedRight } from "@octant/contracts/connect-shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { OTHER } from "../connectHost.test-support";
-import { madePicture, picture } from "../library/connectLibraryService.test-support";
+import { madePicture, madeVideo, picture } from "../library/connectLibraryService.test-support";
 import { isConnectorAppRunGrant } from "../../canvas/canvasDesignPage";
 import {
   gives,
@@ -372,8 +372,21 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     );
     expect(ben.status.others[0]?.unsent).toBe(true);
 
-    // Anna begins the share anew.
-    const begun = await anna.does({ kind: "begin-anew", shares: [share] });
+    // Anna reviews the recipient list and begins the share anew.
+    const { list } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((person) => person.own !== true && person.may !== "own")
+          .map((person) => ({
+            person: person.person,
+            may: person.may as "view" | "edit",
+            cards: [...person.cards],
+          })),
+      },
+    ];
+    const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed });
     const nextShare = begun.begunAnew?.[0]?.next;
     expect(nextShare).toBeDefined();
     expect(begun.begunAnew?.[0]?.reinvite).toEqual([]);
@@ -467,12 +480,25 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     anna.instead.state = realState;
     await anna.looks();
 
-    // Anna edits block t1 on her artifact, then begins the share anew.
+    // Anna edits block t1 on her artifact, then reviews and begins the share anew.
     await anna.has.write("Anna newer on new share", {
       canvasId,
       shows: [paragraph("a1", "Anna v1"), paragraph("b1", "Ben v1")],
     });
-    const begun = await anna.does({ kind: "begin-anew", shares: [share] });
+    const { list } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((person) => person.own !== true && person.may !== "own")
+          .map((person) => ({
+            person: person.person,
+            may: person.may as "view" | "edit",
+            cards: [...person.cards],
+          })),
+      },
+    ];
+    const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed });
     const nextShare = begun.begunAnew?.[0]?.next;
     expect(nextShare).toBeDefined();
 
@@ -713,5 +739,296 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(afterEnd.outcome.kind).toBe("unavailable");
     const historyAfterEnd = await ben.shares.pageHistory(share);
     expect(historyAfterEnd.outcome.kind).toBe("unavailable");
+  });
+
+  it("rejects stale-editor writes after a background merge and preserves sequence floor across reconcile", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit", () => ({
+      shows: [paragraph("a1", "Anna block"), paragraph("b1", "Ben block")],
+    }));
+
+    // Ben makes multiple local saves on b1 so his draft sequence exceeds the book place.
+    const initial = await ben.shares.pageGet({ kind: "share", share });
+    if (initial.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(initial.outcome.version.canvasId);
+    const s0 = initial.outcome.version.sequence;
+    let seq = s0;
+    for (let i = 1; i <= 4; i += 1) {
+      const res = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, seq, [
+          paragraph("t1", "Lighthouse"),
+          paragraph("a1", "Anna block"),
+          paragraph("b1", `Ben save ${String(i)}`),
+        ]),
+      );
+      expect(res.result.kind).toBe("accepted");
+      seq = res.result.kind === "accepted" && "sequence" in res.result ? res.result.sequence : 0;
+    }
+    const staleDraftSeq = seq;
+    expect(staleDraftSeq).toBeGreaterThan(s0 + 3);
+
+    // Concurrently, Anna changes a1 and publishes to Connect.
+    await anna.has.write("Lighthouse", {
+      canvasId,
+      shows: [paragraph("a1", "Anna concurrent change"), paragraph("b1", "Ben block")],
+    });
+    await anna.passes(70_000);
+
+    // Ben reads Anna's change and background-sends his merged version.
+    await ben.looks();
+    await ben.passes(70_000);
+    await ben.looks();
+
+    // After background merge changed the document, exposed sequence strictly advances past staleDraftSeq.
+    const mergedPage = await ben.shares.pageGet({ kind: "share", share });
+    expect(mergedPage.outcome.kind).toBe("ready");
+    if (mergedPage.outcome.kind === "ready") {
+      expect(mergedPage.outcome.version.sequence).toBeGreaterThan(staleDraftSeq);
+      expect(texts(mergedPage.outcome.version.definition)).toMatchObject({
+        a1: "Anna concurrent change",
+        b1: "Ben save 4",
+      });
+    }
+
+    // A stale editor pinned at staleDraftSeq MUST be rejected as stale-version (never overwriting Anna's a1).
+    const staleAttempt = await ben.shares.pageEdit(
+      share,
+      docEdit(cid, staleDraftSeq, [
+        paragraph("t1", "Lighthouse"),
+        paragraph("a1", "Anna block"),
+        paragraph("b1", "Stale overwrite"),
+      ]),
+    );
+    expect(staleAttempt.result.kind).toBe("denied");
+    if (staleAttempt.result.kind === "denied") {
+      expect(staleAttempt.result.denialCode).toBe("stale-version");
+    }
+
+    // Even if reconcile runs after Anna appends another version, sequence stays monotonic above staleDraftSeq.
+    await anna.has.write("Lighthouse", {
+      canvasId,
+      shows: [paragraph("a1", "Anna second change"), paragraph("b1", "Ben save 4")],
+    });
+    await anna.passes(70_000);
+    await ben.looks();
+    const afterReconcile = await ben.shares.pageGet({ kind: "share", share });
+    expect(afterReconcile.outcome.kind).toBe("ready");
+    if (afterReconcile.outcome.kind === "ready") {
+      expect(afterReconcile.outcome.version.sequence).toBeGreaterThan(staleDraftSeq);
+    }
+  });
+
+  it("imports a concurrent guest version that races with the owner closing the share", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+        paragraph("t1", "Concurrent guest win"),
+      ]),
+    );
+
+    // Intercept Anna's close append: right before her first close hits Connect, Ben publishes his version!
+    let raced = false;
+    anna.instead.add = async (request) => {
+      if (!raced && request.share === share) {
+        raced = true;
+        delete anna.instead.add;
+        await ben.passes(70_000);
+      }
+      return await anna.service.add(request);
+    };
+
+    await anna.does({ kind: "stop", share });
+    expect(raced).toBe(true);
+    expect(anna.status.own).toEqual([]);
+    // Anna's artifact imported Ben's concurrent version before signing the close!
+    expect(texts(anna.head(canvasId).definition)).toMatchObject({ t1: "Concurrent guest win" });
+  });
+
+  it("rejects begin-anew on stale reviewed membership and resumes cleanly without parallel publishing after interruption", async () => {
+    const CARA = "cara@example.com";
+    const at = await sharingService({ emails: ["me@example.com", OTHER, CARA] });
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const cara = await SharingHost.signedIn(at, "Cara", CARA);
+    const written = await anna.has.write("Roadmap");
+    const canvasId = String(written.canvasId);
+    const { code: codeBen, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: codeBen, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const askBen = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: askBen.invitation,
+      answer: askBen.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+
+    // Capture a reviewed snapshot containing ONLY Ben before Cara joins.
+    const { list: onlyBenList } = await anna.does({ kind: "list", share });
+    const staleReviewed = [
+      {
+        share,
+        people: (onlyBenList?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({ person: p.person, may: p.may as "view" | "edit", cards: [...p.cards] })),
+      },
+    ];
+
+    // Now Cara joins too.
+    const { code: codeCara } = await gives(anna, canvasId, "view");
+    await cara.does({ kind: "ask", pasted: codeCara, name: "Cara", hasCompared: false });
+    await anna.looks();
+    const askCara = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: askCara.invitation,
+      answer: askCara.answer,
+      may: "view",
+      hasCompared: false,
+    });
+
+    // Submitting the stale snapshot (without Cara) is refused with membership-changed!
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: staleReviewed }),
+    ).toBe("membership-changed");
+
+    // Now review the complete membership (Ben + Cara).
+    const { list: fullList } = await anna.does({ kind: "list", share });
+    const fullReviewed = [
+      {
+        share,
+        people: (fullList?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({ person: p.person, may: p.may as "view" | "edit", cards: [...p.cards] })),
+      },
+    ];
+    expect(fullReviewed[0]?.people).toHaveLength(2);
+
+    // Interrupt the 2nd guest transfer (Cara's `give`) with a transient error.
+    let addCalls = 0;
+    let interruptedNextShare: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        addCalls += 1;
+        interruptedNextShare ??= request.share;
+        // Call 1: open, Call 2: version, Call 3: give Ben, Call 4: give Cara -> fail transiently!
+        if (addCalls === 4) {
+          return { status: "refused", kind: "unavailable" };
+        }
+      }
+      return await anna.service.add(request);
+    };
+
+    const interrupted = await anna.refusal({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: fullReviewed,
+    });
+    expect(interrupted).toBe("unavailable");
+    expect(interruptedNextShare).toBeDefined();
+
+    // While interrupted, writing locally does NOT publish in parallel to both shares.
+    delete anna.instead.add;
+    await anna.has.write("Roadmap mid-replacement", { canvasId });
+    await anna.passes(70_000);
+    await ben.looks();
+    const benPage = await ben.shares.pageGet({ kind: "share", share });
+    expect(benPage.outcome.kind).toBe("ready");
+    if (benPage.outcome.kind === "ready") {
+      expect(texts(benPage.outcome.version.definition)).toEqual({ t1: "Roadmap" });
+    }
+
+    // Retrying begin-anew reuses the SAME successor share, transfers Cara (not reinvite), and closes old share!
+    const resumed = await anna.does({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: fullReviewed,
+    });
+    expect(resumed.begunAnew).toEqual([{ from: share, next: interruptedNextShare, reinvite: [] }]);
+    await ben.looks();
+    await cara.looks();
+    expect(ben.status.others.map((o) => o.share)).toEqual([interruptedNextShare]);
+    expect(cara.status.others.map((o) => o.share)).toEqual([interruptedNextShare]);
+  }, 15_000);
+
+  it("recovers kept work with missing unplayed video via explicit partial copy while keeping ordinary copy atomic", async () => {
+    const png = picture(4_000);
+    const clipBytes = picture(16_000);
+    const { anna, ben, share } = await shareBetweenHosts("edit", (owner) => {
+      const pic = madePicture(owner.has, png);
+      const clip = madeVideo(owner.has, clipBytes);
+      return { shows: [pic.block, clip.block] };
+    });
+
+    // Block media fetches on Ben while he edits text beside the unplayed video (offline/revoked before download).
+    ben.instead.file = async () => ({ status: "refused", kind: "unavailable" });
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const { version } = got.outcome;
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [
+        paragraph("t1", "Ben offline text edit"),
+        ...version.definition.blocks.filter((b) => String(b.blockId) !== "t1"),
+      ]),
+    );
+    await ben.shares.idle();
+
+    // Anna stops sharing; Ben sees the share end and restarts Octant (even while offline).
+    await anna.does({ kind: "stop", share });
+    delete ben.instead.file;
+    await ben.looks();
+    await ben.restarts();
+    ben.instead.state = async () => ({ status: "refused", kind: "unreachable" });
+    await ben.looks();
+
+    // Kept work persists across restart and reports missing media cleanly.
+    const work = ben.status.work?.find((w) => w.share === share && w.kind === "unsent");
+    expect(work).toBeDefined();
+    expect(work?.missingMedia).toMatchObject({
+      images: 1,
+      videos: 1,
+      total: 2,
+      canFetch: false,
+      digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+
+    // Ordinary keep-copy refuses atomically without creating an incomplete copy.
+    expect(
+      await ben.refusal({ kind: "keep-copy", from: { kind: "work", workId: work!.workId } }),
+    ).toBe("media-missing");
+    expect(ben.copies).toHaveLength(0);
+
+    // Wrong expectedMissingDigest is rejected with media-changed.
+    expect(
+      await ben.refusal({
+        kind: "keep-work-without-missing-media",
+        workId: work!.workId,
+        expectedMissingDigest: "0".repeat(64),
+      }),
+    ).toBe("media-changed");
+    expect(ben.copies).toHaveLength(0);
+
+    // Explicit partial-copy recovery succeeds with Ben's edited text and inert placeholders.
+    const recovered = await ben.does({
+      kind: "keep-work-without-missing-media",
+      workId: work!.workId,
+      expectedMissingDigest: work!.missingMedia!.digest,
+    });
+    expect(recovered.copied?.title).toBe("Lighthouse");
+    expect(ben.copies).toHaveLength(1);
+    const copiedDef = ben.copies[0]!.definition;
+    expect(texts(copiedDef)).toMatchObject({ t1: "Ben offline text edit" });
+    expect(copiedDef.blocks.some((b) => b.kind === "video" || b.kind === "image")).toBe(false);
+    expect(
+      copiedDef.blocks.filter((b) => b.kind === "callout" && b.text.includes("placeholder")),
+    ).toHaveLength(2);
+    // Original 30-day kept work stays intact after recovery!
+    expect(ben.status.work?.some((w) => w.workId === work!.workId)).toBe(true);
   });
 });

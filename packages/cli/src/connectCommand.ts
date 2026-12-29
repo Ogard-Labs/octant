@@ -234,9 +234,19 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         return 0;
       }
       case "sign-out": {
-        const { connect, kind, refused } = await run(input.session, {
-          kind: "sign-out",
-        });
+        let outcome = await run(input.session, { kind: "sign-out" });
+        let sharesWarned = false;
+        if (
+          outcome.connect.signedIn !== undefined &&
+          (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked")
+        ) {
+          sharesWarned = true;
+          input.stderr.write(
+            `${outcome.refused ?? "Could not finish closing shared artifacts."}\n`,
+          );
+          outcome = await run(input.session, { kind: "sign-out", sharesAnyway: true });
+        }
+        const { connect, kind, refused } = outcome;
         if (connect.signedIn !== undefined && refused !== undefined) return fail(refused);
         say("Signed out of Octant Connect. Only what you paired with a code stays paired.");
         if (refused !== undefined) {
@@ -246,6 +256,10 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
                 ? STILL_ACCEPTED
                 : "Octant Connect did not confirm it, so this computer may still be on its list. Take it off on another of your computers."
             }\n`,
+          );
+        } else if (sharesWarned) {
+          input.stderr.write(
+            "Other people may still have access to your shared artifacts until you stop sharing from another accepted computer.\n",
           );
         }
         return 0;

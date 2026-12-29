@@ -1,6 +1,7 @@
 import {
   connectSharedBothWords,
   connectSharedLacksWords,
+  connectSharedMissingMediaWords,
   connectSharedRightLabel,
   connectSharedStandingWords,
   connectSharedWorkWords,
@@ -15,7 +16,7 @@ import type {
   ConnectSharedHostWork,
   ConnectSharedPageTarget,
 } from "@octant/contracts/connect-shared-host";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -65,6 +66,7 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
   const [comparingAsked, setComparingAsked] = useState<ConnectSharedHostAsked>();
   const [managingOwn, setManagingOwn] = useState<ConnectSharedHostOwn>();
   const [discardingWork, setDiscardingWork] = useState<ConnectSharedHostWork>();
+  const [recoveringWork, setRecoveringWork] = useState<ConnectSharedHostWork>();
   const [beginningHeld, setBeginningHeld] = useState<ReadonlyArray<ConnectSharedHostOwn>>();
   const [actionNotice, setActionNotice] = useState<string>();
   const [actionError, setActionError] = useState<string>();
@@ -83,16 +85,52 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
   const keepWorkCopy = async (item: ConnectSharedHostWork) => {
     setActionNotice(undefined);
     setActionError(undefined);
+    if (item.missingMedia !== undefined && !item.missingMedia.canFetch) {
+      setRecoveringWork(item);
+      return;
+    }
     const outcome = await shares.run({
       kind: "keep-copy",
       from: { kind: "work", workId: item.workId },
     });
     if (outcome.refused !== undefined) {
+      const updated = outcome.status?.work?.find((each) => each.workId === item.workId) ?? item;
+      if (outcome.kind === "media-missing" && updated.missingMedia !== undefined) {
+        setRecoveringWork(updated);
+        return;
+      }
       setActionError(outcome.refused);
       return;
     }
     if (outcome.copied !== undefined) {
       setActionNotice(`Kept “${outcome.copied.title}” as your own artifact.`);
+      props.onOpenCopied?.(outcome.copied);
+    }
+  };
+
+  const keepWorkWithoutMissingMedia = async (item: ConnectSharedHostWork) => {
+    const missing = item.missingMedia;
+    if (missing === undefined) return;
+    setActionNotice(undefined);
+    setActionError(undefined);
+    const outcome = await shares.run({
+      kind: "keep-work-without-missing-media",
+      workId: item.workId,
+      expectedMissingDigest: missing.digest,
+    });
+    if (outcome.refused !== undefined) {
+      if (outcome.kind === "media-changed") {
+        const updated = outcome.status?.work?.find((each) => each.workId === item.workId);
+        setRecoveringWork(updated?.missingMedia === undefined ? undefined : updated);
+      }
+      setActionError(outcome.refused);
+      return;
+    }
+    setRecoveringWork(undefined);
+    if (outcome.copied !== undefined) {
+      setActionNotice(
+        `Kept “${outcome.copied.title}” with placeholders for missing media. Your saved work stays on this computer until ${connectDay(item.keptUntil, now)}.`,
+      );
       props.onOpenCopied?.(outcome.copied);
     }
   };
@@ -422,6 +460,14 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
                     <span>Kept until {connectDay(item.keptUntil, now)}</span>
                   </span>
                   <p className="connect-shared__detail">{connectSharedWorkWords(item.kind)}</p>
+                  {item.missingMedia === undefined ? null : (
+                    <p className="connect-shared__detail">
+                      This computer has your edits, but{" "}
+                      {connectSharedMissingMediaWords(item.missingMedia)}{" "}
+                      {item.missingMedia.total === 1 ? "is missing" : "are missing"}. You can keep a
+                      copy with placeholders for those files.
+                    </p>
+                  )}
                 </div>
                 <div className="connect-shared__actions">
                   <OctantButton
@@ -517,6 +563,27 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
       </OctantDialogPresence>
 
       <OctantDialogPresence>
+        {recoveringWork === undefined || recoveringWork.missingMedia === undefined ? null : (
+          <ConnectWorkMissingMediaDialog
+            busy={shares.busy}
+            item={recoveringWork}
+            now={now}
+            onClose={() => setRecoveringWork(undefined)}
+            onKeepWithoutMissing={() => void keepWorkWithoutMissingMedia(recoveringWork)}
+            onRetryFull={
+              recoveringWork.missingMedia.canFetch
+                ? () => {
+                    const current = recoveringWork;
+                    setRecoveringWork(undefined);
+                    void keepWorkCopy(current);
+                  }
+                : undefined
+            }
+          />
+        )}
+      </OctantDialogPresence>
+
+      <OctantDialogPresence>
         {beginningHeld === undefined || beginningHeld.length === 0 ? null : (
           <ConnectBeginAnewDialog
             onClose={() => setBeginningHeld(undefined)}
@@ -527,6 +594,63 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
         )}
       </OctantDialogPresence>
     </div>
+  );
+}
+
+function ConnectWorkMissingMediaDialog(props: {
+  readonly item: ConnectSharedHostWork;
+  readonly now: number;
+  readonly busy: boolean;
+  readonly onKeepWithoutMissing: () => void;
+  readonly onRetryFull?: (() => void) | undefined;
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const missing = props.item.missingMedia;
+  if (missing === undefined) return null;
+  const summary = connectSharedMissingMediaWords(missing);
+  const until = connectDay(props.item.keptUntil, props.now);
+  return (
+    <OctantDialog
+      className="connect-shared__dialog"
+      describedBy={descriptionId}
+      label="Keep a copy without missing media"
+      labelledBy={titleId}
+      onClose={props.onClose}
+      open
+    >
+      <OctantDialogHeader
+        description={`This computer has your edits, but ${summary} ${missing.total === 1 ? "is missing" : "are missing"}. You can keep a copy with placeholders for those files. Your saved work stays here until ${until}.`}
+        descriptionId={descriptionId}
+        onClose={props.onClose}
+        title={`Keep a copy of “${props.item.title}”?`}
+        titleId={titleId}
+      />
+      <OctantDialogFooter>
+        <OctantButton disabled={props.busy} onClick={props.onClose} type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        {props.onRetryFull === undefined ? null : (
+          <OctantButton
+            disabled={props.busy}
+            onClick={props.onRetryFull}
+            type="button"
+            variant="secondary"
+          >
+            Try again
+          </OctantButton>
+        )}
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onKeepWithoutMissing}
+          type="button"
+          variant="default"
+        >
+          Keep a copy without missing media
+        </OctantButton>
+      </OctantDialogFooter>
+    </OctantDialog>
   );
 }
 
@@ -586,23 +710,36 @@ function ConnectPasteInvitationDialog(props: {
   const pasteId = useId();
   const nameId = useId();
   const [pasted, setPasted] = useState("");
-  const [found, setFound] = useState<ConnectSharedHostFound>();
+  const [checked, setChecked] = useState<{
+    readonly pasted: string;
+    readonly found: ConnectSharedHostFound;
+    readonly ownCard?: string | undefined;
+  }>();
   const [displayName, setDisplayName] = useState(shares.status?.name ?? "");
   const [hasCompared, setHasCompared] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [askedDone, setAskedDone] = useState(false);
+  const checkTokenRef = useRef(0);
+
+  const found = checked?.found;
 
   const checkInvitation = async () => {
     const text = pasted.trim();
     if (text === "" || shares.busy) return;
+    const token = (checkTokenRef.current += 1);
     setProblem(undefined);
     setNeedsSignIn(false);
-    setFound(undefined);
+    setChecked(undefined);
     setHasCompared(false);
     const outcome = await shares.run({ kind: "find", pasted: text });
+    if (checkTokenRef.current !== token) return;
     if (outcome.found !== undefined) {
-      setFound(outcome.found);
+      setChecked({
+        pasted: text,
+        found: outcome.found,
+        ownCard: outcome.status?.card ?? shares.status?.card,
+      });
       return;
     }
     if (outcome.kind === "no-sign-in" || outcome.kind === "invitation-elsewhere") {
@@ -612,18 +749,24 @@ function ConnectPasteInvitationDialog(props: {
   };
 
   const askToBeLetIn = async () => {
-    if (found === undefined || shares.busy) return;
+    if (checked === undefined || shares.busy) return;
     const trimmed = displayName.trim();
     if (trimmed === "") {
       setProblem("Enter the name you want others to see.");
       return;
     }
     setProblem(undefined);
+    const ownCard = checked.ownCard ?? shares.status?.card;
     const outcome = await shares.run({
       kind: "ask",
-      pasted: pasted.trim(),
+      pasted: checked.pasted,
       name: trimmed,
       hasCompared,
+      expected: {
+        offer: checked.found.offer,
+        card: checked.found.card,
+        ...(ownCard === undefined ? {} : { ownCard }),
+      },
     });
     if (outcome.refused !== undefined) {
       setProblem(outcome.refused);
@@ -632,13 +775,14 @@ function ConnectPasteInvitationDialog(props: {
     setAskedDone(true);
   };
 
-  const myCard = shares.status?.card;
+  const myCard = checked?.ownCard ?? shares.status?.card;
   const mustCompare = found?.mustCompare === true;
   const canAsk =
+    checked !== undefined &&
     found !== undefined &&
     found.hasAsked !== true &&
     displayName.trim() !== "" &&
-    (!mustCompare || hasCompared);
+    (!mustCompare || (hasCompared && myCard !== undefined));
 
   return (
     <OctantDialog
@@ -688,8 +832,10 @@ function ConnectPasteInvitationDialog(props: {
               autoFocus
               id={pasteId}
               onChange={(event) => {
+                checkTokenRef.current += 1;
                 setPasted(event.target.value);
-                setFound(undefined);
+                setChecked(undefined);
+                setHasCompared(false);
                 setProblem(undefined);
                 setNeedsSignIn(false);
               }}

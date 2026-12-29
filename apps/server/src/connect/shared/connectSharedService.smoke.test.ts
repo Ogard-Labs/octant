@@ -137,6 +137,7 @@ describe("sharing an artifact", () => {
       const pasted = `Hi Ben!\n${code}\n`;
       const { found } = await ben.does({ kind: "find", pasted });
       expect(found).toEqual({
+        offer: expect.stringMatching(/^[0-9a-f]{64}$/),
         name: "Anna",
         address: ME,
         card: anna.status.card,

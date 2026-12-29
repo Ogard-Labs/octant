@@ -5,26 +5,40 @@
 // network. docs/design/connect-shared-artifacts.md, "The files" and "What a
 // computer keeps", owns the rules.
 
+import { createHash } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  CanvasBlockId,
-  CanvasDefinition,
-  CanvasDesignAssetResolution,
-  CanvasDesignBlock,
-  CanvasDesignFontFaceResolution,
-  CanvasDesignRunOutcome,
-  CanvasDesignAssetsOutcome,
-  CanvasFrameTheme,
-  CanvasId,
-  CanvasVersionId,
-  CanvasVideoBlock,
+import {
+  CANVAS_SCHEMA_VERSION,
+  canvasImageBlockAssets,
+  canvasImageBlockDrawsPicture,
+  decodeCanvasBlock,
+  decodeCanvasDefinition,
+  type CanvasBlock,
+  type CanvasBlockId,
+  type CanvasDefinition,
+  type CanvasDesignAssetResolution,
+  type CanvasDesignBlock,
+  type CanvasDesignFontFaceResolution,
+  type CanvasDesignRunOutcome,
+  type CanvasDesignAssetsOutcome,
+  type CanvasFrameTheme,
+  type CanvasId,
+  type CanvasVersionId,
+  type CanvasVideoBlock,
 } from "@octant/contracts/canvas";
-import { canvasImageBlockAssets, canvasImageBlockDrawsPicture } from "@octant/contracts/canvas";
 import type { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
+import type { ConnectSharedHostMissingMedia } from "@octant/contracts/connect-shared-host";
 import { canvasDesignPageData, referencedBundledDesignFonts } from "@octant/domain";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
-import { canvasVideoName } from "@octant/domain/canvas-enclosures";
+import {
+  canvasEnclosures,
+  canvasFontFileName,
+  canvasPictureName,
+  canvasVideoName,
+  isCanvasFontNameOf,
+} from "@octant/domain/canvas-enclosures";
+import { readConnectSharedArtifact } from "@octant/domain/connect-shared-artifact";
 import type { LibraryThing } from "@octant/domain/connect-library-enclosures";
 import {
   resolveCanvasDesignAssets,
@@ -37,7 +51,7 @@ import type { CanvasFontCatalogService } from "../../canvas/canvasFontCatalogSer
 import type { ConnectSharedClient } from "./connectSharedClient";
 import { openSharedPiece } from "./connectSharedFiles";
 import { sharedDigestOf } from "./connectSharedKeys";
-import type { SharedKeptShown, SharedStore } from "./connectSharedStore";
+import type { SharedKeptShown, SharedKeptWork, SharedStore } from "./connectSharedStore";
 
 /** Combined wire-size cap matching `canvasRoutes.ts` so responses stay bounded. */
 const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
@@ -70,6 +84,8 @@ export async function readSharedShownBytes(
   source: SharedAssetSource,
   shown: SharedKeptShown,
 ): Promise<Buffer | undefined> {
+  if (shown.secret === undefined) return undefined;
+  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
   const { canFetch, share, workId } = source;
   const pieces: Buffer[] = [];
   for (let index = 0; index < shown.files.length; index += 1) {
@@ -90,7 +106,7 @@ export async function readSharedShownBytes(
       if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
       else store.putShown(share, file.digest, locked);
     }
-    const opened = openSharedPiece(share, shown, index, locked);
+    const opened = openSharedPiece(share, content, index, locked);
     if (opened === undefined) return undefined;
     pieces.push(opened);
   }
@@ -317,6 +333,273 @@ export async function readSharedVideoFile(input: {
   return { path, size: bytes.byteLength };
 }
 
+/** Free disk space left untouched when caching shared media locally. */
+export const SHARED_MEDIA_FREE_RESERVE_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Fetches (when needed and within free-space reserve), verifies piece-by-piece
+ * with streaming SHA-256, and caches one shown thing without retaining large
+ * collections in memory. Returns `true` when every piece is verified and cached.
+ */
+export async function verifyAndCacheSharedShown(
+  { client, store }: SharedAssetDeps,
+  source: SharedAssetSource,
+  shown: SharedKeptShown,
+  options?: {
+    readonly freeReserveBytes?: number;
+    readonly goesOn?: () => boolean;
+  },
+): Promise<"ok" | "waits" | "missing" | "no-room"> {
+  if (shown.secret === undefined) return "missing";
+  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
+  const { canFetch, share, workId } = source;
+  const freeReserve = options?.freeReserveBytes ?? SHARED_MEDIA_FREE_RESERVE_BYTES;
+  const hash = createHash("sha256");
+  let totalBytes = 0;
+  for (let index = 0; index < shown.files.length; index += 1) {
+    if (options?.goesOn !== undefined && !options.goesOn()) return "waits";
+    const file = shown.files[index];
+    if (file === undefined) return "missing";
+    let locked =
+      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
+      store.shown(share, file.digest);
+    if (locked === undefined) {
+      if (!canFetch) return "missing";
+      if (freeReserve > 0 && store.freeBytes() - file.bytes < freeReserve) {
+        return "no-room";
+      }
+      const reply = await client.file(share, file.digest);
+      if (reply.status !== "ok") return "missing";
+      const bytes = reply.value;
+      if (bytes.byteLength !== file.bytes || sharedDigestOf(bytes) !== file.digest) {
+        return "missing";
+      }
+      locked = Buffer.from(bytes);
+      if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
+      else store.putShown(share, file.digest, locked);
+    }
+    const opened = openSharedPiece(share, content, index, locked);
+    if (opened === undefined) return "missing";
+    hash.update(opened);
+    totalBytes += opened.byteLength;
+  }
+  return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256 ? "ok" : "missing";
+}
+
+/** Whether every piece file of `shown` is already present locally with a readable vault secret. */
+export function isSharedShownCachedLocally(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+): boolean {
+  if (shown.secret === undefined) return false;
+  return shown.files.every(
+    (file) =>
+      (workId !== undefined && store.hasWorkShown(workId, file.digest)) ||
+      store.hasShown(share, file.digest),
+  );
+}
+
+/** Deterministic SHA-256 digest over a set of missing shown descriptors. */
+export function missingMediaDigestOf(
+  missing: ReadonlyArray<Pick<SharedKeptShown, "name" | "sha256" | "bytes">>,
+): string {
+  const canonical = missing
+    .map(({ bytes, name, sha256 }) => `${name}|${sha256}|${String(bytes)}`)
+    .toSorted()
+    .join("\n");
+  return sharedDigestOf(`octant/share-missing-media/v1\n${canonical}`);
+}
+
+/** Classifies a shown descriptor by enclosure kind (image, video, font). */
+function shownKindOf(
+  shown: SharedKeptShown,
+  definition: CanvasDefinition | undefined,
+): "video" | "image" | "font" | "other" {
+  if (shown.name.startsWith("video:")) return "video";
+  if (shown.name.startsWith("google-font:")) return "font";
+  if (definition !== undefined) {
+    for (const enclosure of canvasEnclosures(definition)) {
+      if (enclosure.kind === "video" && enclosure.name === shown.name) return "video";
+      if (enclosure.kind === "picture" && enclosure.name === shown.name) return "image";
+      if (enclosure.kind === "font-file" && enclosure.name === shown.name) return "font";
+      if (enclosure.kind === "google-font" && isCanvasFontNameOf(enclosure, shown.name)) {
+        return "font";
+      }
+    }
+  }
+  return "image";
+}
+
+/** Inspects which media declared by a 30-day kept work item is missing on this computer. */
+export function inspectWorkMedia(input: {
+  readonly store: SharedStore;
+  readonly work: SharedKeptWork;
+  readonly canFetch: boolean;
+}): ConnectSharedHostMissingMedia | undefined {
+  const { canFetch, store, work } = input;
+  const missing = work.shows.filter(
+    (shown) => !isSharedShownCachedLocally(store, work.share, shown, work.workId),
+  );
+  if (missing.length === 0) return undefined;
+  return summarizeMissingMedia(missing, readConnectSharedArtifact(work.artifact), canFetch);
+}
+
+/** Builds a missing-media summary and manifest digest from an explicit list of missing items. */
+export function summarizeMissingMedia(
+  missing: ReadonlyArray<SharedKeptShown>,
+  definition: CanvasDefinition | undefined,
+  canFetch: boolean,
+): ConnectSharedHostMissingMedia | undefined {
+  if (missing.length === 0) return undefined;
+  let images = 0;
+  let videos = 0;
+  let fonts = 0;
+  for (const shown of missing) {
+    const kind = shownKindOf(shown, definition);
+    if (kind === "video") videos += 1;
+    else if (kind === "font") fonts += 1;
+    else if (kind === "image") images += 1;
+  }
+  return {
+    images,
+    videos,
+    fonts,
+    total: missing.length,
+    digest: missingMediaDigestOf(missing),
+    canFetch,
+  } as ConnectSharedHostMissingMedia;
+}
+
+/** Inspects uncached media on an open share that can be downloaded for offline use. */
+export function inspectUncachedMedia(
+  store: SharedStore,
+  source: SharedAssetSource,
+): { readonly count: number; readonly bytes: number } | undefined {
+  if (!source.canFetch) return undefined;
+  let count = 0;
+  let bytes = 0;
+  const seen = new Set<string>();
+  for (const shown of source.shows.values()) {
+    const key = `${shown.sha256}/${String(shown.bytes)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!isSharedShownCachedLocally(store, source.share, shown, source.workId)) {
+      count += 1;
+      bytes += shown.bytes;
+    }
+  }
+  return count === 0 ? undefined : { count, bytes };
+}
+
+/**
+ * Replaces missing images and videos with inert descriptive placeholders and
+ * drops missing font/design asset references without ever introducing live
+ * local paths, generated assets, or remote URLs.
+ */
+export function sanitizeDefinitionForMissingMedia(
+  definition: CanvasDefinition,
+  missingNames: ReadonlySet<string>,
+): CanvasDefinition | undefined {
+  const blocks: CanvasBlock[] = [];
+  for (const block of definition.blocks) {
+    if (block.kind === "image") {
+      const assets = canvasImageBlockAssets(block);
+      const isMissing = assets.some(({ source }) => missingNames.has(canvasPictureName(source)));
+      if (isMissing) {
+        const label = block.title ?? block.caption ?? block.alt;
+        const captionNote =
+          block.caption !== undefined && block.caption !== label ? ` ${block.caption}` : "";
+        const altNote = block.alt !== label && block.alt !== block.caption ? ` (${block.alt})` : "";
+        blocks.push(
+          decodeCanvasBlock({
+            blockId: block.blockId,
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "callout",
+            tone: "warning",
+            ...(block.title === undefined ? {} : { title: block.title }),
+            text: `Missing picture placeholder: ${label}${altNote}.${captionNote} This picture was not saved on this computer before the share ended.`,
+          }),
+        );
+        continue;
+      }
+      blocks.push(block);
+      continue;
+    }
+    if (block.kind === "video") {
+      const videoName = canvasVideoName(String(block.generatedVideoJobId));
+      if (missingNames.has(videoName)) {
+        const label = block.caption ?? block.alt;
+        const altNote = block.alt !== label ? ` (${block.alt})` : "";
+        blocks.push(
+          decodeCanvasBlock({
+            blockId: block.blockId,
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "callout",
+            tone: "warning",
+            text: `Missing video placeholder: ${label}${altNote}. This video was not saved on this computer before the share ended.`,
+          }),
+        );
+        continue;
+      }
+      blocks.push(block);
+      continue;
+    }
+    if (block.kind === "design") {
+      const filteredAssets = block.assets?.filter(
+        (asset) => !missingNames.has(canvasPictureName(asset.source)),
+      );
+      const filteredFonts = block.fonts?.filter((font) => !isFontMissing(font, missingNames));
+      const { assets: _assets, fonts: _fonts, ...restBlock } = block;
+      blocks.push({
+        ...restBlock,
+        ...(filteredAssets !== undefined && filteredAssets.length > 0
+          ? { assets: filteredAssets }
+          : {}),
+        ...(filteredFonts !== undefined && filteredFonts.length > 0
+          ? { fonts: filteredFonts }
+          : {}),
+      });
+      continue;
+    }
+    blocks.push(block);
+  }
+
+  let designSystem = definition.designSystem;
+  if (designSystem?.fonts !== undefined) {
+    const keptFonts = designSystem.fonts.filter((font) => !isFontMissing(font, missingNames));
+    const { fonts: _oldFonts, ...restLook } = designSystem;
+    designSystem = keptFonts.length > 0 ? { ...restLook, fonts: keptFonts } : restLook;
+  }
+
+  try {
+    const { designSystem: _oldLook, ...restDef } = definition;
+    return decodeCanvasDefinition({
+      ...restDef,
+      ...(designSystem === undefined ? {} : { designSystem }),
+      blocks,
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+function isFontMissing(
+  font: NonNullable<CanvasDesignBlock["fonts"]>[number],
+  missingNames: ReadonlySet<string>,
+): boolean {
+  if (font.source.kind === "project-file") {
+    return missingNames.has(canvasFontFileName(font.source.path));
+  }
+  const lower = font.family.trim().toLowerCase();
+  const prefix = `google-font:${lower}|`;
+  for (const name of missingNames) {
+    if (name.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
 export type SharedEnclosureCopyOutcome =
   | { readonly status: "ok" }
   | { readonly status: "failed"; readonly reason: "missing-asset" | "no-room" };
@@ -339,9 +622,9 @@ export async function readAllSharedShownBytes(
 }
 
 /**
- * Copies every shown picture, video, and font into the person's own enclosure store
- * for Keep a copy. Refuses without marking the copy complete if any declared asset
- * cannot be fetched or cannot be stored locally.
+ * Copies verified shown pictures, videos, and fonts into the person's own
+ * enclosure store one item at a time. Refuses atomically if any requested asset
+ * cannot be verified or cannot be stored locally.
  */
 export async function copySharedEnclosuresToLocal(input: {
   readonly deps: SharedAssetDeps;
@@ -351,20 +634,44 @@ export async function copySharedEnclosuresToLocal(input: {
   readonly madeAt: number;
   readonly enclosures: CanvasEnclosureStore;
   readonly prefetched?: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
+  readonly onlyNames?: ReadonlySet<string>;
 }): Promise<SharedEnclosureCopyOutcome> {
-  const { deps, enclosures, madeAt, prefetched, source, targetCanvasId, targetVersionId } = input;
-  const fetched = prefetched ?? (await readAllSharedShownBytes(deps, source));
-  if (fetched === undefined) {
-    return { status: "failed", reason: "missing-asset" };
-  }
+  const {
+    deps,
+    enclosures,
+    madeAt,
+    onlyNames,
+    prefetched,
+    source,
+    targetCanvasId,
+    targetVersionId,
+  } = input;
   const things: LibraryThing[] = [];
-  for (const { bytes, name } of fetched) {
-    const kept = enclosures.keepBytes(targetCanvasId, bytes);
-    if (kept === undefined) {
-      enclosures.forget([targetCanvasId]);
-      return { status: "failed", reason: "no-room" };
+  if (prefetched !== undefined) {
+    for (const { bytes, name } of prefetched) {
+      if (onlyNames !== undefined && !onlyNames.has(name)) continue;
+      const kept = enclosures.keepBytes(targetCanvasId, bytes);
+      if (kept === undefined) {
+        enclosures.forget([targetCanvasId]);
+        return { status: "failed", reason: "no-room" };
+      }
+      things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
     }
-    things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
+  } else {
+    for (const [name, shown] of source.shows) {
+      if (onlyNames !== undefined && !onlyNames.has(name)) continue;
+      const bytes = await readSharedShownBytes(deps, source, shown);
+      if (bytes === undefined) {
+        enclosures.forget([targetCanvasId]);
+        return { status: "failed", reason: "missing-asset" };
+      }
+      const kept = enclosures.keepBytes(targetCanvasId, bytes);
+      if (kept === undefined) {
+        enclosures.forget([targetCanvasId]);
+        return { status: "failed", reason: "no-room" };
+      }
+      things.push({ name, sha256: kept.sha256, bytes: kept.bytes });
+    }
   }
   const version = { canvasId: targetCanvasId, versionId: targetVersionId, madeAt };
   enclosures.wereMade([version]);

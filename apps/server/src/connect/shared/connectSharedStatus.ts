@@ -21,6 +21,7 @@ import type { UtcTimestamp } from "@octant/contracts/events";
 import { ConnectName, type ConnectEntryId } from "@octant/contracts/octant-connect";
 import { SHARED_OWNER, sharedBookUse } from "@octant/domain/connect-shared-book";
 import { Schema } from "effect";
+import { inspectWorkMedia } from "./connectSharedAssets";
 import { SHARED_END_COUNTS_MS, type SharedComputer } from "./connectSharedComputer";
 import type { SharedGuest } from "./connectSharedGuest";
 import type { SharedHomeLook } from "./connectSharedHome";
@@ -112,7 +113,7 @@ export function sharedHostStatus(given: SharedStatusGiven): ConnectSharedHostSta
     (member) => given.entryOf(member) ?? [],
   );
   const reportTo = state?.reportTo;
-  const work = open === undefined ? [] : workOf(open.store, given.now);
+  const work = open === undefined ? [] : workOf(open, given.now);
   return {
     ...(address === undefined ? {} : { address }),
     ...(why === undefined ? {} : { problem: why }),
@@ -305,19 +306,33 @@ function otherOf(
   ];
 }
 
-function workOf(store: SharedStore, now: number): ReadonlyArray<ConnectSharedHostWork> {
+function workOf(
+  { computer, store, sync }: Open,
+  now: number,
+): ReadonlyArray<ConnectSharedHostWork> {
   return [...store.works.values()]
     .filter((work) => now - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS)
     .toSorted((one, other) => Date.parse(other.writtenAt) - Date.parse(one.writtenAt))
-    .map((work) => ({
-      workId: work.workId,
-      share: work.share as ConnectSharedHostWork["share"],
-      kind: work.kind,
-      title: work.title.slice(0, TITLE_MOST),
-      ...(work.from === undefined ? {} : { from: work.from as ConnectSharedHostWork["from"] }),
-      writtenAt: work.writtenAt as UtcTimestamp,
-      keptUntil: timeOf(Date.parse(work.keptAt) + SHARED_END_COUNTS_MS),
-    }));
+    .map((work) => {
+      const keptShare = computer.share(work.share);
+      const { head, trouble } = sync.there(work.share);
+      const canFetch =
+        keptShare !== undefined &&
+        keptShare.end === undefined &&
+        trouble === undefined &&
+        head?.stopped !== true;
+      const missingMedia = inspectWorkMedia({ store, work, canFetch });
+      return {
+        workId: work.workId,
+        share: work.share as ConnectSharedHostWork["share"],
+        kind: work.kind,
+        title: work.title.slice(0, TITLE_MOST),
+        ...(work.from === undefined ? {} : { from: work.from as ConnectSharedHostWork["from"] }),
+        writtenAt: work.writtenAt as UtcTimestamp,
+        keptUntil: timeOf(Date.parse(work.keptAt) + SHARED_END_COUNTS_MS),
+        ...(missingMedia === undefined ? {} : { missingMedia }),
+      };
+    });
 }
 
 function textOf(computer: SharedComputer, kept: KeptShare) {

@@ -75,6 +75,7 @@ interface FilePlace {
   readonly person: number;
   /** One that is known here and whose bytes are lost. */
   readonly lost: StoredSharedFile | undefined;
+  readonly replacementCredit: number;
 }
 
 /**
@@ -378,10 +379,33 @@ export class Shares {
     const { accountId } = asker;
     const { ownerId } = held;
     const whose = { ownerId, from: accountId };
+    const replacementCredit = this.#replacementCredit(ownerId, share, person, held);
     const fits =
       this.#records.space(ownerId).files < MOST_FILES &&
-      sharedRoomFits(this.#store, this.#room, whose, bytes);
-    return fits ? { status: "may", ownerId, accountId, person, lost: known } : notTaken("full");
+      sharedRoomFits(this.#store, this.#room, whose, bytes, replacementCredit);
+    return fits
+      ? { status: "may", ownerId, accountId, person, lost: known, replacementCredit }
+      : notTaken("full");
+  }
+
+  #replacementCredit(
+    ownerId: string,
+    share: string,
+    person: number,
+    held: { readonly after?: string | undefined },
+  ): number {
+    if (person !== SHARED_OWNER || held.after === undefined) return 0;
+    const predecessor = this.#records.share(held.after);
+    if (
+      predecessor === undefined ||
+      predecessor.overAt !== undefined ||
+      predecessor.ownerId !== ownerId
+    ) {
+      return 0;
+    }
+    return this.#records.book(share)?.versions.length === 0
+      ? this.#records.shareFileBytes(predecessor.share)
+      : 0;
   }
 
   async addFile(
@@ -395,23 +419,77 @@ export class Shares {
     if (place.status !== "may") return place;
     const { accountId, lost, ownerId, person } = place;
     const isGuest = person !== SHARED_OWNER;
+    const heldNow = this.#records.share(share);
+    const creditBefore =
+      heldNow === undefined ? 0 : this.#replacementCredit(ownerId, share, person, heldNow);
+    // Re-check room synchronously immediately before reserving so concurrent uploads cannot
+    // race across the microtask boundary returned by `await this.mayAddFile(...)`.
+    const fitsBefore =
+      this.#records.space(ownerId).files < MOST_FILES &&
+      sharedRoomFits(
+        this.#store,
+        this.#room,
+        { ownerId, from: accountId },
+        bytes.byteLength,
+        creditBefore,
+      );
+    if (!fitsBefore) return notTaken("full");
     if (isGuest && this.#sent.take(accountId) > 0) return notTaken("too-many");
     const { disk } = this.#records;
-    const giveBack = this.#room.take(ownerId, bytes.byteLength);
+    let released = false;
+    const giveBackRaw = this.#room.take(ownerId, bytes.byteLength, accountId);
+    const giveBack = () => {
+      if (released) return;
+      released = true;
+      giveBackRaw();
+    };
     try {
       const name = await disk.write(share, bytes);
       const within = this.#within(asking, share);
+      const own =
+        "status" in within ? undefined : this.#records.personOf(share, within.asker.accountId);
       const now = this.#records.file(share, digest);
-      const isWanted = !("status" in within) && within.held.overAt === undefined;
+      const refusal: Outcome | undefined =
+        "status" in within
+          ? within
+          : within.held.overAt !== undefined || within.held.ownerId === undefined
+            ? notTaken("over")
+            : own === undefined || !mayWrite(own)
+              ? refused("not-allowed")
+              : within.held.isHeld
+                ? notTaken("held")
+                : !this.#records.takes()
+                  ? notTaken("off")
+                  : undefined;
+      if (refusal !== undefined) {
+        giveBack();
+        await disk.remove(share, [name]);
+        return refusal;
+      }
+      const creditAfter =
+        "status" in within
+          ? 0
+          : this.#replacementCredit(ownerId, share, within.person, within.held);
+      // Our own upload is already reserved in `this.#room`, so `bytes = 0` checks whether
+      // persisted usage + all in-flight uploads (including this one) still fit within limits.
+      const fitsNow =
+        now !== undefined ||
+        (this.#records.space(ownerId).files < MOST_FILES &&
+          sharedRoomFits(this.#store, this.#room, { ownerId, from: accountId }, 0, creditAfter));
+      if (!fitsNow) {
+        giveBack();
+        await disk.remove(share, [name]);
+        return notTaken("full");
+      }
       // Somebody may have sent the same while the disk was writing.
-      if (isWanted && now === undefined) {
+      if (now === undefined) {
         this.#records.putFile(share, { digest, bytes: bytes.byteLength, name, person });
-      } else if (isWanted && now?.name === lost?.name) {
+      } else if (now.name === lost?.name) {
         this.#records.replaceFile(share, digest, name);
       } else {
         await disk.remove(share, [name]);
       }
-      return isWanted ? DONE : notTaken("over");
+      return DONE;
     } finally {
       giveBack();
     }

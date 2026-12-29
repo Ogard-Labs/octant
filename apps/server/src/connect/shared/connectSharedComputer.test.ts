@@ -2,21 +2,37 @@
 // with a signed list and a service that only this test speaks for.
 
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectSharedStatement } from "@octant/contracts/connect-shared";
+import type { ConnectSharedFile, ConnectSharedStatement } from "@octant/contracts/connect-shared";
+import { decodeConnectSharedArtifact } from "@octant/contracts/connect-shared-version";
 import type { LibraryAcceptance } from "@octant/domain/connect-library-rows";
 import { afterEach, describe, expect, it } from "vitest";
+import { openSqlite } from "../../persistence/sqlitePort";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import {
   exampleCurveKey,
   exampleHostSignature,
 } from "../library/connectLibraryVectors.test-support";
 import { LibraryVault } from "../library/connectLibraryVault";
+import { readSharedShownBytes } from "./connectSharedAssets";
 import { SharedComputer } from "./connectSharedComputer";
-import { makeSharedCard, sharedCardNameOf, stateSharedCard } from "./connectSharedKeys";
-import { SharedStore } from "./connectSharedStore";
+import { lockSharedPiece, newSharedSecret, sharedThingIs } from "./connectSharedFiles";
+import {
+  makeSharedCard,
+  sharedCardNameOf,
+  sharedDigestOf,
+  stateSharedCard,
+} from "./connectSharedKeys";
+import { SharedPeople } from "./connectSharedPeople";
+import { SharedRun } from "./connectSharedRun";
+import {
+  sharedShownSecretsAt,
+  SharedStore,
+  workShownSecretsAt,
+  type SharedKeptShown,
+} from "./connectSharedStore";
 
 const cleanUp: Array<() => void> = [];
 afterEach(() => cleanUp.splice(0).forEach((each) => each()));
@@ -81,7 +97,7 @@ async function computerOfOne() {
   });
   const vault = await LibraryVault.make(credentials);
   const restarts = () => new SharedComputer({ store, vault, sign: one.sign, now: Date.now });
-  return { computer: restarts(), restarts };
+  return { computer: restarts(), folder, restarts, store, vault };
 }
 
 const said = ({ card, knows, number }: ConnectSharedStatement) => ({
@@ -206,5 +222,287 @@ describe("the card that a computer goes by", () => {
     const next = computer.card([first]);
     expect(next).toMatchObject({ entry: acceptance.entry, number: 1 });
     expect(sharedCardNameOf(next.card)).not.toBe(sharedCardNameOf(first.card));
+  });
+});
+
+describe("recipient trust, vault-protected attachment secrets, and active-share pruning", () => {
+  const sampleArtifact = decodeConnectSharedArtifact({
+    schemaVersion: 1,
+    title: "Shared note",
+    blocks: [{ blockId: "t1", schemaVersion: 1, kind: "rich-text", text: "Hello" }],
+  });
+
+  it("never enumerates or grants from an unmet owner share book", async () => {
+    const { computer, store } = await computerOfOne();
+    computer.goBy(list(), { knows: [], statements: [] });
+    computer.card([]);
+    const own = computer.own;
+    if (own === undefined) throw new Error("expected local card");
+
+    const share = "ab".repeat(16);
+    const guestCard = makeSharedCard().keys;
+    const run = new SharedRun({ share, own, at: () => "2026-12-29T10:00:00.000Z" });
+    run.open({ cards: [own.card], mark: "1".repeat(64), name: "Anna" });
+    run.give({ may: "view", cards: [guestCard.card], name: "Spoofed Guest" });
+    computer.wrote(share, { entries: run.request.entries, keys: run.made });
+    // Explicitly ensure the book is NOT met (e.g., injected by Connect before trust is established).
+    const unmet = computer.share(share);
+    if (unmet === undefined) throw new Error("expected book");
+    expect(unmet.isMet).toBeUndefined();
+
+    const say = { say: async () => undefined } as never;
+    const people = new SharedPeople({ computer, sync: say });
+    expect(people.known()).toEqual([]);
+    expect(
+      await people.give("cd".repeat(16), { share: share as never, person: 1 }, "view"),
+    ).toEqual({
+      status: "not-met",
+    });
+
+    // Once the book is established (`isMet: true`), the guest appears as a known recipient.
+    store.put({ ...unmet, isMet: true });
+    expect(people.known()).toEqual([{ share, person: 1, name: "Spoofed Guest" }]);
+  });
+
+  it("protects draft, lastSent, and kept-work attachment secrets in the vault, migrates legacy rows, and fails closed on credential loss", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-shared-vault-"));
+    cleanUp.push(() => rmSync(folder, { recursive: true, force: true }));
+    const savedCreds = new Map<string, string>();
+    const creds: ProviderCredentialStore = {
+      has: async (ref: string) => savedCreds.has(ref),
+      resolve: async (ref: string) => savedCreds.get(ref) ?? Promise.reject(new Error("Missing")),
+      set: async (ref: string, secret: string) => void savedCreds.set(ref, secret),
+      delete: async (ref: string) => void savedCreds.delete(ref),
+    } as never;
+
+    const share = "ef".repeat(16);
+    const workId = "work-secret-1";
+    const plainBytes = Buffer.from("secret-attachment-bytes");
+    const secret = newSharedSecret();
+    const content = {
+      sha256: sharedDigestOf(plainBytes),
+      bytes: plainBytes.byteLength,
+      secret,
+    };
+    const locked = lockSharedPiece(share, content, 0, plainBytes);
+    const shown: SharedKeptShown = {
+      name: "generated-image:img-1",
+      thing: 1,
+      sha256: content.sha256,
+      bytes: content.bytes,
+      secret,
+      files: [{ digest: locked.digest, bytes: locked.bytes }],
+    };
+
+    const store1 = new SharedStore(folder);
+    const vault1 = await LibraryVault.of(creds, store1.kept, () => store1.kept.forgetSecrets());
+    const comp1 = new SharedComputer({
+      store: store1,
+      vault: vault1,
+      sign: one.sign,
+      now: Date.now,
+    });
+    comp1.goBy(list(), { knows: [], statements: [] });
+    comp1.card([]);
+    const run = new SharedRun({ share, own: comp1.own!, at: () => "2026-12-29T10:00:00.000Z" });
+    run.open({ cards: [comp1.own!.card], mark: "2".repeat(64), name: "Anna" });
+    comp1.wrote(share, { entries: run.request.entries, keys: run.made });
+
+    store1.putShown(share, locked.digest, locked.data);
+    store1.putWorkShown(workId, locked.digest, locked.data);
+    comp1.setGuest(share, {
+      draft: {
+        revision: 1,
+        sequence: 2,
+        baseEntry: "",
+        base: sampleArtifact,
+        artifact: sampleArtifact,
+        shows: [shown],
+        since: 1,
+        last: 2,
+      },
+      lastSent: {
+        entry: "a".repeat(64),
+        place: 2,
+        at: "2026-12-29T10:00:00.000Z",
+        artifact: sampleArtifact,
+        shows: [shown],
+      },
+    });
+    store1.putWork({
+      workId,
+      share,
+      kind: "unsent",
+      title: "Shared note",
+      writtenAt: "2026-12-29T10:00:00.000Z",
+      keptAt: "2026-12-29T10:00:00.000Z",
+      artifact: sampleArtifact,
+      shows: [shown],
+    });
+    store1.close();
+
+    // Raw SQLite JSON must NOT contain the plaintext attachment secret anywhere.
+    const rawDb = openSqlite(join(folder, "shares.sqlite"));
+    const shareJson = (
+      rawDb.prepare("SELECT kept FROM shares WHERE share = ?").get(share) as { kept: string }
+    ).kept;
+    const workJson = (
+      rawDb.prepare("SELECT kept FROM work WHERE work_id = ?").get(workId) as { kept: string }
+    ).kept;
+    expect(shareJson).not.toContain(secret);
+    expect(workJson).not.toContain(secret);
+    rawDb.close();
+
+    // Reopening with the same vault hydrates the secrets and decrypts the attachment cleanly.
+    const store2 = new SharedStore(folder);
+    const vault2 = await LibraryVault.of(creds, store2.kept, () => store2.kept.forgetSecrets());
+    store2.attachVault(vault2);
+    expect(store2.shares.get(share)?.guest?.draft?.shows[0]?.secret).toBe(secret);
+    expect(store2.shares.get(share)?.guest?.lastSent?.shows[0]?.secret).toBe(secret);
+    expect(store2.work(workId)?.shows[0]?.secret).toBe(secret);
+    const decrypted = await readSharedShownBytes(
+      { store: store2, client: { file: async () => ({ status: "refused", kind: "not-found" }) } },
+      {
+        share,
+        workId,
+        canFetch: false,
+        shows: new Map([[shown.name, store2.work(workId)!.shows[0]!]]),
+      },
+      store2.work(workId)!.shows[0]!,
+    );
+    expect(decrypted?.toString("utf8")).toBe("secret-attachment-bytes");
+    store2.close();
+
+    // Legacy migration: write a legacy plaintext secret into SQLite JSON and verify attachVault scrubs & migrates it.
+    const legacyDb = openSqlite(join(folder, "shares.sqlite"));
+    const legacySecret = newSharedSecret();
+    const legacyWork = {
+      workId: "work-legacy-1",
+      share,
+      kind: "unsent",
+      title: "Legacy",
+      writtenAt: "2026-12-29T10:00:00.000Z",
+      keptAt: "2026-12-29T10:00:00.000Z",
+      artifact: sampleArtifact,
+      shows: [{ ...shown, secret: legacySecret }],
+    };
+    legacyDb
+      .prepare("INSERT INTO work VALUES (?, ?)")
+      .run("work-legacy-1", JSON.stringify(legacyWork));
+    legacyDb.close();
+
+    const store3 = new SharedStore(folder);
+    const vault3 = await LibraryVault.of(creds, store3.kept, () => store3.kept.forgetSecrets());
+    store3.attachVault(vault3);
+    expect(store3.work("work-legacy-1")?.shows[0]?.secret).toBe(legacySecret);
+    store3.close();
+    const afterMigrateDb = openSqlite(join(folder, "shares.sqlite"));
+    const migratedJson = (
+      afterMigrateDb.prepare("SELECT kept FROM work WHERE work_id = ?").get("work-legacy-1") as {
+        kept: string;
+      }
+    ).kept;
+    expect(migratedJson).not.toContain(legacySecret);
+    afterMigrateDb.close();
+
+    // Credential loss: clearing credential broker resets vault secrets; text stays readable, attachment fails closed.
+    savedCreds.clear();
+    const store4 = new SharedStore(folder);
+    const vault4 = await LibraryVault.of(creds, store4.kept, () => store4.kept.forgetSecrets());
+    store4.attachVault(vault4);
+    expect(store4.work(workId)?.artifact.title).toBe("Shared note");
+    expect(store4.work(workId)?.shows[0]?.secret).toBeUndefined();
+    const failedRead = await readSharedShownBytes(
+      { store: store4, client: { file: async () => ({ status: "refused", kind: "not-found" }) } },
+      {
+        share,
+        workId,
+        canFetch: false,
+        shows: new Map([[shown.name, store4.work(workId)!.shows[0]!]]),
+      },
+      store4.work(workId)!.shows[0]!,
+    );
+    expect(failedRead).toBeUndefined();
+
+    // Deletion cleans up secrets prefixes.
+    store4.deleteWork(workId);
+    expect(store4.kept.secrets(vault4, workShownSecretsAt(workId)).size).toBe(0);
+    store4.forget(share);
+    expect(store4.kept.secrets(vault4, sharedShownSecretsAt(share)).size).toBe(0);
+    store4.close();
+  });
+
+  it("prunes cached attachment pieces and decoded video files on active shares when versions roll past 50", async () => {
+    const { computer, store } = await computerOfOne();
+    computer.goBy(list(), { knows: [], statements: [] });
+    computer.card([]);
+    const own = computer.own!;
+    const share = "12".repeat(16);
+
+    const oldBytes = Buffer.from("old-video-bytes");
+    const oldSecret = newSharedSecret();
+    const oldContent = {
+      sha256: sharedDigestOf(oldBytes),
+      bytes: oldBytes.byteLength,
+      secret: oldSecret,
+    };
+    const oldPiece = lockSharedPiece(share, oldContent, 0, oldBytes);
+
+    const keptBytes = Buffer.from("kept-video-bytes");
+    const keptSecret = newSharedSecret();
+    const keptContent = {
+      sha256: sharedDigestOf(keptBytes),
+      bytes: keptBytes.byteLength,
+      secret: keptSecret,
+    };
+    const keptPiece = lockSharedPiece(share, keptContent, 0, keptBytes);
+
+    const run = new SharedRun({ share, own, at: () => "2026-12-29T10:00:00.000Z" });
+    run.open({ cards: [own.card], mark: "3".repeat(64), name: "Anna" });
+    const dummyFile = (i: number): ConnectSharedFile => ({
+      digest: sharedDigestOf(`version-${String(i)}`),
+      bytes: 4096 as ConnectSharedFile["bytes"],
+    });
+    // Version 1 brings thing 1 (oldPiece) and thing 2 (keptPiece).
+    run.version({
+      file: dummyFile(1),
+      brings: [
+        {
+          is: sharedThingIs(share, oldContent),
+          files: [{ digest: oldPiece.digest, bytes: oldPiece.bytes }],
+        },
+        {
+          is: sharedThingIs(share, keptContent),
+          files: [{ digest: keptPiece.digest, bytes: keptPiece.bytes }],
+        },
+      ],
+      shows: [[1, 2]],
+    });
+    computer.wrote(share, { entries: run.request.entries, keys: run.made });
+    store.putShown(share, oldPiece.digest, oldPiece.data);
+    store.putShown(share, keptPiece.digest, keptPiece.data);
+    const oldVideoPath = join(store.videoCacheFolder(share), oldContent.sha256);
+    writeFileSync(oldVideoPath, oldBytes);
+    expect(store.hasShown(share, oldPiece.digest)).toBe(true);
+    expect(existsSync(oldVideoPath)).toBe(true);
+
+    // Append 50 more versions showing only thing 2 (keptPiece), pushing version 1 (and thing 1) out of the 50-version window.
+    for (let i = 2; i <= 51; i += 1) {
+      const kept = computer.share(share)!;
+      const nextRun = new SharedRun({
+        share,
+        book: kept.book,
+        keys: computer.keys(share),
+        own,
+        at: () => "2026-12-29T10:01:00.000Z",
+      });
+      nextRun.version({ file: dummyFile(i), shows: [[2, 2]] });
+      computer.wrote(share, { entries: nextRun.request.entries, keys: nextRun.made });
+    }
+
+    // Active share sweep prunes oldPiece (no longer in book.things) while keeping keptPiece!
+    computer.sweep(new Set([share]), { needs: () => false, shown: () => new Set() });
+    expect(store.hasShown(share, oldPiece.digest)).toBe(false);
+    expect(store.hasShown(share, keptPiece.digest)).toBe(true);
   });
 });

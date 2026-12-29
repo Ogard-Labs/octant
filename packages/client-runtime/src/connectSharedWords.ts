@@ -6,6 +6,7 @@
 import type {
   ConnectSharedHostBoth,
   ConnectSharedHostHeldBack,
+  ConnectSharedHostMissingMedia,
   ConnectSharedHostOwn,
   ConnectSharedHostRefusalKind,
   ConnectSharedHostStanding,
@@ -52,6 +53,12 @@ const REFUSALS: Readonly<Record<SharedOnlyRefusalKind, string>> &
   "artifact-stays": "This artifact cannot take changes right now.",
   "artifact-held-back": "Something in this artifact cannot be shared as written.",
   "artifact-too-large": "This artifact is too large to share.",
+  "membership-changed":
+    "Who is in this share changed while you were reviewing it. Review the list again before beginning anew.",
+  "media-missing":
+    "Some pictures, videos or fonts in this copy are not on this computer and cannot be fetched.",
+  "media-changed":
+    "Which pictures, videos or fonts are missing changed. Review the list and try again.",
   "no-sign-in": "Sign in to Octant Connect first.",
   "not-allowed": "Octant Connect has not accepted this computer yet, or it may not do that.",
   "not-offered":
@@ -286,6 +293,30 @@ export function connectSharedWorkWords(kind: ConnectSharedHostWork["kind"]): str
     case "close-unkept":
       return "Shared version kept for 30 days because the artifact could not take it in when the share closed.";
   }
+}
+
+/** Human-readable count of missing pictures, videos, and fonts in a kept work item. */
+export function connectSharedMissingMediaWords(missing: ConnectSharedHostMissingMedia): string {
+  const parts: string[] = [];
+  if (missing.videos > 0) {
+    parts.push(missing.videos === 1 ? "1 video" : `${String(missing.videos)} videos`);
+  }
+  if (missing.images > 0) {
+    parts.push(missing.images === 1 ? "1 picture" : `${String(missing.images)} pictures`);
+  }
+  if (missing.fonts > 0) {
+    parts.push(missing.fonts === 1 ? "1 font" : `${String(missing.fonts)} fonts`);
+  }
+  const other = missing.total - missing.videos - missing.images - missing.fonts;
+  if (other > 0) {
+    parts.push(other === 1 ? "1 file" : `${String(other)} files`);
+  }
+  const [first, second] = parts;
+  if (first === undefined) return "some media";
+  if (second === undefined) return first;
+  if (parts.length === 2) return `${first} and ${second}`;
+  const last = parts.at(-1);
+  return last === undefined ? parts.join(", ") : `${parts.slice(0, -1).join(", ")} and ${last}`;
 }
 
 /**

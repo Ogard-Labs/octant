@@ -1,5 +1,7 @@
+import { connectLibrarySizeWords } from "@octant/client-runtime/connect-library-words";
 import {
   connectSharedBothWords,
+  connectSharedMissingMediaWords,
   connectSharedRefusalWords,
   connectSharedRightLabel,
   connectSharedStandingWords,
@@ -151,6 +153,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const [reportOpen, setReportOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState<"one" | "all">();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmPartialCopy, setConfirmPartialCopy] = useState(false);
+  const partialTitleId = useId();
+  const partialDescId = useId();
   const [actionMessage, setActionMessage] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [preservedWorkId, setPreservedWorkId] = useState<string>();
@@ -398,16 +403,17 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             },
           });
           if (answer.result.kind === "accepted") {
-            const saved = answer.shares.work?.findLast(
-              (entry) => entry.share === share && entry.kind === "unsent",
-            );
-            setPreservedWork(saved?.workId);
+            const savedWorkId =
+              answer.workId ??
+              answer.shares.work?.find((entry) => entry.share === share && entry.kind === "unsent")
+                ?.workId;
+            setPreservedWork(savedWorkId);
             editSession.discard();
             setActionError(undefined);
             setActionMessage(
               "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
             );
-            return saved?.workId === undefined ? { ok: true } : { ok: true, workId: saved.workId };
+            return savedWorkId === undefined ? { ok: true } : { ok: true, workId: savedWorkId };
           }
           setActionError(
             editFailureMessage(
@@ -868,8 +874,21 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       : undefined;
     const copyFrom: ConnectSharedPageTarget =
       savedWorkId === undefined ? activeTarget : { kind: "work", workId: savedWorkId };
+    if (
+      copyFrom.kind === "work" &&
+      meta?.missingMedia !== undefined &&
+      !meta.missingMedia.canFetch
+    ) {
+      setConfirmPartialCopy(true);
+      return;
+    }
     const outcome = await shares.run({ kind: "keep-copy", from: copyFrom });
     if (outcome.refused !== undefined) {
+      if (outcome.kind === "media-missing" && copyFrom.kind === "work") {
+        await loadPage(shares, activeTarget, true);
+        setConfirmPartialCopy(true);
+        return;
+      }
       setActionError(outcome.refused);
       return;
     }
@@ -877,6 +896,50 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       setActionMessage(`Kept “${outcome.copied.title}” as your own artifact.`);
       props.onOpenCopied?.(outcome.copied);
     }
+  };
+
+  const keepCopyWithoutMissingMedia = async () => {
+    if (shares === undefined || shares.busy) return;
+    const workId =
+      props.target.kind === "work"
+        ? props.target.workId
+        : (preservedWorkIdRef.current ?? preservedWorkId);
+    const missing = meta?.missingMedia;
+    if (workId === undefined || missing === undefined) return;
+    setActionError(undefined);
+    setActionMessage(undefined);
+    const outcome = await shares.run({
+      kind: "keep-work-without-missing-media",
+      workId,
+      expectedMissingDigest: missing.digest,
+    });
+    if (outcome.refused !== undefined) {
+      if (outcome.kind === "media-changed") {
+        await loadPage(shares, activeTarget, true);
+      }
+      setActionError(outcome.refused);
+      return;
+    }
+    setConfirmPartialCopy(false);
+    if (outcome.copied !== undefined) {
+      setActionMessage(
+        `Kept “${outcome.copied.title}” with placeholders for missing media. Your saved work stays on this computer${meta?.keptUntil === undefined ? "" : ` until ${connectDay(meta.keptUntil, now)}`}.`,
+      );
+      props.onOpenCopied?.(outcome.copied);
+    }
+  };
+
+  const cacheMediaForOffline = async () => {
+    if (shares === undefined || shares.busy) return;
+    setActionError(undefined);
+    setActionMessage(undefined);
+    const outcome = await shares.run({ kind: "cache-media", target: activeTarget });
+    if (outcome.refused !== undefined) {
+      setActionError(outcome.refused);
+      return;
+    }
+    setActionMessage("Downloaded media to this computer for offline use.");
+    await loadPage(shares, activeTarget, true);
   };
 
   const confirmLeaveShare = async () => {
@@ -1031,6 +1094,51 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           <OctantAlert tone="neutral">
             {connectSharedWorkWords(meta.workKind)}
             {meta.keptUntil === undefined ? "" : ` Kept until ${connectDay(meta.keptUntil, now)}.`}
+          </OctantAlert>
+        ) : null}
+
+        {isWork && meta?.missingMedia !== undefined ? (
+          <OctantAlert
+            action={
+              <OctantButton
+                disabled={shares?.busy === true}
+                onClick={() => setConfirmPartialCopy(true)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Keep a copy without missing media…
+              </OctantButton>
+            }
+            tone="warning"
+          >
+            This computer has your edits, but {connectSharedMissingMediaWords(meta.missingMedia)}{" "}
+            {meta.missingMedia.total === 1 ? "is missing" : "are missing"}. You can keep a copy with
+            placeholders for those files.
+            {meta.keptUntil === undefined
+              ? ""
+              : ` Your saved work stays here until ${connectDay(meta.keptUntil, now)}.`}
+          </OctantAlert>
+        ) : null}
+
+        {!isWork && meta?.uncachedMedia !== undefined ? (
+          <OctantAlert
+            action={
+              <OctantButton
+                disabled={shares?.busy === true}
+                onClick={() => void cacheMediaForOffline()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Download media for offline use ({connectLibrarySizeWords(meta.uncachedMedia.bytes)})
+              </OctantButton>
+            }
+            tone="neutral"
+          >
+            {meta.uncachedMedia.count === 1
+              ? "1 picture, video or font in this artifact is not saved on this computer yet."
+              : `${String(meta.uncachedMedia.count)} pictures, videos or fonts in this artifact are not saved on this computer yet.`}
           </OctantAlert>
         ) : null}
 
@@ -1255,6 +1363,62 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
               ? `This removes every artifact ${fromName} shares with you from all of your computers. Sharing again will take a new invitation. Anything you wrote stays on this computer for 30 days.`
               : `This removes the artifact, its files, and its keys from all of your computers. Sharing it with you again will take a new invitation. Anything you wrote stays on this computer for 30 days.`}
           </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+
+      <OctantDialogPresence>
+        {!confirmPartialCopy || meta?.missingMedia === undefined ? null : (
+          <OctantDialog
+            className="connect-shared__dialog"
+            describedBy={partialDescId}
+            label="Keep a copy without missing media"
+            labelledBy={partialTitleId}
+            onClose={() => setConfirmPartialCopy(false)}
+            open
+          >
+            <OctantDialogHeader
+              description={`This computer has your edits, but ${connectSharedMissingMediaWords(meta.missingMedia)} ${meta.missingMedia.total === 1 ? "is missing" : "are missing"}. You can keep a copy with placeholders for those files.${
+                meta.keptUntil === undefined
+                  ? ""
+                  : ` Your saved work stays here until ${connectDay(meta.keptUntil, now)}.`
+              }`}
+              descriptionId={partialDescId}
+              onClose={() => setConfirmPartialCopy(false)}
+              title={`Keep a copy of “${title}”?`}
+              titleId={partialTitleId}
+            />
+            <OctantDialogFooter>
+              <OctantButton
+                disabled={shares?.busy === true}
+                onClick={() => setConfirmPartialCopy(false)}
+                type="button"
+                variant="outline"
+              >
+                Cancel
+              </OctantButton>
+              {meta.missingMedia.canFetch ? (
+                <OctantButton
+                  disabled={shares?.busy === true}
+                  onClick={() => {
+                    setConfirmPartialCopy(false);
+                    void keepCopy();
+                  }}
+                  type="button"
+                  variant="secondary"
+                >
+                  Try again
+                </OctantButton>
+              ) : null}
+              <OctantButton
+                disabled={shares?.busy === true}
+                onClick={() => void keepCopyWithoutMissingMedia()}
+                type="button"
+                variant="default"
+              >
+                Keep a copy without missing media
+              </OctantButton>
+            </OctantDialogFooter>
+          </OctantDialog>
         )}
       </OctantDialogPresence>
 

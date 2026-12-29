@@ -18,6 +18,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -44,6 +45,8 @@ import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBri
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog, type ConfirmQuestion } from "../ui/base/OctantConfirmDialog";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -62,6 +65,7 @@ interface Question {
   readonly body: string;
   readonly confirm: string;
   readonly act: () => Promise<void>;
+  readonly retry?: { readonly label: string; readonly act: () => Promise<void> } | undefined;
 }
 
 /** What was read of one person's account, and what is said and asked about it. */
@@ -150,6 +154,8 @@ export function useConnectAccount(props: {
     [person],
   );
   const opener = useRef<HTMLElement | null>(null);
+  const questionTitleId = useId();
+  const questionDescId = useId();
   const display = useSettingsDisplay();
   const connectName = useNumberedNames(
     [
@@ -231,24 +237,32 @@ export function useConnectAccount(props: {
     if (refused === undefined) await refresh();
   };
   /**
-   * Nothing was done yet: this computer cannot tell where the other's part of
-   * the synced artifacts ends, or only that one can open them, so the person
-   * says whether to go on without.
+   * Nothing was done yet: either the artifact library or shared artifacts raised
+   * a separate warning. Confirming one never suppresses an unseen warning from
+   * the other.
    */
   const askAnyway = (
     { kind, refused }: ConnectOutcome,
-    { title, confirm, name, act }: Pick<Question, "title" | "confirm" | "act"> & { name: string },
+    {
+      title,
+      confirm,
+      name,
+      actLibrary,
+      actShares,
+      retryShares,
+    }: Pick<Question, "title" | "confirm"> & {
+      readonly name: string;
+      readonly actLibrary: () => Promise<void>;
+      readonly actShares: () => Promise<void>;
+      readonly retryShares?: (() => Promise<void>) | undefined;
+    },
   ): boolean => {
-    if (
-      kind !== "library-no-end" &&
-      kind !== "library-short-end" &&
-      kind !== "library-last" &&
-      kind !== "shares-last"
-    ) {
-      return false;
-    }
+    const isLibrary =
+      kind === "library-no-end" || kind === "library-short-end" || kind === "library-last";
+    const isShares = kind === "shares-last" || kind === "shares-unchecked";
+    if (!isLibrary && !isShares) return false;
     const lost =
-      kind === "library-last" || kind === "shares-last"
+      kind === "library-last" || isShares
         ? ""
         : ` If you go on here, the last artifacts ${name} sent may be left out on your other computers.`;
     hold({
@@ -257,32 +271,52 @@ export function useConnectAccount(props: {
         title,
         body: `${refused ?? ""}${lost}`,
         confirm,
-        act,
+        act: isShares ? actShares : actLibrary,
+        ...(kind === "shares-unchecked" && retryShares !== undefined
+          ? { retry: { label: "Try again", act: retryShares } }
+          : {}),
       },
     });
     return true;
   };
-  const takeOff = async (member: ConnectLeftBehind["member"], name: string, anyway?: true) => {
-    const command = { kind: "take-off", member } as const;
-    const outcome = await connect.run(anyway === undefined ? command : { ...command, anyway });
+  type AnywayFlags = { readonly anyway?: true; readonly sharesAnyway?: true };
+  const takeOff = async (
+    member: ConnectLeftBehind["member"],
+    name: string,
+    flags: AnywayFlags = {},
+  ) => {
+    const outcome = await connect.run({
+      kind: "take-off",
+      member,
+      ...(flags.anyway === true ? { anyway: true as const } : {}),
+      ...(flags.sharesAnyway === true ? { sharesAnyway: true as const } : {}),
+    });
     const isAsked = askAnyway(outcome, {
       title: `Take ${name} off anyway?`,
       confirm: "Take off anyway",
       name,
-      act: () => takeOff(member, name, true),
+      actLibrary: () => takeOff(member, name, { ...flags, anyway: true }),
+      actShares: () => takeOff(member, name, { ...flags, sharesAnyway: true }),
+      retryShares: () => takeOff(member, name, flags),
     });
     if (isAsked) return;
     hold({ problem: outcome.refused });
     if (outcome.refused === undefined) await refresh();
   };
-  const signOut = async (entryId: ConnectEntryId, name: string, anyway?: true) => {
-    const command = { kind: "sign-out-entry", entryId } as const;
-    const outcome = await connect.run(anyway === undefined ? command : { ...command, anyway });
+  const signOut = async (entryId: ConnectEntryId, name: string, flags: AnywayFlags = {}) => {
+    const outcome = await connect.run({
+      kind: "sign-out-entry",
+      entryId,
+      ...(flags.anyway === true ? { anyway: true as const } : {}),
+      ...(flags.sharesAnyway === true ? { sharesAnyway: true as const } : {}),
+    });
     const isAsked = askAnyway(outcome, {
       title: `Sign out ${name} anyway?`,
       confirm: "Sign out anyway",
       name,
-      act: () => signOut(entryId, name, true),
+      actLibrary: () => signOut(entryId, name, { ...flags, anyway: true }),
+      actShares: () => signOut(entryId, name, { ...flags, sharesAnyway: true }),
+      retryShares: () => signOut(entryId, name, flags),
     });
     if (isAsked) return;
     const { kind, refused } = outcome;
@@ -295,6 +329,31 @@ export function useConnectAccount(props: {
           : refused,
     });
     if (signedOut) await refresh();
+  };
+  const signOutEverywhere = async (sharesAnyway?: true) => {
+    hold({ addProblem: undefined });
+    const outcome = await connect.run(
+      sharesAnyway === true
+        ? { kind: "sign-out-everywhere", sharesAnyway: true }
+        : { kind: "sign-out-everywhere" },
+    );
+    if (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked") {
+      hold({
+        problem: undefined,
+        question: {
+          title: "Sign out everywhere without finishing shares?",
+          body:
+            outcome.refused ??
+            "Octant could not finish closing or leaving all shared artifacts. Other people may still have access if you continue.",
+          confirm: "Sign out everywhere anyway",
+          act: () => signOutEverywhere(true),
+          retry: { label: "Try again", act: () => signOutEverywhere() },
+        },
+      });
+      return;
+    }
+    hold({ problem: outcome.refused });
+    if (outcome.refused === undefined) await refresh();
   };
   const add = async (kind: "link-provider" | "add-passkey") => {
     hold({ waysInBefore: account === undefined ? undefined : waysIn(account) });
@@ -709,7 +768,7 @@ export function useConnectAccount(props: {
               title: "Sign everything out?",
               body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
               confirm: "Sign out everywhere",
-              act: () => run({ kind: "sign-out-everywhere" }),
+              act: () => signOutEverywhere(),
             })}
             size="sm"
             type="button"
@@ -733,7 +792,56 @@ export function useConnectAccount(props: {
     ),
     question: (
       <OctantDialogPresence>
-        {question === undefined ? null : (
+        {question === undefined ? null : question.retry !== undefined ? (
+          <OctantDialog
+            describedBy={questionDescId}
+            label={question.title}
+            labelledBy={questionTitleId}
+            onClose={() => hold({ question: undefined })}
+            open
+          >
+            <OctantDialogHeader
+              description={question.body}
+              descriptionId={questionDescId}
+              onClose={() => hold({ question: undefined })}
+              title={question.title}
+              titleId={questionTitleId}
+            />
+            <OctantDialogFooter>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => hold({ question: undefined })}
+                type="button"
+                variant="outline"
+              >
+                Cancel
+              </OctantButton>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => {
+                  const retry = question.retry;
+                  hold({ question: undefined });
+                  if (retry !== undefined) void retry.act();
+                }}
+                type="button"
+                variant="secondary"
+              >
+                {question.retry.label}
+              </OctantButton>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => {
+                  hold({ question: undefined });
+                  void question.act();
+                }}
+                type="button"
+                variant="destructive"
+              >
+                {question.confirm}
+              </OctantButton>
+            </OctantDialogFooter>
+          </OctantDialog>
+        ) : (
           <OctantConfirmDialog
             confirmLabel={question.confirm}
             destructive

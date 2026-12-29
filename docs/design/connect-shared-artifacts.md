@@ -579,9 +579,22 @@ artifact, and for Anna with a version by Ben.
 
 Shares lie in a store of their own on each computer, apart from the event journal and from the
 person's own artifacts: the books, the locked files of the versions as they came, what those show once
-it has been fetched, what was written here for as long as [it is kept](#what-a-person-sees), and the keys,
-[kept as the library's are](connect-artifact-library.md#the-keys). The text of a version is fetched at once
-and what it shows when it is opened.
+it has been fetched, what was written here for as long as [it is kept](#what-a-person-sees), and the keys
+(including attachment keys for drafts, last-sent versions and kept work), [kept as the library's
+are](connect-artifact-library.md#the-keys). The text of a version is fetched at once and what it shows
+when it is opened — with one bounded exception for locally authored guest work: once a guest saves a
+draft, their computer pins already-cached media and fetches small missing media referenced by that
+draft in the background up to an 8 MB aggregate budget per snapshot (respecting the 1 GiB free-space
+reserve), while larger media stays on demand with an explicit **Download media for offline use** option.
+Cached attachment pieces and decoded videos for active shares are pruned alongside version history
+whenever older versions roll past the newest 50.
+
+When a share ends or edit access is removed before large or offline media was fetched, kept work
+preserves the person's text and every verified piece already on this computer. Ordinary **Keep a copy**
+remains atomic and refuses to drop declared media silently; for kept work with missing files, the person
+is shown what is missing and can choose **Keep a copy without missing media**, which replaces missing
+pictures and videos with inert placeholders, falls back safely for missing fonts, preserves outside-content
+marking and disabled prototype networking, and leaves the original 30-day kept work intact.
 
 ## What the service does
 
@@ -677,9 +690,17 @@ shares it also:
 - closes no share by a signed entry when it goes in seven days, so the others [keep what they
   have](#when-it-ends).
 
-**The last computer that is in a share** asks first when it signs out, and signs the same, also where the
-person has other computers. Taking it off on another one says that too. Nobody could come back to those
-shares after it.
+**The last computer that is in a share** checks membership authoritatively before signing out, asks
+first, and signs `close` or `left`, also where the person has other computers. If Connect is unreachable
+or closing fails, Octant surfaces the unresolved shares rather than proceeding silently: the person can
+retry or choose **Sign out here anyway**, which deletes local sign-in credentials and warns that other
+people may still have access until another accepted computer stops sharing. Taking a computer off on
+another one checks shares independently of the artifact library — confirming a library warning never
+suppresses a sharing warning — and distinguishes an established empty set from an unavailable check
+(**Take off anyway** may override an unavailable share check, while the signed-list update itself must
+still succeed). For **Sign out everywhere** and immediate account deletion, unresolved share closures
+require explicit acknowledgment before continuing; scheduled seven-day deletion keeps its existing
+non-signed semantics. Nobody could come back to shares after their last computer leaves them.
 
 **What stays on the service** is each book until its 90 days are over, so that the others learn that a
 share is over and can check it. None of it holds an address or a name that anybody outside the share can

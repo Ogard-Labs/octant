@@ -4,7 +4,15 @@
 // what counts. docs/design/connect-shared-artifacts.md, "What a computer
 // keeps", owns the rules.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { ConnectSharedFile } from "@octant/contracts/connect-shared";
 import type {
@@ -14,6 +22,7 @@ import type {
 import type { SharedBook } from "@octant/domain/connect-shared-book";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
 import { ConnectKept } from "../connectKept";
+import type { LibraryVault } from "../library/connectLibraryVault";
 
 /** Somebody signed that this computer is out of a share. */
 export interface SharedEnd {
@@ -55,8 +64,12 @@ export interface SharedBoth {
   readonly isAside?: true;
 }
 
-/** What a kept version shows, with the piece files that lock it. */
-export interface SharedKeptShown extends ConnectSharedShown {
+/**
+ * What a kept version shows, with the piece files that lock it. Its `secret`
+ * is kept only in credential-protected vault storage and omitted from SQLite JSON.
+ */
+export interface SharedKeptShown extends Omit<ConnectSharedShown, "secret"> {
+  readonly secret?: string | undefined;
   readonly files: ReadonlyArray<ConnectSharedFile>;
 }
 
@@ -154,15 +167,56 @@ function assertToken(pattern: RegExp, value: string, label: string): string {
   return value;
 }
 
+function stripShownSecret(shown: SharedKeptShown): Omit<SharedKeptShown, "secret"> {
+  const { secret: _secret, ...rest } = shown;
+  return rest;
+}
+
+function shownSecretSuffix(shown: Pick<SharedKeptShown, "thing" | "sha256" | "bytes">): string {
+  return `${String(shown.thing)}/${shown.sha256}/${String(shown.bytes)}`;
+}
+
+function hasPlaintextSecret(shows: ReadonlyArray<SharedKeptShown> | undefined): boolean {
+  return shows?.some((shown) => shown.secret !== undefined) === true;
+}
+
+function sanitizeShareForDisk(kept: KeptShare): KeptShare {
+  const guest = kept.guest;
+  if (guest === undefined) return kept;
+  const draft =
+    guest.draft === undefined
+      ? undefined
+      : { ...guest.draft, shows: guest.draft.shows.map(stripShownSecret) };
+  const lastSent =
+    guest.lastSent === undefined
+      ? undefined
+      : { ...guest.lastSent, shows: guest.lastSent.shows.map(stripShownSecret) };
+  return {
+    ...kept,
+    guest: {
+      ...guest,
+      ...(draft === undefined ? {} : { draft }),
+      ...(lastSent === undefined ? {} : { lastSent }),
+    },
+  };
+}
+
+function sanitizeWorkForDisk(kept: SharedKeptWork): SharedKeptWork {
+  return { ...kept, shows: kept.shows.map(stripShownSecret) };
+}
+
 export class SharedStore {
   readonly #folder: string;
   readonly #database: SqliteConnection;
   readonly #shares: Map<string, KeptShare>;
   readonly #works: Map<string, SharedKeptWork>;
+  readonly #legacyShares = new Set<string>();
+  readonly #legacyWorks = new Set<string>();
+  #vault: LibraryVault | undefined;
   /** What goes on between runs, each by a name of its own, and keys. */
   readonly kept: ConnectKept;
 
-  constructor(folder: string) {
+  constructor(folder: string, vault?: LibraryVault) {
     this.#folder = folder;
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     this.#database = openSqlite(join(folder, "shares.sqlite"));
@@ -172,11 +226,95 @@ export class SharedStore {
       readonly share: string;
       readonly kept: string;
     }>;
-    this.#shares = new Map(rows.map(({ kept, share }) => [share, JSON.parse(kept)]));
+    this.#shares = new Map();
+    for (const { kept: raw, share } of rows) {
+      const parsed = JSON.parse(raw) as KeptShare;
+      if (
+        hasPlaintextSecret(parsed.guest?.draft?.shows) ||
+        hasPlaintextSecret(parsed.guest?.lastSent?.shows)
+      ) {
+        this.#legacyShares.add(share);
+      }
+      this.#shares.set(share, parsed);
+    }
     const workRows = this.#database
       .prepare("SELECT work_id, kept FROM work")
       .all() as ReadonlyArray<{ readonly work_id: string; readonly kept: string }>;
-    this.#works = new Map(workRows.map(({ kept, work_id }) => [work_id, JSON.parse(kept)]));
+    this.#works = new Map();
+    for (const { kept: raw, work_id } of workRows) {
+      const parsed = JSON.parse(raw) as SharedKeptWork;
+      if (hasPlaintextSecret(parsed.shows)) this.#legacyWorks.add(work_id);
+      this.#works.set(work_id, parsed);
+    }
+    if (vault !== undefined) this.attachVault(vault);
+  }
+
+  /**
+   * Attaches the credential-protected vault, migrates any legacy plaintext
+   * attachment secrets out of SQLite JSON, and hydrates attachment secrets in memory.
+   */
+  attachVault(vault: LibraryVault): void {
+    if (this.#vault === vault) return;
+    this.#vault = vault;
+    this.together(() => {
+      for (const [share, kept] of this.#shares) {
+        const guest = kept.guest;
+        if (guest === undefined) continue;
+        const prefix = sharedShownSecretsAt(share);
+        const migrate = this.#legacyShares.has(share);
+        const hydrate = (shows: ReadonlyArray<SharedKeptShown>): ReadonlyArray<SharedKeptShown> =>
+          shows.map((shown) => {
+            const key = `${prefix}${shownSecretSuffix(shown)}`;
+            if (migrate && shown.secret !== undefined) {
+              this.kept.setSecret(vault, key, Buffer.from(shown.secret, "utf8"));
+            }
+            const secret = this.kept.secret(vault, key)?.toString("utf8");
+            return { ...stripShownSecret(shown), ...(secret === undefined ? {} : { secret }) };
+          });
+        const nextGuest: SharedGuestKept = {
+          ...guest,
+          ...(guest.draft === undefined
+            ? {}
+            : { draft: { ...guest.draft, shows: hydrate(guest.draft.shows) } }),
+          ...(guest.lastSent === undefined
+            ? {}
+            : { lastSent: { ...guest.lastSent, shows: hydrate(guest.lastSent.shows) } }),
+        };
+        const hydrated: KeptShare = { ...kept, guest: nextGuest };
+        if (migrate) {
+          this.#database
+            .prepare(
+              "INSERT INTO shares VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept",
+            )
+            .run(share, JSON.stringify(sanitizeShareForDisk(hydrated)));
+        }
+        this.#shares.set(share, hydrated);
+      }
+      this.#legacyShares.clear();
+
+      for (const [workId, work] of this.#works) {
+        const prefix = workShownSecretsAt(workId);
+        const migrate = this.#legacyWorks.has(workId);
+        const shows = work.shows.map((shown) => {
+          const key = `${prefix}${shownSecretSuffix(shown)}`;
+          if (migrate && shown.secret !== undefined) {
+            this.kept.setSecret(vault, key, Buffer.from(shown.secret, "utf8"));
+          }
+          const secret = this.kept.secret(vault, key)?.toString("utf8");
+          return { ...stripShownSecret(shown), ...(secret === undefined ? {} : { secret }) };
+        });
+        const hydrated: SharedKeptWork = { ...work, shows };
+        if (migrate) {
+          this.#database
+            .prepare(
+              "INSERT INTO work VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept",
+            )
+            .run(workId, JSON.stringify(sanitizeWorkForDisk(hydrated)));
+        }
+        this.#works.set(workId, hydrated);
+      }
+      this.#legacyWorks.clear();
+    });
   }
 
   close(): void {
@@ -197,9 +335,32 @@ export class SharedStore {
 
   put(kept: KeptShare): void {
     const { share } = kept.book;
-    this.#database
-      .prepare("INSERT INTO shares VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept")
-      .run(share, JSON.stringify(kept));
+    const desired = new Map<string, string>();
+    for (const shown of [
+      ...(kept.guest?.draft?.shows ?? []),
+      ...(kept.guest?.lastSent?.shows ?? []),
+    ]) {
+      if (shown.secret !== undefined) desired.set(shownSecretSuffix(shown), shown.secret);
+    }
+    if (desired.size > 0 && this.#vault === undefined) {
+      throw new Error("Shared attachment secrets require an attached vault.");
+    }
+    const sanitized = sanitizeShareForDisk(kept);
+    const prefix = sharedShownSecretsAt(share);
+    this.together(() => {
+      this.#database
+        .prepare("INSERT INTO shares VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept")
+        .run(share, JSON.stringify(sanitized));
+      if (this.#vault !== undefined) {
+        this.kept.forgetSecrets(prefix);
+        for (const [suffix, secret] of desired) {
+          this.kept.setSecret(this.#vault, `${prefix}${suffix}`, Buffer.from(secret, "utf8"));
+        }
+      } else if (kept.guest === undefined) {
+        this.kept.forgetSecrets(prefix);
+      }
+    });
+    this.#legacyShares.delete(share);
     this.#shares.set(share, kept);
   }
 
@@ -209,6 +370,7 @@ export class SharedStore {
       this.#database.prepare("DELETE FROM shares WHERE share = ?").run(share);
       this.empty(share);
     });
+    this.#legacyShares.delete(share);
     this.#shares.delete(share);
   }
 
@@ -217,6 +379,7 @@ export class SharedStore {
     this.keepTexts(share, new Set());
     this.kept.forgetSecrets(sharedKeysAt(share));
     this.kept.forgetSecrets(sharedBringsAt(share));
+    if (except.size === 0) this.kept.forgetSecrets(sharedShownSecretsAt(share));
     this.#dropShown(share, except);
     this.clearVideoCache(share);
   }
@@ -318,15 +481,37 @@ export class SharedStore {
 
   putWork(kept: SharedKeptWork): void {
     assertToken(WORK_ID, kept.workId, "workId");
-    this.#database
-      .prepare("INSERT INTO work VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept")
-      .run(kept.workId, JSON.stringify(kept));
+    const desired = new Map<string, string>();
+    for (const shown of kept.shows) {
+      if (shown.secret !== undefined) desired.set(shownSecretSuffix(shown), shown.secret);
+    }
+    if (desired.size > 0 && this.#vault === undefined) {
+      throw new Error("Kept work attachment secrets require an attached vault.");
+    }
+    const sanitized = sanitizeWorkForDisk(kept);
+    const prefix = workShownSecretsAt(kept.workId);
+    this.together(() => {
+      this.#database
+        .prepare("INSERT INTO work VALUES (?, ?) ON CONFLICT DO UPDATE SET kept = excluded.kept")
+        .run(kept.workId, JSON.stringify(sanitized));
+      if (this.#vault !== undefined) {
+        this.kept.forgetSecrets(prefix);
+        for (const [suffix, secret] of desired) {
+          this.kept.setSecret(this.#vault, `${prefix}${suffix}`, Buffer.from(secret, "utf8"));
+        }
+      }
+    });
+    this.#legacyWorks.delete(kept.workId);
     this.#works.set(kept.workId, kept);
   }
 
   deleteWork(workId: string): void {
     if (!WORK_ID.test(workId)) return;
-    this.#database.prepare("DELETE FROM work WHERE work_id = ?").run(workId);
+    this.together(() => {
+      this.#database.prepare("DELETE FROM work WHERE work_id = ?").run(workId);
+      this.kept.forgetSecrets(workShownSecretsAt(workId));
+    });
+    this.#legacyWorks.delete(workId);
     this.#works.delete(workId);
     rmSync(this.#workShownIn(workId), { recursive: true, force: true });
     rmSync(join(this.#folder, "video-cache-work", workId), { recursive: true, force: true });
@@ -334,6 +519,11 @@ export class SharedStore {
 
   #workShownIn(workId: string): string {
     return join(this.#folder, "work-shown", assertToken(WORK_ID, workId, "workId"));
+  }
+
+  hasWorkShown(workId: string, digest: string): boolean {
+    if (!WORK_ID.test(workId) || !DIGEST.test(digest)) return false;
+    return existsSync(join(this.#workShownIn(workId), digest));
   }
 
   workShown(workId: string, digest: string): Buffer | undefined {
@@ -375,6 +565,36 @@ export class SharedStore {
     return folder;
   }
 
+  /** Available bytes on the filesystem holding this store (0 if unreadable). */
+  freeBytes(): number {
+    try {
+      const { bavail, bsize } = statfsSync(this.#folder);
+      return Number(bavail) * Number(bsize);
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Drops any cached decrypted video files for `share` not in `keepSha256`. */
+  keepVideoCache(share: string, keepSha256: ReadonlySet<string>): void {
+    if (!SHARE_ID.test(share)) return;
+    const folder = join(this.#folder, "video-cache", share);
+    if (keepSha256.size === 0) {
+      rmSync(folder, { recursive: true, force: true });
+      return;
+    }
+    let files: ReadonlyArray<string>;
+    try {
+      files = readdirSync(folder);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    for (const file of files) {
+      if (!keepSha256.has(file)) rmSync(join(folder, file), { force: true });
+    }
+  }
+
   clearVideoCache(share?: string): void {
     const base = join(this.#folder, "video-cache");
     if (share === undefined) {
@@ -393,3 +613,7 @@ export const sharedKeyName = (share: string, number: number): string =>
   `${sharedKeysAt(share)}${String(number)}`;
 /** What this computer sends of the things that versions show, until an entry names it. */
 export const sharedBringsAt = (share: string): string => `bring/${share}/`;
+/** Attachment keys for guest drafts and last-sent versions of a share, kept only in the vault. */
+export const sharedShownSecretsAt = (share: string): string => `shown-secret/${share}/`;
+/** Attachment keys for a 30-day kept work item, kept only in the vault. */
+export const workShownSecretsAt = (workId: string): string => `work-shown-secret/${workId}/`;

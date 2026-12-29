@@ -81,6 +81,7 @@ export interface SharedInvitationMade {
 export type SharedInvitationFound =
   | {
       readonly status: "found";
+      readonly offer: string;
       readonly from: SharedOther;
       readonly may: ConnectSharedRight;
       readonly until: string;
@@ -185,7 +186,14 @@ export class SharedInvitations {
     const computer = this.#computer;
     const { own } = computer;
     const kept = computer.share(share);
-    if (own === undefined || kept === undefined || !computer.isOwnersIn(kept)) return NOT_ALLOWED;
+    if (
+      own === undefined ||
+      kept === undefined ||
+      kept.isMet !== true ||
+      !computer.isOwnersIn(kept)
+    ) {
+      return NOT_ALLOWED;
+    }
     const { book } = kept;
     const keys = newSharedInvitation(this.#address);
     const until = new Date(this.#now() + CONNECT_INVITATION_MOST.ms).toISOString();
@@ -243,6 +251,7 @@ export class SharedInvitations {
   /** The person said yes to somebody who used an invitation. */
   async letIn({
     answer,
+    expected,
     hasCompared,
     invitation,
     may,
@@ -252,6 +261,12 @@ export class SharedInvitations {
     /** Where it is another than the invitation said. */
     readonly may?: ConnectSharedRight | undefined;
     readonly hasCompared: boolean;
+    readonly expected?:
+      | {
+          readonly card: string;
+          readonly ownCard?: string | undefined;
+        }
+      | undefined;
   }): Promise<SharedStop | SharedNotCompared | undefined> {
     const isOpen = this.made.some((each) => each.invitation === invitation);
     const head = this.#sync.state?.invitations.find((each) => each.invitation === invitation);
@@ -259,6 +274,15 @@ export class SharedInvitations {
     if (head === undefined || opened === undefined) return NO_ANSWER;
     const asker = this.#answersTo(head, opened).find((each) => each.answer === answer);
     if (asker === undefined || asker.isNo) return NO_ANSWER;
+    const { own } = this.#computer;
+    if (own === undefined) return NOT_ALLOWED;
+    if (
+      expected !== undefined &&
+      (expected.card !== asker.card ||
+        (expected.ownCard !== undefined && expected.ownCard !== own.name))
+    ) {
+      return NOT_COMPARED;
+    }
     if (asker.mustCompare && !hasCompared) return NOT_COMPARED;
     const { share } = head;
     const right = may ?? opened.offer.says.may;
@@ -404,11 +428,19 @@ export class SharedInvitations {
     if (found.status !== "opened") return found;
     const { answered, from, offer } = found;
     const { may, until } = offer.says;
-    return { status: "found", from, may, until, hasAsked: answered !== undefined };
+    return {
+      status: "found",
+      offer: offer.digest,
+      from,
+      may,
+      until,
+      hasAsked: answered !== undefined,
+    };
   }
 
   /** Asks to be let in by it, as somebody who goes by this name. */
   async ask({
+    expected,
     hasCompared,
     name,
     pasted,
@@ -416,15 +448,38 @@ export class SharedInvitations {
     readonly pasted: string;
     readonly name: string;
     readonly hasCompared: boolean;
+    readonly expected?:
+      | {
+          readonly offer: string;
+          readonly card: string;
+          readonly ownCard?: string | undefined;
+        }
+      | undefined;
   }): Promise<{ readonly status: "asked" } | SharedNotCompared | NotFound> {
     const computer = this.#computer;
     const found = await this.#find(pasted);
     if (found.status !== "opened") return found;
     const { answered, from, keys, offer } = found;
     if (answered !== undefined) return { status: "asked" };
-    if (from.mustCompare && !hasCompared) return NOT_COMPARED;
     const { own } = computer;
     if (own === undefined) return NOT_ALLOWED;
+    const expectedMatches =
+      expected === undefined
+        ? true
+        : expected.offer === offer.digest &&
+          expected.card === from.card &&
+          (expected.ownCard === undefined || expected.ownCard === own.name);
+    if (!expectedMatches) return NOT_COMPARED;
+    if (
+      from.mustCompare &&
+      (!hasCompared ||
+        expected === undefined ||
+        expected.offer !== offer.digest ||
+        expected.card !== from.card ||
+        expected.ownCard !== own.name)
+    ) {
+      return NOT_COMPARED;
+    }
     const says = {
       format: CONNECT_SHARED_ANSWER_FORMAT,
       invitation: keys.name,

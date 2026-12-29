@@ -688,6 +688,14 @@ export class SharedRecords {
     return new Set(rows.map((row) => row.account_id));
   }
 
+  /** Total bytes of stored files currently held by one share (freed when that share closes). */
+  shareFileBytes(share: string): number {
+    return this.#number(
+      "SELECT coalesce(sum(bytes), 0) AS number FROM shared_files WHERE share_id = ?",
+      share,
+    );
+  }
+
   /** What an account's shares take: every text and file in them, whoever wrote it. */
   space(ownerId: string): { readonly bytes: number; readonly files: number } {
     return this.#space("WHERE owner_id = ?", ownerId);
