@@ -1196,9 +1196,8 @@
   margin-top: 0;
 }
 
-/* The page inside paints over an outline, which then stopped under the title
-   bar, so this window draws its edge as a border. */
-.zen-surface aside.zen-research:not(.zen-research--collapsed) {
-  border: 1px solid var(--zen-glass-edge);
-  outline: 0;
+/* The window's edge is drawn just inside it, where the page would paint over
+   it and leave it stopping under the title bar, so the page stands clear. */
+.zen-surface .zen-research:not(.zen-research--collapsed) {
+  padding: 1px;
 }
