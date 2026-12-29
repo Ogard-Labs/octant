@@ -347,6 +347,7 @@ export function useThreadMessageQueue(options: {
   }, [scope]);
   useEffect(() => {
     if (client === undefined) {
+      current.current = undefined;
       setSnapshot(undefined);
       setAvailable(false);
       return;

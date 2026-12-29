@@ -6,6 +6,7 @@ import {
   type ThreadMessageQueueResult,
 } from "@octant/contracts";
 import { useThreadMessageQueue } from "./useThreadMessageQueue";
+import { decideFollowUpSubmission } from "./followUpPolicy";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { readQueueReceipts } from "./threadMessageQueueReceipts";
@@ -879,5 +880,52 @@ describe("host-owned follow-up queues", () => {
     } finally {
       setVisible(true);
     }
+  });
+
+  it("restores an unchanged paused snapshot after the queue client temporarily disappears so follow-ups still enqueue", async () => {
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "code", threadId: decodeMentionableThreadId(threadId) },
+        version: 3,
+        paused: true,
+        items: [],
+      }),
+    );
+    const view = renderHook(
+      ({ client }: { readonly client: ReturnType<typeof queueTestHost> | undefined }) =>
+        useThreadMessageQueue({ mode: "code", threadId, client }),
+      { initialProps: { client: host as ReturnType<typeof queueTestHost> | undefined } },
+    );
+    await waitFor(() => expect(view.result.current.snapshot?.paused).toBe(true));
+    expect(
+      decideFollowUpSubmission({
+        activeTurn: false,
+        compactionSend: "none",
+        queue: view.result.current,
+        turnSendPreference: "queue",
+      }),
+    ).toEqual({ kind: "enqueue", timing: undefined });
+
+    view.rerender({ client: undefined });
+    await waitFor(() => {
+      expect(view.result.current.available).toBe(false);
+      expect(view.result.current.snapshot).toBeUndefined();
+    });
+
+    // Host still has the exact same unchanged snapshot (version 3, paused: true).
+    view.rerender({ client: host });
+    await waitFor(() => {
+      expect(view.result.current.available).toBe(true);
+      expect(view.result.current.snapshot?.paused).toBe(true);
+    });
+    expect(
+      decideFollowUpSubmission({
+        activeTurn: false,
+        compactionSend: "none",
+        queue: view.result.current,
+        turnSendPreference: "queue",
+      }),
+    ).toEqual({ kind: "enqueue", timing: undefined });
   });
 });
