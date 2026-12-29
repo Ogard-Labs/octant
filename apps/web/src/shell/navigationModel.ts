@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AggregateVersion,
+  CoordinatorProgressLine,
   CoordinatorWorkerChoice,
   Thread,
   ThreadBoardPullRequestSummaries,
@@ -321,6 +322,8 @@ export interface ThreadNavigationItem {
    * the row still says "N working · N needs you" and no request is hidden.
    */
   readonly hiddenWorkers?: { readonly working: number; readonly attention: number };
+  /** Host-derived concise progress line on a coordinator or Project conversation. */
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Code and Work: the model the thread runs, by id; a worker's row shows it. */
   readonly modelId?: string;
   /** Code only: how the host chose a worker's model from the roles. */

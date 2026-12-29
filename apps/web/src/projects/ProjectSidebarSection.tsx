@@ -1,9 +1,14 @@
+import type { CoordinatorProgressLine } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import { NO_THREAD_ROW_STATE, threadRowState, threadRowTime } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  useMaskedProgressLine,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import type {
@@ -385,6 +390,7 @@ export interface ProjectSidebarSectionProps {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
@@ -988,6 +994,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {...(props.hiddenProjectWorkers === undefined
           ? {}
           : { hiddenProjectWorkers: props.hiddenProjectWorkers })}
+        {...(props.projectCoordinatorProgress === undefined
+          ? {}
+          : { projectCoordinatorProgress: props.projectCoordinatorProgress })}
         hideWhenEmpty={hideEmptyProjects}
         label={label}
         onArchive={props.onArchive}
@@ -1745,6 +1754,21 @@ function AddButton(props: { readonly label: string; readonly onAdd: () => void }
   );
 }
 
+function ProjectProgressSummary(props: { readonly progress: CoordinatorProgressLine }) {
+  const shows = useSidebarRowProperties();
+  const rowLayout = useSidebarRowLayout("projects");
+  const now = useMinuteClock();
+  const showsStatus =
+    rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "time-and-status");
+  const text = useMaskedProgressLine(showsStatus ? props.progress : undefined, now);
+  if (text === undefined) return null;
+  return (
+    <small className="project-row__progress" title={text}>
+      {text}
+    </small>
+  );
+}
+
 function ProjectGroup(props: {
   /** Every visible Project, across sections, for telling same-named ones apart. */
   readonly allProjects: ReadonlyArray<ProjectSummary>;
@@ -1752,6 +1776,7 @@ function ProjectGroup(props: {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
@@ -1860,6 +1885,7 @@ function ProjectGroup(props: {
           contextHealth === undefined || contextHealth === "healthy" ? undefined : contextHealth;
         const nestedThreads = props.threadsByProjectId?.get(String(project.id)) ?? [];
         const hiddenWorkers = props.hiddenProjectWorkers?.get(String(project.id));
+        const projectProgress = props.projectCoordinatorProgress?.get(String(project.id));
         // The host ranks Projects within one kind, lifecycle and pin lane.
         // The adjacent row in a mixed view may be in a different lane.
         const lane = props.projects.filter(
@@ -1879,6 +1905,9 @@ function ProjectGroup(props: {
           (thread) => projectThreadRowKey(thread) === props.activeThreadId,
         );
         const listed = folded ? activeThreads : nestedThreads;
+        const showsVisibleProjectConversation = listed.some(
+          (thread) => thread.projectConversation === true,
+        );
         const rowContent = (
           <>
             <ProjectMark name={project.name} projectId={foldId} />
@@ -1891,7 +1920,11 @@ function ProjectGroup(props: {
                   <span className="project-row__where">{` · ${where}`}</span>
                 )}
               </span>
-              {unavailable ? <small>Relink required</small> : null}
+              {unavailable ? (
+                <small>Relink required</small>
+              ) : !showsVisibleProjectConversation && projectProgress !== undefined ? (
+                <ProjectProgressSummary progress={projectProgress} />
+              ) : null}
             </span>
           </>
         );
@@ -2457,6 +2490,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
     props.thread,
     showsLiveStep && rowState.state?.status === "working",
   );
+  const coordinatorProgress = useMaskedProgressLine(
+    showsStatus && (props.thread.coordinator === true || props.thread.projectConversation === true)
+      ? props.thread.coordinatorProgress
+      : undefined,
+    now,
+  );
   // A thread waiting on the person that the window does not show can be
   // answered or opened from its row's hover card and menus; one on screen has
   // its card in the thread. The row itself only says in a word that it waits,
@@ -2480,7 +2519,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   );
   const ask = answersHere ? pendingRequests?.forThread(props.thread.threadId) : undefined;
   // What is asked is read aloud with the row's name; it is drawn on the card.
-  const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
+  const spokenLine =
+    ask === undefined
+      ? coordinatorProgress === undefined
+        ? workingLine
+        : { ...workingLine, activity: coordinatorProgress }
+      : { ...workingLine, activity: ask.text };
   const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
@@ -2571,6 +2615,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(shownState === undefined ? {} : { state: shownState })}
         {...workingLine}
+        {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined

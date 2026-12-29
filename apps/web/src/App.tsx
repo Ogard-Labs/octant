@@ -7919,7 +7919,11 @@ function LaunchedShell(
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
             ...(thread.markedDone === true ? { markedDone: true } : {}),
             ...(thread.coordinator === true ? { coordinator: true } : {}),
+            ...(thread.projectConversation === true ? { projectConversation: true } : {}),
             ...(thread.planner === true ? { planner: true } : {}),
+            ...(thread.coordinatorProgress === undefined
+              ? {}
+              : { coordinatorProgress: thread.coordinatorProgress }),
             ...workerLineage(thread.coordinatorThreadId),
             ...(thread.coordinatorChoice === undefined
               ? {}
@@ -8055,6 +8059,29 @@ function LaunchedShell(
       checkoutProjectThreads,
       checkoutSidebarThreads,
       hiddenProjectWorkers,
+      projectCoordinatorProgress: new Map([
+        ...checkoutThreadController.navigation
+          .filter(
+            (
+              t,
+            ): t is typeof t & {
+              readonly coordinatorProgress: NonNullable<typeof t.coordinatorProgress>;
+            } => t.projectConversation === true && t.coordinatorProgress !== undefined,
+          )
+          .map((t) => [String(t.projectId), t.coordinatorProgress] as const),
+        ...folderThreadNavigation.navigation
+          .filter(
+            (
+              t,
+            ): t is typeof t & {
+              readonly coordinatorProgress: NonNullable<typeof t.coordinatorProgress>;
+            } =>
+              t.projectConversation === true &&
+              t.projectId !== undefined &&
+              t.coordinatorProgress !== undefined,
+          )
+          .map((t) => [String(t.projectId), t.coordinatorProgress] as const),
+      ]),
       liveThreadTitles,
       markedFolderlessThreadNavigation,
       markedThreadGroups,

@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -137,6 +138,85 @@ describe("ProjectSidebarSection thread nesting", () => {
       />,
     );
     expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
+  });
+
+  it("shows a timestamped progress line on named coordinators and Project rows without duplicating or altering ordinary threads", () => {
+    const project = memoryProjectA;
+    const nowIso = new Date().toISOString();
+    const projectProgress = {
+      text: "Installer review is waiting on checks",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "waiting" as const,
+    };
+    const namedCoordinatorProgress = {
+      text: "Release build failed",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "failed" as const,
+    };
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-1",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "ordinary-1",
+            title: "Ordinary bugfix",
+            projectId: String(project.id),
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+
+    // Project row shows its permanent conversation progress line when no Project conversation row is listed.
+    expect(screen.getByText(/Installer review is waiting on checks/)).toBeVisible();
+    // Named coordinator shows its own progress line once; ordinary thread ignores coordinatorProgress.
+    expect(screen.getAllByText(/Release build failed/)).toHaveLength(1);
+
+    // When a visible Project conversation entry is listed under the Project, the Project row does not repeat it.
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "proj-conv-1",
+            title: "Project conversation",
+            projectId: String(project.id),
+            coordinator: true,
+            projectConversation: true,
+            coordinatorProgress: projectProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText(/Installer review is waiting on checks/)).toHaveLength(1);
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {

@@ -12,7 +12,7 @@ import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { presentStaleHostSecurity } from "@octant/domain";
+import { presentStaleHostSecurity, shortAge } from "@octant/domain";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { useMobileSession } from "../session/MobileSessionContext";
 import {
@@ -227,6 +227,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
       : row.coordinatorThreadId !== undefined
         ? t("Worker")
         : undefined;
+  const progressLine = useMemo(() => {
+    if (row.coordinator !== true || row.coordinatorProgress === undefined) return undefined;
+    const masked = formatScreenshotSafeLabel(row.coordinatorProgress.text);
+    const age = shortAge(row.coordinatorProgress.updatedAt, now);
+    return age === "" ? masked : `${masked} · ${age}`;
+  }, [now, row.coordinator, row.coordinatorProgress]);
   const computer = hidden?.includes("computer")
     ? undefined
     : formatScreenshotSafeLabel(hostLabel(row.hostId));
@@ -242,6 +248,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       computer !== undefined ||
       provider !== undefined ||
       roleLabel !== undefined ||
+      progressLine !== undefined ||
       branch !== undefined ||
       pullRequests !== undefined);
   const detailed = expanded && expandable;
@@ -270,7 +277,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
     pullRequestBelow ||
     (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
     (detailed && project !== undefined);
-  const oneLine = !showMetadata && !branchShown;
+  const showProgress = progressLine !== undefined && showDetails;
+  const oneLine = !showMetadata && !branchShown && !showProgress;
   const centered = !detailed && !large && (slim || (compact && !named) || oneLine);
   const minimum = slim || compact || oneLine ? TOUCH_SIZE : 52;
   const styles = useMemo(
@@ -545,6 +553,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               roleLabel ?? "",
+              progressLine ?? "",
               computer ?? "",
               branch === undefined ? "" : t`Branch ${branch}`,
               pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
@@ -696,6 +705,15 @@ export const ThreadRow = memo(function ThreadRow(props: {
                     <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
                 </View>
+              )}
+              {!showProgress ? null : (
+                <Text
+                  numberOfLines={detailed ? 0 : 1}
+                  style={styles.placeText}
+                  testID={`mobile-thread-row-progress-${row.mode}-${row.threadId}`}
+                >
+                  {progressLine}
+                </Text>
               )}
               {!branchShown || branchOnState ? null : (
                 <View style={styles.branchLine}>

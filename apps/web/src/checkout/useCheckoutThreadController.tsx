@@ -94,6 +94,7 @@ import {
   type ThreadBoardPullRequestIdentity,
   ThreadTouchedIssues,
   ThreadLinkedIssue,
+  type CoordinatorProgressLine,
   type ThreadLiveStep,
   type ThreadTurnProgress,
   type ThreadUsageLimited,
@@ -283,6 +284,7 @@ export interface CheckoutThreadNavigationItem {
   readonly waitingSince?: string;
   /** The wait is for the thread's coordinator, so its ended turn is no finished one. */
   readonly waitingForCoordinator?: true;
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Running terminals owned by this thread; absent when zero. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -3056,8 +3058,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly stopId?: string;
         readonly waitingSince?: string;
         readonly waitingForCoordinator?: true;
+        readonly coordinatorProgress?: CoordinatorProgressLine;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
+        readonly coordinatorProgress?: CoordinatorProgressLine;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -3086,6 +3090,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.runningSubagentCount !== undefined && entry.runningSubagentCount > 0
           ? { runningSubagentCount: entry.runningSubagentCount }
           : {}),
+        ...(entry.coordinatorProgress === undefined
+          ? {}
+          : { coordinatorProgress: entry.coordinatorProgress }),
       });
     }
     return byThread;
@@ -3198,6 +3205,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.runningSubagentCount === undefined
               ? {}
               : { runningSubagentCount: runtime.runningSubagentCount }),
+            ...(runtime?.coordinatorProgress === undefined
+              ? {}
+              : { coordinatorProgress: runtime.coordinatorProgress }),
             ...(thread.pinned === true ? { pinned: true } : {}),
             ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),

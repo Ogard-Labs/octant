@@ -1,5 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
+  CoordinatorProgressLine,
   ThreadLiveStep,
   ThreadTurnProgress,
   ThreadUsageLimited,
@@ -56,6 +57,7 @@ export function buildFolderThreadNavigation(
     readonly waitingSince?: string | undefined;
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
+    readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
     readonly lastSequence?: number | undefined;
     readonly lastTurnAt?: string | undefined;
   }> = [],
@@ -110,6 +112,9 @@ export function buildFolderThreadNavigation(
         ...(live?.runningTerminalCount !== undefined && live.runningTerminalCount > 0
           ? { runningTerminalCount: live.runningTerminalCount }
           : {}),
+        ...(live?.coordinatorProgress === undefined
+          ? {}
+          : { coordinatorProgress: live.coordinatorProgress }),
         projectId: String(thread.projectId),
         providerInstanceId: String(thread.providerInstanceId),
         modelId: String(thread.modelId),

@@ -627,3 +627,30 @@ it("leaves Finished to the heading over it, and still says it to a screen reader
   await renderRow({ ...finished, latestTurnFailed: true }, false, [], undefined, true);
   expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Failed");
 });
+
+it("shows a timestamped host-derived progress line on coordinator rows only", async () => {
+  const progress = {
+    text: "Installer review is waiting on checks",
+    updatedAt: "2026-12-17T09:58:00.000Z",
+    kind: "waiting" as const,
+  };
+  const host = await draw(
+    row({
+      coordinator: true,
+      coordinatorProgress: progress,
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "Installer review is waiting on checks",
+  );
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Installer review is waiting on checks",
+  );
+
+  await renderRow(
+    row({
+      coordinatorProgress: progress,
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")).toBeNull();
+});

@@ -58,6 +58,8 @@ import {
   COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
   coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
+  deriveCoordinatorProgress,
+  type CoordinatorProgressThreadFacts,
   decideCoordinatorRole,
   decideProviderAccountMove,
   decideUsageLimitHandoff,
@@ -2001,12 +2003,20 @@ export class CheckoutThreadService {
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     const activity = this.#visibleActivity(threads);
+    const planners = this.#visiblePlanners(threads);
+    const conversations = this.#visibleConversations(threads);
     return {
       threads,
       activity,
-      runtime: this.#visibleRuntime(threads, pullRequests, activity),
-      ...this.#visiblePlanners(threads),
-      ...this.#visibleConversations(threads),
+      runtime: this.#visibleRuntime(
+        threads,
+        pullRequests,
+        activity,
+        planners.plannerThreadIds,
+        conversations.projectConversationIds,
+      ),
+      ...planners,
+      ...conversations,
     };
   }
 
@@ -2240,14 +2250,22 @@ export class CheckoutThreadService {
     ]);
     const checkouts = await this.checkoutsForListedThreads(authenticatedWindowId, threads);
     const activity = this.#visibleActivity(threads);
+    const planners = this.#visiblePlanners(threads);
+    const conversations = this.#visibleConversations(threads);
     return {
       settings: this.settings(),
       threads,
       checkouts,
       activity,
-      runtime: this.#visibleRuntime(threads, pullRequests, activity),
-      ...this.#visiblePlanners(threads),
-      ...this.#visibleConversations(threads),
+      runtime: this.#visibleRuntime(
+        threads,
+        pullRequests,
+        activity,
+        planners.plannerThreadIds,
+        conversations.projectConversationIds,
+      ),
+      ...planners,
+      ...conversations,
     };
   }
 
@@ -2801,6 +2819,8 @@ export class CheckoutThreadService {
     threads: ReadonlyArray<ThreadWithCheckout>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
     activity: ReadonlyArray<CheckoutThreadActivity>,
+    plannerThreadIds?: ReadonlyArray<ThreadId>,
+    projectConversationIds?: ReadonlyArray<ThreadId>,
   ): ReadonlyArray<CheckoutThreadNavigationRuntime> {
     const { waits, touchedIssueContext, withoutChildOrIssueEvents } = this.#withNavigationSummaries(
       (withoutChildOrIssueEvents) => {
@@ -2827,7 +2847,7 @@ export class CheckoutThreadService {
       threads.map((thread) => thread.checkoutId),
     );
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
-    return threads.map((thread) => {
+    const rows = threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
       const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
         this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
@@ -2901,6 +2921,65 @@ export class CheckoutThreadService {
       if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;
       return row;
     });
+    const plannerSet = new Set((plannerThreadIds ?? []).map(String));
+    const conversationSet = new Set((projectConversationIds ?? []).map(String));
+    const progressFactsByThread = new Map<string, CoordinatorProgressThreadFacts>();
+    const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
+    for (let index = 0; index < threads.length; index += 1) {
+      const thread = threads[index];
+      const runtimeRow = rows[index];
+      if (thread === undefined || runtimeRow === undefined) continue;
+      const prs = (runtimeRow.threadPullRequests ?? runtimeRow.pullRequestSummaries)?.items ?? [];
+      const openPrs = prs.filter((pr) => pr.state === "open" || pr.state === "draft");
+      const facts: CoordinatorProgressThreadFacts = {
+        threadId: String(thread.id),
+        title: thread.title,
+        executing: runtimeRow.executing,
+        awaitingKind: runtimeRow.awaitingKind,
+        liveStep: runtimeRow.liveStep,
+        latestTurnFailed: runtimeRow.latestTurnFailed === true,
+        limited: runtimeRow.limited !== undefined,
+        waitingSince: runtimeRow.waitingSince,
+        waitingForCoordinator: runtimeRow.waitingForCoordinator === true,
+        completedAt: thread.completedAt,
+        updatedAt: thread.updatedAt,
+        hasFailingChecks: openPrs.some((pr) => pr.checks === "failing"),
+        hasPendingChecks: openPrs.some((pr) => pr.checks === "pending"),
+        openPullRequestCount: openPrs.length,
+      };
+      progressFactsByThread.set(String(thread.id), facts);
+      if (thread.coordinatorThreadId !== undefined) {
+        const ownerId = String(thread.coordinatorThreadId);
+        const list = workersByCoordinator.get(ownerId);
+        if (list === undefined) workersByCoordinator.set(ownerId, [facts]);
+        else list.push(facts);
+      }
+    }
+    for (let index = 0; index < threads.length; index += 1) {
+      const thread = threads[index];
+      const runtimeRow = rows[index];
+      if (thread === undefined || runtimeRow === undefined) continue;
+      const id = String(thread.id);
+      const isCoordinator =
+        thread.coordinator === true || plannerSet.has(id) || conversationSet.has(id);
+      if (!isCoordinator) continue;
+      const coordinatorFacts = progressFactsByThread.get(id);
+      if (coordinatorFacts === undefined) continue;
+      const progress = deriveCoordinatorProgress({
+        coordinator: coordinatorFacts,
+        workers: workersByCoordinator.get(id) ?? [],
+      });
+      if (progress !== undefined) {
+        (
+          runtimeRow as {
+            -readonly [
+              K in keyof CheckoutThreadNavigationRuntime
+            ]: CheckoutThreadNavigationRuntime[K];
+          }
+        ).coordinatorProgress = progress;
+      }
+    }
+    return rows;
   }
 
   /**

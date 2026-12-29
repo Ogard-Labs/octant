@@ -1184,6 +1184,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ? {}
                       : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
+                    {...(navigation.projectCoordinatorProgress === undefined
+                      ? {}
+                      : { projectCoordinatorProgress: navigation.projectCoordinatorProgress })}
                     archivedProjects={projects.archived}
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}

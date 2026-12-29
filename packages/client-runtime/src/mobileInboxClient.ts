@@ -23,6 +23,7 @@ import {
   type SideChatDraftReturnReference,
   type Thread,
   type ThreadSettledBy,
+  type CoordinatorProgressLine,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
@@ -83,6 +84,8 @@ export interface MobileThreadRuntimeFacts {
   readonly waitingSince?: string | undefined;
   /** That wait is for its coordinator, which it asked something, so it has not finished. */
   readonly waitingForCoordinator?: true | undefined;
+  /** Host-derived concise coordinator progress line; absent for ordinary threads. */
+  readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
 }
 
 export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
@@ -210,6 +213,8 @@ export interface MobileInboxRow {
   readonly coordinator?: true;
   /** The coordinator thread that started this worker thread, when it is a worker. */
   readonly coordinatorThreadId?: string;
+  /** Host-derived concise progress line for a coordinator row; absent for ordinary threads. */
+  readonly coordinatorProgress?: CoordinatorProgressLine;
 }
 
 /** A receipt or a branch's review state alone never closes a thread. */
@@ -283,6 +288,7 @@ function runtimeFacts(
   | "limited"
   | "waitingSince"
   | "waitingForCoordinator"
+  | "coordinatorProgress"
   | "awaitingKind"
   | "turnStartedAt"
   | "turnProgress"
@@ -298,6 +304,9 @@ function runtimeFacts(
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
+    ...(report.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: report.coordinatorProgress }),
     ...(report.awaitingKind === undefined ? {} : { awaitingKind: report.awaitingKind }),
     ...(report.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),

@@ -94,7 +94,11 @@ import {
   threadRowTime,
   threadStatusCount,
 } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  useMaskedProgressLine,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { StatusMark } from "../ui/StatusMark";
 import { ThreadRenameField } from "./ThreadRenameField";
@@ -856,6 +860,12 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-subagents");
   // Working outranks every other status, so the row's activity alone says it.
   const workingLine = useWorkingRowLine(props.thread, showsLiveStep && activity === "working");
+  const coordinatorProgress = useMaskedProgressLine(
+    showsStatus && (props.thread.coordinator === true || props.thread.projectConversation === true)
+      ? props.thread.coordinatorProgress
+      : undefined,
+    now,
+  );
   if (props.isRenaming) {
     return (
       <ThreadRenameField
@@ -922,6 +932,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
+        ...(coordinatorProgress === undefined ? {} : { activity: coordinatorProgress }),
         age: rowAge?.title ?? rowAge?.label,
         wakes: rowAge?.wakes,
       })}
@@ -990,6 +1001,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
+        {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
         title={props.thread.title}

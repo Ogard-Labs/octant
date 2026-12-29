@@ -5,7 +5,7 @@ import { UtcTimestamp, GlobalSequence } from "./events";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import { ThreadTurnProgressFields } from "./threadLiveTurn";
+import { CoordinatorProgressFields, ThreadTurnProgressFields } from "./threadLiveTurn";
 import {
   ThreadActivityFields,
   ThreadLimitedFields,
@@ -62,6 +62,7 @@ export const ThreadListRow = Schema.Struct({
   awaitingInput: Schema.optional(Schema.Literal(true)),
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
   ...ThreadTurnProgressFields,
+  ...CoordinatorProgressFields,
   lastSequence: Schema.optional(GlobalSequence),
   /**
    * A checkout or folder thread's last turn, which its record's `updatedAt` does not

@@ -492,6 +492,8 @@ export function SidebarThreadRowContent(props: {
   readonly state?: SidebarThreadRowState;
   /** What a running turn is doing, in plain words, on the row's last line. */
   readonly activity?: string;
+  /** Host-derived timestamped progress line on a coordinator or Project conversation row. */
+  readonly coordinatorProgress?: string;
   /** The server a server Project's running turn is on, named beside its activity. */
   readonly host?: string;
   /** A coordinator's workers that its row stands for, counted beside the title. */
@@ -1182,6 +1184,13 @@ export function SidebarThreadRowContent(props: {
             </span>
           );
         })}
+        {props.coordinatorProgress === undefined ? null : (
+          <span className="sidebar-navigation__thread-detail" data-coordinator-progress="true">
+            <span className="sidebar-navigation__thread-activity" title={props.coordinatorProgress}>
+              {props.coordinatorProgress}
+            </span>
+          </span>
+        )}
       </span>
     );
   }
@@ -1260,6 +1269,14 @@ export function SidebarThreadRowContent(props: {
         </span>
       ) : null}
       {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}
+      {props.coordinatorProgress === undefined ||
+      props.coordinatorProgress === props.activity ? null : (
+        <span className="sidebar-navigation__thread-detail" data-coordinator-progress="true">
+          <span className="sidebar-navigation__thread-activity" title={props.coordinatorProgress}>
+            {props.coordinatorProgress}
+          </span>
+        </span>
+      )}
     </span>
   );
 }

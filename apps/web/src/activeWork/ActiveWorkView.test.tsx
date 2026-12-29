@@ -404,4 +404,29 @@ describe("the active-work overview", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalled();
   });
+
+  it("shows a host-derived progress line on coordinator rows", async () => {
+    render(
+      view([
+        host({
+          hostId: String(LOCAL_HOST_ID),
+          client: client(
+            answered([
+              row({
+                kind: "coordinator",
+                threadId: id("77"),
+                title: "Release coordinator",
+                coordinatorProgress: {
+                  text: "Installer review is waiting on checks",
+                  updatedAt: "2026-11-18T11:55:00.000Z",
+                  kind: "waiting",
+                },
+              }),
+            ]),
+          ),
+        }),
+      ]),
+    );
+    expect(await screen.findByText(/Installer review is waiting on checks/)).toBeVisible();
+  });
 });

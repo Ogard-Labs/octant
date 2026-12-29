@@ -7,6 +7,41 @@ import { MAX_THREAD_TASKS_PER_TURN } from "./threadTasks";
 export const MAX_LIVE_STEP_TOOL_LENGTH = 80;
 /** Longest redacted argument a navigation row carries. */
 export const MAX_LIVE_STEP_ARGUMENT_LENGTH = 160;
+/** Longest host-derived coordinator progress line a sidebar, mobile or Navigator row carries. */
+export const MAX_COORDINATOR_PROGRESS_LENGTH = 160;
+
+/**
+ * What kind of host-derived state produced a coordinator's progress line.
+ * Higher-precedence live states (blocked, failed) always retire older summaries.
+ */
+export const CoordinatorProgressKind = Schema.Literals([
+  "blocked",
+  "failed",
+  "working",
+  "waiting",
+  "changed",
+]);
+export type CoordinatorProgressKind = typeof CoordinatorProgressKind.Type;
+
+/**
+ * A concise, timestamped, host-derived explanation of what a coordinator
+ * changed, what is happening next, or what is blocked. Derived exclusively
+ * from existing turns and host facts with no model calls; never placed in a
+ * coordinator's trusted roster and never authoritative over live host state.
+ */
+export const CoordinatorProgressLine = Schema.Struct({
+  text: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(MAX_COORDINATOR_PROGRESS_LENGTH),
+  ),
+  updatedAt: UtcTimestamp,
+  kind: CoordinatorProgressKind,
+});
+export type CoordinatorProgressLine = typeof CoordinatorProgressLine.Type;
+
+export const CoordinatorProgressFields = {
+  coordinatorProgress: Schema.optional(CoordinatorProgressLine),
+} as const;
 
 /**
  * What a running thread is doing right now, as far as the host can say without

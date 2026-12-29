@@ -1,8 +1,11 @@
-import type { ThreadLiveStep } from "@octant/contracts";
+import type { CoordinatorProgressLine, ThreadLiveStep } from "@octant/contracts";
 import { useHostNetworkName } from "../platform";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import type { SidebarThreadRowEnvironment } from "./SidebarThreadRowContent";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
+import { threadRowShortAge } from "./threadRowShortAge";
 
 /** What a working row's last line says, and the server it names. */
 export interface WorkingRowLine {
@@ -25,6 +28,24 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
     serverCodeProjectFor(server.folderProjects, id)?.serverName;
   if (remoteHost !== undefined) return { label: remoteHost, kind: "remote" };
   return { label: localName ?? "This computer", kind: "local" };
+}
+
+/**
+ * Formats a host-derived coordinator progress line with its short relative
+ * timestamp and applies active display/broadcast masking when present.
+ */
+export function useMaskedProgressLine(
+  progress: CoordinatorProgressLine | undefined,
+  now: number,
+): string | undefined {
+  const settingsDisplay = useSettingsDisplay();
+  const transcriptMask = useTranscriptDisplayMask();
+  if (progress === undefined) return undefined;
+  let text = progress.text;
+  if (settingsDisplay.enabled) text = settingsDisplay.label(text);
+  if (transcriptMask !== undefined) text = transcriptMask(text);
+  const age = threadRowShortAge(progress.updatedAt, now);
+  return age === "" ? text : `${text} · ${age}`;
 }
 
 /**

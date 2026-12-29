@@ -80,6 +80,10 @@ import {
 } from "../persistence/transcriptSearchText";
 import { Schema } from "effect";
 import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
+import {
+  deriveCoordinatorProgress,
+  type CoordinatorProgressThreadFacts,
+} from "@octant/domain/coordinator-progress-policy";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
@@ -834,9 +838,15 @@ export class FolderThreadService {
             (accessible.has(String(thread.projectId)) ||
               this.#serverProjects?.holdsThread(thread) === true),
         );
-      const runtime = await this.#runtimeRows(threads, "bootstrap");
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
       const projectConversationIds = this.#visibleProjectConversationIds(threads);
+      const runtime = await this.#runtimeRows(
+        threads,
+        "bootstrap",
+        undefined,
+        coordinatorThreadIds,
+        projectConversationIds,
+      );
       const activity = this.#visibleActivity(threads, runtime);
       return decodeFolderThreadBootstrap({
         threads,
@@ -877,18 +887,24 @@ export class FolderThreadService {
     threads: ReadonlyArray<ThreadWithFolderGrant>,
     kind: "navigation" | "bootstrap",
     projects?: ReadonlyMap<string, Project | undefined>,
+    coordinatorThreadIds?: ReadonlyArray<ThreadId>,
+    projectConversationIds?: ReadonlyArray<ThreadId>,
   ): Promise<ReadonlyArray<FolderThreadNavigationRuntime>> {
     const reminders = await this.#dueRemindersByThread(threads, projects);
     const waits = this.#visibleWaits(threads);
     const runningSubagents = this.#runningSubagentCounts?.();
     const runningTerminals = this.#runningTerminalCounts?.();
+    const coordinatorSet = new Set((coordinatorThreadIds ?? []).map(String));
+    const conversationSet = new Set((projectConversationIds ?? []).map(String));
+    const hasCoordinators = coordinatorSet.size > 0 || conversationSet.size > 0;
     if (
       kind === "bootstrap" &&
       this.#observeRuntime === undefined &&
       reminders.size === 0 &&
       !waits?.size &&
       !runningSubagents?.size &&
-      !runningTerminals?.size
+      !runningTerminals?.size &&
+      !hasCoordinators
     )
       return [];
     const runtime: FolderThreadNavigationRuntime[] = [];
@@ -928,6 +944,56 @@ export class FolderThreadService {
       if (sequence !== undefined) row.lastSequence = decodeTurnSequence(sequence);
       if (turn?.updatedAt !== undefined) row.lastTurnAt = turn.updatedAt;
       runtime.push(row);
+    }
+    if (hasCoordinators) {
+      const factsByThread = new Map<string, CoordinatorProgressThreadFacts>();
+      const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
+      for (let index = 0; index < threads.length; index += 1) {
+        const thread = threads[index];
+        const runtimeRow = runtime[index];
+        if (thread === undefined || runtimeRow === undefined) continue;
+        const facts: CoordinatorProgressThreadFacts = {
+          threadId: String(thread.id),
+          title: thread.title,
+          executing: runtimeRow.executing,
+          awaitingKind: runtimeRow.awaitingKind,
+          liveStep: runtimeRow.liveStep,
+          latestTurnFailed: runtimeRow.latestTurnFailed === true,
+          limited: runtimeRow.limited !== undefined,
+          waitingSince: runtimeRow.waitingSince,
+          completedAt: thread.completedAt,
+          updatedAt: runtimeRow.lastTurnAt ?? thread.updatedAt,
+        };
+        factsByThread.set(String(thread.id), facts);
+        if (thread.coordinatorThreadId !== undefined) {
+          const ownerId = String(thread.coordinatorThreadId);
+          const list = workersByCoordinator.get(ownerId);
+          if (list === undefined) workersByCoordinator.set(ownerId, [facts]);
+          else list.push(facts);
+        }
+      }
+      for (let index = 0; index < threads.length; index += 1) {
+        const thread = threads[index];
+        const runtimeRow = runtime[index];
+        if (thread === undefined || runtimeRow === undefined) continue;
+        const id = String(thread.id);
+        if (!coordinatorSet.has(id) && !conversationSet.has(id)) continue;
+        const coordinatorFacts = factsByThread.get(id);
+        if (coordinatorFacts === undefined) continue;
+        const progress = deriveCoordinatorProgress({
+          coordinator: coordinatorFacts,
+          workers: workersByCoordinator.get(id) ?? [],
+        });
+        if (progress !== undefined) {
+          (
+            runtimeRow as {
+              -readonly [
+                K in keyof FolderThreadNavigationRuntime
+              ]: FolderThreadNavigationRuntime[K];
+            }
+          ).coordinatorProgress = progress;
+        }
+      }
     }
     return runtime;
   }
@@ -1217,9 +1283,15 @@ export class FolderThreadService {
     this.#assertReady();
     try {
       const { threads, projects } = this.#activeThreads();
-      const runtime = await this.#runtimeRows(threads, "navigation", projects);
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
       const projectConversationIds = this.#visibleProjectConversationIds(threads);
+      const runtime = await this.#runtimeRows(
+        threads,
+        "navigation",
+        projects,
+        coordinatorThreadIds,
+        projectConversationIds,
+      );
       // The projection already checked the thread records. Only the current
       // runtime facts above are assembled here.
       return {
