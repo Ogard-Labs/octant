@@ -39,6 +39,10 @@ vi.mock("@octant/domain/public-octant-connect", () => ({
   get PUBLIC_OCTANT_CONNECT() {
     return octant.address;
   },
+  PUBLIC_OCTANT_CONNECT_PAGES: {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy",
+  },
 }));
 vi.mock("expo-web-browser", () => ({ openAuthSessionAsync: async () => ({ type: "cancel" }) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));

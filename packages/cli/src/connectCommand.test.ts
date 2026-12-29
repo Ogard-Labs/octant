@@ -11,6 +11,10 @@ vi.mock("@octant/domain/public-octant-connect", () => ({
   get PUBLIC_OCTANT_CONNECT() {
     return octant.address;
   },
+  PUBLIC_OCTANT_CONNECT_PAGES: {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy",
+  },
 }));
 afterEach(() => {
   octant.address = undefined;

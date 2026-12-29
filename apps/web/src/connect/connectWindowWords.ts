@@ -18,6 +18,10 @@ export function connectDay(at: string, now: number): string {
   });
 }
 
+/** A day of the calendar, such as `2027-02-01`, which is the same one in every time zone. */
+export const connectCalendarDay = (day: string, now: number): string =>
+  connectDay(`${day}T12:00:00`, now);
+
 /** "today at 14:05", or "on 22 December at 14:05". */
 export function connectMoment(at: string, now: number): string {
   const moment = new Date(at);

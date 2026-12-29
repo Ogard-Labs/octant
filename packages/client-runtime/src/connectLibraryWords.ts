@@ -252,6 +252,36 @@ export function connectLibraryRoomWords({
   }
 }
 
+/**
+ * What may be on Octant Connect and not on this computer, for a person about
+ * to have all of it deleted there. Nothing where this computer has it all.
+ */
+export function connectLibraryNotHereWords(
+  library: ConnectLibraryHostStatus | undefined,
+): string | undefined {
+  const { computers, earlier, enclosures, offered, space, standing } = library ?? {};
+  if (offered === false || space?.bytes === 0) return undefined;
+  const lost = "Whatever is on none of your computers is lost.";
+  if (space === undefined || standing === undefined || computers === undefined) {
+    return `Octant cannot tell whether this computer has every artifact that is kept there. ${lost}`;
+  }
+  const size = connectLibrarySizeWords(space.bytes);
+  if (standing === "off") {
+    return `${size} of artifacts is kept there, and artifact sync is off on this computer. ${lost}`;
+  }
+  const hasAll =
+    (standing === "in-step" ||
+      standing === "sending" ||
+      standing === "full" ||
+      standing === "paused") &&
+    earlier === 0 &&
+    enclosures?.toCome === undefined &&
+    computers.every((each) => each.missing === undefined && each.standing !== "needs-keys");
+  return hasAll
+    ? undefined
+    : `${size} of artifacts is kept there, and this computer may not have all of it. ${lost}`;
+}
+
 type RoomOfArtifact = ConnectLibraryHostRoom["artifacts"][number];
 
 /** What an artifact is called there. One that is not on this computer has no name to show. */

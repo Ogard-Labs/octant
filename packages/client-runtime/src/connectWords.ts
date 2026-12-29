@@ -92,6 +92,26 @@ export function connectAddressName(address: string): string {
   return address.replace(/^https:\/\//, "");
 }
 
+/**
+ * What is said before anyone signs in where there are terms. The words in
+ * brackets are the links to them and to the privacy notice, in that order.
+ */
+export const connectTermsWords = (address: string): string =>
+  `By signing in you accept the [terms] of ${connectAddressName(address)}. Its [privacy notice] says what it keeps about you.`;
+
+/** A sentence in its parts, with what each of the bracketed ones opens. */
+export function connectLinkedWords(
+  words: string,
+  links: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly text: string; readonly opens?: string }> {
+  // Every other part stood in brackets.
+  return words.split(/[[\]]/).flatMap((text, place) => {
+    if (text === "") return [];
+    const opens = place % 2 === 1 ? links[(place - 1) / 2] : undefined;
+    return [opens === undefined ? { text } : { text, opens }];
+  });
+}
+
 /** What the account's public links may be, or nothing where there is no limit. */
 export function connectLinksWords(
   links: NonNullable<ConnectHostStatus["signedIn"]>["links"],

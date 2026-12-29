@@ -1213,7 +1213,8 @@ rule is in [Architecture: Security and authority](../architecture.md#security-an
 ## Octant Connect
 
 **Octant Connect** is a section of [Computers & devices](#computers--devices),
-after the remote listener. The rules are in [Octant Connect](octant-connect.md);
+after the remote listener. The rules are in [Octant Connect](octant-connect.md) and
+[Connect terms and personal data](connect-terms-and-data.md);
 the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
 
@@ -1228,9 +1229,17 @@ shows one line saying so.
   said in red under its field. **Set up your own Octant Connect** is a fold with
   the steps and the Compose commands. A sign-in that ended says so and keeps the
   address.
-- **Sign in** leads with the email address, the service and whether the computer
+- **What signing in accepts** is one sentence above the email address wherever the
+  service has terms, with a link to them and to its privacy notice. There is no
+  box to tick.
+- **Signed in,** it leads with the email address, the service and whether the computer
   is in contact, with **Sign out…** at the row's end, then **Name of this
-  computer**, which is its name on Connect only.
+  computer**, which is its name on Connect only. **Terms** comes last where there are
+  any, with links to them and to the privacy notice, and says when the person accepted
+  them. New ones say from which day they hold and have **Accept**. While the account is
+  about to be deleted, **Your account will be deleted** stands above it all with the day
+  and **Keep my account**. In any other page of a window both are notices, and new terms
+  have **Read** there too.
 - **Accept** leads the page, and only while there is something to answer. The same questions
   stand as a notice in any other page of a desktop window, and not as both at
   once.
@@ -1261,7 +1270,8 @@ shows one line saying so.
     person signed in and the list was still not changed, the row says so and why.
 - **Until this computer is in,** the rows below are not there, since the
   service shows such a sign-in [none of
-  it](octant-connect.md#what-a-sign-in-that-waits-may-do). With an older service
+  it](octant-connect.md#what-a-sign-in-that-waits-may-do). **Delete account** stands
+  alone under **Account**, for whoever has no other computer left. With an older service
   that keeps no list they are there at once.
 - **Its computers and devices** are rows of the page's one list, with their state,
   and in each one's details when it was accepted and on which computer. A computer
@@ -1294,9 +1304,15 @@ shows one line saying so.
   for signed copies, revision checks and account-wide deletion.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
   passkeys, the separate **Delete settings copy…** for shared thread settings, the
-  profile copy with **Delete copy…**, and last **Lost a computer or a phone?**
+  profile copy with **Delete copy…**, and **Lost a computer or a phone?**
   with **Sign out everywhere…**: it acts on the account and not on the list, so it
-  stands here and not over the page's rows. Each passkey says on which computer it
+  stands here and not over the page's rows. **Your data** has **Download…**, which saves
+  what the service keeps as one file. **Delete account** is last, with **Delete my
+  account…**: its dialog says what goes and what stays, warns when this computer may not
+  have every artifact that is kept there, and takes the account's address, typed. Its
+  answer is **Delete account**, or **Delete in seven days** where the service [wants
+  that](connect-terms-and-data.md#deleting-the-account). A computer signed in from the
+  command line has neither. Each passkey says on which computer it
   was added and when it was last used, with **Remove…**. One added on a computer
   that is not on the list says so, and to remove it if the person does not know it.
   The rows are absent where there can be none, as on an address that is a number.

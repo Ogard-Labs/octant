@@ -42,6 +42,10 @@ vi.mock("@octant/domain/public-octant-connect", () => ({
   get PUBLIC_OCTANT_CONNECT() {
     return octant.address;
   },
+  PUBLIC_OCTANT_CONNECT_PAGES: {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy",
+  },
 }));
 
 const PROFILE = decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } });
@@ -90,6 +94,12 @@ function show(
   );
   return { onSettingsChange };
 }
+
+/** What stands under Account, from the top. */
+const accountRows = () =>
+  within(screen.getByRole("group", { name: "Account" }))
+    .getAllByRole("group", { name: / setting$/ })
+    .map((row) => row.getAttribute("aria-label"));
 
 const waiting = (
   via: NonNullable<ConnectHostStatus["signIn"]>["via"],
@@ -234,7 +244,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(within(waits).getByText("1234 5607")).toBeVisible();
     // Until then it reads nobody's names, and offers no choice that depends on being in.
     expect(operations).not.toContain("connect-account");
-    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
+    expect(accountRows()).toEqual(["Delete account setting"]);
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
@@ -458,10 +468,10 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     });
     expect(within(asks).getByText(/only if you typed the code 1234 5607 on one of/)).toBeVisible();
     expect(screen.queryByText("Ada's phone")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
+    expect(accountRows()).toEqual(["Delete account setting"]);
     await userEvent.click(within(asks).getByRole("button", { name: "Yes" }));
     expect(await screen.findByText("Ada's phone")).toBeVisible();
-    expect(screen.getByRole("group", { name: "Account" })).toBeVisible();
+    expect(accountRows()).toContain("Profile copy setting");
     expect(commands).toEqual([{ kind: "confirm", code: "1234 5607", matches: true }]);
   });
 
@@ -1522,18 +1532,21 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
   });
 
-  it("signs everything out from the account's last row, and asks first", async () => {
+  it("signs everything out from a row of the account, and asks first", async () => {
     const { commands, hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
       account: () => account,
     });
     show({ hub });
     const group = await screen.findByRole("group", { name: "Account" });
-    const rows = within(group).getAllByRole("group", { name: / setting$/ });
+    expect(accountRows().slice(-3)).toEqual([
+      "Lost a computer or a phone? setting",
+      "Your data setting",
+      "Delete account setting",
+    ]);
     const everywhere = within(group).getByRole("group", {
       name: "Lost a computer or a phone? setting",
     });
-    expect(rows.at(-1)).toBe(everywhere);
     const button = within(everywhere).getByRole("button", { name: "Sign out everywhere…" });
     expect(button).toHaveAttribute("data-variant", "destructive");
     await userEvent.click(button);

@@ -12,6 +12,8 @@ export interface OctantFormDialogProps extends OctantAnswerDialogProps {
   readonly cancelLabel?: string;
   /** Why `confirmDisabled` holds the answer back, in one line at the footer's leading edge. */
   readonly confirmReason?: string | undefined;
+  /** The answer cannot be taken back, so it is the filled red one, as a question's is. */
+  readonly destructive?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export function OctantFormDialog(props: OctantFormDialogProps) {
           disabled={props.pending || props.confirmDisabled}
           onClick={props.onConfirm}
           type="button"
+          variant={props.destructive === true ? "danger" : "default"}
         >
           {props.confirmLabel}
         </OctantButton>

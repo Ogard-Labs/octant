@@ -4428,6 +4428,11 @@ html[data-octant-increased-contrast="true"]
   padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
+/* What signing in accepts stands above the rows that sign in, under no label. */
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .connect-terms {
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
 /* Inline row notices, release/channel notes, and disclosures inside a group
    share the rows' inset and 12px block rhythm. */
 :is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .callout--row {

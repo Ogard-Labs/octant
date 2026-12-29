@@ -38,8 +38,8 @@ browser.
   accept it now, and how to delete the account instead. The mails begin ten minutes after the
   day was set, so that a mistake can be put right first. Another link under the same day asks
   nobody again. The panel advises to leave people 30 days.
-- **Octant says so too,** once in a window and in Settings until somebody has accepted it on any
-  of the account's apps: **Read** and **Accept**.
+- **Octant says so too,** once in a window, with **Read** and **Accept**, and in Settings until
+  somebody has accepted it on any of the account's apps.
 - **Nobody is signed out for not having accepted,** and nothing stops working. Whoever runs the
   service sees who has not, and decides.
 - **Whoever is put on a waiting list** did not sign in and accepts nothing. The mail that tells
@@ -192,8 +192,9 @@ How long is right depends on the service, so it has no number until somebody cho
 - **A window** says once that there are terms nobody has accepted yet, and once that the account
   was asked to be deleted, on whatever page is open. Both also stand in Settings for as long as
   they hold.
-- **Settings › Computers & devices** in a window has **Terms** with links to both pages, and at
-  the end of Account **Download…** and **Delete my account…**.
+- **[Settings › Computers & devices](settings.md#octant-connect)** in a window has **Terms** with
+  links to both pages, and at the end of Account **Download…** and **Delete my account…**. A
+  computer that waits to be accepted has the last of them alone.
 - **The phone's Connect page** has the terms, the notice and **Delete my account…**.
 - **`octant connect status`** says what is waiting for an answer, on a computer without a window.
 - **The panel** has the terms and accounts nobody uses under **People**.

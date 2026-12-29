@@ -50,6 +50,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectComputersInWindow } from "./connectComputersInWindow";
 import { ConnectBrowserRow, openSignInPage } from "./ConnectSignIn";
 import { connectStandingIsSettled } from "./ConnectStandingRows";
+import { ConnectDataRows } from "./ConnectTermsAndData";
 import { connectDay, connectUsedAgo } from "./connectWindowWords";
 import { useBrowserAnswer } from "./useBrowserAnswer";
 import { connectHostOf, type ConnectHost, type ConnectOutcome } from "./useConnectHost";
@@ -707,6 +708,14 @@ export function useConnectAccount(props: {
             Sign out everywhere…
           </OctantButton>
         </SettingRow>
+        <ConnectDataRows
+          connect={connect}
+          focusedSetting={focusedSetting}
+          hub={props.hub}
+          now={now}
+          offersCopy
+          signedIn={signedIn}
+        />
         {adding !== undefined || addProblem === undefined ? null : (
           <SettingsState kind="error">{addProblem}</SettingsState>
         )}
