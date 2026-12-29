@@ -21,7 +21,7 @@ export interface OutsideContentReviewSheetProps {
   readonly mode: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly state: ThreadExternalContentState | undefined;
-  /** The mark holds something back only below Full access. */
+  /** At Full access the mark makes Octant's own tools ask only under Strict. */
   readonly atFullAccess: boolean;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
@@ -163,10 +163,10 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
           {state?.externalContentIngested === true
             ? props.atFullAccess
               ? t(
-                  "This thread has read content Octant didn't write, which can try to steer the agent. With Full access the mark only keeps a record: no tool asks because of it.",
+                  "This thread has read content Octant didn't write, which can try to steer the agent. With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
                 )
               : t(
-                  "This thread has read content Octant didn't write, which can try to steer the agent. Until the mark is cleared, Octant's own tools ask before anything that can't be undone.",
+                  "This thread has read content Octant didn't write, which can try to steer the agent. Until the mark is cleared, some of Octant's own tools ask again before they act.",
                 )
             : t("This thread has no active outside-content mark.")}
         </Text>

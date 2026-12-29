@@ -142,11 +142,11 @@ describe("OutsideContentReviewSheet", () => {
   it.each([
     {
       atFullAccess: false,
-      says: "Until the mark is cleared, Octant's own tools ask before anything that can't be undone.",
+      says: "Until the mark is cleared, some of Octant's own tools ask again before they act.",
     },
     {
       atFullAccess: true,
-      says: "With Full access the mark only keeps a record: no tool asks because of it.",
+      says: "With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
     },
   ])(
     "says what the mark does with Full access $atFullAccess, and promises no more",
