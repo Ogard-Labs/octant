@@ -3561,9 +3561,10 @@ its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
 **Add a part** adds one at a time; the picked anchor stays the first part, and a
 drawn mark waiting for its comment offers no further parts. Until a comment is
-begun or a part picked, **On** offers the part the drawer was opened on, or the
-artifact's first; a sent comment, and opening the drawer on no part, begin that
-anew. What a begun comment is on
+begun or a part picked, **On** offers the artifact's first part, and offers it
+anew once a comment begun on an offered part is sent. A part the person picked or
+opened the drawer on stays past a sent comment, until they pick another or, with
+nothing written, open the drawer on no part. What a begun comment is on
 changes only by the person's own hand: when the part under **On** leaves the
 artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
 with the words and the further parts kept, and the same part is chosen again
