@@ -43,15 +43,17 @@ export function AskAnswer(
     readonly tone: "way-out" | "proceed" | "quiet";
     /** Enter must not grant access. Space still activates the focused button. */
     readonly grantsAccess?: boolean;
+    /** Only moves between a card's steps and answers nothing, so every press counts. */
+    readonly movesStep?: boolean;
   },
 ) {
-  const { tone, className, grantsAccess, onClick, ...rest } = props;
+  const { tone, className, grantsAccess, movesStep, onClick, ...rest } = props;
   return (
     <OctantButton
       {...rest}
       className={cn("ask-card__answer", className)}
       data-ask-answer={tone}
-      onClick={onFirstPress(onClick)}
+      onClick={movesStep === true ? onClick : onFirstPress(onClick)}
       onKeyDown={
         grantsAccess
           ? (event) => {

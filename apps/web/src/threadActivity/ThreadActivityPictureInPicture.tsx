@@ -31,6 +31,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { IconButton } from "../shell/IconButton";
 import { PageFavicon } from "../shell/PageFavicon";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { computerUseApproveLabel } from "../computerUse/computerUseApprovalCopy";
@@ -429,7 +430,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             {currentComputerSession.pendingApproval.outsideContent === undefined ? (
               <OctantButton
                 disabled={busy}
-                onClick={() => void decideComputerUse("approved")}
+                onClick={onFirstPress(() => void decideComputerUse("approved"))}
                 size="sm"
                 type="button"
               >
@@ -447,7 +448,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             )}
             <OctantButton
               disabled={busy}
-              onClick={() => void decideComputerUse("denied")}
+              onClick={onFirstPress(() => void decideComputerUse("denied"))}
               size="sm"
               type="button"
               variant="secondary"
@@ -456,9 +457,10 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             </OctantButton>
           </>
         )}
+        {/* It moves up to where Approve stood once that is answered. */}
         <OctantButton
           disabled={busy}
-          onClick={() => void stopComputerUse()}
+          onClick={onFirstPress(() => void stopComputerUse())}
           size="sm"
           type="button"
           variant="secondary"
@@ -869,7 +871,7 @@ function ComputerUseActivityPreview(props: {
         <div className="thread-activity-pip__permission-actions">
           <OctantButton
             disabled={props.busy}
-            onClick={props.onDeny}
+            onClick={onFirstPress(props.onDeny)}
             size="sm"
             type="button"
             variant="secondary"
@@ -879,7 +881,7 @@ function ComputerUseActivityPreview(props: {
           {props.session.pendingApproval.canRememberForProject === true ? (
             <OctantButton
               disabled={props.busy}
-              onClick={props.onRememberForProject}
+              onClick={onFirstPress(props.onRememberForProject)}
               size="sm"
               type="button"
               variant="secondary"
@@ -887,7 +889,12 @@ function ComputerUseActivityPreview(props: {
               Remember for this Project
             </OctantButton>
           ) : null}
-          <OctantButton disabled={props.busy} onClick={props.onApprove} size="sm" type="button">
+          <OctantButton
+            disabled={props.busy}
+            onClick={onFirstPress(props.onApprove)}
+            size="sm"
+            type="button"
+          >
             {computerUseApproveLabel(props.session.pendingApproval)}
           </OctantButton>
         </div>

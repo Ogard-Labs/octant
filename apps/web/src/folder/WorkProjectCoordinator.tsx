@@ -15,6 +15,7 @@ import { CoordinatorWorkerCards } from "../checkout/CoordinatorWorkersPanel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -384,7 +385,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                           coordinatorForProposal === undefined ||
                           props.client.executeCoordinatorProposal === undefined
                         }
-                        onClick={() => {
+                        onClick={onFirstPress(() => {
                           if (coordinatorForProposal === undefined) return;
                           void state.mutate(() =>
                             approveWorkCoordinatorProposal({
@@ -398,7 +399,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                               ...(props.hostId === undefined ? {} : { hostId: props.hostId }),
                             }),
                           );
-                        }}
+                        })}
                         type="button"
                         variant="secondary"
                       >
@@ -410,20 +411,21 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                           attempt.status === "blocked" ||
                           props.client.executeCoordinatorProposal === undefined
                         }
-                        onClick={() =>
-                          void state.mutate(async () =>
-                            props.client.executeCoordinatorProposal === undefined
-                              ? {
-                                  status: "refused",
-                                  message: "Proposal decisions are unavailable.",
-                                }
-                              : props.client.executeCoordinatorProposal({
-                                  kind: "decline-work-coordinator-proposal",
-                                  proposalId: entry.proposal.id,
-                                  expectedVersion: entry.proposalVersion,
-                                }),
-                          )
-                        }
+                        onClick={onFirstPress(
+                          () =>
+                            void state.mutate(async () =>
+                              props.client.executeCoordinatorProposal === undefined
+                                ? {
+                                    status: "refused",
+                                    message: "Proposal decisions are unavailable.",
+                                  }
+                                : props.client.executeCoordinatorProposal({
+                                    kind: "decline-work-coordinator-proposal",
+                                    proposalId: entry.proposal.id,
+                                    expectedVersion: entry.proposalVersion,
+                                  }),
+                            ),
+                        )}
                         type="button"
                         variant="ghost"
                       >

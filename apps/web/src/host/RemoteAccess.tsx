@@ -42,6 +42,7 @@ import type {
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { DisableListenerConfirm } from "./deviceConfirms";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -1269,7 +1270,7 @@ export function RemoteAccess({
                   />
                   <OctantButton
                     aria-label={`Deny ${requestNameOf(request)}`}
-                    onClick={() => void decide(request, "deny")}
+                    onClick={onFirstPress(() => void decide(request, "deny"))}
                     size="sm"
                     type="button"
                     variant="secondary"
@@ -1278,7 +1279,7 @@ export function RemoteAccess({
                   </OctantButton>
                   <OctantButton
                     aria-label={`Approve ${requestNameOf(request)}`}
-                    onClick={() => void decide(request, "approve")}
+                    onClick={onFirstPress(() => void decide(request, "approve"))}
                     size="sm"
                     type="button"
                     variant="default"

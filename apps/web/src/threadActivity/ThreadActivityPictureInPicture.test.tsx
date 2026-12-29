@@ -609,6 +609,38 @@ describe("ThreadActivityPictureInPicture", () => {
     expect(computerUse.decide).not.toHaveBeenCalled();
   });
 
+  it("answers nothing to the second press of a double click, on the card or its strip", async () => {
+    const user = userEvent.setup();
+    const waiting = computerSession(threadId, "waiting-for-approval");
+    const computerUse = {
+      list: vi.fn(async () => [waiting]),
+      decide: vi.fn(async () => waiting),
+      stop: vi.fn(async () => waiting),
+      inspect: vi.fn(async () => waiting),
+    } as unknown as ComputerUseClient;
+    render(
+      <ThreadActivityPictureInPicture
+        computerUseClient={computerUse}
+        pollIntervalMs={60_000}
+        threadId={threadId as never}
+      >
+        <div>Conversation</div>
+      </ThreadActivityPictureInPicture>,
+    );
+    const secondPress = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }), { detail: 2 });
+    await screen.findByRole("button", { name: "Approve once" });
+    secondPress("Approve once");
+    secondPress("Deny");
+    await user.click(screen.getByRole("button", { name: "Hide activity preview" }));
+    secondPress("Approve once");
+    secondPress("Deny");
+    // Stop moves up to where Approve stood once that is answered.
+    secondPress("Stop Computer Use");
+    expect(computerUse.decide).not.toHaveBeenCalled();
+    expect(computerUse.stop).not.toHaveBeenCalled();
+  });
+
   it("fails closed for another thread's answer and reports nothing for it", async () => {
     const browser = {
       inspectThread: vi
