@@ -1124,7 +1124,10 @@ describe("the agent endpoint for an MCP client on this computer", () => {
     }
 
     // 5. Revoking the grant immediately terminates both tool and event access.
-    service.execute({ kind: "revoke", grantId: grantId as never }, AGENT_ACCESS_LOCAL_ACTOR);
+    service.execute(
+      { kind: "revoke", grantId: grantId as never, stopRunningTurns: false },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
     const afterRevokeTools = await callLoopback({ jsonrpc: "2.0", id: 6, method: "tools/list" });
     expect(afterRevokeTools?.status).toBe(401);
     const afterRevokeEvents = await callLoopback(
