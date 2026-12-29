@@ -2446,6 +2446,12 @@ also compares the returned binding before handing over the text.
 The person reviews their words and the [limited diagnostic facts](journal-and-replay.md#diagnostics-recovery-and-reads)
 together. No files or background context accompany the text.
 
+Computers & devices › Sync speaks of a **sync group**, the computers that
+share through one store, and never of a replica, which is the design's own word
+([artifact replica sync](artifact-replica-sync.md)). Sync status shows only
+what the host reports: a row with nothing to say is left out, not marked as
+missing.
+
 Diagnostics › Reports holds Save diagnostics beside the failure report. Each
 row's button sits at the row's end like any other row's control, and the row
 gives what it opens (the list below, an export's receipt) its whole width only

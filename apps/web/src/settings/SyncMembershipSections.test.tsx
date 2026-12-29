@@ -13,7 +13,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   SYNC_RESTORE_STOPPED,
-  SYNC_STATUS_NOT_AVAILABLE,
   SYNC_STORE_NOT_READY,
   SyncMembershipSections,
 } from "./SyncMembershipSections";
@@ -150,7 +149,9 @@ describe("SyncMembershipSections", () => {
     await user.click(screen.getByRole("button", { name: "Set up sync" }));
 
     expect(execute).toHaveBeenCalledWith({ kind: "create-replica", displayName: "Desk" });
-    expect(await screen.findByText("This computer set up a replica in the store.")).toBeVisible();
+    expect(
+      await screen.findByText("This computer set up a sync group in the store."),
+    ).toBeVisible();
     expect(onMembershipChange).toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Join requests" })).toBeVisible();
   });
@@ -533,7 +534,7 @@ describe("SyncMembershipSections", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Leave…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave the replica?" });
+    const dialog = await screen.findByRole("dialog", { name: "Leave the sync group?" });
     expect(
       within(dialog).getByText(/writes a signed record into the store saying it left/),
     ).toBeVisible();
@@ -543,11 +544,11 @@ describe("SyncMembershipSections", () => {
     expect(within(dialog).getByText(/no computer can revoke them after it leaves/)).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Leave replica" }));
+    await user.click(within(dialog).getByRole("button", { name: "Leave sync group" }));
     expect(execute).toHaveBeenCalledWith({ kind: "leave" });
     expect(
       await screen.findByText(
-        "Left the replica. Sync is off; your other computers show it as left.",
+        "Left the sync group. Sync is off; your other computers show it as left.",
       ),
     ).toBeVisible();
     expect(onMembershipChange).toHaveBeenCalled();
@@ -578,28 +579,28 @@ describe("SyncMembershipSections", () => {
 
     await user.click(await screen.findByRole("button", { name: "Leave…" }));
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Leave the replica?" })).getByRole(
+      within(await screen.findByRole("dialog", { name: "Leave the sync group?" })).getByRole(
         "button",
         {
-          name: "Leave replica",
+          name: "Leave sync group",
         },
       ),
     );
-    const section = screen.getByRole("region", { name: "Leave replica" });
+    const section = screen.getByRole("region", { name: "Leave sync group" });
     expect(
       await within(section).findByText("The replica store did not take the entry."),
     ).toBeVisible();
 
     await user.click(within(section).getByRole("button", { name: "Leave without telling them…" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Leave the replica without telling the others?",
+      name: "Leave the sync group without telling the others?",
     });
     expect(
       within(dialog).getByText(/keep listing this one as a member until one of them revokes it/),
     ).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Leave replica" }));
+    await user.click(within(dialog).getByRole("button", { name: "Leave sync group" }));
     expect(execute).toHaveBeenLastCalledWith({ kind: "leave", withoutStore: true });
-    expect(await screen.findByText("Left the replica. Sync is off.")).toBeVisible();
+    expect(await screen.findByText("Left the sync group. Sync is off.")).toBeVisible();
   });
 
   it("does not promise a revoke for the computer that set up sync when it leaves without the store", async () => {
@@ -615,14 +616,14 @@ describe("SyncMembershipSections", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Leave…" }));
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Leave the replica?" })).getByRole(
+      within(await screen.findByRole("dialog", { name: "Leave the sync group?" })).getByRole(
         "button",
-        { name: "Leave replica" },
+        { name: "Leave sync group" },
       ),
     );
     await user.click(await screen.findByRole("button", { name: "Leave without telling them…" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Leave the replica without telling the others?",
+      name: "Leave the sync group without telling the others?",
     });
     expect(within(dialog).getByText(/none of them can revoke it/)).toBeVisible();
     expect(within(dialog).queryByText(/until one of them revokes it/)).toBeNull();
@@ -652,7 +653,9 @@ describe("SyncMembershipSections", () => {
     );
     renderSections(fake);
     const section = await screen.findByRole("region", { name: "Sync status" });
-    expect(within(section).getAllByText(SYNC_STATUS_NOT_AVAILABLE)).toHaveLength(3);
+    // Nothing stands here for what the host does not report.
+    expect(within(section).queryByText(/Not available/)).toBeNull();
+    expect(within(section).queryByText("Queued")).toBeNull();
     expect(within(section).getByText(/The store could not be reached\.$/)).toBeVisible();
   });
 });

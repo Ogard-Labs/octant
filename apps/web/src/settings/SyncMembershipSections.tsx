@@ -28,7 +28,6 @@ import { formatBytes } from "../ui/formatBytes";
 import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
 
 /** Said where a status line has no data yet, rather than a zero or a guess. */
-export const SYNC_STATUS_NOT_AVAILABLE = "Not available yet";
 
 /** Why Create and Join are off until the store above is ready. */
 export const SYNC_STORE_NOT_READY = "Choose a store and turn sync on first.";
@@ -125,7 +124,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
     } catch (error) {
       setFeedback({
         kind: "error",
-        message: error instanceof Error ? error.message : "Replica membership is unavailable.",
+        message: error instanceof Error ? error.message : "Sync on this computer is unavailable.",
       });
     } finally {
       setStoppingJoinRead(false);
@@ -145,7 +144,10 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
       } catch (error) {
         setRestoreFeedback({
           kind: "error",
-          message: error instanceof Error ? error.message : "Replica restore is unavailable.",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Restoring from the sync store is unavailable.",
         });
       } finally {
         setBusy(false);
@@ -180,7 +182,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
       } catch (error) {
         setFeedback({
           kind: "error",
-          message: error instanceof Error ? error.message : "Replica membership is unavailable.",
+          message: error instanceof Error ? error.message : "Sync on this computer is unavailable.",
         });
         return undefined;
       } finally {
@@ -194,7 +196,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
     return (
       <SettingsSection title="Sync on this computer">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
-          {loadFailed ? "Replica membership could not be read from this computer." : "Reading…"}
+          {loadFailed ? "Sync on this computer could not be read." : "Reading…"}
         </SettingsState>
       </SettingsSection>
     );
@@ -246,7 +248,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
             if (result?.kind === "replica-created") {
               setFeedback({
                 kind: "success",
-                message: "This computer set up a replica in the store.",
+                message: "This computer set up a sync group in the store.",
               });
               onMembershipChange();
             }
@@ -360,7 +362,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
             restoreStopped
               ? SYNC_RESTORE_STOPPED
               : here.kind === "founder"
-                ? `This computer set up the replica as ${here.displayName}. Check the store to see computers that asked to join.`
+                ? `This computer set up the sync group as ${here.displayName}. Check the store to see computers that asked to join.`
                 : `This computer is a member as ${here.displayName}. Check the store to see computers that asked to join.`
           }
           title="Join requests"
@@ -483,10 +485,10 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
             member
               ? "Stop syncing with these computers. Your artifacts and their history stay on this computer."
               : here.kind === "joining"
-                ? "Withdraw this computer's request and forget this replica. Your artifacts stay on this computer."
-                : "Forget this replica, so this computer can sync through another store. Your artifacts stay on this computer."
+                ? "Withdraw this computer's request and forget this sync group. Your artifacts stay on this computer."
+                : "Forget this sync group, so this computer can sync through another store. Your artifacts stay on this computer."
           }
-          title="Leave replica"
+          title="Leave sync group"
           tone="danger"
         >
           <div className="setgroup">
@@ -496,7 +498,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
                   ? "Your other computers show this one as left, and afterwards you can choose another store."
                   : "Nothing is written to the store, and afterwards you can choose another store."
               }
-              label={member ? "Stop syncing here" : "Forget this replica"}
+              label={member ? "Stop syncing here" : "Forget this sync group"}
               scope="host"
               settingId="sync-leave-replica"
             >
@@ -542,7 +544,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
       <OctantDialogPresence>
         {leaving === undefined || here.kind === "none" ? null : (
           <OctantConfirmDialog
-            confirmLabel="Leave replica"
+            confirmLabel="Leave sync group"
             destructive
             onCancel={() => setLeaving(undefined)}
             onConfirm={() => {
@@ -565,13 +567,14 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
                   !result.keyRemoved
                     ? {
                         kind: "error",
-                        message: "Left the replica, but its signing key stayed on this computer.",
+                        message:
+                          "Left the sync group, but its signing key stayed on this computer.",
                       }
                     : {
                         kind: "success",
                         message: result.toldStore
-                          ? "Left the replica. Sync is off; your other computers show it as left."
-                          : "Left the replica. Sync is off.",
+                          ? "Left the sync group. Sync is off; your other computers show it as left."
+                          : "Left the sync group. Sync is off.",
                       },
                 );
                 onMembershipChange();
@@ -580,8 +583,8 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
             pending={busy}
             title={
               leaving === "without-store"
-                ? "Leave the replica without telling the others?"
-                : "Leave the replica?"
+                ? "Leave the sync group without telling the others?"
+                : "Leave the sync group?"
             }
           >
             {leaveSentence(here.kind, leaving)}
@@ -653,8 +656,8 @@ function leaveSentence(
   }
   const approved =
     standing === "founder"
-      ? "Computers this one approved stay in the replica, and no computer can revoke them after it leaves."
-      : "Computers this one approved stay in the replica; only the computers that brought this one in can revoke them.";
+      ? "Computers this one approved stay in the sync group, and no computer can revoke them after it leaves."
+      : "Computers this one approved stay in the sync group; only the computers that brought this one in can revoke them.";
   // Nobody can revoke the computer that set up sync, so it stays listed.
   const listed =
     standing === "founder"
@@ -694,7 +697,7 @@ function StartSection(props: {
       description={
         props.left
           ? "This computer was revoked, or lost its place when the computer that approved it was. It can ask to join again as a new computer."
-          : "Set up sync here if this is your first computer. On another computer, ask to join the replica that is already in the store."
+          : "Set up sync here if this is your first computer. On another computer, ask to join the sync group already in the store."
       }
       title="Sync on this computer"
     >
@@ -824,7 +827,7 @@ function RevokeDialog(props: {
     } catch (error) {
       onClose({
         kind: "error",
-        message: error instanceof Error ? error.message : "Replica membership is unavailable.",
+        message: error instanceof Error ? error.message : "Sync on this computer is unavailable.",
       });
       return;
     }
@@ -1209,10 +1212,7 @@ function SyncStatusSection(props: {
   const error = props.status.lastError;
   return (
     <SettingsSection
-      description={
-        props.description ??
-        "The time of the last publish and pull, and the queue, are not shown yet in this preview."
-      }
+      {...(props.description === undefined ? {} : { description: props.description })}
       title="Sync status"
     >
       <SettingsFactList
@@ -1220,9 +1220,6 @@ function SyncStatusSection(props: {
           ...(props.standing === undefined
             ? []
             : [{ label: "This computer", value: props.standing }]),
-          { label: "Last publish", value: SYNC_STATUS_NOT_AVAILABLE },
-          { label: "Last pull", value: SYNC_STATUS_NOT_AVAILABLE },
-          { label: "Queued", value: SYNC_STATUS_NOT_AVAILABLE },
           ...(props.status.restore === undefined || props.restoreFact !== true
             ? []
             : [{ label: "Restore", value: restoreSentence(props.status.restore) }]),
