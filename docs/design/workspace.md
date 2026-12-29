@@ -376,7 +376,11 @@ actions stand before it, as in a thread's header (see
 [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
 Chat Project) wait in a **More Project actions** menu at its right, and
-Archive keeps its confirmation. When the Project's folder is unavailable,
+Archive asks first, from the page and from the sidebar's row alike: "Archive
+harbor?" says how many threads leave the sidebar with the Project, how many of
+them wait for the person or are still working, and that nothing is deleted.
+Once archived, a toast offers **Undo** for five seconds. An archived or stale
+Project's name is plain text, not a field. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 Under the header the page has three tabs, each as wide as the header, in the page's one
 column ([One column](../../DESIGN.md#page-shell)):
@@ -384,7 +388,14 @@ column ([One column](../../DESIGN.md#page-shell)):
 - **Threads**, where the page opens: the Project's threads, with the Repository
   card (Folders on a Work Project) beside them, 304px wide, at 880px of page
   width and up and under them below that. The tab names the list, so the list
-  is headed by what it holds ("3 threads · 1 needs you").
+  is headed by what it holds ("3 threads · 1 needs you"). A Work Project's tab
+  goes on with what its `STATUS.md` and its folder say: one section each for what is
+  in the folder, what Octant produced, approvals, versions, validation and
+  exports, drawn only when it holds something or could not be read. Two folded
+  rows end it, **Research** and **Continue in another Project** (a proposed
+  thread there that starts from an artifact made here); a proposal that waits
+  stands open above them. The page has no form for a new thread, since **New
+  thread** at its top is that, and none for writing a file.
 - **Memory & instructions** (one word where only one of them is there): what
   agents remember, the Project's instructions, and the switch that lets agents
   write memory without asking.
@@ -431,8 +442,8 @@ labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. The Repository card is the page's one
 card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first under Settings.
-It holds **Board survey**, **Starting workers**, **Automatic worker review**
+or Work Project's **Coordinator and workers** row comes first under Settings.
+A Code Project's holds **Board survey**, **Starting workers**, **Automatic worker review**
 and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show

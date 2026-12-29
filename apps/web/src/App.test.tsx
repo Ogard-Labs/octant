@@ -4434,9 +4434,9 @@ describe("App", () => {
     );
   });
 
-  it("enables overview Start task and opens the created folder thread", async () => {
+  it("sends a Work draft with its attachment and opens the created folder thread", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
@@ -4541,14 +4541,14 @@ describe("App", () => {
       />,
     );
 
-    const prompt = await screen.findByRole("textbox", { name: "Start a new thread" });
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.type(prompt, "Draft brief");
     await user.upload(
       screen.getByLabelText("Choose attachment file"),
       new File(["Project brief"], "brief.txt", { type: "text/plain" }),
     );
     expect(await screen.findByText("brief.txt")).toBeVisible();
-    const start = screen.getByRole("button", { name: "Start thread" });
+    const start = screen.getByRole("button", { name: "Create thread" });
     expect(start).toBeEnabled();
     await user.click(start);
 
@@ -4574,6 +4574,7 @@ describe("App", () => {
       threadId: folderThreadId,
       turnId: expect.any(String),
       prompt: "Draft brief",
+      typedByPerson: true,
       authority: {
         hostId: "local",
         projectId: folderProjectId,
@@ -4603,7 +4604,7 @@ describe("App", () => {
 
   it("keeps an uncertain first Work request private when its response is lost", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const createdFolderThread = decodeThreadWithFolderGrant({
       id: folderThreadId,
       projectId: folderProjectId,
@@ -4617,12 +4618,13 @@ describe("App", () => {
       createdAt: "2026-07-26T09:30:00.000Z" as never,
       updatedAt: "2026-07-26T09:30:00.000Z" as never,
     });
+    let created = false;
     const folderThreadClient = {
-      bootstrap: vi.fn(async () => ({ threads: [createdFolderThread] })),
-      execute: vi.fn(async () => ({
-        kind: "thread-created" as const,
-        thread: createdFolderThread,
-      })),
+      bootstrap: vi.fn(async () => ({ threads: created ? [createdFolderThread] : [] })),
+      execute: vi.fn(async () => {
+        created = true;
+        return { kind: "thread-created" as const, thread: createdFolderThread };
+      }),
     };
     const folderTurnClient = {
       startFirstTurn: vi.fn(async () => {
@@ -4675,16 +4677,13 @@ describe("App", () => {
       );
 
     const app = show();
-    await user.type(
-      await screen.findByRole("textbox", { name: "Start a new thread" }),
-      "Draft brief",
-    );
-    await user.click(screen.getByRole("button", { name: "Start thread" }));
+    await user.type(await screen.findByRole("textbox", { name: "First message" }), "Draft brief");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
 
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Draft brief" }),
     ).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: "Start a new thread" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
     expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     const saved = [...firstSendDisk.values()][0]?.firstSend;
@@ -4716,9 +4715,9 @@ describe("App", () => {
     expect(folderThreadClient.execute).toHaveBeenCalledOnce();
   });
 
-  it("keeps an interrupted Work overview start for checking before another create", async () => {
+  it("keeps an interrupted Work start for checking before another create", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const providerApi = providersWithToolModel();
     const providerSnapshot = await providerApi.bootstrap();
     vi.mocked(providerApi.bootstrap).mockResolvedValue({
@@ -4786,13 +4785,13 @@ describe("App", () => {
       />,
     );
 
-    const prompt = await screen.findByRole("textbox", { name: "Start a new thread" });
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const effortGroup = await screen.findByRole("group", { name: "Effort" });
     await user.click(within(effortGroup).getByRole("button", { name: "High" }));
     await user.keyboard("{Escape}");
-    await user.type(prompt, "Keep this overview draft");
-    await user.click(screen.getByRole("button", { name: "Start thread" }));
+    await user.type(prompt, "Keep this draft");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
 
     expect(folderThreadClient.execute).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -4802,12 +4801,8 @@ describe("App", () => {
     );
     expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
-    expect([...firstSendDisk.values()]).toMatchObject([
-      { draft: { text: "Keep this overview draft" } },
-    ]);
-    expect(
-      screen.queryByRole("region", { name: "Workspace pane: Keep this overview draft" }),
-    ).toBeNull();
+    expect([...firstSendDisk.values()]).toMatchObject([{ draft: { text: "Keep this draft" } }]);
+    expect(screen.queryByRole("region", { name: "Workspace pane: Keep this draft" })).toBeNull();
   });
 
   it("creates a folder thread from a draft tab and opens the authoritative thread tab", async () => {

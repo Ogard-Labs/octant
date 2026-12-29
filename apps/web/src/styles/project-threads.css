@@ -723,7 +723,7 @@
   border: 1px solid;
 }
 
-.project-overview__name:hover {
+input.project-overview__name:hover {
   background: var(--oct-fill-3);
 }
 
@@ -1050,7 +1050,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
 }
 
-.project-overview__name:hover {
+input.project-overview__name:hover {
   border-color: var(--octant-border);
 }
 

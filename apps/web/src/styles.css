@@ -2813,14 +2813,19 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 
 .work-promotion {
   display: grid;
-  margin-top: var(--oct-space-6);
+}
+
+/* What waits or was approved stands apart from the rows; the folded row for a
+   new proposal stands with them. */
+.work-promotion > :is(.work-promotion__pending, .work-promotion__approved) {
+  margin-block: var(--oct-space-6);
 }
 
 .work-promotion__error {
   color: var(--octant-danger-text);
 }
 
-.work-promotion__propose form {
+.work-promotion__propose {
   display: grid;
   gap: var(--oct-space-3);
 }

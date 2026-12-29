@@ -67,6 +67,28 @@ describe("ProjectThreadsSection", () => {
     expect(screen.queryByRole("button", { name: /Someone else's thread/ })).not.toBeInTheDocument();
   });
 
+  it("is headed by what the list holds", () => {
+    renderSection({
+      threads: threads.map((thread) =>
+        thread.title === "Older brief"
+          ? { ...thread, activity: "attention" as const, awaitingKind: "approval" as const }
+          : { ...thread, unread: true },
+      ),
+    });
+
+    expect(screen.getByText("2 threads · 1 needs you · 1 finished")).toBeVisible();
+  });
+
+  it("does not say an archived Project has no threads", () => {
+    render(
+      <ProjectThreadsProvider value={{ onSelectThread: vi.fn(), status: "ready", threads: [] }}>
+        <ProjectThreadsSection project={{ ...project, lifecycle: "archived" }} />
+      </ProjectThreadsProvider>,
+    );
+
+    expect(screen.getByText("Restore this Project to see its threads.")).toBeVisible();
+  });
+
   it("opens a thread through the same handler the sidebar uses", async () => {
     const user = userEvent.setup();
     const access = renderSection();

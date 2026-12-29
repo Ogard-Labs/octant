@@ -164,13 +164,6 @@ export type ShellActions = {
   readonly handleCreateMemoryProjectThread: NonNullable<
     WorkspaceViewProps["onCreateMemoryProjectThread"]
   >;
-  readonly handleCreateFolderThread: (
-    projectId: ProjectId,
-    prompt: string,
-    images?: ReadonlyArray<File>,
-    threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
-    modelOptionValues?: ProviderModelOptionValues,
-  ) => Promise<boolean>;
   readonly handleDraftCreateCheckoutThread: NonNullable<
     WorkspaceViewProps["onDraftCreateCheckoutThread"]
   >;
@@ -420,6 +413,8 @@ export type ShellActions = {
   readonly setPreviewContextWidth: Dispatch<SetStateAction<number | undefined>>;
   readonly setDockWidthChosen: Dispatch<SetStateAction<boolean>>;
   readonly setProjectArchived: ProjectController["setArchived"];
+  /** Asks first, then archives the Project and offers Undo. */
+  readonly askToArchiveProject: (projectId: ProjectId) => void;
   readonly setProjectColor: ProjectController["setColor"];
   readonly setProjectProviderPolicy: ProjectController["setProviderPolicy"];
   readonly setProjectCrossProjectThreadReads: ProjectController["setCrossProjectThreadReads"];

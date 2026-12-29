@@ -3734,7 +3734,9 @@ it, a search field leads, a picture fills it):
   composer's pill says it is archived and offers **Restore**. An act that cannot
   be taken back asks first: something erased, a run or a process ended, a device
   or an account cut off, or anything sent to another service. A confirm that says
-  the act can be undone is the wrong one of the two.
+  the act can be undone is the wrong one of the two, with one exception:
+  **Archive Project** takes every thread of the Project along, so it asks with
+  their number and offers Undo as well.
 - **Host notices** (a failed host restart, a thread that could not be opened
   from the menu bar) stay in that stack until the person dismisses them: they
   are kept apart from the window's single notice slot, so the next notice never

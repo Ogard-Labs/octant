@@ -210,6 +210,7 @@ export interface SidebarContainerProps {
     | "setCheckoutThreadMessageWake"
     | "setCheckoutThreadRestartContinuation"
     | "setProjectArchived"
+    | "askToArchiveProject"
     | "setProjectColor"
     | "setCheckoutThreadPin"
     | "setFolderlessThreadPin"
@@ -1242,7 +1243,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
                     onAddProject={() => openProjectCreate(THREAD_ROUTE.checkout)}
                     unfiledLabel="No Project"
-                    onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
+                    onArchive={actions.askToArchiveProject}
                     onColorChange={(projectId, color) => {
                       void actions.setProjectColor(projectId, color);
                     }}

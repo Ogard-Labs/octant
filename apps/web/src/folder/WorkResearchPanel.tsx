@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { WorkResearchBriefView } from "@octant/client-runtime/work-research-client";
 import { TriangleAlert, BookOpen, FileText, Quote } from "../ui/icons";
 import type { WorkResearchMutationOutcome, WorkResearchStatus } from "./useWorkResearchController";
-import { SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -72,7 +71,7 @@ const STATUS_COPY: Record<Exclude<WorkResearchStatus, "ready">, string> = {
 export function WorkResearchPanel(props: WorkResearchPanelProps) {
   if (props.status !== "ready") {
     return (
-      <SurfaceSection className="work-research" label="Research">
+      <section aria-label="Research" className="work-research">
         <OctantEmpty
           layout="line"
           action={
@@ -89,12 +88,12 @@ export function WorkResearchPanel(props: WorkResearchPanelProps) {
           }
           title={STATUS_COPY[props.status]}
         />
-      </SurfaceSection>
+      </section>
     );
   }
 
   return (
-    <SurfaceSection className="work-research" label="Research">
+    <section aria-label="Research" className="work-research">
       {props.onCreateBrief === undefined ? null : (
         <NewBriefForm onCreateBrief={props.onCreateBrief} />
       )}
@@ -130,7 +129,7 @@ export function WorkResearchPanel(props: WorkResearchPanelProps) {
           ))}
         </ul>
       )}
-    </SurfaceSection>
+    </section>
   );
 }
 

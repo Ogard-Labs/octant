@@ -53,6 +53,7 @@ describe("thread switch readiness tracing", () => {
         ],
       },
       wakeIfDue: { chat: () => {}, work: () => {}, code: () => {} },
+      readIfInFront: { chat: () => {}, work: () => {}, code: () => {} },
       closeWorkspaceReaders: () => {},
     });
 

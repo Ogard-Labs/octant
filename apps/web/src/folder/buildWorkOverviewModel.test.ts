@@ -6,14 +6,12 @@ describe("buildWorkOverviewModel", () => {
   it("composes ready sections from projection items without inventing metrics", () => {
     const model = buildWorkOverviewModel({
       filesAndArtifacts: [{ id: "a1", label: "Brief.docx", detail: "DOCX" }],
-      workflowsAndThreads: [{ id: "t1", label: "Brief thread", detail: "Active" }],
     });
 
     expect(model.filesAndArtifacts).toEqual({
       status: "ready",
       items: [{ id: "a1", label: "Brief.docx", detail: "DOCX" }],
     });
-    expect(model.workflowsAndThreads.status).toBe("ready");
     expect(model.approvals.status).toBe("empty");
     expect(model.versions.status).toBe("empty");
     expect(model.validation.status).toBe("empty");
@@ -32,7 +30,6 @@ describe("buildWorkOverviewModel", () => {
 
     expect(model.filesAndArtifacts.status).toBe("unavailable");
     expect(model.filesAndArtifacts.message).toBe("Bound root moved.");
-    expect(model.workflowsAndThreads.status).toBe("unavailable");
   });
 
   it("preserves explicit per-section failure without blanking sibling sections", () => {

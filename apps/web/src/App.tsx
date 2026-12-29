@@ -1051,6 +1051,11 @@ const MoveThreadToProjectDialog = lazy(() =>
     default: MoveThreadToProjectDialog,
   })),
 );
+const ArchiveProjectDialog = lazy(() =>
+  import("./projects/ArchiveProjectDialog").then(({ ArchiveProjectDialog }) => ({
+    default: ArchiveProjectDialog,
+  })),
+);
 const PromoteScratchProjectDialog = lazy(() =>
   import("./projects/PromoteScratchProjectDialog").then(({ PromoteScratchProjectDialog }) => ({
     default: PromoteScratchProjectDialog,
@@ -1673,6 +1678,8 @@ function LaunchedShell(
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
+  // The Project a person asked to archive, while the question about it stands.
+  const [archiveProjectId, setArchiveProjectId] = useState<ProjectId | undefined>(undefined);
   // The Turn into Project request for a thread living in a scratch folder.
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
@@ -5554,6 +5561,9 @@ function LaunchedShell(
   });
   // The Project controller makes a new setter each render; the thread's trust
   // prompt reads the latest through this ref so the services stay stable.
+  const archiveProject = projectController.projects.find(
+    (project) => String(project.id) === String(archiveProjectId),
+  );
   const setProjectNativeProvidersRef = useRef(projectController.setNativeProviders);
   setProjectNativeProvidersRef.current = projectController.setNativeProviders;
   const threadNativeSetupServices = useMemo(
@@ -6410,7 +6420,6 @@ function LaunchedShell(
       sessionCompaction,
     ],
   );
-  const canCreateFolderThread = workProviderChoice !== undefined;
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
   );
@@ -8467,7 +8476,6 @@ function LaunchedShell(
     enterZen: zen.enterZen,
     focusPane: controller.focusPane,
     handleCreateMemoryProjectThread,
-    handleCreateFolderThread,
     handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
     handleSelectCreateHost: chooseDraftComputer,
@@ -8687,6 +8695,7 @@ function LaunchedShell(
     setPreviewContextWidth,
     setDockWidthChosen,
     setProjectArchived: projectController.setArchived,
+    askToArchiveProject: setArchiveProjectId,
     setProjectColor: projectController.setColor,
     setProjectProviderPolicy: projectController.setProviderPolicy,
     setProjectCrossProjectThreadReads: projectController.setCrossProjectThreadReads,
@@ -11164,30 +11173,6 @@ function LaunchedShell(
     }
   }
 
-  async function handleCreateFolderThread(
-    projectId: ProjectId,
-    prompt: string,
-    images?: ReadonlyArray<File>,
-    threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
-    modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
-  ): Promise<boolean> {
-    const project = projectController.allProjects.find(
-      (candidate) =>
-        candidate.type === THREAD_ROUTE.folder &&
-        candidate.lifecycle === "active" &&
-        candidate.id === projectId,
-    );
-    if (!project || projectController.availabilityByProject.get(project.id)?.status !== "available")
-      return false;
-    return handleDraftCreateThread(
-      { fromProject: THREAD_ROUTE.folder, modelOptionValues },
-      prompt,
-      projectId,
-      images,
-      threadMentionIds,
-    );
-  }
-
   async function stageWorkImages(
     threadId: ThreadId,
     images: ReadonlyArray<File>,
@@ -11846,7 +11831,7 @@ function LaunchedShell(
       | ThreadRoute
       | typeof TEXT_WELCOME_KEY
       | {
-          readonly fromProject: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
+          readonly fromProject: typeof THREAD_ROUTE.text;
           readonly modelOptionValues:
             | import("@octant/contracts/providers").ProviderModelOptionValues
             | undefined;
@@ -12299,7 +12284,7 @@ function LaunchedShell(
         if (destinationHostId === undefined) return false;
         // Sent before the composer could name an access level. What it falls back
         // on may have arrived since, but the person has not seen it.
-        if (!overview && folderThreadAccess === undefined && folderSettings.status === "loading") {
+        if (folderThreadAccess === undefined && folderSettings.status === "loading") {
           showDraftError(codeUnavailableMessage({ status: "loading" }));
           return false;
         }
@@ -13608,7 +13593,6 @@ function LaunchedShell(
                           threadStatsSummary={threadStatsSummary}
                           {...(welcomeBackdrop === undefined ? {} : { welcomeGround: true })}
                           windowCapability={props.projectWindowCapability}
-                          canCreateFolderThread={canCreateFolderThread}
                           folderThreadNavigation={folderThreadNavigation}
                           workPromotionController={workPromotionController}
                           folderProviderGroups={folderProviderGroups}
@@ -14104,6 +14088,20 @@ function LaunchedShell(
             />
           </Suspense>
         ) : null}
+        {archiveProject === undefined ? null : (
+          <Suspense fallback={null}>
+            <ArchiveProjectDialog
+              onClose={() => setArchiveProjectId(undefined)}
+              project={archiveProject}
+              setArchived={actions.setProjectArchived}
+              threads={[
+                ...navigationModel.markedFolderlessThreadNavigation,
+                ...navigationModel.folderProjectThreads,
+                ...navigationModel.checkoutProjectThreads,
+              ]}
+            />
+          </Suspense>
+        )}
         {moveRequest === undefined ? null : (
           // The one Move to Project dialog lives above the shell frame so it
           // stays mounted and reachable wherever the asking surface is —
