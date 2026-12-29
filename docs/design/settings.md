@@ -1528,7 +1528,9 @@ action with no chord reads **Not set** as words in the meta ink, and neither has
 the button's fill until the pointer is on it, since drawn as a keycap it read as a key
 named "Not set". While a row records, its button is outlined and reads
 **Press the keys, or Esc to cancel**, and the line about a shared or refused
-chord stands under the row, so the key stays on the rows' control edge. Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
+chord stands under the row, so the key stays on the rows' control edge. Both
+rows of a shared chord say it: the one that loses names the holder, and the one
+that keeps the keys names what will not run. Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
 shortcut is one chord with the digit left open; nine rows of one sentence buried
 the App area. A **Changed** filter beside the search shows only what differs from
 the defaults, and **Reset all** stands beside it, off until something does; it acts at

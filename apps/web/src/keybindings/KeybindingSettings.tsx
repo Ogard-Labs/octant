@@ -295,6 +295,17 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     return `Shares ${describeChord(chord, apple)} with ${label ?? "another action"} and will not run.`;
   };
 
+  /** The actions that will not run because this row holds their keys. */
+  const blockedBy = (row: ShortcutRow): string | undefined => {
+    const own = new Set<string>(row.actions.map((entry) => entry.id));
+    const blocked = OCTANT_KEYBINDING_ACTIONS.filter((other) => {
+      const holder = keybindingHolder(controller.keybindings, other.id);
+      return holder !== undefined && own.has(holder) && !own.has(other.id);
+    }).map((other) => other.label);
+    if (blocked.length === 0) return undefined;
+    return `${blocked.join(" and ")} ${blocked.length === 1 ? "uses" : "use"} these keys too and will not run.`;
+  };
+
   // One section per area with the area as its heading, so each joins the
   // page's "On this page" chips; the list was one card about 3,000px tall. The
   // search, the filter and Reset all lead them in the first row.
@@ -364,7 +375,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
             <SettingsSection id={headingId} title={group.area}>
               <ul className="setgroup keybinding-settings__list">
                 {group.rows.map(({ row, reading }) => {
-                  const conflict = conflictOf(row);
+                  const conflict = conflictOf(row) ?? blockedBy(row);
                   return (
                     <li key={row.id}>
                       <span className="keybinding-settings__action">

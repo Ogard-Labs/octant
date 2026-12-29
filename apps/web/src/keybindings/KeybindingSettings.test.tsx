@@ -419,7 +419,13 @@ describe("KeybindingSettings", () => {
   it("names the action that will not run when two share a chord", () => {
     renderSettings(memoryStore('{"code-file-search":"Mod+K"}'));
 
-    expect(screen.getByRole("note")).toHaveTextContent(/Shares .* with Open the command palette/);
+    const notes = screen.getAllByRole("note").map((note) => note.textContent);
+    expect(notes).toHaveLength(2);
+    expect(notes).toContainEqual(
+      expect.stringMatching(/Shares .* with Open the command palette and will not run/),
+    );
+    // The row that keeps the keys says so too.
+    expect(notes).toContain("Find a file by name uses these keys too and will not run.");
   });
 
   it("shows no warning when a Review-page key shares a chord with a global action", () => {
