@@ -708,8 +708,8 @@ export class SpokeWebhookService {
    * The endpoint a routine that names this id reads: the endpoint itself, or
    * the one that replaced it when it was rotated.
    */
-  #liveEndpoint(endpointId: string): SpokeWebhookEndpoint | undefined {
-    return this.#load().endpoints.find(
+  #liveEndpoint(endpointId: string, held = this.#load()): SpokeWebhookEndpoint | undefined {
+    return held.endpoints.find(
       (entry) =>
         String(entry.endpointId) === endpointId ||
         (entry.formerIds ?? []).some((former) => String(former) === endpointId),
@@ -732,7 +732,8 @@ export class SpokeWebhookService {
   deliveryLog(
     endpointId: string,
   ): ReadonlyArray<SpokeWebhookLogEntry & { readonly eventId?: string }> {
-    const live = this.#liveEndpoint(endpointId);
+    const held = this.#load();
+    const live = this.#liveEndpoint(endpointId, held);
     const liveId = live === undefined ? undefined : String(live.endpointId);
     const ids = new Set(
       live === undefined
@@ -741,8 +742,8 @@ export class SpokeWebhookService {
     );
     // Only the live endpoint's kept copies can still be opened: a rotate or a
     // remove deleted the rest, so those entries list without a delivery id.
-    return this.#load()
-      .log.filter((entry) => ids.has(entry.endpointId))
+    return held.log
+      .filter((entry) => ids.has(entry.endpointId))
       .map((entry) => {
         const { deliveryId, ...rest } = entry;
         return deliveryId === undefined || entry.endpointId !== liveId
@@ -777,8 +778,9 @@ export class SpokeWebhookService {
    * Why a routine with these filters left out these events of its endpoint,
    * judged again from the copies the log keeps. An event is absent when the
    * copy, or the record of its replay key, no longer says for certain. It
-   * records nothing, and gives way between copies, since a full log holds
-   * fifty of 64 KiB and this thread serves every window.
+   * records nothing. It gives way before it reads the spoke's state and
+   * between copies, since that state may hold 50,000 claims, a full log holds
+   * fifty copies of 64 KiB, and this thread serves every window.
    */
   async leftOutReasons(input: {
     readonly endpointId: string;
@@ -788,11 +790,13 @@ export class SpokeWebhookService {
   }): Promise<ReadonlyMap<string, WebhookLeftOutReason>> {
     const reasons = new Map<string, WebhookLeftOutReason>();
     const reading = readWebhookRoutineRules(input.filters);
-    const live = this.#liveEndpoint(input.endpointId);
-    if (reading.status === "refused" || live === undefined) return reasons;
+    if (reading.status === "refused") return reasons;
     const { rules } = reading;
-    const endpointId = String(live.endpointId);
+    await giveWay();
     const held = this.#load();
+    const live = this.#liveEndpoint(input.endpointId, held);
+    if (live === undefined) return reasons;
+    const endpointId = String(live.endpointId);
     const firstOf =
       rules.replayKey === undefined ? undefined : replayRecords(held, live, rules.replayKey);
     const logged = new Map(
@@ -836,7 +840,7 @@ export class SpokeWebhookService {
             ([other, at]) => other !== deliveryId && at >= arrived && at - arrived < windowMs,
           ));
       if (reason !== undefined && certain) reasons.set(event.id, reason);
-      if (readsCopy) await new Promise((resolve) => setImmediate(resolve));
+      if (readsCopy) await giveWay();
     }
     return reasons;
   }
@@ -1300,6 +1304,11 @@ function claimsWithRoom<T extends { readonly at: number; readonly deliveryId?: s
 
 function digestOf(text: string): string {
   return createHash("sha256").update(text).digest("base64url");
+}
+
+/** Lets what else waits on this thread run first. */
+function giveWay(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 function replayDigest(filled: string): string {

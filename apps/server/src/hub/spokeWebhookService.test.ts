@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./hubStateStore";
@@ -974,6 +974,19 @@ describe("why a routine left a webhook delivery out", () => {
     state.save({ ...state.load(), webhooks: { ...held, deliveries: [] } });
     expect(await why({ "max-age-minutes": "30" }, resent, looked)).toEqual({});
     expect(await why({ "fold-seconds": "60" }, resent, looked)).toEqual({});
+  });
+
+  it("reads the spoke's state once, after giving way to what else waits", async () => {
+    const { service, state, endpointId, send, why } = await endpoint();
+    send("closed", { action: "closed" });
+    const load = vi.spyOn(state, "load");
+    service.deliveryLog(endpointId);
+    expect(load).toHaveBeenCalledTimes(1);
+    load.mockClear();
+    const answer = why({ "when-1": "body.action is opened" }, [`${endpointId}:closed`], NOW);
+    expect(load).not.toHaveBeenCalled();
+    expect(await answer).toEqual({ closed: "conditions" });
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it("says a delivery folded only when a later one is known to have taken its place", async () => {
