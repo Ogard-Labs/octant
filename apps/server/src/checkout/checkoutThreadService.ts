@@ -1169,6 +1169,12 @@ export interface CheckoutThreadServiceOptions {
    * from settling it by itself. A person's Settle and Mark done never ask.
    */
   readonly openFollowUps?: (threadId: string) => boolean;
+  /**
+   * Whether the thread has a start queued behind unfinished work. Settling it
+   * cancels that queue, so the host never does that by itself. A person's
+   * Mark done still can.
+   */
+  readonly queuedCoordinatorStarts?: (threadId: string) => boolean;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1911,6 +1917,7 @@ export class CheckoutThreadService {
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
+  readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2028,6 +2035,7 @@ export class CheckoutThreadService {
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
     this.#openFollowUps = options.openFollowUps;
+    this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -6823,14 +6831,18 @@ export class CheckoutThreadService {
 
   /**
    * What keeps the host from settling a thread by itself: whatever would keep
-   * it in view for anyone, a worker's unanswered request, or an open follow-up
-   * suggestion.
+   * it in view for anyone, a worker's unanswered request, a start queued
+   * behind unfinished work, or an open follow-up suggestion.
    */
   #holdsHostSettle(
     thread: ThreadWithCheckout,
   ): "busy" | "child-work" | "follow-ups-open" | undefined {
     if (this.#moveHeld?.(thread.id)) return "busy";
     if (this.#workerRequestWait?.(String(thread.id)) !== undefined) return "busy";
+    // A Project conversation that proposes work is not a marked coordinator,
+    // so the inactivity rule reaches it. While approved work waits in its
+    // queue it is not idle, and settling it would drop that work unasked.
+    if (this.#queuedCoordinatorStarts?.(String(thread.id)) === true) return "child-work";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)

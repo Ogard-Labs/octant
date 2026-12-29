@@ -1684,6 +1684,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       codeOperationRuntime: CodeOperationRuntime | undefined,
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
       workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"],
+      queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
@@ -1784,6 +1785,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
+          ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>
             effectiveThreadSettleRules(

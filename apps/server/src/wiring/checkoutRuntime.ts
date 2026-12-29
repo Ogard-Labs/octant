@@ -3799,12 +3799,21 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       clock: () => new Date().toISOString(),
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
+    // Built before the Code service, which asks it whether a thread still has
+    // approved work waiting before the host settles that thread by itself.
+    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      clock: () => new Date().toISOString(),
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+    });
     const { checkoutCompletedThreadSource, checkoutInactiveThreadSource, checkoutThreadService } =
       buildCheckoutThreadService(
         codeOperationRuntime,
         (threadIds) =>
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
+        (threadId) => coordinatorStagedStarts.openFor(threadId).length > 0,
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;
@@ -4210,12 +4219,6 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       journal: persistence.journal,
       connection: persistence.connection,
       clock: () => new Date().toISOString(),
-    });
-    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
-      journal: persistence.journal,
-      connection: persistence.connection,
-      clock: () => new Date().toISOString(),
-      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
     const coordinatorService = new CoordinatorService({
       stagedStarts: coordinatorStagedStarts,

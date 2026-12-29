@@ -11259,6 +11259,7 @@ function serviceFixture(
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
+    readonly queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
     readonly runningSubagentCounts?: CheckoutThreadServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CheckoutThreadServiceOptions["forkMergeBack"];
     readonly forkConversation?: CheckoutThreadServiceOptions["forkConversation"];
@@ -11488,6 +11489,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.queuedCoordinatorStarts === undefined
+      ? {}
+      : { queuedCoordinatorStarts: options.queuedCoordinatorStarts }),
     ...(options.workerRequestWait === undefined
       ? {}
       : { workerRequestWait: options.workerRequestWait }),
@@ -12495,6 +12499,37 @@ describe("completing and snoozing a checkout thread", () => {
       if (!("thread" in marked)) throw new Error("expected the marked thread");
       expect(marked.thread.completedAt).toBe(now);
     }
+  });
+
+  it("does not settle a quiet thread by itself while approved work waits in its queue, though Mark done does", async () => {
+    const merged = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
+    const held = serviceFixture({
+      putAwayWhenDone: () => true,
+      queuedCoordinatorStarts: (threadId) => threadId === String(ids.thread),
+    });
+    // Settling would cancel the queue, and nobody declined that work.
+    expect(
+      held.service.settleInactiveThread(ids.thread, {
+        afterDays: 7,
+        now,
+        readLastActivityAt: () => "2026-07-01T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "skipped", reason: "child-work" });
+    expect(held.service.settleQuietRoutineThread(ids.thread, now)).toBe(false);
+    expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+      status: "skipped",
+      reason: "child-work",
+    });
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    const marked = await held.service.execute(ids.window, {
+      kind: THREAD_COMMAND.checkout.markDone,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.completedAt).toBe(now);
   });
 
   it("settles a quiet checkout thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {

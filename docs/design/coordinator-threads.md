@@ -585,7 +585,13 @@ on). The person's fallback list is their consent (maintainer decision,
   deleted or moved to another Project, a proposal a person declined, or a
   queued start that ended without a worker. The reason names which one and
   what happened to it. Deleting a thread keeps no record that it had settled,
-  so the host does not count a deleted prerequisite as done.
+  so the host does not count a deleted prerequisite as done. Marking the
+  coordinator Done cancels its queue. The host therefore never settles a
+  thread by itself while that thread has a queued start, whether for
+  inactivity, a quiet routine or a merged pull request. This matters for a
+  Project conversation that proposes work, which is not a marked coordinator
+  and so is within reach of those rules. The hard line is that approved work
+  is dropped only by a person's act. A person's Mark done still cancels it.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
