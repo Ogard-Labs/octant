@@ -455,8 +455,8 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       <SettingsSection title="Phone notifications">
         <div className="setgroup">
           <SettingsState kind="empty">
-            Phone notifications are set up in the Octant app, on the computer that runs your
-            threads.
+            To set up phone notifications, open this page in the Octant app on the computer that
+            runs your threads.
           </SettingsState>
           {pushSenderRow}
         </div>

@@ -321,10 +321,12 @@ describe("PhoneNotificationSettings", () => {
     expect(await screen.findByText(/not a key Apple or Google issues/)).toBeTruthy();
   });
 
-  it("shows a host-only note when opened from a paired browser without the local desktop bridge", () => {
+  it("says where to set phone notifications up when a browser, which cannot, shows the page", () => {
     render(<PhoneNotificationSettings />);
     expect(
-      screen.getByText(/set up in the Octant app, on the computer that runs your threads/),
+      screen.getByText(
+        "To set up phone notifications, open this page in the Octant app on the computer that runs your threads.",
+      ),
     ).toBeTruthy();
   });
 

@@ -499,7 +499,9 @@ Unavailable counts stay distinct from zero. Who receives them is said only
 while this computer can send, and with one of the person's own keys stored only
 that key's phones; with the switch off or no key stored the line says that this
 computer sends nothing, and the counts stay (2026-12-28). This snapshot proves
-neither permission nor delivery. Next come **Push for other
+neither permission nor delivery. A browser window cannot set phone notifications
+up, so there the group says to open this page in the Octant app on the computer
+that runs the threads (2026-12-29). Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
 the hub's switch there (the switch stays with the hub it belongs to; Settings
 search finds it from both words; a row's action is a button, not a link in a
