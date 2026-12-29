@@ -952,6 +952,7 @@ describe("automation routes", () => {
       windowDays: 30,
       runs: 0,
       succeeded: 0,
+      ended: 0,
     });
     // Sanitized: no prompts, bindings, profiles, or delivery targets on the wire.
     const raw = JSON.stringify(body);
@@ -1248,12 +1249,12 @@ describe("automation routes", () => {
     [
       "fold-seconds",
       "ten",
-      "“Fold a burst into one run” takes a whole number of seconds from 1 to 604,800.",
+      "“Wait and start one run for all that come within” takes a whole number of seconds from 1 to 604,800.",
     ],
     [
       "fold-by",
       "number",
-      "“Fold only deliveries with the same” takes a field, like body.pull_request.number.",
+      "“Wait only for deliveries with the same” takes a field, like body.pull_request.number.",
     ],
     [
       "max-age-minutes",
@@ -1263,7 +1264,7 @@ describe("automation routes", () => {
     [
       "replay-key",
       "body.id",
-      "“Skip a delivery whose key was seen in the last seven days” takes a value from the delivery in double braces, like {{body.id}}.",
+      "“Skip repeats within seven days, told apart by” takes a value from the delivery in double braces, like {{body.id}}.",
     ],
   ])(
     "says which field of a webhook automation a save cannot read: %s",

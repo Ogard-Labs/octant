@@ -446,7 +446,7 @@ describe("HubWebhooksSection", () => {
     // It names the automation form's own field, the one that stops a repeat.
     expect(
       screen.getByText(
-        /not its headers or query\. .*“Skip a delivery whose key was seen in the last seven days”/,
+        /not its headers or query\. .*“Skip repeats within seven days, told apart by”/,
       ),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Signature header"), "Authorization");

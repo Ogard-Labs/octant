@@ -1,3 +1,4 @@
+import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
@@ -91,6 +92,7 @@ export interface AutomationCatalogSource {
   readonly folderlessProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
   readonly workProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
   readonly codeProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
+  readonly defaultModels?: AutomationEditorCatalog["defaultModels"];
   readonly checkoutThreadBootstrap?: CheckoutThreadBootstrap;
   readonly serverCheckoutProjects: ReadonlyArray<ServerCheckoutProject>;
   readonly serverFolderProjects: ReadonlyArray<ServerFolderProject>;
@@ -256,6 +258,14 @@ export interface ReaderPagesContainerProps {
   readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly workspace: NonNullable<ShellController["workspace"]>;
+}
+
+function automationModelChoice(choice: CheckoutProviderChoice) {
+  return {
+    providerInstanceId: String(choice.instanceId),
+    modelId: String(choice.modelId),
+    label: choice.label,
+  };
 }
 
 /**
@@ -431,17 +441,28 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           draft.mode,
         );
       },
+      heldProjectIds: new Set(
+        allProjects.flatMap((project) =>
+          windowAdmitsProject(workspace, project.type, project.id) ? [String(project.id)] : [],
+        ),
+      ),
+      onOpenProject: (projectId: string) => {
+        const project = allProjects.find((entry) => String(entry.id) === projectId);
+        if (project !== undefined) void openSelectedProject(project, "conversation");
+      },
     }),
     [
       actions,
       allProjects,
       hostPlatform,
+      openSelectedProject,
       openSettings,
       scriptedWorkflowClient,
       workflowAgentTurnsPerRunLimit,
       workflowRunFocus,
       workflowThreadsAwaitingPerson,
       workflowsEnabled,
+      workspace,
     ],
   );
   const answerClients = useMemo(
@@ -483,15 +504,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       : [
           THREAD_ROUTE.text,
           ...automationCatalogSource.folderlessProviderChoices.map(
-            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}:${choice.label}`,
           ),
           THREAD_ROUTE.folder,
           ...automationCatalogSource.workProviderChoices.map(
-            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}:${choice.label}`,
           ),
           THREAD_ROUTE.checkout,
           ...automationCatalogSource.codeProviderChoices.map(
-            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}:${choice.label}`,
           ),
           "harness",
           ...[...checkoutProviderGroups, ...folderProviderGroups]
@@ -522,18 +543,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       projects: listedProjects(allProjects),
       profiles: automationCatalogSource.agentProfiles,
       providerChoicesByMode: {
-        [THREAD_ROUTE.text]: automationCatalogSource.folderlessProviderChoices.map((choice) => ({
-          providerInstanceId: String(choice.instanceId),
-          modelId: String(choice.modelId),
-        })),
-        [THREAD_ROUTE.folder]: automationCatalogSource.workProviderChoices.map((choice) => ({
-          providerInstanceId: String(choice.instanceId),
-          modelId: String(choice.modelId),
-        })),
-        [THREAD_ROUTE.checkout]: automationCatalogSource.codeProviderChoices.map((choice) => ({
-          providerInstanceId: String(choice.instanceId),
-          modelId: String(choice.modelId),
-        })),
+        [THREAD_ROUTE.text]:
+          automationCatalogSource.folderlessProviderChoices.map(automationModelChoice),
+        [THREAD_ROUTE.folder]:
+          automationCatalogSource.workProviderChoices.map(automationModelChoice),
+        [THREAD_ROUTE.checkout]:
+          automationCatalogSource.codeProviderChoices.map(automationModelChoice),
       },
       ...(automationCatalogSource.checkoutThreadBootstrap === undefined
         ? {}
@@ -614,11 +629,19 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         : {
             ...automationEditorCatalogBase,
             threads: automationThreadChoices,
+            ...(automationCatalogSource?.defaultModels === undefined
+              ? {}
+              : { defaultModels: automationCatalogSource.defaultModels }),
             ...(automationCoordinatorChoices === undefined
               ? {}
               : { coordinators: automationCoordinatorChoices }),
           },
-    [automationEditorCatalogBase, automationThreadChoicesKey, automationCoordinatorChoicesKey],
+    [
+      automationEditorCatalogBase,
+      automationThreadChoicesKey,
+      automationCoordinatorChoicesKey,
+      automationCatalogSource?.defaultModels,
+    ],
   );
   const { onOpenPairedComputerThread } = props;
   const pairedRevision = useSyncExternalStore(

@@ -897,9 +897,7 @@ button.environment-subagent {
   font-size: var(--oct-text-xs);
 }
 
-.environment-routine-form .automation-editor__field .input,
-.environment-routine-form .automation-editor__field .select,
-.environment-routine-form .automation-editor__field .textarea {
+.environment-routine-form .automation-editor__field :is(input, textarea, button) {
   font-size: var(--oct-text-xs);
 }
 

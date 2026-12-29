@@ -1807,6 +1807,10 @@ workflow client over `/api/workflows`.
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host
   that answers `workflows-unavailable` shows "Workflows is not running yet".
+  A window reads only the Projects it holds. The page starts on one of those,
+  and for another it says the Project is not open in this window and offers
+  **Open** with its name, in place of both tabs. "This computer refused to read
+  the runs." gave neither the reason nor a way on.
   With no files and no runs the page says what a workflow is for ("A workflow
   runs the same steps every time, such as sorting each new issue, and asks you
   where you want a say."), that the files live in `.octant/workflows` in the

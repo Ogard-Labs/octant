@@ -1,3 +1,4 @@
+import type { AutomationCatalogSource } from "./app/ReaderPagesContainer";
 import {
   defaultDraftScope,
   TEXT_WELCOME_KEY,
@@ -6250,6 +6251,20 @@ function LaunchedShell(
     ],
   );
   const agentProfiles = useAgentProfiles(agentProfileClient);
+  // A new automation starts on the model a new thread of its kind starts on.
+  const checkoutDefaultModel = checkoutThreadController.bootstrap?.settings.defaultModel;
+  const automationDefaultModels = useMemo<AutomationCatalogSource["defaultModels"]>(
+    () => ({
+      ...(firstRunFolderlessDefault === undefined
+        ? {}
+        : { [THREAD_ROUTE.text]: firstRunFolderlessDefault }),
+      ...(firstRunWorkModel === undefined ? {} : { [THREAD_ROUTE.folder]: firstRunWorkModel }),
+      ...(checkoutDefaultModel === undefined
+        ? {}
+        : { [THREAD_ROUTE.checkout]: checkoutDefaultModel }),
+    }),
+    [checkoutDefaultModel, firstRunFolderlessDefault, firstRunWorkModel],
+  );
   const automationCatalogSource = useMemo(
     () =>
       !automationCenterOpen
@@ -6263,6 +6278,7 @@ function LaunchedShell(
             folderlessProviderChoices,
             workProviderChoices,
             codeProviderChoices,
+            defaultModels: automationDefaultModels,
             ...(checkoutThreadController.bootstrap === undefined
               ? {}
               : { checkoutThreadBootstrap: checkoutThreadController.bootstrap }),
@@ -6278,6 +6294,7 @@ function LaunchedShell(
       folderlessProviderChoices,
       workProviderChoices,
       codeProviderChoices,
+      automationDefaultModels,
       checkoutThreadController.bootstrap,
       serverCheckoutProjects.projects,
       serverCheckoutProjects.folderProjects,

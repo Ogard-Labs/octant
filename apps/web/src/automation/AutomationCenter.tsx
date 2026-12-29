@@ -29,7 +29,12 @@ import {
   type ListSort,
   type ListStatusFilter,
 } from "@octant/client-runtime/list-arrangement";
-import { accessLevelReceiptName } from "@octant/domain/access-level-names";
+import { receiptCapabilitiesText } from "@octant/domain/access-level-names";
+import {
+  automationModelKey,
+  automationRunLevelChoices,
+  automationStoredRunLevel,
+} from "@octant/domain/automation-editor-form";
 import {
   CalendarClock,
   Ellipsis,
@@ -88,8 +93,9 @@ import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
+import { automationDraftKey, keptAutomationDraft } from "./automationEditorDraft";
+import { viewerTimeZone } from "./viewerTimeZone";
 import {
-  automationAuthoritySummary,
   automationBlockedMessage,
   automationFinishWaitSummary,
   automationLifecycleLabel,
@@ -226,7 +232,14 @@ const FILTERS: readonly { readonly value: AutomationCenterFilter; readonly label
 
 export function AutomationCenter(props: AutomationCenterProps) {
   const controller = useAutomationCenterController({ client: props.client });
-  const [editor, setEditor] = useState<EditorState>({ kind: "closed" });
+  // A form left with something typed in it is still open when the page is.
+  const [editor, setEditor] = useState<EditorState>(() =>
+    props.focusAutomationId === undefined &&
+    keptAutomationDraft(automationDraftKey(undefined)) !== undefined
+      ? { kind: "create" }
+      : { kind: "closed" },
+  );
+  const timeZone = props.displayTimeZone ?? viewerTimeZone();
   const workflowsEnabled = props.workflows?.settings.workflowsEnabled === true;
   const workflowTarget =
     props.workflows?.focusRun ?? (props.workflows?.openHistory ? "history" : undefined);
@@ -422,12 +435,31 @@ export function AutomationCenter(props: AutomationCenterProps) {
         ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
         : [],
     );
-  const workflowOffered = props.catalog.executionProfiles.map((profile) => ({
-    projectId: String(profile.receipt.projectId),
-    providerInstanceId: String(profile.receipt.providerInstanceId),
-    modelId: String(profile.receipt.modelId),
-    label: profile.label,
-  }));
+  const serverProjects = new Set(
+    props.catalog.projects.flatMap((project) =>
+      project.serverLocation === undefined ? [] : [String(project.projectId)],
+    ),
+  );
+  const workflowOffered = workflowProjects.flatMap((project) =>
+    (props.catalog.models ?? [])
+      .filter(
+        (model) =>
+          model.mode === project.mode && model.onServer === serverProjects.has(project.projectId),
+      )
+      .map(({ label, modelId, providerInstanceId }) => ({
+        projectId: project.projectId,
+        providerInstanceId,
+        modelId,
+        label,
+      })),
+  );
+  // With no automation yet, the page is its suggestions. An open form takes
+  // their place: beside it they were squeezed into narrow columns.
+  const firstForm =
+    editor.kind !== "closed" &&
+    controller.list.status === "ready" &&
+    controller.list.items.length === 0 &&
+    !hasActiveFilters;
   const listTotals =
     controller.list.status === "ready" || controller.list.status === "refreshing"
       ? controller.list.totals
@@ -550,15 +582,15 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 setDescribeRequest(undefined);
                 setEditor({ kind: "create", requestDraft });
               }}
-              timeZone={props.displayTimeZone ?? "UTC"}
+              timeZone={timeZone}
             />
           )}
           <div
             className="automation-center__body"
-            data-detail-open={detailOpen ? "true" : "false"}
+            data-detail-open={detailOpen && !firstForm ? "true" : "false"}
             data-narrow={props.narrow === true}
           >
-            {hideListForNarrow ? null : (
+            {hideListForNarrow || firstForm ? null : (
               <div className="automation-center__list-pane">
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
@@ -719,7 +751,10 @@ export function AutomationCenter(props: AutomationCenterProps) {
                           arrangement.status,
                         ),
                     )}
-                    timeZone={props.displayTimeZone ?? "UTC"}
+                    {...(controller.selectedId === undefined
+                      ? {}
+                      : { selectedId: String(controller.selectedId) })}
+                    timeZone={timeZone}
                   />
                 ) : (
                   <AutomationListBody
@@ -758,6 +793,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
                   onCancel={() => setEditor({ kind: "closed" })}
                   onSubmit={submitEditor}
+                  timeZone={timeZone}
                   {...(props.now === undefined ? {} : { now: props.now })}
                   {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
                 />
@@ -773,6 +809,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   initial={controller.detail.automation}
                   onCancel={() => setEditor({ kind: "closed" })}
                   onSubmit={submitEditor}
+                  timeZone={timeZone}
                   {...(props.now === undefined ? {} : { now: props.now })}
                   {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
                 />
@@ -781,6 +818,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
               <div className="automation-center__detail-pane">
                 <AutomationDetail
                   controller={controller}
+                  modelLabel={(model) =>
+                    props.catalog.models?.find(
+                      (option) => automationModelKey(option) === automationModelKey(model),
+                    )?.label
+                  }
                   {...(props.client.webhookDeliveries === undefined
                     ? {}
                     : { webhookDeliveries: props.client.webhookDeliveries })}
@@ -1306,6 +1348,11 @@ function arrangeableRoutine(
 }
 
 function AutomationDetail(props: {
+  /** The model's name where the computer still offers it. */
+  readonly modelLabel: (model: {
+    readonly providerInstanceId: string;
+    readonly modelId: string;
+  }) => string | undefined;
   readonly controller: AutomationCenterController;
   readonly format: AutomationFormatOptions;
   readonly generateId: () => string;
@@ -1394,7 +1441,14 @@ function AutomationDetail(props: {
                 ? `Runs once when the watched thread ${threadWaitPhrase(automation.trigger.condition)}`
                 : automation.nextDueAt === null
                   ? "Not scheduled"
-                  : `Next run: ${automationNextRunLabel(automation.nextDueAt, props.format)}`}
+                  : `Next run: ${automationNextRunLabel(automation.nextDueAt, props.format)}${
+                      // A schedule kept in another zone says its own time under
+                      // Setup, so this one says whose time it is.
+                      automation.trigger.kind === "weekly-local" &&
+                      automation.trigger.timeZone !== (props.format.timeZone ?? viewerTimeZone())
+                        ? " your time"
+                        : ""
+                    }`}
         </span>
       </p>
       {automation.blockedReason === undefined ? null : (
@@ -1638,7 +1692,14 @@ function AutomationDetail(props: {
           )}
           <div>
             <dt>Model</dt>
-            <dd>{`${String(automation.executionProfile.modelId)} · ${accessLevelReceiptName(automation.executionProfile.executionPolicy)}`}</dd>
+            <dd>
+              {props.modelLabel(automation.executionProfile) ??
+                String(automation.executionProfile.modelId)}
+            </dd>
+          </div>
+          <div>
+            <dt>Access</dt>
+            <dd>{runAccessLabel(automation)}</dd>
           </div>
           <div>
             <dt>Run confirmation</dt>
@@ -1683,8 +1744,8 @@ function AutomationDetail(props: {
       >
         <dl className="automation-detail__facts">
           <div>
-            <dt>Authority</dt>
-            <dd>{automationAuthoritySummary(automation.authorityProfile)}</dd>
+            <dt>May use</dt>
+            <dd>{receiptCapabilitiesText(automation.authorityProfile.effective)}</dd>
           </div>
           {routineMissedRunsApply(automation.trigger) ? (
             <div>
@@ -1692,10 +1753,6 @@ function AutomationDetail(props: {
               <dd>{automationMissedRunPolicyLabel(automation.missedRunPolicy)}</dd>
             </div>
           ) : null}
-          <div>
-            <dt>Definition revision</dt>
-            <dd>{String(automation.definitionRevision)}</dd>
-          </div>
         </dl>
       </OctantCollapsible>
 
@@ -1856,7 +1913,7 @@ function AutomationHistoryBody(props: {
                   className="automation-history__delivery"
                   data-delivery-outcome={delivery.outcome}
                 >
-                  Notification: {deliveryOutcomeLabel(delivery)}
+                  {deliveryOutcomeLabel(delivery)}
                 </span>
               )}
               <ThreadLink
@@ -1905,16 +1962,25 @@ function AutomationHistoryBody(props: {
   );
 }
 
+/** What became of the notification about a run, in one plain sentence. */
 function deliveryOutcomeLabel(receipt: AutomationNotificationDeliveryReceipt): string {
-  if (receipt.outcome === "delivered") return "delivered";
+  if (receipt.outcome === "delivered") return "Notification sent";
   if (receipt.outcome === "failed" || receipt.outcome === "exhausted") {
     return receipt.failureCategory === "provider-unavailable"
-      ? "unavailable (credentials)"
-      : receipt.outcome;
+      ? "Notification not sent: its service is not set up"
+      : "Notification could not be sent";
   }
-  if (receipt.outcome.startsWith("skipped-"))
-    return receipt.outcome.replace("skipped-", "skipped ");
-  return receipt.outcome;
+  return "No notification sent";
+}
+
+/** The access each run has: a level of its own, the Project's, or its thread's. */
+function runAccessLabel(automation: AutomationThreadDefinition): string {
+  if (automation.mode === THREAD_ROUTE.text) return "No files, commands or Git";
+  const { shown, options } = automationRunLevelChoices(
+    automation.targetPolicy,
+    automationStoredRunLevel(automation),
+  );
+  return options.find((option) => option.id === shown)?.label ?? "";
 }
 
 function ThreadLink(props: {

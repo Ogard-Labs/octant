@@ -215,7 +215,7 @@ describe("automation projection", () => {
         since: now,
         accessible: new Map([[String(definition.projectId), definition.mode]]),
       }),
-    ).toEqual({ automations: 1, enabled: 1, runs: 0, succeeded: 0 });
+    ).toEqual({ automations: 1, enabled: 1, runs: 0, succeeded: 0, ended: 0 });
   });
 
   it("retains an explicit unknown-activity hold when manual starts exceed the owned window bound, including replay", () => {
@@ -728,6 +728,8 @@ describe("automation projection", () => {
     addRun(visible, "4001", since, "completed");
     addRun(visible, "4002", "2026-08-10T06:00:00.000Z", "failed");
     addRun(visible, "4003", "2026-08-09T23:59:59.999Z", "completed");
+    // One still going counts as a run, and not yet toward how many succeeded.
+    addRun(visible, "4005", "2026-08-10T08:00:00.000Z", "queued");
     addRun(hidden, "4004", "2026-08-10T07:00:00.000Z", "completed");
 
     expect(
@@ -737,7 +739,7 @@ describe("automation projection", () => {
         accessible: new Map([[String(visible.projectId), visible.mode]]),
         since,
       }),
-    ).toEqual({ automations: 1, enabled: 1, runs: 2, succeeded: 1 });
+    ).toEqual({ automations: 1, enabled: 1, runs: 3, succeeded: 1, ended: 2 });
   });
 
   it("filters by mode and project, searches names, and paginates with a cursor", () => {

@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
+import { readAutomationProfile } from "@octant/domain/automation-profile";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { BrowserDownloadPermissions } from "../browser/browserDownloadPermissions";
 import { browserDownloadPermissionJournal } from "../browser/browserDownloadPermissionJournal";
@@ -321,7 +322,10 @@ export function wireBrowser(deps: BrowserDependencies) {
       const observed = providerRuntimeRegistry.observedState(
         definition.executionProfile.providerInstanceId,
       );
-      const profile = persistence.readAgentProfile(definition.executionProfile.profileId);
+      const profile = readAutomationProfile(
+        (id) => persistence.readAgentProfile(id),
+        definition.executionProfile.profileId,
+      );
       const binding = definition.binding;
       const checkout =
         binding.kind === THREAD_ROUTE.checkout

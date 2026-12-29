@@ -3458,6 +3458,24 @@ number drawn only while one is on, says it in its accessible name ("Filter, 2
 active"), and its menu ends with Reset filters while anything is on. No room is
 kept for an absent count: an empty slot left the word short of the edge the
 controls around it end on.
+The form for an automation is one column in three parts under the name and the
+task: **Where it runs** (the kind of thread, Project beside Environment, Model
+beside Access with one line that says what the chosen level means, and whether
+each run starts a thread or continues in one), **When it runs** and
+**Afterwards**. Its fields are the 28px ones, two abreast where both are short.
+The fields scroll between the form's title and its foot, which holds the
+confirmation, Cancel and Save, so Save is never below the window's edge. A Save
+that lacks something marks every such field with its own message, puts focus on
+the first, and says "Fill in the marked fields to save." at the foot's leading
+edge. A mark goes when its field is right. What a person has typed is kept while
+the window is open: leaving the page and coming back opens the form as it was,
+without its confirmation, and Cancel or a save lets it go. A General threads
+Project that has no thread in a worktree of its own cannot hold an automation
+yet, and a line under the select names it and says to start one there first.
+While the form is open on a page with no automations, the suggestions step
+aside. With an automation open beside the list, the 30-day totals take their
+own line under the search and the controls, and a calendar entry shows its time
+alone, with the name in its label.
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
@@ -3486,7 +3504,8 @@ dash, read out as "No result yet". The row ends with its on switch, which pauses
 and resumes it, and a "…" menu (Open
 details, Run now, Archive). A paused routine's name, mark and runs step back
 while its switch stays at full strength. The toolbar shows the 30-day totals
-("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded") and New
+("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded"), the share taken
+of the runs that have ended, so one still going does not lower it, and New
 automation is the page's primary button. In a narrow list the runs column gives
 way first. The scheduled time or, when absent, the state then shares one
 column and moves under the name in the smallest panes. The trailing columns
@@ -3495,9 +3514,16 @@ arrives or the switch flips (maintainer request, 2026-11-17).
 
 An open automation reads in parts under its actions: **Events** for one that
 waits for events (its source and state, how often it is checked, its runs left
-and what was left out), then **Setup**: its schedule when it has one, where it
-runs on one line (Project, mode and computer), its model and access, how a run
-is confirmed and its latest run. Seven loose lines under the deliveries read as
+and what was left out), **File input** for one that watches a folder, then
+**Setup**: its schedule when it has one, where it
+runs on one line (Project, mode and computer), its model and its access, how a run
+is confirmed and its latest run. File input is facts under short names (State,
+Folder, Runs, Waits for you, Never counted), and **Activity history** after it
+holds the count, the limit with Raise limit on its line, and Clear history with
+what it leads to. When something is wrong or files wait, one notice above them
+says so and carries **Review and turn on again**. **Advanced** says what a run
+may use and what happens to missed runs. A schedule in another zone than the
+reader's says the next run's time as "your time". Seven loose lines under the deliveries read as
 part of them. Dates follow the interface's locale and a 24-hour clock in every
 part, the row's Next run and its schedule line say a time the same way
 ("Mon 9:00", "Weekly on Mon at 9:00"), and **Run now** is an outlined button,

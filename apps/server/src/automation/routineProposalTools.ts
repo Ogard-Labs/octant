@@ -894,12 +894,12 @@ export function createRoutineProposalTools(input: {
                 paused: false,
                 firstRunAt: parsed.firstRunAt,
                 message: parsed.followUp
-                  ? "The follow-up was created with no card, because Strict is off. It is shown in this thread and in Automation Center, where the person can pause it; tell them it will run."
+                  ? "The follow-up was created with no card, because Strict is off. It is shown in this thread and in Automations, where the person can pause it; tell them it will run."
                   : parsed.inThread
-                    ? "The routine was created enabled. Each run is a new turn in this thread at this turn's level. It is shown in this thread and in Automation Center, where the person can pause it; tell them it will run."
+                    ? "The routine was created enabled. Each run is a new turn in this thread at this turn's level. It is shown in this thread and in Automations, where the person can pause it; tell them it will run."
                     : askedAndBelieved
-                      ? "The routine was created enabled because the person asked for it. It is shown in this thread and in Automation Center, where they can pause it; tell them it will run."
-                      : "The routine was created enabled, because this thread runs at Full access and the person's Settings start such routines active. It is shown in this thread and in Automation Center; tell them it will run.",
+                      ? "The routine was created enabled because the person asked for it. It is shown in this thread and in Automations, where they can pause it; tell them it will run."
+                      : "The routine was created enabled, because this thread runs at Full access and the person's Settings start such routines active. It is shown in this thread and in Automations; tell them it will run.",
               },
               routine: receipt(outcome.automationId, false),
             };
@@ -911,10 +911,10 @@ export function createRoutineProposalTools(input: {
               paused: true,
               firstRunAt: parsed.firstRunAt,
               message: parsed.inThread
-                ? "The routine was created paused because this thread runs at Full access and the person's Settings keep such routines paused. Each run will be a new turn in this thread once the person enables it in this thread or Automation Center; tell them it is paused."
+                ? "The routine was created paused because this thread runs at Full access and the person's Settings keep such routines paused. Each run will be a new turn in this thread once the person enables it in this thread or Automations; tell them it is paused."
                 : strict && parsed.requestedByPerson
-                  ? "The routine was created paused because the person asked for it. It is shown in Automation Center and runs only after the person enables it; tell them it is paused."
-                  : "The routine was created paused with no card. It is shown in this thread and in Automation Center and runs only after the person enables it; tell them it is paused.",
+                  ? "The routine was created paused because the person asked for it. It is shown in Automations and runs only after the person enables it; tell them it is paused."
+                  : "The routine was created paused with no card. It is shown in this thread and in Automations and runs only after the person enables it; tell them it is paused.",
             },
             routine: receipt(outcome.automationId, true),
           };
@@ -925,7 +925,7 @@ export function createRoutineProposalTools(input: {
               routineId: String(outcome.automationId),
               firstRunAt: parsed.firstRunAt,
               message:
-                "The person confirmed it. The routine exists and is shown in Automation Center and this thread's Environment.",
+                "The person confirmed it. The routine exists and is shown in Automations and this thread's Environment.",
             },
             routine: receipt(outcome.automationId, false),
           };

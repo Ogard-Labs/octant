@@ -655,6 +655,33 @@ describe("the Workflows page", () => {
     expect(await screen.findByText("Workflows is not running yet.")).toBeTruthy();
   });
 
+  it("starts on a Project this window holds", async () => {
+    const client = fakeClient();
+    renderView(client, { heldProjectIds: new Set([OTHER_PROJECT_ID]) });
+    await waitFor(() =>
+      expect(client.runs).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: OTHER_PROJECT_ID }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("says a Project is not open in this window and offers to open it", async () => {
+    const user = userEvent.setup();
+    const refused = { status: "refused" as const, reason: "not-held" };
+    const client = fakeClient({
+      runs: vi.fn(async () => refused),
+      definitions: vi.fn(async () => refused),
+    });
+    const onOpenProject = vi.fn();
+    renderView(client, { onOpenProject });
+    expect(await screen.findByText("Docs Project is not open in this window.")).toBeTruthy();
+    expect(screen.queryByText(/refused/)).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Runs" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Docs Project" }));
+    expect(onOpenProject).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
   it("notes a workflow file too large to list instead of saying there are no workflows", async () => {
     const user = userEvent.setup();
     const client = fakeClient({

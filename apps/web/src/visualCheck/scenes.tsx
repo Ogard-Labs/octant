@@ -302,13 +302,13 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
     })),
     {
       id: "fold-seconds",
-      label: "Fold a burst into one run (seconds, up to seven days)",
+      label: "Wait and start one run for all that come within (seconds, up to seven days)",
       required: false,
       placeholder: "60",
     },
     {
       id: "fold-by",
-      label: "Fold only deliveries with the same",
+      label: "Wait only for deliveries with the same",
       required: false,
       placeholder: "body.pull_request.number",
     },
@@ -320,7 +320,7 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
     },
     {
       id: "replay-key",
-      label: "Skip a delivery whose key was seen in the last seven days",
+      label: "Skip repeats within seven days, told apart by",
       required: false,
       placeholder: "{{body.id}}",
     },

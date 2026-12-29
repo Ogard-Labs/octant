@@ -27,6 +27,7 @@ import type {
   AutomationCoordinatorOption,
   AutomationEditorCatalog,
   AutomationExecutionProfileOption,
+  AutomationModelOption,
   AutomationProjectOption,
   AutomationThreadOption,
 } from "./automationCenterModel";
@@ -49,6 +50,8 @@ export interface AutomationServerWorkProject extends AutomationServerCodeProject
 export interface AutomationProviderChoice {
   readonly providerInstanceId: string;
   readonly modelId: string;
+  /** What a person reads for it; its id stands in where the caller has no name. */
+  readonly label?: string;
 }
 
 /**
@@ -200,10 +203,12 @@ export function automationServerProviderChoices(
     readonly [THREAD_ROUTE.folder]: ReadonlyArray<{
       readonly instanceId: string;
       readonly modelId: string;
+      readonly label?: string;
     }>;
     readonly [THREAD_ROUTE.checkout]: ReadonlyArray<{
       readonly instanceId: string;
       readonly modelId: string;
+      readonly label?: string;
     }>;
   },
 ): {
@@ -216,13 +221,18 @@ export function automationServerProviderChoices(
       .map((group) => String(group.instance.id)),
   );
   const onHarness = (
-    choices: ReadonlyArray<{ readonly instanceId: string; readonly modelId: string }>,
+    choices: ReadonlyArray<{
+      readonly instanceId: string;
+      readonly modelId: string;
+      readonly label?: string;
+    }>,
   ) =>
     choices
       .filter((choice) => harness.has(String(choice.instanceId)))
       .map((choice) => ({
         providerInstanceId: String(choice.instanceId),
         modelId: String(choice.modelId),
+        ...(choice.label === undefined ? {} : { label: choice.label }),
       }));
   return {
     [THREAD_ROUTE.folder]: onHarness(choicesByMode[THREAD_ROUTE.folder]),
@@ -330,6 +340,7 @@ export function buildAutomationEditorCatalog(
       workflowProjects,
       executionProfiles,
       authorityProfiles,
+      models: modelOptions(input),
       actorId: input.actorId,
     };
   } catch {
@@ -341,6 +352,33 @@ export function buildAutomationEditorCatalog(
       actorId: input.actorId,
     };
   }
+}
+
+/** Every model a run may take, on this computer and in a server Project. */
+function modelOptions(
+  input: BuildAutomationEditorCatalogInput,
+): ReadonlyArray<AutomationModelOption> {
+  const named = (
+    mode: ThreadRoute,
+    onServer: boolean,
+    choices: ReadonlyArray<AutomationProviderChoice> | undefined,
+  ) =>
+    (choices ?? []).map((choice) => ({
+      mode,
+      onServer,
+      providerInstanceId: choice.providerInstanceId,
+      modelId: choice.modelId,
+      label: choice.label ?? choice.modelId,
+    }));
+  const here = input.providerChoicesByMode;
+  const servers = input.serverProviderChoicesByMode;
+  return [
+    ...named(THREAD_ROUTE.text, false, here[THREAD_ROUTE.text]),
+    ...named(THREAD_ROUTE.folder, false, here[THREAD_ROUTE.folder]),
+    ...named(THREAD_ROUTE.checkout, false, here[THREAD_ROUTE.checkout]),
+    ...named(THREAD_ROUTE.folder, true, servers?.[THREAD_ROUTE.folder]),
+    ...named(THREAD_ROUTE.checkout, true, servers?.[THREAD_ROUTE.checkout]),
+  ];
 }
 
 function projectOptionFromSummary(
@@ -585,7 +623,13 @@ function executionOptionFromProfile(
     executionPolicy: profile.defaultExecutionPolicy,
     permissionPersistence: profile.defaultPermissionPersistence,
   };
-  return { label: profile.displayName, receipt };
+  return {
+    label: profile.displayName,
+    receipt,
+    ...(profile.modelConstraints.length === 0
+      ? {}
+      : { modelConstraints: profile.modelConstraints.map(String) }),
+  };
 }
 
 function authorityOptionFromProfile(

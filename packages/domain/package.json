@@ -18,6 +18,7 @@
     "./home-sections": "./src/homeSectionsPolicy.ts",
     "./automatic-model-policy": "./src/automaticModelPolicy.ts",
     "./automation-policy": "./src/automationPolicy.ts",
+    "./automation-profile": "./src/automationProfile.ts",
     "./automation-center-model": "./src/automationCenterModel.ts",
     "./automation-editor-catalog": "./src/automationEditorCatalog.ts",
     "./automation-table": "./src/automationTable.ts",

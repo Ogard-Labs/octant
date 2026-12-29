@@ -202,7 +202,7 @@ it("adds a webhook trigger only once its conditions are finished", async () => {
     />,
   );
   await user.click(screen.getByRole("button", { name: "Add trigger" }));
-  await user.click(screen.getByLabelText("Schedule"));
+  await user.click(screen.getByLabelText("Starts"));
   await user.click(
     await screen.findByRole("option", { name: "When an integration event arrives" }),
   );

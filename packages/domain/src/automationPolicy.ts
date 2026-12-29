@@ -903,7 +903,7 @@ export function decideRoutineChangeRequest(input: {
       kind: "refused",
       reason: "not-this-threads-routine",
       message:
-        "You can only ask about a routine proposed from this thread or one whose run started it. The person can change any other routine in Automation Center.",
+        "You can only ask about a routine proposed from this thread or one whose run started it. The person can change any other routine in Automations.",
     };
   }
   if (routine.lifecycle === "archived") {
@@ -1304,7 +1304,7 @@ export function validateAutomationDefinition(
  *
  * A routine the person's own message asked for is created active at every
  * level outside Plan (maintainer decision, 2026-11-25): created paused, it
- * never ran until the person found it in Automation Center and enabled what
+ * never ran until the person found it in Automations and enabled what
  * they had already asked for. Octant's own tools show no card outside Strict
  * (maintainer decision, 2026-12-07), so outside Strict the agent's own
  * suggestion skips the card at every level and starts paused, unless the turn
