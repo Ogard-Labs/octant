@@ -4276,7 +4276,7 @@
   "The files leave this computer for that site. Upload once covers these files{0}": "Los archivos salen de este equipo hacia ese sitio. Subir una vez vale para estos archivos{0}",
   "The files started one run.": "Los archivos iniciaron una ejecución.",
   "The files were skipped and the automation is on again.": "Se omitieron los archivos y la automatización vuelve a estar activada.",
-  "The first check only notes what is there and starts nothing. Deliveries that wait while Octant is closed on the computer can start runs when it is back.": "La primera comprobación solo anota lo que hay y no inicia nada. Las entregas que esperan mientras Octant está cerrado en el equipo pueden iniciar ejecuciones cuando vuelva.",
+  "The first check only notes what is there and starts nothing. Octant has to be running on the computer to take deliveries: one sent while it is closed may be lost.": "La primera comprobación solo anota lo que hay y no inicia nada. Octant tiene que estar abierto en el equipo para recibir entregas: una entrega enviada mientras está cerrado puede perderse.",
   "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy wait for your review.": "La primera comprobación solo anota lo que hay y no inicia nada. Los archivos que cambian mientras la automatización o su proyecto están ocupados esperan tu revisión.",
   "The first diff was cut at 256 KiB. Open a file to read its changes.": "El primer diff se cortó a los 256 KiB. Abre un archivo para ver sus cambios.",
   "The five-minute unlock session is over. Unlock again.": "La sesión de desbloqueo de cinco minutos terminó. Desbloquea de nuevo.",

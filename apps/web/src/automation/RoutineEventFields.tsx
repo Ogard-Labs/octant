@@ -147,7 +147,7 @@ export function RoutineEventFields(props: {
         <p className="automation-editor__note" id={`${id}-poll-hint`}>
           {routineMissedRunsApply(props.trigger)
             ? `${FIRST_CHECK} Octant checks only while it runs on this computer.`
-            : `${FIRST_CHECK} Deliveries that wait while Octant is closed can start runs when it is back.`}
+            : `${FIRST_CHECK} Octant has to be running to take deliveries: one sent while it is closed may be lost.`}
         </p>
       </div>
       <div className="automation-editor__field">

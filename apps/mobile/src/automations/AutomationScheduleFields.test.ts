@@ -160,7 +160,7 @@ describe("the phone's event form", () => {
   it("asks about missed runs only where a source can have any", () => {
     const webhook = form(WEBHOOK, { endpoint: "e1" });
     expect(webhook.at("mobile-automation-missed")).toBeNull();
-    expect(webhook.text()).toContain("Deliveries that wait while Octant is closed on the computer");
+    expect(webhook.text()).toContain("one sent while it is closed may be lost.");
     const github = form(GITHUB, { repository: "octant/app" });
     expect(github.at("mobile-automation-missed")).not.toBeNull();
     expect(github.text()).toContain("Octant has to be running on the computer.");

@@ -4416,7 +4416,7 @@
   "The files leave this computer for that site. Upload once covers these files{0}": "Pliki opuszczą ten komputer i trafią do tej witryny. Prześlij raz obejmuje te pliki{0}",
   "The files started one run.": "Pliki rozpoczęły jedno uruchomienie.",
   "The files were skipped and the automation is on again.": "Pominięto pliki i automatyzacja jest znów włączona.",
-  "The first check only notes what is there and starts nothing. Deliveries that wait while Octant is closed on the computer can start runs when it is back.": "Pierwsze sprawdzenie tylko zapisuje stan i nic nie uruchamia. Dostawy, które czekają, gdy Octant na komputerze jest zamknięty, mogą rozpocząć uruchomienia po jego powrocie.",
+  "The first check only notes what is there and starts nothing. Octant has to be running on the computer to take deliveries: one sent while it is closed may be lost.": "Pierwsze sprawdzenie tylko zapisuje stan i nic nie uruchamia. Octant musi działać na komputerze, aby przyjmować dostawy. Dostawa wysłana, gdy jest zamknięty, może przepaść.",
   "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy wait for your review.": "Pierwsze sprawdzenie tylko zapisuje stan i nic nie uruchamia. Pliki, które zmienią się, gdy automatyzacja lub jej projekt pracuje, czekają na Twój przegląd.",
   "The first diff was cut at 256 KiB. Open a file to read its changes.": "Pierwszy diff ucięto na 256 KiB. Otwórz plik, aby przeczytać zmiany.",
   "The five-minute unlock session is over. Unlock again.": "Pięciominutowa sesja odblokowania się skończyła. Odblokuj ponownie.",

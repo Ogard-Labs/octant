@@ -108,11 +108,11 @@ describe("a routine's event fields", () => {
     expect(described("issues", "branch", "Watch")).toBe("");
   });
 
-  it("says what the first check does, and what comes of events while Octant is closed", () => {
+  it("says what the first check does, and that Octant has to be running", () => {
     const first = "The first check only notes what is there and starts nothing.";
     const webhook = show({});
     expect(screen.getByLabelText("Check every (minutes)")).toHaveAccessibleDescription(
-      `${first} Deliveries that wait while Octant is closed can start runs when it is back.`,
+      `${first} Octant has to be running to take deliveries: one sent while it is closed may be lost.`,
     );
     webhook.unmount();
     const other = { ...source, integrationId: "octant.github" };

@@ -4276,7 +4276,7 @@
   "The files leave this computer for that site. Upload once covers these files{0}": "Filene sendes fra datamaskinen til det nettstedet. Last opp én gang gjelder disse filene{0}",
   "The files started one run.": "Filene startet én kjøring.",
   "The files were skipped and the automation is on again.": "Filene er hoppet over, og automatiseringen er på igjen.",
-  "The first check only notes what is there and starts nothing. Deliveries that wait while Octant is closed on the computer can start runs when it is back.": "Første sjekk noterer bare hva som finnes, og starter ingenting. Leveringer som venter mens Octant er lukket på datamaskinen, kan starte kjøringer når den er tilbake.",
+  "The first check only notes what is there and starts nothing. Octant has to be running on the computer to take deliveries: one sent while it is closed may be lost.": "Første sjekk noterer bare hva som finnes, og starter ingenting. Octant må kjøre på datamaskinen for å ta imot leveringer. En levering som sendes mens Octant er lukket, kan gå tapt.",
   "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy wait for your review.": "Første sjekk noterer bare hva som finnes, og starter ingenting. Filer som endres mens automatiseringen eller prosjektet er opptatt, venter til du har sett over dem.",
   "The first diff was cut at 256 KiB. Open a file to read its changes.": "Den første diffen ble kuttet ved 256 KiB. Åpne en fil for å lese endringene.",
   "The five-minute unlock session is over. Unlock again.": "Opplåsingsøkten på fem minutter er over. Lås opp igjen.",

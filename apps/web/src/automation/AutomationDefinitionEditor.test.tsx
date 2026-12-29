@@ -445,7 +445,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Webhook");
-    // Its deliveries wait for the computer, so nothing is missed.
+    // The source reads what the computer took in, so it never has a gap to decide about.
     expect(screen.queryByLabelText("Missed runs")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
     const conditions = [

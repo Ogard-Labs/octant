@@ -352,7 +352,7 @@ export const AUTOMATIONS_COPY = {
     "Octant has to be running on the computer. The first check only notes what is there and starts nothing.",
   ),
   pollNoteWebhook: t(
-    "The first check only notes what is there and starts nothing. Deliveries that wait while Octant is closed on the computer can start runs when it is back.",
+    "The first check only notes what is there and starts nothing. Octant has to be running on the computer to take deliveries: one sent while it is closed may be lost.",
   ),
   noLimit: t("No limit"),
   stopAfterNote: t(

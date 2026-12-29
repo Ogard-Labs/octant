@@ -251,9 +251,9 @@ export function routineMissedRunOptions(kind: RoutineScheduleFormState["kind"]):
 }
 
 /**
- * Whether Missed runs decides anything for this trigger. The Webhook source's
- * deliveries wait for the host while it is away, so no look of it finds a gap
- * and the choice is never read.
+ * Whether Missed runs decides anything for this trigger. The Webhook source
+ * reads the deliveries that were taken in and cannot tell which never were, so
+ * no look of it finds a gap and the choice is never read.
  */
 export function routineMissedRunsApply(trigger: {
   readonly kind: string;
