@@ -226,15 +226,25 @@ export function summarizeProposedPlanCost(
   };
 }
 
-export interface WorkerSpendInput {
-  readonly kind: "provider-recorded" | "api-estimate" | "unavailable";
-  readonly amountUsd?: number | undefined;
-}
+export type WorkerSpendInput =
+  | {
+      readonly kind: "provider-recorded" | "api-estimate" | "unavailable";
+      readonly amountUsd?: number | undefined;
+    }
+  | {
+      readonly kind: "mixed";
+      readonly reportedUsd?: number | undefined;
+      readonly reportedTurnCount?: number | undefined;
+      readonly apiEquivalentUsd?: number | undefined;
+      readonly apiEquivalentTurnCount?: number | undefined;
+      readonly unpricedTurnCount?: number | undefined;
+    };
 
 /**
  * Summarizes earlier spend from existing/completed workers while keeping
  * provider-reported charges, API-equivalent estimates, and unpriced usage
- * strictly separate from one another and from proposed work.
+ * strictly separate from one another and from proposed work — even when a
+ * single worker contains a mix of recorded, estimated, and unpriced turns.
  */
 export function summarizeEarlierSpend(
   entries: ReadonlyArray<WorkerSpendInput>,
@@ -246,6 +256,31 @@ export function summarizeEarlierSpend(
   let apiEquivalentWorkerCount = 0;
   let unpricedWorkerCount = 0;
   for (const entry of entries) {
+    if (entry.kind === "mixed") {
+      const hasReported =
+        entry.reportedUsd !== undefined &&
+        Number.isFinite(entry.reportedUsd) &&
+        entry.reportedUsd >= 0 &&
+        (entry.reportedTurnCount === undefined || entry.reportedTurnCount > 0);
+      const hasEstimated =
+        entry.apiEquivalentUsd !== undefined &&
+        Number.isFinite(entry.apiEquivalentUsd) &&
+        entry.apiEquivalentUsd >= 0 &&
+        (entry.apiEquivalentTurnCount === undefined || entry.apiEquivalentTurnCount > 0);
+      const hasUnpriced = (entry.unpricedTurnCount ?? 0) > 0 || (!hasReported && !hasEstimated);
+      if (hasReported) {
+        reportedUsd += entry.reportedUsd;
+        reportedWorkerCount += 1;
+      }
+      if (hasEstimated) {
+        apiEquivalentUsd += entry.apiEquivalentUsd;
+        apiEquivalentWorkerCount += 1;
+      }
+      if (hasUnpriced) {
+        unpricedWorkerCount += 1;
+      }
+      continue;
+    }
     if (
       entry.kind === "provider-recorded" &&
       entry.amountUsd !== undefined &&

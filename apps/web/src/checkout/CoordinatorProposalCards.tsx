@@ -22,6 +22,7 @@ import {
   usePlannerState,
   type PlannerReviewProps,
 } from "./plannerProposalReview";
+import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
 import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
 
 /**
@@ -75,6 +76,18 @@ export function CoordinatorProposalCards(
     coordinatorThreadId: props.coordinatorThreadId,
     enabled: client.readCoordinatorGraph !== undefined && props.controller.status === "ready",
   });
+  const navigation = useCoordinatorConversationNavigation(String(props.coordinatorThreadId));
+  const [planOpenedForId, setPlanOpenedForId] = useState<string>();
+  const lastNavRefreshNonce = useRef(0);
+  useEffect(() => {
+    const target = navigation.target;
+    if (target === undefined || target.nonce === lastNavRefreshNonce.current) return;
+    lastNavRefreshNonce.current = target.nonce;
+    if (target.kind === "plan" || target.kind === "proposal") {
+      setPlanOpenedForId(String(props.coordinatorThreadId));
+    }
+    graph.refresh();
+  }, [navigation.target, props.coordinatorThreadId, graph.refresh]);
   const settledIds = useMemo(() => {
     const ids = new Set<string>();
     for (const thread of props.controller.bootstrap?.threads ?? []) {
@@ -97,10 +110,17 @@ export function CoordinatorProposalCards(
       entry.proposal.status === "pending" &&
       String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
   );
-  const hasAutomaticOrFallback =
+  const hasQueuedOrBlockedPlan = (graph.snapshot?.nodes ?? []).some(
+    (node) => node.kind === "queued" && (node.status === "queued" || node.status === "blocked"),
+  );
+  const hasPlanNavigation =
+    navigation.target !== undefined || planOpenedForId === String(props.coordinatorThreadId);
+  const hasPlanSurface =
+    hasQueuedOrBlockedPlan ||
     (graph.snapshot?.automaticRecords.length ?? 0) > 0 ||
-    (graph.snapshot?.fallbackReviews.length ?? 0) > 0;
-  if (!planner.supported && !hasAutomaticOrFallback) return null;
+    (graph.snapshot?.fallbackReviews.length ?? 0) > 0 ||
+    hasPlanNavigation;
+  if (!planner.supported && !hasPlanSurface) return null;
   const batchNotStarted =
     batchNotStartedState?.coordinatorThreadId === String(props.coordinatorThreadId)
       ? batchNotStartedState.workers
@@ -111,8 +131,7 @@ export function CoordinatorProposalCards(
     review === undefined
       ? undefined
       : proposals.find((entry) => String(entry.proposal.id) === String(review.proposal.id));
-  const nothingAsks =
-    proposals.length === 0 && batchNotStarted.length === 0 && !hasAutomaticOrFallback;
+  const nothingAsks = proposals.length === 0 && batchNotStarted.length === 0 && !hasPlanSurface;
   // With the last card gone, what was decided is still said once, unseen.
   if (nothingAsks)
     return planner.notice === undefined ? null : (
@@ -139,7 +158,7 @@ export function CoordinatorProposalCards(
   // section of their own; what the planner says about all of them reads first.
   return (
     <>
-      {!planner.ready || planner.failure !== undefined ? (
+      {planner.supported && (!planner.ready || planner.failure !== undefined) ? (
         <OctantAlert tone="warning">
           {!planner.ready
             ? "Proposal decisions need a connection to this computer. Reconnect before deciding."

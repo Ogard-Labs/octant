@@ -867,4 +867,71 @@ describe("CoordinatorDelegationPreview", () => {
     fireEvent.click(within(autoSection).getByText(/Delegation record · 1 started automatically/i));
     expect(within(autoSection).getByText(/Earlier automatic run/i)).toBeVisible();
   });
+
+  it("displays provider-reported, API-equivalent, and unpriced earlier spend separately for a mixed worker", () => {
+    const entry: CodePlannerView["proposals"][number] = {
+      proposalVersion: 1 as never,
+      proposal: {
+        id: "40000000-0000-4000-8000-000000000099" as never,
+        projectId: PROJECT_ID,
+        plannerThreadId: COORD_ID,
+        fromCoordinator: true,
+        title: "Next step",
+        intent: "Continue after mixed earlier worker.",
+        status: "pending",
+        proposedAt: NOW,
+        workerOptions: {
+          task: "feature",
+          size: "normal",
+          providerInstanceId: PROVIDER_ANTHROPIC,
+          modelId: "claude-sonnet-4-6" as ProviderModelId,
+          modelName: "Claude Sonnet 4.6",
+          executionPolicy: "approval-gated",
+          branchBase: "main",
+        },
+      },
+    };
+    const snapshot = makeSnapshot({
+      earlierSpend: {
+        reportedUsd: 1,
+        reportedWorkerCount: 1,
+        apiEquivalentUsd: 2,
+        apiEquivalentWorkerCount: 1,
+        unpricedWorkerCount: 1,
+        currency: "USD",
+        pricingRevision: "2026-04-06",
+      },
+    });
+    render(
+      <CoordinatorDelegationPreview
+        client={{
+          execute: vi.fn(),
+          executePlannerProposal: vi.fn(),
+          putEvidence: vi.fn(),
+          executeOperation: vi.fn(),
+        }}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        defaultOpen
+        disabled={false}
+        graphSnapshot={snapshot}
+        onBatchNotStarted={vi.fn()}
+        onDecide={vi.fn()}
+        onOpenThread={vi.fn()}
+        projectName="Release 2.0"
+        proposals={[entry]}
+        providerGroups={providerGroups}
+      />,
+    );
+    const earlier = screen.getByLabelText("Earlier work and spend");
+    expect(within(earlier).getByText(/Provider-reported: \$1\.00 \(1 worker\)/i)).toBeVisible();
+    expect(
+      within(earlier).getByText(/API-equivalent usage: \$2\.00 \(1 worker, 2026-04-06\)/i),
+    ).toBeVisible();
+    expect(
+      within(earlier).getByText(
+        /Unpriced earlier work: 1 worker \(unknown cost, not counted as \$0\)/i,
+      ),
+    ).toBeVisible();
+  });
 });

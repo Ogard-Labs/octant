@@ -121,6 +121,14 @@ export interface BuiltCoordinatorDependencyGraph {
   readonly edges: ReadonlyArray<CoordinatorDependencyEdge>;
 }
 
+function clampGraphText(text: string, maxLength: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) return trimmed;
+  if (maxLength <= 1) return trimmed.slice(0, maxLength).trim();
+  const body = trimmed.slice(0, maxLength - 1).trimEnd();
+  return body.length > 0 ? `${body}…` : trimmed.slice(0, maxLength).trim();
+}
+
 /**
  * Builds the coordinator's dependency graph strictly from host-recorded
  * proposals, staged starts, and dispatched workers.
@@ -212,7 +220,7 @@ export function buildCoordinatorDependencyGraph(input: {
         ? undefined
         : {
             kind: "pending-request",
-            message: worker.pendingRequest.summary,
+            message: clampGraphText(worker.pendingRequest.summary, 400),
           };
     nodesById.set(id, {
       assignmentId: id,
@@ -268,6 +276,43 @@ export function buildCoordinatorDependencyGraph(input: {
     const missingDeps = deps.filter((depId) => !settledNodes.has(depId));
     const outcome = staged.outcome ?? "queued";
 
+    // A staged assignment that was already dispatched to a worker thread must
+    // preserve a terminal worker state if that worker left the active roster
+    // (archived or purged) — never regressing to `queued` or a capacity wait.
+    if (outcome === "dispatched" || staged.workerThreadId !== undefined) {
+      nodesById.set(id, {
+        assignmentId: id,
+        kind: "worker",
+        status: "finished",
+        title: staged.title,
+        ...(staged.summary === undefined ? {} : { summary: staged.summary }),
+        ...(staged.workerThreadId === undefined ? {} : { threadId: staged.workerThreadId }),
+        stagedStartId: staged.stagedStartId,
+        destination: {
+          projectId: staged.projectId,
+          projectName: staged.projectName,
+          ...(staged.folder === undefined ? {} : { folder: staged.folder }),
+          ...(staged.branchBase === undefined ? {} : { branchBase: staged.branchBase }),
+        },
+        ...(staged.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: staged.providerInstanceId }),
+        ...(staged.providerName === undefined ? {} : { providerName: staged.providerName }),
+        ...(staged.modelId === undefined ? {} : { modelId: staged.modelId }),
+        ...(staged.modelName === undefined ? {} : { modelName: staged.modelName }),
+        ...(staged.role === undefined ? {} : { role: staged.role }),
+        ...(staged.selectionReason === undefined
+          ? {}
+          : { selectionReason: staged.selectionReason }),
+        ...(staged.accessLevel === undefined ? {} : { accessLevel: staged.accessLevel }),
+        ...(staged.strict === undefined ? {} : { strict: staged.strict }),
+        ...(staged.queuedAt === undefined
+          ? {}
+          : { createdAt: staged.queuedAt, updatedAt: staged.queuedAt }),
+      });
+      continue;
+    }
+
     let status: CoordinatorDependencyNodeStatus;
     let waitingReason: CoordinatorWaitingReason | undefined;
     if (outcome === "cancelled") {
@@ -275,28 +320,35 @@ export function buildCoordinatorDependencyGraph(input: {
       waitingReason =
         staged.blockReason === undefined
           ? undefined
-          : { kind: "missing-prerequisites", message: staged.blockReason };
+          : {
+              kind: "missing-prerequisites",
+              message: clampGraphText(staged.blockReason, 400),
+            };
     } else if (outcome === "blocked" || archivedDeps.length > 0) {
       status = "blocked";
       if (archivedDeps.length > 0) {
         waitingReason = {
           kind: "prerequisite-archived",
-          message:
+          message: clampGraphText(
             staged.blockReason ??
-            "A prerequisite worker was archived before settling. Open the plan to revise dependencies.",
+              "A prerequisite worker was archived before settling. Open the plan to revise dependencies.",
+            400,
+          ),
           prerequisiteIds: archivedDeps,
         };
       } else if (failedDeps.length > 0) {
         waitingReason = {
           kind: "prerequisite-failed",
-          message:
+          message: clampGraphText(
             staged.blockReason ?? "Blocked because a prerequisite worker failed before settling.",
+            400,
+          ),
           prerequisiteIds: failedDeps,
         };
       } else {
         waitingReason = {
           kind: "missing-prerequisites",
-          message: staged.blockReason ?? "Blocked before starting.",
+          message: clampGraphText(staged.blockReason ?? "Blocked before starting.", 400),
           ...(missingDeps.length > 0 ? { prerequisiteIds: missingDeps } : {}),
         };
       }
@@ -321,7 +373,7 @@ export function buildCoordinatorDependencyGraph(input: {
       status = "queued";
       waitingReason = {
         kind: "capacity-wait",
-        message: staged.capacityWaitReason,
+        message: clampGraphText(staged.capacityWaitReason, 400),
       };
     } else {
       status = "queued";
@@ -369,6 +421,41 @@ export function buildCoordinatorDependencyGraph(input: {
       nodesById.set(id, { ...existing, proposalId: proposal.proposalId });
       continue;
     }
+    if (proposal.status === "confirmed") {
+      // Confirmed proposal whose created worker is no longer in the active roster
+      // retains terminal worker state rather than regressing to `proposed`.
+      nodesById.set(id, {
+        assignmentId: id,
+        kind: "worker",
+        status: "finished",
+        title: proposal.title,
+        ...(proposal.summary === undefined ? {} : { summary: proposal.summary }),
+        ...(proposal.createdThreadId === undefined ? {} : { threadId: proposal.createdThreadId }),
+        proposalId: proposal.proposalId,
+        destination: {
+          projectId: proposal.projectId,
+          projectName: proposal.projectName,
+          ...(proposal.folder === undefined ? {} : { folder: proposal.folder }),
+          ...(proposal.branchBase === undefined ? {} : { branchBase: proposal.branchBase }),
+        },
+        ...(proposal.providerInstanceId === undefined
+          ? {}
+          : { providerInstanceId: proposal.providerInstanceId }),
+        ...(proposal.providerName === undefined ? {} : { providerName: proposal.providerName }),
+        ...(proposal.modelId === undefined ? {} : { modelId: proposal.modelId }),
+        ...(proposal.modelName === undefined ? {} : { modelName: proposal.modelName }),
+        ...(proposal.role === undefined ? {} : { role: proposal.role }),
+        ...(proposal.selectionReason === undefined
+          ? {}
+          : { selectionReason: proposal.selectionReason }),
+        ...(proposal.accessLevel === undefined ? {} : { accessLevel: proposal.accessLevel }),
+        ...(proposal.strict === undefined ? {} : { strict: proposal.strict }),
+        ...(proposal.proposedAt === undefined
+          ? {}
+          : { createdAt: proposal.proposedAt, updatedAt: proposal.proposedAt }),
+      });
+      continue;
+    }
     const deps = (proposal.after ?? []).map(resolveId);
     const missingDeps = deps.filter((depId) => !settledNodes.has(depId));
     const status: CoordinatorDependencyNodeStatus =
@@ -383,7 +470,7 @@ export function buildCoordinatorDependencyGraph(input: {
     if (status === "held") {
       waitingReason = {
         kind: "held",
-        message: proposal.held?.reason ?? "Held for review before starting.",
+        message: clampGraphText(proposal.held?.reason ?? "Held for review before starting.", 400),
       };
     } else if (status === "proposed") {
       waitingReason =

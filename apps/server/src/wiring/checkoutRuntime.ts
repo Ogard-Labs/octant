@@ -260,6 +260,7 @@ import {
   listEscalationsForWindow,
 } from "../coordinator/coordinatorEscalationRequests";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
+import { readCoordinatorWorkerSpend } from "../coordinator/coordinatorWorkerSpend";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
@@ -4545,59 +4546,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           ? { ok: true }
           : { ok: false, message: snap.refusal.message };
       },
-      workerSpend: (workerIds) => {
-        const result = new Map<
-          string,
-          {
-            readonly kind: "provider-recorded" | "api-estimate" | "unavailable";
-            readonly amountUsd?: number;
-          }
-        >();
-        if (workerIds.length === 0) return result;
-        try {
-          const placeholders = workerIds.map(() => "?").join(", ");
-          const rows = persistence.connection
-            .prepare(
-              `SELECT subject_id,
-                      SUM(CASE WHEN cost_kind = 'provider-recorded' AND cost_usd_micros IS NOT NULL THEN cost_usd_micros ELSE 0 END) AS recorded_micros,
-                      SUM(CASE WHEN cost_kind = 'provider-recorded' AND cost_usd_micros IS NOT NULL THEN 1 ELSE 0 END) AS recorded_count,
-                      SUM(CASE WHEN cost_kind = 'api-estimate' AND cost_usd_micros IS NOT NULL THEN cost_usd_micros ELSE 0 END) AS estimate_micros,
-                      SUM(CASE WHEN cost_kind = 'api-estimate' AND cost_usd_micros IS NOT NULL THEN 1 ELSE 0 END) AS estimate_count,
-                      SUM(CASE WHEN cost_usd_micros IS NULL THEN 1 ELSE 0 END) AS unpriced_count
-               FROM usage_record_projection
-               WHERE subject_type = 'thread.checkout' AND subject_id IN (${placeholders})
-               GROUP BY subject_id`,
-            )
-            .all(...workerIds) as ReadonlyArray<{
-            readonly subject_id: string | null;
-            readonly recorded_micros: number | null;
-            readonly recorded_count: number | null;
-            readonly estimate_micros: number | null;
-            readonly estimate_count: number | null;
-            readonly unpriced_count: number | null;
-          }>;
-          for (const row of rows) {
-            if (row.subject_id === null) continue;
-            const recordedCount = Number(row.recorded_count ?? 0);
-            const estimateCount = Number(row.estimate_count ?? 0);
-            const recordedUsd = Number(row.recorded_micros ?? 0) / 1_000_000;
-            const estimateUsd = Number(row.estimate_micros ?? 0) / 1_000_000;
-            if (recordedCount > 0 && estimateCount === 0) {
-              result.set(row.subject_id, { kind: "provider-recorded", amountUsd: recordedUsd });
-            } else if (estimateCount > 0) {
-              result.set(row.subject_id, {
-                kind: "api-estimate",
-                amountUsd: recordedUsd + estimateUsd,
-              });
-            } else {
-              result.set(row.subject_id, { kind: "unavailable" });
-            }
-          }
-        } catch {
-          return result;
-        }
-        return result;
-      },
+      workerSpend: (workerIds) => readCoordinatorWorkerSpend(persistence.connection, workerIds),
       workerPendingRequests: (workerThreadId) => {
         const items: Array<{
           readonly requestKey: string;

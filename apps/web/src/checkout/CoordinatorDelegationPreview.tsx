@@ -416,17 +416,33 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     graphSnapshot?.automaticRecords ?? [];
   const fallbackReviews: ReadonlyArray<CoordinatorFallbackReview> =
     graphSnapshot?.fallbackReviews ?? [];
+  const queuedOrBlockedNodes = useMemo(
+    () =>
+      (graphSnapshot?.nodes ?? []).filter(
+        (node) => node.kind === "queued" && (node.status === "queued" || node.status === "blocked"),
+      ),
+    [graphSnapshot],
+  );
+  const incomingPrereqsById = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const edge of graphSnapshot?.edges ?? []) {
+      const list = map.get(edge.toId) ?? [];
+      list.push(edge.fromId);
+      map.set(edge.toId, list);
+    }
+    return map;
+  }, [graphSnapshot]);
+  const showPlanSection = proposals.length > 0 || queuedOrBlockedNodes.length > 0 || forcedOpen;
 
   useEffect(() => {
     const target = navigation.target;
     if (target === undefined || target.nonce === lastNavigationNonce.current) return;
-    lastNavigationNonce.current = target.nonce;
-    if (target.kind === "plan" || target.kind === "proposal") {
+    if ((target.kind === "plan" || target.kind === "proposal") && !forcedOpen) {
       setForcedOpen(true);
     }
     const root = stackRef.current;
     if (root === null) {
-      navigation.clear();
+      // Wait for the next render once `forcedOpen` mounts the Delegation preview container.
       return;
     }
     const focusTarget = () => {
@@ -446,6 +462,14 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       } else {
         el = root.querySelector<HTMLElement>('section[aria-label="Delegation preview"]');
       }
+      if (
+        el === null &&
+        (target.kind === "plan" || target.kind === "proposal") &&
+        !showPlanSection
+      ) {
+        return;
+      }
+      lastNavigationNonce.current = target.nonce;
       if (el !== null) {
         el.scrollIntoView?.({ block: "nearest" });
         el.focus?.({ preventScroll: true });
@@ -453,9 +477,16 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       navigation.clear();
     };
     focusTarget();
-  }, [navigation]);
+  }, [
+    navigation,
+    forcedOpen,
+    showPlanSection,
+    proposals.length,
+    queuedOrBlockedNodes.length,
+    fallbackReviews.length,
+  ]);
 
-  if (proposals.length === 0 && automaticRecords.length === 0 && fallbackReviews.length === 0) {
+  if (!showPlanSection && automaticRecords.length === 0 && fallbackReviews.length === 0) {
     return null;
   }
 
@@ -738,9 +769,32 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     }
   }
 
+  const blockedQueuedCount = queuedOrBlockedNodes.filter(
+    (node) => node.status === "blocked",
+  ).length;
+  const waitingQueuedCount = queuedOrBlockedNodes.length - blockedQueuedCount;
+  const planTriggerTitle =
+    proposals.length > 0
+      ? `Delegation preview · ${String(proposals.length)} ${proposals.length === 1 ? "proposed assignment" : "proposed assignments"}`
+      : queuedOrBlockedNodes.length > 0
+        ? blockedQueuedCount > 0 && waitingQueuedCount > 0
+          ? `Delegation preview · ${String(queuedOrBlockedNodes.length)} queued assignments (${String(blockedQueuedCount)} blocked)`
+          : blockedQueuedCount > 0
+            ? `Delegation preview · ${String(blockedQueuedCount)} blocked ${blockedQueuedCount === 1 ? "assignment" : "assignments"}`
+            : `Delegation preview · ${String(queuedOrBlockedNodes.length)} queued ${queuedOrBlockedNodes.length === 1 ? "assignment" : "assignments"}`
+        : "Delegation preview · Plan";
+  const planTriggerMeta =
+    proposals.length > 0
+      ? [readinessParts.join(" · "), summaryCostLabel].filter(Boolean).join(" · ")
+      : queuedOrBlockedNodes.length > 0
+        ? blockedQueuedCount > 0
+          ? "Queued plan needs prerequisite attention · 0 pending proposals"
+          : "Queued plan waiting on prerequisites or worker capacity"
+        : "No pending proposals or queued assignments";
+
   return (
     <div className="delegation-preview-stack" ref={stackRef}>
-      {proposals.length > 0 ? (
+      {showPlanSection ? (
         <section
           aria-label="Delegation preview"
           className="delegation-preview"
@@ -755,12 +809,8 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
             }
             summary={
               <span className="delegation-preview__summary">
-                <span className="delegation-preview__title">
-                  {`Delegation preview · ${String(proposals.length)} ${proposals.length === 1 ? "proposed assignment" : "proposed assignments"}`}
-                </span>
-                <span className="delegation-preview__summary-meta">
-                  {[readinessParts.join(" · "), summaryCostLabel].filter(Boolean).join(" · ")}
-                </span>
+                <span className="delegation-preview__title">{planTriggerTitle}</span>
+                <span className="delegation-preview__summary-meta">{planTriggerMeta}</span>
               </span>
             }
             summaryClassName="delegation-preview__trigger"
@@ -782,262 +832,367 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                 </div>
               ) : null}
 
-              <div aria-label="Proposed extra cost" className="delegation-preview__section">
-                <p className="delegation-preview__section-label">
-                  {costSummary.kind === "estimated"
-                    ? `Proposed extra cost · Est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${formatUsdEstimate(costSummary.totalUsd)} typical)`
-                    : costSummary.kind === "partial"
-                      ? `Proposed extra cost · Partial est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${String(costSummary.unpricedCount)} unpriced)`
-                      : "Proposed extra cost · Estimate unavailable"}
-                </p>
-                <p className="delegation-preview__meta">
-                  {costSummary.kind === "unavailable"
-                    ? costSummary.reason
-                    : `${costSummary.basis} ${costSummary.uncertainty}`}
-                </p>
-              </div>
+              {proposals.length > 0 ? (
+                <>
+                  <div aria-label="Proposed extra cost" className="delegation-preview__section">
+                    <p className="delegation-preview__section-label">
+                      {costSummary.kind === "estimated"
+                        ? `Proposed extra cost · Est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${formatUsdEstimate(costSummary.totalUsd)} typical)`
+                        : costSummary.kind === "partial"
+                          ? `Proposed extra cost · Partial est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${String(costSummary.unpricedCount)} unpriced)`
+                          : "Proposed extra cost · Estimate unavailable"}
+                    </p>
+                    <p className="delegation-preview__meta">
+                      {costSummary.kind === "unavailable"
+                        ? costSummary.reason
+                        : `${costSummary.basis} ${costSummary.uncertainty}`}
+                    </p>
+                  </div>
 
-              {anyHeld ? (
-                <OctantAlert layout="row" tone="neutral">
-                  Plan held for review. No workers will start until you resume the plan.
-                </OctantAlert>
+                  {anyHeld ? (
+                    <OctantAlert layout="row" tone="neutral">
+                      Plan held for review. No workers will start until you resume the plan.
+                    </OctantAlert>
+                  ) : null}
+
+                  <ul aria-label="Proposed assignments" className="delegation-preview__list">
+                    {analyzed.map((item) => {
+                      const { entry, options } = item;
+                      const attempt = readPlannerAttempt(entry);
+                      const roleLabel =
+                        options?.choice === undefined
+                          ? undefined
+                          : WORKER_ROLE_NAMES[options.choice.role];
+                      const whyLabel =
+                        options?.choice === undefined
+                          ? undefined
+                          : (options.choice.why ?? coordinatorChoiceNote(options.choice));
+                      const branchBaseLabel =
+                        options?.baseFromDependency === true
+                          ? "Branches from prerequisite"
+                          : `Base: ${options?.branchBase ?? defaultBranchBase ?? "default branch"}`;
+                      const folderLabel = options?.destinationFolder ?? props.projectRoot;
+                      const prereqTitles = item.afterIds.map(
+                        (depId) => titleById.get(depId) ?? depId,
+                      );
+                      const isHeld = entry.proposal.held !== undefined;
+                      const stateLabel =
+                        item.blockedReason !== undefined
+                          ? "Blocked before approval"
+                          : isHeld
+                            ? "Held for review"
+                            : item.hasUnsettledPrerequisites
+                              ? "Waits for prerequisites"
+                              : planSummary.startNowCount > 1
+                                ? "Starts in parallel now"
+                                : "Starts now";
+
+                      const modelOptions: OctantSelectOption[] = catalog.map((candidate) => ({
+                        id: candidate.key,
+                        label: candidate.modelName,
+                        group: candidate.providerLabel,
+                        disabled: !candidate.available,
+                        ...(candidate.unavailableReason === undefined
+                          ? {}
+                          : { disabledReason: candidate.unavailableReason }),
+                      }));
+                      if (
+                        item.effectiveModelKey !== undefined &&
+                        !modelOptions.some((opt) => opt.id === item.effectiveModelKey)
+                      ) {
+                        modelOptions.unshift({
+                          id: item.effectiveModelKey,
+                          label:
+                            options?.modelName ??
+                            (options?.modelId === undefined
+                              ? "Selected model"
+                              : String(options.modelId)),
+                        });
+                      }
+
+                      const accessOptions = accessSelectOptions({
+                        coordinatorLevel,
+                        ...(item.fixedLevel === undefined
+                          ? {}
+                          : { fixedWorkerLevel: item.fixedLevel }),
+                        ...(props.projectAccessLimit === undefined
+                          ? {}
+                          : { projectAccessLimit: props.projectAccessLimit }),
+                        ...(options?.executionPolicy === undefined
+                          ? {}
+                          : { originalProposedLevel: options.executionPolicy }),
+                      });
+
+                      const rowEditable = canEdit && attempt.status === "none" && !isHeld;
+
+                      return (
+                        <li
+                          className="delegation-preview__row"
+                          data-blocked={item.blockedReason !== undefined ? "true" : undefined}
+                          data-held={isHeld ? "true" : undefined}
+                          data-proposal-id={item.id}
+                          key={item.id}
+                          tabIndex={-1}
+                        >
+                          <div className="delegation-preview__row-head">
+                            <span className="delegation-preview__row-title">
+                              {entry.proposal.title}
+                            </span>
+                            <span className="delegation-preview__row-state">
+                              {[roleLabel, stateLabel].filter(Boolean).join(" · ")}
+                            </span>
+                          </div>
+
+                          <p className="delegation-preview__meta">
+                            {[
+                              `Project: ${props.projectName}`,
+                              folderLabel === undefined ? undefined : `Folder: ${folderLabel}`,
+                              branchBaseLabel,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+
+                          <p className="delegation-preview__meta">
+                            {[
+                              item.catalogItem !== undefined
+                                ? `${item.catalogItem.providerLabel} · ${item.catalogItem.modelName}`
+                                : (options?.modelName ??
+                                  (options?.modelId === undefined
+                                    ? "Coordinator default model"
+                                    : String(options.modelId))),
+                              whyLabel,
+                              `${accessLevelName(item.decodedAccess.executionPolicy)}${item.decodedAccess.strict ? " · Strict" : ""}`,
+                              item.fixedLevel === undefined
+                                ? undefined
+                                : `Fixed at ${accessLevelName(item.fixedLevel)}`,
+                              props.projectAccessLimit === undefined
+                                ? undefined
+                                : `Project limit: ${projectAccessLimitName(props.projectAccessLimit)}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+
+                          <p className="delegation-preview__meta">
+                            {prereqTitles.length > 0
+                              ? `Depends on: ${prereqTitles.join(", ")}`
+                              : "No prerequisites"}
+                            {" · "}
+                            {formatCostEstimate(item.estimate)}
+                          </p>
+
+                          {rowEditable ? (
+                            <div className="delegation-preview__editors">
+                              {modelOptions.length > 0 ? (
+                                <OctantSelectField
+                                  aria-label={`Model for ${entry.proposal.title}`}
+                                  disabled={!rowEditable}
+                                  onValueChange={(next) => handleModelChange(entry, next)}
+                                  options={modelOptions}
+                                  value={item.effectiveModelKey ?? modelOptions[0]?.id ?? ""}
+                                />
+                              ) : null}
+                              <OctantSelectField
+                                aria-invalid={item.blockedReason !== undefined ? true : undefined}
+                                aria-label={`Access for ${entry.proposal.title}`}
+                                disabled={!rowEditable || item.fixedLevel !== undefined}
+                                onValueChange={(next) => handleAccessChange(entry, next)}
+                                options={accessOptions}
+                                value={item.effectiveAccessValue}
+                              />
+                              {props.onReviewSingle === undefined ? null : (
+                                <OctantButton
+                                  disabled={props.disabled || attempt.status !== "none"}
+                                  onClick={() => props.onReviewSingle?.(entry)}
+                                  size="sm"
+                                  type="button"
+                                  variant="ghost"
+                                >
+                                  Review details
+                                </OctantButton>
+                              )}
+                            </div>
+                          ) : null}
+
+                          {item.blockedReason === undefined ? null : (
+                            <p className="delegation-preview__error" role="status">
+                              {item.blockedReason}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {approveDisabledReason === undefined ? null : (
+                    <p className="delegation-preview__error" id={blockReasonId} role="status">
+                      {approveDisabledReason}
+                    </p>
+                  )}
+
+                  <div
+                    aria-label="Delegation plan actions"
+                    className="delegation-preview__actions"
+                    role="group"
+                  >
+                    <OctantButton
+                      aria-describedby={
+                        approveDisabledReason === undefined ? undefined : blockReasonId
+                      }
+                      disabled={
+                        props.disabled ||
+                        !planSummary.canApproveAll ||
+                        batchEligible.length === 0 ||
+                        props.coordinatorThread === undefined ||
+                        props.client.executePlannerProposal === undefined
+                      }
+                      focusableWhenDisabled
+                      onClick={handleApprovePlan}
+                      size="sm"
+                      type="button"
+                      variant="solid"
+                    >
+                      {approveButtonLabel}
+                    </OctantButton>
+                    <OctantButton
+                      disabled={
+                        props.disabled ||
+                        batchEligible.length === 0 ||
+                        props.client.executePlannerProposal === undefined
+                      }
+                      onClick={handleHoldToggle}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      {allHeld ? "Resume plan" : "Hold plan for review"}
+                    </OctantButton>
+                    {batchEligible.length >= 2 &&
+                    props.client.executePlannerProposal !== undefined ? (
+                      <OctantButton
+                        disabled={props.disabled}
+                        onClick={() => {
+                          const executePlannerProposal = props.client.executePlannerProposal;
+                          if (executePlannerProposal === undefined) return;
+                          props.onDecide(async () => {
+                            const outcome = await declineCoordinatorProposalBatch({
+                              port: { executePlannerProposal },
+                              entries: batchEligible,
+                            });
+                            props.onRefreshGraph?.();
+                            return outcome.failure !== undefined
+                              ? {
+                                  status: "refused",
+                                  message: `Declined ${String(outcome.declined)} of ${String(batchEligible.length)}: ${outcome.failure}`,
+                                }
+                              : { status: "declined" };
+                          });
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Decline plan
+                      </OctantButton>
+                    ) : null}
+                  </div>
+                </>
               ) : null}
 
-              <ul aria-label="Proposed assignments" className="delegation-preview__list">
-                {analyzed.map((item) => {
-                  const { entry, options } = item;
-                  const attempt = readPlannerAttempt(entry);
-                  const roleLabel =
-                    options?.choice === undefined
-                      ? undefined
-                      : WORKER_ROLE_NAMES[options.choice.role];
-                  const whyLabel =
-                    options?.choice === undefined
-                      ? undefined
-                      : (options.choice.why ?? coordinatorChoiceNote(options.choice));
-                  const branchBaseLabel =
-                    options?.baseFromDependency === true
-                      ? "Branches from prerequisite"
-                      : `Base: ${options?.branchBase ?? defaultBranchBase ?? "default branch"}`;
-                  const folderLabel = options?.destinationFolder ?? props.projectRoot;
-                  const prereqTitles = item.afterIds.map((depId) => titleById.get(depId) ?? depId);
-                  const isHeld = entry.proposal.held !== undefined;
-                  const stateLabel =
-                    item.blockedReason !== undefined
-                      ? "Blocked before approval"
-                      : isHeld
-                        ? "Held for review"
-                        : item.hasUnsettledPrerequisites
-                          ? "Waits for prerequisites"
-                          : planSummary.startNowCount > 1
-                            ? "Starts in parallel now"
-                            : "Starts now";
-
-                  const modelOptions: OctantSelectOption[] = catalog.map((candidate) => ({
-                    id: candidate.key,
-                    label: candidate.modelName,
-                    group: candidate.providerLabel,
-                    disabled: !candidate.available,
-                    ...(candidate.unavailableReason === undefined
-                      ? {}
-                      : { disabledReason: candidate.unavailableReason }),
-                  }));
-                  if (
-                    item.effectiveModelKey !== undefined &&
-                    !modelOptions.some((opt) => opt.id === item.effectiveModelKey)
-                  ) {
-                    modelOptions.unshift({
-                      id: item.effectiveModelKey,
-                      label:
-                        options?.modelName ??
-                        (options?.modelId === undefined
-                          ? "Selected model"
-                          : String(options.modelId)),
-                    });
-                  }
-
-                  const accessOptions = accessSelectOptions({
-                    coordinatorLevel,
-                    ...(item.fixedLevel === undefined ? {} : { fixedWorkerLevel: item.fixedLevel }),
-                    ...(props.projectAccessLimit === undefined
-                      ? {}
-                      : { projectAccessLimit: props.projectAccessLimit }),
-                    ...(options?.executionPolicy === undefined
-                      ? {}
-                      : { originalProposedLevel: options.executionPolicy }),
-                  });
-
-                  const rowEditable = canEdit && attempt.status === "none" && !isHeld;
-
-                  return (
-                    <li
-                      className="delegation-preview__row"
-                      data-blocked={item.blockedReason !== undefined ? "true" : undefined}
-                      data-held={isHeld ? "true" : undefined}
-                      data-proposal-id={item.id}
-                      key={item.id}
-                      tabIndex={-1}
-                    >
-                      <div className="delegation-preview__row-head">
-                        <span className="delegation-preview__row-title">
-                          {entry.proposal.title}
-                        </span>
-                        <span className="delegation-preview__row-state">
-                          {[roleLabel, stateLabel].filter(Boolean).join(" · ")}
-                        </span>
-                      </div>
-
-                      <p className="delegation-preview__meta">
-                        {[
-                          `Project: ${props.projectName}`,
-                          folderLabel === undefined ? undefined : `Folder: ${folderLabel}`,
-                          branchBaseLabel,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-
-                      <p className="delegation-preview__meta">
-                        {[
-                          item.catalogItem !== undefined
-                            ? `${item.catalogItem.providerLabel} · ${item.catalogItem.modelName}`
-                            : (options?.modelName ??
-                              (options?.modelId === undefined
-                                ? "Coordinator default model"
-                                : String(options.modelId))),
-                          whyLabel,
-                          `${accessLevelName(item.decodedAccess.executionPolicy)}${item.decodedAccess.strict ? " · Strict" : ""}`,
-                          item.fixedLevel === undefined
-                            ? undefined
-                            : `Fixed at ${accessLevelName(item.fixedLevel)}`,
-                          props.projectAccessLimit === undefined
-                            ? undefined
-                            : `Project limit: ${projectAccessLimitName(props.projectAccessLimit)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-
-                      <p className="delegation-preview__meta">
-                        {prereqTitles.length > 0
-                          ? `Depends on: ${prereqTitles.join(", ")}`
-                          : "No prerequisites"}
-                        {" · "}
-                        {formatCostEstimate(item.estimate)}
-                      </p>
-
-                      {rowEditable ? (
-                        <div className="delegation-preview__editors">
-                          {modelOptions.length > 0 ? (
-                            <OctantSelectField
-                              aria-label={`Model for ${entry.proposal.title}`}
-                              disabled={!rowEditable}
-                              onValueChange={(next) => handleModelChange(entry, next)}
-                              options={modelOptions}
-                              value={item.effectiveModelKey ?? modelOptions[0]?.id ?? ""}
-                            />
-                          ) : null}
-                          <OctantSelectField
-                            aria-invalid={item.blockedReason !== undefined ? true : undefined}
-                            aria-label={`Access for ${entry.proposal.title}`}
-                            disabled={!rowEditable || item.fixedLevel !== undefined}
-                            onValueChange={(next) => handleAccessChange(entry, next)}
-                            options={accessOptions}
-                            value={item.effectiveAccessValue}
-                          />
-                          {props.onReviewSingle === undefined ? null : (
-                            <OctantButton
-                              disabled={props.disabled || attempt.status !== "none"}
-                              onClick={() => props.onReviewSingle?.(entry)}
-                              size="sm"
-                              type="button"
-                              variant="ghost"
-                            >
-                              Review details
-                            </OctantButton>
-                          )}
-                        </div>
-                      ) : null}
-
-                      {item.blockedReason === undefined ? null : (
-                        <p className="delegation-preview__error" role="status">
-                          {item.blockedReason}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {approveDisabledReason === undefined ? null : (
-                <p className="delegation-preview__error" id={blockReasonId} role="status">
-                  {approveDisabledReason}
-                </p>
-              )}
-
-              <div
-                aria-label="Delegation plan actions"
-                className="delegation-preview__actions"
-                role="group"
-              >
-                <OctantButton
-                  aria-describedby={approveDisabledReason === undefined ? undefined : blockReasonId}
-                  disabled={
-                    props.disabled ||
-                    !planSummary.canApproveAll ||
-                    batchEligible.length === 0 ||
-                    props.coordinatorThread === undefined ||
-                    props.client.executePlannerProposal === undefined
-                  }
-                  focusableWhenDisabled
-                  onClick={handleApprovePlan}
-                  size="sm"
-                  type="button"
-                  variant="solid"
-                >
-                  {approveButtonLabel}
-                </OctantButton>
-                <OctantButton
-                  disabled={
-                    props.disabled ||
-                    batchEligible.length === 0 ||
-                    props.client.executePlannerProposal === undefined
-                  }
-                  onClick={handleHoldToggle}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {allHeld ? "Resume plan" : "Hold plan for review"}
-                </OctantButton>
-                {batchEligible.length >= 2 && props.client.executePlannerProposal !== undefined ? (
-                  <OctantButton
-                    disabled={props.disabled}
-                    onClick={() => {
-                      const executePlannerProposal = props.client.executePlannerProposal;
-                      if (executePlannerProposal === undefined) return;
-                      props.onDecide(async () => {
-                        const outcome = await declineCoordinatorProposalBatch({
-                          port: { executePlannerProposal },
-                          entries: batchEligible,
-                        });
-                        props.onRefreshGraph?.();
-                        return outcome.failure !== undefined
-                          ? {
-                              status: "refused",
-                              message: `Declined ${String(outcome.declined)} of ${String(batchEligible.length)}: ${outcome.failure}`,
-                            }
-                          : { status: "declined" };
-                      });
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
+              {queuedOrBlockedNodes.length > 0 ? (
+                <div className="delegation-preview__section">
+                  <p className="delegation-preview__section-label">
+                    {`Queued plan · ${String(queuedOrBlockedNodes.length)} ${queuedOrBlockedNodes.length === 1 ? "assignment" : "assignments"}`}
+                  </p>
+                  <ul
+                    aria-label="Queued and blocked assignments"
+                    className="delegation-preview__list"
                   >
-                    Decline plan
-                  </OctantButton>
-                ) : null}
-              </div>
+                    {queuedOrBlockedNodes.map((node) => {
+                      const restricted =
+                        node.restricted === true || node.destination.restricted === true;
+                      const prereqIds = Array.from(
+                        new Set([
+                          ...(node.waitingReason?.prerequisiteIds ?? []),
+                          ...(incomingPrereqsById.get(node.assignmentId) ?? []),
+                        ]),
+                      );
+                      const prereqTitles = prereqIds.map((depId) => titleById.get(depId) ?? depId);
+                      const roleLabel =
+                        node.role === undefined ? undefined : WORKER_ROLE_NAMES[node.role];
+                      const stateLabel = node.status === "blocked" ? "Blocked" : "Queued";
+                      const isArchivedPrereq = node.waitingReason?.kind === "prerequisite-archived";
+                      return (
+                        <li
+                          className="delegation-preview__row"
+                          data-assignment-id={node.assignmentId}
+                          data-blocked={node.status === "blocked" ? "true" : undefined}
+                          key={node.assignmentId}
+                          tabIndex={-1}
+                        >
+                          <div className="delegation-preview__row-head">
+                            <span className="delegation-preview__row-title">{node.title}</span>
+                            <span className="delegation-preview__row-state">
+                              {[roleLabel, stateLabel].filter(Boolean).join(" · ")}
+                            </span>
+                          </div>
+                          <p className="delegation-preview__meta">
+                            {[
+                              restricted
+                                ? "Restricted destination"
+                                : `Project: ${node.destination.projectName}`,
+                              restricted || node.destination.branchBase === undefined
+                                ? undefined
+                                : `Base: ${node.destination.branchBase}`,
+                              restricted
+                                ? undefined
+                                : [node.providerName, node.modelName].filter(Boolean).join(" · ") ||
+                                  undefined,
+                              restricted || node.accessLevel === undefined
+                                ? undefined
+                                : `${accessLevelName(node.accessLevel)}${node.strict === true ? " · Strict" : ""}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          {prereqTitles.length > 0 ? (
+                            <p className="delegation-preview__meta">
+                              {isArchivedPrereq
+                                ? `Archived prerequisite: ${prereqTitles.join(", ")}`
+                                : `Prerequisites: ${prereqTitles.join(", ")}`}
+                            </p>
+                          ) : null}
+                          {node.waitingReason === undefined ? null : (
+                            <p
+                              className={
+                                node.status === "blocked"
+                                  ? "delegation-preview__error"
+                                  : "delegation-preview__meta"
+                              }
+                            >
+                              {node.waitingReason.message}
+                            </p>
+                          )}
+                          {isArchivedPrereq ? (
+                            <p className="delegation-preview__meta">
+                              Ask the coordinator in this conversation to revise dependencies or
+                              replace this step.
+                            </p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+
+              {proposals.length === 0 && queuedOrBlockedNodes.length === 0 ? (
+                <p className="delegation-preview__meta">
+                  There are currently no pending proposals or queued assignments for this
+                  coordinator.
+                </p>
+              ) : null}
             </div>
           </OctantCollapsible>
         </section>

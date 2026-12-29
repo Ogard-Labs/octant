@@ -663,14 +663,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (view === undefined || view.exitCode !== 0) return { status: "unavailable" };
     const pullRequest = parseJson(view.stdout);
     if (!isRecord(pullRequest)) return { status: "unavailable" };
-    if (pullRequest.number !== undefined && pullRequest.number !== request.number) {
+    if (pullRequest.number !== request.number) {
       return { status: "unavailable" };
     }
     if (
-      pullRequest.url !== undefined &&
-      (typeof pullRequest.url !== "string" ||
-        pullRequest.url.toLowerCase() !==
-          `https://${host}/${repository.toLowerCase()}/pull/${request.number}`)
+      typeof pullRequest.url !== "string" ||
+      pullRequest.url.toLowerCase() !==
+        `https://${host.toLowerCase()}/${repository.toLowerCase()}/pull/${request.number}`
     ) {
       return { status: "unavailable" };
     }

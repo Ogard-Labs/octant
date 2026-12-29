@@ -1,3 +1,4 @@
+import { evaluateCoordinatorDoneWhen } from "@octant/domain";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1237,6 +1238,10 @@ describe("forge switch port", () => {
   });
 
   it("reads only merge state and optional required checks for a coordinator done-when condition", async () => {
+    const viewIdentity = {
+      number: 12,
+      url: "https://github.com/octant/octant/pull/12",
+    };
     const { port: forge, run } = port((args) =>
       args[1] === "checks"
         ? {
@@ -1246,6 +1251,7 @@ describe("forge switch port", () => {
         : {
             exitCode: 0,
             stdout: JSON.stringify({
+              ...viewIdentity,
               state: "MERGED",
               baseRefName: "main",
               mergeStateStatus: "CLEAN",
@@ -1354,6 +1360,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -1410,6 +1417,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1466,6 +1474,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1547,6 +1556,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -1599,6 +1609,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1666,6 +1677,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -1722,6 +1734,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -2048,6 +2061,7 @@ describe("forge switch port", () => {
         return {
           exitCode: 0,
           stdout: JSON.stringify({
+            ...viewIdentity,
             state: "OPEN",
             baseRefName: "main",
             mergeStateStatus: "BLOCKED",
@@ -2141,6 +2155,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2187,6 +2202,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2230,6 +2246,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2267,6 +2284,7 @@ describe("forge switch port", () => {
       return {
         exitCode: 0,
         stdout: JSON.stringify({
+          ...viewIdentity,
           state: "OPEN",
           baseRefName: "main",
           mergeStateStatus: "BLOCKED",
@@ -2288,6 +2306,7 @@ describe("forge switch port", () => {
         : {
             exitCode: 0,
             stdout: JSON.stringify({
+              ...viewIdentity,
               state: "OPEN",
               baseRefName: "main",
               mergeStateStatus: "CLEAN",
@@ -2302,7 +2321,14 @@ describe("forge switch port", () => {
     const unknownBucket = port((args) =>
       args[1] === "checks"
         ? { exitCode: 0, stdout: JSON.stringify([{ name: "ci", bucket: "mystery" }]) }
-        : { exitCode: 0, stdout: JSON.stringify({ state: "OPEN", mergeStateStatus: "UNSTABLE" }) },
+        : {
+            exitCode: 0,
+            stdout: JSON.stringify({
+              ...viewIdentity,
+              state: "OPEN",
+              mergeStateStatus: "UNSTABLE",
+            }),
+          },
     ).port;
     expect(
       await unknownBucket.observePullRequestCondition(request, { requiredChecks: true }, signal),
@@ -2495,6 +2521,64 @@ describe("forge switch port", () => {
     expect(
       await wrongUrlPort.observePullRequestCondition(request, { requiredChecks: true }, signal),
     ).toEqual({ status: "unavailable" });
+
+    // Omitting observed forge `number` or `url` fails closed as unavailable and NEVER satisfies done-when.
+    const missingNumberPort = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        url: "https://github.com/octant/octant/pull/12",
+        state: "OPEN",
+        baseRefName: "main",
+        mergeStateStatus: "CLEAN",
+        headRefOid: headSha,
+      }),
+    })).port;
+    const missingNumberFact = await missingNumberPort.observePullRequestCondition(
+      request,
+      { requiredChecks: true },
+      signal,
+    );
+    expect(missingNumberFact).toEqual({ status: "unavailable" });
+
+    const missingUrlPort = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        number: 12,
+        state: "OPEN",
+        baseRefName: "main",
+        mergeStateStatus: "CLEAN",
+        headRefOid: headSha,
+      }),
+    })).port;
+    const missingUrlFact = await missingUrlPort.observePullRequestCondition(
+      request,
+      { requiredChecks: true },
+      signal,
+    );
+    expect(missingUrlFact).toEqual({ status: "unavailable" });
+
+    const condition = {
+      items: [
+        {
+          kind: "pull-request-checks-green" as const,
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 12,
+        },
+      ],
+    };
+    expect(
+      evaluateCoordinatorDoneWhen(condition, {
+        pullRequests: new Map([["octant/octant#12", missingNumberFact]]),
+        threads: new Map(),
+      }).status,
+    ).toBe("unmet");
+    expect(
+      evaluateCoordinatorDoneWhen(condition, {
+        pullRequests: new Map([["octant/octant#12", missingUrlFact]]),
+        threads: new Map(),
+      }).status,
+    ).toBe("unmet");
   });
 });
 

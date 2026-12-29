@@ -459,6 +459,21 @@ function isLocalWorker(
   );
 }
 
+/** Clamps and trims a string safely to a contract `BoundedText(maxLength)` limit. */
+function clampBoundedText(text: string, maxLength: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) return trimmed;
+  if (maxLength <= 1) return trimmed.slice(0, maxLength).trim();
+  const body = trimmed.slice(0, maxLength - 1).trimEnd();
+  return body.length > 0 ? `${body}…` : trimmed.slice(0, maxLength).trim();
+}
+
+function optionalBoundedText(text: string | undefined, maxLength: number): string | undefined {
+  if (text === undefined) return undefined;
+  const clamped = clampBoundedText(text, maxLength);
+  return clamped.length > 0 ? clamped : undefined;
+}
+
 /** A continued-on-fallback notice sits beside the worker's state notice, never in its place. */
 function continuedNoticeKey(workerId: string): string {
   return `${workerId} continued-on-fallback`;
@@ -640,7 +655,12 @@ export class CoordinatorService {
   /** Latest verified pull-request observations from host done-when sweeps, keyed by PR key. */
   readonly #lastObservedPullRequests = new Map<
     string,
-    Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>
+    {
+      readonly fact: Extract<CoordinatorDoneWhenPullRequestFact, { readonly status: "observed" }>;
+      readonly workerHeadSha?: string | undefined;
+      readonly workerChecks?: "passing" | "pending" | "failing" | "unknown" | undefined;
+      readonly workerState?: "open" | "draft" | "merged" | "closed" | undefined;
+    }
   >();
   /** Pending, running, and resolved first-turn fallback reviews keyed by fallbackId. */
   readonly #fallbackReviews = new Map<string, CoordinatorFallbackReview>();
@@ -652,7 +672,8 @@ export class CoordinatorService {
       readonly watch: WatchedFirstTurn;
       readonly candidate: NativeHarnessSlotCandidate;
       readonly choice: CoordinatorWorkerChoice;
-      readonly createdAtMs: number;
+      /** Strictly anchored to `watch.startedAt + FIRST_TURN_WATCH_MS` (original prompt lifetime). */
+      readonly expiresAtMs: number;
       readonly movedToProposed?: true;
     }
   >();
@@ -2871,7 +2892,19 @@ export class CoordinatorService {
               .catch(() => ({ status: "unavailable" as const }));
       pullRequests.set(key, fact);
       if (fact.status === "observed") {
-        this.#lastObservedPullRequests.set(key, fact);
+        const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
+        this.#lastObservedPullRequests.set(key, {
+          fact,
+          ...(matchingWorkerPr?.headSha === undefined
+            ? {}
+            : { workerHeadSha: matchingWorkerPr.headSha }),
+          ...(matchingWorkerPr?.checks === undefined
+            ? {}
+            : { workerChecks: matchingWorkerPr.checks }),
+          ...(matchingWorkerPr?.state === undefined ? {} : { workerState: matchingWorkerPr.state }),
+        });
+      } else {
+        this.#lastObservedPullRequests.delete(key);
       }
     }
     const threadFacts = new Map<string, CoordinatorDoneWhenThreadFact>();
@@ -3242,8 +3275,8 @@ export class CoordinatorService {
       if (review.status !== "pending") continue;
       if (this.#fallbackInFlight.has(fallbackId)) continue;
       const meta = this.#fallbackWatchMeta.get(fallbackId);
-      const createdAtMs = meta?.createdAtMs ?? Date.parse(review.createdAt);
-      if (Number.isFinite(createdAtMs) && nowMs - createdAtMs > FIRST_TURN_WATCH_MS) {
+      const expiresAtMs = meta?.expiresAtMs ?? Date.parse(review.createdAt) + FIRST_TURN_WATCH_MS;
+      if (Number.isFinite(expiresAtMs) && nowMs >= expiresAtMs) {
         this.#fallbackReviews.set(fallbackId, {
           ...review,
           status: "superseded",
@@ -3283,7 +3316,10 @@ export class CoordinatorService {
           status: "completed",
           version: (Number(review.version) + 1) as AggregateVersion,
           updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
-          resultNote: `Fallback turn on ${review.proposedModelName} completed.`,
+          resultNote: clampBoundedText(
+            `Fallback turn on ${review.proposedModelName} completed.`,
+            400,
+          ),
         });
       }
     }
@@ -3298,7 +3334,7 @@ export class CoordinatorService {
         latestTurn?.id !== watch.operationId ||
         String(worker.providerInstanceId) !== watch.providerInstanceId ||
         String(worker.modelId) !== watch.modelId ||
-        this.#ports.now() - watch.startedAt > FIRST_TURN_WATCH_MS
+        this.#ports.now() >= watch.startedAt + FIRST_TURN_WATCH_MS
       ) {
         this.#firstTurns.delete(workerId);
         continue;
@@ -3321,6 +3357,8 @@ export class CoordinatorService {
   async #restartOnNextModel(worker: ThreadWithCheckout, watch: WatchedFirstTurn): Promise<void> {
     const failedProvider = String(worker.providerInstanceId);
     this.#ports.markProviderDown?.(failedProvider);
+    const expiresAtMs = watch.startedAt + FIRST_TURN_WATCH_MS;
+    if (this.#ports.now() >= expiresAtMs) return;
     const coordinator =
       worker.coordinatorThreadId === undefined
         ? undefined
@@ -3329,6 +3367,8 @@ export class CoordinatorService {
     const roles = this.#rolesFor(worker);
     if (
       coordinator === undefined ||
+      coordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
       project === undefined ||
       roles === undefined
@@ -3365,24 +3405,29 @@ export class CoordinatorService {
       const proposedFact = this.#ports.candidateFacts?.(project, choice.candidate);
       const proposedModelName =
         proposedFact?.label ?? resolved.modelName ?? String(choice.candidate.modelId);
-      const nowIso = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
+      const nowMs = this.#ports.now();
+      if (nowMs >= expiresAtMs) return;
+      const nowIso = decodeUtcTimestamp(new Date(nowMs).toISOString());
       const fallbackId = this.#ports.uuid();
       const review: CoordinatorFallbackReview = {
         fallbackId,
         coordinatorThreadId: coordinator.id,
         projectId: project.id,
         workerThreadId: worker.id,
-        workerTitle: worker.title.slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
-        failedOperationId: watch.operationId,
+        workerTitle: clampBoundedText(worker.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        failedOperationId: clampBoundedText(watch.operationId, 128),
         failedProviderInstanceId: worker.providerInstanceId,
         failedModelId: worker.modelId,
-        failedModelName: failedName.slice(0, 256),
+        failedModelName: clampBoundedText(failedName, 256),
         proposedProviderInstanceId: choice.candidate.providerInstanceId,
         proposedModelId: choice.candidate.modelId,
-        proposedModelName: proposedModelName.slice(0, 256),
+        proposedModelName: clampBoundedText(proposedModelName, 256),
         role: choice.role,
         choice: resolved.choice,
-        reasonForConsent: `${failedName} failed before any work; ${WORKER_ROLE_NAMES[choice.role]} asks before using ${proposedModelName}.`,
+        reasonForConsent: clampBoundedText(
+          `${failedName} failed before any work; ${WORKER_ROLE_NAMES[choice.role]} asks before using ${proposedModelName}.`,
+          400,
+        ),
         requiresApproval: true,
         costEstimate: estimateProposedWorkerCost({
           modelId: String(choice.candidate.modelId),
@@ -3402,30 +3447,46 @@ export class CoordinatorService {
         watch,
         candidate: choice.candidate,
         choice: resolved.choice,
-        createdAtMs: this.#ports.now(),
+        expiresAtMs,
       });
       return;
     }
     if (resolved.choice === undefined || this.#ports.moveWorkerToModel === undefined) return;
     const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, resolved.choice);
     if (moved !== "moved") return;
+    // Revalidate live coordinator, worker, and original prompt lifetime after the async move.
+    const liveCoordinator = this.#ports.readThread(String(coordinator.id));
+    const liveWorker = this.#ports.readThread(String(worker.id));
+    if (
+      this.#ports.now() >= expiresAtMs ||
+      liveCoordinator === undefined ||
+      liveCoordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(liveCoordinator) ||
+      !this.#readsAsCoordinator(liveCoordinator) ||
+      liveWorker === undefined ||
+      liveWorker.lifecycle !== "active" ||
+      liveWorker.completedAt !== undefined ||
+      liveWorker.markedDoneAt !== undefined
+    ) {
+      return;
+    }
     const turn = await this.#ports.startHostTurn(
-      worker.id,
+      liveWorker.id,
       watch.prompt,
-      coordinatorSender(coordinator),
+      coordinatorSender(liveCoordinator),
     );
     if (turn.status !== "started") return;
-    this.#ports.counts.recordHostTurn(String(worker.id), {
+    this.#ports.counts.recordHostTurn(String(liveWorker.id), {
       operationId: turn.operationId,
-      hop: this.#ports.counts.hostTurn(String(worker.id))?.hop ?? 0,
+      hop: this.#ports.counts.hostTurn(String(liveWorker.id))?.hop ?? 0,
     });
-    this.#firstTurns.set(String(worker.id), {
+    this.#firstTurns.set(String(liveWorker.id), {
       ...watch,
       operationId: turn.operationId,
       providerInstanceId: resolved.providerInstanceId,
       modelId: resolved.modelId,
       tried: [...tried, `${resolved.providerInstanceId}:${resolved.modelId}`],
-      startedAt: this.#ports.now(),
+      startedAt: watch.startedAt,
     });
   }
 
@@ -3438,13 +3499,165 @@ export class CoordinatorService {
   }
 
   /**
+   * Re-reads live coordinator, project, worker, expiry, and role-eligibility
+   * state for an in-progress first-turn fallback approval. Invoked BOTH before
+   * `moveWorkerToModel` and immediately after `await moveWorkerToModel` prior
+   * to `startHostTurn` so a coordinator completed, stopped, or reconfigured
+   * mid-move can never admit a replacement turn.
+   */
+  #validateFallbackApprovalLive(
+    coordinatorThreadId: string,
+    review: CoordinatorFallbackReview,
+    meta: {
+      readonly watch: WatchedFirstTurn;
+      readonly candidate: NativeHarnessSlotCandidate;
+      readonly choice: CoordinatorWorkerChoice;
+      readonly expiresAtMs: number;
+      readonly movedToProposed?: true;
+    },
+    movedToProposed: boolean,
+  ):
+    | {
+        readonly ok: true;
+        readonly worker: ThreadWithCheckout;
+        readonly coordinator: ThreadWithCheckout;
+        readonly project: Project;
+      }
+    | {
+        readonly ok: false;
+        readonly outcome: Extract<CoordinatorFallbackOutcome, { readonly status: "refused" }>;
+        readonly settleReview?: { readonly status: "superseded"; readonly resultNote: string };
+      } {
+    const nowMs = this.#ports.now();
+    const worker = this.#ports.readThread(String(review.workerThreadId));
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    const project = worker === undefined ? undefined : this.#ports.readProject(worker.projectId);
+    if (
+      worker === undefined ||
+      coordinator === undefined ||
+      coordinator.lifecycle !== "active" ||
+      this.#isCoordinatorDone(coordinator) ||
+      !this.#readsAsCoordinator(coordinator) ||
+      project?.type !== THREAD_ROUTE.checkout ||
+      project.lifecycle !== "active"
+    ) {
+      const coordinatorDone = coordinator !== undefined && this.#isCoordinatorDone(coordinator);
+      const message = coordinatorDone
+        ? "The coordinator is already completed and cannot start a replacement turn."
+        : "The worker or coordinator is no longer available for fallback.";
+      return {
+        ok: false,
+        outcome: { status: "refused", reason: "worker-changed", message },
+        settleReview: { status: "superseded", resultNote: clampBoundedText(message, 400) },
+      };
+    }
+    if (nowMs >= meta.expiresAtMs) {
+      return {
+        ok: false,
+        outcome: {
+          status: "refused",
+          reason: "fallback-not-eligible",
+          message: "This fallback review expired after 15 minutes.",
+        },
+        settleReview: {
+          status: "superseded",
+          resultNote: "Replacement model offer expired after 15 minutes.",
+        },
+      };
+    }
+    // Re-run live role selection eligibility: refuse if roles were cleared or
+    // the proposed replacement model was removed from its live role slot.
+    const liveRoles = this.#rolesFor(worker);
+    const expectedSlotRole: CoordinatorWorkerRole =
+      typeof review.choice.rank === "object" && "borrowed" in review.choice.rank
+        ? review.choice.rank.borrowed
+        : review.role;
+    const liveSlot =
+      liveRoles !== undefined && workerRolesConfigured(liveRoles)
+        ? effectiveWorkerRoleSlot(liveRoles, expectedSlotRole)
+        : undefined;
+    const stillListedInLiveRole =
+      liveSlot !== undefined &&
+      liveSlot.candidates.some(
+        (candidate) =>
+          String(candidate.providerInstanceId) === String(review.proposedProviderInstanceId) &&
+          String(candidate.modelId) === String(review.proposedModelId),
+      );
+    const { latestTurn } = this.#ports.threadActivity(String(worker.id));
+    const personChangedModel = movedToProposed
+      ? String(worker.providerInstanceId) !== String(review.proposedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.proposedModelId)
+      : String(worker.providerInstanceId) !== String(review.failedProviderInstanceId) ||
+        String(worker.modelId) !== String(review.failedModelId);
+    const failedBeforeAnyWork =
+      this.#ports.firstTurnFailedBeforeWork?.(String(worker.id), review.failedOperationId) === true;
+    const candidateFact = this.#ports.candidateFacts?.(project, meta.candidate);
+    const choiceFacts = liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles);
+    const imagesSatisfied =
+      meta.watch.request.needsImages !== true ||
+      candidateFact === undefined ||
+      candidateFact.readsImages ||
+      choiceFacts?.seesImagesAvailable === true;
+    const reviewedKind = meta.watch.request.reviewedProviderKind;
+    const independentReviewSatisfied =
+      reviewedKind === undefined ||
+      candidateFact === undefined ||
+      candidateFact.providerKind !== reviewedKind ||
+      liveSlot === undefined ||
+      !liveSlot.candidates.some((candidate) => {
+        const cf = this.#ports.candidateFacts?.(project, candidate);
+        return (
+          cf !== undefined &&
+          cf.providerKind !== reviewedKind &&
+          cf.notReady === undefined &&
+          cf.usageLimit === undefined &&
+          cf.allowed &&
+          cf.toolsVerified
+        );
+      });
+    const candidateEligible =
+      stillListedInLiveRole &&
+      imagesSatisfied &&
+      independentReviewSatisfied &&
+      (candidateFact === undefined ||
+        (candidateFact.notReady === undefined &&
+          candidateFact.usageLimit === undefined &&
+          candidateFact.allowed &&
+          candidateFact.toolsVerified));
+    const eligibility = evaluateFirstTurnFallbackEligibility({
+      isFirstTurn: latestTurn?.id === review.failedOperationId,
+      failedBeforeAnyWork,
+      availabilityFailure: true,
+      workerActive: worker.lifecycle === "active",
+      workerSettled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
+      personChangedModel,
+      hasEligibleReplacement: candidateEligible,
+    });
+    if (!eligibility.eligible) {
+      return {
+        ok: false,
+        outcome: {
+          status: "refused",
+          reason:
+            eligibility.reason === "no-eligible-replacement"
+              ? "model-unavailable"
+              : "fallback-not-eligible",
+          message: eligibility.message,
+        },
+      };
+    }
+    return { ok: true, worker, coordinator, project };
+  }
+
+  /**
    * Resolves a versioned first-turn fallback review (approve or decline).
-   * Enforces the 15-minute expiry TTL, revalidates live role selection,
-   * coordinator/worker eligibility, model availability, and version on the
-   * host, atomically reserves the decision before any async move/turn call so
-   * concurrent approve/decline never both succeed, and preserves recoverable
-   * post-move state if `moveWorkerToModel` succeeds while `startHostTurn` is
-   * temporarily refused.
+   * Enforces the 15-minute expiry TTL anchored to the original prompt start,
+   * revalidates live role selection, coordinator/worker eligibility, model
+   * availability, and version on the host BOTH before and after
+   * `moveWorkerToModel`, atomically reserves the decision before any async
+   * move/turn call so concurrent approve/decline never both succeed, and
+   * preserves recoverable post-move state if `moveWorkerToModel` succeeds while
+   * `startHostTurn` is temporarily refused.
    */
   async resolveFallbackReview(
     coordinatorThreadId: string,
@@ -3511,122 +3724,33 @@ export class CoordinatorService {
       this.#fallbackWatchMeta.delete(review.fallbackId);
       return { status: "declined", review: declined };
     }
-    const worker = this.#ports.readThread(String(review.workerThreadId));
-    const coordinator = this.#ports.readThread(coordinatorThreadId);
-    const project = worker === undefined ? undefined : this.#ports.readProject(worker.projectId);
     const meta = this.#fallbackWatchMeta.get(review.fallbackId);
-    if (
-      worker === undefined ||
-      coordinator === undefined ||
-      coordinator.lifecycle !== "active" ||
-      this.#isCoordinatorDone(coordinator) ||
-      !this.#readsAsCoordinator(coordinator) ||
-      project?.type !== THREAD_ROUTE.checkout ||
-      project.lifecycle !== "active" ||
-      meta === undefined
-    ) {
+    if (meta === undefined) {
       return {
         status: "refused",
         reason: "worker-changed",
-        message:
-          coordinator !== undefined && this.#isCoordinatorDone(coordinator)
-            ? "The coordinator is already completed and cannot start a replacement turn."
-            : "The worker or coordinator is no longer available for fallback.",
+        message: "The worker or coordinator is no longer available for fallback.",
       };
     }
-    if (nowMs - meta.createdAtMs > FIRST_TURN_WATCH_MS) {
-      this.#fallbackReviews.set(review.fallbackId, {
-        ...review,
-        status: "superseded",
-        version: (Number(review.version) + 1) as AggregateVersion,
-        updatedAt: nowIso,
-        resultNote: "Replacement model offer expired after 15 minutes.",
-      });
-      this.#fallbackWatchMeta.delete(review.fallbackId);
-      return {
-        status: "refused",
-        reason: "fallback-not-eligible",
-        message: "This fallback review expired after 15 minutes.",
-      };
-    }
-    // Re-run live role selection eligibility: refuse if roles were cleared or
-    // the proposed replacement model was removed from its live role slot.
-    const liveRoles = this.#rolesFor(worker);
-    const expectedSlotRole: CoordinatorWorkerRole =
-      typeof review.choice.rank === "object" && "borrowed" in review.choice.rank
-        ? review.choice.rank.borrowed
-        : review.role;
-    const liveSlot =
-      liveRoles !== undefined && workerRolesConfigured(liveRoles)
-        ? effectiveWorkerRoleSlot(liveRoles, expectedSlotRole)
-        : undefined;
-    const stillListedInLiveRole =
-      liveSlot !== undefined &&
-      liveSlot.candidates.some(
-        (candidate) =>
-          String(candidate.providerInstanceId) === String(review.proposedProviderInstanceId) &&
-          String(candidate.modelId) === String(review.proposedModelId),
-      );
-    const { latestTurn } = this.#ports.threadActivity(String(worker.id));
     const alreadyMovedToProposed = meta.movedToProposed === true;
-    const personChangedModel = alreadyMovedToProposed
-      ? String(worker.providerInstanceId) !== String(review.proposedProviderInstanceId) ||
-        String(worker.modelId) !== String(review.proposedModelId)
-      : String(worker.providerInstanceId) !== String(review.failedProviderInstanceId) ||
-        String(worker.modelId) !== String(review.failedModelId);
-    const failedBeforeAnyWork =
-      this.#ports.firstTurnFailedBeforeWork?.(String(worker.id), review.failedOperationId) === true;
-    const candidateFact = this.#ports.candidateFacts?.(project, meta.candidate);
-    const choiceFacts = liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles);
-    const imagesSatisfied =
-      meta.watch.request.needsImages !== true ||
-      candidateFact === undefined ||
-      candidateFact.readsImages ||
-      choiceFacts?.seesImagesAvailable === true;
-    const reviewedKind = meta.watch.request.reviewedProviderKind;
-    const independentReviewSatisfied =
-      reviewedKind === undefined ||
-      candidateFact === undefined ||
-      candidateFact.providerKind !== reviewedKind ||
-      liveSlot === undefined ||
-      !liveSlot.candidates.some((candidate) => {
-        const cf = this.#ports.candidateFacts?.(project, candidate);
-        return (
-          cf !== undefined &&
-          cf.providerKind !== reviewedKind &&
-          cf.notReady === undefined &&
-          cf.usageLimit === undefined &&
-          cf.allowed &&
-          cf.toolsVerified
-        );
-      });
-    const candidateEligible =
-      stillListedInLiveRole &&
-      imagesSatisfied &&
-      independentReviewSatisfied &&
-      (candidateFact === undefined ||
-        (candidateFact.notReady === undefined &&
-          candidateFact.usageLimit === undefined &&
-          candidateFact.allowed &&
-          candidateFact.toolsVerified));
-    const eligibility = evaluateFirstTurnFallbackEligibility({
-      isFirstTurn: latestTurn?.id === review.failedOperationId,
-      failedBeforeAnyWork,
-      availabilityFailure: true,
-      workerActive: worker.lifecycle === "active",
-      workerSettled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
-      personChangedModel,
-      hasEligibleReplacement: candidateEligible,
-    });
-    if (!eligibility.eligible) {
-      return {
-        status: "refused",
-        reason:
-          eligibility.reason === "no-eligible-replacement"
-            ? "model-unavailable"
-            : "fallback-not-eligible",
-        message: eligibility.message,
-      };
+    const preCheck = this.#validateFallbackApprovalLive(
+      coordinatorThreadId,
+      review,
+      meta,
+      alreadyMovedToProposed,
+    );
+    if (!preCheck.ok) {
+      if (preCheck.settleReview !== undefined) {
+        this.#fallbackReviews.set(review.fallbackId, {
+          ...review,
+          status: preCheck.settleReview.status,
+          version: (Number(review.version) + 1) as AggregateVersion,
+          updatedAt: nowIso,
+          resultNote: preCheck.settleReview.resultNote,
+        });
+        this.#fallbackWatchMeta.delete(review.fallbackId);
+      }
+      return preCheck.outcome;
     }
     const moveWorkerToModel = this.#ports.moveWorkerToModel;
     if (!alreadyMovedToProposed && moveWorkerToModel === undefined) {
@@ -3640,8 +3764,10 @@ export class CoordinatorService {
     // or turn start so a concurrent decline or duplicate approve cannot race.
     this.#fallbackInFlight.add(review.fallbackId);
     try {
+      let activeWorker = preCheck.worker;
+      let activeCoordinator = preCheck.coordinator;
       if (!alreadyMovedToProposed && moveWorkerToModel !== undefined) {
-        const moved = await moveWorkerToModel(worker, meta.candidate, meta.choice);
+        const moved = await moveWorkerToModel(activeWorker, meta.candidate, meta.choice);
         if (moved !== "moved") {
           return {
             status: "refused",
@@ -3652,10 +3778,36 @@ export class CoordinatorService {
         // Persist recoverable post-move state so a temporary turn refusal
         // (e.g. spend ceiling or capacity) can retry without tripping
         // `personChangedModel` or re-moving the worker.
-        this.#fallbackWatchMeta.set(review.fallbackId, { ...meta, movedToProposed: true });
+        const movedMeta = { ...meta, movedToProposed: true as const };
+        this.#fallbackWatchMeta.set(review.fallbackId, movedMeta);
+        // Revalidate live coordinator, project, worker, expiry, and role
+        // eligibility AFTER `await moveWorkerToModel` and BEFORE admitting the
+        // replacement turn so completion or role changes mid-move cannot start
+        // a turn.
+        const postCheck = this.#validateFallbackApprovalLive(
+          coordinatorThreadId,
+          review,
+          movedMeta,
+          true,
+        );
+        if (!postCheck.ok) {
+          if (postCheck.settleReview !== undefined) {
+            this.#fallbackReviews.set(review.fallbackId, {
+              ...review,
+              status: postCheck.settleReview.status,
+              version: (Number(review.version) + 1) as AggregateVersion,
+              updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+              resultNote: postCheck.settleReview.resultNote,
+            });
+            this.#fallbackWatchMeta.delete(review.fallbackId);
+          }
+          return postCheck.outcome;
+        }
+        activeWorker = postCheck.worker;
+        activeCoordinator = postCheck.coordinator;
       }
       const turn = await this.#ports
-        .startHostTurn(worker.id, meta.watch.prompt, coordinatorSender(coordinator))
+        .startHostTurn(activeWorker.id, meta.watch.prompt, coordinatorSender(activeCoordinator))
         .catch(
           (error: unknown) =>
             ({
@@ -3670,7 +3822,10 @@ export class CoordinatorService {
         this.#fallbackReviews.set(review.fallbackId, {
           ...review,
           updatedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
-          resultNote: `Moved to ${review.proposedModelName}, but the turn did not start: ${turn.message}`,
+          resultNote: clampBoundedText(
+            `Moved to ${review.proposedModelName}, but the turn did not start: ${turn.message}`,
+            400,
+          ),
         });
         return {
           status: "refused",
@@ -3678,9 +3833,9 @@ export class CoordinatorService {
           message: turn.message,
         };
       }
-      this.#ports.counts.recordHostTurn(String(worker.id), {
+      this.#ports.counts.recordHostTurn(String(activeWorker.id), {
         operationId: turn.operationId,
-        hop: this.#ports.counts.hostTurn(String(worker.id))?.hop ?? 0,
+        hop: this.#ports.counts.hostTurn(String(activeWorker.id))?.hop ?? 0,
       });
       const completedNowIso = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
       const running: CoordinatorFallbackReview = {
@@ -3689,11 +3844,11 @@ export class CoordinatorService {
         version: (Number(review.version) + 1) as AggregateVersion,
         updatedAt: completedNowIso,
         startedOperationId: turn.operationId,
-        resultNote: `Started on ${review.proposedModelName}.`,
+        resultNote: clampBoundedText(`Started on ${review.proposedModelName}.`, 400),
       };
       this.#fallbackReviews.set(review.fallbackId, running);
       this.#fallbackWatchMeta.delete(review.fallbackId);
-      this.#firstTurns.set(String(worker.id), {
+      this.#firstTurns.set(String(activeWorker.id), {
         ...meta.watch,
         operationId: turn.operationId,
         providerInstanceId: String(meta.candidate.providerInstanceId),
@@ -3702,7 +3857,7 @@ export class CoordinatorService {
           ...meta.watch.tried,
           `${String(meta.candidate.providerInstanceId)}:${String(meta.candidate.modelId)}`,
         ],
-        startedAt: this.#ports.now(),
+        startedAt: meta.watch.startedAt,
       });
       return { status: "started", review: running };
     } finally {
@@ -3973,6 +4128,9 @@ export class CoordinatorService {
     const referencedArchivedIds = new Set<string>();
     for (const staged of stagedHistory) {
       for (const depId of staged.after) referencedArchivedIds.add(depId);
+      // Retain settled/archived dispatched workers linked from staged history so
+      // their terminal state never regresses to queued.
+      if (staged.workerThreadId !== undefined) referencedArchivedIds.add(staged.workerThreadId);
     }
     for (const worker of allOwnWorkers) {
       for (const depId of worker.coordinatorAfter ?? []) referencedArchivedIds.add(String(depId));
@@ -3985,6 +4143,9 @@ export class CoordinatorService {
     for (const entry of proposalEntries) {
       for (const depId of entry.proposal.workerOptions?.after ?? [])
         referencedArchivedIds.add(depId);
+      if (entry.proposal.status === "confirmed") {
+        referencedArchivedIds.add(String(entry.proposal.createdThreadId));
+      }
     }
     const visibleWorkers = allOwnWorkers.filter(
       (worker) => worker.lifecycle !== "archived" || referencedArchivedIds.has(String(worker.id)),
@@ -4010,7 +4171,7 @@ export class CoordinatorService {
       const openEscalation = (this.#ports.escalations?.openFor(workerId) ?? []).find(
         (esc) => esc.asks === "person" && !this.answerWaits(workerId, esc.escalationId),
       );
-      const pendingRequest =
+      const rawPendingRequest =
         pendingRequests[0] ??
         (openEscalation === undefined
           ? undefined
@@ -4019,6 +4180,14 @@ export class CoordinatorService {
               kind: "escalation" as const,
               summary: openEscalation.summary,
             });
+      const pendingRequest =
+        rawPendingRequest === undefined
+          ? undefined
+          : {
+              requestKey: clampBoundedText(rawPendingRequest.requestKey, 256),
+              kind: rawPendingRequest.kind,
+              summary: clampBoundedText(rawPendingRequest.summary, 400),
+            };
       const fact = this.#ports.candidateFacts?.(project, worker);
       const settled = worker.completedAt !== undefined || worker.markedDoneAt !== undefined;
       const failed = outcome.latestTurnFailed === true;
@@ -4050,8 +4219,8 @@ export class CoordinatorService {
       const pullRequest =
         prHead !== undefined
           ? {
-              repositoryOwner: prHead.repositoryOwner,
-              repositoryName: prHead.repositoryName,
+              repositoryOwner: clampBoundedText(prHead.repositoryOwner, 128),
+              repositoryName: clampBoundedText(prHead.repositoryName, 128),
               number: prHead.number,
               state: prHead.state,
               ...(prHead.checks === undefined ? {} : { checks: prHead.checks }),
@@ -4068,24 +4237,31 @@ export class CoordinatorService {
         (evidence?.committedAhead !== undefined && evidence.committedAhead > 0) ||
         evidence?.committedChanges === true;
       const fallbackReview = fallbackByWorker.get(workerId);
-      const selectionReason = worker.coordinatorChoice?.why ?? worker.coordinatorChoice?.reason;
+      const selectionReason = optionalBoundedText(
+        worker.coordinatorChoice?.why ?? worker.coordinatorChoice?.reason,
+        400,
+      );
       const strict = this.#ports.isStrict?.(workerId);
-      const workerProjectName = this.#ports.readProject(worker.projectId)?.name ?? project.name;
+      const workerProjectName = clampBoundedText(
+        this.#ports.readProject(worker.projectId)?.name ?? project.name,
+        160,
+      );
+      const branchBase = optionalBoundedText(worker.deliveryTarget.proposedBaseBranch, 256);
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(fact?.label, 256);
       return {
         assignmentId: workerId,
         threadId: worker.id,
-        title: worker.title,
+        title: clampBoundedText(worker.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
         status,
         ...(worker.lifecycle === "archived" ? { archived: true } : {}),
         projectId: worker.projectId,
         projectName: workerProjectName,
-        ...(worker.deliveryTarget.proposedBaseBranch === undefined
-          ? {}
-          : { branchBase: worker.deliveryTarget.proposedBaseBranch }),
+        ...(branchBase === undefined ? {} : { branchBase }),
         providerInstanceId: worker.providerInstanceId,
-        ...(fact?.providerName === undefined ? {} : { providerName: fact.providerName }),
+        ...(providerName === undefined ? {} : { providerName }),
         modelId: worker.modelId,
-        ...(fact?.label === undefined ? {} : { modelName: fact.label }),
+        ...(modelName === undefined ? {} : { modelName }),
         ...(worker.coordinatorChoice?.role === undefined
           ? {}
           : { role: worker.coordinatorChoice.role }),
@@ -4118,37 +4294,41 @@ export class CoordinatorService {
         providerId !== undefined && modelId !== undefined
           ? this.#ports.candidateFacts?.(project, { providerInstanceId: providerId, modelId })
           : undefined;
-      const selectionReason =
-        item.approvedChoice?.why ?? item.approvedChoice?.reason ?? item.call.why;
+      const selectionReason = optionalBoundedText(
+        item.approvedChoice?.why ?? item.approvedChoice?.reason ?? item.call.why,
+        400,
+      );
       const accessLevel = item.approvedExecutionPolicy ?? item.call.level;
+      const summary = optionalBoundedText(item.call.prompt, 4_000);
+      const blockReason = optionalBoundedText(item.reason, 400);
+      const branchBase = optionalBoundedText(coordinator.deliveryTarget.proposedBaseBranch, 256);
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(item.approvedModelName ?? fact?.label, 256);
       return {
         stagedStartId: item.stagedStartId,
         assignmentId: item.assignmentId ?? item.stagedStartId,
-        title: item.call.title,
-        summary: item.call.prompt,
+        title: clampBoundedText(item.call.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        ...(summary === undefined ? {} : { summary }),
         outcome: item.status,
         ...(item.workerThreadId === undefined
           ? {}
           : { workerThreadId: decodeThreadId(item.workerThreadId) }),
-        ...(item.reason === undefined ? {} : { blockReason: item.reason }),
+        ...(blockReason === undefined ? {} : { blockReason }),
         ...(atCapacity
           ? {
-              capacityWaitReason: `Waiting for worker capacity (${String(openWorkerCount)} of ${String(openLimit)} open workers running).`,
+              capacityWaitReason: clampBoundedText(
+                `Waiting for worker capacity (${String(openWorkerCount)} of ${String(openLimit)} open workers running).`,
+                400,
+              ),
             }
           : {}),
         projectId: coordinator.projectId,
-        projectName: project.name,
-        ...(coordinator.deliveryTarget.proposedBaseBranch === undefined
-          ? {}
-          : { branchBase: coordinator.deliveryTarget.proposedBaseBranch }),
+        projectName: clampBoundedText(project.name, 160),
+        ...(branchBase === undefined ? {} : { branchBase }),
         ...(providerId === undefined ? {} : { providerInstanceId: providerId }),
-        ...(fact?.providerName === undefined ? {} : { providerName: fact.providerName }),
+        ...(providerName === undefined ? {} : { providerName }),
         ...(modelId === undefined ? {} : { modelId }),
-        ...(item.approvedModelName !== undefined
-          ? { modelName: item.approvedModelName }
-          : fact?.label === undefined
-            ? {}
-            : { modelName: fact.label }),
+        ...(modelName === undefined ? {} : { modelName }),
         ...(item.approvedChoice?.role === undefined ? {} : { role: item.approvedChoice.role }),
         ...(selectionReason === undefined ? {} : { selectionReason }),
         ...(accessLevel === undefined ? {} : { accessLevel }),
@@ -4168,34 +4348,37 @@ export class CoordinatorService {
               modelId: options.modelId,
             })
           : undefined;
-      const selectionReason = options?.choice?.why ?? options?.choice?.reason;
+      const selectionReason = optionalBoundedText(
+        options?.choice?.why ?? options?.choice?.reason,
+        400,
+      );
+      const summary = optionalBoundedText(proposal.intent, 4_000);
+      const folder = optionalBoundedText(options?.destinationFolder, 512);
+      const branchBase = optionalBoundedText(
+        options?.branchBase ?? coordinator.deliveryTarget.proposedBaseBranch,
+        256,
+      );
+      const providerName = optionalBoundedText(fact?.providerName, 160);
+      const modelName = optionalBoundedText(options?.modelName ?? fact?.label, 256);
       return {
         proposalId: String(proposal.id),
         assignmentId: String(proposal.id),
-        title: proposal.title,
-        summary: proposal.intent,
+        title: clampBoundedText(proposal.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
+        ...(summary === undefined ? {} : { summary }),
         status: proposal.status,
         ...(proposal.held === undefined ? {} : { held: proposal.held }),
         ...(proposal.status === "confirmed" ? { createdThreadId: proposal.createdThreadId } : {}),
         ...(proposal.status === "queued" ? { stagedStartId: proposal.stagedStartId } : {}),
         projectId: proposal.projectId,
-        projectName: project.name,
-        ...(options?.destinationFolder === undefined ? {} : { folder: options.destinationFolder }),
-        ...(options?.branchBase === undefined
-          ? coordinator.deliveryTarget.proposedBaseBranch === undefined
-            ? {}
-            : { branchBase: coordinator.deliveryTarget.proposedBaseBranch }
-          : { branchBase: options.branchBase }),
+        projectName: clampBoundedText(project.name, 160),
+        ...(folder === undefined ? {} : { folder }),
+        ...(branchBase === undefined ? {} : { branchBase }),
         ...(options?.providerInstanceId === undefined
           ? {}
           : { providerInstanceId: options.providerInstanceId }),
-        ...(fact?.providerName === undefined ? {} : { providerName: fact.providerName }),
+        ...(providerName === undefined ? {} : { providerName }),
         ...(options?.modelId === undefined ? {} : { modelId: options.modelId }),
-        ...(options?.modelName !== undefined
-          ? { modelName: options.modelName }
-          : fact?.label === undefined
-            ? {}
-            : { modelName: fact.label }),
+        ...(modelName === undefined ? {} : { modelName }),
         ...(options?.choice?.role === undefined ? {} : { role: options.choice.role }),
         ...(selectionReason === undefined ? {} : { selectionReason }),
         ...(options?.executionPolicy === undefined ? {} : { accessLevel: options.executionPolicy }),
@@ -4244,6 +4427,30 @@ export class CoordinatorService {
       : redactCoordinatorGraphForViewer(snapshot, options.canViewProject);
   }
 
+  #matchingWorkerPullRequest(
+    coordinator: ThreadWithCheckout,
+    target: {
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+      readonly number: number;
+    },
+  ) {
+    if (this.#ports.workerPullRequestHead === undefined) return undefined;
+    for (const thread of this.#ports.readThreads()) {
+      if (!isLocalWorker(thread, coordinator)) continue;
+      const pr = this.#ports.workerPullRequestHead(String(thread.id));
+      if (
+        pr !== undefined &&
+        pr.repositoryOwner.toLowerCase() === target.repositoryOwner.toLowerCase() &&
+        pr.repositoryName.toLowerCase() === target.repositoryName.toLowerCase() &&
+        pr.number === target.number
+      ) {
+        return pr;
+      }
+    }
+    return undefined;
+  }
+
   #doneWhenEvidenceFor(
     coordinator: ThreadWithCheckout,
     workers: ReadonlyArray<ThreadWithCheckout>,
@@ -4252,7 +4459,7 @@ export class CoordinatorService {
     if (condition === undefined) return [];
     const results: CoordinatorDoneWhenConditionEvidence[] = [];
     for (const item of condition.items) {
-      const itemKey = coordinatorDoneWhenItemKey(item);
+      const itemKey = clampBoundedText(coordinatorDoneWhenItemKey(item), 256);
       if (item.kind === "thread-done") {
         const targetId = String(item.threadId);
         const worker = this.#ports.readThread(targetId);
@@ -4261,7 +4468,7 @@ export class CoordinatorService {
           String(worker.projectId) === String(coordinator.projectId) &&
           (worker.completedAt !== undefined || worker.markedDoneAt !== undefined);
         const pending = this.#ports.workerPendingRequests?.(targetId)?.[0];
-        const statusReason =
+        const statusReason = clampBoundedText(
           worker === undefined
             ? "Thread was not found."
             : worker.lifecycle === "archived" && !settled
@@ -4269,16 +4476,20 @@ export class CoordinatorService {
               : settled
                 ? "Settled by this computer."
                 : pending !== undefined
-                  ? `Waiting on request (${pending.summary}) before settling.`
-                  : "Not settled yet; stays open until this computer accepts settlement.";
+                  ? `Waiting on request (${clampBoundedText(pending.summary, 362)}) before settling.`
+                  : "Not settled yet; stays open until this computer accepts settlement.",
+          400,
+        );
         results.push({
           itemKey,
           kind: "thread-done",
-          label: worker?.title ?? `Thread ${targetId}`,
+          label: clampBoundedText(worker?.title ?? `Thread ${targetId}`, 256),
           met: settled,
           statusReason,
           ...(worker === undefined ? {} : { workerThreadId: worker.id }),
-          ...(pending === undefined ? {} : { pendingRequestKey: pending.requestKey }),
+          ...(pending === undefined
+            ? {}
+            : { pendingRequestKey: clampBoundedText(pending.requestKey, 256) }),
           settled,
         });
         continue;
@@ -4289,7 +4500,8 @@ export class CoordinatorService {
         item.repositoryName,
         item.number,
       );
-      const liveObserved = this.#lastObservedPullRequests.get(prKey);
+      const recorded = this.#lastObservedPullRequests.get(prKey);
+      const liveObserved = recorded?.fact;
       const matchingWorker = workers.find((worker) => {
         const pr = this.#ports.workerPullRequestHead?.(String(worker.id));
         return (
@@ -4303,29 +4515,68 @@ export class CoordinatorService {
         matchingWorker === undefined
           ? undefined
           : this.#ports.workerPullRequestHead?.(String(matchingWorker.id));
-      const observedState = liveObserved?.state ?? workerPr?.state;
-      const observedHeadSha = liveObserved?.headSha ?? workerPr?.headSha;
-      const observedChecksHeadSha = liveObserved?.checksHeadSha ?? workerPr?.checksHeadSha;
-      const observedRepoOwner = liveObserved?.repositoryOwner ?? workerPr?.repositoryOwner;
-      const observedRepoName = liveObserved?.repositoryName ?? workerPr?.repositoryName;
-      const observedNumber = liveObserved?.number ?? workerPr?.number;
-      const observedRequiredChecks =
-        liveObserved?.requiredChecks ??
-        (workerPr?.checks === "passing"
-          ? "green"
+      // Never let a historical done-when observation on an older remote head
+      // (or stale check/merge state) override newer live worker PR evidence.
+      const workerHeadChangedSinceObserved =
+        workerPr?.headSha !== undefined &&
+        recorded !== undefined &&
+        recorded.workerHeadSha?.toLowerCase() !== workerPr.headSha.toLowerCase() &&
+        liveObserved?.headSha?.toLowerCase() !== workerPr.headSha.toLowerCase();
+      const workerChecksChangedSinceObserved =
+        workerPr?.checks !== undefined &&
+        recorded !== undefined &&
+        ((recorded.workerChecks !== undefined && recorded.workerChecks !== workerPr.checks) ||
+          (recorded.workerChecks === undefined &&
+            (workerPr.checks === "failing" || workerPr.checks === "pending")));
+      const workerStateChangedSinceObserved =
+        workerPr?.state !== undefined &&
+        recorded !== undefined &&
+        ((recorded.workerState !== undefined && recorded.workerState !== workerPr.state) ||
+          (recorded.workerState === undefined &&
+            liveObserved !== undefined &&
+            liveObserved.state === "open" &&
+            (workerPr.state === "merged" || workerPr.state === "closed")));
+      const liveMissingChecksForChecksItem =
+        item.kind === "pull-request-checks-green" &&
+        liveObserved !== undefined &&
+        liveObserved.requiredChecks === undefined &&
+        workerPr?.checks !== undefined;
+      const useWorkerPr =
+        workerPr !== undefined &&
+        (liveObserved === undefined ||
+          workerHeadChangedSinceObserved ||
+          workerChecksChangedSinceObserved ||
+          workerStateChangedSinceObserved ||
+          liveMissingChecksForChecksItem);
+      const workerRequiredChecks =
+        workerPr?.checks === "passing"
+          ? ("green" as const)
           : workerPr?.checks === "failing"
-            ? "failing"
+            ? ("failing" as const)
             : workerPr?.checks === "pending"
-              ? "pending"
-              : undefined);
+              ? ("pending" as const)
+              : undefined;
+      const observedState = useWorkerPr ? workerPr.state : liveObserved?.state;
+      const observedHeadSha = useWorkerPr ? workerPr.headSha : liveObserved?.headSha;
+      const observedChecksHeadSha = useWorkerPr
+        ? workerPr.checksHeadSha
+        : liveObserved?.checksHeadSha;
+      const observedRepoOwner = useWorkerPr
+        ? workerPr.repositoryOwner
+        : liveObserved?.repositoryOwner;
+      const observedRepoName = useWorkerPr ? workerPr.repositoryName : liveObserved?.repositoryName;
+      const observedNumber = useWorkerPr ? workerPr.number : liveObserved?.number;
+      const observedRequiredChecks = useWorkerPr
+        ? workerRequiredChecks
+        : liveObserved?.requiredChecks;
       if (item.kind === "pull-request-merged") {
         const met = observedState === "merged";
         results.push({
           itemKey,
           kind: item.kind,
-          label: `Pull request ${prLabel} merged`,
+          label: clampBoundedText(`Pull request ${prLabel} merged`, 256),
           met,
-          statusReason:
+          statusReason: clampBoundedText(
             observedState === undefined
               ? "Pull request status has not been observed yet."
               : met
@@ -4333,9 +4584,11 @@ export class CoordinatorService {
                 : observedState === "closed"
                   ? "Pull request is closed without merging."
                   : "Pull request is still open.",
+            400,
+          ),
           ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
-          repositoryOwner: item.repositoryOwner,
-          repositoryName: item.repositoryName,
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
           pullRequestNumber: item.number,
           ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
         });
@@ -4371,9 +4624,9 @@ export class CoordinatorService {
       results.push({
         itemKey,
         kind: item.kind,
-        label: `Required checks on ${prLabel}`,
+        label: clampBoundedText(`Required checks on ${prLabel}`, 256),
         met: checkMatch.met,
-        statusReason:
+        statusReason: clampBoundedText(
           checkMatch.status === "matched"
             ? checkMatch.checks === "green"
               ? "Required checks passed on the current revision."
@@ -4381,9 +4634,11 @@ export class CoordinatorService {
                 ? "Required checks are failing on the current revision."
                 : "Required checks are pending on the current revision."
             : checkMatch.reason,
+          400,
+        ),
         ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
-        repositoryOwner: item.repositoryOwner,
-        repositoryName: item.repositoryName,
+        repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+        repositoryName: clampBoundedText(item.repositoryName, 128),
         pullRequestNumber: item.number,
         ...(observedHeadSha === undefined ? {} : { expectedHeadSha: observedHeadSha }),
         ...(observedChecksHeadSha === undefined ? {} : { observedHeadSha: observedChecksHeadSha }),

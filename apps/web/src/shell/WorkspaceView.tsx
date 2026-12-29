@@ -4360,17 +4360,26 @@ function coordinatorProposalsFor(
   )
     return undefined;
   // A partial controller (tests, an early render) may hold no navigation yet.
-  const coordinator = checkoutThreadController.navigation?.find(
+  const isProjectConversation =
+    checkoutThreadController.bootstrap?.projectConversationIds?.includes(tab.threadId) === true;
+  const coordinatorNav = checkoutThreadController.navigation?.find(
     (item) =>
       String(item.threadId) === String(tab.threadId) &&
       (item.coordinator === true || item.projectConversation === true),
   );
-  if (coordinator === undefined) return undefined;
+  const coordinatorBootstrap = checkoutThreadController.bootstrap?.threads.find(
+    (item) => String(item.id) === String(tab.threadId) && item.coordinator === true,
+  );
+  const coordinatorThreadId =
+    coordinatorNav?.threadId ??
+    coordinatorBootstrap?.id ??
+    (isProjectConversation ? tab.threadId : undefined);
+  if (coordinatorThreadId === undefined) return undefined;
   return (
     <Suspense fallback={null}>
       <CoordinatorProposalCards
         controller={checkoutThreadController}
-        coordinatorThreadId={coordinator.threadId}
+        coordinatorThreadId={coordinatorThreadId}
         {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
         onOpenThread={(threadId) => {
           const thread = checkoutThreadController.bootstrap?.threads.find(

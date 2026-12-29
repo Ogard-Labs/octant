@@ -86,6 +86,24 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     expect(spend.unpricedWorkerCount).toBe(1);
   });
 
+  it("preserves mixed spend buckets (recorded, estimated, and unpriced) within a single worker", () => {
+    const spend = summarizeEarlierSpend([
+      {
+        kind: "mixed",
+        reportedUsd: 1,
+        reportedTurnCount: 1,
+        apiEquivalentUsd: 2,
+        apiEquivalentTurnCount: 1,
+        unpricedTurnCount: 1,
+      },
+    ]);
+    expect(spend.reportedUsd).toBe(1);
+    expect(spend.reportedWorkerCount).toBe(1);
+    expect(spend.apiEquivalentUsd).toBe(2);
+    expect(spend.apiEquivalentWorkerCount).toBe(1);
+    expect(spend.unpricedWorkerCount).toBe(1);
+  });
+
   it("blocks Strict read-only on editing assignments and allows it on read-only reviews", () => {
     const editBlocked = validateCoordinatorProposalConfig({
       task: "feature",

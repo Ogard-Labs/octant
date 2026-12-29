@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   ProjectId,
   ProviderInstanceId,
@@ -15,6 +16,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
 import { CoordinatorDependencyGraph } from "./CoordinatorDependencyGraph";
+import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
 import CoordinatorWorkersSidePanel from "./CoordinatorWorkersSidePanel";
 import {
   resetCoordinatorWorkersPanelStore,
@@ -729,5 +731,218 @@ describe("CoordinatorDependencyGraph and Workers -> Graph full pane", () => {
     await waitFor(() => {
       expect(document.activeElement?.getAttribute("data-fallback-id")).toBe(fallbackId);
     });
+  });
+
+  it("clears cached graph snapshot immediately on empty-body 401 and empty-body 403 via CheckoutThreadClient", async () => {
+    const snap = releaseSnapshot();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snap))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json(snap))
+      .mockResolvedValueOnce(new Response("", { status: 403 }));
+    const client = createCheckoutThreadClient({
+      baseUrl: "http://127.0.0.1:4100",
+      fetch: fetchMock as typeof globalThis.fetch,
+      windowCapability: "cap-test",
+    });
+
+    function ClientHookHarness(props: { readonly revision: number }) {
+      const state = useCoordinatorWorkspaceGraph({
+        client,
+        coordinatorThreadId: COORD_ID,
+        enabled: true,
+        pollMs: 0,
+        revision: props.revision,
+      });
+      return (
+        <div>
+          <span data-testid="graph-has-snapshot">{state.snapshot ? "yes" : "no"}</span>
+          <span data-testid="graph-error">{state.error ?? "none"}</span>
+        </div>
+      );
+    }
+
+    const { rerender } = render(<ClientHookHarness revision={0} />);
+    await waitFor(() => expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("yes"));
+
+    // Empty-body 401 immediately clears cached snapshot!
+    rerender(<ClientHookHarness revision={1} />);
+    await waitFor(() => expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("no"));
+    expect(screen.getByTestId("graph-error")).toHaveTextContent(/authorization/i);
+
+    // Reload succeeds, then empty-body 403 immediately clears cached snapshot!
+    rerender(<ClientHookHarness revision={2} />);
+    await waitFor(() => expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("yes"));
+
+    rerender(<ClientHookHarness revision={3} />);
+    await waitFor(() => expect(screen.getByTestId("graph-has-snapshot")).toHaveTextContent("no"));
+    expect(screen.getByTestId("graph-error")).toHaveTextContent(/authorization/i);
+  });
+
+  it("mounts and expands Delegation preview via Open plan with 0 pending proposals when a queued assignment is blocked by an archived prerequisite", async () => {
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    const archivedPrereqId = "20000000-0000-4000-8000-000000000088" as ThreadId;
+    const queuedProposalId = "50000000-0000-4000-8000-000000000088";
+    const coordThread = decodeThreadWithCheckout({
+      id: COORD_ID,
+      projectId: PROJECT_ID,
+      bindingRevisionId: "00000000-0000-4000-8000-0000000000bb",
+      repositoryId: `repo_${"1".repeat(64)}`,
+      checkoutId: "00000000-0000-4000-8000-0000000000cc",
+      title: "Release 2.0",
+      providerInstanceId: "40000000-0000-4000-8000-000000000001",
+      modelId: "claude-sonnet-4-6",
+      executionPolicy: "auto-accept-edits",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "main",
+        remoteName: "origin",
+        proposedBaseRepository: "octo/site",
+        proposedBaseBranch: "main",
+        outcomeKind: "opened-pr",
+        confirmedAt: NOW,
+      },
+      coordinator: true,
+      lifecycle: "active",
+      pinned: false,
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const blockedSnapshot: CoordinatorWorkspaceGraphSnapshot = {
+      ...releaseSnapshot(),
+      nodes: [
+        {
+          assignmentId: String(archivedPrereqId),
+          kind: "worker",
+          status: "cancelled",
+          title: "Archived build step",
+          threadId: archivedPrereqId,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+        },
+        {
+          assignmentId: ARCHIVED_BLOCKED,
+          kind: "queued",
+          status: "blocked",
+          title: "Blocked mirror publish",
+          stagedStartId: ARCHIVED_BLOCKED,
+          destination: { projectId: PROJECT_ID, projectName: "Release 2.0" },
+          waitingReason: {
+            kind: "prerequisite-archived",
+            message:
+              "A prerequisite worker was archived before settling. Open the plan to revise dependencies.",
+            prerequisiteIds: [String(archivedPrereqId)],
+          },
+        },
+      ],
+      edges: [
+        {
+          fromId: String(archivedPrereqId),
+          toId: ARCHIVED_BLOCKED,
+          kind: "prerequisite",
+        },
+      ],
+      fallbackReviews: [],
+      automaticRecords: [],
+      doneWhen: [],
+    };
+    const readCoordinatorGraph = vi.fn(async () => blockedSnapshot);
+    const controller = {
+      status: "ready",
+      bootstrap: {
+        threads: [coordThread],
+        checkouts: [],
+        settings: {},
+      },
+      client: {
+        readCoordinatorGraph,
+        readPlanner: vi.fn(async () => ({
+          designation: { kind: "none", projectId: PROJECT_ID, updatedAt: NOW },
+          designationVersion: 0,
+          // 0 pending proposals (the proposal was already queued).
+          proposals: [
+            {
+              proposal: {
+                id: queuedProposalId,
+                projectId: PROJECT_ID,
+                plannerThreadId: COORD_ID,
+                title: "Blocked mirror publish",
+                intent: "Publish mirrors once build settles.",
+                fromCoordinator: true,
+                status: "queued",
+                stagedStartId: ARCHIVED_BLOCKED,
+                waitingFor: [String(archivedPrereqId)],
+                proposedAt: NOW,
+                resolvedAt: NOW,
+              },
+              proposalVersion: 2,
+            },
+          ],
+        })),
+        execute: vi.fn(),
+        executePlannerProposal: vi.fn(),
+        putEvidence: vi.fn(),
+        executeOperation: vi.fn(),
+      },
+    };
+
+    function ZeroPendingHarness() {
+      const { state, setOpen } = useCoordinatorWorkersPanelState(String(COORD_ID));
+      return (
+        <div>
+          <span data-testid="workers-panel-open">{state.open ? "open" : "closed"}</span>
+          <button onClick={() => setOpen(true)} type="button">
+            Open Workers
+          </button>
+          <CoordinatorProposalCards
+            controller={controller as never}
+            coordinatorThreadId={COORD_ID}
+            onOpenThread={vi.fn()}
+            projectId={PROJECT_ID}
+            projectName="Release 2.0"
+          />
+          <CoordinatorWorkersSidePanel
+            coordinatorThreadId={String(COORD_ID)}
+            coordinatorTitle="Release 2.0"
+            graphContext={{
+              client: { readCoordinatorGraph },
+              coordinatorThreadId: COORD_ID,
+            }}
+            source={{ rows: [], onOpenWorker: vi.fn() }}
+          />
+        </div>
+      );
+    }
+
+    render(<ZeroPendingHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Open Workers" }));
+    expect(screen.getByTestId("workers-panel-open")).toHaveTextContent("open");
+    fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+    const blockedNode = await screen.findByRole("button", {
+      name: /^Blocked mirror publish, Blocked/i,
+    });
+    // Starts mounted and collapsed in the conversation with 0 pending proposals.
+    const initialDetails = screen
+      .getByLabelText("Delegation preview")
+      .querySelector<HTMLDetailsElement>("details");
+    expect(initialDetails?.open).toBe(false);
+
+    fireEvent.click(blockedNode);
+    fireEvent.click(screen.getByRole("button", { name: "Open plan" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("workers-panel-open")).toHaveTextContent("closed");
+      const preview = screen.getByLabelText("Delegation preview");
+      const details = preview.querySelector<HTMLDetailsElement>("details");
+      expect(details?.open).toBe(true);
+      expect(within(preview).getByText("Blocked mirror publish")).toBeVisible();
+      expect(
+        within(preview).getByText(/Archived prerequisite: Archived build step/i),
+      ).toBeVisible();
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Delegation preview");
+    });
+    expect(scrollSpy).toHaveBeenCalled();
   });
 });

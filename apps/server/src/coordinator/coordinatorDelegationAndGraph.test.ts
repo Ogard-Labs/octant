@@ -17,6 +17,7 @@ import {
   type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
+import { decodeCoordinatorWorkspaceGraphSnapshot } from "@octant/contracts/coordinator-delegation-graph";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -38,6 +39,7 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService } from "./coordinatorService";
 import { createCoordinatorStagedStartJournal } from "./coordinatorStagedJournal";
+import { readCoordinatorWorkerSpend } from "./coordinatorWorkerSpend";
 
 const NOW = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
 const NOW_MS = Date.parse(NOW);
@@ -1504,6 +1506,214 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       expect(retryAttempt.status).toBe("started");
       expect(h.counts().moveCalls).toBe(1);
     }
+
+    // (f) Marking coordinator Done while `moveWorkerToModel` is in flight refuses turn admission (0 replacement turns).
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      const turnsBefore = h.counts().turnCalls;
+      h.setMoveHook(async () => {
+        h.completeCoordinator();
+      });
+      const outcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(outcome.status).toBe("refused");
+      if (outcome.status === "refused") {
+        expect(outcome.reason).toBe("worker-changed");
+      }
+      expect(h.counts().turnCalls - turnsBefore).toBe(0);
+      expect(h.service.fallbackReviewsOf(String(COORD_ID))[0]?.status).toBe("superseded");
+    }
+
+    // (g) Removing live role eligibility while `moveWorkerToModel` is in flight refuses turn admission (0 replacement turns).
+    {
+      const h = makeFallbackHarness();
+      const review = await h.triggerPendingFallback();
+      const turnsBefore = h.counts().turnCalls;
+      h.setMoveHook(async () => {
+        h.removeDeepRole();
+      });
+      const outcome = await h.service.resolveFallbackReview(String(COORD_ID), {
+        kind: "approve-first-turn-fallback",
+        coordinatorThreadId: COORD_ID,
+        fallbackId: review.fallbackId,
+        expectedVersion: review.version,
+      });
+      expect(outcome.status).toBe("refused");
+      if (outcome.status === "refused") {
+        expect(outcome.reason).toBe("model-unavailable");
+      }
+      expect(h.counts().turnCalls - turnsBefore).toBe(0);
+    }
+  });
+
+  it("anchors fallback 15-minute expiry strictly to original turn start (fails at t=14m, approval at t=16m rejected with 0 starts)", async () => {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    let clock = NOW_MS;
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      executionPolicy: "auto-accept-edits",
+    });
+    const threads = new Map<string, ThreadWithCheckout>([[String(COORD_ID), coordinator]]);
+    let workerState: "working" | "idle" = "working";
+    let firstTurnFailed = false;
+    let latestWorkerTurn: { readonly id: string; readonly failed?: boolean } | undefined = {
+      id: "op-t0",
+    };
+    let replacementTurnStarts = 0;
+    let moveCalls = 0;
+
+    const service = new CoordinatorService({
+      now: () => clock,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => ({ coordinatorStarting: "start-without-asking" }),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: PROVIDER_A,
+                  modelId: "gpt-5",
+                },
+              ],
+            },
+            {
+              id: "deep",
+              askBeforeUsing: true,
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: PROVIDER_B,
+                  modelId: "claude-opus-4-6",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: (id: string) =>
+        id === String(COORD_ID)
+          ? { state: "idle", latestTurn: undefined }
+          : { state: workerState, latestTurn: latestWorkerTurn },
+      firstTurnFailedBeforeWork: () => firstTurnFailed,
+      providerKnown: () => true,
+      candidateFacts: (
+        _project: Project,
+        candidate: { readonly providerInstanceId: string; readonly modelId: string },
+      ) => ({
+        label: String(candidate.modelId) === "gpt-5" ? "GPT-5" : "Claude Opus 4.6",
+        providerName: String(candidate.providerInstanceId) === PROVIDER_A ? "OpenAI" : "Anthropic",
+        providerKind: String(candidate.providerInstanceId) === PROVIDER_A ? "openai" : "anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+      }),
+      executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: PROJECT_ID,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+          const created = makeThread(decodeThreadId(String(command.threadId)), {
+            title: command.title,
+            coordinatorThreadId: COORD_ID,
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+          });
+          threads.set(String(created.id), created);
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      },
+      startHostTurn: async (_workerId: ThreadId) => {
+        if (firstTurnFailed) {
+          replacementTurnStarts += 1;
+          return { status: "started", operationId: "op-replacement" };
+        }
+        return { status: "started", operationId: "op-t0" };
+      },
+      moveWorkerToModel: async (
+        worker: ThreadWithCheckout,
+        candidate: { readonly providerInstanceId: string; readonly modelId: string },
+      ) => {
+        moveCalls += 1;
+        threads.set(String(worker.id), {
+          ...worker,
+          providerInstanceId:
+            candidate.providerInstanceId as ThreadWithCheckout["providerInstanceId"],
+          modelId: candidate.modelId as ThreadWithCheckout["modelId"],
+        });
+        return "moved";
+      },
+      propose: () => ({ status: "refused", message: "unused" }),
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    } as never);
+
+    // t = 0m: start worker's original first turn.
+    await service.start({
+      callerThreadId: String(COORD_ID),
+      windowId: WINDOW_ID,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Slow startup worker",
+        prompt: "Update Release 2.0 site copy.",
+        task: "feature",
+        size: "normal",
+      },
+    });
+
+    // t = 14m: original first turn fails before work -> fallback offer created.
+    clock += 14 * 60_000;
+    workerState = "idle";
+    firstTurnFailed = true;
+    latestWorkerTurn = { id: "op-t0", failed: true };
+    await service.sweep();
+    const review = service.fallbackReviewsOf(String(COORD_ID))[0];
+    expect(review).toBeDefined();
+    expect(review?.status).toBe("pending");
+
+    // t = 16m (only 2m after failure, but 16m after original turn start) -> MUST expire!
+    clock += 2 * 60_000;
+    const outcome = await service.resolveFallbackReview(String(COORD_ID), {
+      kind: "approve-first-turn-fallback",
+      coordinatorThreadId: COORD_ID,
+      fallbackId: review!.fallbackId,
+      expectedVersion: review!.version,
+    });
+    expect(outcome.status).toBe("refused");
+    if (outcome.status === "refused") {
+      expect(outcome.reason).toBe("fallback-not-eligible");
+      expect(outcome.message).toMatch(/15 minutes/i);
+    }
+    expect(moveCalls).toBe(0);
+    expect(replacementTurnStarts).toBe(0);
+    expect(service.fallbackReviewsOf(String(COORD_ID))[0]?.status).toBe("superseded");
   });
 
   it("commits proposal queuing atomically with creating guard so version conflicts or queueing refusals leave zero orphaned staged dispatch", async () => {
@@ -1809,6 +2019,19 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(createdWorkers.map((w) => w.title)).toEqual(["Step B", "Step C"]);
     expect(createdWorkers[1]?.after).toEqual([workerB.id]);
     expect(stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+
+    // Settle AND archive C -> C MUST retain terminal settled state in the graph (NEVER queued or capacity-waiting!).
+    const workerC = [...threads.values()].find((t) => t.title === "Step C")!;
+    threads.set(String(workerC.id), { ...workerC, completedAt: NOW, lifecycle: "archived" });
+    const snapshot = service.workspaceGraphSnapshot(String(COORD_ID));
+    expect(snapshot).toBeDefined();
+    const decoded = decodeCoordinatorWorkspaceGraphSnapshot(snapshot);
+    const nodeC = decoded.nodes.find((node) => node.title === "Step C");
+    expect(nodeC).toBeDefined();
+    expect(nodeC?.kind).toBe("worker");
+    expect(nodeC?.status).toBe("settled");
+    expect(nodeC?.waitingReason).toBeUndefined();
+    expect(nodeC?.threadId).toBe(workerC.id);
   });
 
   it("persists durable automatic-start routing history separately from manual proposals and ignores later worker edits or starting-mode changes", async () => {
@@ -2063,5 +2286,241 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       kind: "permission",
       summary: "Run deploy verification command",
     });
+  });
+
+  it("invalidates stale green Done when checks when the worker remote head advances to a newer failing SHA", async () => {
+    const { connection } = createDb();
+    const shaA = "a".repeat(40);
+    const shaB = "b".repeat(40);
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octo",
+            repositoryName: "site",
+            number: 42,
+          },
+        ],
+      },
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    let liveHeadSha = shaA;
+    let liveChecks: "passing" | "failing" = "passing";
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      observePullRequest: async () => ({
+        status: "observed",
+        state: "open",
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        headSha: shaA,
+        checksHeadSha: shaA,
+        requiredChecks: "green",
+      }),
+      workerPullRequestHead: () => ({
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        state: "open",
+        checks: liveChecks,
+        headSha: liveHeadSha,
+        checksHeadSha: liveHeadSha,
+      }),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    // Sweep observes green checks on SHA A -> Done when is met on SHA A.
+    await service.sweep();
+    const greenSnap = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(greenSnap.doneWhen[0]?.met).toBe(true);
+    expect(greenSnap.doneWhen[0]?.expectedHeadSha).toBe(shaA);
+
+    // Worker remote head advances to SHA B with failing checks -> historical SHA A observation MUST NOT keep met: true!
+    liveHeadSha = shaB;
+    liveChecks = "failing";
+    const failingSnap = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(failingSnap.doneWhen[0]?.met).toBe(false);
+    expect(failingSnap.doneWhen[0]?.expectedHeadSha).toBe(shaB);
+    expect(failingSnap.doneWhen[0]?.observedHeadSha).toBe(shaB);
+    expect(failingSnap.doneWhen[0]?.statusReason).toMatch(/failing on the current revision/i);
+  });
+
+  it("preserves mixed spend classification ($1 recorded + $2 estimated + 1 unpriced) from usage_record_projection", () => {
+    const { connection } = createDb();
+    const insertUsage = (
+      reconciliationId: string,
+      costUsdMicros: number | null,
+      costKind: "provider-recorded" | "api-estimate" | null,
+      sequence: number,
+    ) => {
+      connection
+        .prepare(
+          `INSERT INTO usage_record_projection (
+            reconciliation_id, subject_type, subject_id, provider_instance_id, model_id,
+            request_shape, quality, input_tokens, output_tokens, reasoning_tokens,
+            cache_read_input_tokens, cache_write_input_tokens, provider_execution_duration_ms,
+            cost_usd_micros, cost_kind,
+            planned_input_tokens, variance_tokens, schema_version, attribution_json,
+            observed_at, last_sequence, host_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          reconciliationId,
+          "thread.checkout",
+          String(SITE_ID),
+          String(PROVIDER_A),
+          "claude-sonnet-4-6",
+          "code-provider-turn",
+          "exact",
+          1000,
+          500,
+          null,
+          null,
+          null,
+          null,
+          costUsdMicros,
+          costKind,
+          1000,
+          0,
+          2,
+          "[]",
+          NOW,
+          sequence,
+          "local",
+        );
+    };
+    insertUsage(randomUUID(), 1_000_000, "provider-recorded", 1);
+    insertUsage(randomUUID(), 2_000_000, "api-estimate", 2);
+    insertUsage(randomUUID(), null, null, 3);
+
+    const coordinator = makeThread(COORD_ID, { title: "Release 2.0", coordinator: true });
+    const worker = makeThread(SITE_ID, {
+      title: "Mixed spend worker",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      workerSpend: (ids) => readCoordinatorWorkerSpend(connection, ids),
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const snapshot = decodeCoordinatorWorkspaceGraphSnapshot(
+      service.workspaceGraphSnapshot(String(COORD_ID)),
+    );
+    expect(snapshot.earlierSpend.reportedUsd).toBe(1);
+    expect(snapshot.earlierSpend.reportedWorkerCount).toBe(1);
+    expect(snapshot.earlierSpend.apiEquivalentUsd).toBe(2);
+    expect(snapshot.earlierSpend.apiEquivalentWorkerCount).toBe(1);
+    expect(snapshot.earlierSpend.unpricedWorkerCount).toBe(1);
+  });
+
+  it("clamps doneWhen.statusReason to 400 characters when a worker has a 400-character pending request summary", () => {
+    const { connection } = createDb();
+    const longSummary = `${"A".repeat(350)} ${"B".repeat(49)}`;
+    expect(longSummary.length).toBe(400);
+    const coordinator = makeThread(COORD_ID, {
+      title: "Release 2.0",
+      coordinator: true,
+      coordinatorDoneWhen: {
+        items: [{ kind: "thread-done", threadId: SITE_ID }],
+      },
+    });
+    const worker = makeThread(SITE_ID, {
+      title: "Update site",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), coordinator],
+      [String(SITE_ID), worker],
+    ]);
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => false,
+      isStrict: () => false,
+      threadActivity: () => ({ state: "waiting-for-person", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unused");
+      },
+      startHostTurn: async () => ({ status: "refused", message: "unused" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      workerPendingRequests: (workerThreadId) =>
+        workerThreadId === String(SITE_ID)
+          ? [
+              {
+                requestKey: `checkout:${workerThreadId}:req-long-400`,
+                kind: "permission",
+                summary: longSummary,
+              },
+            ]
+          : [],
+      counts: createCoordinatorCountStore(connection),
+    });
+
+    const rawSnapshot = service.workspaceGraphSnapshot(String(COORD_ID));
+    expect(rawSnapshot).toBeDefined();
+    const decoded = decodeCoordinatorWorkspaceGraphSnapshot(rawSnapshot);
+    expect(decoded.doneWhen).toHaveLength(1);
+    expect(decoded.doneWhen[0]!.statusReason.length).toBeLessThanOrEqual(400);
+    expect(decoded.doneWhen[0]!.statusReason).toContain("Waiting on request");
+    expect(decoded.doneWhen[0]!.statusReason).toContain("before settling.");
   });
 });

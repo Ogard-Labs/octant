@@ -2220,3 +2220,28 @@ describe("pending Code check targets", () => {
     ]);
   });
 });
+
+describe("coordinator graph HTTP error status preservation", () => {
+  it("preserves numeric HTTP status 401 and 403 on empty-body and untyped error responses", async () => {
+    const coordinatorThreadId = decodeThreadId(ids.thread);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response("", { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ error: "forbidden" }, { status: 403 }));
+    const client = createCheckoutThreadClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.readCoordinatorGraph?.(coordinatorThreadId)).rejects.toMatchObject({
+      name: "CheckoutThreadClientFailure",
+      status: 401,
+    });
+    await expect(client.readCoordinatorGraph?.(coordinatorThreadId)).rejects.toMatchObject({
+      name: "CheckoutThreadClientFailure",
+      status: 403,
+    });
+    await expect(client.readCoordinatorGraph?.(coordinatorThreadId)).rejects.toMatchObject({
+      name: "CheckoutThreadClientFailure",
+      status: 403,
+    });
+  });
+});

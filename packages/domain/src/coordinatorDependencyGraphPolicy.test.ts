@@ -530,4 +530,63 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(serialized).not.toContain("payroll");
     expect(serialized).not.toContain("req-secret");
   });
+
+  it("retains terminal worker state when a dispatched staged start or confirmed proposal leaves the active roster", () => {
+    const stagedId = "70000000-0000-4000-8000-000000000091";
+    const proposalId = "70000000-0000-4000-8000-000000000092";
+    const archivedWorkerC = "20000000-0000-4000-8000-000000000091" as ThreadId;
+    const archivedWorkerD = "20000000-0000-4000-8000-000000000092" as ThreadId;
+
+    const graph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Step A",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          createdAt: NOW,
+        },
+      ],
+      stagedStarts: [
+        {
+          stagedStartId: stagedId,
+          assignmentId: stagedId,
+          title: "Step C",
+          outcome: "dispatched",
+          workerThreadId: archivedWorkerC,
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+          queuedAt: NOW,
+        },
+      ],
+      proposals: [
+        {
+          proposalId,
+          assignmentId: proposalId,
+          title: "Step D",
+          status: "confirmed",
+          createdThreadId: archivedWorkerD,
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          proposedAt: NOW,
+        },
+      ],
+    });
+
+    const nodeC = graph.nodes.find((node) => node.assignmentId === stagedId);
+    expect(nodeC?.kind).toBe("worker");
+    expect(nodeC?.status).toBe("finished");
+    expect(nodeC?.status).not.toBe("queued");
+    expect(nodeC?.waitingReason).toBeUndefined();
+    expect(nodeC?.threadId).toBe(archivedWorkerC);
+
+    const nodeD = graph.nodes.find((node) => node.assignmentId === proposalId);
+    expect(nodeD?.kind).toBe("worker");
+    expect(nodeD?.status).toBe("finished");
+    expect(nodeD?.waitingReason).toBeUndefined();
+    expect(nodeD?.threadId).toBe(archivedWorkerD);
+  });
 });

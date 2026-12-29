@@ -96,11 +96,15 @@ export function useCoordinatorWorkspaceGraph(input: {
         });
       } catch (caught) {
         if (disposed || controller.signal.aborted || sequence !== requestCounter.current) return;
-        const message =
-          caught instanceof Error && caught.message.length > 0
-            ? caught.message
-            : "Could not refresh live worker status from this computer.";
         const authFailure = isAuthorizationFailure(caught);
+        const rawMessage =
+          caught instanceof Error && caught.message.length > 0 ? caught.message : undefined;
+        const message =
+          authFailure &&
+          (rawMessage === undefined ||
+            !/\b(401|403|unauthorized|not authorized|forbidden|revoked)\b/i.test(rawMessage))
+            ? "Authorization is required to view live worker status."
+            : (rawMessage ?? "Could not refresh live worker status from this computer.");
         setState((current) => ({
           // Immediately clear cached graph snapshot on authorization failure
           // (401/403/revocation) so restricted data is never kept visible.
