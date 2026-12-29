@@ -25,6 +25,19 @@ describe("the file part of an automation's form", () => {
     expect(preview).not.toHaveTextContent(copies);
   });
 
+  it("says what the folder leaves out, and when nothing starts", () => {
+    render(
+      <RoutineFileArrivalFields
+        trigger={initialRoutineScheduleState(undefined, { kind: "file-arrival" })}
+        onChange={() => undefined}
+      />,
+    );
+    // A folder that can be read again goes on by itself, so nothing says that Octant gave up.
+    expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
+      "Hidden files and folders, links, excluded folders and protected files are ignored. Nothing starts while the folder is too large or cannot be read, and a replaced folder waits for you.",
+    );
+  });
+
   it("tells the person to exclude the folder the runs write to", () => {
     render(
       <RoutineFileArrivalFields

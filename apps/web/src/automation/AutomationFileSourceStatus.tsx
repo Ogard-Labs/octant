@@ -173,7 +173,7 @@ export function AutomationFileSourceStatus(props: {
         The first check only notes what is there and starts nothing. Files that change while the
         automation or its Project is busy are held for review.
       </p>
-      <p>Hidden files, links, excluded folders and protected files are ignored.</p>
+      <p>Hidden files and folders, links, excluded folders and protected files are ignored.</p>
       {source?.phase === "held" ? (
         <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}

@@ -305,7 +305,7 @@ describe("AutomationDefinitionEditor creation", () => {
       "wait for your review, because Octant cannot tell which program wrote them",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Octant stops checking a folder that is too large, was replaced or cannot be read.",
+      "Nothing starts while the folder is too large or cannot be read, and a replaced folder waits for you.",
     );
     // Copies in a checkout belong to a Project that has one.
     expect(screen.queryByText(/its own copies of the files in its checkout/)).toBeNull();

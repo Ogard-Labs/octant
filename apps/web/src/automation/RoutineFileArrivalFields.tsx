@@ -136,8 +136,9 @@ export function RoutineFileArrivalFields(props: {
             files that changed and still exist.
           </li>
           <li>
-            Hidden files, links, excluded folders and protected files are ignored. Octant stops
-            checking a folder that is too large, was replaced or cannot be read.
+            Hidden files and folders, links, excluded folders and protected files are ignored.
+            Nothing starts while the folder is too large or cannot be read, and a replaced folder
+            waits for you.
           </li>
           {props.mode === THREAD_ROUTE.checkout && !props.workflow ? (
             <>
