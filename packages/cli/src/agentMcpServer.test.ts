@@ -70,10 +70,16 @@ function thread(mode: ThreadRoute, options: { readonly sendAnswers?: Promise<voi
       workItems: [],
       turns: [...turns],
     }),
-    send: async (prompt) => {
+    send: async (prompt, extras) => {
       sent.push(prompt);
       turns.push({
-        id: `turn-${turns.length + 1}`,
+        id:
+          mode === "chat"
+            ? `turn-${turns.length + 1}`
+            : (extras?.plannedTurnId ?? `turn-${turns.length + 1}`),
+        ...(mode === "chat" && extras?.plannedTurnId !== undefined
+          ? { submissionId: extras.plannedTurnId }
+          : {}),
         at: now,
         prompt,
         reply: "",
@@ -81,7 +87,12 @@ function thread(mode: ThreadRoute, options: { readonly sendAnswers?: Promise<voi
         outcome: "streaming",
       });
       await options.sendAnswers;
-      return { kind: "sent" };
+      return {
+        kind: "sent",
+        ...(extras?.plannedTurnId === undefined
+          ? {}
+          : { confirmedCorrelationId: extras.plannedTurnId }),
+      };
     },
     interrupt: async () => ({ kind: "interrupted" }),
   };
@@ -1519,6 +1530,13 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
 
     // 4. Signed bridge round trip replays accepted receipt and returns conflict on payload mismatch.
     const receipts = new Map<string, AgentMutationReceipt>();
+    const inFlight = new Map<
+      string,
+      {
+        readonly promise: Promise<AgentMutationReceipt | undefined>;
+        readonly resolve: (receipt: AgentMutationReceipt | undefined) => void;
+      }
+    >();
     const inMemoryPort: AgentMutationReceiptPort = {
       claim: async (input) => {
         const k = `${input.toolName}:${input.keyDigest}`;
@@ -1549,6 +1567,9 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
           tombstoneExpiresAt: "2026-11-19T09:00:00.000Z",
         });
         receipts.set(k, rec);
+        if (!inFlight.has(k)) {
+          inFlight.set(k, Promise.withResolvers<AgentMutationReceipt | undefined>());
+        }
         return { kind: "claimed", receipt: rec };
       },
       settle: async (input) => {
@@ -1562,9 +1583,35 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
           settledAt: now,
         });
         receipts.set(k, settled);
+        const entry = inFlight.get(k);
+        if (entry !== undefined) {
+          inFlight.delete(k);
+          entry.resolve(settled);
+        }
         return settled;
       },
-      resolvePending: async (input) => receipts.get(`${input.toolName}:${input.keyDigest}`),
+      resolvePending: async (input) => {
+        const k = `${input.toolName}:${input.keyDigest}`;
+        const entry = inFlight.get(k);
+        if (entry !== undefined) {
+          const settled = await entry.promise;
+          if (settled !== undefined) return settled;
+        }
+        return receipts.get(k);
+      },
+      trackInFlight: async (toolName, keyDigest, work) => {
+        const k = `${toolName}:${keyDigest}`;
+        const entry = inFlight.get(k) ?? Promise.withResolvers<AgentMutationReceipt | undefined>();
+        inFlight.set(k, entry);
+        try {
+          return await work();
+        } finally {
+          if (inFlight.get(k) === entry) {
+            inFlight.delete(k);
+            entry.resolve(receipts.get(k));
+          }
+        }
+      },
     };
 
     const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -1666,5 +1713,412 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
     };
     expect(resp3.isError).toBe(true);
     expect(resp3.structuredContent.error?.category).toBe("conflict");
+  });
+
+  it("targets the canonically resolved projectId when two Code Projects share the same display name", async () => {
+    const repoA = realpathSync(mkdtempSync(join(tmpdir(), "octant-dup-repo-a-")));
+    const repoB = realpathSync(mkdtempSync(join(tmpdir(), "octant-dup-repo-b-")));
+    mkdirSync(join(repoB, "pkg"));
+    const projectAId = "20000000-0000-4000-8000-000000000011";
+    const projectBId = "20000000-0000-4000-8000-000000000022";
+    const bindingA = "30000000-0000-4000-8000-000000000011";
+    const bindingB = "30000000-0000-4000-8000-000000000022";
+    const checkoutB = "40000000-0000-4000-8000-000000000022";
+    const providerId = "50000000-0000-4000-8000-000000000001";
+    const prepareProjectIds: string[] = [];
+    const createdThreadProjectIds: string[] = [];
+    let claimedProjectId: string | undefined;
+    const codeThreads = new Map<
+      string,
+      { readonly id: string; readonly projectId: string; readonly turns: string[] }
+    >();
+
+    const openSession = async (): Promise<OpenedLocalControlSession> => ({
+      kind: "opened",
+      windowId: "11111111-1111-4111-8111-111111111111",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/projects/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              active: [
+                {
+                  id: projectAId,
+                  name: "Repo",
+                  type: "code",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "1/2",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: repoA },
+                  bindingRevisionId: bindingA,
+                  codeAccessPersistence: "current-session",
+                },
+                {
+                  id: projectBId,
+                  name: "Repo",
+                  type: "code",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "3/4",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: repoB },
+                  bindingRevisionId: bindingB,
+                  codeAccessPersistence: "current-session",
+                },
+              ],
+              archived: [],
+              availability: [],
+              memory: [],
+            },
+          };
+        }
+        if (request.path === "/api/providers/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              instances: [
+                {
+                  id: providerId,
+                  displayName: "OpenAI",
+                  driverKind: "openai-compatible",
+                  configuration: {
+                    kind: "openai-compatible-http",
+                    baseUrl: "http://127.0.0.1:9/v1/",
+                    authentication: "none",
+                    protocol: "responses",
+                    manualModelIds: [],
+                  },
+                  enabled: true,
+                  environmentPolicy: "inherit-host",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              ],
+              defaults: { permissionPersistence: "current-session", version: 0 },
+              observedStates: [
+                {
+                  instanceId: providerId,
+                  readiness: "ready",
+                  processState: "running",
+                  models: [
+                    {
+                      id: "model-a",
+                      displayName: "Model A",
+                      reasoning: "unavailable",
+                      inputModalities: ["text"],
+                      options: [],
+                      source: "discovered",
+                      verification: "verified",
+                    },
+                  ],
+                  verifiedToolModelIds: ["model-a"],
+                  capabilities: {
+                    streaming: "supported",
+                    resume: "unavailable",
+                    interruption: "supported",
+                    approvals: "supported",
+                    userQuestions: "supported",
+                    reasoning: "unavailable",
+                    usage: "supported",
+                    toolActivity: "supported",
+                    fileChanges: "unavailable",
+                    diffs: "unavailable",
+                    taskProgress: "supported",
+                    nativeChildAgents: "unavailable",
+                    harnessAutoReview: "unsupported",
+                    nativeAttachments: "unavailable",
+                    nativeWebResearch: "unavailable",
+                    appManagedTools: "supported",
+                    citations: "unavailable",
+                  },
+                  observedAt: now,
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/code/settings") {
+          return {
+            status: 200,
+            body: {
+              defaultModel: { providerInstanceId: providerId, modelId: "model-a" },
+              defaultExecutionPolicy: "approval-gated",
+              defaultPermissionPersistence: "current-session",
+              version: 1,
+              updatedAt: now,
+            },
+          };
+        }
+        if (request.path === "/api/shell/bootstrap") {
+          return { status: 200, body: { workspaceVersion: 1 } };
+        }
+        if (request.path === "/api/shell/commands") {
+          return { status: 200, body: {} };
+        }
+        if (request.path === "/api/pending-requests") {
+          return { status: 200, body: { requests: [], truncated: false } };
+        }
+        if (request.path === "/api/code/evidence" && request.method === "PUT") {
+          return {
+            status: 200,
+            body: {
+              contentId: "90000000-0000-4000-8000-000000000001",
+              digest: "a".repeat(64),
+              byteLength: 5,
+            },
+          };
+        }
+        if (request.path === "/api/code/evidence/batch") {
+          return {
+            status: 200,
+            body: { threadId: (request.body as { threadId: string }).threadId, items: [] },
+          };
+        }
+        const harnessMatch = /^\/api\/native-harness\/sessions\/([^/]+)$/.exec(request.path);
+        if (request.method === "GET" && harnessMatch !== null) {
+          return { status: 200, body: { view: null } };
+        }
+        const threadMatch = /^\/api\/code\/threads\/([^/]+)$/.exec(request.path);
+        if (request.method === "GET" && threadMatch !== null) {
+          const entry = codeThreads.get(threadMatch[1] ?? "");
+          if (entry === undefined) return { status: 404, body: {} };
+          return {
+            status: 200,
+            body: {
+              thread: {
+                id: entry.id,
+                projectId: entry.projectId,
+                bindingRevisionId: bindingB,
+                repositoryId: `repo_${"a".repeat(64)}`,
+                checkoutId: checkoutB,
+                title: "Target second Repo",
+                lifecycle: "active",
+                providerInstanceId: providerId,
+                modelId: "model-a",
+                executionPolicy: "approval-gated",
+                permissionPersistence: "current-session",
+                deliveryTarget: {
+                  branchIntent: "main",
+                  remoteName: "origin",
+                  proposedBaseRepository: "local/Repo",
+                  proposedBaseBranch: "main",
+                  outcomeKind: "local-implementation",
+                  confirmedAt: now,
+                },
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+              },
+              checkout: {
+                id: checkoutB,
+                repositoryId: `repo_${"a".repeat(64)}`,
+                kind: "existing-worktree",
+                availability: "available",
+                head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+                observedAt: now,
+              },
+              lastSequence: 1,
+            },
+          };
+        }
+        const windowMatch = /^\/api\/code\/threads\/([^/]+)\/conversation\/window/.exec(
+          request.path,
+        );
+        if (request.method === "GET" && windowMatch !== null) {
+          const entry = codeThreads.get(windowMatch[1] ?? "");
+          return {
+            status: 200,
+            body: {
+              version: 1,
+              threadId: windowMatch[1] ?? "",
+              turns: (entry?.turns ?? []).map((operationId) => ({
+                operationId,
+                providerInstanceId: providerId,
+                modelId: "model-a",
+                sessionId: "89000000-0000-4000-8000-000000000001",
+                startedAt: now,
+                updatedAt: now,
+                status: "waiting",
+                prompt: {
+                  contentId: "90000000-0000-4000-8000-000000000001",
+                  digest: "a".repeat(64),
+                  byteLength: 5,
+                },
+                assistant: [],
+              })),
+              hasEarlier: false,
+              hasLater: false,
+            },
+          };
+        }
+        if (request.path === "/api/code/commands") {
+          const body = request.body as Record<string, unknown>;
+          if (body["kind"] === "prepare-code-project-checkout") {
+            prepareProjectIds.push(String(body["projectId"]));
+            return {
+              status: 200,
+              body: {
+                kind: "checkout-prepared",
+                bindingRevisionId: bindingB,
+                checkout: {
+                  id: checkoutB,
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  kind: "existing-worktree",
+                  availability: "available",
+                  head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+                  observedAt: now,
+                },
+              },
+            };
+          }
+          if (body["kind"] === THREAD_COMMAND.checkout.create) {
+            const created = body["thread"] as { id: string; projectId: string };
+            createdThreadProjectIds.push(created.projectId);
+            codeThreads.set(created.id, {
+              id: created.id,
+              projectId: created.projectId,
+              turns: [],
+            });
+            return { status: 200, body: { kind: "thread-created", thread: created } };
+          }
+          if (body["kind"] === "start-provider-turn") {
+            const tid = String(body["threadId"]);
+            const opId = String(body["operationId"]);
+            codeThreads.get(tid)?.turns.push(opId);
+            return { status: 200, body: { kind: "operation-accepted", operationId: opId } };
+          }
+        }
+        return { status: 404, body: { message: `Unexpected ${request.method} ${request.path}` } };
+      },
+    });
+
+    const receiptPort: AgentMutationReceiptPort = {
+      claim: async (input) => {
+        claimedProjectId = input.projectId;
+        return {
+          kind: "claimed",
+          receipt: decodeAgentMutationReceipt({
+            callerId: "local-cli",
+            toolName: input.toolName,
+            keyDigest: input.keyDigest,
+            payloadDigest: input.payloadDigest,
+            outcome: "pending",
+            threadId: input.threadId,
+            plannedTurnId: input.plannedTurnId,
+            mode: input.mode,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            budgetRefunded: false,
+            claimedAt: now,
+            expiresAt: "2026-11-12T09:00:00.000Z",
+            tombstoneExpiresAt: "2026-11-19T09:00:00.000Z",
+          }),
+        };
+      },
+      settle: async () => undefined,
+      resolvePending: async () => undefined,
+    };
+
+    const answer = await callAgentTool(
+      "start_work",
+      {
+        prompt: "Target second Repo",
+        folder: join(repoB, "pkg"),
+        idempotencyKey: "dup-repo-key-01",
+      },
+      {
+        openSession,
+        signal: new AbortController().signal,
+        mutationReceipts: receiptPort,
+        pollIntervalMs: 1,
+      },
+    );
+
+    expect(answer.isError).toBe(false);
+    expect(claimedProjectId).toBe(projectBId);
+    expect(prepareProjectIds).toEqual([projectBId]);
+    expect(createdThreadProjectIds).toEqual([projectBId]);
+  });
+
+  it("does not skip live running-thread scanning when peek returns a post-grace expired terminal receipt", async () => {
+    const fakeHost = host();
+    const stubThread = thread("code");
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({
+      kind: "opened",
+      mode: "code",
+      projectName: "Repo",
+    });
+    vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue(stubThread.port);
+
+    let liveScanCalls = 0;
+    let observedLiveRunning: ReadonlyArray<string> | undefined;
+    const occupiedThreadId = "60000000-0000-4000-8000-000000000099";
+    const expiredTerminalReceipt = decodeAgentMutationReceipt({
+      callerId: "grant:64000000-0000-4000-8000-000000000001",
+      toolName: "send_message",
+      keyDigest: "a".repeat(64),
+      payloadDigest: "b".repeat(64),
+      outcome: "accepted",
+      threadId,
+      plannedTurnId: "11111111-1111-4111-8111-111111111111",
+      turnId: "11111111-1111-4111-8111-111111111111",
+      mode: "code",
+      budgetRefunded: false,
+      claimedAt: "2020-01-01T00:00:00.000Z",
+      expiresAt: "2020-01-02T00:00:00.000Z",
+      tombstoneExpiresAt: "2020-01-09T00:00:00.000Z",
+      settledAt: "2020-01-01T00:00:01.000Z",
+    });
+
+    const policy: AgentToolPolicy = {
+      tools: new Set(["send_message", "read_thread"]),
+      projectAllowed: () => true,
+      threadAllowed: () => true,
+      defaultAccess: "ask-first",
+      allowsFullAccess: false,
+      beforeTurn: async () => ({ kind: "admitted", release: () => undefined }),
+      admitMutationClaim: async (_session, runClaim) => {
+        liveScanCalls += 1;
+        return await runClaim([occupiedThreadId]);
+      },
+    };
+    const receiptPort: AgentMutationReceiptPort = {
+      peek: async () => expiredTerminalReceipt,
+      claim: async (input) => {
+        observedLiveRunning = input.liveRunningThreadIds;
+        return {
+          kind: "refused",
+          category: "rate-limited",
+          refusalCode: "running-turns-limit",
+          message:
+            "This agent already has the maximum number of running or starting turns; wait for one to end.",
+        };
+      },
+      settle: async () => undefined,
+      resolvePending: async () => undefined,
+    };
+
+    const answer = await callAgentTool(
+      "send_message",
+      { threadId, prompt: "Reuse expired key", idempotencyKey: "post-grace-key-01" },
+      {
+        openSession: fakeHost.openSession,
+        signal: new AbortController().signal,
+        policy,
+        mutationReceipts: receiptPort,
+        pollIntervalMs: 1,
+      },
+    );
+
+    expect(liveScanCalls).toBe(1);
+    expect(observedLiveRunning).toEqual([occupiedThreadId]);
+    expect(answer.isError).toBe(true);
+    expect(answer.errorCategory).toBe("rate-limited");
   });
 });

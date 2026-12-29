@@ -166,7 +166,11 @@ async function createRealChatHost(options: {
   readonly dataDir: string;
   readonly clock: { now: number };
   readonly onProviderStart?: () => Promise<void> | void;
+  readonly onProviderCompleted?: () => void;
   readonly onBeforeChatCommand?: (kind: string) => Promise<void> | void;
+  readonly onBeforeThreadRead?: (threadId: string) => Promise<void> | void;
+  readonly onResolvePendingWait?: (toolName: string, keyDigest: string) => void;
+  readonly isThreadDeleted?: (threadId: string) => boolean;
 }) {
   const nowIso = () => new Date(options.clock.now).toISOString();
   const scope = Effect.runSync(Scope.make());
@@ -255,6 +259,7 @@ async function createRealChatHost(options: {
               correlationId,
               occurredAt: decodeUtcTimestamp(nowIso()),
             });
+            options.onProviderCompleted?.();
           }),
         interrupt: () => Effect.void,
         stop: () => Effect.void,
@@ -348,13 +353,24 @@ async function createRealChatHost(options: {
       }
     },
   });
+  if (options.onResolvePendingWait !== undefined) {
+    const origResolvePending = receipts.resolvePending.bind(receipts);
+    receipts.resolvePending = async (input) => {
+      options.onResolvePendingWait?.(input.toolName, input.keyDigest);
+      return await origResolvePending(input);
+    };
+  }
 
-  let injectChatSendFailure: (() => Response | undefined) | undefined;
+  let injectChatSendFailure:
+    | ((command: Record<string, unknown>) => Promise<Response | undefined> | Response | undefined)
+    | undefined;
+  let injectMarkOutsideContentFailure = false;
 
   const sessionDeps: AgentSessionDependencies = {
     service: access,
     hostId: () => hostId,
     threadProject: (threadId) => {
+      if (options.isThreadDeleted?.(threadId) === true) return undefined;
       try {
         const thread = readThreadWithoutFolder(connection, decodeThreadId(threadId));
         if (thread === undefined) return undefined;
@@ -364,6 +380,7 @@ async function createRealChatHost(options: {
       }
     },
     threadAccess: (threadId) => {
+      if (options.isThreadDeleted?.(threadId) === true) return undefined;
       try {
         const thread = readThreadWithoutFolder(connection, decodeThreadId(threadId));
         if (thread === undefined) return undefined;
@@ -378,6 +395,9 @@ async function createRealChatHost(options: {
       }
     },
     markOutsideContent: (threadId, grant) => {
+      if (injectMarkOutsideContentFailure) {
+        throw new Error("outside content store unavailable");
+      }
       externalContent.record({
         threadId,
         provenance: { origin: "external-content", sourceLabel: "outside-agent" },
@@ -410,8 +430,13 @@ async function createRealChatHost(options: {
       }
       const chatThread = /^\/api\/chat\/threads\/([^/]+)$/.exec(url.pathname);
       if (request.method === "GET" && chatThread !== null) {
+        const tid = chatThread[1] ?? "";
+        await options.onBeforeThreadRead?.(tid);
+        if (options.isThreadDeleted?.(tid) === true) {
+          return Response.json({ message: "No thread found." }, { status: 404 });
+        }
         try {
-          return Response.json(chatService.read(decodeThreadId(chatThread[1] ?? "")));
+          return Response.json(chatService.read(decodeThreadId(tid)));
         } catch {
           return Response.json({ message: "No thread found." }, { status: 404 });
         }
@@ -422,7 +447,7 @@ async function createRealChatHost(options: {
           await options.onBeforeChatCommand?.(body["kind"]);
         }
         if (body["kind"] === "send-chat-turn" || body["kind"] === THREAD_COMMAND.text.sendTurn) {
-          const injected = injectChatSendFailure?.();
+          const injected = await injectChatSendFailure?.(body);
           if (injected !== undefined) return injected;
         }
         try {
@@ -474,8 +499,17 @@ async function createRealChatHost(options: {
     mcpHandler,
     adminHandler,
     providerTurnStarts: () => providerTurnStarts,
-    setInjectChatSendFailure: (fn: (() => Response | undefined) | undefined) => {
+    setInjectChatSendFailure: (
+      fn:
+        | ((
+            command: Record<string, unknown>,
+          ) => Promise<Response | undefined> | Response | undefined)
+        | undefined,
+    ) => {
       injectChatSendFailure = fn;
+    },
+    setInjectMarkOutsideContentFailure: (enabled: boolean) => {
+      injectMarkOutsideContentFailure = enabled;
     },
     close: async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));
@@ -502,6 +536,7 @@ async function callMcp(
   name: string,
   args: Record<string, unknown>,
   id = 1,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ) {
   const response = await handler(
     new Request(`${origin}/api/agent-access/mcp`, {
@@ -509,6 +544,7 @@ async function callMcp(
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${bearerKey}`,
+        ...extraHeaders,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
@@ -520,16 +556,30 @@ async function callMcp(
     { sourceClass: "lan-private" },
   );
   if (response === undefined) throw new Error("Expected response.");
+  const contentType = response.headers.get("content-type") ?? "";
+  const raw = await response.text();
+  let body: {
+    result?: {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+      structuredContent: Record<string, unknown>;
+    };
+    error?: unknown;
+  };
+  if (contentType.includes("text/event-stream")) {
+    const dataLine = raw
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice("data:".length).trim())
+      .join("\n");
+    body = dataLine.length > 0 ? (JSON.parse(dataLine) as typeof body) : {};
+  } else {
+    body = JSON.parse(raw) as typeof body;
+  }
   return {
     status: response.status,
-    body: (await response.json()) as {
-      result?: {
-        isError?: boolean;
-        content: Array<{ text: string }>;
-        structuredContent: Record<string, unknown>;
-      };
-      error?: unknown;
-    },
+    contentType,
+    body,
   };
 }
 
@@ -538,14 +588,33 @@ describe("Agent mutation retry keys end-to-end", () => {
     const dir = mkdtempSync(join(tmpdir(), "octant-retry-e2e-"));
     directories.push(dir);
     const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
-    const startGate = Promise.withResolvers<void>();
-    let gateArmed = false;
+    const enteredCreate = Promise.withResolvers<void>();
+    const releaseCreate = Promise.withResolvers<void>();
+    const enteredCoalesce = Promise.withResolvers<void>();
+    const firstTurnCompleted = Promise.withResolvers<void>();
+    let gateCreate = false;
+    let watchCoalesce = false;
+    let completedTurns = 0;
 
     const host = await createRealChatHost({
       dataDir: dir,
       clock,
-      onProviderStart: async () => {
-        if (gateArmed) await startGate.promise;
+      onBeforeChatCommand: async (kind) => {
+        if (gateCreate && kind === THREAD_COMMAND.text.create) {
+          gateCreate = false;
+          enteredCreate.resolve();
+          await releaseCreate.promise;
+        }
+      },
+      onResolvePendingWait: () => {
+        if (watchCoalesce) {
+          watchCoalesce = false;
+          enteredCoalesce.resolve();
+        }
+      },
+      onProviderCompleted: () => {
+        completedTurns += 1;
+        if (completedTurns === 1) firstTurnCompleted.resolve();
       },
     });
     try {
@@ -603,22 +672,24 @@ describe("Agent mutation retry keys end-to-end", () => {
       const keyB = rotB.key;
 
       // 3. Concurrent duplicate start_work with same idempotencyKey -> coalesces onto ONE provider turn!
-      gateArmed = true;
+      gateCreate = true;
+      watchCoalesce = true;
       const p1 = callMcp(host.mcpHandler, keyA, "start_work", {
         prompt: "Summarize status",
         idempotencyKey: "start-key-0001",
       });
+      await enteredCreate.promise;
       const p2 = callMcp(host.mcpHandler, keyA, "start_work", {
         prompt: "Summarize status",
         // Canonical match: explicit case-variant endpoint/model matches omitted default!
         model: "openai/MODEL-A",
         idempotencyKey: "start-key-0001",
       });
-      await new Promise((r) => setTimeout(r, 40));
-      startGate.resolve();
-      gateArmed = false;
+      await enteredCoalesce.promise;
+      releaseCreate.resolve();
 
       const [r1, r2] = await Promise.all([p1, p2]);
+      await firstTurnCompleted.promise;
       expect(r1.status).toBe(200);
       expect(r2.status).toBe(200);
       expect(r1.body.result?.isError).toBeUndefined();
@@ -788,6 +859,12 @@ describe("Agent mutation retry keys end-to-end", () => {
         prompt: "Summarize status",
         idempotencyKey: "start-key-0001",
       });
+      expect(narrowedRetry.status).toBe(200);
+      expect(narrowedRetry.body.error).toBeUndefined();
+      expect(narrowedRetry.body.result?.isError).toBe(true);
+      expect(narrowedRetry.body.result?.structuredContent).toMatchObject({
+        error: { category: "forbidden" },
+      });
       expect(JSON.stringify(narrowedRetry.body)).not.toContain(createdThreadId);
 
       host.access.execute(
@@ -921,7 +998,9 @@ describe("Agent mutation retry keys end-to-end", () => {
     // Phase 2: Reopen SQLite on a fresh host instance and run startup recovery.
     const enteredCreate = Promise.withResolvers<void>();
     const releaseCreate = Promise.withResolvers<void>();
+    const enteredCoalesce = Promise.withResolvers<void>();
     let gateCreate = false;
+    let watchCoalesce = false;
     const host2 = await createRealChatHost({
       dataDir: dir,
       clock,
@@ -930,6 +1009,12 @@ describe("Agent mutation retry keys end-to-end", () => {
           gateCreate = false;
           enteredCreate.resolve();
           await releaseCreate.promise;
+        }
+      },
+      onResolvePendingWait: () => {
+        if (watchCoalesce) {
+          watchCoalesce = false;
+          enteredCoalesce.resolve();
         }
       },
     });
@@ -973,29 +1058,46 @@ describe("Agent mutation retry keys end-to-end", () => {
       expect(readC.body.result?.isError).toBeUndefined();
       expect(readC.body.result?.structuredContent["threadId"]).toBe(threadAfterTurn);
 
-      // Phase 3: Mid-flight grant revocation while a duplicate retry is deterministically coalescing!
+      // Phase 3: Mid-flight grant revocation while a duplicate retry is deterministically coalescing over SSE!
       gateCreate = true;
-      const live1 = callMcp(host2.mcpHandler, bearerKey, "start_work", {
-        prompt: "Revoke me mid flight",
-        idempotencyKey: "mid-flight-revoke-1",
-      });
+      watchCoalesce = true;
+      const live1 = callMcp(
+        host2.mcpHandler,
+        bearerKey,
+        "start_work",
+        {
+          prompt: "Revoke me mid flight",
+          idempotencyKey: "mid-flight-revoke-1",
+        },
+        1,
+        { accept: "application/json, text/event-stream" },
+      );
       await enteredCreate.promise;
       // Now live1 holds the durable `pending` claim and is blocked before thread create.
-      // Launch live2 with the exact same key so it enters `resolvePending` coalescing.
-      const live2 = callMcp(host2.mcpHandler, bearerKey, "start_work", {
-        prompt: "Revoke me mid flight",
-        idempotencyKey: "mid-flight-revoke-1",
-      });
-      await new Promise((r) => setTimeout(r, 25));
-      // Revoke the grant mid-flight while live2 is coalescing.
+      // Launch live2 with the exact same key over SSE so it enters `resolvePending` coalescing.
+      const live2 = callMcp(
+        host2.mcpHandler,
+        bearerKey,
+        "start_work",
+        {
+          prompt: "Revoke me mid flight",
+          idempotencyKey: "mid-flight-revoke-1",
+        },
+        2,
+        { accept: "text/event-stream" },
+      );
+      await enteredCoalesce.promise;
+      // Revoke the grant mid-flight while live2 is coalescing over SSE.
       host2.access.execute(
         { kind: "revoke", grantId: decodeGrantId(grantId), stopRunningTurns: false },
         AGENT_ACCESS_LOCAL_ACTOR,
       );
       releaseCreate.resolve();
 
-      const [, secondAfterRevoke] = await Promise.all([live1, live2]);
+      const [firstAfterRevoke, secondAfterRevoke] = await Promise.all([live1, live2]);
+      expect(firstAfterRevoke.status).toBe(401);
       expect(secondAfterRevoke.status).toBe(401);
+      expect(secondAfterRevoke.body).toEqual({ error: "unauthorized" });
       // Neither call could start a provider turn because grant was revoked before thread create completed.
       expect(host2.providerTurnStarts()).toBe(0);
     } finally {
@@ -1464,6 +1566,457 @@ describe("Agent mutation retry keys end-to-end", () => {
       expect(serialized).not.toContain(key);
     } finally {
       h1.connection.close();
+    }
+  });
+
+  it("enforces unified runningTurns admission across keyed pending, pending->accepted transitions, unkeyed starts, and post-grace key reuse", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-admission-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+
+    const enteredCreate1 = Promise.withResolvers<void>();
+    const releaseCreate1 = Promise.withResolvers<void>();
+    const turn1Started = Promise.withResolvers<void>();
+    const releaseTurn1 = Promise.withResolvers<void>();
+    const turn1Completed = Promise.withResolvers<void>();
+    const k2EnteredMidScan = Promise.withResolvers<void>();
+    const releaseK2Scan = Promise.withResolvers<void>();
+    const turn3Started = Promise.withResolvers<void>();
+    const releaseTurn3 = Promise.withResolvers<void>();
+    const turn3Completed = Promise.withResolvers<void>();
+    let gateCreate1 = false;
+    let pauseReadThreadId: string | undefined;
+    let providerCallIndex = 0;
+
+    const host = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      onBeforeChatCommand: async (kind) => {
+        if (gateCreate1 && kind === THREAD_COMMAND.text.create) {
+          gateCreate1 = false;
+          enteredCreate1.resolve();
+          await releaseCreate1.promise;
+        }
+      },
+      onBeforeThreadRead: async (tid) => {
+        if (pauseReadThreadId !== undefined && tid === pauseReadThreadId) {
+          pauseReadThreadId = undefined;
+          k2EnteredMidScan.resolve();
+          await releaseK2Scan.promise;
+        }
+      },
+      onProviderStart: async () => {
+        providerCallIndex += 1;
+        if (providerCallIndex === 2) {
+          turn1Started.resolve();
+          await releaseTurn1.promise;
+        } else if (providerCallIndex === 3) {
+          turn3Started.resolve();
+          await releaseTurn3.promise;
+        }
+      },
+      onProviderCompleted: () => {
+        if (providerCallIndex === 2) turn1Completed.resolve();
+        else if (providerCallIndex === 3) turn3Completed.resolve();
+      },
+    });
+    try {
+      const grantId = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Single slot bot",
+              scope: makeGrantScope({
+                limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1, turnsPerDay: 10 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rot = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rot.kind !== "direct-key") throw new Error("Expected direct key.");
+      const key = rot.key;
+
+      // 0. Seed one completed thread T0 so future admission scans perform an async thread read.
+      const seedRes = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Seed idle thread",
+        idempotencyKey: "admit-seed-0000",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(seedRes.body.result?.isError).toBeUndefined();
+      const seedThreadId = String(seedRes.body.result?.structuredContent["threadId"]);
+      expect(host.providerTurnStarts()).toBe(1);
+
+      // 1. Keyed request K1 holds durable `pending` claim at runningTurns: 1 ->
+      //    concurrent unkeyed start_work MUST be blocked!
+      gateCreate1 = true;
+      const k1Promise = callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Keyed task 1",
+        idempotencyKey: "admit-key-0001",
+      });
+      await enteredCreate1.promise;
+
+      const unkeyedBlocked = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Unkeyed intruder",
+      });
+      expect(unkeyedBlocked.body.result?.isError).toBe(true);
+      expect(unkeyedBlocked.body.result?.structuredContent).toMatchObject({
+        error: { category: "rate-limited" },
+      });
+
+      // 2. Concurrent distinct keyed request K2 begins its admission scan while K1 is still `pending`
+      //    (before T1 exists), pauses mid-scan while K1 creates T1, starts T1's running turn, and
+      //    settles `pending -> accepted`, then resumes -> K2 MUST detect the epoch transition, re-scan,
+      //    observe T1 running, and be blocked with `rate-limited`!
+      pauseReadThreadId = seedThreadId;
+      const k2Promise = callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Distinct keyed task 2",
+        idempotencyKey: "admit-key-0002",
+      });
+      await k2EnteredMidScan.promise;
+
+      releaseCreate1.resolve();
+      await turn1Started.promise;
+      const k1Result = await k1Promise;
+      expect(k1Result.body.result?.isError).toBeUndefined();
+
+      releaseK2Scan.resolve();
+      const k2Blocked = await k2Promise;
+      expect(k2Blocked.body.result?.isError).toBe(true);
+      expect(k2Blocked.body.result?.structuredContent).toMatchObject({
+        error: { category: "rate-limited" },
+      });
+      expect(host.providerTurnStarts()).toBe(2);
+
+      // Finish turn 1 so slot frees up.
+      releaseTurn1.resolve();
+      await turn1Completed.promise;
+
+      // 3. Advance 9 days past K1's 7-day grace window, occupy runningTurns: 1 with K3,
+      //    and reuse K1's expired post-grace key -> MUST NOT skip live scan and MUST be blocked!
+      clock.now += 9 * 24 * 60 * 60 * 1_000;
+      const k3Promise = callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Occupier task 3",
+        idempotencyKey: "admit-key-0003",
+      });
+      await turn3Started.promise;
+      const k3Result = await k3Promise;
+      expect(k3Result.body.result?.isError).toBeUndefined();
+
+      const postGraceBlocked = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Fresh post-grace reuse of K1",
+        idempotencyKey: "admit-key-0001",
+      });
+      expect(postGraceBlocked.body.result?.isError).toBe(true);
+      expect(postGraceBlocked.body.result?.structuredContent).toMatchObject({
+        error: { category: "rate-limited" },
+      });
+      expect(host.providerTurnStarts()).toBe(3);
+
+      releaseTurn3.resolve();
+      await turn3Completed.promise;
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("handles deleted threads on unconfirmed replay, thrown dispatch errors, pre-dispatch outside-content refusal, unkeyed 503, and 2-host lazy recovery", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-edge-cases-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const deletedThreads = new Set<string>();
+
+    const host = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      isThreadDeleted: (tid) => deletedThreads.has(tid),
+    });
+    let grantId = "";
+    let bearerKey = "";
+    let activeThreadId = "";
+    try {
+      grantId = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Edge bot",
+              scope: makeGrantScope({
+                limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 4, turnsPerDay: 10 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rot = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rot.kind !== "direct-key") throw new Error("Expected direct key.");
+      bearerKey = rot.key;
+
+      // Create an active thread (turnsToday -> 1).
+      const created = await callMcp(host.mcpHandler, bearerKey, "start_work", {
+        prompt: "Seed thread",
+        idempotencyKey: "edge-seed-0001",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(created.body.result?.isError).toBeUndefined();
+      activeThreadId = String(created.body.result?.structuredContent["threadId"]);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        1,
+      );
+
+      // 1. Outside-content mark failure BEFORE dispatch -> deterministic unavailable + budgetRefunded: true!
+      host.setInjectMarkOutsideContentFailure(true);
+      const markFailed = await callMcp(host.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Mark failure test",
+        idempotencyKey: "edge-mark-fail-1",
+      });
+      host.setInjectMarkOutsideContentFailure(false);
+      expect(markFailed.body.result?.isError).toBe(true);
+      expect(markFailed.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(markFailed.body.result?.structuredContent["error"]).not.toHaveProperty("threadId");
+      // Daily budget refunded cleanly (stays at 1!).
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        1,
+      );
+      const markReceipt = host.receipts.read(
+        `grant:${grantId}`,
+        "send_message",
+        createHash("sha256").update("edge-mark-fail-1").digest("hex"),
+      );
+      expect(markReceipt).toMatchObject({
+        outcome: "rejected",
+        errorCategory: "unavailable",
+        refusalCode: "outside-content-mark-failed",
+        budgetRefunded: true,
+      });
+
+      // 2. Unkeyed Chat send receiving HTTP 503 preserves category: "unavailable" (NOT "unconfirmed")!
+      host.setInjectChatSendFailure(() =>
+        Response.json({ message: "Chat backend restarting" }, { status: 503 }),
+      );
+      const unkeyed503 = await callMcp(host.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Unkeyed 503 test",
+      });
+      host.setInjectChatSendFailure(undefined);
+      expect(unkeyed503.body.result?.isError).toBe(true);
+      expect(unkeyed503.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        2,
+      );
+
+      // 3a. Thrown product dispatch error (turn NOT committed) -> unconfirmed, NO erroneous refund!
+      host.setInjectChatSendFailure(() => {
+        throw new Error("dispatch socket dropped");
+      });
+      const thrownNoCommit = await callMcp(host.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Thrown without commit",
+        idempotencyKey: "edge-throw-nocommit",
+      });
+      host.setInjectChatSendFailure(undefined);
+      expect(thrownNoCommit.body.result?.isError).toBe(true);
+      expect(thrownNoCommit.body.result?.structuredContent).toMatchObject({
+        error: { category: "unconfirmed", threadId: activeThreadId },
+      });
+      // Budget kept charged (2 -> 3), NOT refunded!
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        3,
+      );
+
+      // 3b. Thrown product dispatch error AFTER committing turn to journal -> journal check settles accepted!
+      host.setInjectChatSendFailure(async (commandBody) => {
+        const decoded = decodeFolderlessRouteCommand(commandBody);
+        if (
+          decoded.kind !== THREAD_COMMAND.text.createToolsOff &&
+          decoded.kind !== THREAD_COMMAND.text.sendToolsOffTurn
+        ) {
+          await host.chatService.execute(decoded);
+        }
+        throw new Error("response stream crashed after journal commit");
+      });
+      const thrownAfterCommit = await callMcp(host.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Thrown after commit",
+        idempotencyKey: "edge-throw-committed",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      host.setInjectChatSendFailure(undefined);
+      expect(thrownAfterCommit.body.result?.isError).toBeUndefined();
+      expect(thrownAfterCommit.body.result?.structuredContent["threadId"]).toBe(activeThreadId);
+      const committedReceipt = host.receipts.read(
+        `grant:${grantId}`,
+        "send_message",
+        createHash("sha256").update("edge-throw-committed").digest("hex"),
+      );
+      expect(committedReceipt?.outcome).toBe("accepted");
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        4,
+      );
+
+      // 4. Unconfirmed start_work whose thread is later deleted -> replay fails closed with forbidden
+      //    and withholds both threadId and openInOctant!
+      const deletedThreadId = randomUUID();
+      const deletedKeyDigest = createHash("sha256")
+        .update("edge-deleted-unconfirmed")
+        .digest("hex");
+      const deletedClaim = host.receipts.claim({
+        callerId: `grant:${grantId}`,
+        toolName: "start_work",
+        keyDigest: deletedKeyDigest,
+        payloadDigest: createHash("sha256")
+          .update(
+            JSON.stringify({
+              prompt: "Deleted thread task",
+              resolvedAccess: null,
+              resolvedModelId: modelId,
+              resolvedProviderInstanceId: providerId,
+              target: { kind: "project", resolvedMode: "chat", resolvedProjectId: null },
+              title: "Deleted thread task",
+              tool: "start_work",
+            }),
+          )
+          .digest("hex"),
+        threadId: deletedThreadId,
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(deletedClaim.kind).toBe("claimed");
+      host.receipts.settle({
+        callerId: `grant:${grantId}`,
+        toolName: "start_work",
+        keyDigest: deletedKeyDigest,
+        outcome: "unconfirmed",
+        threadId: deletedThreadId,
+        mode: "chat",
+        errorCategory: "unconfirmed",
+        refusalCode: "dispatch-unconfirmed",
+      });
+      deletedThreads.add(deletedThreadId);
+
+      const deletedReplay = await callMcp(host.mcpHandler, bearerKey, "start_work", {
+        prompt: "Deleted thread task",
+        idempotencyKey: "edge-deleted-unconfirmed",
+      });
+      expect(deletedReplay.body.result?.isError).toBe(true);
+      expect(deletedReplay.body.result?.structuredContent).toMatchObject({
+        error: { category: "forbidden" },
+      });
+      expect(JSON.stringify(deletedReplay.body)).not.toContain(deletedThreadId);
+      expect(JSON.stringify(deletedReplay.body)).not.toContain("octant://");
+
+      // 5. Seed an orphaned pending send_message (without turn in journal) AND one WITH turn in journal
+      //    for 2-host lazy recovery without recoverPendingOnStartup().
+      const lazyMissingKey = "edge-lazy-send-missing";
+      const lazyMissingDigest = createHash("sha256").update(lazyMissingKey).digest("hex");
+      const lazyMissingPayload = createHash("sha256")
+        .update(
+          JSON.stringify({
+            prompt: "Lazy missing turn",
+            threadId: activeThreadId,
+            tool: "send_message",
+          }),
+        )
+        .digest("hex");
+      expect(
+        host.receipts.claim({
+          callerId: `grant:${grantId}`,
+          toolName: "send_message",
+          keyDigest: lazyMissingDigest,
+          payloadDigest: lazyMissingPayload,
+          threadId: activeThreadId,
+          plannedTurnId: randomUUID(),
+          mode: "chat",
+        }).kind,
+      ).toBe("claimed");
+
+      const lazyPresentKey = "edge-lazy-send-present";
+      const lazyPresentDigest = createHash("sha256").update(lazyPresentKey).digest("hex");
+      const lazyPresentTurnId = randomUUID();
+      const lazyPresentPayload = createHash("sha256")
+        .update(
+          JSON.stringify({
+            prompt: "Lazy present turn",
+            threadId: activeThreadId,
+            tool: "send_message",
+          }),
+        )
+        .digest("hex");
+      expect(
+        host.receipts.claim({
+          callerId: `grant:${grantId}`,
+          toolName: "send_message",
+          keyDigest: lazyPresentDigest,
+          payloadDigest: lazyPresentPayload,
+          threadId: activeThreadId,
+          plannedTurnId: lazyPresentTurnId,
+          mode: "chat",
+        }).kind,
+      ).toBe("claimed");
+      const activeView = host.chatService.read(decodeThreadId(activeThreadId));
+      const sendPresentCmd = decodeFolderlessRouteCommand({
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: activeThreadId,
+        expectedVersion: activeView.thread.version,
+        submissionId: lazyPresentTurnId,
+        prompt: "Lazy present turn",
+      });
+      if (
+        sendPresentCmd.kind !== THREAD_COMMAND.text.createToolsOff &&
+        sendPresentCmd.kind !== THREAD_COMMAND.text.sendToolsOffTurn
+      ) {
+        await host.chatService.execute(sendPresentCmd);
+      }
+    } finally {
+      await host.close();
+    }
+
+    // Reopen second host instance on the same SQLite store WITHOUT calling recoverPendingOnStartup().
+    const host2 = await createRealChatHost({ dataDir: dir, clock });
+    try {
+      // First retry of orphaned send_message without turn -> returns unconfirmed with threadId & read_thread guidance (NOT idempotency-key-expired)!
+      const lazyMissingReply = await callMcp(host2.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Lazy missing turn",
+        idempotencyKey: "edge-lazy-send-missing",
+      });
+      expect(lazyMissingReply.body.result?.isError).toBe(true);
+      expect(lazyMissingReply.body.result?.structuredContent).toMatchObject({
+        error: { category: "unconfirmed", threadId: activeThreadId },
+      });
+      expect(lazyMissingReply.body.result?.content[0]?.text).toContain("read_thread");
+      expect(host2.providerTurnStarts()).toBe(0);
+
+      // First retry of orphaned send_message WITH turn in journal -> lazily settles accepted and returns live thread state without re-sending!
+      const lazyPresentReply = await callMcp(host2.mcpHandler, bearerKey, "send_message", {
+        threadId: activeThreadId,
+        prompt: "Lazy present turn",
+        idempotencyKey: "edge-lazy-send-present",
+      });
+      expect(lazyPresentReply.body.result?.isError).toBeUndefined();
+      expect(lazyPresentReply.body.result?.structuredContent["threadId"]).toBe(activeThreadId);
+      expect(host2.providerTurnStarts()).toBe(0);
+    } finally {
+      await host2.close();
     }
   });
 });

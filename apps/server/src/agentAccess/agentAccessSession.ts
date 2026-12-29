@@ -49,7 +49,16 @@ export interface AgentSessionDependencies {
     | "turnThreadsOf"
     | "recordTurnSent"
   > &
-    Partial<Pick<AgentAccessService, "readActive" | "projectIsActive">>;
+    Partial<
+      Pick<
+        AgentAccessService,
+        | "readActive"
+        | "projectIsActive"
+        | "pendingMutationThreadIds"
+        | "serializeTurnAdmission"
+        | "turnAdmissionEpoch"
+      >
+    >;
   readonly dispatch: (
     handoff: AuthenticatedProductDispatchHandoff,
   ) => Promise<Response | undefined>;
@@ -182,10 +191,15 @@ export function createAgentSession(input: {
         try {
           deps.markOutsideContent(checked.marksThread, grant);
         } catch {
-          return refusal(
-            503,
-            "Octant could not mark that thread for outside content; nothing was sent.",
-          );
+          return {
+            status: 503,
+            body: {
+              category: "unavailable",
+              refusalCode: "outside-content-mark-failed",
+              preDispatchRefusal: true,
+              message: "Octant could not mark that thread for outside content; nothing was sent.",
+            },
+          };
         }
       }
       const product = new Request(new URL(request.path, "http://127.0.0.1"), {
@@ -201,9 +215,24 @@ export function createAgentSession(input: {
             : { body: JSON.stringify(body) }),
         signal,
       });
-      const response = await deps
-        .dispatch({ request: product, principal, agentName: grant.name, abortSignal: signal })
-        .catch(() => undefined);
+      let response: Response | undefined;
+      try {
+        response = await deps.dispatch({
+          request: product,
+          principal,
+          agentName: grant.name,
+          abortSignal: signal,
+        });
+      } catch {
+        return {
+          status: 503,
+          body: {
+            category: "unconfirmed",
+            uncertainDispatch: true,
+            message: "Octant could not confirm whether the request completed.",
+          },
+        };
+      }
       if (response === undefined) return refusal(404, "Octant does not offer that here.");
       const text = await response.text().catch(() => "");
       const parsed = parseJson(text);
@@ -249,9 +278,25 @@ export function agentToolPolicy(
     "service" | "threadProject" | "threadAccess" | "outsideAgentProviderRefusal"
   >,
 ): AgentToolPolicy {
+  const grantId = String(grant.grantId);
+  let fallbackAdmissionQueue: Promise<void> = Promise.resolve();
+  const serializeAdmission = async <T>(work: () => Promise<T> | T): Promise<T> => {
+    if (deps.service.serializeTurnAdmission !== undefined) {
+      return await deps.service.serializeTurnAdmission(grantId, work);
+    }
+    const prior = fallbackAdmissionQueue;
+    const current = Promise.withResolvers<void>();
+    fallbackAdmissionQueue = prior.then(() => current.promise);
+    await prior;
+    try {
+      return await work();
+    } finally {
+      current.resolve();
+    }
+  };
   const currentGrant = (): AgentGrant | undefined => {
     if (deps.service.readActive !== undefined) {
-      return deps.service.readActive(String(grant.grantId));
+      return deps.service.readActive(grantId);
     }
     return grant.state === "active" ? grant : undefined;
   };
@@ -263,10 +308,10 @@ export function agentToolPolicy(
     // Threads it started and threads it sent turns to (a Project thread the
     // person made counts as soon as the agent runs a turn there).
     const threads = new Map<string, AgentGrantMode>();
-    for (const thread of deps.service.threadsOf(String(grant.grantId)).slice(0, 20)) {
+    for (const thread of deps.service.threadsOf(grantId).slice(0, 20)) {
       threads.set(thread.threadId, thread.mode);
     }
-    for (const thread of deps.service.turnThreadsOf(String(grant.grantId))) {
+    for (const thread of deps.service.turnThreadsOf(grantId)) {
       threads.set(thread.threadId, thread.mode);
     }
     for (const [threadId, mode] of threads) {
@@ -362,58 +407,95 @@ export function agentToolPolicy(
       if (
         receipt.outcome === "accepted" ||
         receipt.outcome === "unconfirmed" ||
-        receipt.outcome === "pending"
+        receipt.outcome === "pending" ||
+        receipt.toolName === "send_message"
       ) {
         const project = deps.threadProject(receipt.threadId);
-        if (project !== undefined) {
-          if (
-            project.projectId !== undefined &&
-            (!projectAllowed(current, project.projectId) ||
-              deps.service.projectIsActive?.(project.projectId) === false)
-          ) {
-            return "forbidden";
-          }
-          if (!threadInScope(current, receipt.threadId, deps)) return "forbidden";
-          const access = deps.threadAccess(receipt.threadId);
-          if (access !== undefined) {
-            if (access.lifecycle === "archived" || access.completedAt !== undefined) {
-              return "forbidden";
-            }
-          }
+        if (project === undefined) return "forbidden";
+        if (
+          project.projectId !== undefined &&
+          (!projectAllowed(current, project.projectId) ||
+            deps.service.projectIsActive?.(project.projectId) === false)
+        ) {
+          return "forbidden";
+        }
+        if (!threadInScope(current, receipt.threadId, deps)) return "forbidden";
+        const access = deps.threadAccess(receipt.threadId);
+        if (access === undefined) return "forbidden";
+        if (access.lifecycle === "archived" || access.completedAt !== undefined) {
+          return "forbidden";
         }
       }
       return "allowed";
     },
     liveRunningThreadIds: (session) =>
-      readLiveRunningThreads(session, grant.scope.limits.runningTurns),
-    callerId: `grant:${String(grant.grantId)}`,
+      readLiveRunningThreads(
+        session,
+        currentGrant()?.scope.limits.runningTurns ?? grant.scope.limits.runningTurns,
+      ),
+    admitMutationClaim: async (session, runClaim) =>
+      await serializeAdmission(async () => {
+        const limit = currentGrant()?.scope.limits.runningTurns ?? grant.scope.limits.runningTurns;
+        for (let attempt = 0; attempt < 16; attempt += 1) {
+          const epochBefore = deps.service.turnAdmissionEpoch?.(grantId) ?? 0;
+          const liveRunning = await readLiveRunningThreads(session, limit);
+          const epochAfter = deps.service.turnAdmissionEpoch?.(grantId) ?? 0;
+          if (epochAfter !== epochBefore) continue;
+          return await runClaim(liveRunning);
+        }
+        const liveRunning = await readLiveRunningThreads(session, limit);
+        return await runClaim(liveRunning);
+      }),
+    callerId: `grant:${grantId}`,
     modes: new Set(grant.scope.modes),
     allowedAccessLevels: levelsUpTo(grant.scope.highestLevel),
     defaultAccess: grant.scope.highestLevel,
     allowsFullAccess: grant.scope.highestLevel === "full-access",
-    beforeTurn: async (session) => {
-      // The place is held before anything is read, so a start checked at the
-      // same moment counts this one. Running turns are counted from the
-      // agent's own newest threads, read as the agent would read them; the
-      // daily count is the service's.
-      const hold = deps.service.holdTurnStart(String(grant.grantId));
-      const refuse = (message: string) => {
-        hold.release();
-        return { kind: "refused" as const, message, category: "rate-limited" as const };
-      };
-      const remainingRoom = Math.max(0, grant.scope.limits.runningTurns - hold.startingAlready);
-      const liveRunning =
-        remainingRoom === 0 ? [] : await readLiveRunningThreads(session, remainingRoom);
-      const running = hold.startingAlready + liveRunning.length;
-      if (running >= grant.scope.limits.runningTurns) {
-        return refuse(
-          `This agent already has ${running} turns running or starting, its limit; wait for one to end.`,
-        );
-      }
-      return deps.service.takeTurn(String(grant.grantId))
-        ? { kind: "admitted", release: hold.release }
-        : refuse(`This agent has used its ${grant.scope.limits.turnsPerDay} turns for today.`);
-    },
+    beforeTurn: async (session) =>
+      await serializeAdmission(async () => {
+        const current = currentGrant();
+        if (current === undefined) {
+          return {
+            kind: "refused" as const,
+            message: "This agent's grant is no longer active.",
+            category: "forbidden" as const,
+          };
+        }
+        const limit = current.scope.limits.runningTurns;
+        // The place is held before anything is read, so a start checked at the
+        // same moment counts this one. Running turns are counted from durable
+        // pending claims, in-memory unkeyed holds, and live running threads;
+        // the rolling 24-hour count is the service's.
+        const hold = deps.service.holdTurnStart(grantId);
+        const refuse = (message: string) => {
+          hold.release();
+          return { kind: "refused" as const, message, category: "rate-limited" as const };
+        };
+        let running = hold.startingAlready;
+        for (let attempt = 0; attempt < 16; attempt += 1) {
+          const epochBefore = deps.service.turnAdmissionEpoch?.(grantId) ?? 0;
+          const pendingThreads = deps.service.pendingMutationThreadIds?.(grantId) ?? [];
+          if (pendingThreads.length + hold.startingAlready >= limit) {
+            running = pendingThreads.length + hold.startingAlready;
+            break;
+          }
+          const liveRunning = await readLiveRunningThreads(session, limit);
+          const epochAfter = deps.service.turnAdmissionEpoch?.(grantId) ?? 0;
+          if (epochAfter !== epochBefore) continue;
+          const pendingSet = new Set(pendingThreads);
+          const liveNotPending = new Set(liveRunning.filter((id) => !pendingSet.has(id)));
+          running = pendingThreads.length + liveNotPending.size + hold.startingAlready;
+          break;
+        }
+        if (running >= limit) {
+          return refuse(
+            `This agent already has ${running} turns running or starting, its limit; wait for one to end.`,
+          );
+        }
+        return deps.service.takeTurn(grantId)
+          ? { kind: "admitted" as const, release: hold.release }
+          : refuse(`This agent has used its ${current.scope.limits.turnsPerDay} turns for today.`);
+      }),
   };
 }
 

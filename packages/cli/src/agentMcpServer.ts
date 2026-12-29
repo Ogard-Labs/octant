@@ -731,6 +731,16 @@ export interface AgentToolPolicy {
   readonly liveRunningThreadIds?: (
     session: OpenedLocalControlSession,
   ) => Promise<ReadonlyArray<string>>;
+  /**
+   * Serializes live running-thread scanning and durable claim admission under
+   * the same per-grant admission lock as `beforeTurn`.
+   */
+  readonly admitMutationClaim?: (
+    session: OpenedLocalControlSession,
+    claim: (
+      liveRunningThreadIds: ReadonlyArray<string>,
+    ) => Promise<AgentMutationReceiptClaimResult>,
+  ) => Promise<AgentMutationReceiptClaimResult>;
   /** Stable caller identity for binding continuation cursors to this grant. */
   readonly callerId?: string;
   /** Modes this grant permits; narrows advertised schemas and summary reads. */
@@ -765,6 +775,8 @@ export interface AgentToolCallOptions {
   readonly policy?: AgentToolPolicy;
   /** Host durable mutation receipt port for `idempotencyKey` retries. */
   readonly mutationReceipts?: AgentMutationReceiptPort;
+  /** Signaled once authorization and coalescing pass and a `wait: true` call may stream SSE keepalives. */
+  readonly onReadyToStream?: () => void;
   /** Shared in-process coalescing map for local stdio `octant agent mcp` concurrent retries. */
   readonly localInFlight?: Map<string, Promise<AgentMutationReceipt | undefined>>;
   /** Secret key for authenticating continuation cursors; defaults to a per-process key. */
@@ -985,6 +997,18 @@ export async function callAgentTool(
   args: JsonObject,
   options: AgentToolCallOptions,
 ): Promise<ToolAnswer> {
+  if (
+    options.policy !== undefined &&
+    AGENT_MCP_TOOLS.some((tool) => tool["name"] === name) &&
+    !options.policy.tools.has(grantToolFor(name))
+  ) {
+    return errorAnswer(
+      "forbidden",
+      name === "add_project"
+        ? "Adding a Project stays with the person, at the host."
+        : `This agent's grant does not include ${grantToolFor(name)}.`,
+    );
+  }
   const parsed = parseToolArguments(
     name,
     args,
@@ -1304,6 +1328,7 @@ async function runTool(
           policy,
           resolveMutationReceiptPort(session, options),
           includeLocalDeepLinks,
+          options.onReadyToStream,
         );
       }
       return await startWork(call, session, poll, signal, policy, includeLocalDeepLinks);
@@ -1317,6 +1342,7 @@ async function runTool(
           policy,
           resolveMutationReceiptPort(session, options),
           includeLocalDeepLinks,
+          options.onReadyToStream,
         );
       }
       const opened = await openAgentThreadById(session, call.threadId);
@@ -1542,6 +1568,7 @@ async function startWork(
 ): Promise<ToolAnswer> {
   let mode = call.mode;
   let addedProject: string | undefined;
+  let resolvedProjectId: string | undefined;
   if (policy !== undefined) {
     if (call.addProject) {
       return errorAnswer("forbidden", "Adding a Project stays with the person, at the host.");
@@ -1561,6 +1588,7 @@ async function startWork(
           "That Project is not in this agent's grant. list_projects shows the ones it may use.",
         );
       }
+      resolvedProjectId = String(named.id);
     }
   }
   if (mode !== THREAD_ROUTE.text && call.folder !== undefined) {
@@ -1578,11 +1606,14 @@ async function startWork(
       const added = await addProject(session, { path: call.folder, projectType: wantedType });
       if (added.kind === "refused") return refused(added);
       addedProject = added.name;
+      resolvedProjectId = added.projectId;
     } else if (mode !== "auto" && holding.type !== mode) {
       return errorAnswer(
         "invalid-argument",
         `"${holding.name}" does not support mode "${mode}". Use "auto" to follow the Project.`,
       );
+    } else {
+      resolvedProjectId = String(holding.id);
     }
   }
   if (mode !== THREAD_ROUTE.text && call.folder === undefined && call.project === undefined) {
@@ -1602,6 +1633,7 @@ async function startWork(
   const created = await createAgentThread(session, {
     mode,
     title: call.title ?? titleFromPrompt(call.prompt),
+    ...(resolvedProjectId === undefined ? {} : { projectId: resolvedProjectId }),
     projectName: call.project,
     cwd: call.folder,
     model: call.model,
@@ -2048,6 +2080,39 @@ function projectDigestMatches(project: ProjectSummary, canonicalFolderRootDigest
   return sha256Hex(root) === canonicalFolderRootDigest;
 }
 
+function receiptCannotBecomeFreshClaim(
+  receipt: AgentMutationReceipt | undefined,
+  nowMs: number,
+): boolean {
+  if (receipt === undefined) return false;
+  if (receipt.outcome === "pending" || receipt.outcome === "unconfirmed") return true;
+  const tombstoneMs = Date.parse(receipt.tombstoneExpiresAt);
+  return Number.isFinite(tombstoneMs) && nowMs < tombstoneMs;
+}
+
+async function claimMutationReceipt(input: {
+  readonly session: OpenedLocalControlSession;
+  readonly policy: AgentToolPolicy | undefined;
+  readonly receipts: AgentMutationReceiptPort;
+  readonly request: Omit<AgentMutationReceiptClaimRequest, "liveRunningThreadIds">;
+}): Promise<AgentMutationReceiptClaimResult> {
+  const peeked = await input.receipts.peek?.(input.request.toolName, input.request.keyDigest);
+  const skipLiveScan = receiptCannotBecomeFreshClaim(peeked, Date.now());
+  if (!skipLiveScan && input.policy?.admitMutationClaim !== undefined) {
+    return await input.policy.admitMutationClaim(input.session, (liveRunningThreadIds) =>
+      input.receipts.claim({ ...input.request, liveRunningThreadIds }),
+    );
+  }
+  const liveRunningThreadIds =
+    !skipLiveScan && input.policy?.liveRunningThreadIds !== undefined
+      ? await input.policy.liveRunningThreadIds(input.session)
+      : undefined;
+  return await input.receipts.claim({
+    ...input.request,
+    ...(liveRunningThreadIds === undefined ? {} : { liveRunningThreadIds }),
+  });
+}
+
 async function startWorkIdempotent(
   call: Extract<ToolCall, { readonly tool: "start_work" }>,
   session: OpenedLocalControlSession,
@@ -2056,6 +2121,7 @@ async function startWorkIdempotent(
   policy: AgentToolPolicy | undefined,
   receipts: AgentMutationReceiptPort | undefined,
   includeLocalDeepLinks: boolean,
+  onReadyToStream?: () => void,
 ): Promise<ToolAnswer> {
   if (receipts === undefined) {
     return errorAnswer(
@@ -2230,25 +2296,25 @@ async function startWorkIdempotent(
   const keyDigest = sha256Hex(call.idempotencyKey ?? "");
   const payloadDigest = sha256Hex(canonicalMutationJson(canonicalPayload));
 
-  // 2. Atomic claim + turn-budget reservation (skip live thread scan if key already exists).
-  const peeked = await receipts.peek?.("start_work", keyDigest);
-  const liveRunningThreadIds =
-    peeked === undefined && policy?.liveRunningThreadIds !== undefined
-      ? await policy.liveRunningThreadIds(session)
-      : undefined;
+  // 2. Atomic claim + turn-budget reservation (only skip live thread scan when
+  //    the existing receipt cannot be pruned into a fresh claim).
   const plannedThreadId = randomUUID();
   const plannedTurnId = randomUUID();
-  const claimResult = await receipts.claim({
-    toolName: "start_work",
-    keyDigest,
-    payloadDigest,
-    threadId: plannedThreadId,
-    plannedTurnId,
-    mode: resolvedMode,
-    ...(resolvedProject === undefined ? {} : { projectId: String(resolvedProject.id) }),
-    ...(canonicalFolderRootDigest === undefined ? {} : { canonicalFolderRootDigest }),
-    ...(plannedProjectId === undefined ? {} : { plannedProjectId }),
-    ...(liveRunningThreadIds === undefined ? {} : { liveRunningThreadIds }),
+  const claimResult = await claimMutationReceipt({
+    session,
+    policy,
+    receipts,
+    request: {
+      toolName: "start_work",
+      keyDigest,
+      payloadDigest,
+      threadId: plannedThreadId,
+      plannedTurnId,
+      mode: resolvedMode,
+      ...(resolvedProject === undefined ? {} : { projectId: String(resolvedProject.id) }),
+      ...(canonicalFolderRootDigest === undefined ? {} : { canonicalFolderRootDigest }),
+      ...(plannedProjectId === undefined ? {} : { plannedProjectId }),
+    },
   });
 
   if (claimResult.kind === "refused") {
@@ -2264,6 +2330,7 @@ async function startWorkIdempotent(
       signal,
       policy,
       includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
     });
   }
 
@@ -2330,10 +2397,18 @@ async function startWorkIdempotent(
       }
     }
 
+    const targetProjectId =
+      createdProjectId ??
+      (resolvedProject === undefined
+        ? receipt.plannedProjectId === undefined
+          ? undefined
+          : String(receipt.plannedProjectId)
+        : String(resolvedProject.id));
+
     const created = await createAgentThread(session, {
       mode: resolvedMode,
       title: effectiveTitle,
-      projectName,
+      ...(targetProjectId === undefined ? { projectName } : { projectId: targetProjectId }),
       cwd: call.folder,
       model: call.model,
       resolvedModel,
@@ -2381,6 +2456,28 @@ async function startWorkIdempotent(
       );
     }
 
+    if (
+      targetProjectId !== undefined &&
+      created.projectId !== undefined &&
+      created.projectId !== targetProjectId
+    ) {
+      await receipts.settle({
+        toolName: "start_work",
+        keyDigest,
+        outcome: "rejected",
+        threadId: receipt.threadId,
+        mode: resolvedMode,
+        ...(createdProjectId === undefined ? {} : { createdProjectId }),
+        errorCategory: "unavailable",
+        refusalCode: "project-unavailable",
+        budgetRefunded: true,
+      });
+      return errorAnswer(
+        "unavailable",
+        renderAgentMutationRefusal("unavailable", "project-unavailable"),
+      );
+    }
+
     const answer = await dispatchAndSettleTurn({
       toolName: "start_work",
       keyDigest,
@@ -2397,6 +2494,7 @@ async function startWorkIdempotent(
       poll,
       signal,
       includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
       ...(createdProjectId === undefined ? {} : { createdProjectId }),
     });
     if (addedProjectName === undefined || answer.isError || typeof answer.value === "string") {
@@ -2418,6 +2516,7 @@ async function sendMessageIdempotent(
   policy: AgentToolPolicy | undefined,
   receipts: AgentMutationReceiptPort | undefined,
   includeLocalDeepLinks: boolean,
+  onReadyToStream?: () => void,
 ): Promise<ToolAnswer> {
   if (receipts === undefined) {
     return errorAnswer(
@@ -2457,21 +2556,20 @@ async function sendMessageIdempotent(
   );
 
   // 2. Atomic claim + turn-budget reservation.
-  const peeked = await receipts.peek?.("send_message", keyDigest);
-  const liveRunningThreadIds =
-    peeked === undefined && policy?.liveRunningThreadIds !== undefined
-      ? await policy.liveRunningThreadIds(session)
-      : undefined;
   const plannedTurnId = randomUUID();
-  const claimResult = await receipts.claim({
-    toolName: "send_message",
-    keyDigest,
-    payloadDigest,
-    threadId: canonicalThreadId,
-    plannedTurnId,
-    mode: opened.mode,
-    ...(snapshot.projectId === undefined ? {} : { projectId: snapshot.projectId }),
-    ...(liveRunningThreadIds === undefined ? {} : { liveRunningThreadIds }),
+  const claimResult = await claimMutationReceipt({
+    session,
+    policy,
+    receipts,
+    request: {
+      toolName: "send_message",
+      keyDigest,
+      payloadDigest,
+      threadId: canonicalThreadId,
+      plannedTurnId,
+      mode: opened.mode,
+      ...(snapshot.projectId === undefined ? {} : { projectId: snapshot.projectId }),
+    },
   });
 
   if (claimResult.kind === "refused") {
@@ -2487,6 +2585,7 @@ async function sendMessageIdempotent(
       signal,
       policy,
       includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
     });
   }
 
@@ -2509,6 +2608,7 @@ async function sendMessageIdempotent(
       poll,
       signal,
       includeLocalDeepLinks,
+      ...(onReadyToStream === undefined ? {} : { onReadyToStream }),
     });
 
   return receipts.trackInFlight !== undefined
@@ -2532,6 +2632,7 @@ async function dispatchAndSettleTurn(input: {
   readonly poll: { readonly pollIntervalMs?: number };
   readonly signal: AbortSignal;
   readonly includeLocalDeepLinks: boolean;
+  readonly onReadyToStream?: () => void;
   readonly createdProjectId?: string;
 }): Promise<ToolAnswer> {
   const { toolName, keyDigest, receipt, receipts, session, thread, createdProjectId } = input;
@@ -2541,6 +2642,58 @@ async function dispatchAndSettleTurn(input: {
     { ...input.poll, plannedTurnId: receipt.plannedTurnId },
   );
 
+  const followAccepted = async (keepOpenUntil?: Promise<void>): Promise<ToolAnswer> => {
+    try {
+      if (!input.options.wait) {
+        const read = await readAgentThreadState(session, thread);
+        const openInOctant = input.includeLocalDeepLinks
+          ? octantThreadDeepLink(thread.mode, thread.threadId)
+          : undefined;
+        return {
+          ...answered(
+            read.kind === "read"
+              ? stateAnswer(read.state, input.includeLocalDeepLinks)
+              : {
+                  threadId: thread.threadId,
+                  mode: thread.mode,
+                  title: "",
+                  ...(thread.projectName === undefined ? {} : { project: thread.projectName }),
+                  status: "running",
+                  turns: [],
+                  ...(openInOctant === undefined ? {} : { openInOctant }),
+                  next: "The thread is working in Octant; use read_thread to follow it.",
+                },
+          ),
+          ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+        };
+      }
+      input.onReadyToStream?.();
+      const followed = await waitForAgentTurn(session, thread, {
+        timeoutMs: input.options.timeoutSeconds * 1_000,
+        signal: input.signal,
+        ...input.poll,
+      });
+      if (followed.kind === "refused") {
+        return { ...refused(followed), ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }) };
+      }
+      return {
+        ...answered({
+          ...stateAnswer(followed.state, input.includeLocalDeepLinks),
+          ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
+        }),
+        ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+      };
+    } catch {
+      return {
+        value: renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
+        isError: true,
+        errorCategory: "unconfirmed",
+        errorThreadId: thread.threadId,
+        ...(keepOpenUntil === undefined ? {} : { keepOpenUntil }),
+      };
+    }
+  };
+
   if (started.kind === "refused") {
     const classified = classifyAgentMutationRefusal({
       ...(started.category === undefined ? {} : { category: started.category }),
@@ -2548,7 +2701,7 @@ async function dispatchAndSettleTurn(input: {
       stage: "dispatch-turn",
     });
     if (classified.unconfirmed) {
-      await receipts.settle({
+      const settled = await receipts.settle({
         toolName,
         keyDigest,
         outcome: "unconfirmed",
@@ -2558,13 +2711,16 @@ async function dispatchAndSettleTurn(input: {
         errorCategory: "unconfirmed",
         refusalCode: "dispatch-unconfirmed",
       });
+      if (settled?.outcome === "accepted") {
+        return await followAccepted();
+      }
       return errorAnswer(
         "unconfirmed",
         renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
         thread.threadId,
       );
     }
-    await receipts.settle({
+    const settled = await receipts.settle({
       toolName,
       keyDigest,
       outcome: "rejected",
@@ -2575,6 +2731,9 @@ async function dispatchAndSettleTurn(input: {
       refusalCode: classified.refusalCode,
       budgetRefunded: true,
     });
+    if (settled?.outcome === "accepted") {
+      return await followAccepted();
+    }
     return errorAnswer(
       classified.category,
       renderAgentMutationRefusal(classified.category, classified.refusalCode),
@@ -2583,7 +2742,7 @@ async function dispatchAndSettleTurn(input: {
 
   const keepOpenUntil = started.settled.then(() => undefined);
   if (started.kind === "unconfirmed") {
-    await receipts.settle({
+    const settled = await receipts.settle({
       toolName,
       keyDigest,
       outcome: "unconfirmed",
@@ -2593,6 +2752,9 @@ async function dispatchAndSettleTurn(input: {
       errorCategory: "unconfirmed",
       refusalCode: "dispatch-unconfirmed",
     });
+    if (settled?.outcome === "accepted") {
+      return await followAccepted(keepOpenUntil);
+    }
     return {
       value: renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
       isError: true,
@@ -2613,52 +2775,7 @@ async function dispatchAndSettleTurn(input: {
     ...(createdProjectId === undefined ? {} : { createdProjectId }),
   });
 
-  try {
-    if (!input.options.wait) {
-      const read = await readAgentThreadState(session, thread);
-      const openInOctant = input.includeLocalDeepLinks
-        ? octantThreadDeepLink(thread.mode, thread.threadId)
-        : undefined;
-      return {
-        ...answered(
-          read.kind === "read"
-            ? stateAnswer(read.state, input.includeLocalDeepLinks)
-            : {
-                threadId: thread.threadId,
-                mode: thread.mode,
-                title: "",
-                ...(thread.projectName === undefined ? {} : { project: thread.projectName }),
-                status: "running",
-                turns: [],
-                ...(openInOctant === undefined ? {} : { openInOctant }),
-                next: "The thread is working in Octant; use read_thread to follow it.",
-              },
-        ),
-        keepOpenUntil,
-      };
-    }
-    const followed = await waitForAgentTurn(session, thread, {
-      timeoutMs: input.options.timeoutSeconds * 1_000,
-      signal: input.signal,
-      ...input.poll,
-    });
-    if (followed.kind === "refused") return { ...refused(followed), keepOpenUntil };
-    return {
-      ...answered({
-        ...stateAnswer(followed.state, input.includeLocalDeepLinks),
-        ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
-      }),
-      keepOpenUntil,
-    };
-  } catch {
-    return {
-      value: renderAgentMutationRefusal("unconfirmed", "dispatch-unconfirmed", thread.threadId),
-      isError: true,
-      errorCategory: "unconfirmed",
-      errorThreadId: thread.threadId,
-      keepOpenUntil,
-    };
-  }
+  return await followAccepted(keepOpenUntil);
 }
 
 async function replayMutationReceipt(input: {
@@ -2670,6 +2787,7 @@ async function replayMutationReceipt(input: {
   readonly signal: AbortSignal;
   readonly policy: AgentToolPolicy | undefined;
   readonly includeLocalDeepLinks: boolean;
+  readonly onReadyToStream?: () => void;
 }): Promise<ToolAnswer> {
   let receipt = input.receipt;
   if (receipt.outcome === "pending") {
@@ -2734,6 +2852,7 @@ async function replayMutationReceipt(input: {
   if (input.options.wait) {
     const opened = await openAgentThreadById(input.session, receipt.threadId);
     if (opened.kind === "refused") return refused(opened);
+    input.onReadyToStream?.();
     const followed = await waitForAgentTurn(
       input.session,
       {

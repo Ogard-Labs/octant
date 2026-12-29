@@ -50,13 +50,14 @@ import { canonicalDeviceKeyFacts } from "../remote/deviceKeyFacts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { Journal } from "../persistence/journal";
 import {
-  countAgentMutationChargedTurnsForDay,
+  countAgentMutationChargedTurnsSince,
   readAgentGrantRecord,
   readAgentGrants,
   readAgentThread,
   readAgentThreadAttributions,
   readAgentTurnAttributions,
   readAgentThreads,
+  readPendingAgentMutationThreadIds,
   type AgentThreadRecord,
 } from "../persistence/agentAccessProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -187,6 +188,10 @@ export class AgentAccessService {
   readonly #randomBytes: (size: number) => Uint8Array;
   /** Turn starts admitted but not yet started, per grant. */
   readonly #turnStarts = new Map<string, number>();
+  /** Per-grant FIFO queue serializing running-turn admission across keyed and unkeyed requests. */
+  readonly #admissionQueues = new Map<string, Promise<void>>();
+  /** Monotonic per-grant counter bumped whenever a pending hold or receipt transitions. */
+  readonly #admissionEpochs = new Map<string, number>();
   /** Threads each grant's agent ran turns on, for its running-turn limit. */
   readonly #turnThreads = new Map<string, Map<string, AgentGrantMode>>();
   readonly #tickets = new Map<string, Ticket>();
@@ -586,23 +591,23 @@ export class AgentAccessService {
     };
   }
 
-  /** Counts one non-idempotent turn against the grant's daily limit, or refuses it. */
+  /** Counts one non-idempotent turn against the grant's rolling 24-hour limit, or refuses it. */
   takeTurn(grantId: string): boolean {
     const grant = this.read(grantId);
     if (!isActive(grant)) return false;
     const now = this.#now();
     const turns = recent(this.#turns, grantId, now, DAY_MS);
-    const durableCharged = countAgentMutationChargedTurnsForDay(
+    const durableCharged = countAgentMutationChargedTurnsSince(
       this.#options.connection,
       `grant:${grantId}`,
-      utcDay(now),
+      iso(now - DAY_MS),
     );
     if (turns.length + durableCharged >= grant.scope.limits.turnsPerDay) return false;
     turns.push(now);
     return true;
   }
 
-  /** Non-idempotent turns counted in memory for this grant during the current day window. */
+  /** Non-idempotent turns counted in memory for this grant during the rolling 24-hour window. */
   nonIdempotentTurnsCount(grantId: string): number {
     return recent(this.#turns, grantId, this.#now(), DAY_MS).length;
   }
@@ -610,6 +615,41 @@ export class AgentAccessService {
   /** Non-idempotent turn starts currently held in memory for this grant. */
   nonIdempotentTurnStarts(grantId: string): number {
     return this.#turnStarts.get(grantId) ?? 0;
+  }
+
+  /** Active durable pending mutation receipt thread IDs currently reserved for this grant. */
+  pendingMutationThreadIds(grantId: string): ReadonlyArray<string> {
+    return readPendingAgentMutationThreadIds(this.#options.connection, `grant:${grantId}`);
+  }
+
+  /** Monotonic per-grant admission transition counter used to detect stale live-running scans. */
+  turnAdmissionEpoch(grantId: string): number {
+    return this.#admissionEpochs.get(grantId) ?? 0;
+  }
+
+  /** Marks that a pending reservation or in-memory turn start transitioned for this grant. */
+  markTurnAdmissionChanged(grantId: string): void {
+    this.#admissionEpochs.set(grantId, (this.#admissionEpochs.get(grantId) ?? 0) + 1);
+  }
+
+  /**
+   * Serializes running-turn admission (live running scan + reservation check)
+   * per grant so keyed and unkeyed requests share one atomic admission gate.
+   */
+  async serializeTurnAdmission<T>(grantId: string, work: () => Promise<T> | T): Promise<T> {
+    const prior = this.#admissionQueues.get(grantId) ?? Promise.resolve();
+    const current = Promise.withResolvers<void>();
+    const tail = prior.then(() => current.promise);
+    this.#admissionQueues.set(grantId, tail);
+    await prior;
+    try {
+      return await work();
+    } finally {
+      current.resolve();
+      if (this.#admissionQueues.get(grantId) === tail) {
+        this.#admissionQueues.delete(grantId);
+      }
+    }
   }
 
   /** Journals that an agent started a thread, so it is its own from then on. */
@@ -678,6 +718,7 @@ export class AgentAccessService {
         const left = (this.#turnStarts.get(grantId) ?? 1) - 1;
         if (left <= 0) this.#turnStarts.delete(grantId);
         else this.#turnStarts.set(grantId, left);
+        this.markTurnAdmissionChanged(grantId);
       },
     };
   }
@@ -1191,10 +1232,10 @@ export class AgentAccessService {
       threadsStarted: this.threadsOf(grantId).length,
       turnsToday:
         recent(this.#turns, grantId, now, DAY_MS).length +
-        countAgentMutationChargedTurnsForDay(
+        countAgentMutationChargedTurnsSince(
           this.#options.connection,
           `grant:${grantId}`,
-          utcDay(now),
+          iso(now - DAY_MS),
         ),
       signIns: this.#oauthRows(grantId).map((row): AgentOAuthSignIn => ({
         connectionId: decodeConnectionId(row.connection_id),
@@ -1286,10 +1327,6 @@ function recent(
 
 function iso(at: number): UtcTimestamp {
   return decodeTimestamp(new Date(at).toISOString());
-}
-
-function utcDay(at: number): string {
-  return new Date(at).toISOString().slice(0, 10);
 }
 
 /** The host itself, for facts no person decided: an expiry, a thread an agent started. */

@@ -601,9 +601,9 @@ dispatch a second turn, or double-charge turn budgets. Callers that omit
 - **Atomic claim, turn-budget accounting, and coalescing.** Pre-flight
   authority and canonical resolution run before any claim or budget spend.
   Inside one journal + SQLite transaction, the host checks `runningTurns`
-  (active threads plus in-flight `pending` claims) and `turnsPerDay`
-  (non-refunded charged turns for the UTC day) and appends
-  `agent-access.mutation-claimed@1`. Concurrent retries with the same key and
+  (active threads plus in-flight `pending` claims and unkeyed turn starts) and
+  `turnsPerDay` (non-refunded charged turns in the rolling 24-hour window,
+  shared with unkeyed turns) and appends `agent-access.mutation-claimed@1`. Concurrent retries with the same key and
   payload coalesce onto the in-flight execution instead of starting a second
   turn or charging budget twice. Deterministic pre-dispatch or pre-provider
   refusals settle as `rejected` with `budgetRefunded: true` (releasing both

@@ -752,7 +752,80 @@ describe("prompts an outside agent sends", () => {
       body: { kind: "start-provider-turn", operationId: turnKey, threadId: ownThread },
     });
     expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unavailable",
+      refusalCode: "outside-content-mark-failed",
+      preDispatchRefusal: true,
+    });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("returns an uncertain 503 instead of a synthetic 404 when product dispatch throws", async () => {
+    const { service, threadProject, threadAccess } = deps();
+    const session = createAgentSession({
+      grant: grant(),
+      signal: new AbortController().signal,
+      deps: {
+        service,
+        threadProject,
+        threadAccess,
+        hostId: () => "40000000-0000-4000-8000-000000000001",
+        markOutsideContent: () => undefined,
+        dispatch: async () => {
+          throw new Error("transport exploded mid-dispatch");
+        },
+      },
+    });
+    const answer = await session.send({
+      path: "/api/code/commands",
+      method: "POST",
+      body: { kind: "start-provider-turn", operationId: turnKey, threadId: ownThread },
+    });
+    expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unconfirmed",
+      uncertainDispatch: true,
+    });
+  });
+
+  it("fails closed on receipt replay when thread lookup returns undefined (deleted or unreadable thread)", () => {
+    const { service, threadProject, threadAccess } = deps();
+    const policy = agentToolPolicy(
+      grant({ tools: ["start_work", "send_message", "read_thread"] }),
+      {
+        service,
+        threadProject,
+        threadAccess,
+      },
+    );
+    const missingThreadId = "30000000-0000-4000-8000-0000000000ff";
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "start_work",
+        mode: "code",
+        projectId: granted as never,
+        threadId: missingThreadId,
+        outcome: "unconfirmed",
+      }),
+    ).toBe("forbidden");
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "send_message",
+        mode: "code",
+        projectId: granted as never,
+        threadId: missingThreadId,
+        outcome: "accepted",
+      }),
+    ).toBe("forbidden");
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "start_work",
+        mode: "code",
+        projectId: granted as never,
+        threadId: ownThread,
+        outcome: "unconfirmed",
+      }),
+    ).toBe("allowed");
   });
 });
 

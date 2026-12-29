@@ -624,10 +624,28 @@ describe("the agent endpoint for an MCP client on this computer", () => {
       ),
       { sourceClass: "loopback" },
     );
-    expect(await unticked?.json()).toEqual({
+    expect(await unticked?.json()).toMatchObject({
       jsonrpc: "2.0",
       id: 7,
-      error: { code: -32602, message: "Unknown tool: start_work" },
+      result: {
+        isError: true,
+        structuredContent: {
+          error: { category: "forbidden" },
+        },
+      },
+    });
+    const unknownTool = await routes(
+      loopbackCall(
+        { grantId: readOnly, fingerprint: reader.fingerprint, privateKey: reader.pair.privateKey },
+        clock.now,
+        { id: 8, method: "tools/call", params: { name: "not_a_real_tool", arguments: {} } },
+      ),
+      { sourceClass: "loopback" },
+    );
+    expect(await unknownTool?.json()).toEqual({
+      jsonrpc: "2.0",
+      id: 8,
+      error: { code: -32602, message: "Unknown tool: not_a_real_tool" },
     });
     expect(dispatched).toEqual([]);
   });
@@ -1110,7 +1128,7 @@ describe("the agent endpoint for an MCP client on this computer", () => {
       }),
     ]);
 
-    // 4. Write, question-answer, and Project-binding tools are refused.
+    // 4. Write, question-answer, and Project-binding tools are refused with structured forbidden.
     for (const forbiddenTool of ["start_work", "send_message", "answer_question", "add_project"]) {
       const denied = (await (
         await callLoopback({
@@ -1119,8 +1137,14 @@ describe("the agent endpoint for an MCP client on this computer", () => {
           method: "tools/call",
           params: { name: forbiddenTool, arguments: {} },
         })
-      )?.json()) as { error?: { code: number } };
-      expect(denied.error?.code).toBe(-32602);
+      )?.json()) as {
+        result?: {
+          isError?: boolean;
+          structuredContent?: { error?: { category?: string } };
+        };
+      };
+      expect(denied.result?.isError).toBe(true);
+      expect(denied.result?.structuredContent?.error?.category).toBe("forbidden");
     }
 
     // 5. Revoking the grant immediately terminates both tool and event access.

@@ -1,5 +1,6 @@
 import {
   AGENT_ACCESS_EVENT_NAMES,
+  AGENT_MUTATION_RECEIPT_CAP_PER_CALLER,
   AGENT_MUTATION_RECEIPT_EVENT_NAMES,
   AgentDirectKeyRotatedV1,
   AgentGrantChangedV1,
@@ -60,6 +61,26 @@ export class AgentAccessProjection implements Projection {
     const name = String(event.eventName);
     if (name === AGENT_MUTATION_RECEIPT_EVENT_NAMES.claimed) {
       const claimed = decodeMutationClaimed(event.payload);
+      const alreadyPresent =
+        connection
+          .prepare(
+            `SELECT 1 AS present FROM agent_mutation_receipts
+             WHERE caller_id = ? AND tool_name = ? AND key_digest = ?
+             LIMIT 1`,
+          )
+          .get(claimed.callerId, claimed.toolName, claimed.keyDigest) !== undefined;
+      if (!alreadyPresent) {
+        const total = countAgentMutationReceiptsForCaller(connection, claimed.callerId);
+        if (total >= AGENT_MUTATION_RECEIPT_CAP_PER_CALLER) {
+          const needed = total - AGENT_MUTATION_RECEIPT_CAP_PER_CALLER + 1;
+          pruneExpiredAgentMutationReceipts(
+            connection,
+            claimed.callerId,
+            claimed.claimedAt,
+            needed,
+          );
+        }
+      }
       const tombstoneExpiresAt = new Date(
         Date.parse(claimed.expiresAt) + AGENT_MUTATION_RECEIPT_GRACE_TTL_MS,
       ).toISOString();
@@ -511,17 +532,36 @@ export function readPendingAgentMutationThreadIds(
   return rows.map((row) => row.thread_id);
 }
 
-export function countAgentMutationChargedTurnsForDay(
+export function countAgentMutationChargedTurnsSince(
   connection: SqliteConnection,
   callerId: string,
-  utcDay: string,
+  sinceIso: string,
 ): number {
   const row = connection
     .prepare(
       `SELECT count(*) AS total FROM agent_mutation_receipts
-       WHERE caller_id = ? AND budget_charged_day = ? AND budget_refunded = 0`,
+       WHERE caller_id = ?
+         AND budget_charged_day IS NOT NULL
+         AND budget_refunded = 0
+         AND claimed_at > ?`,
     )
-    .get(callerId, utcDay) as { readonly total: number } | undefined;
+    .get(callerId, sinceIso) as { readonly total: number } | undefined;
+  return row?.total ?? 0;
+}
+
+export function countPrunableAgentMutationReceipts(
+  connection: SqliteConnection,
+  callerId: string,
+  nowIso: string,
+): number {
+  const row = connection
+    .prepare(
+      `SELECT count(*) AS total FROM agent_mutation_receipts
+       WHERE caller_id = ?
+         AND outcome IN ('accepted', 'rejected')
+         AND tombstone_expires_at <= ?`,
+    )
+    .get(callerId, nowIso) as { readonly total: number } | undefined;
   return row?.total ?? 0;
 }
 

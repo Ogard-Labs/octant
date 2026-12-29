@@ -21,6 +21,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "./agentAccessService";
+import { agentToolPolicy } from "./agentAccessSession";
 import { AgentMutationReceiptService } from "./agentMutationReceiptService";
 
 const directories: string[] = [];
@@ -768,6 +769,273 @@ describe("AgentMutationReceiptService", () => {
       expect(
         receipts.read(AGENT_LOCAL_CLI_CALLER_ID, "send_message", sha256("cap-key-0"))?.outcome,
       ).toBe("unconfirmed");
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("returns recovered unconfirmed receipts on first lazy retry across a second service instance instead of idempotency-key-expired", () => {
+    const fixture = openFixture();
+    const first = fixture.open();
+    const grantId = createdGrantId(
+      first.access.execute(
+        { kind: "create", draft: { name: "Lazy bot", scope: makeScope(), days: 30 } },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      ),
+    );
+    const callerId = `grant:${grantId}`;
+    const threadId = randomUUID();
+    const keyDigest = sha256("lazy-unconfirmed-key-1");
+    const payloadDigest = sha256("lazy-unconfirmed-payload-1");
+    const at = new Date(fixture.clock.now).toISOString();
+    seedThreadCreated(first.connection, "chat", threadId, at);
+
+    const claimed = first.receipts.claim({
+      callerId,
+      toolName: "send_message",
+      keyDigest,
+      payloadDigest,
+      threadId,
+      plannedTurnId: randomUUID(),
+      mode: "chat",
+    });
+    expect(claimed.kind).toBe("claimed");
+    first.connection.close();
+
+    // Second service instance on the same SQLite DB retries immediately WITHOUT recoverPendingOnStartup().
+    const second = fixture.open();
+    try {
+      const retry = second.receipts.claim({
+        callerId,
+        toolName: "send_message",
+        keyDigest,
+        payloadDigest,
+        threadId,
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(retry).toMatchObject({
+        kind: "existing",
+        receipt: {
+          outcome: "unconfirmed",
+          threadId,
+          errorCategory: "unconfirmed",
+          refusalCode: "dispatch-unconfirmed",
+          budgetRefunded: false,
+        },
+      });
+    } finally {
+      second.connection.close();
+    }
+  });
+
+  it("preserves the pruned <= 512 capacity invariant and exact retained set across projection rebuild", () => {
+    const fixture = openFixture();
+    const { connection, runtime, receipts } = fixture.open();
+    try {
+      const callerId = AGENT_LOCAL_CLI_CALLER_ID;
+      for (let i = 0; i < AGENT_MUTATION_RECEIPT_CAP_PER_CALLER; i += 1) {
+        const kd = sha256(`rebuild-cap-${i}`);
+        const tid = randomUUID();
+        const turnId = randomUUID();
+        const c = receipts.claim({
+          callerId,
+          toolName: "send_message",
+          keyDigest: kd,
+          payloadDigest: sha256(`rebuild-payload-${i}`),
+          threadId: tid,
+          plannedTurnId: turnId,
+          mode: "chat",
+        });
+        expect(c.kind).toBe("claimed");
+        receipts.settle({
+          callerId,
+          toolName: "send_message",
+          keyDigest: kd,
+          outcome: "accepted",
+          threadId: tid,
+          mode: "chat",
+          turnId,
+        });
+      }
+      expect(
+        (
+          connection
+            .prepare("SELECT count(*) AS n FROM agent_mutation_receipts WHERE caller_id = ?")
+            .get(callerId) as { n: number }
+        ).n,
+      ).toBe(AGENT_MUTATION_RECEIPT_CAP_PER_CALLER);
+
+      // Advance 9 days (past 24h active + 7d grace) and claim key #513.
+      fixture.clock.now += 9 * 24 * 60 * 60 * 1_000;
+      const key513 = sha256("rebuild-cap-513");
+      const c513 = receipts.claim({
+        callerId,
+        toolName: "send_message",
+        keyDigest: key513,
+        payloadDigest: sha256("rebuild-payload-513"),
+        threadId: randomUUID(),
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(c513.kind).toBe("claimed");
+
+      const beforeCount = (
+        connection
+          .prepare("SELECT count(*) AS n FROM agent_mutation_receipts WHERE caller_id = ?")
+          .get(callerId) as { n: number }
+      ).n;
+      expect(beforeCount).toBe(AGENT_MUTATION_RECEIPT_CAP_PER_CALLER);
+      expect(receipts.read(callerId, "send_message", sha256("rebuild-cap-0"))).toBeUndefined();
+      expect(receipts.read(callerId, "send_message", key513)).toBeDefined();
+
+      const beforeRows = connection
+        .prepare("SELECT * FROM agent_mutation_receipts ORDER BY caller_id, tool_name, key_digest")
+        .all();
+
+      // Rebuild projection from event_journal from scratch.
+      const projection = runtime.projections.all().find((p) => p.name === "agent-access");
+      if (projection === undefined) throw new Error("Missing agent-access projection.");
+      projection.reset(connection);
+      const journalRows = connection
+        .prepare("SELECT * FROM event_journal ORDER BY global_sequence ASC")
+        .all() as ReadonlyArray<Record<string, unknown>>;
+      for (const row of journalRows) {
+        projection.apply(connection, {
+          globalSequence: Number(row["global_sequence"]) as never,
+          eventId: String(row["event_id"]) as never,
+          aggregateType: String(row["stream"]) as never,
+          aggregateId: String(row["aggregate_id"]) as never,
+          aggregateVersion: Number(row["aggregate_version"]) as never,
+          eventName: String(row["event_name"]) as never,
+          eventVersion: Number(row["event_version"]) as never,
+          hostId: String(row["host_id"]) as never,
+          correlationId: String(row["correlation_id"]) as never,
+          actor: {
+            kind: String(row["actor_kind"]) as "system",
+            actorId: String(row["actor_id"]) as never,
+          },
+          occurredAt: String(row["occurred_at"]) as never,
+          payload: JSON.parse(String(row["payload_json"])),
+        });
+      }
+
+      const afterCount = (
+        connection
+          .prepare("SELECT count(*) AS n FROM agent_mutation_receipts WHERE caller_id = ?")
+          .get(callerId) as { n: number }
+      ).n;
+      expect(afterCount).toBe(AGENT_MUTATION_RECEIPT_CAP_PER_CALLER);
+      expect(receipts.read(callerId, "send_message", sha256("rebuild-cap-0"))).toBeUndefined();
+      expect(receipts.read(callerId, "send_message", key513)).toBeDefined();
+      const afterRows = connection
+        .prepare("SELECT * FROM agent_mutation_receipts ORDER BY caller_id, tool_name, key_digest")
+        .all();
+      expect(afterRows).toEqual(beforeRows);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("unifies rolling 24-hour daily turn limits across keyed and unkeyed charges across UTC midnight and blocks unkeyed beforeTurn while a keyed pending claim holds runningTurns", async () => {
+    const fixture = openFixture();
+    fixture.clock.now = Date.parse("2026-11-11T23:30:00.000Z");
+    const { connection, access, receipts } = fixture.open();
+    try {
+      const grantId = createdGrantId(
+        access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Unified limit bot",
+              scope: makeScope({
+                limits: { runningTurns: 1, turnsPerDay: 2, requestsPerMinute: 60 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const grant = access.read(grantId);
+      if (grant === undefined) throw new Error("Missing grant.");
+      const callerId = `grant:${grantId}`;
+
+      // 1. Keyed pending claim at runningTurns: 1 blocks concurrent unkeyed beforeTurn().
+      const t1 = randomUUID();
+      const turn1 = randomUUID();
+      expect(
+        receipts.claim({
+          callerId,
+          toolName: "start_work",
+          keyDigest: sha256("midnight-key-1"),
+          payloadDigest: sha256("midnight-p1"),
+          threadId: t1,
+          plannedTurnId: turn1,
+          mode: "chat",
+        }).kind,
+      ).toBe("claimed");
+
+      const policy = agentToolPolicy(grant, {
+        service: access,
+        threadProject: () => ({}),
+        threadAccess: () => ({ kind: "chat", modelId: "m" }),
+      });
+      const dummySession = {
+        kind: "opened" as const,
+        windowId: "w",
+        send: async () => ({ status: 404, body: {} }),
+        close: async () => undefined,
+      };
+      const blockedUnkeyed = await policy.beforeTurn(dummySession);
+      expect(blockedUnkeyed).toMatchObject({ kind: "refused", category: "rate-limited" });
+
+      // Settle keyed claim 1 (now 1/2 turns used at 23:30Z).
+      receipts.settle({
+        callerId,
+        toolName: "start_work",
+        keyDigest: sha256("midnight-key-1"),
+        outcome: "accepted",
+        threadId: t1,
+        mode: "chat",
+        turnId: turn1,
+      });
+
+      // 2. Advance 1 hour across UTC midnight to 2026-11-12T00:30:00Z.
+      //    Keyed charge from 23:30Z STILL counts in the rolling 24h window!
+      fixture.clock.now = Date.parse("2026-11-12T00:30:00.000Z");
+      expect(access.list()[0]?.turnsToday).toBe(1);
+
+      // Unkeyed takeTurn consumes the 2nd of 2 turns in the rolling 24h window.
+      expect(access.takeTurn(grantId)).toBe(true);
+      expect(access.list()[0]?.turnsToday).toBe(2);
+
+      // Both a 3rd unkeyed turn AND a 3rd keyed claim are refused across midnight!
+      expect(access.takeTurn(grantId)).toBe(false);
+      expect(
+        receipts.claim({
+          callerId,
+          toolName: "start_work",
+          keyDigest: sha256("midnight-key-2"),
+          payloadDigest: sha256("midnight-p2"),
+          threadId: randomUUID(),
+          plannedTurnId: randomUUID(),
+          mode: "chat",
+        }),
+      ).toMatchObject({
+        kind: "refused",
+        category: "rate-limited",
+        refusalCode: "turn-budget-exceeded",
+      });
+
+      // 3. Advance to exactly 24h after keyed claim 1 (2026-11-12T23:30:00Z):
+      //    Keyed claim 1 expires from the rolling 24h window, unkeyed claim from 00:30Z stays!
+      fixture.clock.now = Date.parse("2026-11-12T23:30:00.000Z");
+      expect(access.list()[0]?.turnsToday).toBe(1);
+
+      // Advance to 2026-11-13T00:30:00Z: unkeyed claim also expires -> 0/2!
+      fixture.clock.now = Date.parse("2026-11-13T00:30:00.000Z");
+      expect(access.list()[0]?.turnsToday).toBe(0);
     } finally {
       connection.close();
     }

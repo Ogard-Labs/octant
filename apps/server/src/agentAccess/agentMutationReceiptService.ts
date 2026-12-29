@@ -33,12 +33,11 @@ import type { AgentMutationReceiptPort } from "@octant/cli/agent-tools";
 import { Schema } from "effect";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  countAgentMutationChargedTurnsForDay,
+  countAgentMutationChargedTurnsSince,
   countAgentMutationReceiptsForCaller,
-  deletePrunableAgentMutationReceipt,
+  countPrunableAgentMutationReceipts,
   hasAgentTurnAttribution,
   listPendingAgentMutationReceipts,
-  pruneExpiredAgentMutationReceipts,
   readAgentMutationReceipt,
   readPendingAgentMutationThreadIds,
 } from "../persistence/agentAccessProjection";
@@ -60,6 +59,7 @@ const decodeEventName = Schema.decodeUnknownSync(EventName);
  * is strictly isolated from every grant's UUID stream.
  */
 const LOCAL_CLI_AGGREGATE_ID = decodeAggregateId("a6e70000-0000-4000-8000-000000000001");
+const ROLLING_DAY_MS = 24 * 60 * 60 * 1_000;
 
 export interface AgentMutationReceiptServiceOptions {
   readonly connection: SqliteConnection;
@@ -71,9 +71,11 @@ export interface AgentMutationReceiptServiceOptions {
     | "nonIdempotentTurnsCount"
     | "nonIdempotentTurnStarts"
     | "threadOwner"
+    | "noteTurnThread"
     | "recordThreadStarted"
     | "recordTurnSent"
-  >;
+  > &
+    Partial<Pick<AgentAccessService, "markTurnAdmissionChanged">>;
   readonly uuid: () => string;
   readonly now?: () => number;
   /** Optional check whether a loopback CLI window authority is still live. */
@@ -192,6 +194,7 @@ export class AgentMutationReceiptService {
         input.keyDigest,
       );
 
+      let replacingPrunableExisting = false;
       if (existing !== undefined) {
         const retention = evaluateAgentMutationReceiptRetention({
           outcome: existing.outcome,
@@ -199,13 +202,7 @@ export class AgentMutationReceiptService {
           nowMs: now,
         });
         if (retention === "prunable") {
-          deletePrunableAgentMutationReceipt(
-            this.#options.connection,
-            callerId,
-            input.toolName,
-            input.keyDigest,
-            nowIso,
-          );
+          replacingPrunableExisting = true;
           existing = undefined;
         } else {
           // Never mutate or recover an existing non-pruned receipt on payload mismatch.
@@ -222,7 +219,7 @@ export class AgentMutationReceiptService {
               expiresAtMs: Date.parse(existing.expiresAt),
               nowMs: now,
             });
-            if (postRecoveryRetention !== "active") {
+            if (postRecoveryRetention === "expired-grace" || postRecoveryRetention === "prunable") {
               return refused("invalid-argument", "idempotency-key-expired");
             }
           } else if (retention === "expired-grace") {
@@ -232,15 +229,21 @@ export class AgentMutationReceiptService {
         }
       }
 
-      // Enforce per-caller cap (512): prune ONLY settled terminal rows past
-      // the 7-day grace window (oldest first), and fail closed if still full.
-      const total = countAgentMutationReceiptsForCaller(this.#options.connection, callerId);
-      if (total >= AGENT_MUTATION_RECEIPT_CAP_PER_CALLER) {
-        const needed = total - AGENT_MUTATION_RECEIPT_CAP_PER_CALLER + 1;
-        pruneExpiredAgentMutationReceipts(this.#options.connection, callerId, nowIso, needed);
-        const remaining = countAgentMutationReceiptsForCaller(this.#options.connection, callerId);
-        if (remaining >= AGENT_MUTATION_RECEIPT_CAP_PER_CALLER) {
-          return refused("rate-limited", "idempotency-capacity-exhausted");
+      // Enforce per-caller cap (512): read-only check before appending so
+      // projection replay applies the exact same oldest-terminal-first prune
+      // when `agent-access.mutation-claimed@1` is committed.
+      if (!replacingPrunableExisting) {
+        const total = countAgentMutationReceiptsForCaller(this.#options.connection, callerId);
+        if (total >= AGENT_MUTATION_RECEIPT_CAP_PER_CALLER) {
+          const needed = total - AGENT_MUTATION_RECEIPT_CAP_PER_CALLER + 1;
+          const prunable = countPrunableAgentMutationReceipts(
+            this.#options.connection,
+            callerId,
+            nowIso,
+          );
+          if (prunable < needed) {
+            return refused("rate-limited", "idempotency-capacity-exhausted");
+          }
         }
       }
 
@@ -257,23 +260,28 @@ export class AgentMutationReceiptService {
           this.#options.connection,
           callerId,
         );
-        const activeThreads = new Set<string>([
-          ...(input.liveRunningThreadIds ?? []),
-          ...pendingThreads,
-        ]);
+        const pendingSet = new Set(pendingThreads);
+        const liveNotPending = new Set(
+          (input.liveRunningThreadIds ?? []).filter((id) => !pendingSet.has(id)),
+        );
         const totalRunning =
-          activeThreads.size + this.#options.access.nonIdempotentTurnStarts(grantId);
+          pendingThreads.length +
+          liveNotPending.size +
+          this.#options.access.nonIdempotentTurnStarts(grantId);
         if (totalRunning >= grant.scope.limits.runningTurns) {
           return refused("rate-limited", "running-turns-limit");
         }
-        const today = utcDay(now);
-        const chargedToday =
+        const chargedInWindow =
           this.#options.access.nonIdempotentTurnsCount(grantId) +
-          countAgentMutationChargedTurnsForDay(this.#options.connection, callerId, today);
-        if (chargedToday >= grant.scope.limits.turnsPerDay) {
+          countAgentMutationChargedTurnsSince(
+            this.#options.connection,
+            callerId,
+            iso(now - ROLLING_DAY_MS),
+          );
+        if (chargedInWindow >= grant.scope.limits.turnsPerDay) {
           return refused("rate-limited", "turn-budget-exceeded");
         }
-        budgetChargedDay = today;
+        budgetChargedDay = utcDay(now);
       }
 
       const claimedAt = iso(now);
@@ -331,7 +339,7 @@ export class AgentMutationReceiptService {
       );
       if (current === undefined) return undefined;
       if (current.outcome !== "pending") return current;
-      if (input.outcome === "unconfirmed") {
+      if (input.outcome === "unconfirmed" || input.budgetRefunded === true) {
         const journalState = this.#inspectThreadJournal(
           current.mode,
           current.threadId,
@@ -350,6 +358,13 @@ export class AgentMutationReceiptService {
               ? {}
               : { createdProjectId: input.createdProjectId }),
           });
+        }
+        if (
+          input.outcome === "unconfirmed" &&
+          current.toolName === "start_work" &&
+          journalState.threadExists
+        ) {
+          return this.#settleLocked(current, input, { ensureCreatedThreadOwnership: true });
         }
       }
       return this.#settleLocked(current, input);
@@ -452,7 +467,16 @@ export class AgentMutationReceiptService {
   portForGrant(grant: AgentGrant): AgentMutationReceiptPort {
     const callerId = `grant:${String(grant.grantId)}`;
     return {
-      peek: async (toolName, keyDigest) => this.read(callerId, toolName, keyDigest),
+      peek: async (toolName, keyDigest) => {
+        const existing = this.read(callerId, toolName, keyDigest);
+        if (existing === undefined) return undefined;
+        const retention = evaluateAgentMutationReceiptRetention({
+          outcome: existing.outcome,
+          expiresAtMs: Date.parse(existing.expiresAt),
+          nowMs: this.#now(),
+        });
+        return retention === "prunable" ? undefined : existing;
+      },
       claim: async (input) =>
         this.claim({
           callerId,
@@ -572,22 +596,30 @@ export class AgentMutationReceiptService {
         ...(decision.budgetRefunded ? { budgetRefunded: true as const } : {}),
       });
     }
-    return this.#settleLocked(receipt, {
-      callerId: receipt.callerId,
-      toolName: receipt.toolName,
-      keyDigest: receipt.keyDigest,
-      outcome: "unconfirmed",
-      threadId: receipt.threadId,
-      mode: receipt.mode,
-      ...(createdProjectId === undefined ? {} : { createdProjectId }),
-      errorCategory: decision.errorCategory,
-      refusalCode: decision.refusalCode,
-    });
+    return this.#settleLocked(
+      receipt,
+      {
+        callerId: receipt.callerId,
+        toolName: receipt.toolName,
+        keyDigest: receipt.keyDigest,
+        outcome: "unconfirmed",
+        threadId: receipt.threadId,
+        mode: receipt.mode,
+        ...(createdProjectId === undefined ? {} : { createdProjectId }),
+        errorCategory: decision.errorCategory,
+        refusalCode: decision.refusalCode,
+      },
+      {
+        ensureCreatedThreadOwnership:
+          receipt.toolName === "start_work" && journalState.threadExists,
+      },
+    );
   }
 
   #settleLocked(
     current: AgentMutationReceipt,
     input: SettleAgentMutationInput,
+    options: { readonly ensureCreatedThreadOwnership?: boolean } = {},
   ): AgentMutationReceipt {
     const settledAt = iso(this.#now());
     this.#append(current.callerId, AGENT_MUTATION_RECEIPT_EVENT_NAMES.settled, {
@@ -605,20 +637,24 @@ export class AgentMutationReceiptService {
       settledAt,
     });
 
-    if (input.outcome === "accepted") {
-      const grantId = grantIdOfCaller(current.callerId);
-      if (grantId !== undefined) {
-        if (
-          current.toolName === "start_work" &&
-          this.#options.access.threadOwner(input.threadId) === undefined
-        ) {
-          this.#options.access.recordThreadStarted({
-            grantId,
-            threadId: input.threadId,
-            mode: input.mode,
-            ...(current.projectId === undefined ? {} : { projectId: String(current.projectId) }),
-          });
-        }
+    const grantId = grantIdOfCaller(current.callerId);
+    if (grantId !== undefined) {
+      if (
+        (input.outcome === "accepted" || options.ensureCreatedThreadOwnership === true) &&
+        current.toolName === "start_work" &&
+        this.#options.access.threadOwner(input.threadId) === undefined
+      ) {
+        this.#options.access.recordThreadStarted({
+          grantId,
+          threadId: input.threadId,
+          mode: input.mode,
+          ...(current.projectId === undefined ? {} : { projectId: String(current.projectId) }),
+        });
+      }
+      if (input.outcome === "accepted" || input.outcome === "unconfirmed") {
+        this.#options.access.noteTurnThread(grantId, input.threadId, input.mode);
+      }
+      if (input.outcome === "accepted") {
         const turnKey = input.turnId ?? current.plannedTurnId;
         if (!hasAgentTurnAttribution(this.#options.connection, input.threadId, turnKey)) {
           this.#options.access.recordTurnSent({
@@ -629,6 +665,7 @@ export class AgentMutationReceiptService {
           });
         }
       }
+      this.#options.access.markTurnAdmissionChanged?.(grantId);
     }
 
     const updated = readAgentMutationReceipt(

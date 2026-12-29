@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_SCOPE, AGENT_PROOF_HEADER } from "@octant/contracts";
 import {
+  AGENT_MCP_TOOLS,
   agentToolList,
   callAgentTool,
   formatAgentToolResponse,
@@ -224,21 +225,37 @@ export function createAgentAccessListenerRouteHandler(
     }
 
     const name = params?.["name"];
-    if (typeof name !== "string" || !agentToolList(policy).some((tool) => tool["name"] === name)) {
+    if (typeof name !== "string" || !AGENT_MCP_TOOLS.some((tool) => tool["name"] === name)) {
       return rpc(failure(id, -32602, `Unknown tool: ${String(name)}`));
     }
     // A grant revoked while the body uploaded, or since it was read, aborts
     // the signal the tool run binds to; refuse before the tool runs.
     if (authenticated.signal.aborted) return unauthorized();
+    const answer = (value: ToolAnswer) => complete(formatAgentToolResponse(value));
+    if (!agentToolList(policy).some((tool) => tool["name"] === name)) {
+      const denied: ToolAnswer = {
+        value:
+          name === "add_project"
+            ? "Adding a Project stays with the person, at the host."
+            : `This agent's grant does not include ${name === "restore_thread" ? "archive_thread" : name}.`,
+        isError: true,
+        errorCategory: "forbidden",
+      };
+      return rpc(answer(denied));
+    }
+    const toolArgs = asObject(params?.["arguments"]) ?? {};
+    const deferSseHeaders = typeof toolArgs["idempotencyKey"] === "string";
+    const readyToStream = Promise.withResolvers<void>();
     const streamAbort = new AbortController();
     const signal = AbortSignal.any([authenticated.signal, requestSignal, streamAbort.signal]);
-    const call = callAgentTool(name, asObject(params?.["arguments"]) ?? {}, {
+    const call = callAgentTool(name, toolArgs, {
       openSession: async () => createAgentSession({ grant, signal, deps: options.session }),
       signal,
       policy,
       ...(options.mutationReceipts === undefined
         ? {}
         : { mutationReceipts: options.mutationReceipts.portForGrant(grant) }),
+      ...(deferSseHeaders ? { onReadyToStream: () => readyToStream.resolve() } : {}),
       cursorKey,
       includeLocalDeepLinks: sourceClass === "loopback",
       ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
@@ -247,11 +264,29 @@ export function createAgentAccessListenerRouteHandler(
       isError: true,
       errorCategory: "failed",
     }));
-    const answer = (value: ToolAnswer) => complete(formatAgentToolResponse(value));
     if (!(request.headers.get("accept") ?? "").includes("text/event-stream")) {
       const resolved = await call;
-      if (resolved.unauthorized === true) return unauthorized();
+      if (resolved.unauthorized === true || authenticated.signal.aborted) return unauthorized();
       return rpc(answer(resolved));
+    }
+    // For idempotent calls over SSE (including signed bridge coalescing), do not
+    // commit HTTP 200 SSE headers until authorization and coalescing resolve so
+    // a grant revoked in flight returns HTTP 401 unauthorized instead of 200 SSE.
+    if (deferSseHeaders) {
+      const gate = await Promise.race([
+        call.then((resolved) => ({ kind: "done" as const, resolved })),
+        readyToStream.promise.then(() => ({ kind: "stream" as const })),
+      ]);
+      if (gate.kind === "done") {
+        if (gate.resolved.unauthorized === true || authenticated.signal.aborted) {
+          return unauthorized();
+        }
+        return new Response(`event: message\ndata: ${JSON.stringify(answer(gate.resolved))}\n\n`, {
+          status: 200,
+          headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+        });
+      }
+      if (authenticated.signal.aborted) return unauthorized();
     }
     // A waiting call can outlast the server's idle limit, so the answer comes
     // as one server-sent event after comment frames that keep the line open.
@@ -286,9 +321,11 @@ export function createAgentAccessListenerRouteHandler(
             if (closed) return;
             closed = true;
             try {
-              controller.enqueue(
-                encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
-              );
+              if (value.unauthorized !== true && !authenticated.signal.aborted) {
+                controller.enqueue(
+                  encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
+                );
+              }
               controller.close();
             } catch {
               // The client disconnected before the final frame was written.
