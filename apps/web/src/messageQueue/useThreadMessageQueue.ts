@@ -337,6 +337,20 @@ export function useThreadMessageQueue(options: {
     setBusy(false);
     setUncertain(false);
     setMessage(undefined);
+    return () => {
+      for (const [id, owner] of ownedReceipts.current) {
+        unregisterLiveSubmitter(id, owner);
+      }
+      ownedReceipts.current.clear();
+      if (active.current === scope) active.current = undefined;
+    };
+  }, [scope]);
+  useEffect(() => {
+    if (client === undefined) {
+      setSnapshot(undefined);
+      setAvailable(false);
+      return;
+    }
     // Visibility recovery belongs to useVisibleRefresh; focus and storage
     // stay here because they are queue-specific wake sources.
     const reconnect = () => {
@@ -347,13 +361,8 @@ export function useThreadMessageQueue(options: {
     return () => {
       window.removeEventListener("focus", reconnect);
       window.removeEventListener("storage", reconnect);
-      for (const [id, owner] of ownedReceipts.current) {
-        unregisterLiveSubmitter(id, owner);
-      }
-      ownedReceipts.current.clear();
-      if (active.current === scope) active.current = undefined;
     };
-  }, [refresh, scope]);
+  }, [client, refresh]);
   const queueRevision = useThreadActivityRevision("threadMessageQueue");
   const refreshWithSignal = useCallback(async (signal: AbortSignal) => refresh(signal), [refresh]);
   useVisibleRefresh(
