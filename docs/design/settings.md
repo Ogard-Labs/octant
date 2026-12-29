@@ -2620,7 +2620,9 @@ grows with its rows rather than scroll inside the card; opened, it takes the
 card's width under the chart, the total and providers standing above it, since
 in the chart's column it grew the card beside an empty left column. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
-Explanations wait behind an info mark that opens on hover or a press: where the
+One visible line on each of the three sources says what it counts, since their figures for
+the same work differ, and inside Requests the thread table and Top consumers each say how
+they add up. Other explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,
 and what provider limits include. A state of the read itself (reading, failed,
 incomplete, no source) and the count of unpriced requests stay on the page.

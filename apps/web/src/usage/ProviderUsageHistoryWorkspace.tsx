@@ -253,6 +253,9 @@ export function ProviderUsageHistoryWorkspace(props: {
         </div>
       ) : (
         <div className="provider-history__content">
+          <p className="usage-workspace__note">
+            What your providers recorded on this computer, in Octant or outside it.
+          </p>
           <p className="provider-history__status" role="status">
             {READ_STATE_WORDS[usageHistoryReadState(current)]}
           </p>

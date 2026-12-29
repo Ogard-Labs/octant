@@ -459,8 +459,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 : copied === "failed"
                   ? "The report could not be copied."
                   : props.embedded === true
-                    ? `Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
-                    : `Read at ${readAt(state.report.generatedAt, timeZone)}.`}
+                    ? `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)} · ${zoneWords}.`
+                    : `How Octant's turns ended. Read at ${readAt(state.report.generatedAt, timeZone)}.`}
       </p>
 
       {state.status === "failure" ? (

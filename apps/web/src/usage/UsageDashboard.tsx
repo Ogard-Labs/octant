@@ -299,6 +299,10 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </div>
       </div>
 
+      <p className="usage-workspace__note">
+        What Octant recorded for the requests it sent. Spending counts other work too.
+      </p>
+
       <UsageFilters
         filter={filter}
         onChange={setFilter}
@@ -1005,7 +1009,11 @@ function TopConsumersSection({
   readonly consumers: ReadonlyArray<UsageTopConsumer>;
 }) {
   return (
-    <SurfaceSection className="usage-dashboard__section" label="Top consumers">
+    <SurfaceSection
+      className="usage-dashboard__section"
+      label="Top consumers"
+      note="Counted request by request, so a thread's figures can differ from those under Threads."
+    >
       <div className="usage-dashboard__table-card">
         <table
           className="usage-dashboard__table usage-dashboard__table--two-labels usage-dashboard__table--consumers"
