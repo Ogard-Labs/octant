@@ -10,11 +10,11 @@ import {
   type OctantInstructionsText,
 } from "@octant/domain/octant-instructions-policy";
 import { looksLikeSecret } from "@octant/domain/secret-shaped-text-policy";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { SettingRow, SettingsState } from "./primitives";
+import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 import "./octant-instructions.css";
 
 export const YOUR_INSTRUCTIONS_PURPOSE = "Rules for working in Octant, sent with every new turn.";
@@ -233,56 +233,71 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
 
   if (client === undefined || view === undefined) {
     return (
-      <SettingRow
-        description={YOUR_INSTRUCTIONS_PURPOSE}
-        more={YOUR_INSTRUCTIONS_MORE}
-        label="Your instructions"
-        scope="host"
-        settingId="your-instructions"
-      >
-        <SettingsState kind={client !== undefined && !loadFailed ? "loading" : "empty"}>
-          {client === undefined
-            ? "Your instructions are shown on the computer running Octant."
-            : loadFailed
-              ? "Your instructions could not be read from this computer."
-              : "Reading your instructions…"}
-        </SettingsState>
-      </SettingRow>
+      <InstructionsSection title="For every thread">
+        <SettingRow
+          description={YOUR_INSTRUCTIONS_PURPOSE}
+          more={YOUR_INSTRUCTIONS_MORE}
+          label="Your instructions"
+          scope="host"
+          settingId="your-instructions"
+        >
+          <SettingsState kind={client !== undefined && !loadFailed ? "loading" : "empty"}>
+            {client === undefined
+              ? "Your instructions are shown on the computer running Octant."
+              : loadFailed
+                ? "Your instructions could not be read from this computer."
+                : "Reading your instructions…"}
+          </SettingsState>
+        </SettingRow>
+      </InstructionsSection>
     );
   }
   return (
     <>
-      <InstructionsField
-        busy={busy}
-        canChange={view.canChange}
-        example={YOUR_INSTRUCTIONS_EXAMPLE}
-        focused={props.focusedSetting === "your-instructions"}
-        label="Your instructions"
-        onSave={(value) => void save("instructions", value)}
-        problem={problem?.field === "instructions" ? problem.message : undefined}
-        purpose={YOUR_INSTRUCTIONS_PURPOSE}
-        purposeMore={YOUR_INSTRUCTIONS_MORE}
-        scope="host"
-        settingId="your-instructions"
-        text="person"
-        value={view.instructions}
-      />
-      <InstructionsField
-        busy={busy}
-        canChange={view.canChange}
-        example={ORCHESTRATION_EXAMPLE}
-        focused={props.focusedSetting === "orchestration-instructions"}
-        label="Orchestration"
-        onSave={(value) => void save("orchestration", value)}
-        problem={problem?.field === "orchestration" ? problem.message : undefined}
-        purpose={ORCHESTRATION_PURPOSE}
-        purposeMore={ORCHESTRATION_MORE}
-        scope="host"
-        settingId="orchestration-instructions"
-        text="orchestration"
-        value={view.orchestration}
-      />
+      <InstructionsSection title="For every thread">
+        <InstructionsField
+          busy={busy}
+          canChange={view.canChange}
+          example={YOUR_INSTRUCTIONS_EXAMPLE}
+          focused={props.focusedSetting === "your-instructions"}
+          label="Your instructions"
+          onSave={(value) => void save("instructions", value)}
+          problem={problem?.field === "instructions" ? problem.message : undefined}
+          purpose={YOUR_INSTRUCTIONS_PURPOSE}
+          purposeMore={YOUR_INSTRUCTIONS_MORE}
+          scope="host"
+          settingId="your-instructions"
+          text="person"
+          value={view.instructions}
+        />
+      </InstructionsSection>
+      <InstructionsSection title="For coordinators">
+        <InstructionsField
+          busy={busy}
+          canChange={view.canChange}
+          example={ORCHESTRATION_EXAMPLE}
+          focused={props.focusedSetting === "orchestration-instructions"}
+          label="Orchestration"
+          onSave={(value) => void save("orchestration", value)}
+          problem={problem?.field === "orchestration" ? problem.message : undefined}
+          purpose={ORCHESTRATION_PURPOSE}
+          purposeMore={ORCHESTRATION_MORE}
+          scope="host"
+          settingId="orchestration-instructions"
+          text="orchestration"
+          value={view.orchestration}
+        />
+      </InstructionsSection>
     </>
+  );
+}
+
+/** One heading for who the text under it reaches. */
+function InstructionsSection(props: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <SettingsSection title={props.title}>
+      <div className="setgroup">{props.children}</div>
+    </SettingsSection>
   );
 }
 

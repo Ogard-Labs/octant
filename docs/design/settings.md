@@ -258,9 +258,11 @@ something, and a row whose control is not ready takes focus itself.
   A folder thread runs at a level as a general thread does, so the Access row
   for folder threads says what Default access says of the same level and Strict,
   in the sentence and behind the details mark (2026-12-29).
-- **Instructions** holds Your instructions and Orchestration, what every agent
-  reads first. The section is not named after its first row, which read as a
-  heading said twice.
+- **Instructions** holds Your instructions and Orchestration. Each stands under
+  a heading that says who reads it: **For every thread** and **For
+  coordinators**. Neither heading is its row's name, which read as a heading
+  said twice. A long text scrolls inside its field, at most two fifths of the
+  window high, so its count, any error and Save stay in sight.
 - **Orchestration** holds how work is split between agents, whichever provider
   runs them, and how long they may take: Coordinators (who starts workers, where
   workers show, how many stay open, how many coordinators a Project has), Model

@@ -1429,14 +1429,10 @@ function ActiveSectionContent({
           className="settings-section-stack"
           id="settings-instructions"
         >
-          <SettingsSection title="For every thread">
-            <div className="setgroup">
-              <OctantInstructionsSettings
-                client={props.octantInstructionsClient}
-                focusedSetting={focusedSetting}
-              />
-            </div>
-          </SettingsSection>
+          <OctantInstructionsSettings
+            client={props.octantInstructionsClient}
+            focusedSetting={focusedSetting}
+          />
         </section>
       );
     case "threads":
