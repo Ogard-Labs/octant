@@ -116,7 +116,7 @@ function normalizeAddresses(settings: WebSearchSettings): AddressCheck {
         return {
           kind: "invalid",
           message:
-            "A backend address must use HTTPS, or HTTP on a loopback address, with no credentials, query, or fragment.",
+            "A search service's address must use HTTPS, or HTTP on this computer, with no user name, query or fragment.",
         };
       }
       throw error;
@@ -482,11 +482,15 @@ export class WebSearchSettingsService {
       return {
         kind: "refused",
         code: "unknown-entry",
-        message: "Save the backend before its key.",
+        message: "Save the search service before its key.",
       };
     }
     if (!WEB_SEARCH_BACKEND_OFFERS[entry.kind].takesKey || entry.credentialRef === undefined) {
-      return { kind: "refused", code: "key-not-taken", message: "This backend takes no key." };
+      return {
+        kind: "refused",
+        code: "key-not-taken",
+        message: "This search service takes no key.",
+      };
     }
     if (this.#keys === undefined) {
       return {
@@ -518,7 +522,7 @@ export class WebSearchSettingsService {
       return {
         kind: "refused",
         code: "unknown-entry",
-        message: "The backend changed while its key was saved. Save the key again.",
+        message: "The search service changed while its key was saved. Save the key again.",
       };
     }
     this.#refusedKeys.delete(String(entry.id));

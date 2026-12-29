@@ -112,7 +112,7 @@ describe("saving web search settings", () => {
     ).toMatchObject({
       kind: "refused",
       code: "address-required",
-      message: "SearXNG needs the address of its instance.",
+      message: "SearXNG needs an address.",
     });
   });
 

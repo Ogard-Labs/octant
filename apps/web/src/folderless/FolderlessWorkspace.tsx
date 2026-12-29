@@ -3273,7 +3273,7 @@ function researchBackend(
   }
   return observation?.capabilities.nativeWebResearch === "supported"
     ? { kind: "selected", backend: "provider-native" }
-    : { kind: "unavailable", reason: "No compatible research backend is available." };
+    : { kind: "unavailable", reason: "No search service works with this provider." };
 }
 
 /** The person's own prompts in a text thread, newest first: none that anyone else sent. */

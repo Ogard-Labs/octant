@@ -178,8 +178,8 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
 
 // Sentences where "host" names something distinct from the computer Octant runs
 // on: network egress hosts, SSH host aliases / known hosts / host keys, HTTP
-// host headers, loopback hosts, S3 virtual-host addressing, an external web
-// search EU host, or the privacy export filename.
+// host headers, loopback hosts, S3 virtual-host addressing, or the privacy
+// export filename.
 const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
   // Network egress hosts a command, language server, or Project may reach.
   {
@@ -207,9 +207,8 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
     where: /^automation\/workflows\/workflowPresentation\.ts:/,
     text: /^A host restart cut off the step's turn;/,
   },
-  // S3 virtual-host bucket addressing and external web-search EU host.
+  // S3 virtual-host bucket addressing.
   { where: /^settings\/SyncSettingsSection\.tsx:/, text: /\bvirtual-host\b/i },
-  { where: /^settings\/WebSearchSettingsView\.tsx:/, text: /\bEU host\b/ },
   // Exported file name on disk.
   { where: /^host\/HostPrivacyExport\.tsx:/, text: /^Saved octant-host-export\.ndjson\.$/ },
 ];

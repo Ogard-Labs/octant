@@ -1537,6 +1537,23 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-web-search",
+    render: () => (
+      <SettingsView
+        hostControlClient={{ readWebSearch: async () => WEB_SEARCH } as never}
+        initialDeepLink={{ section: "integrations" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
     id: "settings-usage-unpriced",
     render: () => (
       <SettingsView
@@ -2157,6 +2174,38 @@ function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolea
     />
   );
 }
+
+/** Two search services of a person who keeps to the EU: one ready, one held back. */
+const WEB_SEARCH = {
+  source: "saved",
+  settings: {
+    policy: "eu-only",
+    backends: [
+      {
+        id: "00000000-0000-4000-8000-0000000000b1",
+        kind: "searxng",
+        address: "https://search.example/",
+        enabled: true,
+        statesZdr: false,
+        statesEuProcessing: true,
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000b2",
+        kind: "mojeek",
+        enabled: true,
+        statesZdr: true,
+        statesEuProcessing: false,
+      },
+    ],
+  },
+  states: [
+    { id: "00000000-0000-4000-8000-0000000000b1", state: { kind: "ready" } },
+    {
+      id: "00000000-0000-4000-8000-0000000000b2",
+      state: { kind: "not-eligible", reason: "eu-processing-not-stated" },
+    },
+  ],
+};
 
 export const SCENES: ReadonlyArray<VisualScene> = [...SCENE_LIST, ...MEASURED_SCENES].map(
   (meta) => {

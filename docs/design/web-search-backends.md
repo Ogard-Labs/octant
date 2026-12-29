@@ -362,14 +362,16 @@ These tools already mark the thread as having read outside content.
 
 Web search ends Settings › Integrations, after the services, in the Tools group
 ([Settings](settings.md#groups-and-pages)), under two headings that name it,
-**Web search** and **Web search backends**. It shows:
+**Web search** and **Web search services**. The interface says search service, in
+these rows and in what the computer answers; backend is this document's and the
+code's word (2026-12-29). It shows:
 
 - the data policy, as a choice of the four policies;
 - the backend list, reorderable, each row with its kind, region, the two
   statements, and its state in words: Ready in the working ink, Needs key and
   **Held back until you state it keeps no record** (or that it processes in the
   EU or UK) in the held ink, since the person can change it, and Off plain;
-- Add backend, which asks for the kind, then the address, key, region, and
+- **Add a search service**, which asks for the kind, then the address, key, region, and
   statements the kind takes. An address the host would refuse keeps what the
   person typed and gets one red line under the add line, with the field marked
   invalid: said when the person leaves the field or presses Add, checked as the
@@ -380,10 +382,11 @@ Web search ends Settings › Integrations, after the services, in the Tools grou
 - no Save of its own: each change (the policy, a switch, a statement, a move,
   a removal, an added backend) is saved as it is made, as every other Settings
   row is, and a refusal puts the saved list back with the host's reason. A lone
-  Save under Add backend did not say what it saved;
+  Save under the add row did not say what it saved;
 - a line saying the policy covers only these backends, while a provider's own
   search and a vendor runtime's own web tools run as they do on their own,
-  with a link to the research route in Settings › Threads.
+  with a button, **Search used for research**, that opens that row in
+  Settings › Threads.
 
 Settings › Threads keeps the research route; its SearXNG address field moves here as the first backend
 entry, and a link to the old field opens this page.

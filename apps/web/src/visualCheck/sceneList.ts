@@ -811,6 +811,13 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
   // Threads with the rows a computer's own thread settings draw, Access first.
   { id: "settings-threads-access", measureAt: [NARROW] },
+  // The search services a person added, with the row that adds one more.
+  {
+    id: "settings-web-search",
+    waitFor: '[data-setting-id="web-search-add"]',
+    scrollTo: '[data-setting-id="web-search-policy"]',
+    measureAt: [NARROW],
+  },
   // Instructions as a new person meets them, with the example each empty field shows.
   {
     id: "settings-instructions-empty",

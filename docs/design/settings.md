@@ -2665,7 +2665,7 @@ read from, its key field for a kind that takes one, and Move up, Move down,
 and Remove; the row's meta is its state as the host reports it (Ready, Needs
 key, Held back until you state what the policy asks for, Off, or Not saved). Each change
 is saved as it is made, and a refusal puts the saved list back with the host's
-reason. A wrong address in Add backend is said under its own field and keeps
+reason. A wrong address in **Add a search service** is said under its own field and keeps
 what was typed. A key is asked for only once the list
 holding its entry is saved; it goes to the host's credential store and the
 field empties. The SearXNG address stands here alone: a link to

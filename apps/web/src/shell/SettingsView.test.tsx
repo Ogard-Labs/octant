@@ -4065,10 +4065,10 @@ describe("SettingsView", () => {
     expectOpen("Integrations");
     const page = within(screen.getByRole("main"));
     // Each heading names web search, since GitHub and Linear share the page.
-    expect(await page.findByRole("heading", { name: "Web search backends" })).toBeVisible();
+    expect(await page.findByRole("heading", { name: "Web search services" })).toBeVisible();
     expect(
       page.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Built-in integrations", "Web search", "Web search backends"]);
+    ).toEqual(["Built-in integrations", "Web search", "Web search services"]);
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="web-search-add"]')).toHaveAttribute(
         "data-focused",

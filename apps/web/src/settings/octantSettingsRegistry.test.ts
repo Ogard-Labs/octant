@@ -58,6 +58,7 @@ describe("octantSettingsRegistry", () => {
     ["Octant Shield's Judge", "Octant Shield's reviewer"],
     ["Memory distilling", "Writing memories"],
     ["Default research backend", "Search used for research"],
+    ["Add a web search backend", "Add a web search service"],
     ["Tool-call pause limit", "Time allowed for a running tool"],
     ["Compact Octant threads", "Compact threads on Octant's agent"],
     ["Compact runtime threads", "Compact threads on a provider's agent"],

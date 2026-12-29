@@ -1778,9 +1778,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("web-search-add"),
-          label: "Add a web search backend",
+          label: "Add a web search service",
           scope: "host",
-          keywords: "add backend searxng staan mojeek linkup brave exa key",
+          keywords: "add web search backend searxng staan mojeek linkup brave exa key",
         },
         {
           id: settingId("github-connection"),
