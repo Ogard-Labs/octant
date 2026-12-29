@@ -383,10 +383,10 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                           setRecording(recording === row.id ? undefined : row.id);
                         }}
                         size="sm"
-                        variant={recording === row.id ? "secondary" : "ghost"}
+                        variant={recording === row.id ? "outline" : "ghost"}
                       >
                         {recording === row.id ? (
-                          "Press the keys…"
+                          "Press the keys, or Esc to cancel"
                         ) : reading.keys === undefined ? (
                           <span className="keybinding-settings__unset">Not set</span>
                         ) : (

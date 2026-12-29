@@ -224,7 +224,7 @@ describe("KeybindingSettings", () => {
 
     const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
     await user.click(zen);
-    expect(zen).toHaveTextContent("Press the keys…");
+    expect(zen).toHaveTextContent("Press the keys, or Esc to cancel");
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
@@ -359,7 +359,7 @@ describe("KeybindingSettings", () => {
     await user.click(next);
     // A bare Escape cancels recording; one held with a modifier is the chord.
     fireEvent.keyDown(next, { key: "Escape" });
-    expect(next).not.toHaveTextContent("Press the keys…");
+    expect(next).not.toHaveTextContent("Press the keys, or Esc to cancel");
     await user.click(next);
     fireEvent.keyDown(next, { key: "Escape", altKey: true });
 

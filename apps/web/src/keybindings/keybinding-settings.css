@@ -25,7 +25,10 @@
   gap: 2px;
 }
 
+/* A line of its own under the row: beside the key it pushed that row's key
+   out of the column every other one ends on. */
 .keybinding-settings__warning {
+  flex-basis: 100%;
   color: var(--octant-warning-text);
   font-size: var(--oct-text-xs);
 }
@@ -80,7 +83,7 @@
 
 .keybinding-settings__list
   > li
-  > [data-slot="button"]:last-child:has(
+  > [data-slot="button"]:not(:has(~ [data-slot="button"])):has(
     > :is(.keybinding-settings__unset, .keybinding-settings__keys)
   ) {
   margin-inline-end: calc(-1 * var(--oct-space-2));
