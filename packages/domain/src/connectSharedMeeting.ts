@@ -81,6 +81,20 @@ export interface SharedUpkeep {
   readonly unstated: ReadonlyArray<string>;
 }
 
+/** The card that each acceptance goes by, which is the one with the highest number. */
+export function newestSharedCards(
+  statements: ReadonlyArray<SharedOwnCard>,
+): ReadonlyMap<string, SharedOwnCard> {
+  const newest = new Map<string, SharedOwnCard>();
+  for (const each of statements) {
+    const before = newest.get(each.statement.entry);
+    if (before === undefined || before.statement.number < each.statement.number) {
+      newest.set(each.statement.entry, each);
+    }
+  }
+  return newest;
+}
+
 /**
  * What a computer that is in does for its person's others: lets in those that
  * it knows, and drops a card whose acceptance is over or that the same computer
@@ -94,13 +108,7 @@ export function sharedUpkeep(
   const person = book.cards[card]?.person;
   const held = person === undefined ? [] : (book.people[person]?.cards ?? []);
   if (book.closed !== undefined || held.length === 0) return { admit: [], drop: [], unstated: [] };
-  const newest = new Map<string, SharedOwnCard>();
-  for (const each of statements) {
-    const before = newest.get(each.statement.entry);
-    if (before === undefined || before.statement.number < each.statement.number) {
-      newest.set(each.statement.entry, each);
-    }
-  }
+  const newest = newestSharedCards(statements);
   const stated = new Map(statements.map((each) => [each.name, each]));
   const isOver = (name: string): boolean => {
     const own = stated.get(name);
