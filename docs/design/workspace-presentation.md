@@ -2784,7 +2784,8 @@ something on the desk is one destination, not two: the Add sheet shows each
 kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
 two that take a value, a timer's minutes and a link, as one line each. The
 Appearance sheet reads
-Look (one Dim dial that darkens every ground, window opacity, picture fit),
+Look (**Dim background**, one dial that darkens every ground; **Window
+opacity**, how solid the windows are; and the picture's fit),
 Effect (Off, Pixelate, or Dither, with pixel size and tones), then Background
 as one grid of pictures that opens on App background and Your picture. Pixelate
 and Dither print a picture ground at one canvas pixel per cell and upscale it
