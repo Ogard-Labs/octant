@@ -70,6 +70,11 @@ export interface CanvasCommentsPanelProps {
    */
   readonly focusedPart?: { readonly kind: "node" | "edge"; readonly id: string };
   /**
+   * How many times a reader has opened the drawer on a part. Opened again on
+   * the same one, a new comment lands there again, whatever was picked since.
+   */
+  readonly openings?: number;
+  /**
    * An area a reader has just marked on a block. The next comment lands on
    * it unless the reader picks another anchor, which gives the area up.
    */
@@ -517,19 +522,23 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           : `block:${props.focusedBlockId}`;
   useEffect(() => {
     if (focusedChoiceId !== undefined) setAnchorId(focusedChoiceId);
-  }, [focusedChoiceId]);
-  // The box offers a part before the person picks one, and holds on to it as
-  // it does to a picked one. What a comment is on changes only by the person's
-  // own hand: when that part leaves the artifact, the picker asks for another.
+  }, [focusedChoiceId, props.openings]);
+  // The box offers a part before the person picks one, and once a comment is
+  // begun it holds on to that part as it does to a picked one. What the comment
+  // is on then changes only by the person's own hand: when the part leaves the
+  // artifact, the picker asks for another. Before that there is nothing to
+  // lose, and the box offers the first part the artifact has.
   const offered = focusedChoiceId ?? choices[0]?.id;
-  if (anchorId === undefined && offered !== undefined) setAnchorId(offered);
+  const begun = body !== "" || alsoIds.length > 0;
+  if (anchorId === undefined && begun && offered !== undefined) setAnchorId(offered);
+  const onId = anchorId ?? offered;
   // A reader focused on a row or block that a later version removed has
   // nothing to add a comment to, and a comment on another part would be hidden
   // by the focused filter, so the composer is withheld until the reader shows
   // all comments or picks again.
   const focusLeftCanvas =
     focusedChoiceId !== undefined &&
-    anchorId === focusedChoiceId &&
+    onId === focusedChoiceId &&
     !choices.some((choice) => choice.id === focusedChoiceId);
   // A drawn mark leads the picker while it waits for its comment. Its block
   // may have left the Canvas since it was made, and then there is no mark.
@@ -552,7 +561,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           },
     [draftMark, draftBlockLabel],
   );
-  const selectedAnchor = draftChoice ?? choices.find((choice) => choice.id === anchorId);
+  const selectedAnchor = draftChoice ?? choices.find((choice) => choice.id === onId);
   // A drawn mark stands alone: its area or line is drawn over one block.
   const firstPart = selectedAnchor === undefined ? undefined : partOf(selectedAnchor.anchor);
   const alsoChoices =

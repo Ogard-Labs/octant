@@ -665,12 +665,17 @@ describe("CanvasCommentsPanel", () => {
       const accepted = send.mockResolvedValue({ kind: "accepted", canvasId, sequence: 1 });
       return (
         definition: typeof canvasFixture,
-        on: { readonly block?: string; readonly part?: string } = {},
+        on: {
+          readonly block?: string;
+          readonly part?: string;
+          readonly openings?: number;
+        } = {},
       ) => (
         <CanvasCommentsPanel
           author={author}
           canvasId={canvasId}
           definition={definition}
+          {...(on.openings === undefined ? {} : { openings: on.openings })}
           {...(on.block === undefined ? {} : { focusedBlockId: on.block })}
           {...(on.part === undefined
             ? {}
@@ -736,6 +741,35 @@ describe("CanvasCommentsPanel", () => {
       rerender(draw(canvasFixture));
       expect(on()).toHaveTextContent("Q3 Overview");
       expect(comment()).toBeEnabled();
+    });
+
+    it("offers the artifact's first part anew while no comment is begun", async () => {
+      const user = userEvent.setup();
+      const send = vi.fn();
+      const draw = drawer(send);
+      const { rerender } = render(draw(canvasFixture));
+      await screen.findByText("No comments yet.");
+      expect(on()).toHaveTextContent("Q3 Overview");
+      rerender(draw(without("heading-1")));
+      expect(on()).not.toHaveTextContent("Choose a part");
+      const offered = on().textContent;
+      await user.type(screen.getByLabelText("New comment"), "Hello");
+      expect(on()).toHaveTextContent(offered ?? "");
+      await user.click(comment());
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send.mock.calls[0]?.[0]).toMatchObject({ body: "Hello" });
+    });
+
+    it("goes back to the part it is opened on, though another was picked since", async () => {
+      const user = userEvent.setup();
+      const draw = drawer();
+      const { rerender } = render(draw(canvasFixture, { block: "heading-1", openings: 1 }));
+      await screen.findByText(/^No comments yet/);
+      await user.click(on());
+      await user.click(await screen.findByRole("option", { name: "Board" }));
+      expect(on()).toHaveTextContent("Board");
+      rerender(draw(canvasFixture, { block: "heading-1", openings: 2 }));
+      expect(on()).toHaveTextContent("Q3 Overview");
     });
 
     it("asks after Show all when it was the part the drawer was opened on", async () => {

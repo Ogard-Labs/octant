@@ -459,6 +459,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     canvasId: props.tab.canvasId,
   });
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpenings, setCommentsOpenings] = useState(0);
   const [focusedBlockId, setFocusedBlockId] = useState<string | undefined>(undefined);
   const [focusedRowId, setFocusedRowId] = useState<string | undefined>(undefined);
   const [focusedPart, setFocusedPart] = useState<
@@ -3493,6 +3494,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setFocusedPart(undefined);
     setDraftMark(undefined);
     setCommentsOpen(true);
+    setCommentsOpenings((count) => count + 1);
   };
   // The Comment tool: the drawer opens on the part the person pointed at.
   const openCommentsOnPick = (pick: CanvasCommentPick) => {
@@ -4409,6 +4411,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}
+              openings={commentsOpenings}
               {...(draftMark === undefined ? {} : { draftMark })}
             />
           </aside>
