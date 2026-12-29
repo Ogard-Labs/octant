@@ -383,6 +383,28 @@ describe("deleting an Octant Connect account", () => {
     ).toBeVisible();
   });
 
+  it("waits for what this computer has of the artifacts, also for Enter", async () => {
+    let asked = () => {};
+    const { commands } = settings(signedIn(), {
+      answer: obeys("now"),
+      library: libraryStatus(),
+      whenLibrary: new Promise<void>((resolve) => {
+        asked = resolve;
+      }),
+    });
+    const dialog = await ask();
+    const address = await within(dialog).findByLabelText("Type ada@example.com to delete it");
+    await userEvent.type(address, "ada@example.com{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Delete account" })).toBeDisabled();
+    expect(commands).toEqual([{ kind: "look-at-leaving" }]);
+    asked();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Delete account" })).toBeEnabled(),
+    );
+    await userEvent.type(address, "{Enter}");
+    await waitFor(() => expect(commands.at(-1)).toEqual({ kind: "delete-account", when: "now" }));
+  });
+
   it("stays open with the reason when it was not done", async () => {
     const { say } = settings(signedIn(), {
       answer: (command, status) =>

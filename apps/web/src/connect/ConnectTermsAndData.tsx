@@ -77,7 +77,7 @@ export function ConnectGoesRow(props: {
   return (
     <>
       <SettingRow
-        description={`Everything kept there goes ${connectMoment(props.goesAt, props.now)}. Any of your computers can stop it until then.`}
+        description={`Everything kept there goes ${connectMoment(props.goesAt, props.now)}, unless one of your computers stops it first.`}
         focused={props.focused}
         label="Your account will be deleted"
         scope="host"
@@ -211,7 +211,7 @@ export function ConnectDataRows(props: {
     <>
       {!props.offersCopy ? null : (
         <SettingRow
-          description={`Everything ${where} keeps about you, as a file to read. Artifacts and public links are not in it.`}
+          description={`Everything ${where} keeps about you, without your artifacts and public links.`}
           focused={props.focusedSetting === "connect-copy"}
           label="Your data"
           scope="host"
@@ -235,7 +235,7 @@ export function ConnectDataRows(props: {
         <SettingsState kind="error">{copied.refused}</SettingsState>
       )}
       <SettingRow
-        description={`Deletes everything ${where} keeps for you. Your artifacts stay on your computers.`}
+        description={`Deletes everything ${where} keeps for you and leaves the artifacts on your computers.`}
         focused={props.focusedSetting === "connect-delete-account"}
         label="Delete account"
         scope="host"
@@ -307,8 +307,10 @@ function ConnectDeleteDialog(props: {
   const when = may === "no" ? undefined : may;
   const isRead = library?.status !== undefined || library?.unread === true;
   const notHere = isRead ? connectLibraryNotHereWords(library?.status) : undefined;
+  // Enter asks as the button does, so neither comes before what would be lost is said.
+  const canDelete = when !== undefined && isRead && isTyped;
   const remove = async () => {
-    if (when === undefined || !isTyped || connect.busy) return;
+    if (!canDelete || connect.busy) return;
     const outcome = await run({ kind: "delete-account", when });
     if (outcome.refused === undefined) props.onDone(when, outcome.status?.signedIn?.goesAt);
     else setRefused(whyNot(outcome));
@@ -316,7 +318,7 @@ function ConnectDeleteDialog(props: {
   const errorId = `${id}-error`;
   return (
     <OctantFormDialog
-      confirmDisabled={when === undefined || !isRead || !isTyped}
+      confirmDisabled={!canDelete}
       confirmLabel={when === "later" ? "Delete in seven days" : "Delete account"}
       confirmReason={
         may === undefined

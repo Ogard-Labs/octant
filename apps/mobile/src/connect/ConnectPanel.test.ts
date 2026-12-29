@@ -564,6 +564,23 @@ describe("the terms of a service, a deletion that waits, and deleting the accoun
     }
   });
 
+  it("hears of an end asked for elsewhere while the page is open", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+    });
+    try {
+      const service: { notices?: Partial<ConnectNotices> } = {};
+      const { connect } = phone(signedIn, [], service);
+      await show({ connect });
+      expect(seen("mobile-connect-goes")).toBeNull();
+      service.notices = { goesAt: GOES_AT };
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(seen("mobile-connect-goes")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("deletes the account at once when no computer is on a list, once its address was typed", async () => {
     const { calls, connect } = phone(signedInAnd({ kind: "no-computer" }), [], { may: "now" });
     await show({ connect });

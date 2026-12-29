@@ -13,6 +13,7 @@ import type {
   ConnectTerms,
 } from "@octant/contracts/octant-connect";
 import { typography, useTheme } from "../../design-system";
+import { useMinute } from "../inbox/useMinute";
 import { spokenLocale, t, tShared } from "../language/translate";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
@@ -60,7 +61,11 @@ export function ConnectTermsSentence(props: {
   );
 }
 
-/** What the service says of the account itself, read anew after each answer to it. */
+/**
+ * What the service says of the account itself. Nothing tells a phone of a change,
+ * so it is read again every minute, when the person comes back to the app and
+ * after each answer to it.
+ */
 export function useConnectNotices(
   connect: Pick<ConnectDevice, "notices">,
   entryId: SignedIn["entryId"] | undefined,
@@ -71,7 +76,8 @@ export function useConnectNotices(
     const reply = await connect.notices();
     if (reply.status === "ok") setRead({ of: entryId, notices: reply.value });
   }, [connect, entryId]);
-  useEffect(() => void refresh(), [refresh]);
+  const minute = useMinute();
+  useEffect(() => void refresh(), [minute, refresh]);
   return { notices: read?.of === entryId ? read?.notices : undefined, refresh };
 }
 

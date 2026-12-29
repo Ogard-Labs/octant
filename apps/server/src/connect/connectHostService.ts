@@ -583,8 +583,11 @@ export class ConnectHostService {
           };
   }
 
-  /** Also while it waits to be accepted, since what it says is for whoever signed in. */
-  async #readNotices(): Promise<void> {
+  /**
+   * Also while it waits to be accepted, since what it says is for whoever signed in.
+   * The answer is whether the service said it now. What was read before stays otherwise.
+   */
+  async #readNotices(): Promise<boolean> {
     const every = this.#options.timing?.profileLookMs ?? CONNECT_PROFILE_LOOK_MS;
     this.#noticesDueAt = this.#now() + every;
     const reply = await this.#signed({
@@ -594,21 +597,22 @@ export class ConnectHostService {
     });
     if (reply.status === "refused" && reply.kind !== "not-found") {
       this.#noticesDueAt = this.#now() + Math.min(every, CONNECT_PROFILE_RETRY_MS);
-      return;
+      return false;
     }
     const { goesAt, terms } = reply.status === "ok" ? reply.value : {};
     this.#notices = {
       ...(terms === undefined ? {} : { terms }),
       ...(goesAt === undefined ? {} : { goesAt }),
     };
+    return reply.status === "ok";
   }
 
   async #acceptTerms(from: string): Promise<Refusal> {
     const refusal = await this.#asked(CONNECT_ROUTES.terms, { from });
-    await this.#readNotices();
+    const isRead = await this.#readNotices();
     if (refusal !== "not-found") return refusal;
-    // Others stand there by now, which the person has not seen.
-    return this.#notices.terms === undefined ? undefined : "terms-changed";
+    // Others stand there by now, which the person has not seen, or none at all.
+    return isRead && this.#notices.terms === undefined ? undefined : "terms-changed";
   }
 
   /** All that the service keeps, as a file that the person can read. */
@@ -671,10 +675,11 @@ export class ConnectHostService {
       path: CONNECT_ROUTES.leave,
       decode: decodeConnectDone,
     });
-    await this.#readNotices();
+    const isRead = await this.#readNotices();
+    if (reply.status === "ok") return undefined;
     // Another computer may have stopped it a moment before.
-    if (reply.status === "ok" || this.#notices.goesAt === undefined) return undefined;
-    return olderThanThis(reply.kind);
+    const isKept = isRead && this.#notices.goesAt === undefined;
+    return isKept ? undefined : olderThanThis(reply.kind);
   }
 
   /** A pass to publish one link on Connect's own share service; undefined for any other service. */

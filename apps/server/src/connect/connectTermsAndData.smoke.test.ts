@@ -302,6 +302,33 @@ describe("deleting the account", () => {
   );
 
   it(
+    "says that the account stays only when the service does, on a computer that knew of no end",
+    async () => {
+      const at = await service();
+      const { studio, laptop } = await two(at);
+      await run(studio, { kind: "delete-account", when: "later" });
+      let answers = false;
+      await laptop.connect.stop();
+      const back = laptop.make({
+        ...OFTEN,
+        fetch: async (url, init) => {
+          if (!answers) throw new Error("The network went away.");
+          return await fetch(url, init);
+        },
+      });
+      expect(back.status().signedIn).not.toHaveProperty("goesAt");
+      const away = await back.command({ kind: "keep-account" });
+      expect(away).toMatchObject({ status: "refused", kind: "unreachable" });
+
+      answers = true;
+      expect(await back.command({ kind: "keep-account" })).toMatchObject({ status: "ok" });
+      await studio.connect.look();
+      expect(studio.connect.status().signedIn).not.toHaveProperty("goesAt");
+    },
+    TEST_MS,
+  );
+
+  it(
     "is for nobody who came in with a mailed code and waits",
     async () => {
       const at = await service({ mail: true });

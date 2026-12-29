@@ -96,6 +96,8 @@ export function connectHub(options: {
   readonly terms?: ConnectTerms;
   readonly account?: () => unknown;
   readonly library?: ReturnType<typeof libraryStatus>;
+  /** The library says how it stands only after this. */
+  readonly whenLibrary?: Promise<void>;
   /** What the library answers a command, now or later, besides how it stands after. */
   readonly libraryAnswer?: (
     command: ConnectLibraryHostCommand,
@@ -137,6 +139,7 @@ export function connectHub(options: {
           return reply(answer);
         }
         case "connect-library":
+          await options.whenLibrary;
           return library === undefined ? { status: 404, body: undefined } : reply(library);
         case "connect-library-command": {
           if (library === undefined) return { status: 404, body: undefined };
