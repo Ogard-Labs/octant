@@ -17,6 +17,10 @@ interface WaitingRequest extends AskSummary {
   readonly card: HTMLElement;
   /** The person has pressed or typed in the card. */
   readonly used: boolean;
+  /** The caret's place on the desk is in the thread's composer. */
+  readonly atComposer: boolean;
+  /** A message is being written there, and the request must not take it away. */
+  readonly writing: boolean;
 }
 
 /**
@@ -59,7 +63,7 @@ export function useZenRequest(
     const asks = surface !== null && waiting !== undefined;
     if (surface !== null && !asks) delete surface.dataset["shows"];
     tell(asks ? arrange(surface, waiting, canOpen) : undefined);
-    if (surface !== null) keepCaret(surface);
+    if (surface !== null) keepCaret(surface, waiting?.atComposer === true);
   }, [canOpen, surface, waiting]);
   useLayoutEffect(() => () => tell(undefined), []);
 
@@ -109,16 +113,16 @@ export function ZenRequestLine({
 const IN_USE = ".dictation-pill, [aria-haspopup][aria-expanded='true']";
 
 /**
- * A message is being written while the caret is in the composer and the composer
- * holds what a person put there: words or a pill in its field, or a file or a
- * selection above it. An empty field holds no request back. Wherever the caret
- * is, a microphone that records is never out of sight, and a menu stands on the
- * control that opened it.
+ * A message is being written while the caret's place is the composer and the
+ * composer holds what a person put there: words or a pill in its field, or a
+ * file or a selection above it. An empty field holds no request back. Wherever
+ * the caret is, a microphone that records is never out of sight, and a menu
+ * stands on the control that opened it.
  */
-function isBeingWritten(composer: Element | null): boolean {
+function isBeingWritten(composer: Element | null, atComposer: boolean): boolean {
   if (composer === null) return false;
   if (composer.querySelector(IN_USE) !== null) return true;
-  if (!composer.contains(document.activeElement)) return false;
+  if (!atComposer) return false;
   const words = composer.querySelector(".composer-input")?.textContent?.trim() ?? "";
   return words !== "" || composer.querySelector(".chip") !== null;
 }
@@ -128,15 +132,16 @@ function isBeingWritten(composer: Element | null): boolean {
  * thread's own surface, where a key answers nothing, sends nothing and moves
  * nothing, and is in the field again once the composer is back: in a pane, too,
  * what a person types next is written there. The surface has its `tabindex` only
- * while the caret is owed to the field.
+ * while the caret is owed to the field. The command palette or a dialog over the
+ * desk keeps the caret it has.
  */
-function keepCaret(surface: HTMLElement): void {
+function keepCaret(surface: HTMLElement, atComposer: boolean): void {
   const composer = surface.querySelector(".thread-composer");
   const caret = document.activeElement;
   if (surface.dataset["shows"]?.includes("composer") === false) {
-    if (composer?.contains(caret) !== true) return;
+    if (!atComposer) return;
     surface.tabIndex = -1;
-    surface.focus({ preventScroll: true });
+    if (composer?.contains(caret) === true) surface.focus({ preventScroll: true });
   } else if (surface.hasAttribute("tabindex")) {
     surface.removeAttribute("tabindex");
     // On nothing once the answer that was pressed is gone, and on the request's
@@ -163,11 +168,20 @@ function watchRequest(
   report: (request: WaitingRequest | undefined) => void,
 ): () => void {
   const desk = surface.closest(".zen-surface") ?? document.body;
+  const inComposer = (at: Element | null) =>
+    surface.querySelector(".thread-composer")?.contains(at) === true;
   const used = new WeakSet<HTMLElement>();
   let card: HTMLElement | undefined;
   let stack: Element | null = null;
   let composer: Element | null = null;
   let written = false;
+  /**
+   * The composer is the last place on the desk that had the caret. A dialog over
+   * the desk has it on loan, and a control drops it, as the plus does while a
+   * chosen file is read and a file does as it is taken out. The message is left
+   * by neither.
+   */
+  let atComposer = inComposer(document.activeElement);
   let stopFade: (() => void) | undefined;
 
   const read = () => {
@@ -178,10 +192,14 @@ function watchRequest(
       stopFade = next === undefined ? undefined : fadeWhereCut(next);
     }
     card = next;
-    report(card === undefined ? undefined : { ...askOf(card), card, used: used.has(card) });
-    // A composer that grows with what is written in it takes room from the request.
     const foot = card === undefined ? null : surface.querySelector(".thread-composer");
-    written = isBeingWritten(foot);
+    written = isBeingWritten(foot, atComposer);
+    report(
+      card === undefined
+        ? undefined
+        : { ...askOf(card), atComposer, card, used: used.has(card), writing: written },
+    );
+    // A composer that grows with what is written in it takes room from the request.
     if (foot === composer) return;
     if (composer !== null) sizes?.unobserve(composer);
     composer = foot;
@@ -218,7 +236,7 @@ function watchRequest(
    * caret back.
    */
   const isLeft = (caret: EventTarget | null) => {
-    if (!written || isBeingWritten(composer)) return false;
+    if (!written || isBeingWritten(composer, atComposer)) return false;
     if (!(caret instanceof Node) || caret === document.body) return true;
     return composer?.contains(caret) === true || (desk.contains(caret) && !surface.contains(caret));
   };
@@ -231,30 +249,32 @@ function watchRequest(
     const target = event.target instanceof Element ? event.target.closest(".ask-card") : null;
     if (target instanceof HTMLElement) used.add(target);
   };
-  const toNothing = ({ relatedTarget }: FocusEvent) => {
-    if (relatedTarget === null && isLeft(null)) read();
+  const toCaret = (caret: EventTarget | null) => {
+    if (caret instanceof Element && desk.contains(caret)) {
+      atComposer = inComposer(caret);
+      // Whoever has gone elsewhere on the desk is not called back to the field.
+      if (!surface.contains(caret)) surface.removeAttribute("tabindex");
+    }
+    if (isLeft(caret)) read();
   };
-  const toCaret = ({ target }: FocusEvent) => {
-    // Whoever has gone elsewhere on the desk is not called back to the field.
-    const elsewhere = target instanceof Node && desk.contains(target) && !surface.contains(target);
-    if (elsewhere) surface.removeAttribute("tabindex");
-    if (isLeft(target)) read();
-  };
+  const toPlace = ({ target }: FocusEvent) => toCaret(target);
+  // A frame takes the caret without a word to the page it stands in.
+  const toFrame = () => toCaret(document.activeElement);
 
   findStack();
   around.observe(surface, { attributeFilter: ["aria-expanded"], childList: true, subtree: true });
   sizes?.observe(surface);
   for (const type of ["pointerdown", "keydown"]) surface.addEventListener(type, use, true);
-  surface.addEventListener("focusout", toNothing);
-  document.addEventListener("focusin", toCaret);
+  document.addEventListener("focusin", toPlace);
+  window.addEventListener("blur", toFrame);
   return () => {
     stopFade?.();
     around.disconnect();
     inside.disconnect();
     sizes?.disconnect();
     for (const type of ["pointerdown", "keydown"]) surface.removeEventListener(type, use, true);
-    surface.removeEventListener("focusout", toNothing);
-    document.removeEventListener("focusin", toCaret);
+    document.removeEventListener("focusin", toPlace);
+    window.removeEventListener("blur", toFrame);
   };
 }
 
@@ -283,7 +303,7 @@ function fadeWhereCut(card: HTMLElement): (() => void) | undefined {
  */
 function arrange(
   surface: HTMLElement,
-  { card, used }: WaitingRequest,
+  { card, used, writing }: WaitingRequest,
   canOpen: boolean,
 ): ZenRequestRoom | undefined {
   const room = surface.clientHeight;
@@ -291,8 +311,6 @@ function arrange(
     delete surface.dataset["shows"];
     return undefined;
   }
-  // A request never takes the caret from a message being written.
-  const writing = isBeingWritten(surface.querySelector(".thread-composer"));
   const parts = [...card.querySelectorAll<HTMLElement>(LONG_PART)];
   const scrolled = [card.closest(".ask-stack"), card, ...parts].map(
     (part) => [part, part?.scrollTop ?? 0] as const,

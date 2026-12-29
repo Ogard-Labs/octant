@@ -42,6 +42,8 @@ const onDesk = (ui: ReactNode) =>
 beforeEach(() => {
   desk = document.body.appendChild(document.createElement("div"));
   desk.className = "zen-surface";
+  // A press on the bare desk puts the caret on it.
+  desk.tabIndex = 0;
   // Nothing moves here, so a menu that closes is gone as soon as it asks.
   Object.defineProperty(Element.prototype, "getAnimations", {
     configurable: true,
@@ -134,6 +136,19 @@ function Dictation() {
   const idle = { refusedSends: 0, refuseSend: () => undefined };
   return (
     <PlainDictationPill dictation={{ ...idle, cancel: () => setOn(false), phase: "recording" }} />
+  );
+}
+
+/** A file above the message, until it is taken out. */
+function OneFile() {
+  const [files, setFiles] = useState([FILE]);
+  return (
+    <AttachmentStrip
+      attachments={files}
+      label="Files"
+      onRemove={() => setFiles([])}
+      placement="composer"
+    />
   );
 }
 
@@ -257,12 +272,43 @@ describe("a request in a thread's card on the desk", () => {
 
   it("waits as a line while a message is being written, and as a card once that is left", async () => {
     cardHeight = 300;
+    const user = userEvent.setup();
     const thread = pin({});
-    await userEvent.setup().type(theField(), "Go on, please");
+    await user.type(theField(), "Go on, please");
     await thread.ask(command);
     expect(thread.shows()).toBe("line composer conversation");
     expect(theField()).toHaveFocus();
+    await user.click(desk);
+    expect(desk).toHaveFocus();
+    expect(thread.shows()).toBe("card");
+  });
+
+  it("leaves a message in sight when a control drops the caret, which is not to leave it", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const thread = pin({ attached: <OneFile /> });
+    await user.type(theField(), "Go on, please");
+    await thread.ask(command);
+    await user.click(screen.getByRole("button", { name: "Remove orders.csv" }));
+    expect(document.body).toHaveFocus();
+    expect(thread.shows()).toBe("line composer conversation");
+    // As the plus does while it takes in a chosen file.
+    act(() => theField().focus());
     act(() => theField().blur());
+    expect(thread.shows()).toBe("line composer conversation");
+  });
+
+  it("comes forward once the caret is in a frame on the desk, which tells the page nothing", async () => {
+    cardHeight = 300;
+    const thread = pin({});
+    await userEvent.setup().type(theField(), "Go on, please");
+    await thread.ask(command);
+    // Another app is in front, and the field has the caret still.
+    act(() => void window.dispatchEvent(new Event("blur")));
+    expect(thread.shows()).toBe("line composer conversation");
+    const frame = desk.appendChild(document.createElement("iframe"));
+    vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+    act(() => void window.dispatchEvent(new Event("blur")));
     expect(thread.shows()).toBe("card");
   });
 
@@ -338,6 +384,27 @@ describe("a request in a thread's card on the desk", () => {
     act(() => screen.getByRole("button", { name: "In a dialog" }).focus());
     act(() => empty.surface()?.focus());
     await empty.ask(undefined);
+    expect(theField()).toHaveFocus();
+  });
+
+  it.each([
+    { field: "an empty field", words: "", then: "card" },
+    { field: "a message", words: "Go on, please", then: "line composer conversation" },
+  ])("may come while a dialog is over the desk, and goes by $field under it", async (row) => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    render(<button type="button">In a dialog</button>);
+    const dialog = screen.getByRole("button", { name: "In a dialog" });
+    const thread = pin({});
+    await user.click(theField());
+    if (row.words !== "") await user.keyboard(row.words);
+    act(() => dialog.focus());
+    await thread.ask(command);
+    expect(thread.shows()).toBe(row.then);
+    expect(dialog).toHaveFocus();
+    // A field that has given way is out of the dialog's reach, and waits for the answer.
+    act(() => (row.words === "" ? dialog.blur() : theField().focus()));
+    await thread.ask(undefined);
     expect(theField()).toHaveFocus();
   });
 

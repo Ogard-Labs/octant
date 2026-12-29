@@ -2627,18 +2627,20 @@ request's place says what is asked and opens the thread: nobody answers what the
 cannot read. At 760 by 800px a request had stood in a strip 23px high with its
 answers out of view. A timer too low for its keys has them beside the clock.
 
-A message is being written while the caret is in the composer and the composer
-holds something a person put there: words, a pill or an attachment. An empty field
-holds no request back (2026-12-28). A dictation is a message being written wherever
-the caret is, because a microphone that records is never out of sight, and so is a
-composer with one of its menus open, because the menu stands on it. A menu or a
-dialog over the desk gives the caret back, so a composer that stood there as it
-opened stands there as it closes. The caret of a field that gives way waits on the
-card's own content, where a key answers nothing, sends nothing and moves nothing.
-It is in the field again when the composer is back, once the request is answered or
-folded, unless the person has gone elsewhere on the desk. A thread takes no caret as
-its card opens: with several on the desk the last one had it, and its request stood
-as one line over an empty field.
+A message is being written while the caret is in the composer and the composer holds
+something a person put there: words, a pill or an attachment. An empty field holds no
+request back (2026-12-28). A dictation is a message being written wherever the caret is,
+because a microphone that records is never out of sight, and so is a composer with one
+of its menus open, because the menu stands on it. A menu, a dialog or the command
+palette over the desk has the caret on loan and gives it back, so a message stands there
+as it closes, also when the request came meanwhile. Nor is a message left by a control
+that drops the caret, as the **+** does while it takes in a chosen file, and a file as
+it is taken out (2026-12-29). The caret of a field that gives way waits on the card's
+own content, where a key answers nothing, sends nothing and moves nothing, or with the
+dialog that has it. It is in the field again when the composer is back, once the request
+is answered or folded, unless the person has gone elsewhere on the desk. A thread takes
+no caret as its card opens: with several on the desk the last one had it, and its
+request stood as one line over an empty field.
 
 **Tidy**, top right, re-tiles every window in reading order into the room the
 surface has, and that becomes the arrangement. Its tiles are the ones a small
