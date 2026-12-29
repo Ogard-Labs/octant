@@ -61,12 +61,20 @@ describe("ProviderAdvancedSettings", () => {
       "Whether you can approve something for the rest of a session or one action at a time.",
     );
     expect(row?.textContent).not.toMatch(/remember/i);
+    expect(row).toHaveTextContent(
+      "With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session.",
+    );
     // Who follows neither choice, whichever is chosen.
     expect(row).toHaveTextContent(
       "General threads and Octant's own agent can offer that with either choice.",
     );
     expect(row).toHaveTextContent(
-      "OpenCode running as itself still saves to its own settings what you approve in folder threads and for agents",
+      "OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so.",
+    );
+    expect(row).not.toHaveTextContent("can last its whole session");
+    // What the shorter choice costs an agent that has no one-call answer.
+    expect(row).toHaveTextContent(
+      "What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action.",
     );
   });
 

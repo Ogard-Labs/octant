@@ -20,6 +20,7 @@ import {
   subagentRoleWord,
   subagentStatusWord,
 } from "./subagentStatus";
+import { LIVE_CONVERSATION_RECONNECTING } from "./useAgentRunConversation";
 import "./agent-hierarchy.css";
 
 type RunCommand = (input: { runId: string; version: number }) => void;
@@ -317,8 +318,10 @@ function AgentRunReply(props: {
   if (conversation?.status === "stale") {
     notes.push(conversation.staleReason ?? "The live conversation is stale.");
   }
-  if (props.reconnecting) notes.push("Live conversation disconnected; reconnecting.");
-  if (props.errorMessage !== undefined) notes.push(props.errorMessage);
+  if (props.reconnecting) notes.push(LIVE_CONVERSATION_RECONNECTING);
+  if (props.errorMessage !== undefined && !notes.includes(props.errorMessage)) {
+    notes.push(props.errorMessage);
+  }
 
   if (entries.length > 0) {
     return (

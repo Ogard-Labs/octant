@@ -27,38 +27,42 @@ declare global {
       dock?: boolean,
     ) => void;
     workbookDraft: string;
-    showSheetRange: (anchor: string, text: string) => void;
+    showSheetRange: (anchor: string, text: string, editable?: boolean) => void;
     maskSheetRange: (enabled: boolean) => void;
   }
 }
 
-window.showSheetRange = (anchor, text) => {
+window.showSheetRange = (anchor, text, editable = false) => {
   const drive = {
     opaqueRef: "drive",
     label: "Drive",
     account: "Lea",
     service: "files",
     route: "Personal",
-    access: "read-only",
+    access: editable ? "read-write" : "read-only",
   } as const;
   const refused = async () => ({ outcome: "refused" }) as const;
   const reader = (
     <IconDefaults>
       <CloudDocumentReader
+        key={String(editable)}
         entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
         root={drive}
-        detail="Drive · Personal · Read only"
+        detail={editable ? "Drive · Lea · Read and write" : "Drive · Personal · Read only"}
         documents={{
           scopeKey: "drive",
           roots: [drive],
-          destinations: [],
+          destinations: editable
+            ? [{ opaqueRef: "mine", label: "My Drive", account: "Lea", formats: ["sheets"] }]
+            : [],
           client: {
             open: async () => ({
               outcome: "opened",
               revision: "30000000-0000-4000-8000-000000000003",
               content: { kind: "formula", anchor, text },
               canSave: false,
-              canCopy: false,
+              canCopy: editable,
+              ...(editable && { copyFormat: "sheets" }),
             }),
             browse: refused,
             save: refused,

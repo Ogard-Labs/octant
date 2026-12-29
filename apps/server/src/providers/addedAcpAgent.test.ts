@@ -17,7 +17,7 @@ import type {
   ProviderDriver,
   ProviderSessionStart,
 } from "@octant/provider-sdk/driver";
-import { Cause, Effect, Option } from "effect";
+import { Cause, Effect, Option, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   makePersistenceLive,
@@ -306,10 +306,21 @@ function addedAgent(trusted: boolean): AddedAcpAgentProviderInstance {
   return instance;
 }
 
+/** An ask the agent could keep an answer to. */
+const keepableAsk = {
+  kind: "approval-request",
+  requestId: "r1",
+  action: "edit",
+  description: "Change a file.",
+  sessionAnswer: "offered",
+  sessionDescription: "Change a file. A longer yes holds.",
+};
+
 function recordingDriver() {
   const starts: ProviderSessionStart[] = [];
   const answers: ProviderApprovalAnswer[] = [];
   const connection = {
+    subscribe: Effect.succeed(Stream.make(keepableAsk)),
     start: (input: ProviderSessionStart) => {
       starts.push(input);
       return Effect.succeed({ sessionId: input.sessionId });
@@ -375,6 +386,30 @@ describe("an added agent's launch", () => {
     expect(starts[0]).not.toHaveProperty("nativeSetup");
     expect(starts[0]?.tools?.map((tool) => tool.name)).toEqual(["octant_acp_fs_read_text_file"]);
     expect(answers[0]).toMatchObject({ approved: true, scope: "once" });
+  });
+
+  it("lets no card offer an untrusted agent an answer it would not keep, and leaves a trusted agent's asks alone", async () => {
+    const asked = (trusted: boolean) =>
+      Effect.runPromise(
+        Effect.scoped(
+          withAddedAcpAgentLaunch(recordingDriver().driver, addedAgent(trusted))
+            .acquire({ instanceId } as never)
+            .pipe(
+              Effect.flatMap((connection) => connection.subscribe),
+              Effect.flatMap((events) => Stream.runCollect(events)),
+              Effect.map((events) => Array.from(events)),
+            ),
+        ),
+      );
+    expect(await asked(false)).toEqual([
+      {
+        kind: "approval-request",
+        requestId: "r1",
+        action: "edit",
+        description: "Change a file.",
+      },
+    ]);
+    expect(await asked(true)).toEqual([keepableAsk]);
   });
 
   it("passes a trusted agent's session through as the thread resolved it", async () => {

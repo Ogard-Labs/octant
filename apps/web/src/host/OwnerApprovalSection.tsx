@@ -7,6 +7,7 @@ import {
   type OwnerSpoke,
 } from "@octant/client-runtime";
 import { SettingsSection, SettingsState } from "../settings/primitives";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OwnerComputerLink, OwnerComputerPicker } from "./OwnerComputerControls";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -135,14 +136,18 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
               <pre className="owner-approval-action">
                 {JSON.stringify(JSON.parse(selected.action.input), null, 2)}
               </pre>
-              <OctantButton type="button" disabled={busy} onClick={() => void answer(true)}>
+              <OctantButton
+                type="button"
+                disabled={busy}
+                onClick={onFirstPress(() => void answer(true))}
+              >
                 Allow once
               </OctantButton>
               <OctantButton
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void answer(false)}
+                onClick={onFirstPress(() => void answer(false))}
               >
                 Deny
               </OctantButton>

@@ -7,7 +7,11 @@ import {
   type CanvasDesignBlock,
   type CanvasFrameTheme,
 } from "@octant/contracts/canvas";
-import { designFrameEntrances, redrawDesignComponentInstances } from "@octant/domain";
+import {
+  designFrameEntrances,
+  readDesignFrameLayers,
+  redrawDesignComponentInstances,
+} from "@octant/domain";
 import { useCallback, useState, type ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { designDocument } from "../canvas/blocks/designDocument";
@@ -246,6 +250,9 @@ const DARK_DESIGN = block({
 
 const LANDING_SIZE = { width: 1200, height: 760 } as const;
 const ASK_DESIGN = block();
+const ASK_LAYERS = new Map(
+  ASK_DESIGN.frames.map((frame) => [String(frame.frameId), readDesignFrameLayers(frame.html)]),
+);
 const NO_ASSET_URLS: ReadonlyMap<string, string> = new Map();
 
 /** The headline picked as a layer and the feature row drawn round as a region. */
@@ -310,6 +317,9 @@ function AskScene() {
             />
             <StudioAskBar
               frameTitle={(frameId) => (frameId === "landing" ? "Landing" : "Pricing")}
+              layerOf={(frameId, layerId) =>
+                ASK_LAYERS.get(frameId)?.find((layer) => layer.id === layerId)
+              }
               markKind="arrow"
               marks={ASK_MARKS}
               onClearMarks={noop}

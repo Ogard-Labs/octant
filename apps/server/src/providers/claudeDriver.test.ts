@@ -1103,6 +1103,47 @@ describe("Claude execution policy", () => {
     }
   });
 
+  it("names a folder outside the Project by its name alone in Work, where no path is shown", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver, "work");
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const asked = Effect.runPromise(
+        Stream.runHead(
+          Stream.unwrap(acquired.connection.subscribe).pipe(
+            Stream.filter((event) => event.kind === "approval-request"),
+          ),
+        ),
+      );
+      const signal = new AbortController();
+      const call = { toolName: "Bash", input: { command: "git status" }, toolUseId: "work-shell" };
+      await expect(
+        f.opens[0]!.preToolUse({
+          ...call,
+          sessionId: "sdk-session-1",
+          projectRoot: "/tmp/octant-claude-elsewhere",
+          signal: signal.signal,
+        }),
+      ).resolves.toEqual({ behavior: "ask" });
+      const answered = f.opens[0]!.canUseTool({ ...call, signal: signal.signal });
+      expect(Option.getOrUndefined(await asked)).toMatchObject({
+        description:
+          "Claude is working in octant-claude-elsewhere, outside the Project's folders. Allowing once covers this call only. Bash · git status",
+      });
+      signal.abort();
+      await answered;
+    } finally {
+      await acquired.close();
+    }
+  });
+
   it("lets Claude work from a folder outside the Project outside Strict: unasked at Full access, after one ask below it", async () => {
     const elsewhere = "/tmp/octant-claude-elsewhere";
     const signal = new AbortController().signal;
@@ -1175,7 +1216,13 @@ describe("Claude execution policy", () => {
       });
       const raised = Option.getOrUndefined(await approvalEvent);
       if (raised?.kind !== "approval-request") throw new Error("Expected an approval card");
-      expect(raised.description).toContain(elsewhere);
+      expect(raised.description).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Bash · git status`,
+      );
+      expect(raised.sessionAnswer).toBe("offered");
+      expect(raised.sessionDescription).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Allowing for the session, where the card offers it, lets Claude keep working there. Bash · git status`,
+      );
       await Effect.runPromise(
         gated.acquired.connection.answerApproval({
           sessionId,

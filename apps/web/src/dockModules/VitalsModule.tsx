@@ -225,6 +225,8 @@ export function VitalsView(props: {
     );
   }
   const since = historySpanLabel(props.history[0]?.sampledAt ?? latest.sampledAt, latest.sampledAt);
+  // A rate is measured from the second sample on, so a line may need three.
+  const collecting = props.history.length < 3;
   const { energy, gpu, disk } = latest;
   // Like stands beside like: two shares over time, two amounts of room, two
   // rates. What this machine has no reading for is left out, and the reading
@@ -241,6 +243,7 @@ export function VitalsView(props: {
       <div className="vitals__grid">
         <div className="vitals__pair">
           <VitalsShare
+            collecting={collecting}
             label="CPU"
             meterLabel="CPU in use"
             note={`${latest.cores} ${latest.cores === 1 ? "core" : "cores"}`}
@@ -250,6 +253,7 @@ export function VitalsView(props: {
           />
           {gpu === undefined ? null : (
             <VitalsShare
+              collecting={collecting}
               label="GPU"
               meterLabel="GPU in use"
               percent={gpu.percent}
@@ -281,6 +285,7 @@ export function VitalsView(props: {
             in, they moved everything under them. */}
         <div className="vitals__pair">
           <VitalsRates
+            collecting={collecting}
             label="Network"
             rates={[
               { name: "Down", now: latest.network?.inBytesPerSecond, series: series.netIn },
@@ -289,6 +294,7 @@ export function VitalsView(props: {
             since={since}
           />
           <VitalsRates
+            collecting={collecting}
             label="Disk activity"
             rates={[
               { name: "Read", now: latest.diskIo?.inBytesPerSecond, series: series.diskIn },
@@ -351,11 +357,13 @@ function VitalsShare(props: {
   readonly note?: string;
   readonly series: ReadonlyArray<number>;
   readonly since: string | undefined;
+  readonly collecting: boolean;
 }) {
   return (
     <VitalsCell label={props.label}>
       <VitalsFigure note={props.note} value={`${props.percent}%`} />
       <VitalsChart
+        collecting={props.collecting}
         label={`${props.meterLabel}, ${props.percent}%`}
         max={100}
         series={[props.series]}
@@ -428,6 +436,7 @@ function VitalsRates(props: {
   readonly label: string;
   readonly rates: readonly [VitalsRate, VitalsRate];
   readonly since: string | undefined;
+  readonly collecting: boolean;
 }) {
   const ceiling = rateCeiling(props.rates.flatMap((rate) => rate.series));
   const words = props.rates.map(
@@ -443,6 +452,7 @@ function VitalsRates(props: {
         ))}
       </p>
       <VitalsChart
+        collecting={props.collecting}
         label={`${props.label}: ${words.join(", ")}`}
         max={ceiling}
         series={props.rates.map((rate) => rate.series)}
@@ -459,7 +469,8 @@ const CHART_HEIGHT = 68;
 /**
  * The last minutes of one reading, on a named scale. The figures beside it say
  * the values, so the picture has a name and no table. Its place stands before
- * there are two samples, so nothing moves when the line arrives.
+ * there are two samples, so nothing moves when the line arrives, and the line
+ * under it says why it is empty.
  */
 function VitalsChart(props: {
   readonly label: string;
@@ -467,8 +478,11 @@ function VitalsChart(props: {
   readonly max: number;
   readonly top: string;
   readonly since: string | undefined;
+  readonly collecting: boolean;
 }) {
   const drawn = props.series.some((values) => values.length > 1);
+  // One reading is still not a line; no reading by now is one this machine does not give.
+  const waiting = props.collecting || props.series.some((values) => values.length > 0);
   const points = props.series.map((values) =>
     sparklinePoints(values, props.max, CHART_WIDTH, CHART_HEIGHT),
   );
@@ -510,7 +524,9 @@ function VitalsChart(props: {
             <span>{props.since}</span>
             <span>Now</span>
           </>
-        ) : null}
+        ) : (
+          <span>{waiting ? "Collecting readings…" : "Not reported"}</span>
+        )}
       </span>
     </div>
   );

@@ -37,7 +37,7 @@ import {
 export interface WebSearchSettingsViewProps {
   readonly client?: Pick<HostControlClient, "readWebSearch" | "setWebSearch" | "setWebSearchKey">;
   readonly focusedSetting?: string;
-  /** Opens the research route in Settings › Threads. */
+  /** Opens Search used for research in Settings › Threads. */
   readonly onOpenResearchRoute?: () => void;
   /** Supplies ids for new entries; tests pass a fixed sequence. */
   readonly newId?: () => string;
@@ -52,19 +52,20 @@ const POLICY_OPTIONS: ReadonlyArray<{ readonly id: WebSearchDataPolicy; readonly
   ];
 
 const POLICY_DESCRIPTIONS: Readonly<Record<WebSearchDataPolicy, string>> = {
-  any: "Any backend you turned on may receive a query.",
-  "zdr-only": "Only a backend you state keeps no record of your queries may receive one.",
-  "eu-only": "Only a backend you state processes your queries in the EU or UK may receive one.",
-  "eu-and-zdr": "Only a backend you state both of may receive a query.",
+  any: "A query may go to any search service you turned on.",
+  "zdr-only": "A query goes only to services you say keep no record of it.",
+  "eu-only": "A query goes only to services you say handle it in the EU or UK.",
+  "eu-and-zdr":
+    "A query goes only to services you say keep no record and handle it in the EU or UK.",
 };
 
 // The policy covers Octant's own backends only: a provider's own search and a
 // vendor runtime's own web tools behave as they do on their own (maintainer
 // decision, 2026-11-15), so the page says so once rather than per policy.
-const PROVIDER_SEARCH = "The policy covers only the backends below.";
+const PROVIDER_SEARCH = "The data policy covers only the search services below, not this.";
 
 const PROVIDER_SEARCH_MORE =
-  "A provider's own search and fetch run under your agreement with that provider. The research route chooses between them and these backends.";
+  "A provider's own search and fetch run under your agreement with that provider. Search used for research, in Settings › Threads, chooses between them and these services.";
 
 const INELIGIBLE: Readonly<Record<string, string>> = {
   "zdr-not-stated": "Held back until you state it keeps no record",
@@ -81,7 +82,7 @@ const KIND_ORDER: ReadonlyArray<WebSearchBackendKind> = [
 ];
 
 const SEARXNG_WARNING =
-  "A SearXNG instance passes each query to the engines it enables, most of which are US services. Under an EU policy, enable only European indexes on it.";
+  "SearXNG passes each query to other search engines, mostly US ones; for an EU policy, turn on only European ones.";
 
 const ADDRESS_PROBLEM =
   "Use an HTTPS address, or HTTP on this computer, with no user name, query or fragment.";
@@ -246,7 +247,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   const add = async () => {
     const address = addAddress.trim();
     if (addOffer.address === "required" && address === "") {
-      setAddProblem({ field: true, text: `${addOffer.label} needs the address of its instance.` });
+      setAddProblem({ field: true, text: `${addOffer.label} needs an address.` });
       return;
     }
     if (addressProblem !== undefined) {
@@ -304,7 +305,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   return (
     <>
       <SettingsSection
-        description="Where Octant's web search may send a query. Octant cannot read your contracts, so it relies on what you say about each vendor."
+        description="Where Octant's web search may send a query. Octant cannot see your agreements, so it goes by what you say."
         title="Web search"
       >
         <div className="setgroup">
@@ -340,17 +341,17 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 type="button"
                 variant="secondary"
               >
-                Research route
+                Search used for research
               </OctantButton>
             </span>
           </SettingRow>
         </div>
       </SettingsSection>
       <SettingsSection
-        description="A query goes to the first one allowed, and on only if it does not answer."
-        title="Web search backends"
+        description="A query goes to the first service allowed, and to the next only if it does not answer."
+        title="Web search services"
       >
-        {/* No backend yet is the group's first row, over Add backend: as a
+        {/* None yet is the group's first row, over Add a search service: as a
             group of its own it stood as a second box under one heading. */}
         <div className="setgroup">
           {draft.backends.length === 0 ? (
@@ -376,7 +377,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                           disabled={busy || !offer.zdr.offered}
                           onChange={() => updateEntry(id, { statesZdr: !entry.statesZdr })}
                         />
-                        <span>This vendor keeps no record of my queries ({offer.zdr.terms})</span>
+                        <span>This service keeps no record of my queries ({offer.zdr.terms})</span>
                       </label>
                       <label className="web-search-settings__statement">
                         <OctantCheckbox
@@ -387,7 +388,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                           }
                         />
                         <span>
-                          This vendor processes my queries only in the EU or UK (
+                          This service processes my queries only in the EU or UK (
                           {offer.euProcessing.terms})
                         </span>
                       </label>
@@ -488,14 +489,19 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
           <SettingRow
             description={
               addOffer.address === "never"
-                ? `${addOffer.index}. Its key is asked for once it is added.`
+                ? `${addOffer.index}, with a key you add afterwards.`
                 : addKind === "searxng"
-                  ? "Its address: HTTPS, or HTTP on this computer."
-                  : `${addOffer.index}. The EU host your agreement names, if it names one.`
+                  ? "The address of your SearXNG service: HTTPS, or HTTP on this computer."
+                  : `${addOffer.index}; give an address only if your agreement names an EU one.`
+            }
+            more={
+              addOffer.address === "optional"
+                ? `Without an address, queries go to ${addOffer.label}'s ordinary one. You add the key afterwards.`
+                : undefined
             }
             focused={props.focusedSetting === "web-search-add"}
             htmlFor={`${ids}-kind`}
-            label="Add backend"
+            label="Add a search service"
             scope="host"
             settingId="web-search-add"
           >
@@ -510,7 +516,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
               }
             >
               <OctantSelectField
-                aria-label="Backend kind"
+                aria-label="Search service"
                 className="settings-view__select window-no-drag"
                 disabled={busy}
                 id={`${ids}-kind`}
@@ -529,7 +535,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 <OctantInput
                   aria-describedby={addressInvalid ? addProblemId : undefined}
                   aria-invalid={addressInvalid}
-                  aria-label="Backend address"
+                  aria-label="Service address"
                   className="settings-view__text-input"
                   disabled={busy}
                   onBlur={() => {

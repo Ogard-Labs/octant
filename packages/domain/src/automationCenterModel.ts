@@ -29,7 +29,11 @@ import {
 } from "@octant/contracts";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { accessLevelName, accessLevelReceiptName } from "./accessLevelNames";
+import {
+  accessLevelName,
+  accessLevelReceiptName,
+  receiptCapabilitiesText,
+} from "./accessLevelNames";
 import {
   intervalCadence,
   routineScheduleLabel,
@@ -263,15 +267,6 @@ export function automationFinishWaitSummary(
 
 // ── Authority summary ────────────────────────────────────────────────────────
 
-const authorityCapabilityKeys = [
-  "filesystem",
-  "shell",
-  "git",
-  "network",
-  "tools",
-  "subagents",
-] as const;
-
 /**
  * The level and what the runs may use. How long an approval lasts is left out:
  * the run's own thread, the computer's setting and the provider decide it, and
@@ -279,9 +274,7 @@ const authorityCapabilityKeys = [
  */
 export function automationAuthoritySummary(profile: AutomationAuthorityProfileReceipt): string {
   const effective = profile.effective;
-  const capabilities = authorityCapabilityKeys.filter((key) => effective[key]);
-  const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText}`;
+  return `${accessLevelReceiptName(effective.executionPolicy)} · ${receiptCapabilitiesText(effective)}`;
 }
 
 // ── Ordinary-thread navigation targets ──────────────────────────────────────

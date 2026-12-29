@@ -19,6 +19,7 @@ import CoordinatorModelRoutingDialog, {
   type CoordinatorModelRoutingDialogProps,
 } from "../checkout/CoordinatorModelRoutingDialog";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type { FolderSettingsController } from "../folder/useFolderSettings";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,
@@ -369,6 +370,42 @@ function RemoteReviewFlowsScene() {
   );
 }
 
+/** What new folder threads start with on that computer: a level whose sentence is a long one. */
+const folderSettings: FolderSettingsController = {
+  status: "ready",
+  settings: { defaultAccess: "auto-accept-edits", version: 1, updatedAt: VISUAL_NOW } as never,
+  message: undefined,
+  busy: false,
+  update: async () => true,
+};
+
+/** Folder threads stand in a closed fold: it is opened, and the page stays at its start. */
+async function threadAccessDrawn(): Promise<void> {
+  await drawn('[data-setting-id="checkout-default-access"]')();
+  const row = document.querySelector('[data-setting-id="folder-default-access"]');
+  const fold = row?.closest("details");
+  if (fold != null) fold.open = true;
+}
+
+/** Settings › Threads on a computer that answers, whose Access rows no other scene draws. */
+function ThreadAccessScene() {
+  return (
+    <SettingsView
+      checkoutThreadController={checkoutThreadController}
+      folderSettings={folderSettings}
+      initialDeepLink={{ section: "threads" }}
+      nativeBoundsAvailable
+      onResetLayout={noop}
+      onResetNativeBounds={noop}
+      onSearchChange={noop}
+      onSettingsChange={noop}
+      search=""
+      settings={defaultShellSettings()}
+      sidebarVibrancySupported
+    />
+  );
+}
+
 /** Providers & Models with one model endpoint, which is what the Advisor waits for. */
 function AdvisorScene() {
   const controller = providerController();
@@ -513,6 +550,11 @@ export const REVIEW_FLOWS_RENDERERS = [
     settled: drawn(
       '[data-setting-id="code-coordinator-auto-review"] .setrow-control .row > button',
     ),
+  },
+  {
+    id: "settings-threads-access",
+    render: () => <ThreadAccessScene />,
+    settled: threadAccessDrawn,
   },
   {
     id: "coordinator-model-routing",

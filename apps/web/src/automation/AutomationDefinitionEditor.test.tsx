@@ -296,14 +296,19 @@ describe("AutomationDefinitionEditor creation", () => {
     });
     expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(8);
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "first scan only sets a baseline",
+      "The first check only notes what is there and starts nothing.",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Stops after 8 runs until you review it and turn it on again",
+      "It stops after 8 runs until you review it and turn it on again",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "cannot tell which program wrote a file",
+      "wait for your review, because Octant cannot tell which program wrote them",
     );
+    expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
+      "Nothing starts while the folder is too large or cannot be read, and a replaced folder waits for you.",
+    );
+    // Copies in a checkout belong to a Project that has one.
+    expect(screen.queryByText(/its own copies of the files in its checkout/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     expect(submit.mock.calls[0]?.[0]).toMatchObject({
@@ -415,41 +420,44 @@ describe("AutomationDefinitionEditor creation", () => {
     });
   });
 
-  it("shows a webhook routine's next condition only once the one before it is filled, and saves them", async () => {
-    const props = editorProps({
-      catalog: catalog({
-        eventSources: [
-          {
-            integrationId: "octant.webhooks",
-            sourceId: "endpoint",
-            label: "Webhook",
-            fields: [
-              { id: "endpoint", label: "Endpoint", required: true },
-              ...Array.from({ length: 16 }, (_, index) => ({
-                id: `when-${index + 1}`,
-                label: `Condition ${index + 1}`,
-                required: false,
-              })),
-            ],
-          },
-        ],
-      }),
+  const webhookCatalog = () =>
+    catalog({
+      eventSources: [
+        {
+          integrationId: "octant.webhooks",
+          sourceId: "endpoint",
+          label: "Webhook",
+          fields: [
+            { id: "endpoint", label: "Endpoint", required: true },
+            ...Array.from({ length: 16 }, (_, index) => ({
+              id: `when-${index + 1}`,
+              label: `Condition ${index + 1}`,
+              required: false,
+            })),
+          ],
+        },
+      ],
     });
+
+  it("saves a webhook routine's conditions, filled in as rows, as the text the host reads", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
     render(<AutomationDefinitionEditor {...props} />);
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Webhook");
+    // The source reads what the computer took in, so it never has a gap to decide about.
+    expect(screen.queryByLabelText("Missed runs")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
-    expect(screen.getByLabelText("Condition 1")).toBeVisible();
-    expect(screen.queryByLabelText("Condition 2")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Condition 1"), {
-      target: { value: "body.action is opened" },
-    });
-    fireEvent.change(screen.getByLabelText("Condition 2"), {
-      target: { value: "headers.x-github-event is pull_request" },
-    });
-    expect(screen.getByLabelText("Condition 3")).toBeVisible();
-    expect(screen.queryByLabelText("Condition 4")).not.toBeInTheDocument();
+    const conditions = [
+      ["body.action", "opened"],
+      ["headers.x-github-event", "pull_request"],
+    ] as const;
+    for (const [index, [field, value]] of conditions.entries()) {
+      await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+      const name = `Condition ${index + 1}`;
+      fireEvent.change(screen.getByLabelText(`${name} field`), { target: { value: field } });
+      fireEvent.change(screen.getByLabelText(`${name} value`), { target: { value } });
+    }
     const draft = await savedDraft(props);
     expect(draft.trigger).toMatchObject({
       filters: {
@@ -458,6 +466,55 @@ describe("AutomationDefinitionEditor creation", () => {
         "when-2": "headers.x-github-event is pull_request",
       },
     });
+  });
+
+  it("stops Save at a condition that is not finished, and says so there alone", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.type(screen.getByLabelText("Condition 1 field"), "body.action");
+    await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
+    expect(screen.getByLabelText("Condition 1 value")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^Enter a value, or choose “is present”\.$/,
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Condition 1 value"), "opened");
+    expect((await savedDraft(props)).trigger).toMatchObject({
+      filters: { "when-1": "body.action is opened" },
+    });
+  });
+
+  it("leaves a condition that is too long to its own line, beside what else is missing", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    fireEvent.change(screen.getByLabelText("Condition 1 field"), {
+      target: { value: "body.repository.full_name" },
+    });
+    fireEvent.change(screen.getByLabelText("Condition 1 value"), {
+      target: { value: "acme/some-repository, ".repeat(11) },
+    });
+    const save = screen.getByRole("button", { name: "Save automation" });
+    await userEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^This condition is too long\. Keep it to 256 characters\.$/,
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    // The rest of the source is still judged.
+    const source = /Choose a connected event source/;
+    expect(screen.queryByText(source)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Check every (minutes)"), { target: { value: "90" } });
+    await userEvent.click(save);
+    expect(screen.getByText(source)).toBeInTheDocument();
   });
 
   it("shows every numbered field of a source other than the Webhook source at once", async () => {
@@ -480,6 +537,9 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Labelled issues");
+    expect(screen.getByLabelText("Missed runs")).toHaveAccessibleDescription(
+      "Decides what happens to events that came while Octant was closed.",
+    );
     expect(screen.getByLabelText("First label")).toBeVisible();
     expect(screen.getByLabelText("Second label")).toBeVisible();
   });
@@ -820,6 +880,96 @@ describe("AutomationDefinitionEditor editing", () => {
       .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.deliveryTarget.revision).toBe(definition.deliveryTarget.revision + 1);
     expect(draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
+  });
+
+  const webhookRoutine = automationDefinitionFixture({
+    trigger: {
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      sourceLabel: "Webhook: Deploys",
+      sourceIdentity: "c".repeat(64),
+      filters: {
+        endpoint: "endpoint-id",
+        "when-1": "  body.action   is opened,reopened ",
+        "when-2": "body.labels[0].name contains bug",
+      },
+      pollMinutes: 5,
+    },
+  } as never);
+  const webhookSource = {
+    integrationId: "octant.webhooks",
+    sourceId: "endpoint",
+    label: "Webhook",
+    fields: [
+      { id: "endpoint", label: "Endpoint", required: true },
+      { id: "when-1", label: "Condition 1", required: false },
+      { id: "when-2", label: "Condition 2", required: false },
+    ],
+  };
+
+  it.each([
+    ["while its source is offered", [webhookSource]],
+    ["while no source is", []],
+  ])("saves stored conditions nobody touched as they were, %s", async (_when, eventSources) => {
+    const props = editorProps({ initial: webhookRoutine, catalog: catalog({ eventSources }) });
+    render(<AutomationDefinitionEditor {...props} />);
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
+    const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
+    expect(draft.trigger).toEqual(webhookRoutine.trigger);
+  });
+
+  it("suggests the fields the routine's last deliveries held while its endpoint stays", async () => {
+    const webhookDeliveries = vi.fn(async (automationId: unknown, deliveryId?: string) =>
+      deliveryId === undefined
+        ? {
+            kind: "automation-webhook-deliveries",
+            automationId,
+            deliveries: [
+              { at: 5, outcome: "accepted", deliveryId: "gone" },
+              { at: 4, outcome: "bad-signature" },
+              { at: 3, outcome: "accepted", deliveryId: "d-3" },
+              { at: 2, outcome: "accepted", deliveryId: "d-2" },
+              { at: 1, outcome: "accepted", deliveryId: "d-1" },
+            ],
+          }
+        : deliveryId === "gone"
+          ? Promise.reject(new Error("This delivery is no longer kept."))
+          : {
+              kind: "automation-webhook-delivery",
+              automationId,
+              deliveryId,
+              request: {
+                headers: {},
+                query: {},
+                body: JSON.stringify({ [`seen_${deliveryId}`]: "main" }),
+                bodyCut: false,
+              },
+            },
+    );
+    const props = editorProps({
+      initial: webhookRoutine,
+      catalog: catalog({ eventSources: [webhookSource] }),
+      webhookDeliveries,
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    const suggested = () => {
+      const id = screen.getByLabelText("Condition 1 field").getAttribute("list") ?? "";
+      return [...(document.getElementById(id)?.querySelectorAll("option") ?? [])].map(
+        (option) => option.value,
+      );
+    };
+    await waitFor(() => expect(suggested()).toContain("body.seen_d-3"));
+    expect(suggested().slice(0, 3)).toEqual([
+      "body.seen_d-3",
+      "body.seen_d-2",
+      "headers.x-github-event",
+    ]);
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "another" } });
+    await waitFor(() => expect(suggested()[0]).toBe("headers.x-github-event"));
   });
 
   it("shows an armed wait on another thread without fields and saves it unchanged", async () => {

@@ -456,7 +456,8 @@ never under 100 KB/s, so an idle machine's few bytes do not fill it. Each chart
 names its top, when its first sample was taken and **Now**. The cells stand
 from the first draw, a dash for a rate's figure and an empty plot until there
 are two samples to join, because arriving five seconds in they moved everything
-under them. Each reading other than the two rates is drawn
+under them. The line under an empty plot says **Collecting readings…**, and **Not
+reported** when three samples have brought it nothing (2026-12-29). Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Battery reading (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only

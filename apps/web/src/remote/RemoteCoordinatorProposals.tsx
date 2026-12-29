@@ -9,6 +9,7 @@ import {
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requestedWorkerOptions } from "../checkout/plannerProposalReview";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
@@ -193,7 +194,7 @@ export function RemoteCoordinatorProposals(props: {
             <div className="follow-up-card__actions">
               <OctantButton
                 disabled={busy || props.connected === false}
-                onClick={() => void approve(entry)}
+                onClick={onFirstPress(() => void approve(entry))}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -202,7 +203,7 @@ export function RemoteCoordinatorProposals(props: {
               </OctantButton>
               <OctantButton
                 disabled={busy || props.connected === false}
-                onClick={() => void decline(entry)}
+                onClick={onFirstPress(() => void decline(entry))}
                 size="sm"
                 type="button"
                 variant="ghost"

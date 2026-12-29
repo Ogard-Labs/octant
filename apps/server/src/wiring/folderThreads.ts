@@ -2338,7 +2338,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                     strict: true,
                     executionPolicy: "plan",
                   },
-                ask: async (summary, command, signal) => {
+                ask: async (command, signal) => {
                   const outcome = await nativeHarnessApprovals.ask({
                     threadId: String(input.thread.id),
                     mode: THREAD_ROUTE.folder,
@@ -2349,9 +2349,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                       modelId: input.thread.modelId,
                     },
                     toolName: "provider-action",
-                    summary,
+                    summary: command,
                     // The card shows the command whole, not the summary's first 240
-                    // characters, and the 8,192-character bound is the command's own.
+                    // characters, and one too long to show whole is refused.
                     detail: command,
                     approvalClass: "terminal",
                     // Each command is its own answer, as in a checkout thread's terminal.

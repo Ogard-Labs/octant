@@ -918,9 +918,9 @@ const MCP_PROBE_TIMEOUT_MS = 5_000;
 const MCP_POLL_MS = 100;
 /** What a child run says when its subagent session was stopped for running outside the level. */
 const UNHELD_SUBAGENT_SUMMARY =
-  "The subagent was stopped because OpenCode could not hold it to the thread's level.";
+  "The agent was stopped because OpenCode could not hold it to the thread's level.";
 const UNHELD_RESUME_MESSAGE =
-  "The saved session has more subagent sessions than Octant can hold to the thread's level.";
+  "The saved session has more agents than Octant can hold to the thread's level.";
 /** The subagent sessions of one resumed session Octant holds and follows; the child tracker's own bound. */
 const MAX_RESUMED_CHILDREN = 256;
 

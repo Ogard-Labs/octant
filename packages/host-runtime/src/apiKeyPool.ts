@@ -81,7 +81,7 @@ const POOL_ERROR_MESSAGES: Readonly<Record<ApiKeyPoolErrorReason, string>> = {
   "too-large": "The API keys for this provider are too large to store.",
   "unknown-key": "That API key is no longer stored.",
   "linked-secret":
-    "This provider's key comes from a linked secret store. Remove the link in Settings first.",
+    "This provider's key comes from a linked password manager. Remove the link in Settings first.",
 };
 
 export class ApiKeyPoolError extends Error {

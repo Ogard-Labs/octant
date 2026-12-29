@@ -195,7 +195,7 @@ export function GoogleCliAccountSettings({
   return (
     <SettingsSection
       title="Google Cloud command line"
-      description="For gcloud commands in Octant's own shell. The linked service-account key stays in your secret store; each command receives an expiring token in its own temporary file and private configuration."
+      description="For gcloud commands in Octant's own shell. The linked service-account key stays in your password manager; each command receives an expiring token in its own temporary file and private configuration."
     >
       {/* The form is the group itself: the card's look applies to a group that
           is the section's own child, and a wrapper left these rows square and
@@ -297,7 +297,7 @@ export function GoogleCliAccountSettings({
           htmlFor="google-cli-reference"
           description={
             linkedStore === undefined
-              ? "Link a secret store first."
+              ? "Link a password manager first."
               : "Enter the linked item's address, not its JSON or private key."
           }
         >
@@ -396,8 +396,9 @@ export function GoogleCliAccountSettings({
             }
           >
             Allow gcloud commands in Octant&apos;s own shell to use short-lived tokens for this
-            account and these scopes. The service-account key remains in the linked store and
-            broker. The account&apos;s IAM roles can allow access to several Projects.
+            account and these scopes. Commands get only the tokens: the service-account key stays in
+            the linked password manager. The account&apos;s IAM roles can allow access to several
+            Projects.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

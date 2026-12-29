@@ -69,7 +69,7 @@ it.each(["retry", "skip", "cancel"] as const)(
         onClose={vi.fn()}
       />,
     );
-    await screen.findByRole("option", { name: "Child: Selected child" });
+    await screen.findByRole("option", { name: "Agent: Selected child" });
     await userEvent.selectOptions(
       screen.getByRole("combobox", { name: "Checkout to prepare" }),
       childRequestId,

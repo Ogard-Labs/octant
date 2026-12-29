@@ -359,7 +359,7 @@ any moment.
   for one. The agent answers in the thread with a line per comment saying what
   it changed, and the person resolves them. A comment can be on several
   parts at once (blocks, nodes, edges, rows, frames, or layers), up to eight:
-  **Also on** in the drawer adds them, and the comment is listed on each.
+  **Add a part** in the drawer adds them, and the comment is listed on each.
   Comments belong to the Canvas rather than a version and no share carries
   them, so this needs neither a Canvas schema version nor a share version.
 - **Imports (built).** **Import document…** opens a Word document, a Markdown

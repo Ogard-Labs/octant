@@ -94,7 +94,7 @@ describe("the Zen appearance panel", () => {
         onUpdateAppearance={onUpdateAppearance}
       />,
     );
-    const dim = screen.getByRole("slider", { name: "Zen dimming" });
+    const dim = screen.getByRole("slider", { name: "Dim background" });
     expect(dim).toHaveValue("20");
     fireEvent.change(dim, { target: { value: "45" } });
     expect(onUpdateAppearance).toHaveBeenLastCalledWith({
@@ -102,5 +102,21 @@ describe("the Zen appearance panel", () => {
       elementOpacity: 1,
       background: { ...background, overlay: 45 },
     });
+  });
+
+  it("names the two dials by what they do and says their value in percent", () => {
+    render(
+      <ZenAppearancePanel appearance={{ ...appearance, dimming: 20, elementOpacity: 0.35 }} />,
+    );
+    // What is seen and what is heard are the same name.
+    for (const [name, value] of [
+      ["Dim background", "20%"],
+      ["Window opacity", "35%"],
+    ] as const) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.getByText(value)).toBeInTheDocument();
+      expect(screen.getByRole("slider", { name })).toHaveAttribute("aria-valuetext", value);
+    }
+    expect(screen.queryByText("Windows")).toBeNull();
   });
 });

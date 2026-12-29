@@ -63,6 +63,8 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
   // surface draws whichever is stronger. Two sliders for one result read as
   // a bug, so the panel shows one and writes both.
   const dim = Math.max(props.appearance.dimming, picture ? background.overlay : 0);
+  const dimReadout = `${String(dim)}%`;
+  const opacityReadout = `${String(Math.round(props.appearance.elementOpacity * 100))}%`;
   const fill: ZenBackgroundFill = picture ? (background.fill ?? "cover") : "cover";
 
   const [solidColor, setSolidColor] = useState(
@@ -99,7 +101,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
   }
 
   /**
-   * A new ground keeps the darkness the Dim dial shows. The dial reads the
+   * A new ground keeps the darkness the Dim background dial shows. The dial reads the
    * stronger of the dimming and a picture's overlay, so leaving a picture
    * without writing that value down dropped the ground to the bare dimming.
    */
@@ -122,11 +124,12 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
     <div className="zen-appearance">
       <Section title="Look">
         <SliderRow
-          label="Dim"
-          readout={`${String(dim)}%`}
+          label="Dim background"
+          readout={dimReadout}
           slider={
             <OctantSlider
-              aria-label="Zen dimming"
+              aria-label="Dim background"
+              aria-valuetext={dimReadout}
               max="90"
               min="0"
               onChange={(event) => {
@@ -141,11 +144,12 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
           }
         />
         <SliderRow
-          label="Windows"
-          readout={`${String(Math.round(props.appearance.elementOpacity * 100))}%`}
+          label="Window opacity"
+          readout={opacityReadout}
           slider={
             <OctantSlider
-              aria-label="Zen element opacity"
+              aria-label="Window opacity"
+              aria-valuetext={opacityReadout}
               max="1"
               min="0.1"
               onChange={(event) => update({ elementOpacity: Number(event.currentTarget.value) })}

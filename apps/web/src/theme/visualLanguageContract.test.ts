@@ -2881,6 +2881,39 @@ describe("shared recipes against the global stylesheets", () => {
     expect(chip).toMatch(/color:\s*var\(--oct-fg\);/);
   });
 
+  it("gives a capture's small picture the edge its larger one has", () => {
+    // A page in the card's own colour otherwise has no edge at all.
+    const css = readFileSync(join(webRoot, "browser/browser-captures.css"), "utf8");
+    const rule = (name: string) => new RegExp(`\\n\\.${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    const edge = /border:\s*1px solid var\(--octant-border\);/;
+    expect(rule("browser-capture-view__image")).toMatch(edge);
+    expect(rule("browser-capture__thumb")).toMatch(edge);
+    // The edge stands inside the 72 x 48 the row keeps for it.
+    expect(rule("browser-capture__thumb")).toMatch(/box-sizing:\s*border-box;/);
+  });
+
+  it("never cuts the name of a part a new comment will be on", () => {
+    const css = readFileSync(join(webRoot, "styles/canvas.css"), "utf8").replace(/\s+/g, " ");
+    // The line wraps before a name gives way, and a name longer than the line
+    // wraps too: two parts may differ only in their last words.
+    expect(css).toContain(
+      ".canvas-comments__targets > span[aria-hidden] + span > button, .canvas-comments__part { flex: 0 1 auto; max-width: 100%;",
+    );
+    const name =
+      /\.canvas-comments__targets > span\[aria-hidden\] \+ span > button > span:first-child, \.canvas-comments__part > span \{([^}]*)\}/.exec(
+        css,
+      )?.[1];
+    expect(name).toContain("white-space: normal;");
+    expect(name).toContain("overflow-wrap: anywhere;");
+    expect(css).not.toMatch(/\.canvas-comments__part > span \{[^}]*ellipsis/);
+    // So does the list: the line in its place, what each comment is on, and its words.
+    expect(css).toContain(
+      ".canvas-comments__note, .canvas-comments__body, .canvas-comments__meta > span:first-child { overflow-wrap: anywhere; }",
+    );
+    expect(css).toContain(".canvas-comments__add-part { flex: none; }");
+    expect(/\.canvas-comments__targets \{([^}]*)\}/.exec(css)?.[1]).toContain("flex-wrap: wrap;");
+  });
+
   it("draws every in-page card with shared depth, edge and corner settings", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));

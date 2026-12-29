@@ -1082,14 +1082,14 @@ describe("Run and debug panel", () => {
     expect(fullHost.client.approve).not.toHaveBeenCalled();
   });
 
-  it("explains why Attach is disabled when no adapter supports attach or below Full access, and attaches by PID or loopback port and detaches cleanly at Full access", async () => {
+  it("offers no Attach when no adapter can, explains why it is disabled below Full access, and attaches by PID or loopback port and detaches cleanly at Full access", async () => {
     const user = userEvent.setup();
     const attachAdapter = {
       ...fixtureAdapter,
       attachModes: ["process", "port"] as const,
     };
 
-    // 1. No attach-capable adapter installed: Attach is disabled with explanation.
+    // 1. No attach-capable adapter installed: the part is not drawn, and the rest of the panel is.
     const noAttachHost = fakeHost();
     vi.mocked(noAttachHost.client.configurations).mockResolvedValue(
       decodeCodeDebugConfigurationsResult({
@@ -1110,12 +1110,9 @@ describe("Run and debug panel", () => {
         threadId={threadId}
       />,
     );
-    expect(
-      await screen.findByText(
-        "No installed debug adapter supports attaching to a running process.",
-      ),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Attach" })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("heading", { name: "Configurations" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+    expect(screen.queryByText(/attach/i)).not.toBeInTheDocument();
     view1.unmount();
 
     // 2. Attach-capable adapter installed, but thread is below Full access: disabled with explanation.

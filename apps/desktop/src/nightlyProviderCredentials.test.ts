@@ -86,7 +86,7 @@ describe("Nightly provider keys through Octant's host", () => {
     ).rejects.toThrow("That API key is no longer stored.");
     body = { category: "linked-secret", message: "x" };
     await expect(invoke(DESKTOP_IPC_CHANNELS.clearProviderCredential, INSTANCE)).rejects.toThrow(
-      "This provider's key comes from a linked secret store. Remove the link in Settings first.",
+      "This provider's key comes from a linked password manager. Remove the link in Settings first.",
     );
     body = { category: "credential-store-unavailable", message: "x", cause: "locked" };
     await expect(invoke(DESKTOP_IPC_CHANNELS.listProviderApiKeys, INSTANCE)).rejects.toThrow(

@@ -300,7 +300,7 @@ export class AgentRunLiveConversationStore {
         status: "stale",
         entries: [],
         truncated: false,
-        staleReason: "Live child transcript has reached its subscriber limit; reconnect later.",
+        staleReason: "Too many windows read this live conversation. Reconnect later.",
       };
       return;
     }
@@ -457,7 +457,7 @@ export class AgentRunLiveConversationStore {
             subscriber.queue.push({
               ...snapshot,
               status: "stale",
-              staleReason: "Live child transcript consumer fell behind; reconnect to continue.",
+              staleReason: "This window fell behind the live conversation. Reconnect to continue.",
             });
             subscriber.closed = true;
             subscriber.resolve?.();
@@ -488,5 +488,5 @@ function takeUtf8Prefix(value: string, maxCharacters: number): string {
 
 function boundReason(value: string): string {
   const trimmed = value.trim();
-  return trimmed.length === 0 ? "Live child conversation is stale." : trimmed.slice(0, 512);
+  return trimmed.length === 0 ? "The live conversation is stale." : trimmed.slice(0, 512);
 }

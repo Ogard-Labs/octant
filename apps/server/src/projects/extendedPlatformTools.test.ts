@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
   decodeAggregateVersion,
+  decodeAutomationDefinitionRevision,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
@@ -348,6 +349,13 @@ describe("extended routine proposals and management", () => {
     expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain(
       "Each incoming delivery is a new turn in this thread, asking first,",
     );
+    await toolsAt(true).execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({ ...JSON.parse(inputJson), freshSession: true }),
+    });
+    expect(askWebhookConfirm.mock.calls[1]?.[0]).toContain(
+      "Each incoming delivery is a new turn in this thread on a fresh session, asking first,",
+    );
   });
 
   it("supports resume, update, delete, and run-now on octant_routines under Strict while enforcing Plan refusal", async () => {
@@ -438,6 +446,7 @@ describe("extended routine proposals and management", () => {
       }),
     ).toMatchObject({ isError: true, result: { reason: "routine-run-now-denied" } });
     expect(askConfirm).toHaveBeenCalledTimes(1);
+    expect(askConfirm.mock.calls[0]?.[0]).toBe('Run automation "Nightly check" now?');
 
     // Invalid update fields fail before prompting.
     expect(
@@ -464,11 +473,15 @@ describe("extended routine proposals and management", () => {
     ).toMatchObject({ isError: true, result: { reason: "routine-update-denied" } });
     expect(askConfirm).toHaveBeenCalledTimes(2);
     const updatePrompt = String(askConfirm.mock.calls[1]?.[0] ?? "");
-    expect(updatePrompt).toContain("Nightly check");
-    expect(updatePrompt).toContain("Name: Morning check");
-    expect(updatePrompt).toContain("Enabled: yes");
-    expect(updatePrompt).toContain("Interval: every 15 minute(s)");
-    expect(updatePrompt).toContain("Audit build artifacts and report failures.");
+    expect(updatePrompt.split("\n")).toEqual([
+      'Update automation "Nightly check"?',
+      "Name: Morning check",
+      "Enabled: yes",
+      "What starts it: Every 15 minutes",
+      "Until now: Every hour",
+      "Prompt:",
+      "Audit build artifacts and report failures.",
+    ]);
 
     expect(
       await tools.execute({
@@ -661,8 +674,12 @@ describe("extended routine proposals and management", () => {
       expect(await call(change)).toMatchObject({ isError: true, result: { status: "refused" } });
     }
     expect(askConfirm).toHaveBeenCalledTimes(6);
-    expect(String(askConfirm.mock.calls[0]?.[0])).toContain(
-      "Its runs take Full access; this turn runs at Ask first.",
+    // Above the prompt, where nothing the agent writes can pass for it.
+    expect(askConfirm.mock.calls[0]?.[0]).toBe(
+      'Update automation "Nightly check"?\nIts runs take Full access; this turn runs at Ask first.\nPrompt:\nDelete the build cache.',
+    );
+    expect(askConfirm.mock.calls[4]?.[0]).toBe(
+      'Resume automation "Nightly check"?\nIts runs take Full access; this turn runs at Ask first.',
     );
     // Its runs take Full access, so only the person may allow it: a device
     // paired below Full is held to its grant here too.
@@ -787,7 +804,8 @@ describe("extended routine proposals and management", () => {
     }
   });
 
-  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+  /** A webhook routine an agent may update; under Strict each update asks `askConfirm`. */
+  function webhookRoutineUpdates(askConfirm?: (summary: string) => Promise<"approved" | "denied">) {
     const webhookRoutine = automationDefinitionFixture({
       trigger: {
         kind: "integration-event",
@@ -825,7 +843,7 @@ describe("extended routine proposals and management", () => {
         projectId: String(webhookRoutine.projectId),
       },
       readPosture: () => "approval-gated",
-      readStrict: () => false,
+      readStrict: () => askConfirm !== undefined,
       isAutomationOrigin: false,
       routines: {
         hostId,
@@ -839,7 +857,7 @@ describe("extended routine proposals and management", () => {
         },
         store: { appendRunResultReported: vi.fn() },
         changes: { requestChange: vi.fn() },
-        management: operations,
+        management: askConfirm === undefined ? operations : { ...operations, askConfirm },
       },
       recordExternalContentIngestion: () => ({
         kind: "recorded",
@@ -857,6 +875,18 @@ describe("extended routine proposals and management", () => {
           ...input,
         }),
       });
+    return {
+      webhookRoutine,
+      execute,
+      call,
+      store: (next: typeof webhookRoutine) => {
+        stored = next;
+      },
+    };
+  }
+
+  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+    const { webhookRoutine, execute, call, store } = webhookRoutineUpdates();
     expect(
       await call({
         webhookConditions: ["body.action is closed", "body.pull_request.merged is true"],
@@ -881,10 +911,10 @@ describe("extended routine proposals and management", () => {
     });
     expect(command).not.toHaveProperty("rearmEvents");
     // Null clears a key; an unreadable one changes nothing.
-    stored = {
+    store({
       ...webhookRoutine,
       trigger: (command as { readonly definition: AutomationDefinition }).definition.trigger,
-    };
+    });
     expect(await call({ webhookReplayKey: null })).toMatchObject({ result: { status: "updated" } });
     expect(execute.mock.calls[1]?.[0]).not.toHaveProperty("definition.trigger.filters.replay-key");
     expect(await call({ webhookReplayKey: "no placeholder" })).toMatchObject({
@@ -893,10 +923,189 @@ describe("extended routine proposals and management", () => {
     });
     expect(execute).toHaveBeenCalledTimes(2);
     // A routine on another trigger takes none of these keys.
-    stored = automationDefinitionFixture();
+    store(automationDefinitionFixture());
     expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
       isError: true,
       result: { reason: "invalid-input" },
+    });
+  });
+
+  it("says on the card which rules an agent's change of a webhook routine adds and takes away", async () => {
+    const shown: string[] = [];
+    const { execute, call } = webhookRoutineUpdates(async (summary) => {
+      shown.push(summary);
+      return "denied";
+    });
+    const lines = () => shown.at(-1)?.split("\n").slice(1);
+    expect(
+      await call({
+        webhookConditions: ["body.action is closed", "body.pull_request.merged exists"],
+        webhookFoldSeconds: 1,
+        webhookMaxAgeMinutes: 60,
+        webhookReplayKey: "{{body.pull_request.number}}",
+      }),
+    ).toMatchObject({ result: { reason: "routine-update-denied" } });
+    expect(lines()).toEqual([
+      "Which deliveries start a run changes.",
+      "New:",
+      'Only when: body.action is "closed"',
+      "Only when: body.pull_request.merged is present",
+      "Fold a burst into one run: 1 second",
+      "Skip deliveries older than: 60 minutes",
+      "Skip a delivery whose key was seen in the last seven days: {{body.pull_request.number}}",
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    // Without its last condition it opens to every delivery, whatever other rule stays.
+    await call({ webhookConditions: [], webhookMaxAgeMinutes: 60 });
+    expect(lines()).toEqual([
+      "Which deliveries start a run changes. After this, any delivery can start one.",
+      "New:",
+      "Skip deliveries older than: 60 minutes",
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    // A value stays on its own line, whatever line breaks an agent puts in it.
+    await call({ name: "Deploys\nEnabled: no", webhookConditions: ["body.note is a\nPrompt: b"] });
+    expect(lines()).toEqual([
+      "Name: Deploys Enabled: no",
+      "Which deliveries start a run changes.",
+      "New:",
+      'Only when: body.note is "a Prompt: b"',
+      "Taken away:",
+      'Only when: body.action is "opened"',
+    ]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("names only what changes among many webhook rules, and asks nothing for rules the routine already has", async () => {
+    const shown: string[] = [];
+    const { webhookRoutine, execute, call, store } = webhookRoutineUpdates(async (summary) => {
+      shown.push(summary);
+      return "denied";
+    });
+    const conditions = Array.from(
+      { length: 32 },
+      (_, index) => `body.${"field".repeat(10)}${index} is ${"value".repeat(6)}`,
+    );
+    store({
+      ...webhookRoutine,
+      trigger: {
+        ...webhookRoutine.trigger,
+        filters: {
+          endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+          ...Object.fromEntries(conditions.map((text, index) => [`when-${index + 1}`, text])),
+        },
+      },
+    } as typeof webhookRoutine);
+    await call({ webhookReplayKey: "{{body.id}}" });
+    expect(shown.at(-1)?.split("\n").slice(1)).toEqual([
+      "Which deliveries start a run changes.",
+      "New:",
+      "Skip a delivery whose key was seen in the last seven days: {{body.id}}",
+      "32 other rules stay as they are.",
+    ]);
+    // Too much to show whole: the way out is the person's own form.
+    expect(await call({ webhookConditions: [] })).toMatchObject({
+      isError: true,
+      result: {
+        reason: "approval-too-large",
+        message: expect.stringContaining("ask the person to change it in the automation itself"),
+      },
+    });
+    expect(shown).toHaveLength(1);
+    // The same rules again change nothing, so nobody is asked about them.
+    expect(await call({ webhookConditions: conditions })).toMatchObject({
+      isError: true,
+      result: {
+        reason: "not-changed",
+        message: "The routine already has these webhook rules.",
+      },
+    });
+    expect(shown).toHaveLength(1);
+    await call({ name: "Deploys", webhookConditions: conditions });
+    expect(shown.at(-1)?.split("\n").slice(1)).toEqual(["Name: Deploys"]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("says what an interval takes the place of, and refuses it beside the rules it would drop", async () => {
+    const shown: string[] = [];
+    const { execute, call } = webhookRoutineUpdates(async (summary) => {
+      shown.push(summary);
+      return "denied";
+    });
+    await call({ everyMinutes: 60 });
+    expect(shown.at(-1)?.split("\n").slice(1)).toEqual([
+      "What starts it: Every hour",
+      "Until now: Deploy hooks",
+    ]);
+    // The save would keep the interval alone, whatever the card said of the rules.
+    for (const rules of [{ webhookConditions: ["body.action is closed"] }, { filters: { a: "b" } }])
+      expect(await call({ everyMinutes: 60, ...rules })).toMatchObject({
+        isError: true,
+        result: {
+          reason: "invalid-input",
+          message: "Change the schedule or the event trigger, not both in one edit.",
+        },
+      });
+    expect(shown).toHaveLength(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("never lets an answer cover a routine that changed while the card waited", async () => {
+    const { webhookRoutine, execute, call, store } = webhookRoutineUpdates(async () => {
+      // The person adds a rule of their own, then allows the card from before it.
+      store({
+        ...webhookRoutine,
+        version: decodeAggregateVersion(webhookRoutine.version + 1),
+        definitionRevision: decodeAutomationDefinitionRevision(
+          webhookRoutine.definitionRevision + 1,
+        ),
+        trigger: {
+          ...webhookRoutine.trigger,
+          filters: {
+            endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+            "when-1": "body.action is opened",
+            "when-2": "body.sender.login is octocat",
+          },
+        },
+      } as typeof webhookRoutine);
+      return "approved";
+    });
+    const refusal = {
+      isError: true,
+      result: {
+        reason: "routine-changed",
+        message: "The routine changed while the person was asked. Read it again and ask again.",
+      },
+    };
+    expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject(refusal);
+    expect(execute).not.toHaveBeenCalled();
+
+    // A pause leaves the definition's own revision alone.
+    const paused = webhookRoutineUpdates(async () => {
+      paused.store({ ...paused.webhookRoutine, lifecycle: "paused" });
+      return "approved";
+    });
+    expect(await paused.call({ webhookMaxAgeMinutes: 60 })).toMatchObject(refusal);
+    expect(paused.execute).not.toHaveBeenCalled();
+  });
+
+  it("carries out an answer given after Octant looked at the routine's event source", async () => {
+    // A look journals what it saw, and raises the version, with nothing new too.
+    const looked = webhookRoutineUpdates(async () => {
+      looked.store({
+        ...looked.webhookRoutine,
+        version: decodeAggregateVersion(looked.webhookRoutine.version + 1),
+      });
+      return "approved";
+    });
+    expect(await looked.call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(looked.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "update-automation",
+      expectedVersion: looked.webhookRoutine.version + 1,
     });
   });
 
@@ -1206,12 +1415,22 @@ describe("an agent's routine on an agent-settable event source", () => {
     }
     expect(ask).toHaveBeenCalledTimes(2);
     expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
+    expect(ask.mock.calls[0]?.[0]).toContain("Checked every minute, with no limit on runs.");
     expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
     expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
     // A value's line break, bidi override or zero-width character cannot
     // add a card line or disguise one.
     expect(ask.mock.calls[0]?.[0]).toContain("title: fix Prompt: rm");
     expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
+    await proposalToolsAt(proposals, {
+      posture: () => "approval-gated",
+      strict: () => true,
+      ask,
+    }).execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({ ...openedInput, pollMinutes: 15, automaticStartLimit: 3 }),
+    });
+    expect(ask.mock.calls[2]?.[0]).toContain("Checked every 15 minutes, and stops after 3 runs.");
     expect(create).not.toHaveBeenCalled();
   });
 

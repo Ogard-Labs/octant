@@ -819,6 +819,22 @@ describe("one question at a time or all at once", () => {
     expect(count()).toBeNull();
   });
 
+  it("moves one question for each quick press of Next and Back, and sends on none of them", () => {
+    const onAnswer = vi.fn();
+    const { container } = render(card({ onAnswer }));
+    const count = () => container.querySelector(".questionnaire__count");
+    const press = (name: string, detail: number) =>
+      fireEvent.click(screen.getByRole("button", { name }), { detail });
+    press("Next", 1);
+    press("Next", 2);
+    expect(count()).toHaveTextContent("Question 3 of 3");
+    press("Send answers", 3);
+    expect(onAnswer).not.toHaveBeenCalled();
+    press("Back", 1);
+    press("Back", 2);
+    expect(count()).toHaveTextContent("Question 1 of 3");
+  });
+
   it("opens Other… into a field and closes it again when it is left empty", async () => {
     const user = userEvent.setup();
     render(card());

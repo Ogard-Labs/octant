@@ -11,6 +11,10 @@ import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
   lastTurnTimes,
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
   threadActivityTime,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
@@ -353,15 +357,31 @@ export async function interruptAgentTurn(
 }
 
 /**
- * Whether an approval may be answered "for this session". The host remembers
- * only a lead's request on a thread that has taken in no outside content, and
- * turns any other session-wide answer into a single approval, so a surface
- * that offers it would promise what the host does not give.
+ * An approval in the words its card uses: what wants to happen, the whole
+ * call with any text that goes with it, and the lines that say which agent
+ * asks and why.
  */
-export function approvalMayBeRemembered(
-  approval: Pick<NativeHarnessApproval, "source" | "singleUse">,
-): boolean {
-  return approval.source === undefined && approval.singleUse !== true;
+export function approvalText(approval: NativeHarnessApproval): {
+  readonly question: string;
+  readonly call: string;
+  readonly why: ReadonlyArray<string>;
+} {
+  const { source } = approval;
+  const detail = nativeHarnessApprovalDetail(approval);
+  return {
+    question: nativeHarnessApprovalQuestion(approval),
+    call: [nativeHarnessApprovalCall(approval), ...(detail === undefined ? [] : [detail])].join(
+      "\n",
+    ),
+    why: [
+      ...(source === undefined
+        ? []
+        : [
+            `Agent ${String(source.runId).slice(0, 8)} · ${source.providerName ?? "Provider"} · ${source.modelId}`,
+          ]),
+      nativeHarnessApprovalReason(approval),
+    ],
+  };
 }
 
 /**

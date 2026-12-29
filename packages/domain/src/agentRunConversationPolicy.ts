@@ -81,7 +81,8 @@ export function resolveAgentRunConversationDisclosure(input: {
       status: "unavailable",
       entries: [],
       truncated: false,
-      staleReason: "Provider-native child transcript is not available through this host.",
+      staleReason:
+        "This agent runs inside its provider, so its conversation is not available here.",
     };
   }
 
@@ -96,8 +97,8 @@ export function resolveAgentRunConversationDisclosure(input: {
       truncated: false,
       staleReason:
         input.surface === "stream"
-          ? "The child session is no longer connected to this host; reconnect to resume viewing."
-          : "The child session is no longer connected to this host.",
+          ? "This agent is no longer connected to this computer. Reconnect to keep reading."
+          : "This agent is no longer connected to this computer.",
     };
   }
 
@@ -105,7 +106,7 @@ export function resolveAgentRunConversationDisclosure(input: {
     status: "unavailable",
     entries: [],
     truncated: false,
-    staleReason: "No retained child conversation is available.",
+    staleReason: "No saved conversation of this agent is available.",
   };
 }
 

@@ -91,7 +91,8 @@ describe("AgentRunConversationResponse", () => {
       decodeAgentRunConversationResponse({
         ...base,
         status: "unavailable",
-        staleReason: "Provider-native child transcript is not available through this host.",
+        staleReason:
+          "This agent runs inside its provider, so its conversation is not available here.",
       }).status,
     ).toBe("unavailable");
     expect(
@@ -99,7 +100,7 @@ describe("AgentRunConversationResponse", () => {
         ...base,
         executionKind: "octant-managed",
         status: "stale",
-        staleReason: "The child session is no longer connected to this host.",
+        staleReason: "This agent is no longer connected to this computer.",
       }).status,
     ).toBe("stale");
   });

@@ -1444,7 +1444,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         const workspace = run.workspaceReceipt;
         const refused = {
           status: "refused",
-          reason: "The helper’s managed workspace is unavailable or its parent’s folder changed.",
+          reason: "The agent’s managed workspace is unavailable or its parent’s folder changed.",
         } as const;
         if (
           workspace.kind !== THREAD_WORKSPACE.checkout ||
@@ -1516,6 +1516,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       interactions: {
         approve: (input) => agentRunInteractions.approve(input),
         askUser: (input) => agentRunInteractions.askUser(input),
+        keepsAnswers: (run) => agentRunInteractions.keepsAnswers(run),
       },
       // A Work or Code child answers to the Project its workspace recorded; a
       // missing or retyped Project fails closed rather than lifting the policy.
@@ -1649,7 +1650,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
             runId,
             outcome.kind === "failed"
               ? outcome.failure.message
-              : "The child session ended before a complete transcript was retained.",
+              : "This agent stopped before its whole conversation was saved.",
           );
         }
       },

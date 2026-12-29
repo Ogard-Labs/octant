@@ -21,6 +21,8 @@ export interface OutsideContentReviewSheetProps {
   readonly mode: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly state: ThreadExternalContentState | undefined;
+  /** At Full access the mark makes Octant's own tools ask only under Strict. */
+  readonly atFullAccess: boolean;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
   readonly onUpdated: (state: ThreadExternalContentState) => void;
@@ -145,7 +147,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
     Alert.alert(
       t("Clear outside-content mark?"),
       t(
-        "Only clear this if you have reviewed the thread and trust what it read. Tools and network requests will return to normal rules for this thread.",
+        "Only clear this if you have reviewed the thread and trust what it read. The agent keeps what it read, and new outside content marks the thread again.",
       ),
       [
         { text: t("Cancel"), style: "cancel" },
@@ -159,9 +161,13 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
       <ScrollView contentContainerStyle={styles.body} testID="mobile-outside-content-sheet">
         <Text style={styles.lead}>
           {state?.externalContentIngested === true
-            ? t(
-                "This thread read content from outside Octant. Sensitive actions and network tools stay on tighter approval rules while this mark is active.",
-              )
+            ? props.atFullAccess
+              ? t(
+                  "This thread has read content Octant didn't write, which can try to steer the agent. With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
+                )
+              : t(
+                  "This thread has read content Octant didn't write, which can try to steer the agent. Until the mark is cleared, some of Octant's own tools ask again before they act.",
+                )
             : t("This thread has no active outside-content mark.")}
         </Text>
         {state !== undefined && state.sources.length > 0 ? (

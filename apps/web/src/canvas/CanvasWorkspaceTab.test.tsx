@@ -1120,6 +1120,45 @@ describe("CanvasWorkspaceTab", () => {
     expect(marker).toHaveFocus();
   });
 
+  it("names each block's comment marker as the drawer it opens does", async () => {
+    const text = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "We ship on Friday.",
+    });
+    const client = createCanvasClient(
+      {
+        ...readyVersion,
+        version: {
+          ...readyVersion.version,
+          definition: decodeCanvasDefinition({
+            ...canvasFixture,
+            blocks: [text("text-1"), text("text-2")],
+          }),
+        },
+      },
+      undefined,
+      {
+        comments: async () => ({
+          kind: "ready" as const,
+          canvasId: quarterlyCanvasId,
+          sequence: 0,
+          threads: [],
+        }),
+        comment: vi.fn(),
+      } as unknown as Partial<CanvasClient>,
+    );
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    expect(
+      await screen.findByRole("button", { name: "Comment on We ship on Friday." }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on We ship on Friday. (2)" }));
+    expect(await screen.findByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "We ship on Friday. (2)",
+    );
+  });
+
   function commentingClient(comment = vi.fn()) {
     const comments = vi.fn(async () => ({
       kind: "ready" as const,
@@ -1157,7 +1196,9 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(await boardNode("b"), { detail: 1 });
 
     expect(screen.getByRole("complementary", { name: "Comments" })).toBeVisible();
-    expect(screen.getByText("On Board · Report")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Board · Report",
+    );
   });
 
   it("shows no tools on a Canvas that takes no comments here", async () => {
@@ -1177,7 +1218,9 @@ describe("CanvasWorkspaceTab", () => {
     const close = screen.getByRole("button", { name: "Close comments" });
     await waitFor(() => expect(close).toHaveFocus());
     fireEvent.click(await boardNode("a"), { detail: 1 });
-    expect(screen.getByText("On Board · Ingest")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Board · Ingest",
+    );
 
     fireEvent.keyDown(close, { key: "Escape" });
     expect(tool).toHaveFocus();

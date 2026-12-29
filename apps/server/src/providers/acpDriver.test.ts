@@ -3959,7 +3959,7 @@ describe("ACP provider driver profile quirks", () => {
           const card = approvals[0];
           if (card?.kind !== "approval-request") throw new Error("approval missing");
           expect(card.description).toBe(
-            "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which.",
+            "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which.",
           );
           expect(client.respondPermission).not.toHaveBeenCalled();
           yield* connection.answerApproval({
@@ -4099,7 +4099,9 @@ describe("ACP provider driver profile quirks", () => {
     expect(guarded.events).toHaveLength(1);
     const card = guarded.events[0];
     if (card?.kind !== "approval-request") throw new Error("approval missing");
-    expect(card.description).toBe("A Goose subagent asks to run a tool. Goose doesn't say which.");
+    expect(card.description).toBe(
+      "An agent Goose started asks to run a tool. Goose doesn't say which.",
+    );
     expect(guarded.client.respondPermission).toHaveBeenCalledWith("subagent-permission", "reject");
 
     // Plan runs no subagents, so such a request still fails the turn.
@@ -4172,7 +4174,7 @@ describe("ACP provider driver profile quirks", () => {
       childAgentId: "child-call-3",
       status: "running",
       summary:
-        "Goose is running a subagent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.",
+        "Goose is running an agent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.",
     });
     expect(events[1]).toMatchObject({ toolCallId: "child-call-3", source: "hosted-tool" });
     // Each event takes its own place in the session's sequence.
@@ -6254,7 +6256,6 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
     answer: (
       connection: Effect.Success<ReturnType<ReturnType<typeof fixture>["driver"]["acquire"]>>,
     ) => Effect.Effect<unknown, unknown>,
-    answersOncePerCall?: true,
   ) => {
     const f = fixture(acpProviderProfiles.antigravity, {
       runtimeVersion: "1.5.12",
@@ -6269,7 +6270,6 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
             sessionId,
             modelId,
             executionPolicy,
-            ...(answersOncePerCall === undefined ? {} : { answersOncePerCall }),
           });
           const events = yield* connection.subscribe;
           yield* Effect.forkChild(
@@ -6298,12 +6298,14 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
     ).then(() => ({ client: f.client, offered }));
   };
 
-  it("says it can keep a call for the session only where it keeps one", async () => {
-    // Offered only `allow_always`, the session answer is the one allow there is.
-    const { offered } = await run("approval-gated", "current-session", () => Effect.void);
-    expect(offered.find((event) => event.kind === "approval-request")).toMatchObject({
-      sessionAnswer: "only",
-    });
+  it("says that the session answer is the one allow there is, whatever answers may last here", async () => {
+    // Whether anyone is asked is the host's to decide, for a helper run too.
+    for (const persistence of ["current-session", "project-default"] as const) {
+      const { offered } = await run("approval-gated", persistence, () => Effect.void);
+      expect(offered.find((event) => event.kind === "approval-request")).toMatchObject({
+        sessionAnswer: "only",
+      });
+    }
   });
 
   it("refuses it in Plan and never offers it as a question", async () => {
@@ -6335,26 +6337,6 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
     );
     expect(offered.some((event) => event.kind === "approval-request")).toBe(true);
     expect(client.respondPermission).toHaveBeenCalledWith("always-provider", "always");
-  });
-
-  it("denies it on arrival in a helper run, whose answers hold for one call, and says why", async () => {
-    const { client, offered } = await run(
-      "approval-gated",
-      "current-session",
-      () => Effect.void,
-      true,
-    );
-    expect(client.respondPermission).toHaveBeenCalledTimes(1);
-    expect(client.respondPermission).toHaveBeenCalledWith("always-provider", "no");
-    expect(offered.some((event) => event.kind === "approval-request")).toBe(false);
-    expect(offered.some((event) => event.kind === "failed")).toBe(false);
-    expect(offered).toContainEqual(
-      expect.objectContaining({
-        kind: "tool-progress",
-        message:
-          "Google Antigravity only offers Always allow, which a helper run can't grant; denied.",
-      }),
-    );
   });
 
   it("sends nothing for an approval that holds for one call only, and keeps the request for a denial", async () => {

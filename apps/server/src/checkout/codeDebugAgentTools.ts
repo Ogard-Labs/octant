@@ -495,7 +495,7 @@ export function createCodeDebugAgentTools(
     }
     if (asks) {
       const answer = await options.askPerson(
-        `Let the agent control the debug session "${running.name}"? It may step the program, read its variables and output, evaluate expressions in it, and stop it.`,
+        `Let the agent control the debug session "${running.name}"? ${ONE_ANSWER_COVERS_THE_SESSION}`,
         signal,
       );
       if (answer !== "approved") return notApproved(answer);
@@ -694,6 +694,10 @@ function listedArguments(args: ReadonlyArray<string>): {
   return { args: kept };
 }
 
+/** What a yes lasts for, on the card that starts a session and the one that takes one over. */
+const ONE_ANSWER_COVERS_THE_SESSION =
+  "This one answer covers the session: the agent may step it, read its variables and output, evaluate expressions in it, and stop it.";
+
 /**
  * What the person reads before a session starts, and the only thing they
  * confirm: the program, its arguments, its folder, and the names of its
@@ -724,7 +728,7 @@ function startSummary(startable: Startable): string {
     startable.source === "confirmed"
       ? "From: a configuration confirmed in Run and debug."
       : "From: the repository's launch file; nobody has confirmed it.",
-    "It runs under the debugger in this thread's checkout, confined as this thread's terminal is. This one answer covers the session: the agent may step it, read its variables and output, evaluate expressions in it, and stop it. You can stop it in Run and debug.",
+    `It runs under the debugger in this thread's checkout, confined as this thread's terminal is. ${ONE_ANSWER_COVERS_THE_SESSION} You can stop it in Run and debug.`,
   ].join("\n");
 }
 

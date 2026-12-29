@@ -1,6 +1,7 @@
 import type { CodePlannerCommand, ProjectId } from "@octant/contracts";
 import { declineCoordinatorProposalBatch } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useState } from "react";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -286,17 +287,18 @@ export function CodeProjectPlannerSection({
                       attempt.status === "blocked" ||
                       client.executePlannerProposal === undefined
                     }
-                    onClick={() =>
-                      void mutate(async () =>
-                        client.executePlannerProposal === undefined
-                          ? { status: "refused", message: "Proposal decisions are unavailable." }
-                          : client.executePlannerProposal({
-                              kind: "decline-planner-work-proposal",
-                              proposalId: entry.proposal.id,
-                              expectedVersion: entry.proposalVersion,
-                            }),
-                      )
-                    }
+                    onClick={onFirstPress(
+                      () =>
+                        void mutate(async () =>
+                          client.executePlannerProposal === undefined
+                            ? { status: "refused", message: "Proposal decisions are unavailable." }
+                            : client.executePlannerProposal({
+                                kind: "decline-planner-work-proposal",
+                                proposalId: entry.proposal.id,
+                                expectedVersion: entry.proposalVersion,
+                              }),
+                        ),
+                    )}
                   >
                     Decline proposal
                   </OctantButton>

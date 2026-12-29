@@ -42,6 +42,7 @@ function context(overrides: Partial<CodexEventContext> = {}): CodexEventContext 
     agentMessages: new Map(),
     taskIds: new Map(),
     toolStates: new Map(),
+    fileChanges: new Map(),
     makeRequestId: () => `request-${++request}`,
     makeTaskId: () => `task-${++task}`,
     makeToolCallId: () => `tool-${++tool}`,

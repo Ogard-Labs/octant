@@ -31,7 +31,7 @@ const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>>
 const RESULT_SOURCE_WORDS: Readonly<
   Record<NonNullable<PlaybookRunStepState["resultSource"]>, string>
 > = {
-  helper: t("result from a helper"),
+  helper: t("result from an agent"),
   coordinator: t("result from the coordinator"),
   person: t("answered by you"),
   agent: t("answered by an agent"),

@@ -32,6 +32,11 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
+import { spokenLabels } from "../language/translate";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
 
 /**
@@ -324,7 +329,10 @@ export function automationEditorResult(
     project: offer.project,
     executionProfile: execution,
     authorityProfile: offer.authority?.receipt,
-    trigger: routineTriggerToSave(initial?.trigger, state.trigger),
+    trigger: routineTriggerToSave(
+      initial?.trigger,
+      withoutUnfinishedWebhookConditions(state.trigger),
+    ),
     missedRunPolicy: state.missedRunPolicy,
     runConfirmed: state.runConfirmed,
     runLevel: offer.runLevels.shown,
@@ -340,7 +348,14 @@ export function automationEditorResult(
     now: person.now,
     generateId: person.generateId,
   });
-  if (built.kind === "invalid") return built;
+  // The conditions it stopped at stand with the rest, each named by its place in the list.
+  const unfinished = webhookConditionIssues(state.trigger, spokenLabels().say);
+  if (built.kind === "invalid" || unfinished.length > 0) {
+    return {
+      kind: "invalid",
+      issues: [...(built.kind === "invalid" ? built.issues : []), ...unfinished],
+    };
+  }
   const moved =
     inThread &&
     (initial?.targetPolicy !== "same-thread" || state.targetThreadId !== offer.currentThreadId);

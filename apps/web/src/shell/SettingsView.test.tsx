@@ -207,11 +207,9 @@ function namesInScopeLine(line: string): ReadonlyArray<string> {
  * Rows whose one sentence may run past the length below, each with its
  * reason. A row is added here only when shortening it would hide what a
  * person must read before choosing (a cost, data leaving this computer, an
- * effect that cannot be undone). The Full access risk (139 characters) is
- * one: it shows on the access row once Full access is chosen.
+ * effect that cannot be undone).
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
-  ["folder-default-access", "the Full access risk is read before choosing Full access"],
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 
@@ -825,7 +823,7 @@ describe("SettingsView", () => {
 
   it("opens a page on one compact heading, with no breadcrumb and no section index under four sections", () => {
     renderSettings();
-    navigateTo("Sidebar");
+    navigateTo("Text");
 
     // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
@@ -836,8 +834,8 @@ describe("SettingsView", () => {
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
     expect(header?.querySelectorAll("p")).toHaveLength(1);
-    // Sidebar has three sections: too few for an index to save any scrolling.
-    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(3);
+    // Text has one section here: too few for an index to save any scrolling.
+    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
   });
 
@@ -1673,6 +1671,35 @@ describe("SettingsView", () => {
     expect(main.queryByText(/^Applies to/)).toBeNull();
   });
 
+  it("points at no Push sender from Notifications, since only a computer in a group has that row", async () => {
+    const pushSender = {
+      enabled: true,
+      environment: "production",
+      ios: "not-stored",
+      android: "not-stored",
+      route: "service",
+      service: "https://octant.example",
+    };
+    const app = renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      hostBridge: {
+        hubAdministrationRequest: async () => ({ status: 200, body: { pushSender } }),
+      } as never,
+    });
+    await screen.findByRole("switch", { name: "Phone notifications" });
+    expect(screen.queryByText(/other computers/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+    app.unmount();
+
+    renderSettings(NOTIFICATIONS_PAGE);
+    expect(screen.getByText(/^To set up phone notifications/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("names the choices under Thread groups in the scope line once it is on", () => {
     const { props, rerender } = renderSettings({ initialDeepLink: { section: "sidebar" } });
     const line = () => within(screen.getByRole("main")).getByText(/^Applies to/).textContent;
@@ -2293,10 +2320,58 @@ describe("SettingsView", () => {
     expect(control).toHaveAttribute("aria-checked", "true");
     expect(control).toHaveAttribute("aria-describedby", "sidebar-more-description");
     expect(document.getElementById("sidebar-more-description")).toHaveTextContent(
-      "Off keeps the destinations you use less in the account menu.",
+      "Puts destinations you use less under a More button instead of in the account menu.",
     );
     await user.click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
+  });
+
+  it("keeps each of the Sidebar page's rows under the heading it belongs to", () => {
+    renderSettings({ settings: { ...defaultShellSettings(), threadFoldersEnabled: true } });
+    navigateTo("Sidebar");
+
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Layout", "Thread list", "Destinations", "Background", "Thread rows"]);
+    const rowsUnder = (title: string) =>
+      [
+        ...(screen
+          .getByRole("heading", { level: 2, name: title })
+          .closest("section")
+          ?.querySelectorAll<HTMLElement>("[data-testid='setting-row']") ?? []),
+      ].map((row) => row.dataset.settingId);
+    expect(rowsUnder("Layout")).toEqual(["sidebar-width", "sidebar-collapsed", "sidebar-usage"]);
+    expect(rowsUnder("Thread list")).toEqual([
+      "sidebar-list-headings",
+      "thread-folders",
+      "thread-folders-agent-proposals",
+      "thread-folders-auto-file",
+      "project-view-switcher",
+    ]);
+    expect(rowsUnder("Destinations")).toEqual(["sidebar-destinations", "sidebar-more"]);
+  });
+
+  it("says on the Sidebar page what each choice changes on screen", () => {
+    renderSettings();
+    navigateTo("Sidebar");
+    const sentences = {
+      "sidebar-list-headings":
+        "Groups threads under Needs you, Finished and Earlier instead of in one list.",
+      "sidebar-usage":
+        "Shows what is left of your plan as a ring around your picture, or as a button.",
+      "project-view-switcher":
+        "How you switch between the Project views you saved: one menu, or a button for each.",
+    };
+    for (const [id, sentence] of Object.entries(sentences)) {
+      expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);
+    }
+    // The ring and the button are the icon rail's, so the row says when neither shows.
+    expect(screen.getByRole("group", { name: "Plan usage setting" })).toHaveTextContent(
+      "they show only while the rail does",
+    );
   });
 
   it("says in the row what the chosen Transparency lets through", () => {
@@ -3465,6 +3540,27 @@ describe("SettingsView", () => {
     expect(client.exportSupportBundle).not.toHaveBeenCalled();
   });
 
+  it("gives the command that prints the brief, with Copy, where no window can open it", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      diagnosticsExportClient: {
+        readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
+        exportEvidence: vi.fn(),
+        readSupportBundlePreview: vi.fn(),
+        exportSupportBundle: vi.fn(),
+      } as never,
+    });
+    navigateTo("Diagnostics");
+    const row = screen.getByRole("group", { name: "Troubleshoot Octant setting" });
+    expect(row).toHaveAccessibleDescription(expect.stringContaining("nothing is sent"));
+    // A thread's own terminal has another octant, which cannot do this.
+    expect(row).toHaveTextContent(/in a terminal outside Octant/);
+    const copy = within(row).getByRole("button", { name: "Copy octant diagnostics triage" });
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe("octant diagnostics triage");
+    expect(copy).toHaveTextContent("Copied");
+  });
+
   it("offers Save diagnostics on the Diagnostics page beside the failure report", async () => {
     const diagnosticsExportClient = {
       readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
@@ -4017,10 +4113,10 @@ describe("SettingsView", () => {
     expectOpen("Integrations");
     const page = within(screen.getByRole("main"));
     // Each heading names web search, since GitHub and Linear share the page.
-    expect(await page.findByRole("heading", { name: "Web search backends" })).toBeVisible();
+    expect(await page.findByRole("heading", { name: "Web search services" })).toBeVisible();
     expect(
       page.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Built-in integrations", "Web search", "Web search backends"]);
+    ).toEqual(["Built-in integrations", "Web search", "Web search services"]);
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="web-search-add"]')).toHaveAttribute(
         "data-focused",
@@ -4191,8 +4287,8 @@ describe("SettingsView", () => {
       `#${replies.id}`,
     );
 
-    // Sidebar has three sections, so it has no row.
-    navigateTo("Sidebar");
+    // Text has two sections, so it has no row.
+    navigateTo("Text");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
     // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
@@ -4405,7 +4501,7 @@ describe("every Settings row at rest", () => {
         for (const sentence of drawn.map((part) => part?.textContent?.trim() ?? "")) {
           if (sentence !== "") read += 1;
           if (LONG_ROW_SENTENCES.has(id)) continue;
-          const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);
+          const twoSentences = /[.!?]\s+[“"A-Z(]/.test(sentence);
           if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
             long.push(`${page} › ${id}: ${sentence}`);
           }
@@ -4445,7 +4541,7 @@ describe("every Settings row at rest", () => {
         const id = /settingId="([^"]+)"/.exec(row[1] ?? "")?.[1] ?? file;
         read += 1;
         if (LONG_ROW_SENTENCES.has(id)) continue;
-        if (/[.!?]\s+[A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
+        if (/[.!?]\s+[“"A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
           long.push(`${file} › ${id}: ${sentence}`);
         }
       }

@@ -83,7 +83,8 @@ single-click continuation, and preservation of the composer draft.
 ## Thread info
 
 In an existing thread, choose **+ → Thread info** in the composer to open the
-panel above the message, titled **Thread info**. The plus that opened it looks
+panel above the message, titled **Thread info** in the group label a menu names
+its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
 pressed while it is open, and **Continue elsewhere** and **Recap** say in a
 second line what they do, since their names alone did not (2026-12-28). It shows
 the active thread’s
@@ -115,7 +116,7 @@ and a line saying what the last usage limit did and whether the thread
 continued;
 [Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
 **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
-thread has started any, its **Subagents**: a heading with how many run ("1
+thread has started any, its **Agents**: a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
@@ -595,25 +596,26 @@ Leave those older choices intact. Use **Activity** if there is no saved choice.
 The stored values are `status` for Activity, `off` for Projects and `folders`
 for Groups. Treat an older `on` as Activity.
 
-By default the list stands under its state headings (maintainer decision,
-2026-12-23): **Pinned**, which also holds the coordinators, **Needs you** (an
-approval or an answer), **Working** (a running turn), **Finished** (a turn that
+By default the list has one heading, **Pinned**, which also holds the
+coordinators (maintainer decision, 2026-12-26). The rest follows with no heading
+of its own in the order a person acts on it: the threads waiting on the person
+first, then every other thread newest first. Newest first counts from
+when a thread last moved, which a pin, a rename, a snooze and the Undo of a
+Settle do not change
+([Thread visibility and completion](#thread-visibility-and-completion)).
+"Threads" is said once, by the list's
+toolbar. The pins end at a gap: 16px, one step past the 12px between any
+two groups, since no heading shows where they end. A run with no heading keeps
+the name **Threads** for a screen reader, which is not drawn.
+Settings › Sidebar › Headings in the thread list groups that run under state
+headings instead, and a choice saved before the default changed is kept:
+**Needs you** (an approval or an answer), **Finished** (a turn that
 ended and that the person has not opened since) and **Earlier** (everything
 else, a Code thread waiting on its pull request and an unread thread that
 failed or reached a limit among them, each with its own word on its row), newest
 first within each. A thread
-appears once, under the first heading that holds it. Newest first counts from
-when a thread last moved, which a pin, a rename, a snooze and the Undo of a
-Settle do not change
-([Thread visibility and completion](#thread-visibility-and-completion)).
-Settings › Sidebar › Headings in the thread list turns them off, and a choice
-saved before they became the default is kept. The list then keeps the
-**Pinned** heading alone, and the rest follows with no heading of its own in
-the order a person acts on it: the threads waiting on the person first, then
-every other thread newest first. "Threads" is said once, by the list's
-toolbar. The pins then end at a gap: 16px, one step past the 12px between any
-two groups, since no heading shows where they end. A run with no heading keeps
-the name **Threads** for a screen reader, which is not drawn. How the headings
+appears once, under the first heading that holds it. A running turn is under
+**Working** at the sidebar's foot, with the headings on or off. How the headings
 look and fold is in
 [Workspace presentation: Sidebar](workspace-presentation.md#sidebar).
 
@@ -2065,41 +2067,46 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
-In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
-**Document** offers the connected accounts, each with its service and access on
-one line and the account and whose sign-in reaches it ("Your Google sign-in")
-under them. Choosing one opens its files or primary mailbox, and a folder's row
-ends in an arrow. A search stays with that account and folder. Mail is plain
-text, attachments open read-only and a linked attachment requires separate Files
-access. The reader can open a Google paragraph, cell range or slide shape and
-edit that selection where allowed. **Save** applies one change to the original.
-On conflict, show the current selection beside the proposed change when access
-still permits. **Save a copy…** requires a name and an authorized destination
-that supports the displayed format. **Check result** checks an unconfirmed
-operation without sending it again. Every field keeps a visible label, an
-unavailable **Create copy** or **Create document** names what it waits for, and
-a pane with nothing to list says so in its middle: an empty folder or mailbox, a
-search with no match and its **Clear search**, or a listing that could not be
-loaded. While account names are hidden, each account is numbered and its own
-name is revealed on the line under it. Changing the active pane, binding or
-grant retires the previous view. Cloud documents stay out of Canvas, artifacts
-and replicas.
+In an active local Work or Code thread with [cloud document
+access](connectors.md#operation-authority-and-handoff), **Document** offers the
+connected accounts, each with its service and access on one line and the account
+and whose sign-in reaches it ("Your Google sign-in") under them. The account's
+own page says the same. An opened folder, file or message says the service, the
+account and the access on one line and leaves the person's own sign-in out; any
+other route stays named. No such line starts with a dot (2026-12-29: four facts
+and a note stood as four grey lines). Choosing one opens its files or primary
+mailbox, and a folder's row ends in an arrow. A search stays with that account
+and folder. Mail is plain text, attachments open read-only and a linked
+attachment requires separate Files access. The reader can open a Google
+paragraph, cell range or slide shape and edit that selection where allowed.
+**Save** applies one change to the original. On conflict, show the current
+selection beside the proposed change when access still permits. **Save a copy…**
+requires a name and an authorized destination that supports the displayed
+format. **Check result** checks an unconfirmed operation without sending it
+again. Every field keeps a visible label, an unavailable **Create copy** or
+**Create document** names what it waits for, and a pane with nothing to list
+says so in its middle: an empty folder or mailbox, a search with no match and
+its **Clear search**, or a listing that could not be loaded. While account names
+are hidden, each account is numbered and its own name is revealed on the line
+under it. Changing the active pane, binding or grant retires the previous view.
+Cloud documents stay out of Canvas, artifacts and replicas.
 
 A Google Doc or Slides file opens as its own text, to read: every paragraph in
 order with its title, headings and list marks, or each slide's texts under the
-slide's number. Say that layout, pictures and formatting are omitted. The text
-comes with the selection from the same provider read, to the person's window
-only and never to an agent, and requests nothing more. Pressing a passage (or
-**Edit** at its end, one Tab stop that the arrows move through) opens it as the
-selection and puts its editor where it stood, with **Save**, **Save a copy…**
-and **Cancel**. The page keeps its place, and the other passages wait while an
-edit is unfinished. A passage holding a picture or a suggestion is read here and
-never opened, since a text edit would lose it. A text of more than 2,000
-passages or 262,144 characters is not sent. Then show the opened paragraph
-number or shape ID with its text, and keep the opened text in place while
-another address is typed. Only **Open selection** or Enter in the address field
-requests that selection. In the read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
-the selection without moving focus.
+slide's number. Say on a line of its own, apart from the account, that layout,
+pictures and formatting aren't shown. The text comes with the selection from the
+same provider read, to the person's window only and never to an agent, and
+requests nothing more. Pressing a passage (or **Edit** at its end, one Tab stop
+that the arrows move through) opens it as the selection and puts its editor
+where it stood, with **Save**, **Save a copy…** and **Cancel**. The page keeps
+its place, and the other passages wait while an edit is unfinished. A passage
+holding a picture or a suggestion is read here and never opened, since a text
+edit would lose it. A text of more than 2,000 passages or 262,144 characters is
+not sent. Then show the opened paragraph number or shape ID with its text, and
+keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of the
+selection without moving focus.
 
 For OneDrive files and mail attachments, show the byte count and read-only
 status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
@@ -2116,29 +2123,66 @@ without sending them. **Save a copy** still requires an explicit name and
 destination. If the source version is unchanged, suggest a different name
 or destination. Never silently attach earlier bytes to a newer revision.
 
-Show an opened Google Sheets range as a read-only table. Use only the
-returned anchor and text. Typing another address or moving between cells
-does not open a selection. Keep the original column letters and row numbers,
-including empty cells. The host pads empty cells and refuses embedded tabs
-and line breaks. Require the exact row and column counts of one bounded A1
-rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
-and show the available text without assigning addresses. Show formulas as
-entered. Never calculate them or follow links.
+Show an opened Google Sheets range as one table, read and edited in the same
+cells (2026-12-29: the range stood twice, as a table to read and as tabbed text
+to edit). Use only the returned anchor and text. Typing another address or
+moving between cells does not open a selection. Keep the original column letters
+and row numbers, including empty cells. The host pads empty cells and refuses
+embedded tabs and line breaks. Require the exact row and column counts of one
+bounded A1 rectangle (up to 4,096 cells). Show formulas as entered. Never
+calculate them or follow links.
 
-The range's address, what the table is for and that formulas are not calculated
-stand on one line over the table, which runs from edge to edge of the pane.
-Where the range can be edited the line says "This table is for reading. Edit it
-as text below."; "Read only." is for an account that cannot write, since it
-contradicted the "Read and write" over it (2026-12-28). A range as text, edited
-or read, keeps its columns: the mono face, one set of tab stops and no
-wrapping. A table or text that runs past the right edge fades there while there
-is more to the right.
+An edit stays one text of exactly the opened rows and columns. That text is what
+the host compares, journals, writes and reads back, so every check in [One Save
+and its outcome](connectors.md#one-save-and-its-outcome) applies to it. A cell
+keeps what was typed, and the host alone decides whether it is a formula, a
+number, a truth value or text. It takes only a plain number as one, such as 1200
+or -12.5, so a date, a percentage or an amount such as 12.50 or 1,200 becomes
+text, and the copy form says so once a cell is changed. No edit adds or removes
+a row or column: a typed tab or line break becomes a space, and a paste is taken
+whole or not at all. A paste that runs past the range, that holds a tab or a
+line break inside a cell, or that takes the range past 65,536 characters changes
+nothing and says why beside the actions, or right under the table when the
+current version stands below it, where the count and **Undo** then stand too.
+What was copied or cut in the table pastes back whole, quotation marks too. The
+apostrophe an artifact's sheet puts before text when it copies is dropped,
+except where the rest would become a formula or a number. A pasted formula is
+written as copied; its references never move.
 
-Use the [workbook controls](workspace-presentation.md#content-tabs)
-for keyboard navigation and reading the full selected value. Keep the table
-on the opened version. Where editing is already available, **Edit as text**
-reveals the separate proposal. On conflict the table shows the current
-version beside the retained proposal. A single cell keeps its formula field.
+Mark each cell that differs from the opened version, let the bar say what it was
+("Was North"), and count the cells beside **Save a copy…** ("3 unsaved
+changes"). **Undo** and the undo and redo keys step through the last 100
+changes. After a conflict the proposal stays editable as **Your version** over
+the alert and the **Current version**, and its marks, its bar ("Now 140") and
+its count compare it with the current version. A copy then takes this version of
+every marked cell, also where someone else changed it, and the copy form says so
+with the number of cells before it can be sent. Hold the table and **Undo**,
+without moving anything, while a save runs or is unconfirmed, a copy form is
+open, another address is typed, names are hidden or the access goes away. A cell
+being typed in is written first, the first change too.
+
+When a copy of a sheet is refused, say that it wasn't created and that Octant
+can't copy a sheet with parts such as merged cells, charts, filters, dropdowns
+or protected ranges, and that access may be the reason too: the host names no
+reason, and "Check your access" alone sent people to look for a fault that was
+not there (2026-12-29). Every other format keeps its own words.
+
+Keep one text field for a single cell, and for a range whose text does not have
+its exact shape, with the reason over it: "The range may be incomplete. Showing
+the available text without cell addresses." Decide between the table and the
+field once, when the selection opens. Use the [workbook
+controls](workspace-presentation.md#content-tabs) for moving, selecting and
+editing by keyboard.
+
+One line stands over the table, 12px from it: "Formats and formula results
+aren't shown." It begins with "These cells can only be read here." where the
+account can write and this file can be neither saved nor copied. The address is
+in its own field and in the table's letters and numbers, so the line leaves it
+out (2026-12-29: address, reading notice, editing hint and formula notice filled
+two grey lines that all but touched the table). The table runs from edge to edge
+of the pane. A range as text, edited or read, keeps its columns: the mono face,
+one set of tab stops and no wrapping. A table or text that runs past the right
+edge fades there while there is more to the right.
 
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
@@ -4768,7 +4812,7 @@ explicit Skip. The Project overview's Actions list lets the person review and
 designate one automatic worktree setup recipe. See the owning
 [worktree setup rule](code-worktrees.md#project-actions-hooks-and-worktree-setup).
 
-The same dialog's **Child source** tab controls the parent task's source for
+The same dialog's **Agent copies** tab controls the parent task's source for
 future children. **Committed revision** is the default. **Review current edits**
 captures a preview with base revision, snapshot identity, tracked changes and
 eligible untracked paths; **Use this snapshot** is the separate enabling

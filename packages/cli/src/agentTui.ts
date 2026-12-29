@@ -26,6 +26,7 @@ import type {
   ThreadRoute,
   Questionnaire,
 } from "@octant/contracts";
+import { nativeHarnessApprovalSessionAnswer } from "@octant/domain";
 import {
   childDetailLines,
   childListLines,
@@ -59,7 +60,7 @@ import {
   commandAgentSession,
   contextPercent,
   approvalDecisionBody,
-  approvalMayBeRemembered,
+  approvalText,
   chosenCommandHosts,
   decideAgentApproval,
   preselectedCommandHosts,
@@ -1364,7 +1365,7 @@ class AgentScreen {
     } else if (this.#listing === "palette") {
       this.#panel.title = " Command palette ";
       this.#panelText.content =
-        "diff · review checkout changes\nthreads · list sessions\nnew · start a session\nmodel · choose provider/model\nnext-waiting · open a pending ask\nagents · helper agents\ngoal · objective\nType a command and Enter. Ctrl+P closes.";
+        "diff · review checkout changes\nthreads · list sessions\nnew · start a session\nmodel · choose provider/model\nnext-waiting · open a pending ask\nagents · list agents\ngoal · objective\nType a command and Enter. Ctrl+P closes.";
       this.#panel.visible = true;
     } else if (this.#suggestions !== undefined && this.#suggestions.items.length > 0) {
       this.#panel.title = this.#suggestions.kind === "file" ? " Files " : " Threads ";
@@ -1382,7 +1383,7 @@ class AgentScreen {
       this.#panel.visible = true;
     } else if (this.#listing === "agents" || this.#listing === "agent") {
       const listed = this.#listing === "agents";
-      this.#panel.title = listed ? " Helper agents " : " Helper agent ";
+      this.#panel.title = listed ? " Agents " : " Agent ";
       this.#panel.borderColor = p.border;
       const lines = listed
         ? childListLines(this.#children, Date.now(), this.#childrenAsking(this.#session))
@@ -1424,7 +1425,7 @@ class AgentScreen {
           "/steer text  note for the lead's next step    /goal · /goal revise text",
           "/notes       show retained notes · /notes copy · /notes discard",
           "/fork        fork at the last reply           /checkpoint · /checkpoints · /restore N",
-          "/agents      list the helper agents           /agent N shows one · /agent N text replies",
+          "/agents      list the agents                  /agent N shows one · /agent N text replies",
           "drag + Ctrl+C  copy selected text           /copy   copy the last reply",
           "y · a · n    answer an approval            1..9 or text  answer a question",
         ].join("\n"),
@@ -1433,7 +1434,7 @@ class AgentScreen {
     } else if (approval !== undefined) {
       this.#panel.title = " Approval ";
       this.#panel.borderColor = p.warning;
-      const summary = approval.summary.replace(/^[a-z-]+: /, "");
+      const { question, call, why } = approvalText(approval);
       const outside =
         approval.outsideContent === undefined
           ? ""
@@ -1441,14 +1442,22 @@ class AgentScreen {
       const outsideBlock = outside === "" ? "" : `${outside}\n`;
       const listed = approvalPanelHosts(approval, this.#ticked(approval), this.#hostPage(approval));
       const hosts = listed.summary === undefined ? listed.rows : [...listed.rows, listed.summary];
-      // A child's ask and a single-use ask (the thread took in outside content)
-      // have no session-wide choice: the host would take it as a single approval.
+      // Only an ask whose answer can be kept shows `a`, and one that can only be
+      // kept, as a child's whose runtime has no one-call allow, shows no `y`.
+      const sessionAnswer = nativeHarnessApprovalSessionAnswer(
+        approval,
+        this.#session?.approvalAnswers,
+      );
+      const allow =
+        sessionAnswer === "only" ? { key: "", words: "" } : { key: "y", words: " allow · " };
+      const keep =
+        sessionAnswer === undefined
+          ? { key: "", words: "" }
+          : { key: "a", words: " allow for this session · " };
       this.#panelText.content =
         hosts.length > 0
-          ? t`${fg(p.text)(bold(approval.toolName))} ${fg(p.textSecondary)(summary)}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)("may reach only the hosts you tick, for this command alone"))}\n${fg(p.textSecondary)(hosts.join("\n"))}\n${fg(p.accent)("number")}${fg(p.textSecondary)(" tick or untick · ")}${fg(p.success)("y")}${fg(p.textSecondary)(" allow with the ticked hosts · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
-          : !approvalMayBeRemembered(approval)
-            ? t`${fg(p.text)(bold(approval.toolName))} ${fg(p.textSecondary)(summary)}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)(`needs your say-so (${approval.approvalClass})`))}\n${fg(p.success)("y")}${fg(p.textSecondary)(" allow · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
-            : t`${fg(p.text)(bold(approval.toolName))} ${fg(p.textSecondary)(summary)}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)(`needs your say-so (${approval.approvalClass})`))}\n${fg(p.success)("y")}${fg(p.textSecondary)(" allow · ")}${fg(p.accent)("a")}${fg(p.textSecondary)(" allow for this session · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`;
+          ? t`${fg(p.text)(bold(question))}\n${fg(p.textSecondary)(call)}\n${dim(fg(p.muted)(why.join("\n")))}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)("It may reach only the hosts you tick, for this command alone."))}\n${fg(p.textSecondary)(hosts.join("\n"))}\n${fg(p.accent)("number")}${fg(p.textSecondary)(" tick or untick · ")}${fg(p.success)("y")}${fg(p.textSecondary)(" allow with the ticked hosts · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
+          : t`${fg(p.text)(bold(question))}\n${fg(p.textSecondary)(call)}\n${dim(fg(p.muted)(why.join("\n")))}\n${fg(p.warning)(outsideBlock)}${fg(p.success)(allow.key)}${fg(p.textSecondary)(allow.words)}${fg(p.accent)(keep.key)}${fg(p.textSecondary)(keep.words)}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`;
       this.#panel.visible = true;
     } else if (site !== undefined) {
       this.#panel.title = " Site approval ";
@@ -2232,12 +2241,11 @@ class AgentScreen {
     const approval = this.#session?.approvals?.find((entry) => entry.status === "pending");
     if (approval !== undefined) {
       const ticked = this.#ticked(approval);
-      const answer = readTuiApprovalAnswer(
-        text,
+      const sessionAnswer = nativeHarnessApprovalSessionAnswer(
         approval,
-        ticked,
-        approvalMayBeRemembered(approval),
+        this.#session?.approvalAnswers,
       );
+      const answer = readTuiApprovalAnswer(text, approval, ticked, sessionAnswer);
       if (answer.kind === "tick") {
         this.#hostTicks = {
           approvalId: String(approval.id),
@@ -2260,9 +2268,11 @@ class AgentScreen {
         this.#note =
           (approval.commandHosts?.length ?? 0) > 0
             ? "Answer the approval first: a host's number, y, or n."
-            : approvalMayBeRemembered(approval)
-              ? "Answer the approval first: y, a, or n."
-              : "Answer the approval first: y or n.";
+            : sessionAnswer === "only"
+              ? "Answer the approval first: a or n."
+              : sessionAnswer === "offered"
+                ? "Answer the approval first: y, a, or n."
+                : "Answer the approval first: y or n.";
         this.#draw();
         return;
       }
@@ -2528,7 +2538,7 @@ class AgentScreen {
   /** `/agent N` opens one helper; `/agent N <message>` steers, follows up on, or answers it. */
   async #agent(argument: string): Promise<void> {
     if (this.#home !== undefined) {
-      this.#note = "Side Chat only reads; /back to work with the thread's helpers.";
+      this.#note = "Side Chat only reads; /back to work with the thread's agents.";
       this.#draw();
       return;
     }
@@ -2540,7 +2550,7 @@ class AgentScreen {
     }
     const child = pickAgentChild(this.#children, reference);
     if (child === undefined) {
-      this.#note = "Pick a helper by number from /agents: /agent 1";
+      this.#note = "Pick an agent by number from /agents: /agent 1";
       this.#draw();
       return;
     }
@@ -2558,7 +2568,7 @@ class AgentScreen {
           ? replied.message
           : replied.how === "answered"
             ? "Answered."
-            : "Sent to the helper.";
+            : "Sent to the agent.";
       await this.refresh();
     }
     const read = await readAgentChild(this.#input.session, child);

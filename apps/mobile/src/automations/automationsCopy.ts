@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationEventSourceCheckpoint } from "@octant/contracts";
-import { t, tShared } from "../language/translate";
+import type { WebhookComparison } from "@octant/domain/webhook-condition-form";
+import { t, tSense, tShared } from "../language/translate";
 
 /**
  * Every word the phone's Automations screens say, in the computer's own terms
@@ -155,7 +156,7 @@ export const AUTOMATIONS_COPY = {
   startsLeft: (count: number) => t`${String(count)} automatic starts remaining`,
   fileReasons: {
     "activity-history-limit": t(
-      "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history.",
+      "Its activity history is full, so it cannot tell when its input is quiet. Finish its threads and their cleanup, then clear the history.",
     ),
     "source-limit": t(
       "Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16 MiB per file and 64 MiB total can be observed.",
@@ -167,10 +168,10 @@ export const AUTOMATIONS_COPY = {
       "The input folder or its Project authority changed. Edit and save this setup before reviewing current input.",
     ),
     "known-activity": t(
-      "Finish or stop known Project work and its cleanup, then check this input again; first-turn completion alone does not prove it is quiet.",
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
     ),
     "activity-unknown": t(
-      "Finish or stop known Project work and its cleanup, then check this input again; first-turn completion alone does not prove it is quiet.",
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
     ),
   },
   fileGap: t("Octant missed some changes. Only changed files that still exist can be recovered."),
@@ -178,12 +179,15 @@ export const AUTOMATIONS_COPY = {
   review: t("Review and turn on again"),
   reviewFiles: t("Review file input"),
   reviewFilesOrigin: t(
-    "These changes may be outside arrivals or automation output; Octant cannot identify their writer.",
+    "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.",
   ),
   reviewFilesChoice: (starts: number) =>
-    t`Run once starts one new thread with the confirmed settings. Skip records these files as the new baseline without a run. Either starts a new allowance of ${String(starts)} automatic runs.`,
-  reviewFilesCount: (count: number) => t`${String(count)} changed surviving files in this review`,
-  reviewFilesMore: (count: number) => t`${String(count)} more files are retained in the batch.`,
+    t`Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to ${String(starts)}.`,
+  reviewFilesCount: (count: number) =>
+    count === 1
+      ? t`${String(count)} changed file that still exists`
+      : t`${String(count)} changed files that still exist`,
+  reviewFilesMore: (count: number) => t`${String(count)} more in this review.`,
   reviewFilesNone: t("No changed files remain. Choose Skip to turn it on again without a run."),
   reviewChanged: t(
     "This input review changed. Close it and review the current batch before choosing.",
@@ -226,16 +230,16 @@ export const AUTOMATIONS_COPY = {
     t`Stops after ${String(limit)} runs, with ${String(left)} left.`,
   eventsNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} event did not start a run since this automation was set up or last reviewed, because it did not match.`
-      : t`${String(count)} events did not start a run since this automation was set up or last reviewed, because they did not match it.`,
+      ? t`${String(count)} event did not match and started no run since this automation was set up or last reviewed.`
+      : t`${String(count)} events did not match and started no run since this automation was set up or last reviewed.`,
   deliveriesNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.`
-      : t`${String(count)} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
+      ? t`${String(count)} delivery started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.`
+      : t`${String(count)} deliveries started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.`,
   eventReasons: {
     "busy-input": t("Events arrived during automation activity and need review."),
     "activity-history-limit": t(
-      "This automation may still be active. Finish and review its threads and agents. If its history is full, archive it and make a new one.",
+      "It may still be active: finish and review its threads and agents. If its history is full, archive it and make a new one.",
     ),
     "routine-output": t("Events may come from automation output and need review."),
     "automatic-start-limit": t(
@@ -258,12 +262,10 @@ export const AUTOMATIONS_COPY = {
     "The GitLab account or repository changed. Check the Project and its connection before you turn it on again.",
   ),
   eventUnavailable: t("The source is unavailable. Its place and allowance are kept."),
-  eventGap: t(
-    "Octant missed some events. Only the events it saw are known; unseen intermediate assignments and CI attempts cannot be reconstructed.",
-  ),
+  eventGap: t("Octant may have missed events while it was not checking, and cannot get them back."),
   reviewEvents: t("Review event input"),
   reviewEventsBody: t(
-    "Finish and review the threads it has started first. Turning it on again skips the events that wait, starts a new count of runs and starts nothing for what is already at the source.",
+    "Finish and review the threads it has started first. Turning it on again skips the events that wait and what is already at the source, and counts its runs from zero.",
   ),
   rearmEvents: t("Turn on and skip the events that wait"),
 
@@ -330,12 +332,12 @@ export const AUTOMATIONS_COPY = {
   fileSuffixesNote: t("Comma-separated suffixes, or leave blank for all permitted regular files."),
   fileExclusions: t("Excluded folders"),
   fileExclusionsNote: t(
-    "Comma-separated folders relative to the input folder; a separate output folder helps avoid feedback.",
+    "Folders inside the input folder, separated by commas. Exclude the folder the runs write to, so their output starts nothing.",
   ),
   settle: t("Settling time (seconds)"),
   stopAfter: t("Stop after this many runs"),
   filePreview: t(
-    "The first scan only sets a baseline, so existing files do not start a run. Changes made while the automation or known Project activity is busy are held for your review.",
+    "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy wait for your review.",
   ),
   eventSource: t("Event source"),
   chooseEventSource: t("Choose a connected source"),
@@ -349,24 +351,36 @@ export const AUTOMATIONS_COPY = {
   pollNote: t(
     "Octant has to be running on the computer. The first check only notes what is there and starts nothing.",
   ),
+  pollNoteWebhook: t(
+    "The first check only notes what is there and starts nothing. Octant has to be running on the computer to take deliveries: one sent while it is closed may be lost.",
+  ),
   noLimit: t("No limit"),
   stopAfterNote: t(
-    "Leave it empty for no limit. Once the automation has stopped, turning it on again starts a new count.",
+    "Leave it empty for no limit. Turning a stopped automation on again starts a new count.",
   ),
   pendingLimit: t("Hold for review after this many events"),
   pendingNote: t(
-    "Events that Octant finds while a run is active wait until you have looked at them. Turning the automation on again skips the ones that wait.",
+    "Events found during a run wait for your review. Turning the automation on again skips the ones that wait.",
   ),
   // What a run opens at the source it watches is found there like anybody else's.
   ownItemNotes: {
-    issue: t("An issue the automation opens itself can start its next run."),
-    "pull-request": t(
-      "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
-    ),
-    "merge-request": t(
-      "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
-    ),
+    issue: t("An issue this automation opens itself can start its next run."),
+    "pull-request": t("Left off, a pull request it opens itself can start its next run."),
+    "merge-request": t("Left off, a merge request it opens itself can start its next run."),
   },
+  conditionField: (position: number) => t`Condition ${position} field`,
+  conditionComparison: (position: number) => t`Condition ${position} comparison`,
+  conditionValue: (position: number) => t`Condition ${position} value`,
+  conditionWritten: (position: number) => t`Condition ${position}, as written`,
+  removeCondition: (position: number) => t`Remove condition ${position}`,
+  addCondition: t("Add condition"),
+  commonFields: t("Common fields"),
+  comparisons: {
+    is: tSense("is", "comparison"),
+    "is-not": tSense("is not", "comparison"),
+    "starts-with": tSense("starts with", "comparison"),
+    exists: tSense("is present", "comparison"),
+  } satisfies Record<WebhookComparison, string>,
   requiredField: (label: string) => t`${label} (required)`,
   suggestionsFor: (label: string) => t`${label}: known values`,
   choose: t("Choose"),

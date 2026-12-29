@@ -27,7 +27,7 @@ export type GoogleCliRecovery =
 const CHANGED =
   "Google Cloud command-line credentials changed while this command was being prepared. Try the command again.";
 const UNAVAILABLE =
-  "Google Cloud command-line credentials are unavailable. Check the selected account and linked store in Settings. This command receives no Google token and cannot fall back to the host's sign-in.";
+  "Google Cloud command-line credentials are unavailable. Check the selected account and linked password manager in Settings. This command receives no Google token and cannot fall back to the host's sign-in.";
 const RECOVERY =
   "Google Cloud command recovery was not confirmed. Repair this host's command recovery or storage access, then restart. This command receives no Google token.";
 const PREFIX = "google-";

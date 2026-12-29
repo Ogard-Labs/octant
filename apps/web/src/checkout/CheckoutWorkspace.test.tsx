@@ -4834,7 +4834,7 @@ describe("CheckoutWorkspace", () => {
     );
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
     await user.type(
-      screen.getByLabelText("Why you decline, for the agent"),
+      screen.getByLabelText("Reason for the agent (optional)"),
       "Run only the web tests.",
     );
     await user.click(screen.getByRole("button", { name: "Deny" }));
@@ -4875,7 +4875,7 @@ describe("CheckoutWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
-    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not this one.");
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Not this one.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(declineProviderApproval).toHaveBeenCalledOnce());
     expect(host.execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "enqueue" }));

@@ -662,8 +662,6 @@ button.environment-link:active {
   min-width: 0;
   min-height: var(--environment-row-h);
   align-items: center;
-  padding-inline-start: var(--environment-row-inset);
-  padding-inline-end: var(--environment-action-inset);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -678,21 +676,42 @@ button.environment-link:active {
 
 .environment-subagent-item__more {
   display: inline-flex;
-  width: var(--oct-rail-button-h);
   flex: none;
   align-items: center;
-  opacity: 0;
+  margin-inline-end: var(--environment-action-inset);
 }
 
-.environment-subagent-item:hover .environment-subagent-item__more,
-.environment-subagent-item:focus-within .environment-subagent-item__more,
-.environment-subagent-item__more:has([aria-expanded="true"]) {
-  opacity: 1;
-}
+/* Where a pointer can hover, the time ends on the edge the count ends on, and
+   the "…" takes the time's place under the pointer, on its own focus and while
+   its menu is open. A row reached with the keyboard keeps its state, so Waiting
+   is hidden only by the menu itself. Opacity only: nothing moves. */
+@media (hover: hover) {
+  .environment-subagent-item {
+    position: relative;
+  }
 
-@media (hover: none) {
   .environment-subagent-item__more {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--environment-action-inset);
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .environment-subagent-item:hover > .environment-subagent-item__more,
+  .environment-subagent-item__more:has(:focus-visible, [aria-expanded="true"]) {
     opacity: 1;
+    pointer-events: auto;
+  }
+
+  .environment-subagent-item:hover:has(> .environment-subagent-item__more)
+    .environment-subagents__state,
+  .environment-subagent-item:has(
+      > .environment-subagent-item__more :is(:focus-visible, [aria-expanded="true"])
+    )
+    .environment-subagents__state {
+    opacity: 0;
   }
 }
 
@@ -720,11 +739,16 @@ button.environment-link:active {
   align-items: center;
   justify-content: flex-start;
   gap: var(--oct-space-2);
-  padding: 0;
+  padding: 0 var(--environment-row-inset);
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-align: left;
   text-decoration: none;
+}
+
+/* A button has a clear 1px edge of its own, which counts towards the inset. */
+button.environment-subagent {
+  padding-inline: calc(var(--environment-row-inset) - 1px);
 }
 
 .environment-subagent:hover {

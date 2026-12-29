@@ -29,6 +29,7 @@
     "./local-date-time": "./src/localDateTime.ts",
     "./automation-editor-form": "./src/automationEditorForm.ts",
     "./routine-schedule-form": "./src/routineScheduleForm.ts",
+    "./webhook-condition-form": "./src/webhookConditionForm.ts",
     "./extension-publisher-policy": "./src/extensionPublisherPolicy.ts",
     "./linked-thread-policy": "./src/linkedThreadPolicy.ts",
     ".": "./src/index.ts",

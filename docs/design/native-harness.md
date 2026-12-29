@@ -880,7 +880,20 @@ the model at another size.
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
   first and Allow once last. Allow for this session is a secondary choice
-  between them, omitted for single-use approvals. The card posts to
+  between them, omitted for single-use approvals.
+  A child's approval offers it only where the session view's `approvalAnswers`
+  marks it: `offered` beside Allow once, or `only` in its place where the
+  child's runtime has no one-call allow. An ask is marked `offered` only if
+  answers are kept when it is asked, so its words and its buttons agree; one
+  asked without the mark never gains it. The mark goes when answers stop being kept, and
+  the answer then covers one action. An `only` mark
+  stands as long as the ask waits, so its card never falls back to Allow once;
+  if answers stopped being kept meanwhile, the host refuses the allow, says so
+  and leaves the ask open. The field is read live from the calls that wait and
+  is never journaled. An older client drops it and shows Deny and Allow once,
+  which covers one action, or is refused with its reason where the mark was
+  `only`. A paired device below Full gets `host-only` instead for an ask it can
+  deny but not allow, and its card then offers Deny alone. The card posts to
   `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or

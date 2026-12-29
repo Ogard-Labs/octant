@@ -224,7 +224,7 @@ describe("a Code child's terminal", () => {
     expect(terminals.launch).not.toHaveBeenCalled();
     answer = "approved";
     expect((await tools?.execute(run))?.isError).toBe(false);
-    expect(ask.mock.calls[0]?.[0].summary).toContain("bun run dev");
+    expect(ask.mock.calls[0]?.[0].summary).toBe("bun run dev");
     expect(terminals.launch.mock.calls[0]?.[0]).toMatchObject({
       cwd: root,
       executionPolicy: "approval-gated",

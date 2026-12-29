@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts";
 import {
   nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
 } from "@octant/domain";
@@ -25,7 +26,7 @@ export type HarnessDecision = "approve" | "approve-always" | "deny";
 /** Which child asks, on what, and where it works. */
 export function harnessSourceLine(source: NativeHarnessInteractionSource): string {
   return [
-    t`Child ${String(source.runId).slice(0, 8)}`,
+    t`Agent ${String(source.runId).slice(0, 8)}`,
     source.providerName ?? String(source.providerInstanceId),
     String(source.modelId),
     source.targetFolder ?? t("No folder reported"),
@@ -41,6 +42,11 @@ export function NativeHarnessApprovalCard(props: {
   readonly approval: NativeHarnessApproval;
   readonly busy: boolean;
   readonly watchingOnly: boolean;
+  /**
+   * The answer for the whole session it can take: beside Allow once, or in its
+   * place. `host-only` can be denied here and allowed only on the computer.
+   */
+  readonly sessionAnswer?: "offered" | "only" | "host-only" | undefined;
   /** The last read failed: the ask stays, and nothing can be sent about it. */
   readonly stale: boolean;
   /** Settles with why the answer was not taken, or nothing once it was. */
@@ -50,8 +56,9 @@ export function NativeHarnessApprovalCard(props: {
   ) => Promise<string | undefined>;
 }) {
   const { colors } = useTheme();
-  const { approval } = props;
+  const { approval, sessionAnswer } = props;
   const listed = approval.commandHosts;
+  const detail = nativeHarnessApprovalDetail(approval);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set((listed ?? []).filter((entry) => entry.preselected).map(hostKey)),
   );
@@ -87,8 +94,8 @@ export function NativeHarnessApprovalCard(props: {
       )}
       <Text style={caption}>{tShared(nativeHarnessApprovalReason(approval))}</Text>
       <AskWell copyable value={nativeHarnessApprovalCall(approval)} />
-      {approval.detail === undefined ? null : (
-        <AskWell testID="mobile-native-harness-approval-detail" value={approval.detail} />
+      {detail === undefined ? null : (
+        <AskWell testID="mobile-native-harness-approval-detail" value={detail} />
       )}
       {approval.shield === undefined ? null : (
         <Text style={caption}>{MOBILE_COPY.approvalShieldAsks(approval.shield.reason)}</Text>
@@ -125,18 +132,24 @@ export function NativeHarnessApprovalCard(props: {
           })}
         </View>
       )}
-      {/* A child's request is never remembered, and neither is a call after the
-          thread took in outside content, so neither offers the session choice. */}
+      {/* A call after the thread took in outside content is answered once, and
+          so is a child's unless the host marks a longer answer. Where that is
+          the only allow, it is still the quiet one. */}
+      {props.watchingOnly || sessionAnswer !== "host-only" ? null : (
+        <Text style={caption}>{MOBILE_COPY.approvalAllowOnComputer}</Text>
+      )}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
+          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
+          persistentGrant={sessionAnswer === "only"}
           allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
           busy={props.busy || props.stale}
-          onAllow={() => decide("approve")}
-          onAllowSession={
-            approval.source === undefined && approval.singleUse !== true
-              ? () => decide("approve-always")
-              : undefined
+          onAllow={
+            sessionAnswer === "host-only"
+              ? undefined
+              : () => decide(sessionAnswer === "only" ? "approve-always" : "approve")
           }
+          onAllowSession={sessionAnswer === "offered" ? () => decide("approve-always") : undefined}
           onDeny={() => decide("deny")}
         />
       )}

@@ -145,14 +145,14 @@ Devin's `subagents_enabled` in its managed configuration; these two report the
 subagents run as they always did and are not reported as a setup feature. A
 permission request that names a call Octant never saw is a subagent's: in a
 session whose subagents run it is shown through the ordinary approval path as
-"A <agent> subagent asks to run a tool. <agent> doesn't say which." with Allow
+"An agent <agent> started asks to run a tool. <agent> doesn't say which." with Allow
 and Deny under the thread's level, instead of failing the turn; in Plan and
 Chat it still fails the turn. Vibe names the child's session and
 [Antigravity](#google-antigravity) reports a delegation batch. Both are
 observations. The driver cannot dispatch a child on the host's behalf, so
 `nativeChildAgents` stays unavailable for every ACP agent. The first
 such request for a call Octant never saw journals a child run keyed by that
-call, before its approval card: it says "<agent> is running a subagent.
+call, before its approval card: it says "<agent> is running an agent.
 Octant cannot see its tool calls or when it ends, only the approvals it asks
 for.", as a Mistral Vibe custom-agent run says what Octant cannot see, and it
 marks the thread as having read outside content under `hosted-tool`, since
@@ -255,8 +255,8 @@ agent, shipped profile or added.
   a card offers only where approvals are kept for the session, permission
   persistence `current-session`), the answer chooses it, so the agent stops
   asking for that call as Octant itself would. A one-call answer
-  (`scope: "once"`: an automatic reviewer's, or under Strict one on a child
-  run's behalf)
+  (`scope: "once"`: Allow once, on a helper's card too, and an automatic
+  reviewer's)
   and persistence `project-default` choose `allow_once`. Every ACP driver
   (shipped profile or added agent) is given the host's default persistence
   for an answer that names none; one built without it fails closed to
@@ -264,8 +264,8 @@ agent, shipped profile or added.
   [The thread's own persistence](#the-threads-own-persistence) describes.
   Offered
   `allow_always` with no `allow_once`, any other approval is refused and
-  nothing is sent, and a helper run denies such a request on arrival, as
-  described for [Google Antigravity](#google-antigravity). A plain allow is
+  nothing is sent, and where a helper run keeps no answers such a request is
+  denied without asking anyone, as described for [Google Antigravity](#google-antigravity). A plain allow is
   such an approval, so a reader that is not shown Allow for this session (an
   older client, a row that answers in place) can only deny the ask, and the
   refusal names Allow for this session and where to give it. The refusal
@@ -328,17 +328,20 @@ or it asks for a folder outside the working directory, never on a level
 change; Codex except a `permissions` ask, an ask outside the Project and any
 ask under Strict in Codex's own sandbox; an ACP agent when it offers
 `allow_always`. OpenCode and Pi never set it. The host copies it into the
-ask's `answers.session` only where answers are kept for the session where the
+ask's `answers.session` (a helper's into `approvalAnswers` beside its
+session's asks) only where answers are kept for the session where the
 ask stands, and sends persistence only for an ask that offered it; a
 conforming driver remembers nothing for the session otherwise
 (`runApprovalAnswerConformance`). A kept answer ends with the provider
 session. A level change stops a kept session before the next turn, so its
-kept answers end with it. Within a Claude Code turn that enters Plan in
+kept answers end with it. Where keeping an answer allows more than the call
+asked about, the event's `sessionDescription` says so, and the host shows it in
+place of `description` only on a card that offers the longer answer. Within a Claude Code turn that enters Plan in
 place, the gate refuses whatever Plan would not hold before it reuses a kept
 answer, in its tool hook as well as its permission callback.
 
-`scope: "once"` wins over it: a reviewer's answer, under Strict one on a
-child run's behalf, an owner device's, and one given after the setting changed mid-turn
+`scope: "once"` wins over it: a reviewer's answer, one on a child
+run's behalf that the person did not choose to keep, an owner device's, and one given after the setting changed mid-turn
 still hold for one call. Anyone who may answer the ask may keep it for the
 session; where an agent offers only `allow_always`, anyone who may answer
 approves it with Allow for this session. A denial carries none. A driver that cannot hold an
@@ -361,8 +364,9 @@ turn keeps the setting it started with): the acquire input names the thread's
 setting, which the Codex lease and the retained ACP session take into account.
 While another thread of the folder still runs on the old Codex process, the
 switched thread's next turn waits briefly and then reports the conflict, as
-after a level change. Octant ends the process; what an agent itself saved
-under `allow_always` is the agent's own. Both fields are optional, so a driver
+after a level change. An agent outside Strict follows the host's setting the
+same way when its session starts or resumes. Octant ends the process; what an
+agent itself saved under `allow_always` is the agent's own. Both fields are optional, so a driver
 that ignores them follows the host's default as before, and
 `runApprovalAnswerConformance` holds a driver to these rules.
 
@@ -946,10 +950,11 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   - **Agent Platform:** still not a helper target (`helperRunRefusalOf`),
     because a confined helper cannot read Application Default Credentials
     (independent of `personalSignIn`). The target list names it unavailable as
-    `helper-runs-refused`, with the sentence "Google Antigravity can't run as a
-    helper on Agent Platform: helpers can't read your Application Default
-    Credentials. Use a Gemini API key account for helper work." This holds even
-    though its Check connection reads the file and reports Ready.
+    `helper-runs-refused`, with the sentence "Google Antigravity can't run as
+    another thread's agent when it signs in with Agent Platform: such an agent
+    can't read your Application Default Credentials. Use a Gemini API key
+    account for it." This holds even though its Check connection reads the file
+    and reports Ready.
   - **A thread on either sign-in:** may start helpers on other providers.
 
 - **No sandbox in Work and Code outside Strict.** There the CLI starts as the
@@ -1053,13 +1058,18 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   the CLI, so no approval is recorded that the CLI never got: the request
   stays pending, and Code keeps the ask open for a denial, which sends the
   reject; Work keeps the request pending and shows the person the agent's
-  reason. Under Strict a helper run's answers each cover one call (its
-  sessions start with `answersOncePerCall`; outside Strict a helper keeps the
-  person's answer as its parent's persistence setting says, maintainer
-  decision, 2026-11-25), so no answer could approve such a request there: it
-  is denied on arrival, the agent gets the reject and carries on, no one is
-  asked and nothing is recorded approved, and the call shows "<agent> only
-  offers Always allow, which a helper run can't grant; denied."
+  reason. A helper run's answers each cover one action (maintainer
+  decision, 2026-12-29), except where the person chooses Allow for this
+  session. Outside Strict, while the host's How long approvals last is Up to the
+  whole session, such a request's card offers Deny and Allow for this session
+  alone, and a reviewer's allow, which covers one call, puts it to the person, and
+  the parent thread then shows no answer from the reviewer.
+  Anywhere else no answer could approve such a request: the host denies it
+  without asking anyone, the agent gets the reject and carries on, nothing is
+  recorded approved, and the call shows "Denied: this agent can only be
+  allowed for its whole session. To be asked, have Strict off and How long
+  approvals last at Up to the whole session.", as a step of its own when Octant
+  never saw the call start (one a subagent of the agent's own makes).
 - **A warm process that survives stray updates** (`toleratesStrayUpdates`).
   Every ACP agent's session updates are read tolerantly
   ([Reading what a runtime sends](provider-runtimes.md#reading-what-a-runtime-sends)): updates
@@ -1274,7 +1284,8 @@ driver to `decideAcpAgentLaunch`: an agent that is not installed or not on
 starts nothing, and an untrusted one is started under Strict, with the
 sandbox kept at Full access, with none of the person's own setup, with
 Octant's tools taken out (its probe reports app tools unsupported) and with
-every approval answered for one call. An added agent is not a key provider:
+every approval answered for one call and no ask marked as one it can keep, so no
+card offers more than it gets. An added agent is not a key provider:
 Octant holds no switch for its own setup, so no Project trust is recorded
 for it. Its network below Full access reaches the common model providers,
 the endpoints its environment names and the Project's own rules, since its

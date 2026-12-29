@@ -243,6 +243,30 @@ describe("a coordinator's proposals on a paired browser", () => {
     );
   });
 
+  it("answers nothing to the second press of a double click, which lands on the next worker", async () => {
+    const readPlanner = vi.fn(async () =>
+      decodeCodePlannerView({
+        designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+        designationVersion: 0,
+        proposals: [proposal("01"), proposal("02")],
+      }),
+    );
+    const execute = vi.fn();
+    const executePlannerProposal = vi.fn(async () => ({ status: "declined" }));
+    render(
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={{ readPlanner, execute, executePlannerProposal } as never}
+        thread={coordinator}
+      />,
+    );
+    const card = await screen.findByRole("article", { name: "Proposed worker: Worker 02" });
+    for (const name of ["Decline", "Approve and start"])
+      fireEvent.click(within(card).getByRole("button", { name }), { detail: 2 });
+    expect(executePlannerProposal).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("declines a worker from a browser the person paired and creates nothing", async () => {
     const readPlanner = vi.fn(async () =>
       decodeCodePlannerView({

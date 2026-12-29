@@ -121,8 +121,8 @@ it("says there are no subagents only once the computer has said so", () => {
       }),
     ).textContent;
   expect(open("reading")).toBe("");
-  expect(open("failed")).toBe("Subagents could not be read.");
-  expect(open()).toBe("This thread has no subagents.");
+  expect(open("failed")).toBe("The agents could not be read.");
+  expect(open()).toBe("This thread has started no agents.");
 });
 
 function type(host: HTMLElement, testID: string, value: string) {
@@ -285,7 +285,7 @@ describe("a thread's subagents on the phone", () => {
         providerDirectory: directory,
         onStop: async (subagent: MobileSubagent) => {
           stopped.push(subagent.id);
-          return "This subagent already finished.";
+          return "This agent already finished.";
         },
       }),
     );
@@ -297,7 +297,7 @@ describe("a thread's subagents on the phone", () => {
     press(host, "mobile-subagent-stop");
     await act(async () => undefined);
     expect(stopped).toEqual(["obs-1"]);
-    expect(host.textContent).toContain("This subagent already finished.");
+    expect(host.textContent).toContain("This agent already finished.");
   });
 
   it("sends a note to a running subagent, clears it when the computer takes it, and keeps it when the computer refuses", async () => {
@@ -320,12 +320,12 @@ describe("a thread's subagents on the phone", () => {
     const send = () => host.querySelector('[data-testid="mobile-subagent-note-send"]');
     expect(send()?.getAttribute("aria-disabled")).toBe("true");
 
-    answer = "This subagent already finished.";
+    answer = "This agent already finished.";
     type(host, "mobile-subagent-note", "Use pnpm.");
     press(host, "mobile-subagent-note-send");
     await act(async () => undefined);
     expect(sent).toEqual([{ id: "run-2", message: "Use pnpm." }]);
-    expect(host.textContent).toContain("This subagent already finished.");
+    expect(host.textContent).toContain("This agent already finished.");
     const field = host.querySelector('[data-testid="mobile-subagent-note"]');
     expect(field instanceof HTMLTextAreaElement ? field.value : undefined).toBe("Use pnpm.");
 
@@ -333,8 +333,8 @@ describe("a thread's subagents on the phone", () => {
     press(host, "mobile-subagent-note-send");
     await act(async () => undefined);
     expect(sent).toHaveLength(2);
-    expect(host.textContent).toContain("Sent. The subagent reads it at its next step.");
-    expect(host.textContent).not.toContain("This subagent already finished.");
+    expect(host.textContent).toContain("Sent. The agent reads it at its next step.");
+    expect(host.textContent).not.toContain("This agent already finished.");
     const cleared = host.querySelector('[data-testid="mobile-subagent-note"]');
     expect(cleared instanceof HTMLTextAreaElement ? cleared.value : undefined).toBe("");
   });

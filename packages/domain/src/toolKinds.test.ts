@@ -13,6 +13,11 @@ describe("tool kinds", () => {
   it("reads the kind of work from the name a provider gave the call", () => {
     expect(toolKind("Bash")).toBe("command");
     expect(toolKind("command_execution")).toBe("command");
+    // The names every agent that speaks ACP has for a command and for a file
+    // it takes away or moves.
+    expect(toolKind("execute")).toBe("command");
+    expect(toolKind("delete")).toBe("edit");
+    expect(toolKind("move")).toBe("edit");
     expect(toolKind("Read")).toBe("read");
     expect(toolKind("Edit")).toBe("edit");
     expect(toolKind("apply_patch")).toBe("edit");
@@ -20,6 +25,13 @@ describe("tool kinds", () => {
     expect(toolKind("WebFetch")).toBe("web");
     expect(toolKind("mcp__github__create_issue")).toBe("mcp");
     expect(toolKind("provider-tool")).toBe("mcp");
+    // As Codex has them: a connector's tool is one, whatever the tool's own
+    // name would say.
+    expect(toolKind("Command")).toBe("command");
+    expect(toolKind("File change")).toBe("edit");
+    expect(toolKind("MCP filesystem/read_file")).toBe("mcp");
+    expect(toolKind("MCP github/search_code")).toBe("mcp");
+    expect(toolKind("MCP docs/webhook")).toBe("mcp");
     expect(toolKind("Task")).toBe("agent");
     expect(toolKind("Something new")).toBe("other");
   });
@@ -82,6 +94,9 @@ describe("tool list summaries", () => {
   it("puts the total and the breakdown in the group's accessible name", () => {
     expect(toolCallsAccessibleName(names)).toBe("11 tool calls: 5 reads, 4 commands, 2 edits");
     expect(toolCallsAccessibleName(["Bash"])).toBe("1 tool call: 1 command");
+    expect(toolCallsAccessibleName(["Task", "Task", "Bash"])).toBe(
+      "3 tool calls: 2 agents, 1 command",
+    );
   });
 
   it("previews a call by its command's first line or its file's name", () => {

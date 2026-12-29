@@ -2151,8 +2151,11 @@ describe("native harness composition", () => {
         }
       });
 
-      it("is never approved in part", async () => {
-        const { prepared, review, asked } = await prepare({ command: "x".repeat(2_040) });
+      it.each([
+        ["long", "x".repeat(2_040)],
+        ["in wide characters", "漢".repeat(1_400)],
+      ])("is never approved in part, %s", async (_name, command) => {
+        const { prepared, review, asked } = await prepare({ command });
         expect(prepared).toMatchObject({ status: "refused", reason: "command-too-long" });
         expect(review).not.toHaveBeenCalled();
         expect(asked).not.toHaveBeenCalled();

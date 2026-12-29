@@ -816,7 +816,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
             )
           )
             throw new Error(
-              "The helper's workspace exceeds its parent's sandbox grants. Choose a workspace within the parent's writable roots.",
+              "The agent's workspace is outside its thread's sandbox. Choose a workspace within the thread's writable folders.",
             );
         }
         if (platform === "darwin" || (platform === "linux" && !accessTimeReady)) {
@@ -879,7 +879,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
               ),
           )
         )
-          throw new Error("The helper's extra folders exceed its parent's sandbox grants.");
+          throw new Error("The agent's extra folders are outside its thread's sandbox.");
         selection = decodeSandboxPolicySelection({
           policy: structuredClone(selectedPolicy),
           context: {

@@ -321,6 +321,49 @@ describe("NativeHarnessSessionCard", () => {
     });
   });
 
+  it("offers an agent with no one-call allow only a session answer, and keeps a refusal on its card", async () => {
+    const approval = {
+      id: "00000000-0000-4000-8000-000000000061",
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: "2026-09-05T12:06:00.000Z",
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        providerName: "Google Antigravity",
+        modelId: "large",
+      },
+    };
+    const client = {
+      session: vi.fn(async () => ({
+        ...view(),
+        approvals: [approval],
+        approvalAnswers: [{ approvalId: approval.id, session: "only" }],
+      })),
+      command: vi.fn(),
+      answerQuestion: vi.fn(),
+      decideApproval: vi.fn(async () => ({
+        kind: "approval-refused",
+        approvalId: approval.id,
+        reason: "not-authorized",
+        message: "Deny it to go on.",
+      })),
+    };
+    render(<NativeHarnessSessionCard client={client as never} threadId={threadId} />);
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(within(card).queryByRole("button", { name: "Allow once" })).toBeNull();
+    const reads = client.session.mock.calls.length;
+    await userEvent.click(within(card).getByRole("button", { name: "Allow for this session" }));
+    expect(client.decideApproval).toHaveBeenCalledWith(threadId, {
+      approvalId: approval.id,
+      decision: "approve-always",
+    });
+    await waitFor(() => expect(client.session.mock.calls.length).toBeGreaterThan(reads));
+    expect(await within(card).findByRole("alert")).toHaveTextContent("Deny it to go on.");
+  });
+
   it("shows a gated tool call and sends the person's decision", async () => {
     const approval = {
       id: "00000000-0000-4000-8000-000000000061",

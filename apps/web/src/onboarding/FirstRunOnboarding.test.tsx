@@ -1212,7 +1212,7 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => false, onSetDefaultMode });
 
-    expect(screen.getByText("Ask first: you approve each command and edit")).toBeVisible();
+    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
     const modes = await openAccess(user);
     const auto = within(modes).getByRole("menuitemradio", { name: /Auto/ });
     expect(auto).toHaveAttribute("aria-disabled", "true");
@@ -1226,7 +1226,9 @@ describe("FirstRunOnboarding", () => {
     await user.click(within(modes).getByRole("menuitemradio", { name: /Accept edits/ }));
 
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
-    expect(screen.getByText("Accept edits: edits go through, you approve commands")).toBeVisible();
+    expect(
+      screen.getByText("Accept edits: edits go through, asks before some commands"),
+    ).toBeVisible();
   });
 
   it("lists access as a row of what a thread needs, after Project and Model", () => {
@@ -1280,7 +1282,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(within(warning).getByRole("button", { name: "Cancel" }));
 
     expect(onSetDefaultMode).not.toHaveBeenCalled();
-    expect(screen.getByText("Ask first: you approve each command and edit")).toBeVisible();
+    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
   });
 
   it("ticks what is ready in the rail, marks the open step and says both", async () => {

@@ -173,14 +173,33 @@ export function readWebhookExpression(text: string): WebhookExpression | undefin
   return { kind: "body", path };
 }
 
-/** Reads `<expression> <test>`; tests are `is a, b`, `is-not a, b`, `starts-with text` and `exists`. */
-export function readWebhookCondition(text: string): WebhookCondition | undefined {
+/** A condition's three parts as they stand in its text, before anything checks the field or the argument. */
+export interface WebhookConditionParts {
+  readonly field: string;
+  readonly test: WebhookConditionTest["kind"];
+  /** What follows the test, without the space around it. */
+  readonly argument: string;
+}
+
+/** Splits `<expression> <test>` into its parts, or nothing when no test word follows the first one. */
+export function splitWebhookCondition(text: string): WebhookConditionParts | undefined {
   const match = /^(\S+)\s+(is-not|is|starts-with|exists)(?:\s+(.*))?$/s.exec(text.trim());
   if (match?.[1] === undefined || match[2] === undefined) return undefined;
-  const expression = readWebhookExpression(match[1]);
+  return {
+    field: match[1],
+    test: match[2] as WebhookConditionParts["test"],
+    argument: match[3]?.trim() ?? "",
+  };
+}
+
+/** Reads `<expression> <test>`; tests are `is a, b`, `is-not a, b`, `starts-with text` and `exists`. */
+export function readWebhookCondition(text: string): WebhookCondition | undefined {
+  const parts = splitWebhookCondition(text);
+  if (parts === undefined) return undefined;
+  const expression = readWebhookExpression(parts.field);
   if (expression === undefined) return undefined;
-  const argument = match[3]?.trim() ?? "";
-  switch (match[2]) {
+  const { argument } = parts;
+  switch (parts.test) {
     case "exists":
       return argument === "" ? { expression, test: { kind: "exists" } } : undefined;
     case "starts-with":
@@ -192,9 +211,7 @@ export function readWebhookCondition(text: string): WebhookCondition | undefined
         .split(",")
         .map((value) => value.trim())
         .filter((value) => value !== "");
-      return values.length === 0
-        ? undefined
-        : { expression, test: { kind: match[2] === "is" ? "is" : "is-not", values } };
+      return values.length === 0 ? undefined : { expression, test: { kind: parts.test, values } };
     }
   }
 }
@@ -486,6 +503,62 @@ export function webhookDeliveryMatches(
   if (rules.conditions.length === 0) return true;
   const body = webhookBodyData(request);
   return rules.conditions.every((condition) => conditionHolds(condition, request, body));
+}
+
+/** Why a routine's rules left a delivery out, in the order a look asks them. */
+export type WebhookLeftOutReason = "too-old" | "repeated" | "conditions" | "folded";
+
+/** A look reads its clock at most this long before the time it is recorded under. */
+const LOOK_MAX_MS = 20_000;
+
+/**
+ * Why a look left out a delivery, judged again afterwards from the copy that
+ * is kept of it. Nothing when any rule before the answer cannot be judged for
+ * certain: the copy or the time it arrived is gone, the copy's body is cut
+ * and a rule reads it, or the record of its replay key no longer says.
+ */
+export function webhookLeftOutReason(
+  rules: WebhookRoutineRules,
+  delivery: {
+    /** Absent when no copy is kept. */
+    readonly request?: WebhookRequest;
+    readonly bodyCut: boolean;
+    /** When the hub received it. */
+    readonly receivedAt?: number;
+    /** When the look that left it out was recorded. */
+    readonly lookedAt: number;
+    /** Whether an earlier delivery had filled the replay key; absent when that is not known. */
+    readonly repeated?: boolean;
+  },
+): WebhookLeftOutReason | undefined {
+  const { request, receivedAt, lookedAt } = delivery;
+  if (rules.maxAgeMinutes !== undefined) {
+    if (receivedAt === undefined) return undefined;
+    const tooOld = webhookDeliveryTooOld(rules, receivedAt, lookedAt - LOOK_MAX_MS);
+    // It passed the age while the look ran, so either answer may be the true one.
+    if (tooOld !== webhookDeliveryTooOld(rules, receivedAt, lookedAt)) return undefined;
+    if (tooOld) return "too-old";
+  }
+  if (rules.replayKey !== undefined) {
+    if (delivery.repeated === undefined) return undefined;
+    if (delivery.repeated) return "repeated";
+  }
+  if (rules.conditions.length > 0) {
+    if (request === undefined) return undefined;
+    const unread = (condition: WebhookCondition) =>
+      delivery.bodyCut && condition.expression.kind === "body";
+    const judged = rules.conditions.filter((condition) => !unread(condition));
+    if (!webhookDeliveryMatches({ conditions: judged }, request)) return "conditions";
+    if (judged.length < rules.conditions.length) return undefined;
+  }
+  return rules.fold === undefined ? undefined : "folded";
+}
+
+/** Whether a routine's replay key reads a delivery's body. */
+export function webhookReplayKeyReadsBody(template: string): boolean {
+  return (readWebhookTemplate(template) ?? []).some(
+    (part) => part.kind === "value" && part.expression.kind === "body",
+  );
 }
 
 /**

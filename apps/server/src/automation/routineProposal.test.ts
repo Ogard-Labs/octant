@@ -2996,9 +2996,24 @@ describe("webhook routines an agent proposes", () => {
         trigger: "webhook",
         webhookEndpointId: "AAAAAAAAAAAAAAAAAAAAAA",
         webhookSecretHandle: "handle-1",
+        webhookConditions: [
+          "body.type is charge.succeeded,charge.failed",
+          "body.livemode is-not false",
+          "body.account starts-with acct_",
+          "body.data.object.refunded exists",
+          "body.note is not closed",
+        ],
       }),
     });
     expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+    // In the form's words, with each value marked off so it cannot pass for a comparison.
+    expect(shown[0]?.split("\n").filter((line) => line.startsWith("Only when"))).toEqual([
+      'Only when: body.type is "charge.succeeded", "charge.failed"',
+      'Only when: body.livemode is not "false"',
+      'Only when: body.account starts with "acct_"',
+      "Only when: body.data.object.refunded is present",
+      'Only when: body.note is "not closed"',
+    ]);
     expect(shown[0]).toContain(
       "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 3 automations use.",
     );

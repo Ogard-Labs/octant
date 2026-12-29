@@ -148,7 +148,7 @@ approval reaches `session/request_permission` on the parent's session as
 or input, and the child's entries never reach the parent's updates. The
 maintainer accepted that: such a request, one naming a tool call Octant
 never saw and carrying no title, is shown through the ordinary approval path
-as "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which." with
+as "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which." with
 Allow and Deny, and the thread's level decides it as any other request
 (`unnamedPermissionDescription` on the profile; another agent's such request
 still fails the turn). Wherever the subagents run, `VIBE_AGENT_PATHS`,
@@ -714,13 +714,14 @@ directory, which it shares with the person's own use, outside Octant's
 revocation. A Code thread's approval is answered `once` on either of the
 thread's settings, whatever the host's default
 ([The thread's own persistence](runtime-acp.md#the-threads-own-persistence)), and does not
-say a grant is saved. In a folder thread, and for a helper outside Strict, it is answered `always` (built): the answer is journaled
+say a grant is saved. In a folder thread it is answered `always` (built): the answer is journaled
 like any other, and the approval's description says the grant lives in
 OpenCode's own settings for the repository, where clearing it is the way to
 revoke it. It is the one case where a plain allow is kept at **One action at a
 time**, so the info mark of How long approvals last says it too, beside the
 general threads and Octant's own agent, which offer Allow for this session at
-either choice (2026-12-28).
+either choice (2026-12-28). A helper's allow is answered `once` on either
+setting (maintainer decision, 2026-12-29).
 OpenCode then makes later matching edits without asking and
 settles other pending requests the grant covers, so the files an `always`
 answer names, and those of a request OpenCode settled by itself, stay

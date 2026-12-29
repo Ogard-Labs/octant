@@ -1436,7 +1436,7 @@ describe("provider credential that points at a linked secret store", () => {
   it("keeps a pasted key, a clear, and a key edit from silently replacing the pointer", async () => {
     const { handlers, store } = installPointed();
     const message =
-      "This provider's key comes from a linked secret store. Remove the link in Settings first.";
+      "This provider's key comes from a linked password manager. Remove the link in Settings first.";
 
     await expect(
       handlers.get("octant:provider-credential:set")?.({}, providerInstanceId, "sk-pasted"),

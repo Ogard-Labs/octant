@@ -18,6 +18,7 @@ import {
 } from "@octant/contracts/remote-access";
 import { useCallback, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -149,7 +150,9 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
               <OctantButton
                 aria-label={`Deny ${request.deviceLabel}`}
                 disabled={busy}
-                onClick={() => void change(() => client.denyPairingRequest(request.ticketId))}
+                onClick={onFirstPress(
+                  () => void change(() => client.denyPairingRequest(request.ticketId)),
+                )}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -159,14 +162,15 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
               <OctantButton
                 aria-label={`Approve ${request.deviceLabel}`}
                 disabled={busy}
-                onClick={() =>
-                  void change(() =>
-                    client.approvePairingRequest(
-                      request.ticketId,
-                      approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL,
+                onClick={onFirstPress(
+                  () =>
+                    void change(() =>
+                      client.approvePairingRequest(
+                        request.ticketId,
+                        approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL,
+                      ),
                     ),
-                  )
-                }
+                )}
                 size="sm"
                 type="button"
               >

@@ -55,6 +55,18 @@ describe("an approval that names what it approves", () => {
     expect(asked[1]).not.toHaveProperty("detail");
   });
 
+  it("says where it cut a text longer than a card holds, marks written out included", async () => {
+    const { asked, ask } = store();
+    await ask({ summary: "a".repeat(9_000) });
+    // Short enough as it was sent, and too long once a reader can see each mark.
+    await ask({ summary: `${"b".repeat(5_000)}${"\u200f".repeat(1_000)}` });
+    for (const approval of asked) {
+      expect(approval.detail).toHaveLength(8_192);
+      expect(approval.detail?.startsWith(approval.summary)).toBe(true);
+      expect(approval.detail?.endsWith(" [truncated]")).toBe(true);
+    }
+  });
+
   it("refuses a command too long to show whole, rather than asking with part of it", async () => {
     const { asked, ask } = store();
     const command = "x".repeat(9_000);
@@ -62,11 +74,22 @@ describe("an approval that names what it approves", () => {
     expect(asked).toEqual([]);
   });
 
-  it("bounds the command itself at 8,192 characters, not the question asked with it", async () => {
+  it("shows a command of 8,192 characters whole, starting where its card does", async () => {
     const { asked, ask } = store();
     const command = "y".repeat(8_192);
-    void ask({ summary: `Run this in the task's terminal?\n${command}`, detail: command });
+    void ask({ summary: command, detail: command });
+    expect(asked[0]?.summary).toBe(command.slice(0, 240));
     expect(asked[0]?.detail).toBe(command);
+  });
+
+  it("writes out a mark that would act on the card, in the call and in what goes with it", async () => {
+    const { asked, ask } = store();
+    void ask({
+      summary: "cat a\u202etxt.sh\r\nnpm test\r",
+      detail: "Sends this:\n\u001b[2Khello",
+    });
+    expect(asked[0]?.summary).toBe("cat a\\u202etxt.sh\nnpm test");
+    expect(asked[0]?.detail).toBe("Sends this:\n\\u001b[2Khello");
   });
 
   it("asks for every terminal command even after the person said always for that class", async () => {
@@ -90,7 +113,7 @@ describe("an approval that names what it approves", () => {
         mode: "work",
         lead: { hostId: "local", providerInstanceId: "claude", modelId: "model" } as never,
         toolName: "provider-action",
-        summary: "Run this in the task's terminal?\nls",
+        summary: "ls",
         approvalClass: "terminal",
         ...(singleUse ? { singleUse: true } : {}),
       });

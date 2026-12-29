@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -85,6 +85,11 @@ describe("WorkPromotionFlow", () => {
     expect(propose).toHaveBeenCalled();
     expect(onOpenLinkedCheckoutThread).not.toHaveBeenCalled();
 
+    // The second press of a double click may land on another proposal's answer.
+    for (const name of ["Approve", "Dismiss"])
+      fireEvent.click(screen.getByRole("button", { name }), { detail: 2 });
+    expect(approve).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Approve" }));
     expect(approve).toHaveBeenCalledWith(
       expect.objectContaining({

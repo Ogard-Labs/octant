@@ -45,9 +45,9 @@ export const WebSearchBackendEntry = Schema.Struct({
    */
   credentialRef: Schema.optional(GuidString),
   enabled: Schema.Boolean,
-  /** The person's statement: "This vendor keeps no record of my queries." */
+  /** The person's statement: "This service keeps no record of my queries." */
   statesZdr: Schema.Boolean,
-  /** The person's statement: "This vendor processes my queries only in the EU or UK." */
+  /** The person's statement: "This service processes my queries only in the EU or UK." */
   statesEuProcessing: Schema.Boolean,
 });
 export type WebSearchBackendEntry = typeof WebSearchBackendEntry.Type;

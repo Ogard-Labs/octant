@@ -790,6 +790,51 @@ describe("Local provider usage history", () => {
     expect(screen.queryByText("Some costs unknown")).toBeNull();
   });
 
+  it("keeps the title to its days and says what the marks mean on a line under the plot", async () => {
+    const data = pricedDays(["codex", "zeta", "alpha"], {
+      "2026-09-07": { codex: estimated(1.25), zeta: UNPRICED, alpha: estimated(1) },
+      "2026-09-09": { codex: estimated(1.25) },
+    });
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
+    await screen.findByText("2 days reported · Sep 7 – Sep 9");
+    expect(container.querySelector(".provider-history__chart figcaption")?.textContent).toBe(
+      "Daily cost2 days reported · Sep 7 – Sep 9",
+    );
+    const legend = container.querySelector(".provider-history__legend");
+    expect([...(legend?.children ?? [])].map((mark) => mark.textContent?.trim())).toEqual([
+      "No report",
+      "Some costs unknown",
+      "Other: zeta, alpha",
+    ]);
+    expect(legend?.previousElementSibling).toBe(
+      container.querySelector(".provider-history__chart > svg"),
+    );
+    // Nothing is read yet, so the line above the plot is empty and keeps its place.
+    const readout = container.querySelector(".provider-history__readout");
+    expect(readout).toBeEmptyDOMElement();
+    act(() => screen.getByRole("img", { name: /Sep 9/ }).focus());
+    expect(readout).toHaveTextContent("Sep 9");
+    await userEvent.keyboard("{Escape}");
+    expect(readout).toBeEmptyDOMElement();
+  });
+
+  it("draws no legend where every day is reported and priced", async () => {
+    const data = decodeLocalUsageHistoryResponse({
+      ...pricedDays(["codex"], {
+        "2026-09-08": { codex: estimated(1.25) },
+        "2026-09-09": { codex: estimated(2.5) },
+      }),
+      from: "2026-09-08T12:00:00.000Z",
+    });
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
+    await screen.findByText("2 days reported · Sep 8 – Sep 9");
+    expect(container.querySelector(".provider-history__legend")).toBeNull();
+  });
+
   it("the chart's per-day readout is reachable by keyboard", async () => {
     const base = history();
     const days = base.days.flatMap((row) => [

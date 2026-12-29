@@ -522,11 +522,11 @@ describe("a refused start, in words for the person at the card", () => {
 
   it("passes on the sentence the host already wrote for a person", () => {
     expect(
-      refusedFor("helper-runs-refused", "This thread’s profile does not allow starting helpers."),
+      refusedFor("helper-runs-refused", "This thread’s profile does not allow starting agents."),
     ).toEqual({
       kind: "refused",
       reason: "unavailable",
-      message: "This thread’s profile does not allow starting helpers.",
+      message: "This thread’s profile does not allow starting agents.",
     });
     expect(
       refusedFor("unavailable", "This computer is about to update. Try again in a few minutes.")

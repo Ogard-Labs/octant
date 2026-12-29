@@ -326,7 +326,7 @@ describe("the approval panel's host list", () => {
   const typeLines = (...lines: ReadonlyArray<string>) => {
     let ticked = preselectedCommandHosts(approval);
     for (const line of lines) {
-      const answer = readTuiApprovalAnswer(line, approval, ticked, false);
+      const answer = readTuiApprovalAnswer(line, approval, ticked, undefined);
       if (answer.kind === "tick") ticked = answer.ticked;
       else if (answer.kind === "decide") {
         return approvalDecisionBody(
@@ -354,12 +354,34 @@ describe("the approval panel's host list", () => {
   });
 
   it("ignores a number the list does not have and sends no host with a denial", () => {
-    expect(readTuiApprovalAnswer("3", approval, new Set([0]), false)).toEqual({ kind: "unknown" });
-    expect(readTuiApprovalAnswer("a", approval, new Set([0]), false)).toEqual({ kind: "unknown" });
+    expect(readTuiApprovalAnswer("3", approval, new Set([0]), undefined)).toEqual({
+      kind: "unknown",
+    });
+    expect(readTuiApprovalAnswer("a", approval, new Set([0]), undefined)).toEqual({
+      kind: "unknown",
+    });
     expect(typeLines("2", "n")).toEqual({
       approvalId: (approval as { id: string }).id,
       decision: "deny",
     });
+  });
+});
+
+describe("an approval that can only be kept for the session", () => {
+  const approval = {} as never;
+
+  it("takes a and n, and reads y as no answer, so the reminder names what is offered", () => {
+    const read = (text: string) => readTuiApprovalAnswer(text, approval, new Set(), "only");
+    expect(read("y")).toEqual({ kind: "unknown" });
+    expect(read("yes")).toEqual({ kind: "unknown" });
+    expect(read("a")).toEqual({ kind: "decide", decision: "approve-always" });
+    expect(read("n")).toEqual({ kind: "decide", decision: "deny" });
+  });
+
+  it("takes y beside a where both are offered", () => {
+    const read = (text: string) => readTuiApprovalAnswer(text, approval, new Set(), "offered");
+    expect(read("y")).toEqual({ kind: "decide", decision: "approve" });
+    expect(read("a")).toEqual({ kind: "decide", decision: "approve-always" });
   });
 });
 
@@ -391,7 +413,7 @@ describe("the approval panel's long host list", () => {
     let ticked = new Set<number>([0]);
     let page = 0;
     for (const line of [">", ">", "20", "<", "1", "<", "<"]) {
-      const answer = readTuiApprovalAnswer(line, approval, ticked, false);
+      const answer = readTuiApprovalAnswer(line, approval, ticked, undefined);
       if (answer.kind === "page")
         page = approvalPanelHosts(approval, ticked, page + answer.step).page;
       if (answer.kind === "tick") ticked = new Set(answer.ticked);

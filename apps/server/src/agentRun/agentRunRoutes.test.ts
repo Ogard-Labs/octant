@@ -809,7 +809,8 @@ describe("agentRunRoutes", () => {
     expect(await response?.json()).toMatchObject({
       status: "unavailable",
       entries: [],
-      staleReason: "Provider-native child transcript is not available through this host.",
+      staleReason:
+        "This agent runs inside its provider, so its conversation is not available here.",
     });
   });
 
@@ -999,7 +1000,7 @@ describe("agentRunRoutes", () => {
     expect(await purged?.json()).toMatchObject({
       status: "unavailable",
       entries: [],
-      staleReason: "No retained child conversation is available.",
+      staleReason: "No saved conversation of this agent is available.",
     });
   });
 

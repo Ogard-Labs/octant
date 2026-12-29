@@ -24,11 +24,11 @@ const thread = {
 let approvalPending = false;
 let decisions = 0;
 let refuseFolderlessThreadOpen: string | undefined;
-const approval = {
+let approval: Readonly<Record<string, unknown>> = {
   id: "70000000-0000-4000-8000-000000000001",
   toolName: "bash",
-  summary: "Review this command",
-  approvalClass: "command",
+  summary: "bash: Review this command",
+  approvalClass: "shell-commands",
   status: "pending",
   askedAt: now,
 };
@@ -178,7 +178,10 @@ for (const width of [70, 80, 100, 160]) {
     if (width === 100) {
       approvalPending = true;
       await screen.refresh();
-      await test.waitForFrame((frame) => frame.includes("Review this command"));
+      const asked = await test.waitForFrame((frame) => frame.includes("Review this command"));
+      for (const expected of ["Run a shell command", "This thread asks before it runs a command."])
+        if (!asked.includes(expected))
+          throw new Error(`The approval at 100x24 is missing "${expected}".\n${asked}`);
       await test.mockInput.typeText("y");
       test.mockInput.pressEnter();
       await test.waitFor(() => decisions === 1);
@@ -1233,6 +1236,38 @@ try {
   console.log("Answered a Work questionnaire one question at a time");
 } finally {
   workRender.renderer.destroy();
+}
+
+// A call its summary cut is shown whole: its end stands over the answers and
+// Page Up shows its start.
+const longCallRender = await createTestRenderer({ width: 80, height: 24 });
+const shortCall = approval;
+try {
+  const call = `bash: echo first-word ${"and-on ".repeat(260)}last-word`;
+  approval = { ...approval, summary: call.slice(0, 240).trim(), detail: call };
+  approvalPending = true;
+  const screen = mountAgentScreen(tui, longCallRender.renderer, paletteFor(undefined, "dark"), {
+    session,
+    threadId,
+    mode: "chat",
+    quiet: true,
+  });
+  await screen.refresh();
+  await longCallRender.renderOnce();
+  const frame = longCallRender.captureCharFrame();
+  for (const expected of ["last-word", "This thread asks before it runs", "deny — then Enter"])
+    if (!frame.includes(expected))
+      throw new Error(`A long call's approval at 80x24 is missing "${expected}".\n${frame}`);
+  const running = screen.run();
+  for (let page = 0; page < 6; page++) longCallRender.mockInput.pressKey("\x1b[5~");
+  await longCallRender.waitForFrame((next) => next.includes("first-word"));
+  longCallRender.mockInput.pressCtrlC();
+  await running;
+  console.log("Rendered a long call whole over its answers at 80x24");
+} finally {
+  approvalPending = false;
+  approval = shortCall;
+  longCallRender.renderer.destroy();
 }
 
 const approvalRender = await createTestRenderer({ width: 80, height: 24 });

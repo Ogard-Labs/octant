@@ -63,6 +63,13 @@ const authority = decodeToolActionAuthority({
   extension: { kind: "core" },
 });
 
+/** The same task in a Project, where an app can be remembered for it. */
+const projectAuthority = decodeToolActionAuthority({
+  ...authority,
+  mode: "code",
+  projectId: "55555555-5555-4555-8555-555555555555",
+});
+
 const marking = decodeApprovalOutsideContent({
   sources: [
     { sourceLabel: "web-fetch", ingestionCount: 1, lastIngestedAt: "2026-10-15T09:00:00.000Z" },
@@ -97,6 +104,10 @@ function fixture(overrides?: {
   readonly fullAccess?: boolean;
   /** Whether Strict is on for the owner's thread; absent reads as Strict. */
   readonly strict?: boolean;
+  /** Whether each ask covers its one action, as an agent's does. */
+  readonly asksPerAction?: boolean;
+  /** Whether the app is remembered for the Project; absent, the host cannot remember one. */
+  readonly projectAppRemembered?: boolean;
   /** Reads the thread's real outside-content mark in place of the fixture's flag. */
   readonly marks?: {
     readonly ingested: () => boolean;
@@ -143,11 +154,20 @@ function fixture(overrides?: {
         }
       : {}),
     settings: () => settings,
-    authority: () => authority,
+    authority: () => (overrides?.projectAppRemembered === undefined ? authority : projectAuthority),
     ownerIsCurrent: () => current,
     toolConstraints: () => toolConstraints,
     fullAccess: () => overrides?.fullAccess === true,
     ...(overrides?.strict === undefined ? {} : { strict: () => overrides.strict === true }),
+    ...(overrides?.asksPerAction === undefined
+      ? {}
+      : { asksPerAction: () => overrides.asksPerAction === true }),
+    ...(overrides?.projectAppRemembered === undefined
+      ? {}
+      : {
+          projectAppRemembered: () => overrides.projectAppRemembered === true,
+          rememberProjectApp: () => undefined,
+        }),
     externalContentIngested: overrides?.marks?.ingested ?? (() => tainted),
     outsideContent:
       overrides?.marks?.outsideContent ??
@@ -645,7 +665,11 @@ describe("Computer use through a provider tool", () => {
 });
 
 /** Approves the one action now waiting for this Mac's person. */
-async function approvePending(f: ReturnType<typeof fixture>, approver = owner) {
+async function approvePending(
+  f: ReturnType<typeof fixture>,
+  approver = owner,
+  heldAuthority = authority,
+) {
   await vi.waitFor(() =>
     expect(
       f.service.runtime.list(approver.windowId).find((view) => view.pendingApproval !== undefined),
@@ -658,7 +682,7 @@ async function approvePending(f: ReturnType<typeof fixture>, approver = owner) {
   await f.service.runtime.decide({
     ownerWindowId: approver.windowId,
     threadId: approver.threadId,
-    authority,
+    authority: heldAuthority,
     sessionId: view.sessionId,
     actionId: view.pendingApproval.actionId,
     approvalId: view.pendingApproval.approvalId,
@@ -739,6 +763,65 @@ describe("Computer offered on every eligible turn", () => {
       expect(askedAgain.summary).toContain("com.example.Other");
       await other;
       expect(f.execute).toHaveBeenCalledTimes(2);
+    } finally {
+      await f.service.close();
+    }
+  });
+
+  it.each([
+    { who: "an agent's", asksPerAction: true, asksAgain: true },
+    { who: "a thread's", asksPerAction: false, asksAgain: false },
+  ])(
+    "asks again for $who second action in the same app at Full access under Strict: $asksAgain",
+    async ({ asksPerAction, asksAgain }) => {
+      const fullAccess = decodeComputerUseOwner({ ...owner, executionPolicy: "full-access" });
+      const f = fixture({
+        toolOwner: fullAccess,
+        fullAccess: true,
+        strict: true,
+        asksPerAction,
+        projectAppRemembered: false,
+      });
+      const windows = {
+        name: "octant_computer",
+        inputJson: '{"operation":"windows","appId":"com.example.Fixture"}',
+      };
+      try {
+        const first = f.tools.execute(windows);
+        const asked = await approvePending(f, fullAccess, projectAuthority);
+        expect(asked.summary).toBe(
+          asksAgain
+            ? 'Allow this one action in com.example.Fixture for "Fixture task".'
+            : 'Allow control of com.example.Fixture for "Fixture task" for this thread.',
+        );
+        expect(asked.scope).toBe(asksAgain ? undefined : "application-session");
+        expect(asked.canRememberForProject).toBe(asksAgain ? undefined : true);
+        expect(await first).toMatchObject({ result: { kind: "windows" } });
+
+        const second = f.tools.execute(windows);
+        if (asksAgain) await approvePending(f, fullAccess, projectAuthority);
+        expect(await second).toMatchObject({ result: { kind: "windows" } });
+        expect(f.execute).toHaveBeenCalledTimes(2);
+      } finally {
+        await f.service.close();
+      }
+    },
+  );
+
+  it("runs an agent's action unasked in an app remembered for the Project", async () => {
+    const f = fixture({
+      strict: true,
+      asksPerAction: true,
+      projectAppRemembered: true,
+    });
+    try {
+      expect(
+        await f.tools.execute({
+          name: "octant_computer",
+          inputJson: '{"operation":"windows","appId":"com.example.Fixture"}',
+        }),
+      ).toMatchObject({ result: { kind: "windows" } });
+      expect(f.service.runtime.list(owner.windowId)[0]?.pendingApproval).toBeUndefined();
     } finally {
       await f.service.close();
     }

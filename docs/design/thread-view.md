@@ -303,7 +303,7 @@ the attempt can be finished that way.
   & Extensions still lists the server.
 - A server whose app registration is missing is named too, and Client setup opens
   from the popover. Registering an app is not a sign-in: a client secret is chosen
-  from a linked secret store in Settings on the host, and the form says so.
+  from a linked password manager in Settings on the host, and the form says so.
 - It is announced politely, not as an alert, because it waits on no running work.
 
 ## Reply actions
@@ -489,7 +489,7 @@ The question and reason stay above the scrolling call or choices and the
 actions stay below them. A provider approval shows the agent's question,
 then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
-"This thread edits files on its own and asks before it runs commands."), the
+"This thread edits files on its own and asks before some commands."), the
 gated call in a well when the runtime named what that call runs, folded after
 three lines behind Show all. The head names the tool and the start of the call,
 at most 120 characters of it, and the well holds the call whole, as the host
@@ -1002,23 +1002,27 @@ Text like that can carry instructions aimed at the agent. Click to review."
 (maintainer decision, 2026-12-09: exact over reassuring, so it promises no
 ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
-"Outside content in this thread". Under the flush-left title, the grouped
-source list headed "Read in this thread" has hairline dividers between rows.
+"Outside content in this thread". Under the flush-left title it opens with why
+this matters and what the mark does (2026-12-29), which is also its accessible
+description: "Content Octant didn't write can try to steer the agent. This thread
+has read some, so Octant marked it. Until you clear the mark, some of
+Octant's own tools ask again before they act." At Full access the last sentence is
+"With Full access, Octant's own tools don't ask because of the mark, unless Strict
+is on." Then
+the grouped source list headed "Read in this thread" has hairline dividers between rows.
 It names each source with
 its own glyph (a terminal for command output, a dot in a ring for issues, and
 the globe for the web and for a source with none of its own), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
 title line, and recorded timestamps full-width underneath. Directly below
-the sources, a note explains that clearing confirms review without undoing
-what the model read and that new outside content marks the thread again.
+the sources, a note at the opening's size and ink explains that clearing confirms
+review without undoing what the model read and that new outside content marks the
+thread again.
 
-The full-width warning follows, at the note's size and ink, and remains the
-dialog's accessible description: "Content Octant didn't write can try to steer
-the agent. Unless this thread has Full access, Octant's own tools ask before
-anything that can't be undone." The taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
-provider's tool that runs without asking is never gated, so the warning does
-not say the provider's tools all ask. What Strict adds (the provider's own
+The taint gate asks for Octant's irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)),
+while computer use, connectors and others ask because of the mark only under
+Strict, so the opening says some. A provider's tool that runs without asking is
+never gated, so it does not say the provider's tools all ask. What Strict adds (the provider's own
 reviewer withdrawn on a marked thread,
 [Approvals](approvals.md#guardrail-levels-and-strict)) is said where Strict is
 switched on: two paragraphs in two sizes, with a third rule named in terms the
@@ -1027,7 +1031,7 @@ dialog never explained, read as fine print.
 The standard 28px dialog action row sits directly on the dialog surface
 with an outlined way out and solid **Clear mark**.
 The way out reads **Keep asking** while the mark has effect and **Cancel** at
-Full access, where nothing asks. An approval's outside-content note names its
+Full access, where nothing asks because of the mark outside Strict. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card
 ([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
 was, its source rows plain text whether or not the Review dialog has opened
@@ -1363,7 +1367,7 @@ never a tray that takes a row for each. Waiting approvals or questions from a ch
 ask stack above the composer. Each pending child request has its own place in
 the same Previous request and Next request sequence as the parent's requests.
 A child card keeps unsent answers when another request arrives or the person
-steps away and back. It names the child's task, provider and model with **Open child**
+steps away and back. It names the child's task, provider and model with **Open agent**
 and the child's connection and folder (on an approval, at the foot's start), and
 an idle thread's unified waiting row above the composer continues to surface
 working children. The same request also shows as the same card above the
@@ -2391,8 +2395,8 @@ wider than the composer. The menu reads, from the top
   trailing check on the chosen one. Each line says what happens next, not which
   mechanism does it: **Auto** ("The provider's own reviewer
   approves" or "Octant's reviewer approves, asks if unsure"), **Ask
-  first** ("You approve each command and edit"), **Accept edits** ("Edits go
-  through, you approve commands"), **Plan** ("Reads only: no commands or
+  first** ("You approve commands and edits"), **Accept edits** ("Edits go
+  through, asks before some commands"), **Plan** ("Reads only: no commands or
   edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
   A level the thread cannot use stays listed and disabled, with its reason in
   place of its line (Auto where no reviewer can run, one above the Project's
@@ -3073,7 +3077,10 @@ in the stack above a Code or Work thread's composer
 as the question with its reason; where the agent named a setup page, an outline
 button named **Open** and the page's host, with its whole address under it in
 monospace; then one row of the source picker and the input with its show button,
-or with several fields their labelled inputs stacked. A purpose-bound handle
+or with several fields their labelled inputs stacked. An empty field says what goes
+in it (2026-12-29): the agent's own hint, else **Paste token**, **Paste key**,
+**Enter password** or **Enter code** as its label says, and **Enter value** for the
+rest. A purpose-bound handle
 request adds a host-owned note naming its target (for `browser-type-secret`,
 the exact bound origin such as `Octant types this only into https://staging.example.com.`;
 for `computer-type-secret`, `Octant types this only into a password field on this Mac.`,

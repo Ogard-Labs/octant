@@ -175,3 +175,53 @@ it.each([
   });
   expect(choicesBeside(words)).toEqual(choices);
 });
+
+it("adds a webhook trigger only once its conditions are finished", async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  const client = {
+    eventSources: async () => [
+      {
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        label: "Webhook",
+        fields: [
+          { id: "endpoint", label: "Endpoint", required: true },
+          { id: "when-1", label: "Condition 1", required: false },
+        ],
+      },
+    ],
+  };
+  render(
+    <WorkflowTriggerFields
+      client={client}
+      declaration={{}}
+      onChange={onChange}
+      value={[]}
+      view={undefined}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Add trigger" }));
+  await user.click(screen.getByLabelText("Schedule"));
+  await user.click(
+    await screen.findByRole("option", { name: "When an integration event arrives" }),
+  );
+  await user.click(screen.getByLabelText("Event source"));
+  await user.click(await screen.findByRole("option", { name: "Webhook" }));
+  await user.type(screen.getByLabelText("Endpoint"), "endpoint-id");
+  await user.click(screen.getByRole("button", { name: "Add condition" }));
+  await user.type(screen.getByLabelText("Condition 1 field"), "body.action");
+  await user.click(screen.getByRole("button", { name: "Add to review" }));
+  expect(onChange).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Condition 1 value")).toHaveFocus();
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter a value, or choose “is present”.");
+  await user.type(screen.getByLabelText("Condition 1 value"), "opened");
+  await user.click(screen.getByRole("button", { name: "Add to review" }));
+  expect(onChange).toHaveBeenCalledWith([
+    expect.objectContaining({
+      trigger: expect.objectContaining({
+        filters: { endpoint: "endpoint-id", "when-1": "body.action is opened" },
+      }),
+    }),
+  ]);
+});

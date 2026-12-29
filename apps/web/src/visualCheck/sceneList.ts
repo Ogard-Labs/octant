@@ -231,6 +231,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-workflow-limits", narrow: true },
   // Data & storage on the computer itself: the backup's name field and its button.
   { id: "settings-data", narrow: true, waitFor: '[data-setting-id="host-backup"]' },
+  // This computer's limits with one number typed and not saved yet.
+  { id: "settings-computer-limits", narrow: true },
+  // Language servers of which some are on this computer, and debug adapters of
+  // which none is.
+  { id: "settings-code-tools", narrow: true },
   // Orchestration scrolled to its review flows: the four example flows as
   // strips, with the last flow's last stage pressed open under its strip.
   {
@@ -395,8 +400,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...FINISHED_THREAD_SCENES,
   ...EMPTY_PAGE_SCENES,
   ...WORKFLOW_PAGE_SCENES,
-  { id: "routine-webhook-conditions" },
+  { id: "routine-webhook-conditions", narrow: true },
+  { id: "routine-webhook-condition-problems" },
   { id: "routine-webhook-detail" },
+  { id: "routine-file-form", narrow: true },
   { id: "routine-file-detail" },
   {
     id: "routine-webhook-delivery",
@@ -536,6 +543,23 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "helper-question-thread-answered",
     narrow: true,
     waitFor: ".subagent-thread [aria-label='Your answer']",
+  },
+  // A helper that asks before it runs a command: in its own thread, then above
+  // its parent's composer, and there where its agent has no one-call allow.
+  {
+    id: "helper-approval-thread",
+    narrow: true,
+    waitFor: ".subagent-thread .child-requests .ask-card",
+  },
+  {
+    id: "helper-approval",
+    narrow: true,
+    waitFor: ".thread-pending-requests .child-requests .ask-card",
+  },
+  {
+    id: "helper-approval-session-only",
+    narrow: true,
+    waitFor: ".thread-pending-requests .child-requests .ask-card",
   },
   // The surfaces a checkout thread works in; see surfaceScenes.tsx.
   {
@@ -810,6 +834,27 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // Threads with the rows a computer's own thread settings draw, Access first.
+  { id: "settings-threads-access", measureAt: [NARROW] },
+  // The search services a person added, with the row that adds one more.
+  {
+    id: "settings-web-search",
+    waitFor: '[data-setting-id="web-search-add"]',
+    scrollTo: '[data-setting-id="web-search-policy"]',
+    measureAt: [NARROW],
+  },
+  // Secret stores on a computer with nowhere safe to keep a link.
+  {
+    id: "settings-secret-stores-unavailable",
+    waitFor: ".setpage-empty",
+    measureAt: [NARROW],
+  },
+  // Instructions as a new person meets them, with the example each empty field shows.
+  {
+    id: "settings-instructions-empty",
+    waitFor: ".octant-instructions-field textarea",
+    measureAt: [NARROW],
+  },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

@@ -9,7 +9,7 @@ import {
 import { elapsedLabel } from "../lib/relativeTime";
 import { threadIcons } from "./threadIcons";
 import { ProjectMark } from "../projects/ProjectMark";
-import { preventPermissionEnter } from "../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { ArrowUp, Circle, Issue, CirclePause, Clock, Shield } from "../ui/icons";
@@ -355,7 +355,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
                 <OctantButton
                   disabled={busy}
                   key={choice.value}
-                  onClick={() => void answer(choice.value, choice.label)}
+                  onClick={onFirstPress(() => void answer(choice.value, choice.label))}
                   onKeyDown={
                     confirmation && choice.value === "Run" ? preventPermissionEnter : undefined
                   }

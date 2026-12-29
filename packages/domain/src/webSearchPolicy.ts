@@ -179,12 +179,12 @@ export function decideWebSearchSettings(input: {
   const seen = new Set<string>();
   for (const entry of input.settings.backends) {
     if (seen.has(String(entry.id))) {
-      return refused("duplicate-entry", "Each web search backend can appear once.");
+      return refused("duplicate-entry", "Each search service can appear once.");
     }
     seen.add(String(entry.id));
     const offer = WEB_SEARCH_BACKEND_OFFERS[entry.kind];
     if (offer.address === "required" && entry.address === undefined) {
-      return refused("address-required", `${offer.label} needs the address of its instance.`);
+      return refused("address-required", `${offer.label} needs an address.`);
     }
     if (offer.address === "never" && entry.address !== undefined) {
       return refused("address-not-taken", `${offer.label} has one address; it takes no other.`);

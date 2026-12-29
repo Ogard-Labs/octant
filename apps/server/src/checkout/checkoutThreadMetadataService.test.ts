@@ -157,7 +157,7 @@ describe("A provider's own child that still runs", () => {
               kind: "child-activity",
               childId: "a",
               state: "running",
-              summary: "The subagent is using Bash.",
+              summary: "The agent is using Bash.",
               observation: { task: "Compare the two exports" },
             } as never,
             "2026-07-20T10:01:00.000Z",

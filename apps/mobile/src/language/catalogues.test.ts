@@ -1,3 +1,4 @@
+import { NATIVE_HARNESS_APPROVAL_QUESTIONS } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { catalogueFor } from "./catalogues";
 import { APP_LANGUAGES } from "./languages";
@@ -28,6 +29,11 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
       translated.flatMap((other) => Object.keys(catalogueFor(other.code) ?? {})),
     );
     expect([...others].filter((phrase) => !known.has(phrase))).toEqual([]);
+  });
+
+  it("has every title a request for approval can carry", () => {
+    const known = new Set(Object.keys(catalogue));
+    expect(NATIVE_HARNESS_APPROVAL_QUESTIONS.filter((phrase) => !known.has(phrase))).toEqual([]);
   });
 
   it("says a coordinator could not be changed, and never speaks of a designation", () => {

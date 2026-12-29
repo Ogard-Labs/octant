@@ -144,6 +144,10 @@ export function CloudCopyForm(props: {
   readonly available: ReadonlyArray<CloudDestination>;
   readonly format: Format;
   readonly compare: boolean;
+  /** For a range shown as a table: how many of its cells differ from the current version. */
+  readonly cells: number | undefined;
+  /** The copy takes a change with it, and not only what was opened. */
+  readonly changed: boolean;
   readonly busy: boolean;
   readonly onCancel: () => void;
   readonly onCopy: (destination: CloudDocumentDestination) => void;
@@ -158,7 +162,9 @@ export function CloudCopyForm(props: {
   // The first thing the form still waits for, in the order of its fields.
   const reason =
     props.compare && !compared
-      ? "Confirm where your edit goes."
+      ? props.cells
+        ? "Confirm that the copy gets your version."
+        : "Confirm where your edit goes."
       : !props.available.some((item) => item.opaqueRef === selected)
         ? "Choose a destination."
         : !name.trim()
@@ -178,6 +184,12 @@ export function CloudCopyForm(props: {
       }}
     >
       <h3 className="oct-meta">Save a copy · {formats[props.format]}</h3>
+      {/* The host takes only a plain number as one, such as 1200 or -12.5. */}
+      {props.format === "sheets" && props.changed && (
+        <p className="oct-meta">
+          In changed cells, dates, percentages and amounts such as 12.50 or 1,200 are saved as text.
+        </p>
+      )}
       {props.compare && (
         <label className="flex items-baseline gap-2">
           <OctantCheckbox
@@ -185,7 +197,11 @@ export function CloudCopyForm(props: {
             disabled={props.busy}
             onChange={(event) => setCompared(event.currentTarget.checked)}
           />
-          Apply my edit to this selection in a copy of the current version
+          {!props.cells
+            ? "Apply my edit to this selection in a copy of the current version"
+            : props.cells === 1
+              ? "Use my version of the marked cell in the copy, even if someone else changed that cell"
+              : `Use my version of the ${props.cells} marked cells in the copy, even where someone else changed them`}
         </label>
       )}
       <Destination

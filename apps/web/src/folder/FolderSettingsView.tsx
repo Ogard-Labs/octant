@@ -9,6 +9,7 @@ import type {
   FolderDefaultAccess,
 } from "@octant/contracts";
 import { accessLevelName, buildModelPickerGroups } from "@octant/domain";
+import { folderAccessOf, permissionModeOf } from "@octant/domain/guardrail-policy";
 import { useMemo, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { SettingGroup, SettingRow, SettingsState } from "../settings/primitives";
@@ -17,11 +18,8 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import type { FolderSettingsController } from "./useFolderSettings";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import {
-  FULL_ACCESS_REDACTION,
-  FULL_ACCESS_RISK,
-  useFullAccessWarning,
-} from "../checkout/FullAccessWarning";
+import { defaultAccessWords } from "../checkout/defaultAccessWords";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
 import { useHostPlatform } from "../platform";
 
 const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{
@@ -39,15 +37,6 @@ const ACCESS_ORDER: ReadonlyArray<FolderDefaultAccess> = [
   "plan",
   "full-access",
 ];
-
-const ACCESS_NOTES: Readonly<Record<FolderDefaultAccess, string>> = {
-  auto: "The provider's own reviewer approves each command and file change, or it asks you when there is none.",
-  "ask-first": "Asks before running a command or changing a file in the Project folder.",
-  "auto-accept-edits":
-    "Edits files in the Project folder without asking, asks before commands, and refuses anything outside the folder.",
-  "full-access": FULL_ACCESS_RISK,
-  plan: "Starts each new thread read-only: the agent looks and proposes a plan, and changes nothing until you approve it.",
-};
 
 /**
  * Defaults for threads with a folder grant in Settings › Threads.
@@ -130,8 +119,10 @@ export function FolderSettingsView(props: {
         />
       </SettingRow>
       <SettingRow
-        description={ACCESS_NOTES[settings.defaultAccess]}
-        {...(settings.defaultAccess === "full-access" ? { more: FULL_ACCESS_REDACTION } : {})}
+        {...defaultAccessWords(
+          permissionModeOf(folderAccessOf(settings.defaultAccess)),
+          strictPreferenceValue(settings),
+        )}
         focused={props.focusedSetting === "folder-default-access"}
         label="Access"
         scope="host"

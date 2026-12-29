@@ -128,6 +128,8 @@ export interface CanvasDocumentHomePin {
 }
 
 export interface CanvasDocumentComments {
+  /** What the comments drawer calls each block, by its id, so its marker says the same. */
+  readonly names?: ReadonlyMap<string, string>;
   readonly openCounts: ReadonlyMap<string, number>;
   readonly openRowCounts: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** Unresolved threads anchored to a mockup or board node, by block then node. */
@@ -212,7 +214,7 @@ export function CanvasDocument({
         ))}
         <CommentMarker
           count={comments.openCounts.get(String(block.blockId)) ?? 0}
-          label={canvasBlockLabel(block)}
+          label={comments.names?.get(String(block.blockId)) ?? canvasBlockLabel(block)}
           onOpen={() => comments.onOpen(String(block.blockId))}
         />
       </>

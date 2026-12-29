@@ -180,7 +180,7 @@ export function decideThreadFinishWaitArming(input: {
     return {
       kind: "refused",
       reason: "child-run-wait",
-      message: "A thread cannot wait on one of its own child runs.",
+      message: "A thread cannot wait on an agent it started.",
     };
   }
   if (input.activeWaitsForOriginThread >= MAX_AUTOMATION_FINISH_WAITS_PER_THREAD) {

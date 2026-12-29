@@ -12042,8 +12042,8 @@ function normalizedOperationEvent(
       childId: event.requestId ?? "provider-child",
       state: (event.status ?? "waiting") as never,
       summary:
-        boundProviderSummary(event.text ?? "Provider child activity.") ??
-        "Provider child activity.",
+        boundProviderSummary(event.text ?? "The provider reported agent activity.") ??
+        "The provider reported agent activity.",
     };
   if (event.category === "tool") {
     const summary = event.text === undefined ? undefined : boundProviderSummary(event.text);

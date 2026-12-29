@@ -217,11 +217,21 @@
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
 }
-.provider-history__chart figcaption .provider-history__swatch {
+/* What the chart's marks mean, on a line of its own under the plot. */
+.provider-history__legend {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+.provider-history__legend .provider-history__swatch {
   margin-inline-end: var(--oct-space-1);
 }
 /* The legend's mark is the gap as the chart draws it: a dotted baseline. It
-   stands inline, so the words keep the caption's line: as a flex item of no
+   stands inline, so the words keep the legend's line: as a flex item of no
    height it gave its own edge as the baseline and hung them 4px lower. */
 .provider-history__missing::before {
   display: inline-block;

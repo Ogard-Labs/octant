@@ -1086,7 +1086,7 @@ function detailFor(
 function intentFor(name: NativeHarnessToolName, args: unknown): string {
   const record = (args ?? {}) as Record<string, unknown>;
   if (name === "skill") {
-    return typeof record.name === "string" ? `skill: ${record.name}`.slice(0, 2_048) : name;
+    return typeof record.name === "string" ? `skill: ${record.name}` : name;
   }
   // Every file a call changes is named, so one approval shows them all.
   const editedPaths = Array.isArray(record.edits)
@@ -1117,8 +1117,7 @@ function intentFor(name: NativeHarnessToolName, args: unknown): string {
                 ? record.pattern
                 : "";
   const label = editedPaths.length > 1 ? `${name} (${editedPaths.length} files)` : name;
-  const text = detail.length === 0 ? name : `${label}: ${detail}`;
-  return text.length > 2_048 ? text.slice(0, 2_048) : text;
+  return detail.length === 0 ? name : `${label}: ${detail}`;
 }
 
 function boundedTail(

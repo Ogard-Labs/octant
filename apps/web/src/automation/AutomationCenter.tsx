@@ -109,6 +109,7 @@ import {
   type AutomationFormatOptions,
   type AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
+import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
 import {
   RetryOnLoadFailure,
   retryableLazy,
@@ -766,6 +767,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 <AutomationDefinitionEditor
                   catalog={{ ...props.catalog, eventSources }}
                   {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
+                  {...(props.client.webhookDeliveries === undefined
+                    ? {}
+                    : { webhookDeliveries: props.client.webhookDeliveries })}
                   initial={controller.detail.automation}
                   onCancel={() => setEditor({ kind: "closed" })}
                   onSubmit={submitEditor}
@@ -1682,10 +1686,12 @@ function AutomationDetail(props: {
             <dt>Authority</dt>
             <dd>{automationAuthoritySummary(automation.authorityProfile)}</dd>
           </div>
-          <div>
-            <dt>Missed runs</dt>
-            <dd>{automationMissedRunPolicyLabel(automation.missedRunPolicy)}</dd>
-          </div>
+          {routineMissedRunsApply(automation.trigger) ? (
+            <div>
+              <dt>Missed runs</dt>
+              <dd>{automationMissedRunPolicyLabel(automation.missedRunPolicy)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Definition revision</dt>
             <dd>{String(automation.definitionRevision)}</dd>

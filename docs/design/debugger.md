@@ -70,7 +70,11 @@ person confirms it.
 presets are still never bundled or auto-installed by Octant; they detect
 standard adapters already installed on host `PATH`, and users may configure
 custom absolute binary paths directly in **Settings › Editor & terminal**
-without authoring an extension package.
+without authoring an extension package. The known adapters that were not found
+on the host's `PATH` are named together in one **Not found** row there, with
+**Check again**, which looks there once more and starts nothing. One installed
+outside that `PATH` is not found, so the row points to the custom entry, which
+takes its full path.
 
 ## Debug configurations
 
@@ -826,8 +830,8 @@ the addendum left a choice open.
 - **What it draws.** The panel is a tool that is read
   ([DESIGN.md](../../DESIGN.md)). With nothing running its parts are the
   configurations, each with **Start**, the running processes a person can
-  attach to, what a launch file proposes, and the breakpoints. A session's head
-  is the configuration's name over what the program does now, "Paused at
+  attach to (only while an adapter that is switched on can attach, 2026-12-29),
+  what a launch file proposes, and the breakpoints. A session's head is the configuration's name over what the program does now, "Paused at
   total.ts, line 14" in the warning ink while it waits on the person. The
   controls stand in one bar under it, continue, pause and the three steps
   first and **Stop** apart at the end in the danger ink, each with its name in

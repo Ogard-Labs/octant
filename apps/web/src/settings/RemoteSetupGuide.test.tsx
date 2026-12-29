@@ -56,6 +56,25 @@ describe("remote setup", () => {
     },
   );
 
+  it.each([
+    [true, "Then pair the device under Pair a device."],
+    [false, "Then pair this device."],
+  ])(
+    "ends the Tailscale steps with pairing, the one way in (host controls: %s)",
+    (canConfigureHost, ending) => {
+      render(
+        <RemoteSetupGuide
+          canConfigureHost={canConfigureHost}
+          onContinue={() => {}}
+          focusedSetting="tailscale-setup"
+        />,
+      );
+      const guide = screen.getByRole("region", { name: "What do you want to do remotely?" });
+      expect(guide).toHaveTextContent(ending);
+      expect(guide).not.toHaveTextContent(/hub|join code/i);
+    },
+  );
+
   it("focuses the real journey choices from the searchable checks setting", () => {
     render(
       <RemoteSetupGuide

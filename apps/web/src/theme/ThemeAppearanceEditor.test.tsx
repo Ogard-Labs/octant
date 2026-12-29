@@ -5,9 +5,11 @@ import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_THEME_SETTINGS,
   decodeThemePresetId,
+  decodeThemeSemanticOverrides,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
+import { overridesForAccent } from "./accentSwatches";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
 import type { ThemeController } from "./useThemeController";
 
@@ -142,6 +144,35 @@ describe("ThemeAppearanceEditor", () => {
     expect(swatch.style.getPropertyValue("--settings-accent-swatch")).toBe("#966912");
     await userEvent.setup().click(swatch);
     expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
+  });
+
+  it("says what the chosen accent does, and what Depth changes", () => {
+    const sentenceOf = (patch: Partial<ThemeSettings>) => {
+      const draft = { ...DEFAULT_THEME_SETTINGS, ...patch };
+      const { unmount } = render(
+        <ThemeAppearanceEditor part="look" controller={{ ...controller(), draft }} />,
+      );
+      const words = document
+        .getElementById("appearance.scheme.accent-description")
+        ?.querySelector("span")?.textContent;
+      expect(document.getElementById("appearance.depth-description")).toHaveTextContent(
+        "How much cards stand out from the page; Increased contrast keeps them flat.",
+      );
+      unmount();
+      return words?.trim();
+    };
+    expect(sentenceOf({})).toBe("Follows your theme, and changes with its preset.");
+    expect(sentenceOf({ semanticOverrides: overridesForAccent([], "clay") })).toBe(
+      "Clay replaces your theme's own accent color.",
+    );
+    expect(sentenceOf({ style: "mono" })).toBe(
+      "Mono uses neutral tones in place of most accent color.",
+    );
+    expect(
+      sentenceOf({
+        semanticOverrides: decodeThemeSemanticOverrides([{ role: "accent", color: "#123456" }]),
+      }),
+    ).toBe("A custom color replaces your theme's own accent color.");
   });
 
   it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {

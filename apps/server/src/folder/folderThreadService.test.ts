@@ -2935,7 +2935,7 @@ describe("FolderThreadService", () => {
       }),
     ).rejects.toMatchObject({
       failure: {
-        message: expect.stringMatching(/child run “Compare the exports” is still running/),
+        message: expect.stringMatching(/agent “Compare the exports” is still running/),
       },
     });
   });

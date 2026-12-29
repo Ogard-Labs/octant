@@ -10,7 +10,7 @@ import { NEEDS_NEWER_OCTANT } from "./nightlyClientChannels";
 import type { NativeMainAuthority } from "./nightlyNativeMainAuthority";
 
 const LINKED_REFERENCE_MESSAGE =
-  "This provider's key comes from a linked secret store. Remove the link in Settings first.";
+  "This provider's key comes from a linked password manager. Remove the link in Settings first.";
 const INVALID_KEY_REQUEST = "Octant rejected an invalid API key request.";
 const INVALID_CREDENTIAL_REQUEST = "Octant rejected an invalid credential request.";
 const KEY_ID = /^(default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;

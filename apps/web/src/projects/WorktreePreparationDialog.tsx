@@ -154,7 +154,7 @@ export function WorktreePreparationDialog(props: {
                 { id: "", label: "This thread's checkout" },
                 ...children.map((child) => ({
                   id: child.requestId,
-                  label: `Child: ${child.task.slice(0, 80)}`,
+                  label: `Agent: ${child.task.slice(0, 80)}`,
                 })),
               ]}
             />

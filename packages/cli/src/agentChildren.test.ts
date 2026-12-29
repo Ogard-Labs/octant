@@ -165,7 +165,7 @@ describe("a thread's helper agents in the terminal", () => {
     );
     expect(lines[1]).toContain("done · review");
     expect(childListLines([], 0)).toEqual([
-      "No helper agents yet. They appear when the lead hands off part of its work.",
+      "No agents yet. They appear when the lead hands off part of its work.",
     ]);
   });
 
@@ -236,7 +236,7 @@ describe("a thread's helper agents in the terminal", () => {
     const idle = host(() => ({ status: 200, body: {} }));
     expect(await replyToAgentChild(idle.session, threadId, failed!, "again", undefined)).toEqual({
       kind: "refused",
-      message: "This helper is failed, so it takes no reply.",
+      message: "This agent is failed, so it takes no reply.",
     });
     expect(await replyToAgentChild(idle.session, threadId, native!, "hi", undefined)).toMatchObject(
       { kind: "refused" },
@@ -248,11 +248,11 @@ describe("a thread's helper agents in the terminal", () => {
     const [running] = await children([first]);
     const stale = host(() => ({
       status: 409,
-      body: { kind: "run-command-failed", message: "The helper changed; read it again." },
+      body: { kind: "run-command-failed", message: "The agent changed; read it again." },
     }));
     expect(await replyToAgentChild(stale.session, threadId, running!, "x", undefined)).toEqual({
       kind: "refused",
-      message: "The helper changed; read it again.",
+      message: "The agent changed; read it again.",
     });
   });
 

@@ -106,10 +106,11 @@ network hosts and SSH host aliases, cloud machines and state machines, and
 remote, local dev, MCP, language, and model API servers distinct); Automations
 are never "routines", threads are never "tasks" (keeping `side tasks`, the
 agent's `Tasks` list, `To-dos`, background tasks, and run prompts distinct),
-and agents a thread starts are `Agents` rather than "subagents", "helpers", or
-"child agents" (keeping coordinator `workers` and `test workers` distinct). The
-word "target" does not appear in the interface, and neither does "designate": a
-person chooses a thread and stops using it (2026-12-28).
+and agents a thread starts are `Agents` rather than "subagents", "helpers",
+"child agents" or "child runs" (2026-12-29; keeping coordinator `workers` and
+`test workers` distinct). The word "target" does not appear in the interface,
+and neither does "designate": a person chooses a thread and stops using it
+(2026-12-28).
 
 **One thread list.** Use **New thread**, the title and the Project wherever
 someone starts, finds, moves or resumes a thread. The host stores one type
@@ -1835,8 +1836,9 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-The list stands under its states by default (Settings › Sidebar › Headings in the
-thread list; maintainer decision, 2026-12-23): **Pinned**, **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
+The list has no state headings by default (maintainer decision, 2026-12-26): **Pinned**
+stands over the pins, and the rest is one run. Settings › Sidebar › Headings in the
+thread list groups that run under **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
 and **Settled** are docked at the foot of the sidebar, in both arrangements and with
 Headings off as well, so what runs keeps one place while the list scrolls (maintainer
 decision, 2026-12-26). The foot has no line over it; an open group shows its rows
@@ -2781,7 +2783,9 @@ is costly to render mounts only while open.
   this Project and Allow for this session always keep the quiet fill. A level
   change reads Keep working or Keep planning, then Switch to Plan or Approve
   plan. Decline with a reason opens an `OctantTextarea` under the call and
-  leaves Back and Deny in the foot. Enter adds a line in that field.
+  leaves Back and Deny in the foot. The step is headed **Decline this command** or
+  **Decline this request**, keeps the whole question on the line under it and says
+  that the reason is optional (2026-12-29). Enter adds a line in that field.
 - **States.** The card stays opaque under Glass and reduced transparency.
   Increased contrast adds a strong border. Receiving a request keeps focus
   where the person was typing.
@@ -3798,7 +3802,8 @@ stands in [its pill](#the-composers-pill), outside the stack, because it asks
 nothing either.
 
 **The look is locked** (maintainer decision, 2026-12-26: the whole family was drawn
-again with the rest of the window, and that drawing is what is locked). Every kind
+again with the rest of the window, and that drawing is what is locked, the question
+card's calmer whites included, 2026-12-29). Every kind
 uses this same surface.
 Changing the fill, edge, corners, kind, layout, answer treatment or distance
 above the composer requires a specific maintainer request. A general polish pass or redesign leaves these
@@ -3831,7 +3836,8 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
   request to one line (maintainer decision, 2026-12-23). The line is the pill
   in the card's place: the kind's glyph and name in the quiet ink, the question
-  in the strong ink cut at its end, **Waiting for you**, the place ("2 of
+  in the strong ink cut at its end (still the question while the person writes
+  why they decline, 2026-12-29), **Waiting for you**, the place ("2 of
   3") when more wait, and a chevron. The question's words have the room first:
   where they need it, **Waiting for you** leaves the line whole, never cut, and
   stays in the button's name. The whole line is one button that opens the

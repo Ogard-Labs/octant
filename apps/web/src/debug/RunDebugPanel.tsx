@@ -632,7 +632,7 @@ function Configurations(props: {
   const { adapters, approved, launchFile } = listing.result;
   const canStartUnconfirmed = listing.result.canStartUnconfirmed === true;
   const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
-  const canAttach = listing.result.canAttach === true && attachAdapters.length > 0;
+  const canAttach = listing.result.canAttach === true;
   if (adapters.length === 0) {
     // One line and one button, the place it names: an empty state holds one
     // action. Check again is the sentence's own link, so the second step is
@@ -740,34 +740,32 @@ function Configurations(props: {
           </ul>
         )}
       </ToolPart>
-      <ToolPart
-        actions={
-          <OctantButton
-            disabled={!canAttach || props.pending !== undefined}
-            focusableWhenDisabled
-            onClick={() => props.onAttach(attachAdapters)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Plug aria-hidden="true" size={16} />
-            Attach
-          </OctantButton>
-        }
-        label="Attach to running process"
-      >
-        {canAttach ? (
+      {/* A part nobody can use is not drawn: Editor & terminal in Settings is
+          where an adapter that can attach is added and switched on. */}
+      {attachAdapters.length === 0 ? null : (
+        <ToolPart
+          actions={
+            <OctantButton
+              disabled={!canAttach || props.pending !== undefined}
+              focusableWhenDisabled
+              onClick={() => props.onAttach(attachAdapters)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Plug aria-hidden="true" size={16} />
+              Attach
+            </OctantButton>
+          }
+          label="Attach to running process"
+        >
           <p className="tool-part__empty">
-            Attach to your own running process in this checkout by PID or loopback port.
-          </p>
-        ) : (
-          <p className="tool-part__empty">
-            {attachAdapters.length === 0
-              ? "No installed debug adapter supports attaching to a running process."
+            {canAttach
+              ? "Attach to your own running process in this checkout by PID or loopback port."
               : "Switch this thread to Full access to attach to a running process."}
           </p>
-        )}
-      </ToolPart>
+        </ToolPart>
+      )}
       {launchFile.status === "absent" ? null : (
         <ToolPart label="From .vscode/launch.json">
           {launchFile.status === "unreadable" ? (

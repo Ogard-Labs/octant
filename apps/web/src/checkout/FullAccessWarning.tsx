@@ -4,7 +4,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
 /** The risk itself, which a person reads before choosing Full access. */
-export const FULL_ACCESS_RISK =
+const FULL_ACCESS_RISK =
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys.";
 /** What still holds at Full access; a Settings row keeps it behind More. */
 export const FULL_ACCESS_REDACTION = "Secret values are redacted from what Octant records.";

@@ -16,13 +16,14 @@ function compact(toolName: string): string {
 export function toolKind(toolName: string): ToolKind {
   const raw = toolName.trim().toLowerCase();
   const name = compact(toolName);
-  if (raw.startsWith("mcp__") || raw.startsWith("mcp_") || raw === "provider-tool") return "mcp";
+  if (/^mcp[_ ]/.test(raw) || raw === "provider-tool") return "mcp";
   if (name.includes("web") || name.startsWith("fetch") || name.includes("browser")) return "web";
   if (name === "task" || name === "agent" || name.includes("subagent")) return "agent";
   if (
     name === "bash" ||
     name === "shell" ||
     name === "exec" ||
+    name === "execute" ||
     name === "terminal" ||
     name.includes("command") ||
     name === "runcommand"
@@ -43,6 +44,7 @@ export function toolKind(toolName: string): ToolKind {
   }
   if (name.includes("edit") || name.includes("write") || name.includes("patch")) return "edit";
   if (name === "strreplace" || name === "createfile" || name === "deletefile") return "edit";
+  if (name === "filechange" || name === "delete" || name === "move") return "edit";
   return "other";
 }
 
@@ -124,7 +126,7 @@ const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
   search: ["search", "searches"],
   web: ["web request", "web requests"],
   mcp: ["connector call", "connector calls"],
-  agent: ["subagent", "subagents"],
+  agent: ["agent", "agents"],
   other: ["other call", "other calls"],
 };
 

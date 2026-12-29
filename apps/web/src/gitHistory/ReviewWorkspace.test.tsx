@@ -165,7 +165,7 @@ describe("saved child review", () => {
         snapshot: { ...metadata, diff: diff.replace("captured child change", "obsolete content") },
       });
     });
-    const saved = screen.getByRole("region", { name: "Saved child review" });
+    const saved = screen.getByRole("region", { name: "Saved agent review" });
     expect(within(saved).getByRole("heading", { name: "Generation 2 changes" })).toBeVisible();
     expect(saved).not.toHaveTextContent("obsolete content");
     expect(DockReviewTool).not.toHaveBeenCalled();

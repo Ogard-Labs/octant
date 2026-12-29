@@ -438,15 +438,18 @@ the CLI. The hub depends on that:
   ([decision H13](#decisions)).
 - **Background startup.** The server runs under the person's own account
   without an open window. Startup depends on the platform ([decision H13](#decisions)).
-  - On macOS, `octant hub enable --install-service` enables the same per-user
-    LaunchAgent as `octant server enable`. After a restart the Mac is
-    unavailable until that user signs in.
+  - macOS uses the per-user LaunchAgent that `octant server enable` installs.
+    After a restart the Mac is unavailable until that user signs in.
   - Linux uses a systemd user service with lingering for startup at boot.
   - Windows uses its automatic service for startup at boot.
 
-  Where a boot service needs administrator approval, the CLI runs that step
-  only with `--install-service` (or `--remove-service` to undo it). Otherwise it
-  prints the command for the person to run.
+  Only Linux needs an administrator for this. The hub commands no longer set it
+  up, since nobody can turn the role on (2026-12-14): the person runs
+  `sudo loginctl enable-linger <user>`, which `octant up` prints. On a Linux
+  computer that still is a hub and starts at boot, `octant hub disable` turns
+  the role off and prints the command that ends lingering, and
+  `octant hub disable --remove-service` runs that command too. On macOS and
+  Windows the flag changes nothing.
   - **Secrets at boot.** A platform's login-bound secret store (the macOS
     login keychain, a Linux desktop keyring, Windows Credential Manager) is
     not reliably open before someone logs in. So on every platform the hub
@@ -670,7 +673,9 @@ the CLI. The hub depends on that:
 
 ### Roles
 
-- **Hub.** The person turns it on in a running Octant: Settings › Computers & devices › **Act as hub**, or `octant hub enable`. It needs a running private
+- **Hub.** A computer that already acts as one keeps the role until its person
+  turns it off, and nobody has been able to turn it on since 2026-12-14, when
+  [direct pairing](#direct-computer-links) took its place. It needs a running private
   listener on a Tailscale or LAN address. The hub keeps the roster, shows the
   join code, and may run the wake service and the push sender (each its own
   switch, off by default). The hub is also its own spoke for its own threads,
@@ -4622,15 +4627,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   watching that endpoint without a permanent authority mismatch (including
   across rotated endpoint ids; recoverable pauses such as a temporarily disabled
   provider keep the barrier so re-enabling cannot overflow its pending list) has
-  finished with — initial baseline, claimed for a run, dropped by a
-  missed-run policy, or, while that routine watches, covered by its read and
-  left out of its events — and never for deliveries still pending or arriving while
+  finished with — initial baseline, claimed for a run, or, while that routine
+  watches, covered by its read and left out of its events — and never for deliveries still pending or arriving while
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most
   one run a look, so each new-claim look frees at most one of those 20 places
   (zero when another routine on the same endpoint still needs that delivery;
-  while initial baselining, missed-run drops, and retry reconciliation free
+  while initial baselining and retry reconciliation free
   every already-finished place together), and a burst waits on the hub rather
   than overflow a busy routine. A spoke whose
   person paused remote access answers paused, and the hub keeps its
@@ -4771,7 +4775,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   The routine's detail lists the endpoint's log, a rotated endpoint's
   entries under the ids it replaced included, and opens one delivery, with
   the prompt its run received when it started one of the routine's runs, cut
-  at 64 KiB. The route reads for the host's own person only, at a local
+  at 64 KiB. Each listed delivery says what came of it for that routine, judged
+  from these copies, one at a time so a full log never holds up the host's
+  windows (2026-12-29). The route reads for the host's own person only, at a local
   window or a device they paired, as the source's configuration does
   ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,

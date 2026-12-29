@@ -104,7 +104,9 @@ sidebar, the page and a composer) in the colours that theme's own preset paints,
 System parted between the two on a slant and saying which it follows now. A
 theme chosen by eye was three words in a tray. **Accent** shows six swatches and
 keeps any other selected swatch visible. **Theme accent** shows and restores the
-preset's own colour. **All colors** reveals the full palette. Custom seed
+preset's own colour. The row's sentence says what the chosen accent does, follow the
+theme or replace its own colour, since its name alone read as a repeated label
+(2026-12-29). **All colors** reveals the full palette. Custom seed
 swatches retain hex readouts and one-click Reset.
 **Transparency** is one row of three words, Off, Sidebar and Window, whose
 sentence says what shows through now; three drawn cards took a third of the page
@@ -203,6 +205,12 @@ The thirty count what a person passes on the page. A row that is drawn only
 inside another setting's form or fold, or only once that setting is on, is part
 of that setting: it names the setting it belongs to, it stands on the same
 page, and it does not count. Search still finds it and a link still opens it.
+One kind is left out of search: the rows of an existing group of computers.
+Nobody can set such a group up any more, and Settings learns that a computer is
+in one only once the page is open, so on every other computer the result led to
+nothing. A link still opens them, and "hub" finds the page, as do the words for
+what linked computers offer without a group: waking one, and asking one to sign
+in (2026-12-29).
 Computers & devices has such rows (the steps of the set-up guide, the
 fields of a sign-in, a store or a hub), and so does Orchestration (the six
 bounds in the Review flows Limits fold).
@@ -232,12 +240,19 @@ something, and a row whose control is not ready takes focus itself.
   and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
-  Access (Default access, Auto reviewer, Strict), New threads (the
+  Access (Default access, whose sentence says what the chosen level does, with
+  Strict on or off, and whose details mark says that Auto is recommended, what
+  runs unasked at Ask first and Accept edits, with Strict on as well, and at
+  Accept edits what Strict off changes (2026-12-29);
+  Auto reviewer, Strict), New threads (the
   default model, whether a Git repository is required, Continue after restart),
   Composer, Replies (Stream replies and Reply detail, which cover every
   thread), Settled threads, then one closed fold named **Text conversations
   and folder threads**. The fold always shows. It holds the settings for
   which options appear in New thread, their suggestions and their defaults.
+  A folder thread runs at a level as a general thread does, so the Access row
+  for folder threads says what Default access says of the same level and Strict,
+  in the sentence and behind the details mark (2026-12-29).
 - **Instructions** holds Your instructions and Orchestration, what every agent
   reads first. The section is not named after its first row, which read as a
   heading said twice.
@@ -259,7 +274,13 @@ something, and a row whose control is not ready takes focus itself.
   columns wide and more for wider ones, which is why it is a setting. **Ask
   before stopping a busy terminal**, on by default, asks before Stop terminal,
   Close or Restart ends a terminal while a program runs in it, naming the
-  program; a terminal at its prompt never asks.
+  program; a terminal at its prompt never asks. The known language servers and
+  debug adapters that Octant did not find share one **Not found** row
+  in their section, which names them and holds **Check again**, and whose details
+  say where Octant looks and that one elsewhere is added by its path; those it
+  found, and every one the person added, have a row each. A row for each missing
+  one, eight of them with nothing to press, pushed the terminal's settings a
+  screen down (2026-12-29).
 - **Computers & devices** joins what were Remote access, Octant Connect and
   Sync ([below](#computers--devices)).
 
@@ -404,7 +425,7 @@ by default, `While on power`, or `Never`, one row whose one line is a quiet coun
 that reports held, idle, or unavailable and never shows thread titles (live on
 the desktop app, and as of the last load in a window with no desktop app), with
 what it prevents behind its details mark, since the explanation, the state and More
-stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its details mark, because four lines of figures read as a block among one-sentence rows; **Save** is held until a limit differs from the saved one, and how many agents may run at once is on Limits), ahead of the background service (see below); General had
+stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its details mark, because four lines of figures read as a block among one-sentence rows; **Automatic limits** saves at once, as every switch does, and is held while new work is paused, since switching it would start that work again; one **Save** under the four numbers covers those four only, keeps what was typed when it fails or while it is on its way, and is held until one of them differs from the saved one; a change that failed is said under its own row for as long as it is true, and settings that could not be read again say so above the card, with **Retry** (2026-12-29); how many agents may run at once is on Limits), ahead of the background service (see below); General had
 opened on those ten rows, before who the person is. General opens on Your identity (the profile, whose Name, Email and Avatar color are rows like every other, the label on the left and the control at the end, because labels above two half-width fields were a third form style), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
@@ -440,9 +461,11 @@ in the **Text conversations and folder threads** fold with their other
 defaults. The switches keep their separate stored choices and start on.
 Off disables them without changing those choices. Tools off conversations never offer suggestions.
 In reply works with every provider. Prefer provider allows a supported provider to
-make an extra request on the same account. A short note on the row tells
+make an extra request on the same account. The row's one sentence tells
 the person about possible plan or API usage before they choose, even while
-Off. The selector announces this note and the row's details mark explains the extra request.
+Off. The selector announces it and the row's details mark explains the extra request.
+The general threads row says which threads it is for, every one but text conversations
+and folder threads, since nothing else on the page did (2026-12-29).
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
@@ -486,11 +509,12 @@ Unavailable counts stay distinct from zero. Who receives them is said only
 while this computer can send, and with one of the person's own keys stored only
 that key's phones; with the switch off or no key stored the line says that this
 computer sends nothing, and the counts stay (2026-12-28). This snapshot proves
-neither permission nor delivery. Next come **Push for other
-computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
-the hub's switch there (the switch stays with the hub it belongs to; Settings
-search finds it from both words; a row's action is a button, not a link in a
-sentence), and **Automation notifications**, whose on and off is a switch like
+neither permission nor delivery. A browser window cannot set phone notifications
+up, so there the group says to open this page in the Octant app on the computer
+that runs the threads (2026-12-29). The page does not point at **Push sender**:
+that switch is drawn on Computers & devices only for a computer still in a group
+from before, so on every other computer the way there led to nothing
+(2026-12-29). Next comes **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
 delivery row over a delivery row said one thing twice) and, while push is not
@@ -790,8 +814,16 @@ instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Appearance holds the look (theme, window glass, accessibility and
 the background), Text (typography, and Reading: transcript text size and width)
-and Sidebar (layout, plan usage at the icon rail's foot,
-destinations, listed in the three places they can have, **Shown**, **Under
+and Sidebar, in five groups (2026-12-29), since one long Layout group held a tall list
+and six rows about other things: **Layout** (width, the icon rail and plan usage at its
+foot), **Thread list** (Headings in the thread list, off by default; **Thread groups**
+([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
+Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
+**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
+person's paired phone has the same switch for each computer under Settings › Threads, and
+the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
+links and search words still lead here); and the Project view switcher), **Destinations**
+(listed in the three places they can have, **Shown**, **Under
 More** (**In the account menu** while the More row is off) and **Hidden**, so
 the page reads as the sidebar will; each row has a handle to drag it by, within
 its place or to another, up and down arrows as the keyboard way to move it, and
@@ -800,17 +832,11 @@ the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
 hidden, so its row says "Always shown" in the menu's place, a row the sidebar cannot draw
 yet says what it waits for beside its name ("Appears once GitHub is connected",
 2026-12-28), and only the
-workspace destinations (Agents, Automations, Artifacts) can wait under More;
-Headings in the thread list, on by default, sidebar background, **Thread groups**
-([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
-Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
-**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
-person's paired phone has the same switch for each computer under Settings › Threads, and
-the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
-links and search words still lead here), and Thread rows: the slot-based row editor on the page itself, one
+workspace destinations (To-dos, Board, Agents, Automations, Artifacts) can wait under More; and the
+More row), **Background**, and **Thread rows**: the slot-based row editor on the page itself, one
 list at a time (Activity, Projects, the sidebar's own names for the two views whose rows differ), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
-Copy from the other list and Reset at its foot). A page says once what its settings apply to, and only where that differs from
+Copy from the other list and Reset at its foot. A page says once what its settings apply to, and only where that differs from
 row to row: one line at the page's foot names what most of them apply to and then
 the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; a
@@ -2305,7 +2331,10 @@ Settings › Secret stores sits with Permissions under Safety and is
 host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
-a host with no keychain Octant can use, the group says so and offers no button.
+a host with no keychain Octant can use, the group says that this computer cannot
+link a password manager and where 1Password can be linked, and offers no button; it
+uses the page's own word, password manager, since secret store, keychain and keyring
+read as three names for one thing (2026-12-29).
 A store that is locked, not installed or out of reach says so on a line of its
 own under the group, with the warning or error mark and **Retry**, never at the
 end of the sentence on what linking gives. The line under the page's title names
@@ -2355,8 +2384,12 @@ Cancel gave no reason. Standing open, the form was a second page-sized heading i
 card with eight full-width fields under rows that put their controls at the
 edge, on a page most people visit to link a store.
 
+The page and its list keep their name, and every sentence about what a person
+links, there and elsewhere, says password manager, never a store; the computer's
+own store for secrets is another thing (2026-12-29).
+
 A provider's key from a store lives on the provider's own card, under **Key from
-a secret store**, beside the API keys. It appears only when a store is linked or
+a password manager**, beside the API keys. It appears only when a store is linked or
 the provider already points at an item, so a card never carries a section most
 people do not use. It shows the item reference in code type with Check, Change
 item, and Remove, or one reference field with Use this item. No control on
@@ -2371,6 +2404,10 @@ optional facts, starting with all four groups selected. The person can remove
 any group. Preview desktop and host builds separately and say when they differ.
 A missing observation is unavailable. An unstamped version has unverified
 source. See [build identification and terminal recovery](host-lifecycle.md#troubleshooting-without-the-desktop).
+A browser window cannot open that draft, so there the Reports row gives the terminal
+command that prints the same brief, with **Copy**, as the GitLab page gives its
+sign-in command, and its details say to run it in a terminal outside Octant
+(2026-12-29).
 
 **Review brief** opens the editable text, including a request to distinguish
 observations from likely causes, cite evidence, identify gaps and suggest a
@@ -2527,7 +2564,10 @@ Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
 
-Show how many distinct days have reports and the first and last such dates.
+Show how many distinct days have reports and the first and last such dates, beside
+the chart's title. The legend stands on a line of its own under the plot, and the line
+above the plot is empty until a day is read: title, dates, legend and an instruction
+over the plot were four things to read before the chart (2026-12-29).
 The plot reserves each calendar day of the returned range in its viewing
 time zone. A run of days nobody reported is a dotted baseline, named **No report** in the
 legend and in the reading above the plot: a grey block as tall as the plot was
@@ -2551,7 +2591,7 @@ shade that shows on every bundled theme and can be told from every other provide
 red-green colour blindness too: any provider can be missing from a day, so any two can meet
 ([Mono and custom themes](../../DESIGN.md#colour-roles-and-surfaces)). The dot on its row is the
 chart's legend, in the part's colour and texture. Providers without a colour of their own share
-one grey part with a fine diagonal hatch, named **Other** over the plot when there are several.
+one grey part with a fine diagonal hatch, named **Other** in the legend when there are several.
 Under Mono, increased contrast and forced colours a part is one of three steps of the ink, solid
 or hatched, the same for a provider in every period, so any two differ in the step or the hatch
 (2026-12-28). Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits
@@ -2657,7 +2697,7 @@ read from, its key field for a kind that takes one, and Move up, Move down,
 and Remove; the row's meta is its state as the host reports it (Ready, Needs
 key, Held back until you state what the policy asks for, Off, or Not saved). Each change
 is saved as it is made, and a refusal puts the saved list back with the host's
-reason. A wrong address in Add backend is said under its own field and keeps
+reason. A wrong address in **Add a search service** is said under its own field and keeps
 what was typed. A key is asked for only once the list
 holding its entry is saved; it goes to the host's credential store and the
 field empties. The SearXNG address stands here alone: a link to

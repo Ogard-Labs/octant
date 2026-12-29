@@ -340,6 +340,31 @@ describe("AutomationCenter detail disclosure", () => {
     expect(within(detail).getByText("Skip missed runs")).toBeVisible();
   });
 
+  it.each([
+    ["octant.webhooks", 0],
+    ["octant.github", 1],
+  ])("names Missed runs only where it decides something (%s)", async (integrationId, lines) => {
+    const automation = {
+      ...definition,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId,
+        sourceId: "events",
+        filters: {},
+        pollMinutes: 1,
+      },
+    };
+    const client = fakeClient({
+      get: vi.fn(async () => ({ kind: "automation-detail" as const, automation, runs: [] })),
+    } as never);
+    renderCenter({ client });
+    const detail = await openDetail();
+    await userEvent.click(within(detail).getByText("Advanced"));
+    expect(within(detail).getByText("Definition revision")).toBeVisible();
+    expect(within(detail).queryAllByText("Missed runs")).toHaveLength(lines);
+  });
+
   it("loads bounded history lazily and pages through the opaque cursor", async () => {
     const olderRun = automationRunFixture(definition, {
       id: "aa000000-0000-4000-8000-0000000000ff",
@@ -516,7 +541,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
     expect(
       within(detail).getByText(
-        "3 deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
+        "3 deliveries started no run since this automation was set up or last reviewed.",
       ),
     ).toBeVisible();
   });
@@ -577,7 +602,7 @@ describe("AutomationCenter detail disclosure", () => {
     await userEvent.click(within(detail).getByRole("button", { name: "Refresh event status" }));
     await waitFor(() => expect(webhookDeliveries).toHaveBeenCalledTimes(2));
     const deliveries = await screen.findByRole("list", { name: "Recent deliveries" });
-    expect(within(deliveries).getByText(/Refused: bad signature/)).toBeVisible();
+    expect(within(deliveries).getByText("Refused: the signature did not match")).toBeVisible();
     await userEvent.click(within(deliveries).getByRole("button", { name: /Open delivery/ }));
     const dialog = await screen.findByRole("dialog", { name: "Webhook delivery" });
     expect(webhookDeliveries).toHaveBeenLastCalledWith(webhookRoutine.id, "d-7", expect.anything());

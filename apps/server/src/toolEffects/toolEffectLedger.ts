@@ -682,8 +682,8 @@ export function uncertainToolCallHold(
 ): string | undefined {
   if (certainty.kind === "settled") return undefined;
   if (certainty.kind === "uncertain")
-    return `Octant stopped while ${ranBy === "child" ? "a child agent's tool" : "the tool"} "${certainty.toolName}" was running, so it may or may not have taken effect. Check it, then continue.`;
+    return `Octant stopped while ${ranBy === "child" ? "an agent's tool" : "the tool"} "${certainty.toolName}" was running, so it may or may not have taken effect. Check it, then continue.`;
   return ranBy === "child"
-    ? "Octant could not read which tool calls a child agent of this thread had started. Check it, then continue."
+    ? "Octant could not read which tool calls an agent of this thread had started. Check it, then continue."
     : "Octant could not read which tool calls this turn had started. Check it, then continue.";
 }

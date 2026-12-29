@@ -143,6 +143,7 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
       key={`${props.threadId}:${"toolName" in request ? "approval" : "question"}:${String(request.id)}`}
       {...props}
       request={request}
+      approvalAnswers={view?.approvalAnswers}
       disconnected={stale || props.disconnected}
       disabled={disabled}
       respond={respond}
@@ -153,6 +154,7 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
 function ChildRequest(
   props: ChildRunRequestsProps & {
     readonly request: NativeHarnessApproval | NativeHarnessQuestion;
+    readonly approvalAnswers: NativeHarnessSessionReadView["approvalAnswers"];
     readonly disabled: boolean;
     readonly respond: (
       send: SendAnswer,
@@ -179,7 +181,7 @@ function ChildRequest(
             variant="link"
             onClick={() => props.onOpenSubagent?.(String(source.runId))}
           >
-            Open child
+            Open agent
           </OctantButton>
         )}
       </p>
@@ -207,14 +209,14 @@ function ChildRequest(
     </span>
   );
   return (
-    <section aria-label="Child requests" className="child-requests">
+    <section aria-label="Requests from agents" className="child-requests">
       {"toolName" in request ? (
         <HarnessApprovalPanel
           approval={request}
+          approvalAnswers={props.approvalAnswers}
           busy={disabled}
           error={notice}
           onDecide={(decision, commandHosts) => {
-            if (decision === "approve-always") return;
             void respond(() =>
               props.client.decideApproval(props.threadId, {
                 approvalId: String(request.id),
@@ -247,7 +249,7 @@ function ChildRequest(
                     variant="link"
                     onClick={() => props.onOpenSubagent?.(String(source.runId))}
                   >
-                    Open child
+                    Open agent
                   </OctantButton>
                 )}
               </>

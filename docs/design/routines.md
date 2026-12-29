@@ -318,6 +318,23 @@ host that could miss the handoff evidence.
   first value of a repeated name winning. Every condition must hold; a
   scalar is compared as text, and an object or array passes only `exists`.
   A missing path, or a body that is neither, fails every test but `is-not`.
+  A person fills a condition in as a row: a field, **is**, **is not**,
+  **starts with** or **is present** for the four tests, and a value
+  (2026-12-29). The row is another way to write the same text. Opening the
+  form rewrites nothing, only a row the person changed is written again, and
+  removing one renumbers none of the others. The card that asks about an
+  agent's webhook routine uses the form's words, with each value in quotes. For
+  an agent's change of a routine it names each rule the change adds, then each
+  one it takes away, counts those that stay, and says so when no condition is
+  left. Rules the routine already has ask nothing. An interval takes the
+  trigger's place, so its card names what it replaces, and one edit never holds
+  both an interval and a rule. The answer to any of these cards is to the
+  routine it was about: one that somebody edited, paused or resumed while the
+  card waited is not changed, resumed, run or archived by it. A
+  stored condition this version cannot show in parts stands whole, as it was
+  written. The field suggests common names and those the automation's last
+  three deliveries held. Save stops at an unfinished row, which says what it
+  lacks; a row with nothing in it is left out.
   A delivery that does not match is covered by the read and left out of its
   events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
   make a burst one run (`fold-by` alone folds over 120 seconds): a group is
@@ -356,10 +373,28 @@ host that could miss the handoff evidence.
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with timestamps and outcomes, newest first: the five
   newest, with **Show all** for the rest, so what the routine is set to is not
-  pushed below fifty rows. Refresh stands on the Events part's line. Opening one shows its method,
+  pushed below fifty rows. Each row says what came of its delivery for this
+  routine (2026-12-29): it started a run, waits to run, is held for review, was
+  left out by a condition, the maximum age, the replay key or the folding,
+  came before the first check, or was refused, with the reason. The host works
+  this out when the list is read, from the runs, the journaled checkpoints,
+  the kept copy and the routine's rules, and stores nothing for it. It gives a
+  reason only when it is certain. Where the copy is gone or cut before what a
+  rule reads, the record of the replay key is gone, the rules were edited
+  since, or a re-arm skipped the delivery, the row says only that it started
+  no run, and so does one that still waited when the routine was archived. A
+  run that is queued or asks for the person's confirmation has not started, so
+  its delivery waits, and one cancelled before it was sent off started none. A
+  delivery the routine has not judged yet says **Accepted**: it came since the
+  last look, is held back while its folding is open, or was among more than the
+  routine lets wait, which stopped it. So does every accepted one from an older
+  host, and opening one says it has started no run so far. Where the list
+  cannot be read, or names no result, the page says what leaves deliveries out
+  once it counts any. Refresh stands on the Events part's line. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
-  received, for the host's own person only. The dialog uses the available
+  received, for the host's own person only. Without a started run it says
+  under **What came of it** why there is none. The dialog uses the available
   desktop width. The request body and run prompt have separate labels and
   each block scrolls horizontally within the dialog so the text keeps its lines
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
@@ -435,8 +470,13 @@ host that could miss the handoff evidence.
   routine saw the event and no longer waits to run it, or, while watching, the
   source covered the event in its window and left it out of the events. Failed
   observations preserve the last complete observation time, so recovery still
-  applies the selected offline policy to the whole gap. Exhausted cursor bounds
-  also require review.
+  applies the selected offline policy to the whole gap. The Webhook source reports
+  no gap: it reads the deliveries this host took in, or that an earlier group's
+  hub still holds, 24 hours at most, and cannot tell which were never taken. So
+  the missed-run choice decides nothing there, and no form or detail shows it
+  (2026-12-29). The form says instead that Octant has to be running to take
+  deliveries and that one sent while it is closed may be lost. The stored choice
+  stays as it is. Exhausted cursor bounds also require review.
   Each automatic claim first commits its deterministic ordinary run, then its
   source/occurrence ledger; recovery completes the same claim and allowance
   debit. The allowance of automatic starts per explicit arm is optional, at
@@ -696,7 +736,7 @@ host that could miss the handoff evidence.
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, weekly at a local time in an IANA zone, or each new event of
   an agent-settable source), and a missed-run
-  policy. A webhook routine may also take `webhookConditions` (up to 16),
+  policy. A webhook routine may also take `webhookConditions` (up to 32),
   `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
   source would not bind create nothing, and the tool returns the refusal
@@ -828,7 +868,7 @@ host that could miss the handoff evidence.
   and Archive, which asks first. The phone's form builds the same definition
   as the computer's editor, from the same rules in `@octant/domain`
   (`automation-center-model`, `automation-editor-form`,
-  `routine-schedule-form`): every save needs **I confirm these settings for
+  `routine-schedule-form`, `webhook-condition-form`): every save needs **I confirm these settings for
   every run** again, and a change to an automation somebody changed since is
   refused as stale. **Describe with Octant** reads a sentence into the form on
   the phone itself, with no model call. The form offers what that host's

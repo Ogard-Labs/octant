@@ -34,6 +34,7 @@ import {
   decideEventTriggerFromAgent,
   decideRoutineFromAgent,
   defaultThreadFinishWaitExpiry,
+  intervalCadence,
   resolveNextAutomationOccurrence,
   routineRunsAboveCaller,
   folderThreadAccessOfPosture,
@@ -395,8 +396,13 @@ export function createRoutineProposalTools(input: {
             );
           }
           const summary = [
-            `Create automation "${parsed.name}"?`,
+            `Create automation "${cardLine(parsed.name)}"?`,
             `Each new event of ${cardLine(trigger.label)} starts a new thread, ${accessLevelPhrase(runLevel ?? "ask-first")}, with the event framed as outside content.`,
+            `Checked ${intervalCadence(parsed.pollMinutes).toLowerCase()}, ${
+              parsed.automaticStartLimit === undefined
+                ? "with no limit on runs"
+                : `and stops after ${parsed.automaticStartLimit} ${parsed.automaticStartLimit === 1 ? "run" : "runs"}`
+            }.`,
             ...Object.entries(trigger.filters).map(
               ([key, value]) => `${cardLine(key)}: ${cardLine(value)}`,
             ),
@@ -559,11 +565,11 @@ export function createRoutineProposalTools(input: {
                       }`
                 })`;
           const summary = [
-            `Create webhook automation "${parsed.name}"?`,
+            `Create webhook automation "${cardLine(parsed.name)}"?`,
             endpointSummary,
             ...webhookRoutineKeysSummary(parsed.keys),
             parsed.inThread
-              ? `Each incoming delivery is a new turn in this thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`
+              ? `Each incoming delivery is a new turn in this thread${parsed.freshSession ? " on a fresh session" : ""}, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`
               : `Each incoming delivery starts a new thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`,
             "Prompt:",
             parsed.prompt,

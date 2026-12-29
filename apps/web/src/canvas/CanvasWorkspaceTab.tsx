@@ -459,6 +459,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     canvasId: props.tab.canvasId,
   });
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpenings, setCommentsOpenings] = useState(0);
   const [focusedBlockId, setFocusedBlockId] = useState<string | undefined>(undefined);
   const [focusedRowId, setFocusedRowId] = useState<string | undefined>(undefined);
   const [focusedPart, setFocusedPart] = useState<
@@ -3493,6 +3494,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setFocusedPart(undefined);
     setDraftMark(undefined);
     setCommentsOpen(true);
+    setCommentsOpenings((count) => count + 1);
   };
   // The Comment tool: the drawer opens on the part the person pointed at.
   const openCommentsOnPick = (pick: CanvasCommentPick) => {
@@ -3510,7 +3512,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Every tool but Select ends in a comment, so a Canvas that takes none
   // keeps the pointer it always had and shows no rail.
   const activeTool: CanvasTool = commentsAvailable ? tool : "select";
-  const anchorIds = new Set(canvasCommentAnchorChoices(definition).map((choice) => choice.id));
+  const anchorChoices = canvasCommentAnchorChoices(definition);
+  const anchorIds = new Set(anchorChoices.map((choice) => choice.id));
+  const blockNames = new Map(
+    anchorChoices.flatMap(({ anchor, label }) =>
+      anchor.kind === "block" ? [[String(anchor.blockId), label] as const] : [],
+    ),
+  );
   const closeComments = () => {
     setDraftMark(undefined);
     setCommentsOpen(false);
@@ -4330,6 +4338,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                       {...(commentsAvailable
                         ? {
                             comments: {
+                              names: blockNames,
                               openCounts,
                               openRowCounts,
                               openNodeCounts,
@@ -4402,6 +4411,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}
+              openings={commentsOpenings}
               {...(draftMark === undefined ? {} : { draftMark })}
             />
           </aside>

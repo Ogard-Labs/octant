@@ -250,7 +250,9 @@ export function RemoteSetupGuide(props: {
                 {props.canConfigureHost
                   ? "In Remote listener, enter that name, choose My own certificate, and enter the certificate and key."
                   : "In Remote listener in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
-                Pair the device, or turn on the hub and use its join code.
+                {props.canConfigureHost
+                  ? "Then pair the device under Pair a device."
+                  : "Then pair this device."}
               </li>
             </ol>
           </SettingsFold>

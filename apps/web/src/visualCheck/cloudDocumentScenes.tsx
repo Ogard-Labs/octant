@@ -133,7 +133,8 @@ function sheetClient(state: "opened" | "changed" | "uncertain"): CloudDocumentCl
       outcome: "opened",
       revision: REVISION,
       content: range(state === "uncertain" ? `${SHEET_TEXT}\nTotal` : SHEET_TEXT),
-      canSave: true,
+      // A spreadsheet has no revision to save over safely, so it is only ever copied.
+      canSave: false,
       canCopy: true,
       copyFormat: "sheets",
       ...(state === "changed"
@@ -231,18 +232,53 @@ const DOCUMENTS: CloudDocuments = {
   ],
 };
 
+interface SheetEdit {
+  /** The cell that takes the value through the bar. */
+  readonly cell: string;
+  readonly value: string;
+  /** The cell left open. */
+  readonly open: string;
+}
+
+/** Changes one cell in the bar and opens another, and answers whether both are done. */
+function editSheet(panel: HTMLElement | null, { cell, value, open }: SheetEdit): boolean {
+  const at = (address: string) =>
+    panel?.querySelector<HTMLElement>(`td[aria-label^="${address} "]`) ?? undefined;
+  if (at(cell)?.dataset.changed === undefined) {
+    at(cell)?.focus();
+    const field = panel?.querySelector<HTMLTextAreaElement>(
+      `textarea[aria-label="Cell ${cell} contents"]`,
+    );
+    if (!field) return false;
+    // React reads a typed value off the element's own setter.
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field,
+      value,
+    );
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    return false;
+  }
+  at(open)?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  return true;
+}
+
 /** The Document tool at a side panel's width, opened as a person would press through it. */
 function Panel(props: {
   readonly presses: ReadonlyArray<string>;
   readonly documents?: CloudDocuments;
+  readonly edit?: SheetEdit;
 }) {
   const panel = useRef<HTMLElement>(null);
-  const { presses } = props;
+  const { presses, edit } = props;
   useEffect(() => {
     let step = 0;
     let frame = requestAnimationFrame(function press() {
       const name = presses[step];
-      if (name === undefined) return;
+      if (name === undefined) {
+        if (edit && !editSheet(panel.current, edit)) frame = requestAnimationFrame(press);
+        return;
+      }
       const button = [
         ...(panel.current?.querySelectorAll<HTMLElement>("button, summary") ?? []),
       ].find((candidate) =>
@@ -255,7 +291,7 @@ function Panel(props: {
       frame = requestAnimationFrame(press);
     });
     return () => cancelAnimationFrame(frame);
-  }, [presses]);
+  }, [presses, edit]);
   return (
     <section aria-label="Document" className="visual-check__cloud-panel" ref={panel}>
       <div className="right-utility-dock__tool">
@@ -272,9 +308,19 @@ function Panel(props: {
 const PANELS: ReadonlyArray<ReadonlyArray<string>> = [[], ["Google Drive"], ["New document"]];
 
 const OPEN_SHEET = ["Google Drive", "Regional totals"];
-const SHEET_PANELS = [
+const SHEET_PANELS: ReadonlyArray<{
+  readonly id: string;
+  readonly presses: ReadonlyArray<string>;
+  readonly documents: CloudDocuments;
+  readonly edit?: SheetEdit;
+}> = [
   { id: "opened", presses: OPEN_SHEET, documents: sheetDocuments("opened") },
-  { id: "editing", presses: [...OPEN_SHEET, "Edit as text"], documents: sheetDocuments("opened") },
+  {
+    id: "editing",
+    presses: OPEN_SHEET,
+    documents: sheetDocuments("opened"),
+    edit: { cell: "B3", value: "Northern", open: "C4" },
+  },
   { id: "changed", presses: OPEN_SHEET, documents: sheetDocuments("changed") },
   { id: "uncertain", presses: OPEN_SHEET, documents: sheetDocuments("uncertain") },
 ];
@@ -461,15 +507,16 @@ export const CLOUD_DOCUMENT_RENDERERS: ReadonlyArray<{
     id: "cloud-documents-sheet",
     render: () => (
       <div className="visual-check__cloud">
-        {SHEET_PANELS.map(({ id, documents, presses }) => (
-          <Panel documents={documents} key={id} presses={presses} />
+        {SHEET_PANELS.map(({ id, ...panel }) => (
+          <Panel key={id} {...panel} />
         ))}
       </div>
     ),
     settled: panelsDrawn(
-      ".cloud-document-body details[open] textarea",
+      ".cloud-document-body td[data-changed]",
+      ".cloud-document-body td[data-editing] input",
       ".cloud-document-body .callout",
-      "pre.document-text-well",
+      ".cloud-document-body textarea.cloud-document-cells",
     ),
   },
   {

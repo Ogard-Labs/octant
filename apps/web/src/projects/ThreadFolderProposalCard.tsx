@@ -6,6 +6,7 @@ import {
   type ThreadFolderProposal,
   type ThreadFolderProposalGroup,
 } from "@octant/contracts/thread-folders";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -94,7 +95,7 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
         <>
           <OctantButton
             disabled={props.busy === true}
-            onClick={props.onDismiss}
+            onClick={onFirstPress(props.onDismiss)}
             size="sm"
             type="button"
             variant="ghost"
@@ -112,7 +113,7 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
           </OctantButton>
           <OctantButton
             disabled={props.busy === true || selectedThreadCount === 0}
-            onClick={() => props.onApprove(activeGroups)}
+            onClick={onFirstPress(() => props.onApprove(activeGroups))}
             size="sm"
             type="button"
             variant="solid"

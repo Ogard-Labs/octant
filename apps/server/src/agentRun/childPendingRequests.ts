@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
-import { validateQuestionnaireAnswer } from "@octant/domain";
+import { nativeHarnessApprovalLine, validateQuestionnaireAnswer } from "@octant/domain";
 import {
   decodeEventActor,
   decodeThreadPendingRequest,
@@ -192,7 +192,7 @@ export async function listChildPendingRequests(
     const questionnaire = modeQuestionnaire(run.routingReceipt.mode, item.questionnaire);
     const task = cut(
       run.routingReceipt.mode === THREAD_ROUTE.folder
-        ? sanitizeRequestText(run.task, "Subagent task")
+        ? sanitizeRequestText(run.task, "Agent task")
         : run.task,
       MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
     );
@@ -255,7 +255,7 @@ export function pendingItem(
   }
   return {
     source: item.source,
-    text: "summary" in item ? item.summary : item.prompt,
+    text: "summary" in item ? nativeHarnessApprovalLine(item) : item.prompt,
     options: "options" in item ? item.options : [],
     ...("questionnaire" in item && item.questionnaire !== undefined
       ? { questionnaire: item.questionnaire }
@@ -449,7 +449,7 @@ export async function answerChildQuestionAsAgent(
   if (providerInstanceId === undefined) return "answer-unavailable";
   if (sources.strict()) {
     const allowed = await sources.ask?.(
-      "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",
+      "Let this thread's agent answer a question from an agent it started? Under Strict you are asked before it does.",
       signal,
     );
     if (allowed !== "approved") return "declined";

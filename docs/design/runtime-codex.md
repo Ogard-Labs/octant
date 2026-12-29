@@ -18,7 +18,8 @@ or kept the sandbox at Full access, stays in Octant's profile, as Strict,
 Plan and Chat do. The mapping per level is Ask first `untrusted`, Accept
 edits `on-request` with Octant answering in-root file changes, Auto
 `on-request` with Codex's reviewer, each with `workspace-write`; Full access
-keeps `danger-full-access`. Accept edits runs `on-request` here (maintainer
+keeps `danger-full-access`. A file change is in-root only when Codex named its
+files and every one is in the Project's folders. Accept edits runs `on-request` here (maintainer
 decision, 2026-11-21): Codex decides when to ask, as in its own CLI, and
 Codex's own sandbox refuses what leaves the Project's folders, raising its
 escalation. Under Octant's profile (Strict, a chosen sandbox policy) Accept
@@ -45,8 +46,30 @@ run every command unasked (below).
   2026-11-25; built). A one-call answer, a reviewer's answer and an ask that
   reaches outside the Project's folders are answered `accept` and nothing is
   remembered. Under Strict every approval is answered `accept`.
+- Codex's ask for wider access (`item/permissions/requestApproval`) is the
+  exception: an allow is answered with exactly what it asked for and
+  `scope: "turn"`, so Codex holds it until the turn ends, whatever the
+  person's setting. The card says so, on a thread and for a helper, and names
+  the network and each folder it would read or change, or says that Codex did
+  not say. In Work, where no path is shown, it gives each folder's own name. It
+  says "outside the Project's folders" only when the folder Codex works in, or
+  one it names, lies outside them. It offers no longer answer (2026-12-29).
+- Codex's request for a file change names no file. Octant reads them, both ends
+  of a move, from the change's own item, which Codex sends first, also for a
+  change one of its subagents makes. A change that names no file proves nothing
+  about where it writes, so it is asked about at Accept edits too and never kept
+  for the session. A file is where its path leads: links are followed, so another
+  path to the Project's folder is inside it and a link out of it is not, also
+  when the file it leads to is not there yet. Such a link is listed as the file
+  it leads to. On a server Octant goes by the path alone. The card lists the
+  files, those outside the Project's folders first, and says how many more there
+  are where they don't all fit, or that Codex did not name them. Octant Shield
+  reads the same list. A change that asks for a whole folder, or names more
+  files than the request holds (64, or 7,000 characters), is the person's to
+  answer, since no reviewer can judge a file it is not shown (2026-12-29).
 - An approval that reaches outside the Project's folders is put to the
-  person below Full access, for that one request and never remembered
+  person below Full access, for that one request (wider access: until the
+  turn ends, as above) and never remembered
   (maintainer decision, 2026-11-25; built). At Full access Codex starts with
   its approval policy at `never`; an approval request it sends anyway is
   accepted and the turn continues. Under Strict the first is declined unseen

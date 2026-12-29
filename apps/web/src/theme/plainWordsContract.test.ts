@@ -123,6 +123,16 @@ const HELPER_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text
   { where: /^settings\/ProtectedFilesSettings\.tsx:/, text: /\bcredential helper\b/i },
 ];
 
+// Sentences where "child" names a process a debugged program started, or an
+// element inside another on a captured page.
+const CHILD_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
+  {
+    where: /^debug\/DebugSessionView\.tsx:/,
+    text: /\bchild process(es)?\b|^Child · (running|paused)$/i,
+  },
+  { where: /^browser\/ProductFeedbackEvidence\.tsx:/, text: /^Direct children$/ },
+];
+
 // Sentences where "task" names something distinct from an Octant thread:
 // side tasks, the agent's Tasks list / task progress / plan tasks, background
 // processes ("Background task" / live tasks / background model tasks), remote
@@ -178,8 +188,8 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
 
 // Sentences where "host" names something distinct from the computer Octant runs
 // on: network egress hosts, SSH host aliases / known hosts / host keys, HTTP
-// host headers, loopback hosts, S3 virtual-host addressing, an external web
-// search EU host, or the privacy export filename.
+// host headers, loopback hosts, S3 virtual-host addressing, or the privacy
+// export filename.
 const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
   // Network egress hosts a command, language server, or Project may reach.
   {
@@ -207,9 +217,8 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
     where: /^automation\/workflows\/workflowPresentation\.ts:/,
     text: /^A host restart cut off the step's turn;/,
   },
-  // S3 virtual-host bucket addressing and external web-search EU host.
+  // S3 virtual-host bucket addressing.
   { where: /^settings\/SyncSettingsSection\.tsx:/, text: /\bvirtual-host\b/i },
-  { where: /^settings\/WebSearchSettingsView\.tsx:/, text: /\bEU host\b/ },
   // Exported file name on disk.
   { where: /^host\/HostPrivacyExport\.tsx:/, text: /^Saved octant-host-export\.ndjson\.$/ },
 ];
@@ -327,7 +336,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
 
 // The Settings panels whose sentences were rewritten to one plain voice.
 const SETTINGS_IN_PLAIN_WORDS =
-  /^(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|checkout\/(CheckoutSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|folder\/FolderSettingsView|folderless\/FolderlessSettingsView|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker)\.tsx:/;
+  /^(checkout\/defaultAccessWords\.ts|(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|checkout\/(CheckoutSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|folder\/FolderSettingsView|folderless\/FolderlessSettingsView|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker)\.tsx):/;
 
 function sentencesSaying(
   word: RegExp,
@@ -419,12 +428,17 @@ describe("the interface says things in plain words", () => {
   });
 
   // DESIGN.md, Voice: Agents, never "subagent", "helper", or "child agent" for
-  // an agent a thread starts. Coordinator "workers" (full peer threads a
-  // coordinator starts, docs/design/coordinator-threads.md) and "test workers"
-  // keep their distinct names, as does Git's own credential helper.
+  // an agent a thread starts, and never "child" or "child run" either: the
+  // card an agent asks on held a button that said "Open child". Coordinator
+  // "workers" (full peer threads a coordinator starts,
+  // docs/design/coordinator-threads.md) and "test workers" keep their distinct
+  // names, as does Git's own credential helper.
   it("calls delegated agents Agents, never subagent, helper, or child agent", () => {
     expect(
-      sentencesSaying(/\b(subagents?|helpers?|child agents?)\b/i, HELPER_NOT_AN_AGENT),
+      sentencesSaying(/\b(sub-?agents?|helpers?|child|children)\b/i, [
+        ...HELPER_NOT_AN_AGENT,
+        ...CHILD_NOT_AN_AGENT,
+      ]),
     ).toEqual([]);
   });
 
@@ -459,6 +473,19 @@ describe("the interface says things in plain words", () => {
     expect(
       sentencesSaying(/\bfor this long\b|\bthis full\b/i).filter((sentence) =>
         SETTINGS_IN_PLAIN_WORDS.test(sentence),
+      ),
+    ).toEqual([]);
+  });
+
+  // docs/design/settings.md, Secret stores: what a person links is a password
+  // manager. "Link a store first." stood beside "Link a password manager
+  // first." for the same missing thing.
+  it("calls what a person links a password manager, never a store", () => {
+    const linking =
+      /^(settings\/(SecretStores|GoogleCli)|extensions\/McpClientSetup|providers\/ProviderLinkedKey|credentials\/|browser\/BrowserCredential)/;
+    expect(
+      sentencesSaying(/\b(a|the|linked|1Password) store\b|\bstore unlock\b/i).filter((sentence) =>
+        linking.test(sentence),
       ),
     ).toEqual([]);
   });

@@ -209,6 +209,28 @@ tint every selected cell and expose the selection to screen readers. Keep
 one tab stop at the moving end. Show the range address beside the active
 cell's address and contents. The full tab has no **Quote** button.
 
+Where a worksheet range can be edited (a connected account's sheet), its bar is
+a field and a cell opens in place. A typed character replaces the active cell.
+An accent key or an input method opens it with its text selected, and what is
+composed replaces it. A browser can keep an input method off while no text field
+has focus, and the first letter is then an ordinary one: Enter or F2 first gives
+the whole word to the input method. Enter, F2 or a double click opens a cell with
+the caret last.
+Enter writes and moves down, Tab and Shift+Tab write and move right and left,
+leaving the field writes and Escape puts the old text back. Delete or Backspace
+empties the selected cells. Dragging selects cells, and the usual keys select
+all, copy, cut, paste, undo and redo. Outside a cell's field Tab leaves the
+table. No column or row moves while a person types or presses twice: the open
+field lies over its cell inside the active cell's frame and grows as far as the
+pane's edge, over the cells before it where the pane ends beside it, and the bar
+is one line high, fades at its right edge where its text goes on, and shows the
+longer text over the table while it has the caret. Under forced colours the open
+field has an outline for its frame. A changed cell has a 3px edge at its leading
+side in the neutral ink, never amber, with a dashed outline under forced
+colours, and its accessible name ends in what it was ("B3 Northern, was North").
+The end of the bar says the same, cut with an ellipsis at 40% of the bar. By
+touch, tap a cell and type in the bar. File previews stay read-only.
+
 In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
 rows below the letters and frozen columns beside the row numbers. Their
 intersection stays in place when scrolling in either direction. Set the
@@ -1966,7 +1988,10 @@ technology.
      servers** and their number. Hiding them never stops or removes them.
    - **Agents** leads with waiting runs, then other active runs. Show the
      task, provider mark or state glyph, and elapsed time. Keep Waiting
-     visible beside its time. The accessible name includes task, state,
+     visible beside its time. The time ends on the edge the count ends on, and
+     the row's menu takes the time's place under the pointer or on the menu's
+     own focus, so nothing moves and Waiting shows whenever the pointer is
+     elsewhere (2026-12-29). A touch screen shows both. The accessible name includes task, state,
      elapsed time, provider and model where reported. Each row opens that
      run in Agents and offers **Stop** in its menu when available. **Previous
      agents** folds completed, stopped and failed runs behind a count.
@@ -2784,7 +2809,8 @@ something on the desk is one destination, not two: the Add sheet shows each
 kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
 two that take a value, a timer's minutes and a link, as one line each. The
 Appearance sheet reads
-Look (one Dim dial that darkens every ground, window opacity, picture fit),
+Look (**Dim background**, one dial that darkens every ground; **Window
+opacity**, how solid the windows are; and the picture's fit),
 Effect (Off, Pixelate, or Dither, with pixel size and tones), then Background
 as one grid of pictures that opens on App background and Your picture. Pixelate
 and Dither print a picture ground at one canvas pixel per cell and upscale it

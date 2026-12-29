@@ -58,6 +58,7 @@ describe("octantSettingsRegistry", () => {
     ["Octant Shield's Judge", "Octant Shield's reviewer"],
     ["Memory distilling", "Writing memories"],
     ["Default research backend", "Search used for research"],
+    ["Add a web search backend", "Add a web search service"],
     ["Tool-call pause limit", "Time allowed for a running tool"],
     ["Compact Octant threads", "Compact threads on Octant's agent"],
     ["Compact runtime threads", "Compact threads on a provider's agent"],
@@ -111,6 +112,47 @@ describe("octantSettingsRegistry", () => {
       );
     }
   });
+
+  it.each([
+    ["Act as hub", "hub-role"],
+    ["Wake service", "hub-wake-service"],
+    ["Owner unlock before a phone or browser merges", "hub-paired-merge-unlock"],
+    ["Owner unlock for each approval answer", "hub-owner-approval-answer-unlock"],
+    ["Confirm new members", "hub-confirm-new-members"],
+    ["Push sender", "hub-push-sender"],
+    ["Offers and proposals", "hub-offers"],
+    ["Apply offers automatically", "hub-auto-apply"],
+  ])("leaves %s, a row of an existing group, to links and out of search", (label, setting) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, label)).not.toContainEqual(
+      expect.objectContaining({ settingId: setting }),
+    );
+    expect(
+      resolveDeepLink(octantSettingsRegistry, capabilities, {
+        section: "remote-access",
+        setting,
+      })?.settingId,
+    ).toBe(setting);
+  });
+
+  it("finds Computers & devices, and no row of a group there, by the word hub", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(
+      searchSettings(sections, capabilities, "hub").filter(
+        (result) => result.sectionId === "remote-access",
+      ),
+    ).toEqual([expect.objectContaining({ kind: "section" })]);
+  });
+
+  it.each(["wake on lan", "ask to sign in"])(
+    "finds Computers & devices by “%s”, which linked computers offer without a group",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ sectionId: "remote-access" }),
+      );
+    },
+  );
 
   it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
@@ -327,11 +369,13 @@ describe("octantSettingsRegistry", () => {
 
   it("still finds and opens a row that is part of another", () => {
     const available = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(available, capabilities, "push sender")[0]).toMatchObject({
-      kind: "setting",
-      sectionId: "remote-access",
-      settingId: "hub-push-sender",
-    });
+    expect(searchSettings(available, capabilities, "Use a Tailscale certificate")[0]).toMatchObject(
+      {
+        kind: "setting",
+        sectionId: "remote-access",
+        settingId: "hub-tailscale-certificate",
+      },
+    );
     for (const page of octantSettingsRegistry.sections) {
       for (const setting of page.settings) {
         if (setting.partOf === undefined) continue;
@@ -1307,8 +1351,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
-  // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
-  "notifications-push-sender",
   // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
   "sync-bucket-addressing",
   // The rows GitHub's Manage opens: search lands on the GitHub connection row
@@ -1321,6 +1363,10 @@ const UNLISTED_SETTING_ROWS = new Set([
   // lands on the lists they choose between.
   "safe-networks-project",
   "shield-servers-project",
+  // The built-in language servers and debug adapters Octant did not find, found
+  // by name through their section's Custom row.
+  "code-toolchains-language-servers-missing",
+  "code-toolchains-debug-adapters-missing",
   // Permissions' way to the servers it governs, and Computers & devices' way
   // to the public entrance's switch: search lands on the list and the switch.
   "servers-set-up",
@@ -1398,6 +1444,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "endpoint-*-data-*": "model-endpoints",
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
+  "code-toolchains-language-servers-*": "code-toolchains-language-servers",
+  "code-toolchains-debug-adapters-*": "code-toolchains-debug-adapters",
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "computers-list",
   "paired-device-*": "computers-list",

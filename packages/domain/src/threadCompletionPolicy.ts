@@ -172,7 +172,7 @@ export function unfinishedWorkRefusal(work: ThreadUnfinishedWork): string {
     case "side-task-report":
       return `The side task “${title}” has a report on its way here. Settle this thread once it arrives.`;
     case "child-run":
-      return `The child run “${title}” is still running. Settle this thread once it is done.`;
+      return `The agent “${title}” is still running. Settle this thread once it is done.`;
   }
 }
 
