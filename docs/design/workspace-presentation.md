@@ -3215,7 +3215,8 @@ diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
 squeezed the diff). In both the list and diff headings the folder gives way
-first, cut from its start ("…composer/"). If the name alone is too long, its
+first, cut from its start ("…composer/"), and leaves the row when only a few
+letters of it would fit. If the name alone is too long, its
 ending stays visible, including suffixes such as `.test.tsx`. The list keeps
 counts outside the shortened path and shows the full path on hover or
 keyboard focus. The
