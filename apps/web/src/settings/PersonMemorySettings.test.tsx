@@ -301,9 +301,7 @@ describe("PersonMemorySettings", () => {
       const row = await screen.findByRole("group", { name: "Shared memory setting" });
       expect(screen.queryByText("Choose where shared memory is kept")).toBeNull();
       expect(row).toHaveAccessibleDescription(
-        expect.stringContaining(
-          "Off here; choose one of your computers to keep the redacted notes they share.",
-        ),
+        expect.stringContaining("Off here. Choose one of your computers to keep the shared notes."),
       );
       const choice = within(row).getByRole("combobox", {
         name: "Computer that keeps shared memory",
@@ -350,7 +348,7 @@ describe("PersonMemorySettings", () => {
       await user.click(await screen.findByLabelText("More about Shared memory"));
       expect(
         screen.getByText(
-          "Only your own computers take part, and the notes go between them over a direct private connection.",
+          "Only your own computers take part. Secrets are left out of the notes, which go over a direct private connection.",
         ),
       ).toBeVisible();
     });
