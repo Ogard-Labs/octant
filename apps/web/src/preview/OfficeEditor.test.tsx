@@ -150,6 +150,8 @@ function fixture(
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
+/** Gone once no save can follow; what the person can still do stands in its place. */
+const save = () => screen.queryByRole("button", { name: /^Sav(e|ing…)$/ });
 const edit = () => screen.findByRole("textbox", { name: "Proposed change" });
 
 inBothModes("edits the selected paragraph and refreshes the %s preview", async (mode) => {
@@ -203,7 +205,7 @@ it("retains the proposal beside current text after a conflict and never overwrit
     screen.getByText(/The file changed\. Copy your change/).closest(".callout"),
   ).toHaveAttribute("data-tone", "warning");
   expect(await edit()).toHaveValue("Draft proposal");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.keyboard("{Escape}");
   expect(await edit()).toHaveValue("Draft proposal");
   await user.click(button("Cancel"));
@@ -424,7 +426,7 @@ it("ignores a cancelled sheet read and compares conflicts only on the reviewed w
   await user.click(button("Save"));
   expect(await screen.findByText("12")).toBeVisible();
   expect(await edit()).toHaveValue("40");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   expect(text).toHaveBeenNthCalledWith(2, request);
   expect(text).toHaveBeenNthCalledWith(4, request);
 });
@@ -508,7 +510,11 @@ it("copies a change the file no longer takes, and never saves it to the new vers
     .mockResolvedValueOnce({ kind: "conflict" })
     .mockResolvedValue(changeWordFile(view, ["Draft", "Notes", "Added elsewhere"]));
   await user.click(button("Save"));
-  expect(await screen.findByText(/The file changed\. Copy your change/)).toBeVisible();
+  const said = await screen.findByText(/The file changed\. Copy your change/);
+  expect(said).toBeVisible();
+  const original = screen.getByRole("region", { name: "Original" });
+  expect(said.compareDocumentPosition(original)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(button("Cancel").nextElementSibling).toBe(button("Copy change"));
   // The new version stands behind the dialog, for choosing the place again.
   expect(await screen.findByText("Added elsewhere")).toBeInTheDocument();
   expect(currentFile()).toHaveTextContent("Draft");
@@ -521,7 +527,7 @@ it("copies a change the file no longer takes, and never saves it to the new vers
   expect(screen.getByText(/Choose Cancel to discard/)).toBeVisible();
   await user.type(await edit(), ".");
   expect(screen.getByText(/The file changed\. Copy your change/)).toBeVisible();
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.keyboard("{Control>}{Enter}{/Control}");
   expect(saves(text)).toHaveLength(1);
 });
@@ -552,7 +558,7 @@ it("shows what the file holds after a save nobody confirmed", async () => {
   await waitFor(() => expect(currentFile()).toHaveTextContent("Draft proposal"));
   expect(screen.getByText(/Couldn't confirm the save\. Copy your change/)).toBeVisible();
   expect(button("Copy change")).toBeVisible();
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
 });
 
 it("asks for the place again when the file changes with nothing typed", async () => {
@@ -569,8 +575,21 @@ it("asks for the place again when the file changes with nothing typed", async ()
   expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
   await user.type(await edit(), " proposal");
   expect(button("Copy change")).toBeVisible();
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   expect(saves(text)).toEqual([]);
+});
+
+it("hands the focus to the proposal when Save leaves with it", async () => {
+  const view = fixture();
+  const { user } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  act(() => button("Save").focus());
+  changeWordFile(view, ["New first line", "Draft", "Notes"]);
+  fireEvent.click(refresh);
+  await waitFor(() => expect(save()).toBeNull());
+  expect(await edit()).toHaveFocus();
 });
 
 it("shows the file's current words only while they are the last ones known", async () => {
@@ -610,7 +629,7 @@ it("keeps the proposal during refresh, blocks changed bytes and clears it on a t
   fireEvent.click(refresh);
   await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
   expect(await edit()).toHaveValue("Draft proposal");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.keyboard("{Control>}{Enter}{/Control}");
   expect(text).toHaveBeenCalledTimes(1);
   deactivate();
@@ -628,7 +647,7 @@ it("refuses duplicate submission and preserves an unconfirmed change for copying
   expect(await edit()).toHaveAttribute("readonly");
   await act(async () => pending.reject(new Error("Disconnected")));
   expect(await screen.findByText(/confirm the save/)).toBeVisible();
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   expect(await edit()).toHaveValue("Draft proposal");
   expect(saves(text)).toHaveLength(1);
 });
@@ -707,7 +726,7 @@ it("offers just notes on a blank slide and never compares another field after a 
   await user.type(await edit(), "Plan");
   const menu = screen.getByRole("combobox", { name: "Slide text" });
   expect(menu.matches(":disabled, [aria-disabled=true]")).toBe(true);
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
 });
 
 it("retains a proposal only for the same active file while its transcript reconnects", async () => {
@@ -1056,7 +1075,7 @@ it("reviews only the second slide’s speaker notes, protects delimiters and kee
     change: { revision: ready.revision, text: first + "\n> My cue\n> ---\n> # After" },
   });
   expect(await edit()).toHaveValue("My cue\n---\n# After");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.click(button("Cancel"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(text).toHaveBeenCalledTimes(3);
@@ -1213,7 +1232,7 @@ it.each(["257.7", "257.8", "258.7"])(
     await user.click(button("Save"));
     await screen.findByText(/The file changed/);
     expect(await edit()).toHaveValue("Same proposal");
-    expect(button("Save")).toBeDisabled();
+    expect(save()).toBeNull();
     if (identity === "257.7") expect(await screen.findByText("Updated")).toBeVisible();
     else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
     expect(text).toHaveBeenCalledTimes(3);
@@ -1349,7 +1368,7 @@ it.each(["2.2.2/257.7", "2.2.2/256.7", "2.2.2/257.8", "2.1.2/257.7"])(
     await user.click(button("Save"));
     await screen.findByText(/The file changed/);
     expect(await edit()).toHaveValue("Same proposal");
-    expect(button("Save")).toBeDisabled();
+    expect(save()).toBeNull();
     if (identity === "2.2.2/257.7") expect(await screen.findByText("Updated")).toBeVisible();
     else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
   },

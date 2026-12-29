@@ -2705,12 +2705,15 @@ On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 
 A proposal is only ever saved to the version of the file it was written in. Once
-the file has changed, or a save could not be confirmed, **Save** stays off, the
-preview behind the dialog reads the file again, and **Copy change** takes the
+the file has changed, or a save could not be confirmed, no save follows. The
+dialog says so first, above the words it compares, and the preview behind it
+reads the file again. **Copy change** stands in **Save**'s place and takes the
 proposal to the clipboard, so the person chooses the place again and pastes it
 there. When the clipboard refuses, the proposal is selected to be copied by hand.
 With nothing typed the dialog only asks for the place again (2026-12-28: the
-person was told to copy the text, cancel and refresh by hand).
+person was told to copy the text, cancel and refresh by hand; said last, under
+three boxes of text, beside a Save that could never work, it read as an ordinary
+edit).
 
 Octant never carries a proposal over to the new version, however alike the two
 read. What names a place can stand anywhere: a column heading, a label, the

@@ -220,7 +220,7 @@ function CopyChange(props: { readonly change: string; readonly refused: () => vo
     }
   };
   return (
-    <OctantButton size="sm" type="button" variant="secondary" onClick={() => void copy()}>
+    <OctantButton type="button" onClick={() => void copy()}>
       {state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy change"}
     </OctantButton>
   );
@@ -272,11 +272,16 @@ function ReviewOfficeEdit({
       live.current = false;
     };
   }, []);
-  // Keep the proposal in memory, with no editable or hidden source in the DOM.
-  if (display.enabled) return null;
   const waiting = shown === undefined;
   const changed = shown !== source.fileKey;
-  const over = stopped !== undefined || (changed && !waiting);
+  // While a save is on its way its answer decides: a new version may be this very change.
+  const over = stopped !== undefined || (changed && !waiting && !saving);
+  useLayoutEffect(() => {
+    // Save leaves the dialog when it is over, and may have held the focus.
+    if (over && document.activeElement === document.body) fieldRef.current?.focus();
+  }, [over]);
+  // Keep the proposal in memory, with no editable or hidden source in the DOM.
+  if (display.enabled) return null;
   const dirty = field !== undefined && draft !== field.value;
   const matches =
     field &&
@@ -314,8 +319,6 @@ function ReviewOfficeEdit({
    */
   const stop = async (why: "changed" | "unconfirmed") => {
     setStopped(why);
-    // Save is off from here on, and may have held the focus.
-    fieldRef.current?.focus();
     refresh();
     const now = await text(request).catch(() => undefined);
     if (!live.current || now?.kind !== "ready") return;
@@ -360,18 +363,19 @@ function ReviewOfficeEdit({
   // Read words count only while the preview knows of no newer version.
   const current =
     latest && (waiting || shown === latest.fileKey || !changed) ? latest.text : undefined;
+  const ended = !over
+    ? undefined
+    : stopped === "unconfirmed"
+      ? dirty
+        ? "Couldn't confirm the save. Copy your change, then check the file before trying again."
+        : "Couldn't confirm the save. Check the file before trying again."
+      : dirty
+        ? "The file changed. Copy your change, then choose the place again in the file."
+        : "The file changed. Choose the place again in the file.";
   const standing =
     notice ??
     (over
-      ? warning(
-          stopped === "unconfirmed"
-            ? dirty
-              ? "Couldn't confirm the save. Copy your change, then check the file before trying again."
-              : "Couldn't confirm the save. Check the file before trying again."
-            : dirty
-              ? "The file changed. Copy your change, then choose the place again in the file."
-              : "The file changed. Choose the place again in the file.",
-        )
+      ? undefined
       : reconnecting
         ? warning("Reconnecting to the thread. Save is unavailable.")
         : waiting
@@ -412,6 +416,12 @@ function ReviewOfficeEdit({
           </OctantAlert>
         ) : (
           <>
+            {/* First, because it decides what the person does with the rest. */}
+            {ended === undefined ? null : (
+              <OctantAlert layout="row" tone="warning">
+                {ended}
+              </OctantAlert>
+            )}
             {selection.kind === "slides" && (
               <OctantField>
                 <OctantFieldLabel htmlFor={partId}>Slide text</OctantFieldLabel>
@@ -463,21 +473,7 @@ function ReviewOfficeEdit({
               )}
             </OctantField>
             {standing === undefined ? null : (
-              <OctantAlert
-                action={
-                  over && dirty ? (
-                    <CopyChange
-                      change={draft}
-                      refused={() => {
-                        fieldRef.current?.focus();
-                        fieldRef.current?.select();
-                      }}
-                    />
-                  ) : undefined
-                }
-                layout="row"
-                tone={standing.tone}
-              >
+              <OctantAlert layout="row" tone={standing.tone}>
                 {standing.text}
               </OctantAlert>
             )}
@@ -493,9 +489,20 @@ function ReviewOfficeEdit({
         <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
-        <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
-          {saving ? "Saving…" : "Save"}
-        </OctantButton>
+        {/* Once Save is over, the way on stands in its place. */}
+        {!over ? (
+          <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </OctantButton>
+        ) : dirty ? (
+          <CopyChange
+            change={draft}
+            refused={() => {
+              fieldRef.current?.focus();
+              fieldRef.current?.select();
+            }}
+          />
+        ) : null}
       </OctantDialogFooter>
     </OctantDialog>
   );
