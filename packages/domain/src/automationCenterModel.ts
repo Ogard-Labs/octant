@@ -333,10 +333,104 @@ export interface AutomationThreadOption {
   readonly title: string;
 }
 
+/**
+ * An active named Code coordinator thread on an authorized Project of this
+ * window whose Playbooks can be managed from the Automation Center.
+ * Routing-only Project conversations and ordinary threads are excluded.
+ */
+export interface AutomationCoordinatorOption {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly threadId: string;
+  readonly title: string;
+}
+
+/**
+ * Resolve the exact coordinator thread for a linked same-thread Code routine
+ * using strict computer, Project and thread identity. Works even before the
+ * routine's first run and never guesses a replacement by name or Project.
+ */
+export function resolveAutomationPlaybookTarget(
+  automation: {
+    readonly hostId: string;
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+    readonly targetPolicy?: string | undefined;
+    readonly originThreadId?: string | undefined;
+  },
+  coordinators: ReadonlyArray<AutomationCoordinatorOption>,
+): AutomationCoordinatorOption | undefined {
+  if (
+    automation.mode !== THREAD_ROUTE.checkout ||
+    automation.targetPolicy !== "same-thread" ||
+    automation.originThreadId === undefined
+  ) {
+    return undefined;
+  }
+  const hostId = String(automation.hostId);
+  const projectId = String(automation.projectId);
+  const originThreadId = String(automation.originThreadId);
+  return coordinators.find(
+    (candidate) =>
+      String(candidate.hostId) === hostId &&
+      String(candidate.projectId) === projectId &&
+      String(candidate.threadId) === originThreadId,
+  );
+}
+
+/**
+ * Disambiguate coordinator Playbook choices by Project and thread title,
+ * escalating the distinguishing thread/Project/computer qualifier whenever
+ * shorter prefixes still collide.
+ */
+export function formatCoordinatorPlaybookChoiceLabel(
+  coordinator: AutomationCoordinatorOption,
+  all: ReadonlyArray<AutomationCoordinatorOption>,
+): string {
+  const base = `${coordinator.projectName} · ${coordinator.title}`;
+  const peers = all.filter(
+    (other) =>
+      (String(other.hostId) !== String(coordinator.hostId) ||
+        String(other.projectId) !== String(coordinator.projectId) ||
+        String(other.threadId) !== String(coordinator.threadId)) &&
+      `${other.projectName} · ${other.title}` === base,
+  );
+  if (peers.length === 0) return base;
+  const tagOf = (
+    candidate: AutomationCoordinatorOption,
+    kind: "prefix" | "affix" | "full",
+  ): string => {
+    const id = String(candidate.threadId);
+    if (kind === "prefix") return id.slice(0, 8);
+    if (kind === "affix" && id.length > 16) return `${id.slice(0, 8)}…${id.slice(-8)}`;
+    return id;
+  };
+  const isUnique = (format: (candidate: AutomationCoordinatorOption) => string): boolean => {
+    const own = format(coordinator);
+    return peers.every((other) => format(other) !== own);
+  };
+  for (const kind of ["prefix", "affix", "full"] as const) {
+    if (isUnique((candidate) => tagOf(candidate, kind))) {
+      return `${base} (${tagOf(coordinator, kind)})`;
+    }
+  }
+  const qualifiers = [String(coordinator.threadId)];
+  if (peers.some((other) => String(other.projectId) !== String(coordinator.projectId))) {
+    qualifiers.push(String(coordinator.projectId));
+  }
+  if (peers.some((other) => String(other.hostId) !== String(coordinator.hostId))) {
+    qualifiers.push(String(coordinator.hostId));
+  }
+  return `${base} (${qualifiers.join(" · ")})`;
+}
+
 export interface AutomationEditorCatalog {
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   /** The open threads this window lists, for a routine that runs in one. */
   readonly threads?: ReadonlyArray<AutomationThreadOption>;
+  /** Eligible named Code coordinators in this authorized window for Playbooks. */
+  readonly coordinators?: ReadonlyArray<AutomationCoordinatorOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   /**

@@ -389,9 +389,12 @@ export type ShellActions = {
     SetStateAction<ReadonlyMap<ThreadUtilityDockKey, ThreadId>>
   >;
   readonly setDockStatesByThread: ThreadUtilityPresentation["setDockStatesByThread"];
-  readonly setDraftError: Dispatch<SetStateAction<string | undefined>>;
+  readonly setDraftError: (value: SetStateAction<string | undefined>, target?: ThreadRoute) => void;
   readonly setDraftModelId: Dispatch<SetStateAction<ProviderModelId | undefined>>;
-  readonly setDraftPendingMessage: Dispatch<SetStateAction<string | undefined>>;
+  readonly setDraftPendingMessage: (
+    value: SetStateAction<string | undefined>,
+    target?: ThreadRoute,
+  ) => void;
   readonly setDraftProjectSelection: Dispatch<
     SetStateAction<Partial<Readonly<Record<ThreadRoute, ProjectId>>>>
   >;

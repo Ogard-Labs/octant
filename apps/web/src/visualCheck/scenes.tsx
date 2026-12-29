@@ -15,7 +15,7 @@ import { firstSelectableProviderSelection } from "../providers/firstSelectablePr
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
-import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
@@ -1727,6 +1727,47 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         />
       </Pane>
     ),
+  },
+  {
+    id: "automations-playbooks",
+    render: () => {
+      const baseCatalog = automationCatalog();
+      const firstProjectId = String(baseCatalog.projects[0]?.projectId ?? "project-1");
+      return (
+        <Pane>
+          <AutomationCenter
+            catalog={{
+              ...baseCatalog,
+              coordinators: [
+                {
+                  hostId: "local",
+                  projectId: firstProjectId,
+                  projectName: "Docs Project",
+                  threadId: "11111111-1111-4111-8111-111111111111",
+                  title: "Release lead",
+                },
+                {
+                  hostId: "local",
+                  projectId: "22222222-2222-4222-8222-222222222222",
+                  projectName: "Octant",
+                  threadId: "22222222-2222-4222-8222-222222222222",
+                  title: "Triage lead",
+                },
+              ],
+            }}
+            client={automationClient()}
+            displayTimeZone="UTC"
+            localHostId="local"
+            now={() => VISUAL_NOW}
+            playbooks={{
+              serverUrl: "http://127.0.0.1:1",
+              windowCapability: "visual-check",
+              client: VISUAL_PLAYBOOK_CLIENT,
+            }}
+          />
+        </Pane>
+      );
+    },
   },
   {
     id: "routine-webhook-conditions",

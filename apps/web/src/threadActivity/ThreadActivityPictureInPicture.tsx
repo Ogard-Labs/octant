@@ -588,13 +588,13 @@ export function startDesktopPictures(options: {
   let inFlight = false;
   let refusals = 0;
   let missedCaptures = 0;
+  let stopSchedule: (() => void) | undefined;
   const stop = () => {
     stopped = true;
-    window.clearInterval(timer);
-    document.removeEventListener("visibilitychange", onVisibility);
+    stopSchedule?.();
   };
   const take = () => {
-    if (stopped || inFlight || document.visibilityState === "hidden") return;
+    if (stopped || inFlight) return;
     inFlight = true;
     capture(request).then(
       (picture) => {
@@ -633,12 +633,10 @@ export function startDesktopPictures(options: {
       },
     );
   };
-  const onVisibility = () => {
-    if (document.visibilityState === "visible") take();
-  };
-  const timer = window.setInterval(take, options.intervalMs ?? DESKTOP_PREVIEW_INTERVAL_MS);
-  document.addEventListener("visibilitychange", onVisibility);
-  take();
+  stopSchedule = scheduleVisibleInterval(take, options.intervalMs ?? DESKTOP_PREVIEW_INTERVAL_MS, {
+    runImmediately: true,
+  });
+  if (stopped) stopSchedule();
   return stop;
 }
 

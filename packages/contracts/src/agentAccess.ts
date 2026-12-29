@@ -89,6 +89,47 @@ export const AGENT_GRANT_OPT_IN_TOOLS = [
   "set_thread_model",
 ] as const satisfies ReadonlyArray<AgentGrantTool>;
 
+/**
+ * Closed set of stable error categories shared by local stdio and private HTTP
+ * agent MCP tool responses (`structuredContent.error.category`).
+ */
+export const AGENT_MCP_ERROR_CATEGORIES = [
+  "invalid-argument",
+  "forbidden",
+  "not-found",
+  "rate-limited",
+  "unconfirmed",
+  "unavailable",
+  "failed",
+] as const;
+export const AgentMcpErrorCategory = Schema.Literals(AGENT_MCP_ERROR_CATEGORIES);
+export type AgentMcpErrorCategory = typeof AgentMcpErrorCategory.Type;
+
+/**
+ * Current state reported on `list_threads` summary rows. Aligns with
+ * `read_thread`'s four live states plus `"unknown"` when the host summary
+ * cannot determine live runtime status honestly.
+ */
+export const AGENT_THREAD_SUMMARY_STATUSES = [
+  "running",
+  "waiting-for-answer",
+  "waiting-for-person",
+  "idle",
+  "unknown",
+] as const;
+export const AgentThreadSummaryStatus = Schema.Literals(AGENT_THREAD_SUMMARY_STATUSES);
+export type AgentThreadSummaryStatus = typeof AgentThreadSummaryStatus.Type;
+
+/** Structured error payload returned alongside readable text on failed MCP tool calls. */
+export const AgentMcpToolError = Schema.Struct({
+  category: AgentMcpErrorCategory,
+  message: NonEmptyTrimmedString,
+  threadId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
+});
+export type AgentMcpToolError = typeof AgentMcpToolError.Type;
+
+export const MAX_AGENT_THREAD_LIST_CURSOR_LENGTH = 512;
+
 export const MAX_AGENT_GRANT_PROJECTS = 32;
 export const MAX_AGENT_GRANT_MODELS = 16;
 export const MAX_AGENT_GRANT_KEYS = 4;

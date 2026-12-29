@@ -5,11 +5,12 @@ import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-thread
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
+import { pairedComputerRefreshOwner } from "../host/pairedComputerRefresh";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { buildFolderlessThreadNavigation } from "../shell/navigationModel";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { documentIsVisible } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import { buildFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 
@@ -238,18 +239,29 @@ function watchComputers(
     }
     if (changed) update();
   };
-  const refresh = () => sync(true);
-  const stop = scheduleVisibleInterval(refresh, 30_000);
-  window.addEventListener("online", refresh);
+  let ready = false;
+  const subscription = pairedComputerRefreshOwner(transports).subscribe(
+    {
+      intervalMs: 30_000,
+      order: 1,
+      wantsHost: (hostId) => ready && (projectHosts === undefined || projectHosts.has(hostId)),
+      sync: ({ tick }) => {
+        if (!ready) return;
+        sync(tick);
+      },
+    },
+    { initialTick: false },
+  );
   return {
     follow(links: RequestedThreads, hosts: ReadonlySet<string> | undefined) {
+      ready = true;
       projectHosts = hosts;
       requested = links;
-      sync(false);
+      subscription.sync();
     },
     close() {
-      stop();
-      window.removeEventListener("online", refresh);
+      ready = false;
+      subscription.unsubscribe();
       for (const computer of computers.values()) computer.navigation?.abort();
       computers.clear();
     },

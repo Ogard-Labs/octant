@@ -11,6 +11,7 @@ import {
 
 const inbox: WindowPlace = { kind: "page", mode: "code", destination: "inbox" };
 const board: WindowPlace = { kind: "page", mode: "code", destination: "thread-board" };
+const review: WindowPlace = { kind: "page", mode: "code", destination: "review" };
 const paneId = decodePaneId("10000000-0000-4000-8000-000000000001");
 const tabIds = new Map<string, string>();
 const thread = (name: string): WindowPlace => {
@@ -86,5 +87,54 @@ describe("window history", () => {
     rerender({ current: thread("a") });
     expect(result.current.canGoBack).toBe(false);
     expect(result.current.canGoForward).toBe(true);
+  });
+
+  it("keeps Review as a distinct history step when Board is on or off, and skips disabled Board", async () => {
+    let boardEnabled = true;
+    const restore = vi.fn(
+      async (place: WindowPlace) =>
+        !(place.kind === "page" && place.destination === "thread-board" && !boardEnabled),
+    );
+    const { result, rerender } = renderHook(
+      ({ current }: { current: WindowPlace }) => useWindowHistory(current, restore),
+      { initialProps: { current: thread("a") } },
+    );
+    rerender({ current: review });
+    rerender({ current: board });
+    rerender({ current: inbox });
+
+    // With Board enabled, Back visits Board, then Review, and Forward returns to Board and Inbox.
+    await act(async () => result.current.goBack());
+    expect(restore).toHaveBeenLastCalledWith(board);
+    rerender({ current: board });
+
+    await act(async () => result.current.goBack());
+    expect(restore).toHaveBeenLastCalledWith(review);
+    rerender({ current: review });
+
+    await act(async () => result.current.goForward());
+    expect(restore).toHaveBeenLastCalledWith(board);
+    rerender({ current: board });
+
+    await act(async () => result.current.goForward());
+    expect(restore).toHaveBeenLastCalledWith(inbox);
+    rerender({ current: inbox });
+
+    // Once Board is disabled, Back skips Board and still restores Review as its own step.
+    boardEnabled = false;
+    restore.mockClear();
+    await act(async () => result.current.goBack());
+    expect(restore).toHaveBeenNthCalledWith(1, board);
+    expect(restore).toHaveBeenNthCalledWith(2, review);
+    rerender({ current: review });
+    expect(result.current.canGoBack).toBe(true);
+    expect(result.current.canGoForward).toBe(true);
+
+    // Forward from Review goes straight back to Inbox because disabled Board was dropped.
+    restore.mockClear();
+    await act(async () => result.current.goForward());
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenLastCalledWith(inbox);
+    rerender({ current: inbox });
   });
 });

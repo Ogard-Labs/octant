@@ -375,6 +375,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
+  { id: "automations-playbooks", narrow: true },
   ...WORKFLOW_RUN_SCENES,
   ...WORKFLOW_SHEET_SCENES,
   // The everyday menus and small dialogs, each open.

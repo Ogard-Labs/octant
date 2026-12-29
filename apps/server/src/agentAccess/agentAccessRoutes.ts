@@ -1,7 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_SCOPE, AGENT_PROOF_HEADER } from "@octant/contracts";
 import {
   agentToolList,
   callAgentTool,
+  formatAgentToolResponse,
   initializeResult,
   type ToolAnswer,
 } from "@octant/cli/agent-tools";
@@ -38,6 +40,8 @@ export interface AgentAccessListenerRouteOptions {
   readonly version: string;
   readonly pollIntervalMs?: number;
   readonly events?: AgentEventRoutes;
+  /** Optional secret key for authenticating `list_threads` continuation cursors. */
+  readonly cursorKey?: Uint8Array;
   /**
    * Whether remote access is paused, read again once a request's body has
    * arrived: the pause may have been made while it was still uploading,
@@ -63,6 +67,7 @@ export function createAgentAccessListenerRouteHandler(
   facts?: Pick<RemoteRouteFacts, "sourceClass">,
   pauseSignal?: AbortSignal,
 ) => Promise<Response | undefined> {
+  const cursorKey = options.cursorKey ?? randomBytes(32);
   return async (request, facts, pauseSignal) => {
     const url = new URL(request.url);
     if (
@@ -229,22 +234,15 @@ export function createAgentAccessListenerRouteHandler(
       openSession: async () => createAgentSession({ grant, signal, deps: options.session }),
       signal,
       policy,
+      cursorKey,
+      includeLocalDeepLinks: sourceClass === "loopback",
       ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
     }).catch((error: unknown): ToolAnswer => ({
       value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
       isError: true,
+      errorCategory: "failed",
     }));
-    const answer = (value: ToolAnswer) =>
-      complete({
-        content: [
-          {
-            type: "text",
-            text:
-              typeof value.value === "string" ? value.value : JSON.stringify(value.value, null, 2),
-          },
-        ],
-        ...(value.isError ? { isError: true } : {}),
-      });
+    const answer = (value: ToolAnswer) => complete(formatAgentToolResponse(value));
     if (!(request.headers.get("accept") ?? "").includes("text/event-stream")) {
       return rpc(answer(await call));
     }

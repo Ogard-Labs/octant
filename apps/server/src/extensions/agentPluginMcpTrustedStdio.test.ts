@@ -398,4 +398,105 @@ describe("AgentPluginMcpSessionManager Strict vs non-Strict trusted stdio", () =
     expect(manager.sessions()[0]?.reach).toBe("confined-stdio");
     await manager.drainAll();
   });
+
+  it("refuses cached relaxed stdio execution immediately when Strict turns on or allowNetwork changes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-mcp-strict-lazy-"));
+    tempDirs.push(dir);
+    const binDir = join(dir, "bin");
+    const pluginRoot = join(dir, "plugin");
+    const pluginDataRoot = join(dir, "data");
+    await mkdir(binDir, { recursive: true });
+    await mkdir(pluginRoot, { recursive: true });
+    await mkdir(pluginDataRoot, { recursive: true });
+
+    const launcher = join(binDir, "npx");
+    await writeFile(launcher, "#!/usr/bin/env node\nconsole.log('noop');\n", "utf8");
+    await chmod(launcher, 0o755);
+
+    const mcpJson = JSON.stringify({
+      $schema: AGENT_PLUGINS_MCP_SCHEMA,
+      mcpServers: {
+        custom: { type: "stdio", command: "npx", args: ["-y", "example-mcp"], env: {} },
+      },
+    });
+    const fakeStore = {
+      contentRoot: () => pluginRoot,
+      readVerifiedConfiguration: async () => mcpJson,
+      pluginDataRoot: () => pluginDataRoot,
+    };
+    const sourceRef = "local-folder:custom-launcher";
+    let strictMode = false;
+    let allowNetwork = true;
+    const relaxedFake = createFakeMcpSupervisor();
+    const manager = new AgentPluginMcpSessionManager({
+      store: fakeStore,
+      stdioSupervisor: relaxedFake.supervisor,
+      platform: "darwin",
+      baseEnv: { PATH: "/usr/bin:/bin", HOME: dir },
+      hostPath: binDir,
+      isUserAddedSource: (ref) => ref === sourceRef,
+      addedByHandSource: (ref) => ref === sourceRef,
+      allowNetworkForSource: (ref) => ref === sourceRef && allowNetwork,
+      strictForScope: () => strictMode,
+      authorizeToolCall: async () => true,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+    });
+
+    const thread1 = makeEffectiveSnapshot(sourceRef);
+    const thread2 = {
+      ...thread1,
+      scope: {
+        ...thread1.scope,
+        threadId: "55000000-0000-4000-8000-000000000099",
+      },
+    } as ExtensionEffectiveSnapshot;
+
+    // Cold discovery on thread 1, cached deferred hit on thread 2.
+    await manager.reconcile(thread1);
+    await manager.reconcile(thread2);
+    expect(relaxedFake.launches).toHaveLength(1);
+    const tool2 = manager.toolDefinitionsFor(
+      "42700000-0000-4000-8000-000000000002",
+      "mcp-custom",
+      thread2.scope,
+    )[0];
+    if (tool2 === undefined) throw new Error("Expected cached tool on thread 2.");
+
+    // Enabling Strict before first call refuses without starting a process.
+    strictMode = true;
+    const refusedStrict = await manager.createToolExecutionPort().execute({
+      windowId: "55000000-0000-4000-8000-000000000098" as never,
+      thread: {
+        id: String(thread2.scope.threadId),
+        projectId: String(thread2.scope.projectId),
+      },
+      name: tool2.name,
+      inputJson: "{}",
+    });
+    expect(refusedStrict.isError).toBe(true);
+    expect(relaxedFake.launches).toHaveLength(1);
+
+    // Reconciling under Strict also refuses launcher instead of hitting the old relaxed cache.
+    await manager.reconcile(thread2);
+    expect(relaxedFake.launches).toHaveLength(1);
+    expect(manager.failedComponents()).toHaveLength(1);
+
+    // Turning Strict back off and flipping allowNetwork off misses the old allowNetwork=true cache.
+    strictMode = false;
+    allowNetwork = false;
+    const thread3 = {
+      ...thread1,
+      scope: {
+        ...thread1.scope,
+        threadId: "55000000-0000-4000-8000-000000000100",
+      },
+    } as ExtensionEffectiveSnapshot;
+    await manager.reconcile(thread3);
+    expect(relaxedFake.launches).toHaveLength(2);
+    expect(manager.sessions().at(-1)?.reach).toBe("confined-stdio");
+    await manager.drainAll();
+  });
 });

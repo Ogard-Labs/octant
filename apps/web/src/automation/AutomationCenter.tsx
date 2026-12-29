@@ -14,6 +14,7 @@ import type {
 } from "@octant/contracts";
 import type { AutomationClient, AutomationClientCommand } from "@octant/client-runtime";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
+import type { PlaybookClient } from "@octant/client-runtime/playbook-client";
 import { environmentLabel as sharedEnvironmentLabel } from "@octant/client-runtime/environment-selection";
 import {
   arrangeItems,
@@ -101,11 +102,19 @@ import {
   automationRunThreadTarget,
   automationTriggerSummary,
   formatAutomationInstant,
+  formatCoordinatorPlaybookChoiceLabel,
+  resolveAutomationPlaybookTarget,
+  type AutomationCoordinatorOption,
   type AutomationEditorCatalog,
   type AutomationFormatOptions,
   type AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
 import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
+import {
+  RetryOnLoadFailure,
+  retryableLazy,
+  type RetryableLazy,
+} from "../checkout/RetryOnLoadFailure";
 import {
   useAutomationCenterController,
   type AutomationCenterController,
@@ -129,6 +138,26 @@ import { StatusMark } from "../ui/StatusMark";
 const WorkflowsView = lazy(() =>
   import("./workflows/WorkflowsView").then((module) => ({ default: module.WorkflowsView })),
 );
+// Reuse the coordinator's lazy Playbooks dialog so both entry points share one
+// client, command set, confirmation flow and zero startup bundle cost.
+const CoordinatorPlaybooksPanel = retryableLazy(
+  () => import("../checkout/CoordinatorPlaybooksPanel"),
+);
+
+function LoadedPlaybooksPanel<P extends object>(input: {
+  readonly part: RetryableLazy<P>;
+  readonly props: P;
+}) {
+  const Part = input.part.current();
+  return <Part {...input.props} />;
+}
+
+export interface AutomationPlaybooksProps {
+  readonly serverUrl: string;
+  readonly windowCapability: string;
+  /** Optional injected client for deterministic tests. */
+  readonly client?: Pick<PlaybookClient, "read" | "execute">;
+}
 
 type AutomationSection = "routines" | "workflows";
 
@@ -137,6 +166,11 @@ export interface AutomationCenterProps {
   readonly catalog: AutomationEditorCatalog;
   readonly notificationClient?: AutomationNotificationClient;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
+  /**
+   * Authorized host credentials for opening the existing coordinator Playbooks
+   * dialog from Automations. Absent when this window has no capability.
+   */
+  readonly playbooks?: AutomationPlaybooksProps;
   /** Narrow layouts show one full-height detail view and preserve list state. */
   readonly narrow?: boolean;
   /** IANA timezone for display instants; defaults to the viewer's local zone. */
@@ -220,7 +254,40 @@ export function AutomationCenter(props: AutomationCenterProps) {
   }, [editor.kind, props.client]);
   const [describeRequest, setDescribeRequest] = useState<string>();
   const [pendingFocusId, setPendingFocusId] = useState<string | undefined>(undefined);
+  const [selectedPlaybookTarget, setSelectedPlaybookTarget] =
+    useState<AutomationCoordinatorOption>();
+  const playbookRestoreFocusRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const coordinators = props.catalog.coordinators ?? [];
+  const activePlaybookTarget =
+    selectedPlaybookTarget === undefined || props.playbooks === undefined
+      ? undefined
+      : coordinators.find(
+          (candidate) =>
+            String(candidate.hostId) === String(selectedPlaybookTarget.hostId) &&
+            String(candidate.projectId) === String(selectedPlaybookTarget.projectId) &&
+            String(candidate.threadId) === String(selectedPlaybookTarget.threadId),
+        );
+  useEffect(() => {
+    if (selectedPlaybookTarget !== undefined && activePlaybookTarget === undefined) {
+      setSelectedPlaybookTarget(undefined);
+    }
+  }, [activePlaybookTarget, selectedPlaybookTarget]);
+  const openPlaybooks = (
+    target: AutomationCoordinatorOption,
+    trigger: HTMLElement | null,
+  ): void => {
+    if (props.playbooks === undefined) return;
+    const matched = coordinators.find(
+      (candidate) =>
+        String(candidate.hostId) === String(target.hostId) &&
+        String(candidate.projectId) === String(target.projectId) &&
+        String(candidate.threadId) === String(target.threadId),
+    );
+    if (matched === undefined) return;
+    playbookRestoreFocusRef.current = trigger;
+    setSelectedPlaybookTarget(matched);
+  };
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [view, setView] = useState<"list" | "calendar">("list");
   const [calendarMonth, setCalendarMonth] = useState<string | undefined>(undefined);
@@ -527,6 +594,18 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 ) : null}
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
+                !hasActiveFilters &&
+                props.playbooks !== undefined &&
+                coordinators.length > 0 ? (
+                  <SurfaceSection label="Coordinator playbooks">
+                    <AutomationPlaybooksControl
+                      coordinators={coordinators}
+                      onOpen={openPlaybooks}
+                    />
+                  </SurfaceSection>
+                ) : null}
+                {controller.list.status === "ready" &&
+                controller.list.items.length === 0 &&
                 !hasActiveFilters ? null : (
                   <div
                     aria-label="Automation controls"
@@ -547,6 +626,12 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       <span className="oct-meta automation-center__totals">
                         {automationTotalsLine(listTotals)}
                       </span>
+                    )}
+                    {props.playbooks === undefined || coordinators.length === 0 ? null : (
+                      <AutomationPlaybooksControl
+                        coordinators={coordinators}
+                        onOpen={openPlaybooks}
+                      />
                     )}
                     <FilterMenu count={filterCount} onReset={resetFilters}>
                       <FilterMenuGroup<ListStatusFilter>
@@ -650,6 +735,8 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     onShowCompleted={() => setIncludeCompleted(true)}
                     onRunCommand={runSummaryCommand}
                     onSelect={selectRow}
+                    coordinators={coordinators}
+                    {...(props.playbooks === undefined ? {} : { onOpenPlaybooks: openPlaybooks })}
                     projectNames={projectNames}
                     environmentLabel={environmentLabel}
                     {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
@@ -710,14 +797,81 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   {...(props.onOpenThread === undefined
                     ? {}
                     : { onOpenThread: props.onOpenThread })}
+                  coordinators={coordinators}
+                  {...(props.playbooks === undefined ? {} : { onOpenPlaybooks: openPlaybooks })}
                   projectNames={projectNames}
                 />
               </div>
             )}
           </div>
+          {activePlaybookTarget !== undefined && props.playbooks !== undefined ? (
+            <RetryOnLoadFailure onRetry={CoordinatorPlaybooksPanel.retry} what="Playbooks">
+              <Suspense fallback={null}>
+                <LoadedPlaybooksPanel
+                  key={`${activePlaybookTarget.hostId}:${activePlaybookTarget.projectId}:${activePlaybookTarget.threadId}`}
+                  part={CoordinatorPlaybooksPanel}
+                  props={{
+                    coordinatorThreadId: activePlaybookTarget.threadId,
+                    onClose: () => setSelectedPlaybookTarget(undefined),
+                    restoreFocus: playbookRestoreFocusRef,
+                    serverUrl: props.playbooks.serverUrl,
+                    windowCapability: props.playbooks.windowCapability,
+                    ...(props.playbooks.client === undefined
+                      ? {}
+                      : { client: props.playbooks.client }),
+                  }}
+                />
+              </Suspense>
+            </RetryOnLoadFailure>
+          ) : null}
         </>
       )}
     </Surface>
+  );
+}
+
+function AutomationPlaybooksControl(props: {
+  readonly coordinators: ReadonlyArray<AutomationCoordinatorOption>;
+  readonly onOpen: (target: AutomationCoordinatorOption, trigger: HTMLElement | null) => void;
+}) {
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const first = props.coordinators[0];
+  if (first === undefined) return null;
+  if (props.coordinators.length === 1) {
+    return (
+      <OctantButton
+        onClick={(event) => props.onOpen(first, event.currentTarget)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        Playbooks
+      </OctantButton>
+    );
+  }
+  return (
+    <OctantMenuRoot>
+      <OctantMenuTrigger
+        ref={menuTriggerRef}
+        render={<OctantButton size="sm" type="button" variant="outline" />}
+      >
+        Playbooks
+      </OctantMenuTrigger>
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="end">
+          <OctantMenuPopup aria-label="Coordinator playbooks">
+            {props.coordinators.map((coordinator) => (
+              <OctantMenuItem
+                key={`${coordinator.hostId}:${coordinator.projectId}:${coordinator.threadId}`}
+                onClick={() => props.onOpen(coordinator, menuTriggerRef.current)}
+              >
+                {formatCoordinatorPlaybookChoiceLabel(coordinator, props.coordinators)}
+              </OctantMenuItem>
+            ))}
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
   );
 }
 
@@ -735,6 +889,11 @@ function AutomationListBody(props: {
     successNotice: string,
   ) => Promise<void>;
   readonly onSelect: (automationId: string) => void;
+  readonly coordinators: ReadonlyArray<AutomationCoordinatorOption>;
+  readonly onOpenPlaybooks?: (
+    target: AutomationCoordinatorOption,
+    trigger: HTMLElement | null,
+  ) => void;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly environmentLabel: (hostId: string) => string;
   readonly localHostId?: string;
@@ -1001,6 +1160,25 @@ function AutomationListBody(props: {
                             <OctantMenuItem onClick={() => props.onSelect(String(summary.id))}>
                               Open details
                             </OctantMenuItem>
+                            {(() => {
+                              const playbookTarget =
+                                props.onOpenPlaybooks === undefined
+                                  ? undefined
+                                  : resolveAutomationPlaybookTarget(summary, props.coordinators);
+                              if (playbookTarget === undefined) return null;
+                              return (
+                                <OctantMenuItem
+                                  onClick={() => {
+                                    const row = props.listRef.current?.querySelector<HTMLElement>(
+                                      `[data-automation-row="${String(summary.id)}"]`,
+                                    );
+                                    props.onOpenPlaybooks?.(playbookTarget, row ?? null);
+                                  }}
+                                >
+                                  Playbooks
+                                </OctantMenuItem>
+                              );
+                            })()}
                             {summary.lifecycle === "archived" ? null : (
                               <>
                                 <OctantMenuItem
@@ -1138,6 +1316,11 @@ function AutomationDetail(props: {
   readonly onBack: () => void;
   readonly onEdit: () => void;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
+  readonly coordinators: ReadonlyArray<AutomationCoordinatorOption>;
+  readonly onOpenPlaybooks?: (
+    target: AutomationCoordinatorOption,
+    trigger: HTMLElement | null,
+  ) => void;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly webhookDeliveries?: LoadWebhookDeliveries;
 }) {
@@ -1170,6 +1353,10 @@ function AutomationDetail(props: {
   const runs = controller.detail.runs;
   const latestRun = runs[0];
   const activeRun = runs.find((run) => automationRunIsActive(run.lifecycle));
+  const playbookTarget =
+    props.onOpenPlaybooks === undefined
+      ? undefined
+      : resolveAutomationPlaybookTarget(automation, props.coordinators);
 
   return (
     <section aria-label="Automation details" className="automation-detail">
@@ -1268,6 +1455,15 @@ function AutomationDetail(props: {
         <OctantButton onClick={props.onEdit} type="button" variant="outline">
           Edit
         </OctantButton>
+        {playbookTarget === undefined ? null : (
+          <OctantButton
+            onClick={(event) => props.onOpenPlaybooks?.(playbookTarget, event.currentTarget)}
+            type="button"
+            variant="outline"
+          >
+            Playbooks
+          </OctantButton>
+        )}
         {automation.lifecycle === "enabled" ? (
           <OctantButton
             onClick={() =>
