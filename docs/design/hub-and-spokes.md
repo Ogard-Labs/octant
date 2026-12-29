@@ -669,7 +669,9 @@ the CLI. The hub depends on that:
 
 ### Roles
 
-- **Hub.** The person turns it on in a running Octant: Settings › Computers & devices › **Act as hub**, or `octant hub enable`. It needs a running private
+- **Hub.** A computer that already acts as one keeps the role until its person
+  turns it off, and nobody has been able to turn it on since 2026-12-14, when
+  [direct pairing](#direct-computer-links) took its place. It needs a running private
   listener on a Tailscale or LAN address. The hub keeps the roster, shows the
   join code, and may run the wake service and the push sender (each its own
   switch, off by default). The hub is also its own spoke for its own threads,

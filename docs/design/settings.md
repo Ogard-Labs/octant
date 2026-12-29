@@ -829,7 +829,7 @@ the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
 hidden, so its row says "Always shown" in the menu's place, a row the sidebar cannot draw
 yet says what it waits for beside its name ("Appears once GitHub is connected",
 2026-12-28), and only the
-workspace destinations (Agents, Automations, Artifacts) can wait under More; and the
+workspace destinations (To-dos, Board, Agents, Automations, Artifacts) can wait under More; and the
 More row), **Background**, and **Thread rows**: the slot-based row editor on the page itself, one
 list at a time (Activity, Projects, the sidebar's own names for the two views whose rows differ), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
