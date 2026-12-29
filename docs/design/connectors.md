@@ -936,8 +936,8 @@ eligibility and reasons (never unrelated disabled, untrusted, or
 Agent-access-Off installations, other Projects, sibling threads, raw commands,
 paths, URLs, headers, secrets, or unfiltered stderr). In attended Work and Code
 turns, Plan-safe `suggest` accepts either 1 Project override change or a strict
-1-for-1 substitution (1 removal plus 1 pin), records an ephemeral expiring
-window-scoped proposal with zero config mutations, and surfaces a locked
+1-for-1 substitution (1 effective removal plus 1 effective addition), records an
+ephemeral expiring window-scoped proposal with zero config mutations, and surfaces a locked
 proposal card above the composer (`POST /api/extensions/project-offer-proposals`).
 Confirmation checks caller authority and scope revocation before consuming,
 revalidates active thread/Project binding, extension existence, installation

@@ -1472,33 +1472,48 @@ describe("public plan-proposal platform tool seam", () => {
     });
     expect(swap).toMatchObject({ result: { status: "proposed", proposalId: "prop-1" } });
 
-    // Two pins rejected (not a 1-for-1 swap)
-    const twoPins = await codeSet.execute({
+    // Valid structural 2-change swap using suppress + inherit (e.g. restoring an inherited offer)
+    // delegates effective-direction validation to the host proposal service.
+    const restoreSwap = await codeSet.execute({
+      name: CONNECTORS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "suggest",
+        changes: [
+          { extensionId: "ext-old", mode: "suppress" },
+          { extensionId: "ext-inherited", mode: "inherit" },
+        ],
+        reason: "Restore inherited server instead.",
+      }),
+    });
+    expect(restoreSwap).toMatchObject({ result: { status: "proposed", proposalId: "prop-1" } });
+
+    // Structural validation still rejects duplicate extensionIds and >2 changes before calling host.
+    const duplicateIds = await codeSet.execute({
       name: CONNECTORS_TOOL_NAME,
       inputJson: JSON.stringify({
         operation: "suggest",
         changes: [
           { extensionId: "ext-a", mode: "pin" },
-          { extensionId: "ext-b", mode: "pin" },
+          { extensionId: "ext-a", mode: "suppress" },
         ],
-        reason: "Pin two unrelated servers.",
+        reason: "Duplicate extension.",
       }),
     });
-    expect(twoPins).toMatchObject({ isError: true, result: { error: "invalid" } });
+    expect(duplicateIds).toMatchObject({ isError: true, result: { error: "invalid" } });
 
-    // Two removals rejected
-    const twoRemovals = await codeSet.execute({
+    const tooMany = await codeSet.execute({
       name: CONNECTORS_TOOL_NAME,
       inputJson: JSON.stringify({
         operation: "suggest",
         changes: [
           { extensionId: "ext-a", mode: "suppress" },
-          { extensionId: "ext-b", mode: "inherit" },
+          { extensionId: "ext-b", mode: "pin" },
+          { extensionId: "ext-c", mode: "inherit" },
         ],
-        reason: "Remove two.",
+        reason: "Three changes.",
       }),
     });
-    expect(twoRemovals).toMatchObject({ isError: true, result: { error: "invalid" } });
+    expect(tooMany).toMatchObject({ isError: true, result: { error: "invalid" } });
 
     // Revoked turn authority refuses inspect & suggest immediately
     allowed = false;
@@ -1507,6 +1522,6 @@ describe("public plan-proposal platform tool seam", () => {
       inputJson: JSON.stringify({ operation: "inspect" }),
     });
     expect(revoked).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
-    expect(suggest).toHaveBeenCalledTimes(2);
+    expect(suggest).toHaveBeenCalledTimes(3);
   });
 });

@@ -2362,7 +2362,7 @@ const CONNECTORS_READ_ONLY_HELP =
 
 const CONNECTORS_HELP = [
   CONNECTORS_READ_ONLY_HELP,
-  "suggest { changes, reason }: suggests either 1 Project override (inherit, pin, or suppress) or a 1-for-1 swap (1 suppress/inherit + 1 pin) for the person to review. Plan-safe; applies nothing until confirmed.",
+  "suggest { changes, reason }: suggests either 1 Project override (inherit, pin, or suppress) or a 1-for-1 swap (1 effective removal + 1 effective addition) for the person to review. Plan-safe; applies nothing until confirmed.",
 ].join("\n");
 
 const CONNECTOR_OFFER_MODES = new Set(["inherit", "pin", "suppress"]);
@@ -2375,7 +2375,7 @@ function validateConnectorSuggestChanges(
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 2) {
     return {
       ok: false,
-      message: "Provide 1 change or a 1-for-1 swap (2 changes: 1 removal and 1 pin).",
+      message: "Provide 1 change or a 1-for-1 swap (2 changes).",
     };
   }
   const parsed: PlatformConnectorsSuggestChange[] = [];
@@ -2407,26 +2407,6 @@ function validateConnectorSuggestChanges(
       extensionId,
       mode: mode as PlatformConnectorsSuggestChange["mode"],
     });
-  }
-  if (parsed.length === 2) {
-    const [first, second] = parsed;
-    if (first === undefined || second === undefined) {
-      return {
-        ok: false,
-        message: "Provide 1 change or a 1-for-1 swap (2 changes: 1 removal and 1 pin).",
-      };
-    }
-    const pinCount = Number(first.mode === "pin") + Number(second.mode === "pin");
-    const removalCount =
-      Number(first.mode === "suppress" || first.mode === "inherit") +
-      Number(second.mode === "suppress" || second.mode === "inherit");
-    if (pinCount !== 1 || removalCount !== 1) {
-      return {
-        ok: false,
-        message:
-          "A two-change suggestion must be a strict 1-for-1 swap: one removal (suppress or inherit) and one addition (pin).",
-      };
-    }
   }
   return { ok: true, changes: parsed };
 }

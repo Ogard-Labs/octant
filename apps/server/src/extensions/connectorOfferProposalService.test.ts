@@ -1000,9 +1000,25 @@ describe("octant_connectors tool and ConnectorOfferProposalService", () => {
     expect(singleTransitions).toHaveLength(12);
 
     const h = harness();
+    const productionTool = createConnectorsAgentTools({
+      mode: "code",
+      threadId,
+      projectId: String(projectId),
+      windowId,
+      isRestrictedDevice: false,
+      allowed: () => true,
+      inPlan: () => false,
+      fullAccess: () => false,
+      inspectThread: async () => undefined,
+      proposals: h.service,
+    });
+    if (productionTool === undefined) throw new Error("expected octant_connectors tool");
+
     let totalChecked = 0;
     let totalAccepted = 0;
     let totalRefused = 0;
+    let totalToolAccepted = 0;
+    let totalToolRefused = 0;
 
     for (const a of singleTransitions) {
       for (const b of singleTransitions) {
@@ -1016,6 +1032,7 @@ describe("octant_connectors tool and ConnectorOfferProposalService", () => {
         ]);
 
         const journalBeforePropose = h.journalCount();
+        const reason = `Test swap A(${a.from}->${a.to}, inh=${String(a.inherited)}) B(${b.from}->${b.to}, inh=${String(b.inherited)})`;
         const result = await h.service.propose({
           scopeId: windowId,
           mode: "code",
@@ -1025,7 +1042,7 @@ describe("octant_connectors tool and ConnectorOfferProposalService", () => {
             { extensionId: extA, mode: a.to },
             { extensionId: extB, mode: b.to },
           ],
-          reason: `Test swap A(${a.from}->${a.to}, inh=${String(a.inherited)}) B(${b.from}->${b.to}, inh=${String(b.inherited)})`,
+          reason,
         });
 
         expect(h.journalCount()).toBe(journalBeforePropose);
@@ -1051,12 +1068,38 @@ describe("octant_connectors tool and ConnectorOfferProposalService", () => {
           expect(result.status, label).toBe("refused");
           totalRefused += 1;
         }
+
+        // Exercise the exact same combination through the production octant_connectors tool.
+        const toolOutcome = await productionTool.execute({
+          name: "octant_connectors",
+          inputJson: JSON.stringify({
+            operation: "suggest",
+            changes: [
+              { extensionId: extA, mode: a.to },
+              { extensionId: extB, mode: b.to },
+            ],
+            reason,
+          }),
+        });
+        expect(h.journalCount()).toBe(journalBeforePropose);
+
+        if (expectedValid) {
+          expect(toolOutcome.isError, `tool ${label}`).toBeUndefined();
+          expect(toolOutcome.result, `tool ${label}`).toMatchObject({ status: "proposed" });
+          totalToolAccepted += 1;
+          h.service.forgetThread(threadId);
+        } else {
+          expect(toolOutcome.isError, `tool ${label}`).toBe(true);
+          totalToolRefused += 1;
+        }
       }
     }
 
     expect(totalChecked).toBe(144);
     expect(totalAccepted).toBe(32);
     expect(totalRefused).toBe(112);
+    expect(totalToolAccepted).toBe(32);
+    expect(totalToolRefused).toBe(112);
   });
 
   it("closes 2-connector swap account-binding races in both directions via synchronous auth revision check", async () => {
