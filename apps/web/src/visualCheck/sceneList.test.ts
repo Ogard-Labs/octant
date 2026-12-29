@@ -83,7 +83,7 @@ it("measures every Settings page wide and narrow without asking for a picture of
   expect(SCENE_LIST.every((scene) => !scene.id.startsWith("settings-page-"))).toBe(true);
 });
 
-it("measures a thread of a few words under Environment's card, a desk where four threads wait, and Usage without prices", () => {
+it("measures a thread of a few words under Environment's card, a desk where four threads wait, and the Settings pages a computer must answer for", () => {
   const measured = visualShots().filter(
     (shot) => !shot.picture && !shot.scene.startsWith("settings-page-"),
   );
@@ -92,6 +92,7 @@ it("measures a thread of a few words under Environment's card, a desk where four
     ["shell-environment-margin", [FULL]],
     ["zen-requests", SMALL_DESKS],
     ["settings-usage-unpriced", [NARROW]],
+    ["settings-threads-access", [NARROW]],
     ["connector-library", [NARROW]],
   ]);
 });
