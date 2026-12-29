@@ -7,6 +7,7 @@ import type {
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,7 +20,6 @@ import {
 import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -31,9 +31,11 @@ import { CloudCopyForm, copyDestinations, selectionLabels } from "./CloudDocumen
 import { CloudEntries } from "./CloudFolder";
 import { CloudDocumentText, passageName } from "./CloudDocumentText";
 import { CloudPane } from "./CloudPane";
-import { CloudSheetRange } from "./CloudSheetRange";
+import { CloudSheetRange, UNCERTAIN_RANGE } from "./CloudSheetRange";
 import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
+import { rangeCells } from "./sheetRangeText";
 import { useCloudWrite } from "./useCloudWrite";
+import { useSheetRangeEdit } from "./useSheetRangeEdit";
 
 type Opened = Extract<CloudDocumentOpenResult, { outcome: "opened" }>;
 type Draft = NonNullable<Opened["draft"]> & {
@@ -416,19 +418,48 @@ function Selection(
   const destinations = copyDestinations(documents, opened.copyFormat, opened.copyDestinationRef);
   const canCopy = opened.canCopy && destinations.length > 0;
   const editable = writable && (canSave || canCopy);
-  const rangePreview =
-    base.content.kind === "formula" && base.content.anchor.includes(":") ? (
-      <CloudSheetRange
-        anchor={base.content.anchor}
-        note={
-          // An account that can only read says so in the line over the page.
-          (writable && !editable && !dirty ? "These cells can only be read here. " : "") +
-          "Formats and formula results aren't shown."
+  const change = useCallback((text: string) => {
+    setSuccess(undefined);
+    setChecked(undefined);
+    setEdit((current) => (current.kind === "bytes" ? current : { ...current, text }));
+  }, []);
+  const isRange = edit.kind === "formula" && edit.anchor.includes(":");
+  // A range is one table, read and edited in the same cells, or one text where
+  // its cells are uncertain. Decided once for what was opened, so that a text
+  // being corrected is never swapped for a table under the caret.
+  const [asTable] = useState(
+    () => edit.kind === "formula" && rangeCells(edit.anchor, edit.text) !== undefined,
+  );
+  const sheet = useSheetRangeEdit(
+    asTable && edit.kind === "formula" && base.content.kind === "formula"
+      ? {
+          anchor: edit.anchor,
+          text: edit.text,
+          original: base.content.text,
+          word: compare ? "Now" : "Was",
+          held: display.enabled || !editable || locked || changedAnchor,
+          onChange: change,
         }
-        text={base.content.text}
-        title={compare ? "Current version" : undefined}
-      />
-    ) : null;
+      : undefined,
+  );
+  // An account that can only read says so in the line over the page.
+  const rangeNote =
+    (writable && !editable && !dirty ? "These cells can only be read here. " : "") +
+    "Formats and formula results aren't shown.";
+  const uncertainOriginal =
+    isRange &&
+    base.content.kind === "formula" &&
+    rangeCells(base.content.anchor, base.content.text) === undefined;
+  const unsaved =
+    asTable && sheet.count !== undefined
+      ? compare
+        ? sheet.count === 1
+          ? "1 cell differs from the current version"
+          : `${sheet.count} cells differ from the current version`
+        : sheet.count === 1
+          ? "1 unsaved change"
+          : `${sheet.count} unsaved changes`
+      : "Unsaved changes";
 
   function finish(
     result: CloudDocumentResult,
@@ -518,12 +549,6 @@ function Selection(
         onCopy={save}
       />
     ) : null;
-  const change = (value: string) => {
-    if (edit.kind === "bytes") return;
-    setSuccess(undefined);
-    setChecked(undefined);
-    setEdit({ ...edit, text: value });
-  };
   const outcomeParts = (
     <>
       {checked && !describedByDraft && (
@@ -635,8 +660,16 @@ function Selection(
                 The original changed. Your edits are still here.
               </OctantAlert>
               {base.content.kind !== "bytes" && (
-                <div className={"grid min-w-0 " + (rangePreview ? "gap-3" : "gap-1")}>
-                  {rangePreview ?? (
+                <div className={"grid min-w-0 " + (isRange ? "gap-3" : "gap-1")}>
+                  {isRange ? (
+                    <CloudSheetRange
+                      anchor={base.content.anchor}
+                      // Said once, over the first table on the page.
+                      note={asTable ? undefined : rangeNote}
+                      text={base.content.text}
+                      title="Current version"
+                    />
+                  ) : (
                     <>
                       <h3 className="oct-meta">
                         {shown
@@ -679,6 +712,16 @@ function Selection(
                   Save a copy…
                 </OctantButton>
               )}
+              {sheet.changed && (
+                <OctantButton
+                  disabled={!sheet.canUndo || busy}
+                  focusableWhenDisabled
+                  onClick={sheet.undo}
+                  variant="ghost"
+                >
+                  Undo
+                </OctantButton>
+              )}
               {shown && edit.kind !== "bytes" && draft === undefined && (
                 <OctantButton
                   disabled={busy}
@@ -694,7 +737,7 @@ function Selection(
                 </OctantButton>
               )}
               <span className="oct-meta" role="status">
-                {busy ? "Saving…" : (success ?? (dirty ? "Unsaved changes" : ""))}
+                {busy ? "Saving…" : (sheet.refusal ?? success ?? (dirty ? unsaved : ""))}
               </span>
             </div>
           )}
@@ -781,7 +824,18 @@ function Selection(
         <>
           <NativeSelection
             edit={edit}
-            rangePreview={conflict ? null : rangePreview}
+            uncertain={isRange && !asTable && !(compare && uncertainOriginal)}
+            table={
+              asTable || (isRange && !editable && !dirty) ? (
+                <CloudSheetRange
+                  anchor={edit.anchor}
+                  editing={editable || dirty ? sheet.editing : undefined}
+                  note={rangeNote}
+                  text={edit.text}
+                  title={compare ? "Your changes" : undefined}
+                />
+              ) : null
+            }
             anchor={anchor}
             onAnchorChange={setAnchor}
             locked={locked}
@@ -880,7 +934,10 @@ function SelectionField(props: {
 
 function NativeSelection(props: {
   readonly edit: Native;
-  readonly rangePreview: ReactNode;
+  /** A range as its table, read and edited in the same cells, in place of the field. */
+  readonly table: ReactNode;
+  /** A range edited as text, because its cells can't be told apart. */
+  readonly uncertain: boolean;
   readonly anchor: string;
   readonly onAnchorChange: (anchor: string) => void;
   readonly dirty: boolean;
@@ -892,7 +949,6 @@ function NativeSelection(props: {
   const { edit, anchor } = props;
   const display = useFileDisplay();
   const shownAnchor = display.text(edit.anchor);
-  const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const hint = {
     paragraph: "Page layout and formatting aren't shown.",
@@ -943,20 +999,13 @@ function NativeSelection(props: {
           Open selection
         </OctantButton>
       </form>
-      {props.rangePreview ? (
-        <>
-          <div className="grid min-w-0 gap-3">{props.rangePreview}</div>
-          {(props.editable || props.dirty) && (
-            <OctantCollapsible
-              summary={props.dirty ? "Your changes" : "Edit as text"}
-              open={restoredChanges}
-            >
-              <div className="pt-2">{field}</div>
-            </OctantCollapsible>
-          )}
-        </>
+      {props.table ? (
+        <div className="grid min-w-0 gap-3">{props.table}</div>
       ) : (
-        field
+        <>
+          {props.uncertain && <p className="oct-meta">{UNCERTAIN_RANGE}</p>}
+          {field}
+        </>
       )}
     </>
   );

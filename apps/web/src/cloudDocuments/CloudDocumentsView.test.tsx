@@ -293,7 +293,9 @@ describe("cloud documents in the Document tool", () => {
     const cell = await screen.findByRole("gridcell", { name: "D8 ••••" });
     await user.click(cell);
     expect(screen.getByRole("grid", { name: "'Budget ••••'!C8:D8" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Cell D8 contents" })).toHaveTextContent("••••");
+    const bar = screen.getByRole("textbox", { name: "Cell D8 contents" });
+    expect(bar).toHaveValue("••••");
+    expect(bar).toHaveAttribute("readonly");
     expect(screen.getByRole("textbox", { name: "Cell or range" })).toHaveValue(
       "'Budget ••••'!C8:D8",
     );
@@ -301,18 +303,27 @@ describe("cloud documents in the Document tool", () => {
     mounted.rerender(view(false));
     expect(cell).toHaveFocus();
     expect(cell).toHaveAccessibleName("D8 USD 409");
-    await user.click(screen.getByText("Edit as text"));
-    const draft = screen.getByRole("textbox", { name: /Formula/ });
     const text = "Rent\tUSD 410";
-    fireEvent.change(draft, { target: { value: text } });
+    await user.keyboard("USD 410{Enter}");
+    expect(cell).toHaveAccessibleName("D8 USD 410, was USD 409");
+    expect(screen.getByText("Was USD 409")).toBeVisible();
     mounted.rerender(view(true));
-    expect(draft).toHaveAttribute("readonly");
-    expect(draft).toHaveValue("Rent\t••••");
+    // The mark stays. What the cell was is as hidden as what it is.
+    expect(cell).toHaveAttribute("data-changed");
+    expect(cell).toHaveAccessibleName("D8 ••••");
+    expect(bar).toHaveValue("••••");
+    await user.click(cell);
+    await user.keyboard("x");
+    expect(screen.queryByRole("textbox", { name: /^Edit cell/ })).toBeNull();
+    const setData = vi.fn();
+    fireEvent.copy(cell, { clipboardData: { setData } });
+    fireEvent.cut(cell, { clipboardData: { setData } });
+    expect(setData).not.toHaveBeenCalled();
     expect(button("Save")).toBeDisabled();
     expect(mounted.container.innerHTML).not.toMatch(/owner@|Lea|Ada|USD 4/);
     expect(client.save).not.toHaveBeenCalled();
     mounted.rerender(view(false));
-    expect(draft).toHaveValue(text);
+    expect(cell).toHaveAccessibleName("D8 USD 410, was USD 409");
     expect(client.open).toHaveBeenCalledExactlyOnceWith(
       { opaqueRef: file.opaqueRef },
       expect.any(AbortSignal),
@@ -584,7 +595,7 @@ describe("cloud documents in the Document tool", () => {
     );
   }
 
-  it("keeps copy-only text edits separate from the opened range and compares a conflicting draft", async () => {
+  it("edits the opened range in its own cells and compares a conflicting draft with the current version", async () => {
     const { user, client, dock, documents } = setup();
     const content = { kind: "formula", anchor: "Costs!C8:D8", text: "Rent\t=E8" };
     const sheet = { ...opened, content, canSave: false, copyFormat: "sheets" };
@@ -604,21 +615,29 @@ describe("cloud documents in the Document tool", () => {
     expect(screen.queryByRole("heading", { name: /Costs!/ })).toBeNull();
     expect(screen.queryByText(/for reading|Read only/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    await user.click(screen.getByText("Edit as text"));
-    const editor = screen.getByRole("textbox", { name: /Formula/ });
-    expect(editor).toHaveValue(content.text);
+    // The cells stand on the page once.
+    expect(screen.queryByText("Edit as text")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /Formula/ })).toBeNull();
     const text = "Rent\t=E8+1";
-    fireEvent.change(editor, { target: { value: text } });
-    expect(screen.getByRole("gridcell", { name: "D8 =E8" })).toBeVisible();
-    expect(editor).toBeVisible();
+    await user.dblClick(screen.getByRole("gridcell", { name: "D8 =E8" }));
+    await user.keyboard("+1{Enter}");
+    expect(screen.getByRole("gridcell", { name: "D8 =E8+1, was =E8" })).toHaveFocus();
+    expect(screen.getByText("1 unsaved change")).toBeVisible();
     expect(button("Open selection")).toBeDisabled();
     await user.click(button("Save a copy…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Costs");
     await user.click(button("Create copy"));
-    expect(await screen.findByRole("gridcell", { name: "D8 100" })).toBeVisible();
-    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue(text);
+    const current = await screen.findByRole("grid", { name: "Current version · Costs!C8:D8" });
+    expect(within(current).getByRole("gridcell", { name: "D8 100" })).toBeVisible();
+    expect(current).toHaveAttribute("aria-readonly", "true");
+    // The proposal can still be edited, and is compared with what is there now.
+    const mine = screen.getByRole("grid", { name: "Your changes · Costs!C8:D8" });
+    expect(mine).not.toHaveAttribute("aria-readonly");
+    expect(within(mine).getByRole("gridcell", { name: "D8 =E8+1, now 100" })).toBeVisible();
+    expect(screen.getByText("1 cell differs from the current version")).toBeVisible();
+    expect(screen.getAllByText("Formats and formula results aren't shown.")).toHaveLength(1);
     expect(client.saveCopy).toHaveBeenCalledTimes(1);
     expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({
       revision,
@@ -626,6 +645,108 @@ describe("cloud documents in the Document tool", () => {
       edit: { ...content, text },
     });
     expect(client.save).not.toHaveBeenCalled();
+  });
+
+  async function openRange(content: { kind: "formula"; anchor: string; text: string }) {
+    const parts = setup();
+    const { user, client, dock, documents } = parts;
+    client.open.mockResolvedValue({ ...opened, content, canSave: false, copyFormat: "sheets" });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByRole("textbox", { name: "Cell or range" });
+    return parts;
+  }
+  const costs = {
+    kind: "formula",
+    anchor: "Costs!C8:E10",
+    text: "a\tb\tc\nd\te\tf\ng\th\t",
+  } as const;
+
+  it("pastes a block into the table, refuses one that does not fit and undoes a paste as one step", async () => {
+    const { user, copy, client } = await openRange(costs);
+    await user.click(screen.getByRole("gridcell", { name: "C8 a" }));
+    await user.paste("1\t2\n3\t4");
+    expect(screen.getByRole("gridcell", { name: "D9 4, was e" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/^4 unsaved changes$/);
+    expect(screen.getAllByRole("gridcell", { selected: true })).toHaveLength(4);
+    await user.click(screen.getByRole("gridcell", { name: "E8 c" }));
+    await user.paste("1\t2\n3\t4");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Nothing was pasted. The copied cells don't fit from E8.",
+    );
+    await user.paste('"one\ntwo"');
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Nothing was pasted. A copied cell holds a tab or a line break.",
+    );
+    expect(screen.getByRole("gridcell", { name: "E8 c" })).toBeVisible();
+    // The words for what was refused go with the next change.
+    await user.keyboard("{Delete}");
+    expect(screen.getByRole("status")).toHaveTextContent(/^5 unsaved changes$/);
+    const undo = button("Undo");
+    await user.click(undo);
+    await user.click(undo);
+    for (const name of ["C8 a", "D8 b", "C9 d", "D9 e", "E8 c"])
+      expect(screen.getByRole("gridcell", { name })).toBeVisible();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    // Held back, and still where the keyboard is.
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    expect(undo).toHaveFocus();
+    // What is saved is the whole range as one text, its blank last cell too.
+    await user.click(screen.getByRole("gridcell", { name: "D10 h" }));
+    await user.keyboard("007{Enter}");
+    await copy("Costs");
+    expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({
+      edit: { ...costs, text: "a\tb\tc\nd\te\tf\ng\t007\t" },
+    });
+    // The copy took the change with it: the table is the original again.
+    expect(await screen.findByText("Copy saved")).toBeVisible();
+    expect(screen.getByRole("gridcell", { name: "D10 h" })).toBeVisible();
+    expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("holds the table while a copy is prepared and while another address is typed", async () => {
+    const { user } = await openRange(costs);
+    const cell = screen.getByRole("gridcell", { name: "C8 a" });
+    await user.click(cell);
+    await user.keyboard("A{Enter}");
+    const grid = screen.getByRole("grid");
+    expect(grid).not.toHaveAttribute("aria-readonly");
+    await user.click(button("Save a copy…"));
+    const refusesTyping = async () => {
+      expect(grid).toHaveAttribute("aria-readonly", "true");
+      await user.click(cell);
+      await user.keyboard("x{Delete}");
+      await user.paste("y");
+      expect(screen.queryByRole("textbox", { name: /^Edit cell/ })).toBeNull();
+      expect(screen.getByRole("textbox", { name: "Cell C8 contents" })).toHaveAttribute("readonly");
+    };
+    await refusesTyping();
+    expect(cell).toHaveAccessibleName("C8 A, was a");
+    await user.click(button("Cancel"));
+    expect(grid).not.toHaveAttribute("aria-readonly");
+    await user.click(button("Undo"));
+    await user.type(screen.getByRole("textbox", { name: "Cell or range" }), "0");
+    await refusesTyping();
+    expect(cell).toHaveAccessibleName("C8 a");
+  });
+
+  it("shows a range whose cells are uncertain once, as text that can be edited", async () => {
+    const text = "a\tb\nc";
+    const { user, copy, client } = await openRange({ ...costs, text });
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.getAllByText(/The range may be incomplete/)).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Available range text" })).toBeNull();
+    const field = screen.getByRole("textbox", { name: /Formula/ });
+    expect(field).toHaveValue(text);
+    // Correcting the text never swaps the field for a table under the caret.
+    fireEvent.change(field, { target: { value: costs.text } });
+    expect(field).toBeVisible();
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    await user.click(field);
+    await copy("Costs");
+    expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({ edit: costs });
   });
 
   it("scopes navigation, search and paging to the selected folder and account", async () => {

@@ -1,8 +1,12 @@
 import { memo } from "react";
 import { useFileDisplay } from "../privacy/displayMask";
-import { SheetRangeGrid } from "../preview/WorkbookViewer";
+import { SheetRangeGrid, type SheetRangeEditing } from "../preview/WorkbookViewer";
 import { scrollFadeInlineRef } from "../ui/scrollFade";
 import { rangeCells } from "./sheetRangeText";
+
+/** Why a range stands as text: its cells can't be told apart with certainty. */
+export const UNCERTAIN_RANGE =
+  "The range may be incomplete. Showing the available text without cell addresses.";
 
 export const CloudSheetRange = memo(function CloudSheetRange(props: {
   readonly anchor: string;
@@ -11,6 +15,8 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   readonly title?: string | undefined;
   /** What the table leaves out. Said once on a page, however many tables it has. */
   readonly note?: string | undefined;
+  /** Without it the table is only read. */
+  readonly editing?: SheetRangeEditing | undefined;
 }) {
   const display = useFileDisplay();
   const range = rangeCells(props.anchor, props.text);
@@ -19,9 +25,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
     return (
       <>
         {title}
-        <p className="oct-meta">
-          The range may be incomplete. Showing the available text without cell addresses.
-        </p>
+        <p className="oct-meta">{UNCERTAIN_RANGE}</p>
         <pre
           className="cloud-document-text cloud-document-cells document-text-well scroll-fade scroll-fade--inline"
           ref={scrollFadeInlineRef}
@@ -42,7 +46,13 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
           {props.note && <p className="oct-meta">{props.note}</p>}
         </div>
       )}
-      <SheetRangeGrid key={props.anchor} name={props.anchor} {...range} />
+      <SheetRangeGrid
+        key={props.anchor}
+        name={props.anchor}
+        label={props.title && props.title + " · " + props.anchor}
+        editing={props.editing}
+        {...range}
+      />
     </>
   );
 });

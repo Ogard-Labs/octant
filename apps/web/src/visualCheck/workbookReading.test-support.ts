@@ -296,4 +296,44 @@ async function verifySheetRange(page: Page, artifacts: string, scheme: string, w
   await grid.getByRole("gridcell", { name: "AE27 owner@example.test", exact: true }).waitFor();
   await reachable(page, "0:5");
   expect(await owner.textContent()).toBe("owner@example.test");
+  await verifySheetEditing(page, artifacts, scheme, width);
+}
+
+// A person types over a cell, in the bar and past the pane's edge, and presses
+// twice on another cell. The cell under the pointer must stay where it is.
+async function verifySheetEditing(page: Page, artifacts: string, scheme: string, width: number) {
+  const long = "Counted by hand in the north hall, and again at the entrance";
+  const rows = Array.from({ length: 8 }, (_, index) =>
+    [index === 1 ? long : `Hall ${index}`, "12", "=B2*2", "2026-08-01"].join("\t"),
+  );
+  await page.evaluate((text) => window.showSheetRange("Halls!B2:E9", text, true), rows.join("\n"));
+  const body = page.locator("[data-workbook-probe] .cloud-document-body");
+  const cell = (address: string) => body.locator(`td[aria-label^="${address} "]`);
+  const places = () =>
+    body.evaluate((el) =>
+      [...el.querySelectorAll("tbody th, thead th")].map((label) => {
+        const { x, y, width } = label.getBoundingClientRect();
+        return [x, y, width];
+      }),
+    );
+  for (const address of ["B4", "E4"]) {
+    await cell(address).click();
+    const before = await places();
+    await page.keyboard.type(long);
+    expect(await places()).toEqual(before);
+    if (address === "E4")
+      await page.screenshot({ path: resolve(artifacts, `sheet-typing-${width}-${scheme}.png`) });
+    await page.keyboard.press("Escape");
+  }
+  // From a cell with a long text to one with a short: both presses land on one cell.
+  await cell("B3").click();
+  const before = await places();
+  await body.getByRole("textbox", { name: "Cell B3 contents" }).click();
+  await page.keyboard.type(long);
+  expect(await places()).toEqual(before);
+  await page.keyboard.press("Escape");
+  await cell("C6").dblclick();
+  await body.getByRole("textbox", { name: "Edit cell C6" }).waitFor();
+  await page.keyboard.press("Escape");
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 }

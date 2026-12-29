@@ -2096,14 +2096,41 @@ without sending them. **Save a copy** still requires an explicit name and
 destination. If the source version is unchanged, suggest a different name
 or destination. Never silently attach earlier bytes to a newer revision.
 
-Show an opened Google Sheets range as a read-only table. Use only the
-returned anchor and text. Typing another address or moving between cells
-does not open a selection. Keep the original column letters and row numbers,
-including empty cells. The host pads empty cells and refuses embedded tabs
-and line breaks. Require the exact row and column counts of one bounded A1
-rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
-and show the available text without assigning addresses. Show formulas as
-entered. Never calculate them or follow links.
+Show an opened Google Sheets range as one table, read and edited in the same
+cells (2026-12-29: the range stood twice, as a table to read and as tabbed text
+to edit). Use only the returned anchor and text. Typing another address or
+moving between cells does not open a selection. Keep the original column letters
+and row numbers, including empty cells. The host pads empty cells and refuses
+embedded tabs and line breaks. Require the exact row and column counts of one
+bounded A1 rectangle (up to 4,096 cells). Show formulas as entered. Never
+calculate them or follow links.
+
+An edit stays one text of exactly the opened rows and columns. That text is what
+the host compares, journals, writes and reads back, so every check in [One Save
+and its outcome](connectors.md#one-save-and-its-outcome) applies to it. A cell
+keeps what was typed, and the host alone decides whether it is a formula, a
+number, a truth value or text. No edit adds or removes a row or column: a typed
+tab or line break becomes a space, and a paste is taken whole or not at all. A
+paste that runs past the range, that holds a tab or a line break inside a cell,
+or that takes the range past 65,536 characters changes nothing and says why
+beside the actions. A pasted formula is written as copied; its references never
+move.
+
+Mark each cell that differs from the opened version, let the bar say what it was
+("Was North"), and count the cells beside **Save a copy…** ("3 unsaved
+changes"). **Undo** and the undo and redo keys step through the last 100
+changes. After a conflict the proposal stays editable as **Your changes** over
+the alert and the **Current version**, and its marks, its bar ("Now 140") and
+its count compare it with the current version. Hold the table, without moving
+anything, while a save runs or is unconfirmed, a copy form is open, another
+address is typed or names are hidden. A cell being typed in is written first.
+
+Keep one text field for a single cell, and for a range whose text does not have
+its exact shape, with the reason over it: "The range may be incomplete. Showing
+the available text without cell addresses." Decide between the table and the
+field once, when the selection opens. Use the [workbook
+controls](workspace-presentation.md#content-tabs) for moving, selecting and
+editing by keyboard.
 
 One line stands over the table, 12px from it: "Formats and formula results
 aren't shown." It begins with "These cells can only be read here." where the
@@ -2114,12 +2141,6 @@ two grey lines that all but touched the table). The table runs from edge to edge
 of the pane. A range as text, edited or read, keeps its columns: the mono face,
 one set of tab stops and no wrapping. A table or text that runs past the right
 edge fades there while there is more to the right.
-
-Use the [workbook controls](workspace-presentation.md#content-tabs)
-for keyboard navigation and reading the full selected value. Keep the table
-on the opened version. Where editing is already available, **Edit as text**
-reveals the separate proposal. On conflict the table shows the current
-version beside the retained proposal. A single cell keeps its formula field.
 
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
