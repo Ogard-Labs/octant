@@ -138,7 +138,8 @@ export interface CodePlannerServiceOptions {
   /**
    * Revalidates an edited or pending coordinator proposal on the host before
    * persisting edits or admitting dispatch (model availability, Project policy,
-   * Strict compatibility, fixed level, independent review, capacity, spend).
+   * the Strict cap on a marked coordinator, fixed level, independent review,
+   * capacity, spend).
    */
   readonly validateProposalForHost?: (input: {
     readonly proposal: CodePlannerWorkProposal;
@@ -146,7 +147,6 @@ export interface CodePlannerServiceOptions {
     readonly providerInstanceId?: ProviderInstanceId | undefined;
     readonly modelId?: ProviderModelId | undefined;
     readonly executionPolicy: ProviderExecutionPolicy;
-    readonly strict?: boolean | undefined;
   }) =>
     | { readonly status: "ok"; readonly modelName?: string | undefined }
     | {
@@ -463,7 +463,6 @@ export class CodePlannerService {
       readonly baseFromDependency?: true;
       readonly task?: CoordinatorWorkerTask;
       readonly size?: CoordinatorWorkerSize;
-      readonly strict?: boolean;
       readonly branchBase?: string;
       readonly destinationFolder?: string;
       readonly fixedWorkerLevel?: true;
@@ -650,7 +649,6 @@ export class CodePlannerService {
         creationProvider(command.creation),
         creationModel(command.creation),
         creationLevel(command.creation),
-        decision.proposal.workerOptions?.strict,
       );
       if (dispatchCheck.status === "refused") return dispatchCheck;
     }
@@ -750,21 +748,15 @@ export class CodePlannerService {
       decision.proposal,
       command.creation,
     );
-    const creationWithStrict: CheckoutPlannerThreadCreation =
-      decision.proposal.workerOptions?.strict !== undefined &&
-      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged &&
-      creationWithOptions.strict === undefined
-        ? { ...creationWithOptions, strict: decision.proposal.workerOptions.strict }
-        : creationWithOptions;
     const creationCommand: CheckoutPlannerThreadCreation =
       dependencyBaseBranch !== undefined &&
-      creationWithStrict.kind === THREAD_COMMAND.checkout.createManaged
+      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
         ? {
-            ...creationWithStrict,
+            ...creationWithOptions,
             sourceBranch: dependencyBaseBranch,
             startFromOrigin: false,
           }
-        : creationWithStrict;
+        : creationWithOptions;
     const executionContext = {
       ...this.#inheritedMarkFor(decision.proposal),
       ...this.#choiceFor(decision.proposal, creationCommand),
@@ -916,13 +908,12 @@ export class CodePlannerService {
             : { reviewedProviderKind: kept.reviewedProviderKind }),
           ...(kept.reviews === undefined ? {} : { reviews: kept.reviews }),
           ...(kept.risk === undefined ? {} : { risk: kept.risk }),
-          // The worker still runs its flow's stages, task, size, strictness, and dependencies; only its model changes.
+          // The worker still runs its flow's stages, task, size, and dependencies; only its model changes.
           ...(kept.flow === undefined ? {} : { flow: kept.flow }),
           ...(kept.after === undefined ? {} : { after: kept.after }),
           ...(kept.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
           ...(kept.task === undefined ? {} : { task: kept.task }),
           ...(kept.size === undefined ? {} : { size: kept.size }),
-          ...(kept.strict === undefined ? {} : { strict: kept.strict }),
           ...(kept.branchBase === undefined ? {} : { branchBase: kept.branchBase }),
           ...(kept.destinationFolder === undefined
             ? {}
@@ -964,7 +955,6 @@ export class CodePlannerService {
     providerInstanceId: ProviderInstanceId | undefined,
     modelId: ProviderModelId | undefined,
     executionPolicy: ProviderExecutionPolicy,
-    strict: boolean | undefined,
   ):
     | { readonly status: "ok"; readonly modelName?: string | undefined }
     | {
@@ -979,7 +969,6 @@ export class CodePlannerService {
         ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
         ...(modelId === undefined ? {} : { modelId }),
         executionPolicy,
-        ...(strict === undefined ? {} : { strict }),
       });
     }
     const coordinator = this.#persistence.readThreadWithCheckout(proposal.plannerThreadId);
@@ -987,7 +976,6 @@ export class CodePlannerService {
     const validation = validateCoordinatorProposalConfig({
       ...(proposal.workerOptions?.task === undefined ? {} : { task: proposal.workerOptions.task }),
       executionPolicy,
-      ...(strict === undefined ? {} : { strict }),
       coordinatorStrict: coordinator?.strict ?? true,
       coordinatorLevel: coordinator?.executionPolicy ?? executionPolicy,
       coordinatorMarked: this.#isMarkedWithOutsideContent(String(proposal.plannerThreadId)),
@@ -1057,14 +1045,12 @@ export class CodePlannerService {
     const nextProvider = command.providerInstanceId ?? kept?.providerInstanceId;
     const nextModel = command.modelId ?? kept?.modelId;
     const nextPolicy = command.executionPolicy ?? kept?.executionPolicy ?? "approval-gated";
-    const nextStrict = command.strict ?? kept?.strict;
     const validated = this.#revalidateProposal(
       proposal,
       "edit",
       nextProvider,
       nextModel,
       nextPolicy,
-      nextStrict,
     );
     if (validated.status === "refused") return validated;
     const modelChanged =
@@ -1094,7 +1080,6 @@ export class CodePlannerService {
           executionPolicy: nextPolicy,
           ...(nextProvider === undefined ? {} : { providerInstanceId: nextProvider }),
           ...(nextModel === undefined ? {} : { modelId: nextModel }),
-          ...(nextStrict === undefined ? {} : { strict: nextStrict }),
           ...(nextChoice === undefined ? {} : { choice: nextChoice }),
           ...(validated.modelName !== undefined
             ? { modelName: validated.modelName }
@@ -1277,7 +1262,6 @@ export class CodePlannerService {
       options?.providerInstanceId,
       options?.modelId,
       options?.executionPolicy ?? "approval-gated",
-      options?.strict,
     );
     if (validated.status === "refused") return validated;
     const resolvedAfter: string[] = [];

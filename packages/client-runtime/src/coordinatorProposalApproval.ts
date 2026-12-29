@@ -138,7 +138,6 @@ export async function approveCoordinatorProposal(input: {
         ? { modelOptionValues: requested.modelOptionValues }
         : {}),
       executionPolicy: coordinatorProposalLevel(entry),
-      ...(requested?.strict === undefined ? {} : { strict: requested.strict }),
       permissionPersistence: "current-session",
       deliveryTarget: {
         ...deliveryTarget,
@@ -273,7 +272,6 @@ export async function editCoordinatorProposal(input: {
   readonly providerInstanceId?: ProviderInstanceId;
   readonly modelId?: ProviderModelId;
   readonly executionPolicy?: ProviderExecutionPolicy;
-  readonly strict?: boolean;
 }): Promise<CoordinatorProposalMutationResult> {
   const outcome = await input.port.executePlannerProposal({
     kind: "edit-planner-work-proposal",
@@ -284,7 +282,6 @@ export async function editCoordinatorProposal(input: {
       : { providerInstanceId: input.providerInstanceId }),
     ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
     ...(input.executionPolicy === undefined ? {} : { executionPolicy: input.executionPolicy }),
-    ...(input.strict === undefined ? {} : { strict: input.strict }),
   });
   if (outcome.status === "updated") {
     return {

@@ -18,18 +18,16 @@ import type {
 } from "@octant/contracts";
 import type {
   CoordinatorAutomaticRoutingRecord,
-  CoordinatorDelegationCostEstimate,
   CoordinatorFallbackReview,
   CoordinatorRecordedSpend,
   CoordinatorWorkspaceGraphSnapshot,
 } from "@octant/contracts/coordinator-delegation-graph";
 import {
   accessLevelName,
-  estimateProposedWorkerCost,
-  formatUsdEstimate,
+  accessLevelReceiptName,
+  formatUsdAmount,
   projectAccessLimitName,
   summarizeDelegationPlan,
-  summarizeProposedPlanCost,
   validateCoordinatorProposalConfig,
   WORKER_ROLE_NAMES,
   type PickerGroup,
@@ -43,7 +41,6 @@ import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSel
 import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 
-const STRICT_READ_ONLY_VALUE = "strict-read-only";
 const MODEL_OPTION_DELIMITER = "::";
 
 interface ModelCatalogOption {
@@ -108,41 +105,27 @@ function collectModelCatalog(
   return items;
 }
 
-function accessOptionValue(policy: ProviderExecutionPolicy, strict: boolean): string {
-  if (policy === "plan" && strict) return STRICT_READ_ONLY_VALUE;
-  return policy;
-}
-
-function decodeAccessChoice(value: string): {
-  readonly executionPolicy: ProviderExecutionPolicy;
-  readonly strict: boolean;
-} {
-  if (value === STRICT_READ_ONLY_VALUE) {
-    return { executionPolicy: "plan", strict: true };
-  }
-  if (value === "auto-accept-edits" || value === "full-access" || value === "plan") {
-    return { executionPolicy: value, strict: false };
-  }
-  return { executionPolicy: "approval-gated", strict: false };
-}
-
-function formatCostEstimate(estimate: CoordinatorDelegationCostEstimate): string {
-  if (estimate.kind === "estimated") {
-    return `Est. ${formatUsdEstimate(estimate.lowUsd)}–${formatUsdEstimate(estimate.highUsd)} (${formatUsdEstimate(estimate.amountUsd)} typical)`;
-  }
-  return `Estimate unavailable · ${estimate.reason}`;
+/**
+ * The access select chooses a level and nothing else. Strict is a separate
+ * protection that a level never implies: a worker follows its own Project and
+ * Settings for it, so a proposal carries none and a choice here sends none.
+ */
+function decodeAccessChoice(value: string): ProviderExecutionPolicy {
+  return value === "auto-accept-edits" || value === "full-access" || value === "plan"
+    ? value
+    : "approval-gated";
 }
 
 function formatEarlierSpendLines(spend: CoordinatorRecordedSpend): ReadonlyArray<string> {
   const lines: string[] = [];
   if (spend.reportedUsd !== undefined && spend.reportedWorkerCount > 0) {
     lines.push(
-      `Provider-reported: ${formatUsdEstimate(spend.reportedUsd)} (${String(spend.reportedWorkerCount)} ${spend.reportedWorkerCount === 1 ? "worker" : "workers"})`,
+      `Provider-reported: ${formatUsdAmount(spend.reportedUsd)} (${String(spend.reportedWorkerCount)} ${spend.reportedWorkerCount === 1 ? "worker" : "workers"})`,
     );
   }
   if (spend.apiEquivalentUsd !== undefined && spend.apiEquivalentWorkerCount > 0) {
     lines.push(
-      `API-equivalent usage: ${formatUsdEstimate(spend.apiEquivalentUsd)} (${String(spend.apiEquivalentWorkerCount)} ${spend.apiEquivalentWorkerCount === 1 ? "worker" : "workers"}${spend.pricingRevision === undefined ? "" : `, ${spend.pricingRevision}`})`,
+      `API-equivalent usage: ${formatUsdAmount(spend.apiEquivalentUsd)} (${String(spend.apiEquivalentWorkerCount)} ${spend.apiEquivalentWorkerCount === 1 ? "worker" : "workers"}${spend.pricingRevision === undefined ? "" : `, ${spend.pricingRevision}`})`,
     );
   }
   if (spend.unpricedWorkerCount > 0) {
@@ -190,10 +173,8 @@ function accessSelectOptions(input: {
     options.push({ id: "full-access", label: accessLevelName("full-access") });
   }
   if (input.fixedWorkerLevel === undefined) {
-    options.push({
-      id: STRICT_READ_ONLY_VALUE,
-      label: `Strict (${accessLevelName("plan")} · read-only)`,
-    });
+    // The read-only choice is the Plan level, under its own name.
+    options.push({ id: "plan", label: accessLevelReceiptName("plan") });
   }
   return options;
 }
@@ -320,16 +301,13 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       const catalogItem =
         effectiveModelKey === undefined ? undefined : catalogByKey.get(effectiveModelKey);
       const effectivePolicy = options?.executionPolicy ?? "approval-gated";
-      const effectiveStrict = options?.strict === true;
-      const effectiveAccessValue =
-        draftIssue?.accessValue ?? accessOptionValue(effectivePolicy, effectiveStrict);
-      const decodedAccess = decodeAccessChoice(effectiveAccessValue);
+      const effectiveAccessValue: string = draftIssue?.accessValue ?? effectivePolicy;
+      const chosenLevel = decodeAccessChoice(effectiveAccessValue);
       const fixedLevel = fixedLevelOf(options);
 
       const validation = validateCoordinatorProposalConfig({
         task: options?.task,
-        executionPolicy: decodedAccess.executionPolicy,
-        strict: decodedAccess.strict,
+        executionPolicy: chosenLevel,
         coordinatorLevel,
         coordinatorMarked: false,
         fixedWorkerLevel: fixedLevel,
@@ -351,13 +329,6 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       const blockedReason =
         draftIssue?.message ?? (validation.valid ? undefined : validation.message);
 
-      const estimate = estimateProposedWorkerCost({
-        modelId: catalogItem?.modelId ?? (modelId === undefined ? undefined : String(modelId)),
-        providerKind: catalogItem?.providerKind,
-        task: options?.task,
-        size: options?.size,
-      });
-
       const afterIds = (options?.after ?? []).map(String);
       const hasUnsettledPrerequisites = afterIds.some(
         (depId) => pendingIdSet.has(depId) || !settledIds.has(depId),
@@ -371,9 +342,8 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
         catalogItem,
         effectiveModelKey,
         effectiveAccessValue,
-        decodedAccess,
+        chosenLevel,
         blockedReason,
-        estimate,
         afterIds,
         hasUnsettledPrerequisites,
       };
@@ -399,11 +369,6 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
           ...(item.blockedReason === undefined ? {} : { blockedReason: item.blockedReason }),
         })),
       ),
-    [analyzed],
-  );
-
-  const costSummary = useMemo(
-    () => summarizeProposedPlanCost(analyzed.map((item) => item.estimate)),
     [analyzed],
   );
 
@@ -512,16 +477,6 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     return undefined;
   })();
 
-  const summaryCostLabel = (() => {
-    if (costSummary.kind === "estimated") {
-      return `Est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)}`;
-    }
-    if (costSummary.kind === "partial") {
-      return `Partial est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${String(costSummary.unpricedCount)} unpriced)`;
-    }
-    return "Cost estimate unavailable";
-  })();
-
   const readinessParts: string[] = [];
   if (planSummary.startNowCount > 0) {
     readinessParts.push(
@@ -576,11 +531,10 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
 
   function handleAccessChange(entry: CoordinatorProposalEntry, nextValue: string): void {
     const id = String(entry.proposal.id);
-    const decoded = decodeAccessChoice(nextValue);
+    const nextLevel = decodeAccessChoice(nextValue);
     const localValidation = validateCoordinatorProposalConfig({
       task: entry.proposal.workerOptions?.task,
-      executionPolicy: decoded.executionPolicy,
-      strict: decoded.strict,
+      executionPolicy: nextLevel,
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(entry.proposal.workerOptions),
@@ -600,8 +554,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
           const result = await editCoordinatorProposal({
             port: { executePlannerProposal },
             entry,
-            executionPolicy: decoded.executionPolicy,
-            strict: decoded.strict,
+            executionPolicy: nextLevel,
           });
           if (result.status === "refused") {
             setDraftIssues((current) => ({
@@ -627,8 +580,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       const result = await editCoordinatorProposal({
         port: { executePlannerProposal },
         entry,
-        executionPolicy: decoded.executionPolicy,
-        strict: decoded.strict,
+        executionPolicy: nextLevel,
       });
       if (result.status === "refused") {
         setDraftIssues((current) => ({
@@ -640,7 +592,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       props.onRefreshGraph?.();
       return {
         status: "confirmed",
-        message: `Updated access to ${accessLevelName(decoded.executionPolicy)}.`,
+        message: `Updated access to ${accessLevelName(nextLevel)}.`,
       };
     });
   }
@@ -785,7 +737,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
         : "Delegation preview · Plan";
   const planTriggerMeta =
     proposals.length > 0
-      ? [readinessParts.join(" · "), summaryCostLabel].filter(Boolean).join(" · ")
+      ? readinessParts.join(" · ")
       : queuedOrBlockedNodes.length > 0
         ? blockedQueuedCount > 0
           ? "Queued plan needs prerequisite attention · 0 pending proposals"
@@ -834,21 +786,6 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
 
               {proposals.length > 0 ? (
                 <>
-                  <div aria-label="Proposed extra cost" className="delegation-preview__section">
-                    <p className="delegation-preview__section-label">
-                      {costSummary.kind === "estimated"
-                        ? `Proposed extra cost · Est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${formatUsdEstimate(costSummary.totalUsd)} typical)`
-                        : costSummary.kind === "partial"
-                          ? `Proposed extra cost · Partial est. ${formatUsdEstimate(costSummary.lowUsd)}–${formatUsdEstimate(costSummary.highUsd)} (${String(costSummary.unpricedCount)} unpriced)`
-                          : "Proposed extra cost · Estimate unavailable"}
-                    </p>
-                    <p className="delegation-preview__meta">
-                      {costSummary.kind === "unavailable"
-                        ? costSummary.reason
-                        : `${costSummary.basis} ${costSummary.uncertainty}`}
-                    </p>
-                  </div>
-
                   {anyHeld ? (
                     <OctantAlert layout="row" tone="neutral">
                       Plan held for review. No workers will start until you resume the plan.
@@ -962,7 +899,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                                     ? "Coordinator default model"
                                     : String(options.modelId))),
                               whyLabel,
-                              `${accessLevelName(item.decodedAccess.executionPolicy)}${item.decodedAccess.strict ? " · Strict" : ""}`,
+                              accessLevelName(item.chosenLevel),
                               item.fixedLevel === undefined
                                 ? undefined
                                 : `Fixed at ${accessLevelName(item.fixedLevel)}`,
@@ -978,8 +915,6 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                             {prereqTitles.length > 0
                               ? `Depends on: ${prereqTitles.join(", ")}`
                               : "No prerequisites"}
-                            {" · "}
-                            {formatCostEstimate(item.estimate)}
                           </p>
 
                           {rowEditable ? (
@@ -1311,7 +1246,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                       </span>
                     </div>
                     <p className="delegation-preview__meta">
-                      {`${review.failedModelName} unavailable → Proposed: ${review.proposedModelName} · ${formatCostEstimate(review.costEstimate)}`}
+                      {`${review.failedModelName} unavailable → Proposed: ${review.proposedModelName}`}
                     </p>
                     <p className="delegation-preview__meta">{review.reasonForConsent}</p>
                     {review.status === "pending" && review.requiresApproval ? (
@@ -1361,7 +1296,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   );
 }
 
-/** Whether any pending coordinator proposal carries a read-only Strict incompatibility or hold. */
+/** Whether any pending coordinator proposal is held or carries a choice the host would refuse. */
 export function hasBlockedOrHeldProposal(
   proposals: ReadonlyArray<CoordinatorProposalEntry>,
   coordinatorLevel: ProviderExecutionPolicy,
@@ -1373,7 +1308,6 @@ export function hasBlockedOrHeldProposal(
     const validation = validateCoordinatorProposalConfig({
       task: options?.task,
       executionPolicy: options?.executionPolicy ?? "approval-gated",
-      strict: options?.strict,
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(options),

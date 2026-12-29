@@ -105,7 +105,6 @@ function releaseSnapshot(): CoordinatorWorkspaceGraphSnapshot {
         destination: { projectId: PROJECT_ID, projectName: "Release 2.0", branchBase: "main" },
         modelName: "GPT-5",
         accessLevel: "plan",
-        strict: true,
         waitingReason: {
           kind: "missing-prerequisites",
           message: "Waiting on prerequisites.",
@@ -638,7 +637,6 @@ describe("CoordinatorDependencyGraph and Workers -> Graph full pane", () => {
           choice: { role: "deep", rank: "chosen" },
           reasonForConsent: "Hard problems asks before using.",
           requiresApproval: true,
-          costEstimate: { kind: "unavailable", reason: "Unavailable." },
           status: "pending",
           version: 1 as never,
           createdAt: NOW,

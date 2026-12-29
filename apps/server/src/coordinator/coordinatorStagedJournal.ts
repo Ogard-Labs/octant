@@ -66,11 +66,11 @@ export const CoordinatorStagedStartQueued = Schema.Struct({
   /**
    * Host-preserved approval metadata when this staged start came from an
    * approved coordinator proposal. Preserves exact approved executionPolicy
-   * (including read-only `plan`), `strict`, role choice, model, and options.
+   * (including read-only `plan`), role choice, model, and options. Strict is
+   * not among them: a worker follows its own Project and Settings.
    */
   approvedFromProposal: Schema.optional(Schema.Literal(true)),
   approvedExecutionPolicy: Schema.optional(ProviderExecutionPolicy),
-  approvedStrict: Schema.optional(Schema.Boolean),
   approvedProviderInstanceId: Schema.optional(ProviderInstanceId),
   approvedModelId: Schema.optional(ProviderModelId),
   approvedModelOptionValues: Schema.optional(ProviderModelOptionValues),
@@ -135,7 +135,6 @@ export interface QueuedCoordinatorStart {
   readonly queuedAt: string;
   readonly approvedFromProposal?: true;
   readonly approvedExecutionPolicy?: ProviderExecutionPolicyType;
-  readonly approvedStrict?: boolean;
   readonly approvedProviderInstanceId?: ProviderInstanceIdType;
   readonly approvedModelId?: ProviderModelIdType;
   readonly approvedModelOptionValues?: ProviderModelOptionValuesType;
@@ -292,7 +291,6 @@ export function createCoordinatorStagedStartJournal(options: {
             ...(item.approvedExecutionPolicy === undefined
               ? {}
               : { approvedExecutionPolicy: item.approvedExecutionPolicy }),
-            ...(item.approvedStrict === undefined ? {} : { approvedStrict: item.approvedStrict }),
             ...(item.approvedProviderInstanceId === undefined
               ? {}
               : { approvedProviderInstanceId: item.approvedProviderInstanceId }),

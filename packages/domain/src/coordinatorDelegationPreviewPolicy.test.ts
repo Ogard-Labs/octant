@@ -1,78 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  estimateProposedWorkerCost,
   evaluateFirstTurnFallbackEligibility,
   summarizeDelegationPlan,
   summarizeEarlierSpend,
-  summarizeProposedPlanCost,
   validateCoordinatorProposalConfig,
 } from "./coordinatorDelegationPreviewPolicy";
 
 describe("coordinatorDelegationPreviewPolicy", () => {
-  it("estimates supportable costs and updates when switching models in the Release 2.0 scenario", () => {
-    const opusEdit = estimateProposedWorkerCost({
-      modelId: "claude-opus-4-6",
-      providerKind: "anthropic",
-      task: "feature",
-      size: "normal",
-    });
-    const sonnetEdit = estimateProposedWorkerCost({
-      modelId: "claude-sonnet-4-6",
-      providerKind: "anthropic",
-      task: "feature",
-      size: "normal",
-    });
-    const review = estimateProposedWorkerCost({
-      modelId: "gpt-5",
-      providerKind: "openai",
-      task: "review",
-      size: "normal",
-    });
-
-    expect(opusEdit.kind).toBe("estimated");
-    expect(sonnetEdit.kind).toBe("estimated");
-    expect(review.kind).toBe("estimated");
-    if (opusEdit.kind !== "estimated" || sonnetEdit.kind !== "estimated") return;
-    expect(sonnetEdit.amountUsd).toBeLessThan(opusEdit.amountUsd);
-    expect(sonnetEdit.lowUsd).toBeLessThanOrEqual(sonnetEdit.amountUsd);
-    expect(sonnetEdit.highUsd).toBeGreaterThanOrEqual(sonnetEdit.amountUsd);
-    expect(sonnetEdit.uncertainty).toMatch(/not a spending cap/i);
-
-    const beforeSwitch = summarizeProposedPlanCost([opusEdit, sonnetEdit, review]);
-    const afterSwitch = summarizeProposedPlanCost([sonnetEdit, sonnetEdit, review]);
-    expect(beforeSwitch.kind).toBe("estimated");
-    expect(afterSwitch.kind).toBe("estimated");
-    if (beforeSwitch.kind !== "estimated" || afterSwitch.kind !== "estimated") return;
-    expect(afterSwitch.totalUsd).toBeLessThan(beforeSwitch.totalUsd);
-  });
-
-  it("marks local/unpriced models unavailable and never treats unknown cost as $0", () => {
-    const localModel = estimateProposedWorkerCost({
-      modelId: "qwen2.5-coder:32b",
-      providerKind: "ollama",
-      task: "feature",
-      size: "normal",
-    });
-    expect(localModel.kind).toBe("unavailable");
-
-    const priced = estimateProposedWorkerCost({
-      modelId: "claude-sonnet-4-6",
-      providerKind: "anthropic",
-      task: "feature",
-      size: "quick",
-    });
-    const partial = summarizeProposedPlanCost([priced, localModel]);
-    expect(partial.kind).toBe("partial");
-    if (partial.kind !== "partial" || priced.kind !== "estimated") return;
-    expect(partial.pricedCount).toBe(1);
-    expect(partial.unpricedCount).toBe(1);
-    expect(partial.totalUsd).toBe(priced.amountUsd);
-    expect(partial.uncertainty).toMatch(/not counted as \$0/i);
-
-    const allUnavailable = summarizeProposedPlanCost([localModel]);
-    expect(allUnavailable.kind).toBe("unavailable");
-  });
-
   it("keeps provider-reported spend, API-equivalent usage, and unpriced earlier work separate", () => {
     const spend = summarizeEarlierSpend([
       { kind: "provider-recorded", amountUsd: 0.35 },
@@ -104,23 +38,28 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     expect(spend.unpricedWorkerCount).toBe(1);
   });
 
-  it("blocks Strict read-only on editing assignments and allows it on read-only reviews", () => {
-    const editBlocked = validateCoordinatorProposalConfig({
-      task: "feature",
-      executionPolicy: "plan",
-      strict: true,
-      coordinatorLevel: "approval-gated",
-      coordinatorMarked: false,
-    });
-    expect(editBlocked.valid).toBe(false);
-    if (editBlocked.valid) return;
-    expect(editBlocked.reason).toBe("incompatible-access");
-    expect(editBlocked.message).toMatch(/cannot edit files/i);
+  it("blocks Plan on editing assignments, whatever Strict says, and allows it on read-only reviews", () => {
+    for (const coordinatorStrict of [true, false, undefined]) {
+      const editBlocked = validateCoordinatorProposalConfig({
+        task: "feature",
+        executionPolicy: "plan",
+        coordinatorStrict,
+        coordinatorLevel: "approval-gated",
+        coordinatorMarked: false,
+      });
+      expect(editBlocked.valid).toBe(false);
+      if (editBlocked.valid) return;
+      expect(editBlocked.reason).toBe("incompatible-access");
+      // Plan is what makes the worker read-only, so Plan is what the reason
+      // names. Strict is a separate protection and is not a level.
+      expect(editBlocked.message).toBe(
+        "Plan is read-only and cannot edit files for this assignment. Choose Ask first or higher to approve.",
+      );
+    }
 
     const editRestored = validateCoordinatorProposalConfig({
       task: "feature",
       executionPolicy: "approval-gated",
-      strict: false,
       coordinatorLevel: "approval-gated",
       coordinatorMarked: false,
     });
@@ -129,7 +68,6 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     const reviewAllowed = validateCoordinatorProposalConfig({
       task: "review",
       executionPolicy: "plan",
-      strict: true,
       coordinatorLevel: "approval-gated",
       coordinatorMarked: false,
     });
@@ -220,7 +158,7 @@ describe("coordinatorDelegationPreviewPolicy", () => {
         proposalId: "site",
         held: false,
         hasUnsettledPrerequisites: false,
-        blockedReason: "Strict read-only cannot edit files.",
+        blockedReason: "Plan is read-only and cannot edit files.",
       },
     ]);
     expect(blocked.canApproveAll).toBe(false);
@@ -266,13 +204,12 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     if (!alreadyRunning.eligible) expect(alreadyRunning.reason).toBe("already-running");
   });
 
-  it("enforces live coordinator Strict over stored proposal strict flag and allows fixed Full access on an Ask-first coordinator", () => {
-    // Proposal saved while Strict was off (`strict: false`) must be refused once
-    // live host Strict is on for a marked coordinator without fixedWorkerLevel.
+  it("caps a marked coordinator under its live Strict and allows fixed Full access on an Ask-first coordinator", () => {
+    // The cap reads Strict as the host resolves it for the coordinator now. A
+    // proposal carries no Strict of its own to disagree with it.
     const refusedUnderLiveStrict = validateCoordinatorProposalConfig({
       task: "feature",
       executionPolicy: "full-access",
-      strict: false,
       coordinatorStrict: true,
       coordinatorLevel: "full-access",
       coordinatorMarked: true,
@@ -288,7 +225,6 @@ describe("coordinatorDelegationPreviewPolicy", () => {
     const allowedFixedFullAccess = validateCoordinatorProposalConfig({
       task: "feature",
       executionPolicy: "full-access",
-      strict: true,
       coordinatorStrict: true,
       coordinatorLevel: "approval-gated",
       coordinatorMarked: true,
@@ -296,5 +232,17 @@ describe("coordinatorDelegationPreviewPolicy", () => {
       originalProposedLevel: "full-access",
     });
     expect(allowedFixedFullAccess).toEqual({ valid: true });
+
+    // With Strict off for the coordinator, the cap does not apply.
+    expect(
+      validateCoordinatorProposalConfig({
+        task: "feature",
+        executionPolicy: "full-access",
+        coordinatorStrict: false,
+        coordinatorLevel: "full-access",
+        coordinatorMarked: true,
+        originalProposedLevel: "full-access",
+      }),
+    ).toEqual({ valid: true });
   });
 });

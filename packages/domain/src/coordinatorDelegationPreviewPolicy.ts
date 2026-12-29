@@ -1,10 +1,7 @@
 import type {
   CodePlannerProposalRefusalReason,
-  CoordinatorDelegationCostEstimate,
   CoordinatorFallbackReview,
-  CoordinatorPlanCostSummary,
   CoordinatorRecordedSpend,
-  CoordinatorWorkerSize,
   CoordinatorWorkerTask,
   ProjectAccessLimit,
   ProviderExecutionPolicy,
@@ -16,214 +13,22 @@ import {
   permissionModeOf,
   projectAccessLimitName,
 } from "./guardrailPolicy";
-import {
-  estimateApiEquivalentCost,
-  LOCAL_PRICING_REVISION,
-  type PricingProvider,
-} from "./localUsagePricing";
+import { LOCAL_PRICING_REVISION } from "./localUsagePricing";
 
 /**
  * Pure policies for Coordinator Delegation Preview:
- * - supportable cost estimation (never treating unknown prices as $0 or estimates as guaranteed limits),
+ * - recorded spend of earlier workers (never treating unknown prices as $0). No
+ *   cost is stated for work that has not run: a figure built from an assumed
+ *   conversation size is the same for every task of that size, so it says
+ *   nothing about this one,
  * - pre-approval edit validation (respecting fixed levels, ceilings, Strict, editing compatibility,
  *   independent review rules, and model availability),
  * - plan readiness summary (start-now vs waits-on-prerequisites vs held vs blocked), and
  * - first-turn fallback review eligibility and duplicate suppression.
  */
 
-interface ReferenceTokenBudget {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly label: string;
-}
-
-const REFERENCE_TOKEN_BUDGETS: Readonly<Record<CoordinatorWorkerSize, ReferenceTokenBudget>> = {
-  quick: { inputTokens: 40_000, outputTokens: 8_000, label: "small assignment" },
-  normal: { inputTokens: 120_000, outputTokens: 25_000, label: "standard assignment" },
-  hard: { inputTokens: 240_000, outputTokens: 55_000, label: "large assignment" },
-};
-
-const REVIEW_TOKEN_BUDGET: ReferenceTokenBudget = {
-  inputTokens: 90_000,
-  outputTokens: 15_000,
-  label: "read-only review",
-};
-
-const ESTIMATE_LOW_FACTOR = 0.6;
-const ESTIMATE_HIGH_FACTOR = 1.75;
-
 function roundUsd(amount: number): number {
   return Math.round(amount * 100) / 100;
-}
-
-function inferPricingProvider(
-  providerKind: string | undefined,
-  modelId: string,
-): PricingProvider | undefined {
-  const normalizedKind = providerKind?.toLowerCase();
-  if (normalizedKind !== undefined) {
-    if (normalizedKind.includes("openai") || normalizedKind.includes("codex")) {
-      return "openai";
-    }
-    if (normalizedKind.includes("anthropic") || normalizedKind.includes("claude")) {
-      return "anthropic";
-    }
-    if (
-      normalizedKind.includes("ollama") ||
-      normalizedKind.includes("local") ||
-      normalizedKind.includes("lmstudio") ||
-      normalizedKind.includes("custom")
-    ) {
-      return undefined;
-    }
-  }
-  const normalizedModel = modelId.trim().toLowerCase();
-  if (normalizedModel.startsWith("openai/")) return "openai";
-  if (normalizedModel.startsWith("anthropic/")) return "anthropic";
-  if (normalizedModel.startsWith("gpt-") || /^o[134](?:-|$)/.test(normalizedModel)) {
-    return "openai";
-  }
-  if (normalizedModel.startsWith("claude-")) return "anthropic";
-  return undefined;
-}
-
-function bareModelId(modelId: string): string {
-  const trimmed = modelId.trim();
-  const slash = trimmed.indexOf("/");
-  return slash === -1 ? trimmed : trimmed.slice(slash + 1);
-}
-
-/**
- * Estimates additional API-equivalent cost for one proposed worker using
- * checked-in standard API token pricing. Returns `unavailable` whenever the
- * provider or model lacks checked-in standard pricing — never `$0`.
- */
-export function estimateProposedWorkerCost(input: {
-  readonly modelId: string | undefined;
-  readonly providerKind?: string | undefined;
-  readonly task?: CoordinatorWorkerTask | undefined;
-  readonly size?: CoordinatorWorkerSize | undefined;
-}): CoordinatorDelegationCostEstimate {
-  if (input.modelId === undefined || input.modelId.trim() === "") {
-    return {
-      kind: "unavailable",
-      reason: "No model is selected yet; cost cannot be estimated.",
-    };
-  }
-  const provider = inferPricingProvider(input.providerKind, input.modelId);
-  if (provider === undefined) {
-    return {
-      kind: "unavailable",
-      reason: `No standard API price table applies to ${input.modelId}; actual cost is unknown.`,
-    };
-  }
-  const budget =
-    input.task === "review" ? REVIEW_TOKEN_BUDGET : REFERENCE_TOKEN_BUDGETS[input.size ?? "normal"];
-  const priced = estimateApiEquivalentCost(provider, {
-    modelId: bareModelId(input.modelId),
-    inputTokens: budget.inputTokens,
-    uncachedInputTokens: budget.inputTokens,
-    cacheReadInputTokens: 0,
-    cacheWriteInputTokens: 0,
-    ...(provider === "anthropic" ? { cacheWriteDuration: "5-minute" as const } : {}),
-    outputTokens: budget.outputTokens,
-  });
-  if (priced.kind === "unpriced") {
-    return {
-      kind: "unavailable",
-      reason: `No standard API pricing is available for ${input.modelId} (${priced.reason}); actual cost is unknown.`,
-    };
-  }
-  const amountUsd = roundUsd(priced.amount);
-  const lowUsd = roundUsd(priced.amount * ESTIMATE_LOW_FACTOR);
-  const highUsd = roundUsd(priced.amount * ESTIMATE_HIGH_FACTOR);
-  return {
-    kind: "estimated",
-    amountUsd,
-    lowUsd,
-    highUsd,
-    currency: "USD",
-    basis: `Standard API token rates (${LOCAL_PRICING_REVISION}) for a typical ${budget.label} (${String(Math.round(budget.inputTokens / 1000))}k in / ${String(Math.round(budget.outputTokens / 1000))}k out).`,
-    pricingRevision: priced.pricingRevision,
-    uncertainty:
-      "Estimate only; actual usage depends on conversation length and cache reuse, and is not a spending cap.",
-  };
-}
-
-/**
- * Aggregates per-assignment estimates across a plan while preserving missing
- * prices honestly. Never treats an unpriced assignment as `$0`.
- */
-export function summarizeProposedPlanCost(
-  estimates: ReadonlyArray<CoordinatorDelegationCostEstimate>,
-): CoordinatorPlanCostSummary {
-  const totalCount = estimates.length;
-  if (totalCount === 0) {
-    return {
-      kind: "unavailable",
-      unpricedCount: 0,
-      totalCount: 0,
-      reason: "No proposed assignments to estimate.",
-    };
-  }
-  let total = 0;
-  let low = 0;
-  let high = 0;
-  let pricedCount = 0;
-  let unpricedCount = 0;
-  let revision = LOCAL_PRICING_REVISION;
-  for (const estimate of estimates) {
-    if (estimate.kind === "estimated") {
-      total += estimate.amountUsd;
-      low += estimate.lowUsd;
-      high += estimate.highUsd;
-      pricedCount += 1;
-      revision = estimate.pricingRevision;
-    } else {
-      unpricedCount += 1;
-    }
-  }
-  if (pricedCount === 0) {
-    return {
-      kind: "unavailable",
-      unpricedCount,
-      totalCount,
-      reason:
-        totalCount === 1
-          ? "No standard price data is available for this proposed assignment."
-          : `No standard price data is available for any of the ${String(totalCount)} proposed assignments.`,
-    };
-  }
-  const basis = `Sum of standard API token rate estimates (${revision}) across priced assignments.`;
-  const uncertainty =
-    "Estimates are approximate and vary with turn length and caching; they are not a spending limit.";
-  if (unpricedCount > 0) {
-    return {
-      kind: "partial",
-      totalUsd: roundUsd(total),
-      lowUsd: roundUsd(low),
-      highUsd: roundUsd(high),
-      currency: "USD",
-      pricedCount,
-      unpricedCount,
-      totalCount,
-      basis,
-      pricingRevision: revision,
-      uncertainty: `${String(unpricedCount)} of ${String(totalCount)} assignments have no price data and are excluded (not counted as $0). ${uncertainty}`,
-    };
-  }
-  return {
-    kind: "estimated",
-    totalUsd: roundUsd(total),
-    lowUsd: roundUsd(low),
-    highUsd: roundUsd(high),
-    currency: "USD",
-    pricedCount,
-    totalCount,
-    basis,
-    pricingRevision: revision,
-    uncertainty,
-  };
 }
 
 export type WorkerSpendInput =
@@ -313,8 +118,8 @@ export function summarizeEarlierSpend(
   };
 }
 
-/** Formats a USD amount cleanly ("$0.62", "$3.02", "$2.30"). */
-export function formatUsdEstimate(amount: number): string {
+/** A recorded USD amount to the cent ("$0.62"). */
+export function formatUsdAmount(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
@@ -342,20 +147,21 @@ export type CoordinatorProposalValidationResult =
 
 /**
  * Pure server-side and pre-approval validation for a coordinator worker
- * proposal's model, access level, and Strict posture. Enforces:
+ * proposal's model and access level. Enforces:
  * - fixed worker level locks,
  * - coordinator and Project access ceilings,
- * - Strict & read-only compatibility for editing assignments,
+ * - Plan, the read-only level, refused on an editing assignment,
+ * - the Strict cap on a coordinator that has read outside content,
  * - independent review rules (reviewer must stay on another provider when one exists),
  * - model availability, Project provider policy, tool support, and image requirements.
  */
 export function validateCoordinatorProposalConfig(input: {
   readonly task?: CoordinatorWorkerTask | undefined;
   readonly executionPolicy: ProviderExecutionPolicy;
-  readonly strict?: boolean | undefined;
   /**
-   * Live host/coordinator Strict policy when known. Governs the marked-coordinator
-   * Full access cap even if the proposal itself recorded an older `strict` flag.
+   * Strict as the host resolves it for the coordinator now. It governs the
+   * marked-coordinator Full access cap. A proposal carries no Strict of its
+   * own: the worker follows its Project and Settings, like every thread.
    */
   readonly coordinatorStrict?: boolean | undefined;
   readonly coordinatorLevel: ProviderExecutionPolicy;
@@ -381,15 +187,13 @@ export function validateCoordinatorProposalConfig(input: {
     return {
       valid: false,
       reason: "incompatible-access",
-      message:
-        input.strict === true
-          ? `Strict read-only (${accessLevelName("plan")}) cannot edit files for this assignment. Return access to ${accessLevelName("approval-gated")} or higher to approve.`
-          : `${accessLevelName("plan")} is read-only and cannot edit files for this assignment. Choose ${accessLevelName("approval-gated")} or higher to approve.`,
+      // Plan is what makes the worker read-only. Strict is a separate
+      // protection at any level, so it is never named as the reason here.
+      message: `${accessLevelName("plan")} is read-only and cannot edit files for this assignment. Choose ${accessLevelName("approval-gated")} or higher to approve.`,
     };
   }
-  const effectiveCoordinatorStrict = input.coordinatorStrict ?? input.strict === true;
   if (
-    effectiveCoordinatorStrict &&
+    input.coordinatorStrict === true &&
     input.coordinatorMarked &&
     input.executionPolicy === "full-access" &&
     input.fixedWorkerLevel === undefined

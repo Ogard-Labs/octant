@@ -27,70 +27,10 @@ const NonNegativeUsd = Schema.Number.check(Schema.isFinite(), Schema.isGreaterTh
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
- * Estimated additional cost for one proposed assignment. An unknown or
- * unsupported model price stays `unavailable` and is never represented as `$0`.
- */
-export const CoordinatorDelegationCostEstimate = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("estimated"),
-    amountUsd: NonNegativeUsd,
-    lowUsd: NonNegativeUsd,
-    highUsd: NonNegativeUsd,
-    currency: Schema.Literal("USD"),
-    basis: BoundedText(240),
-    pricingRevision: BoundedText(32),
-    uncertainty: BoundedText(240),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("unavailable"),
-    reason: BoundedText(240),
-  }),
-]);
-export type CoordinatorDelegationCostEstimate = typeof CoordinatorDelegationCostEstimate.Type;
-
-/**
- * Aggregated additional estimate across proposed assignments. Partial coverage
- * stays explicit so missing model rates are never folded in as zero.
- */
-export const CoordinatorPlanCostSummary = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("estimated"),
-    totalUsd: NonNegativeUsd,
-    lowUsd: NonNegativeUsd,
-    highUsd: NonNegativeUsd,
-    currency: Schema.Literal("USD"),
-    pricedCount: NonNegativeInt,
-    totalCount: NonNegativeInt,
-    basis: BoundedText(240),
-    pricingRevision: BoundedText(32),
-    uncertainty: BoundedText(240),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("partial"),
-    totalUsd: NonNegativeUsd,
-    lowUsd: NonNegativeUsd,
-    highUsd: NonNegativeUsd,
-    currency: Schema.Literal("USD"),
-    pricedCount: NonNegativeInt,
-    unpricedCount: NonNegativeInt,
-    totalCount: NonNegativeInt,
-    basis: BoundedText(240),
-    pricingRevision: BoundedText(32),
-    uncertainty: BoundedText(240),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("unavailable"),
-    unpricedCount: NonNegativeInt,
-    totalCount: NonNegativeInt,
-    reason: BoundedText(240),
-  }),
-]);
-export type CoordinatorPlanCostSummary = typeof CoordinatorPlanCostSummary.Type;
-
-/**
  * Earlier spend already incurred by completed or running workers, kept separate
  * from proposed work and distinguishing provider-reported charges from
- * API-equivalent estimates and unpriced usage.
+ * API-equivalent estimates and unpriced usage. Proposed work carries no cost
+ * figure: nothing recorded supports one before a worker has run.
  */
 export const CoordinatorRecordedSpend = Schema.Struct({
   reportedUsd: Schema.optional(NonNegativeUsd),
@@ -134,7 +74,6 @@ export const CoordinatorFallbackReview = Schema.Struct({
   choice: CoordinatorWorkerChoice,
   reasonForConsent: BoundedText(400),
   requiresApproval: Schema.Boolean,
-  costEstimate: CoordinatorDelegationCostEstimate,
   status: CoordinatorFallbackReviewStatus,
   version: AggregateVersion,
   createdAt: UtcTimestamp,

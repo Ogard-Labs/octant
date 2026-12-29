@@ -28,7 +28,6 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
       providerInstanceId: PROVIDER_ID,
       modelId: "claude-sonnet-4-6",
       executionPolicy: "approval-gated",
-      strict: false,
     });
     expect(edit.kind).toBe("edit-planner-work-proposal");
 
@@ -77,7 +76,6 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
             workerOptions: {
               task: "review",
               executionPolicy: "plan",
-              strict: true,
               branchBase: "main",
               after: [WORKER_ID],
             },
@@ -90,7 +88,7 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
     const outcome = decodeCodePlannerProposalOutcome({
       status: "refused",
       reason: "incompatible-access",
-      message: "Strict read-only cannot edit files.",
+      message: "Plan is read-only and cannot edit files.",
     });
     expect(outcome.status).toBe("refused");
   });
@@ -124,7 +122,6 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
         choice: { role: "default", rank: "chosen", why: "first request failed before any work" },
         reasonForConsent: "Role requires approval before switching models.",
         requiresApproval: true,
-        costEstimate: { kind: "unavailable", reason: "No standard price data applies." },
         status: "running",
         version: 2,
         createdAt: NOW,
@@ -168,7 +165,6 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
           destination: { projectId: PROJECT_ID, projectName: "Release 2.0", branchBase: "main" },
           modelName: "GPT-5",
           accessLevel: "plan",
-          strict: true,
           waitingReason: {
             kind: "missing-prerequisites",
             message: "Waiting on prerequisites.",
@@ -261,7 +257,6 @@ describe("coordinator delegation preview and dependency graph contracts", () => 
           choice: { role: "default", rank: { fallback: 1 } },
           reasonForConsent: "Hard problems asks before using.",
           requiresApproval: true,
-          costEstimate: { kind: "unavailable", reason: "No price table." },
           status: "pending",
           version: 1,
           createdAt: NOW,

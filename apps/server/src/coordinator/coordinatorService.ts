@@ -65,7 +65,6 @@ import {
   decideMessageWake,
   describeWorkerCandidateRejection,
   effectiveWorkerRoleSlot,
-  estimateProposedWorkerCost,
   evaluateCoordinatorDoneWhen,
   evaluateFirstTurnFallbackEligibility,
   formatCoordinatorEvidenceFacts,
@@ -341,7 +340,6 @@ export interface CoordinatorServicePorts {
       readonly baseFromDependency?: true;
       readonly task?: CoordinatorWorkerTask;
       readonly size?: CoordinatorWorkerSize;
-      readonly strict?: boolean;
       readonly branchBase?: string;
       readonly destinationFolder?: string;
       readonly fixedWorkerLevel?: true;
@@ -1414,9 +1412,6 @@ export class CoordinatorService {
     const approvedExecutionPolicy = approvedQueuedProposal
       ? dispatchingStagedItem?.approvedExecutionPolicy
       : undefined;
-    const approvedStrict = approvedQueuedProposal
-      ? dispatchingStagedItem?.approvedStrict
-      : undefined;
     const decision = decideCoordinatorStart({
       caller:
         caller === undefined
@@ -1602,7 +1597,6 @@ export class CoordinatorService {
       const liveValidation = validateCoordinatorProposalConfig({
         ...(call.task === undefined ? {} : { task: call.task }),
         executionPolicy: effectiveLevel,
-        ...(approvedStrict === undefined ? {} : { strict: approvedStrict }),
         coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
         coordinatorLevel: caller.executionPolicy,
         coordinatorMarked: this.#ports.isMarked(String(caller.id)),
@@ -1745,7 +1739,6 @@ export class CoordinatorService {
       const liveValidation = validateCoordinatorProposalConfig({
         ...(call.task === undefined ? {} : { task: call.task }),
         executionPolicy: effectiveLevel,
-        ...(approvedStrict === undefined ? {} : { strict: approvedStrict }),
         coordinatorStrict: this.#ports.isStrict?.(String(caller.id)) !== false,
         coordinatorLevel: caller.executionPolicy,
         coordinatorMarked: this.#ports.isMarked(String(caller.id)),
@@ -1791,7 +1784,6 @@ export class CoordinatorService {
         resolved.choice !== undefined ||
         call.providerInstanceId !== undefined ||
         resolved.modelOptionValues !== undefined;
-      const strict = this.#ports.isStrict?.(String(caller.id));
       const proposed = this.#ports.propose(
         caller.id,
         { title: call.title, intent: call.prompt },
@@ -1819,7 +1811,6 @@ export class CoordinatorService {
           ...(call.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
           ...(call.task === undefined ? {} : { task: call.task }),
           ...(call.size === undefined ? {} : { size: call.size }),
-          ...(strict === undefined ? {} : { strict }),
           ...(caller.deliveryTarget.proposedBaseBranch === undefined
             ? {}
             : { branchBase: caller.deliveryTarget.proposedBaseBranch }),
@@ -1884,7 +1875,6 @@ export class CoordinatorService {
       project,
       call,
       effectiveLevel,
-      approvedStrict,
       resolved,
       request,
       approvedQueuedProposal ? "proposal" : "automatic",
@@ -3131,7 +3121,6 @@ export class CoordinatorService {
     project: Project,
     call: CoordinatorStartInput,
     level: ProviderExecutionPolicy,
-    strict: boolean | undefined,
     resolved: ResolvedWorkerModel,
     request: WorkerChoiceRequest | undefined,
     dispatchMode: "automatic" | "proposal",
@@ -3201,7 +3190,6 @@ export class CoordinatorService {
           ? {}
           : { modelOptionValues: resolved.modelOptionValues }),
         executionPolicy: level,
-        ...(strict === undefined ? {} : { strict }),
         permissionPersistence: "current-session",
         ...(caller.autoApprove === true && level !== "plan" && level === caller.executionPolicy
           ? { autoApprove: true }
@@ -3265,7 +3253,9 @@ export class CoordinatorService {
           modelId: resolved.modelId as ProviderModelId,
         });
         const selectionReason = resolved.choice?.why ?? resolved.choice?.reason ?? call.why;
-        const effectiveStrict = strict ?? this.#ports.isStrict?.(String(caller.id));
+        // Strict as the host resolves it for the worker itself: a worker
+        // follows its own Project and Settings, like every thread.
+        const workerStrict = this.#ports.isStrict?.(String(workerId));
         const recorded: CoordinatorAutomaticStartRecorded = {
           dispatchMode: "automatic",
           assignmentId: assignmentId ?? String(workerId),
@@ -3286,7 +3276,7 @@ export class CoordinatorService {
             ? {}
             : { selectionReason: selectionReason.slice(0, 400) }),
           accessLevel: level,
-          ...(effectiveStrict === undefined ? {} : { strict: effectiveStrict }),
+          ...(workerStrict === undefined ? {} : { strict: workerStrict }),
           prerequisites: (dependencyIds ?? []).slice(0, 8),
           recordedAt: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
         };
@@ -3694,14 +3684,6 @@ export class CoordinatorService {
         400,
       ),
       requiresApproval: true,
-      costEstimate: estimateProposedWorkerCost({
-        modelId: String(input.candidate.modelId),
-        ...(proposedFact?.providerKind === undefined
-          ? {}
-          : { providerKind: proposedFact.providerKind }),
-        task: input.watch.request.task,
-        size: input.watch.request.size,
-      }),
       status: "pending",
       version: 1 as AggregateVersion,
       createdAt: nowIso,
@@ -4102,7 +4084,6 @@ export class CoordinatorService {
     readonly providerInstanceId?: ProviderInstanceId | undefined;
     readonly modelId?: ProviderModelId | undefined;
     readonly executionPolicy: ProviderExecutionPolicy;
-    readonly strict?: boolean | undefined;
   }):
     | { readonly status: "ok"; readonly modelName?: string | undefined }
     | {
@@ -4170,7 +4151,6 @@ export class CoordinatorService {
         ? {}
         : { task: input.proposal.workerOptions.task }),
       executionPolicy: input.executionPolicy,
-      ...(input.strict === undefined ? {} : { strict: input.strict }),
       coordinatorStrict: this.#ports.isStrict?.(String(coordinator.id)) !== false,
       coordinatorLevel: coordinator.executionPolicy,
       coordinatorMarked: this.#ports.isMarked(String(coordinator.id)),
@@ -4301,7 +4281,6 @@ export class CoordinatorService {
       queuedAt: new Date(this.#ports.now()).toISOString(),
       approvedFromProposal: true,
       approvedExecutionPolicy,
-      ...(options?.strict === undefined ? {} : { approvedStrict: options.strict }),
       ...(options?.providerInstanceId === undefined
         ? {}
         : { approvedProviderInstanceId: options.providerInstanceId }),
@@ -4559,7 +4538,6 @@ export class CoordinatorService {
         ...(item.approvedChoice?.role === undefined ? {} : { role: item.approvedChoice.role }),
         ...(selectionReason === undefined ? {} : { selectionReason }),
         ...(accessLevel === undefined ? {} : { accessLevel }),
-        ...(item.approvedStrict === undefined ? {} : { strict: item.approvedStrict }),
         after: item.after,
         ...(item.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
         queuedAt: decodeUtcTimestamp(item.queuedAt),
@@ -4609,7 +4587,6 @@ export class CoordinatorService {
         ...(options?.choice?.role === undefined ? {} : { role: options.choice.role }),
         ...(selectionReason === undefined ? {} : { selectionReason }),
         ...(options?.executionPolicy === undefined ? {} : { accessLevel: options.executionPolicy }),
-        ...(options?.strict === undefined ? {} : { strict: options.strict }),
         ...(options?.after === undefined ? {} : { after: options.after }),
         ...(options?.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
         proposedAt: proposal.proposedAt,

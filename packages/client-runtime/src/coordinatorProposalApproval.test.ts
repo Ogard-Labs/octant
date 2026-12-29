@@ -261,7 +261,6 @@ describe("coordinator proposal batch actions", () => {
         ...proposalEntry("33", "Independent release review").proposal,
         workerOptions: {
           executionPolicy: "plan",
-          strict: true,
           task: "review",
           after: [String(site.proposal.id), String(notes.proposal.id)] as never,
         },
@@ -371,7 +370,6 @@ describe("coordinator proposal batch actions", () => {
       port: { executePlannerProposal },
       entry,
       executionPolicy: "approval-gated",
-      strict: false,
     });
     expect(edited.status).toBe("updated");
 

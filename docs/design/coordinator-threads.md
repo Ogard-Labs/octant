@@ -1236,19 +1236,30 @@ first-turn replacement model requires consent.
   prerequisite branch), role, provider and model, selection reason, effective
   starting access, destination restrictions, and recorded prerequisites, making
   parallel immediate starts and prerequisite-gated assignments distinct. Spend
-  and results from earlier completed workers stay separated from proposed extra
-  estimates, keeping provider-reported charges, API-equivalent estimates, and
-  unpriced usage distinct.
-- **Honest cost estimates.** Estimated extra cost per assignment and across the
-  plan appears only where standard model pricing applies, with basis, pricing
-  revision, and uncertainty stated plainly. Unknown or local model prices stay
-  marked unavailable and are never treated as `$0`, and estimates are never
-  presented as a guaranteed spending cap.
+  and results from earlier completed workers stay separated from the proposed
+  assignments, keeping provider-reported charges, API-equivalent usage, and
+  unpriced usage distinct. Unpriced usage is never counted as `$0`.
+- **No cost stated for work that has not run.** The preview gives no figure for
+  a proposed assignment, for the plan, or for a replacement model. The host
+  cannot know how long a worker's conversation will run, and a figure built
+  from an assumed size is the same for every task of that size, so it reads as
+  knowledge the host does not have. The cost of this choice is that a person
+  approves without a number. Spend ceilings are the limit and apply at
+  dispatch, and what earlier workers recorded is the guide (maintainer
+  decision, 2026-12-29).
 - **Eligible pre-approval edits and host versioning.** Where policy allows, the
   person may adjust a proposed assignment's model or starting access before
   approval. Every proposal revision is versioned and revalidated on the host
-  (`edit-planner-work-proposal`) before approval or dispatch. Incompatible
-  choices (such as read-only Strict access on an editing assignment), stale
+  (`edit-planner-work-proposal`) before approval or dispatch. The access choice
+  sets a level and nothing else. Plan is the read-only level and is offered
+  under its own name; Strict is a separate protection, so no level is named
+  for it and choosing a level never changes it. A proposal carries no Strict
+  of its own and the host stamps none on a worker it starts: the worker
+  resolves Strict for itself from its Project and Settings
+  ([Strict](approvals.md#guardrail-levels-and-strict)), so a proposal made
+  while Strict was off cannot start a worker with Strict off after someone
+  turned it on. Incompatible
+  choices (such as Plan on an editing assignment), stale
   revisions, unavailable models, fixed-level locks, Project ceilings, and
   independent review rules are refused and explained clearly before approval.
 - **Hold, resume, and safe batch dispatch.** The person may hold the plan for
@@ -1267,8 +1278,8 @@ first-turn replacement model requires consent.
   availability error before any output, reasoning, tool call, or edits and the
   next eligible replacement model requires approval, the host creates a
   versioned fallback review (`POST /api/code/coordinator/fallback/commands`)
-  showing the affected worker, unavailable model, proposed replacement,
-  possible cost, and reason for consent. Each pending offer shares the
+  showing the affected worker, unavailable model, proposed replacement, and
+  reason for consent. Each pending offer shares the
   15-minute in-memory prompt lifetime and expires (`superseded`) after 15
   minutes so stale offers cannot start later. On approval, the host atomically
   reserves the decision before moving the worker (so concurrent approve and

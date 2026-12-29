@@ -146,7 +146,7 @@ function makeCreationCommand(threadId: string, title: string): CheckoutPlannerTh
 }
 
 describe("CodePlannerService delegation preview edits, holds, queueing, and host validation", () => {
-  it("versions edits, rejects stale revisions and incompatible Strict edits, persists holds, and queues dependent proposals without creating threads", async () => {
+  it("versions edits, rejects stale revisions and Plan on an editing assignment, persists holds, and queues dependent proposals without creating threads", async () => {
     const { connection, journal } = createDb();
     const project = {
       id: PROJECT_ID,
@@ -198,15 +198,11 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
         return { kind: "managed-thread-created", thread: created } as never;
       },
       validateProposalForHost: (input) => {
-        if (
-          input.executionPolicy === "plan" &&
-          input.strict === true &&
-          input.proposal.workerOptions?.task !== "review"
-        ) {
+        if (input.executionPolicy === "plan" && input.proposal.workerOptions?.task !== "review") {
           return {
             status: "refused",
             reason: "incompatible-access",
-            message: "Strict read-only cannot edit files for this assignment.",
+            message: "Plan is read-only and cannot edit files for this assignment.",
           };
         }
         if (input.modelId === "unavailable-model") {
@@ -256,7 +252,6 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
       {
         task: "review",
         executionPolicy: "plan",
-        strict: true,
         after: [String(editProposal.proposal.id)],
       },
     );
@@ -269,18 +264,17 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     expect(initialEditEntry).toBeDefined();
     if (initialEditEntry === undefined) return;
 
-    // 1. Incompatible Strict read-only edit on an editing task is refused before saving.
-    const badStrict = decodeCodePlannerProposalOutcome(
+    // 1. Plan, the read-only level, on an editing task is refused before saving.
+    const badPlan = decodeCodePlannerProposalOutcome(
       await service.resolveProposal(WINDOW_ID, {
         kind: "edit-planner-work-proposal",
         proposalId: editProposal.proposal.id,
         expectedVersion: initialEditEntry.proposalVersion,
         executionPolicy: "plan",
-        strict: true,
       }),
     );
-    expect(badStrict.status).toBe("refused");
-    if (badStrict.status === "refused") expect(badStrict.reason).toBe("incompatible-access");
+    expect(badPlan.status).toBe("refused");
+    if (badPlan.status === "refused") expect(badPlan.reason).toBe("incompatible-access");
 
     // 2. Unavailable model is refused before approval.
     const badModel = decodeCodePlannerProposalOutcome(
@@ -549,7 +543,6 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         workerOptions: {
           task: "review",
           executionPolicy: "plan",
-          strict: true,
           providerInstanceId: PROVIDER_B as never,
           modelId: "gpt-5" as never,
           modelName: "GPT-5",
@@ -883,7 +876,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     const review = reviews[0];
     expect(review?.status).toBe("pending");
     expect(review?.proposedModelId).toBe("claude-opus-4-6");
-    expect(review?.costEstimate.kind).toBe("estimated");
+    // The offer names the model and the reason for consent. It states no cost:
+    // nothing recorded supports a figure for a turn that has not run.
+    expect(review).not.toHaveProperty("costEstimate");
     if (review === undefined) return;
 
     // Stale version is refused before starting.
@@ -919,7 +914,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(startedTurns).toHaveLength(2);
   });
 
-  it("preserves Plan read-only access, Strict posture, role routing, review target, and modelOptionValues through queued proposal dispatch", async () => {
+  it("preserves Plan read-only access, role routing, review target, and modelOptionValues through queued proposal dispatch, and stamps no Strict on the worker", async () => {
     const { connection, journal } = createDb();
     const stagedStarts = createCoordinatorStagedStartJournal({
       journal,
@@ -958,7 +953,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       id: proposalId,
       projectId: PROJECT_ID,
       plannerThreadId: COORD_ID,
-      title: "Strict independent review",
+      title: "Independent review",
       intent: "Review the release build without editing files.",
       fromCoordinator: true,
       status: "queued",
@@ -972,7 +967,6 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         modelName: "Claude Sonnet 4.6",
         modelOptionValues: { reasoningEffort: "high" },
         executionPolicy: "plan",
-        strict: true,
         task: "review",
         size: "normal",
         reviews: `${String(BUILD_ID)}@${String(PROJECT_ID)}`,
@@ -1059,7 +1053,6 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
             providerInstanceId: command.providerInstanceId,
             modelId: command.modelId,
             executionPolicy: command.executionPolicy,
-            ...(command.strict === undefined ? {} : { strict: command.strict }),
           });
           threads.set(String(created.id), created);
           return { kind: "managed-thread-created", thread: created } as never;
@@ -1086,13 +1079,16 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     await service.sweep();
     expect(createdCommands).toHaveLength(0);
 
-    // Settle prerequisite -> queued Strict Plan review dispatches cleanly without failing raw-id-without-why.
+    // Settle prerequisite -> queued Plan review dispatches cleanly without failing raw-id-without-why.
     threads.set(String(BUILD_ID), { ...buildWorker, completedAt: NOW });
     await service.sweep();
 
     expect(createdCommands).toHaveLength(1);
     expect(createdCommands[0]?.executionPolicy).toBe("plan");
-    expect(createdCommands[0]?.strict).toBe(true);
+    // The coordinator here is under Strict. The worker still gets no Strict
+    // of its own from the host: it resolves Strict for itself, from its
+    // Project and Settings, like any other thread.
+    expect(createdCommands[0]).not.toHaveProperty("strict");
     expect(createdCommands[0]?.providerInstanceId).toBe(PROVIDER_B);
     expect(createdCommands[0]?.modelId).toBe("claude-sonnet-4-6");
     expect(createdCommands[0]?.modelOptionValues).toEqual({ reasoningEffort: "high" });
@@ -1144,7 +1140,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       counts: createCoordinatorCountStore(connection),
     });
 
-    const staleStrictOffProposal = decodeCodePlannerWorkProposal({
+    const fullAccessProposal = decodeCodePlannerWorkProposal({
       id: "50000000-0000-4000-8000-000000000072",
       projectId: PROJECT_ID,
       plannerThreadId: COORD_ID,
@@ -1155,7 +1151,6 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       proposedAt: NOW,
       workerOptions: {
         executionPolicy: "full-access",
-        strict: false,
         task: "feature",
         size: "normal",
       },
@@ -1163,20 +1158,18 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     // While live Strict is OFF, marked coordinator may propose Full access.
     expect(
       service.validateProposalForHost({
-        proposal: staleStrictOffProposal,
+        proposal: fullAccessProposal,
         mode: "dispatch",
         executionPolicy: "full-access",
-        strict: false,
       }).status,
     ).toBe("ok");
 
-    // Once LIVE host Strict is turned ON, the older strict:false proposal MUST be refused!
+    // Once live host Strict is on for the coordinator, the same proposal is refused.
     liveStrict = true;
     const refused = service.validateProposalForHost({
-      proposal: staleStrictOffProposal,
+      proposal: fullAccessProposal,
       mode: "dispatch",
       executionPolicy: "full-access",
-      strict: false,
     });
     expect(refused.status).toBe("refused");
     if (refused.status === "refused") {
@@ -1205,7 +1198,6 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         proposal: fixedFullProposal,
         mode: "dispatch",
         executionPolicy: "full-access",
-        strict: true,
       }).status,
     ).toBe("ok");
   });

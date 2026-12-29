@@ -234,7 +234,6 @@ function release2Proposals(
           modelId: "gpt-5" as ProviderModelId,
           modelName: "GPT-5",
           executionPolicy: "plan",
-          strict: true,
           branchBase: "main",
           after: [SITE_PROPOSAL_ID as never, NOTES_PROPOSAL_ID as never],
           choice: { role: "slow", rank: "main", why: "independent provider review" },
@@ -283,7 +282,7 @@ function makeSnapshot(
 }
 
 describe("CoordinatorDelegationPreview", () => {
-  it("runs the Release 2.0 scenario: zero work on inspect, separate earlier spend, model switch lowers estimate, Strict blocks editing, hold/resume, and mixed batch start+queue", async () => {
+  it("runs the Release 2.0 scenario: zero work on inspect, separate earlier spend, no cost stated for proposed work, Plan blocks editing, hold/resume, and mixed batch start+queue", async () => {
     const execute = vi.fn(async (cmd: { readonly kind: string; readonly projectId?: string }) =>
       cmd.kind === "prepare-code-project-checkout"
         ? ({
@@ -298,11 +297,11 @@ describe("CoordinatorDelegationPreview", () => {
     const executePlannerProposal = vi.fn(async (command: Record<string, unknown>) => {
       proposalCommands.push(command);
       if (command.kind === "edit-planner-work-proposal") {
-        if (command.executionPolicy === "plan" && command.strict === true) {
+        if (command.executionPolicy === "plan") {
           return {
             status: "refused",
             reason: "incompatible-access",
-            message: "Strict read-only cannot edit files for this assignment.",
+            message: "Plan is read-only and cannot edit files for this assignment.",
           } as never;
         }
         return { status: "updated", proposal: {} } as never;
@@ -375,30 +374,44 @@ describe("CoordinatorDelegationPreview", () => {
     expect(executePlannerProposal).not.toHaveBeenCalled();
     expect(executeOperation).not.toHaveBeenCalled();
 
-    // Earlier spend is separated from proposed extra cost and keeps reported vs API-equivalent distinct.
+    // What earlier workers recorded keeps reported vs API-equivalent distinct.
     const earlier = screen.getByLabelText("Earlier work and spend");
     expect(within(earlier).getByText(/Provider-reported: \$0\.44/i)).toBeVisible();
     expect(within(earlier).getByText(/API-equivalent usage: \$0\.12/i)).toBeVisible();
 
-    const proposedCost = screen.getByLabelText("Proposed extra cost");
-    const initialCostText = proposedCost.textContent ?? "";
-    expect(initialCostText).toMatch(/Est\./);
-    expect(initialCostText).toMatch(/not a spending limit/i);
+    // Proposed work states no cost. A figure built from an assumed conversation
+    // size was the same for every task of that size.
+    expect(screen.queryByLabelText("Proposed extra cost")).toBeNull();
+    expect(screen.queryByText(/Est\./)).toBeNull();
 
     // Parallel starts vs dependent review clearly distinguished.
     expect(
       screen.getByRole("button", { name: "Approve 3 assignments (2 now, 1 queued)" }),
     ).toBeEnabled();
 
-    // Switching Update site to Strict read-only blocks approval with clear explanation.
+    // Switching Update site to Plan, the read-only level, blocks approval and
+    // says why. The choice is named for the level. Strict is a separate
+    // protection, so no level is called Strict and choosing one never sends it.
     const user = userEvent.setup();
     const accessTrigger = screen.getByRole("combobox", { name: "Access for Update site" });
     await user.click(accessTrigger);
-    await user.click(await screen.findByRole("option", { name: /Strict \(Plan · read-only\)/i }));
+    const levels = await screen.findAllByRole("option");
+    expect(levels.map((option) => option.textContent)).not.toContainEqual(
+      expect.stringMatching(/strict/i),
+    );
+    await user.click(await screen.findByRole("option", { name: "Plan · read-only" }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/cannot edit files/i).length).toBeGreaterThan(0);
+      expect(
+        screen.getAllByText(/Plan is read-only and cannot edit files/i).length,
+      ).toBeGreaterThan(0);
     });
+    const accessEdits = proposalCommands.filter(
+      (command) => command.kind === "edit-planner-work-proposal",
+    );
+    expect(accessEdits).toHaveLength(1);
+    expect(accessEdits[0]).toMatchObject({ executionPolicy: "plan" });
+    expect(accessEdits[0]).not.toHaveProperty("strict");
     const approveBtn = screen.getByRole("button", {
       name: /Approve 3 assignments/,
     });
@@ -413,7 +426,7 @@ describe("CoordinatorDelegationPreview", () => {
       ).not.toHaveAttribute("aria-disabled", "true");
     });
 
-    // Updating Update site's model to Claude Sonnet 4.6 lowers the estimate cleanly.
+    // Another model on Update site changes no stated cost: there is none.
     const updatedProposals = release2Proposals({
       site: {
         workerOptions: {
@@ -447,7 +460,7 @@ describe("CoordinatorDelegationPreview", () => {
         threads={[coordinatorThread, buildWorker]}
       />,
     );
-    expect(screen.getByLabelText("Proposed extra cost").textContent).not.toBe(initialCostText);
+    expect(screen.queryByLabelText("Proposed extra cost")).toBeNull();
 
     // Hold plan for review disables approval; Resume re-enables it.
     fireEvent.click(screen.getByRole("button", { name: "Hold plan for review" }));
@@ -523,7 +536,7 @@ describe("CoordinatorDelegationPreview", () => {
     });
   });
 
-  it("shows honest unavailable cost for local/unpriced models and never prints $0", () => {
+  it("states no cost and no missing-price note for a proposed assignment on a local model", () => {
     const localOnly = [
       {
         proposalVersion: 1 as never,
@@ -566,9 +579,9 @@ describe("CoordinatorDelegationPreview", () => {
         providerGroups={providerGroups}
       />,
     );
-    const costSection = screen.getByLabelText("Proposed extra cost");
-    expect(costSection.textContent).toMatch(/Estimate unavailable/i);
-    expect(costSection.textContent).not.toContain("$0");
+    expect(screen.queryByLabelText("Proposed extra cost")).toBeNull();
+    expect(screen.getByText("Local refactor")).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/\$\d|estimate/i);
   });
 
   it("renders read-only automatic-start delegation records and first-turn fallback reviews with duplicate suppression", async () => {
@@ -591,7 +604,6 @@ describe("CoordinatorDelegationPreview", () => {
         choice: { role: "deep" as const, rank: "chosen" as const },
         reasonForConsent: "Hard problems asks before using Claude Opus 4.6.",
         requiresApproval: true,
-        costEstimate: { kind: "unavailable" as const, reason: "Pricing unavailable." },
         status: "running" as const,
         version: 2 as never,
         createdAt: NOW,
@@ -638,7 +650,6 @@ describe("CoordinatorDelegationPreview", () => {
           choice: { role: "deep", rank: "chosen" },
           reasonForConsent: "Hard problems asks before using Claude Opus 4.6.",
           requiresApproval: true,
-          costEstimate: { kind: "unavailable", reason: "Pricing unavailable." },
           status: "pending",
           version: 1 as never,
           createdAt: NOW,
@@ -661,7 +672,6 @@ describe("CoordinatorDelegationPreview", () => {
           choice: { role: "default", rank: "chosen" },
           reasonForConsent: "Already approved.",
           requiresApproval: true,
-          costEstimate: { kind: "unavailable", reason: "Pricing unavailable." },
           status: "running",
           version: 2 as never,
           createdAt: NOW,

@@ -47,6 +47,7 @@ export interface RecordedWorkerGraphInput {
   readonly role?: CoordinatorWorkerRole | undefined;
   readonly selectionReason?: string | undefined;
   readonly accessLevel?: ProviderExecutionPolicy | undefined;
+  /** Strict as the host resolves it for this worker now. Only a worker that exists has one. */
   readonly strict?: boolean | undefined;
   /** Host-recorded prerequisite assignment/thread ids ONLY. */
   readonly after?: ReadonlyArray<string> | undefined;
@@ -80,7 +81,6 @@ export interface RecordedStagedStartGraphInput {
   readonly role?: CoordinatorWorkerRole | undefined;
   readonly selectionReason?: string | undefined;
   readonly accessLevel?: ProviderExecutionPolicy | undefined;
-  readonly strict?: boolean | undefined;
   /** Host-recorded `after` prerequisites ONLY. */
   readonly after: ReadonlyArray<string>;
   readonly baseFromDependency?: true | undefined;
@@ -109,7 +109,6 @@ export interface RecordedProposalGraphInput {
   readonly role?: CoordinatorWorkerRole | undefined;
   readonly selectionReason?: string | undefined;
   readonly accessLevel?: ProviderExecutionPolicy | undefined;
-  readonly strict?: boolean | undefined;
   /** Host-recorded `after` prerequisites ONLY. */
   readonly after?: ReadonlyArray<string> | undefined;
   readonly baseFromDependency?: true | undefined;
@@ -305,7 +304,6 @@ export function buildCoordinatorDependencyGraph(input: {
           ? {}
           : { selectionReason: staged.selectionReason }),
         ...(staged.accessLevel === undefined ? {} : { accessLevel: staged.accessLevel }),
-        ...(staged.strict === undefined ? {} : { strict: staged.strict }),
         ...(staged.queuedAt === undefined
           ? {}
           : { createdAt: staged.queuedAt, updatedAt: staged.queuedAt }),
@@ -405,7 +403,6 @@ export function buildCoordinatorDependencyGraph(input: {
       ...(staged.role === undefined ? {} : { role: staged.role }),
       ...(staged.selectionReason === undefined ? {} : { selectionReason: staged.selectionReason }),
       ...(staged.accessLevel === undefined ? {} : { accessLevel: staged.accessLevel }),
-      ...(staged.strict === undefined ? {} : { strict: staged.strict }),
       ...(waitingReason === undefined ? {} : { waitingReason }),
       ...(staged.queuedAt === undefined
         ? {}
@@ -449,7 +446,6 @@ export function buildCoordinatorDependencyGraph(input: {
           ? {}
           : { selectionReason: proposal.selectionReason }),
         ...(proposal.accessLevel === undefined ? {} : { accessLevel: proposal.accessLevel }),
-        ...(proposal.strict === undefined ? {} : { strict: proposal.strict }),
         ...(proposal.proposedAt === undefined
           ? {}
           : { createdAt: proposal.proposedAt, updatedAt: proposal.proposedAt }),
@@ -518,7 +514,6 @@ export function buildCoordinatorDependencyGraph(input: {
         ? {}
         : { selectionReason: proposal.selectionReason }),
       ...(proposal.accessLevel === undefined ? {} : { accessLevel: proposal.accessLevel }),
-      ...(proposal.strict === undefined ? {} : { strict: proposal.strict }),
       ...(waitingReason === undefined ? {} : { waitingReason }),
       ...(proposal.proposedAt === undefined
         ? {}

@@ -149,12 +149,10 @@ const CodePlannerProposalFields = {
       ),
       /** When true with one `after` worker, branch from that settled worker's branch. */
       baseFromDependency: Schema.optional(Schema.Literal(true)),
-      /** Coordinator task kind recorded at start proposal time, for edit compatibility and estimates. */
+      /** Coordinator task kind recorded at start proposal time, for edit compatibility. */
       task: Schema.optional(CoordinatorWorkerTask),
-      /** Coordinator size recorded at start proposal time, for cost estimation basis. */
+      /** Coordinator size recorded at start proposal time, carried into a queued start's call. */
       size: Schema.optional(CoordinatorWorkerSize),
-      /** Strict protection toggle proposed or edited prior to approval. */
-      strict: Schema.optional(Schema.Boolean),
       /** Proposed branch base shown in Delegation preview before creation. */
       branchBase: Schema.optional(
         Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
@@ -320,7 +318,6 @@ export const CodePlannerProposalCommand = Schema.Union([
     providerInstanceId: Schema.optional(ProviderInstanceId),
     modelId: Schema.optional(ProviderModelId),
     executionPolicy: Schema.optional(ProviderExecutionPolicy),
-    strict: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("hold-planner-work-proposal"),
