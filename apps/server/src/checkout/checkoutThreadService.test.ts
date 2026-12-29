@@ -12753,6 +12753,14 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     const row = (await fixture.service.navigation(ids.window)).runtime[0];
     expect(row).toMatchObject({ latestTurnFailed: true, stoppedTurnId: operationId });
     expect(row).not.toHaveProperty("limited");
+    // It asks nothing, so the person can put it away as they can any failed thread.
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.complete,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { completedAt: now } });
   });
 
   it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {

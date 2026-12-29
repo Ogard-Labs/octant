@@ -1034,22 +1034,6 @@ describe("boardRuntimeActivityFromWorks", () => {
     });
   });
 
-  it("asks nothing for a turn that stopped as waiting with no open request", () => {
-    // A process that went away leaves its turn `waiting`; there is no question
-    // or approval in the thread to answer.
-    const works = [work("provider-turn", "waiting", 1)];
-    expect(boardRuntimeActivityFromWorks(works)).toEqual({
-      executing: false,
-      awaitingInput: false,
-      interrupted: true,
-      blockingReason: "The last agent turn stopped before it finished.",
-    });
-    expect(boardRuntimeActivityFromWorks(works, { turnParkedOnPerson: true })).toMatchObject({
-      awaitingInput: true,
-      interrupted: false,
-    });
-  });
-
   it("preserves an authoritative wait from every runtime work kind", () => {
     // Git, delivery, review, and file work that genuinely reports `waiting` or
     // `ambiguous` still owes the person a decision, even though the thread's

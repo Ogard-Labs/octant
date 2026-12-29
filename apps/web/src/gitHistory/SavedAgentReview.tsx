@@ -86,7 +86,7 @@ export function SavedAgentReview(props: {
       </div>
       <div className="git-history__detail">
         <header className="git-history__commit-header">
-          <h2>Generation {packet.generation} changes</h2>
+          <h2>Attempt {packet.generation} changes</h2>
           <p>{packet.modelId}</p>
           <OctantCollapsible className="git-history__message" summary="Attribution">
             <div role="group" aria-label="Review attribution">

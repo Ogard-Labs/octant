@@ -76,7 +76,7 @@ function ChildResultCard(
   const label =
     block.kind === "raw"
       ? "an agent result"
-      : `the ${subagentRoleWord(block.role).toLowerCase()} agent (generation ${block.generation})`;
+      : `the ${subagentRoleWord(block.role).toLowerCase()} agent (attempt ${block.generation})`;
   const title = childResultTitle(block);
   const target =
     scope?.target?.row === props.rowKey && scope?.target?.block === props.blockKey

@@ -6343,7 +6343,7 @@ describe("App", () => {
         );
         const subagent = await screen.findByRole("region", { name: "Agent" });
         const latestInTab = await within(subagent).findByRole("region", {
-          name: "Generation 2 result",
+          name: "Attempt 2",
         });
         await user.click(within(latestInTab).getByRole("button", { name: "Review changes" }));
         const reviewDock = screen.getByRole("complementary", { name: "Side panel" });
@@ -6368,21 +6368,19 @@ describe("App", () => {
       await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
       const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
-      await user.click(within(dock).getByRole("button", { name: /Generation 1/ }));
-      const earlier = within(dock).getByRole("region", { name: "Generation 1 result" });
+      await user.click(within(dock).getByRole("button", { name: /^Attempt 1/ }));
+      const earlier = within(dock).getByRole("region", { name: "Attempt 1" });
       expect(
         within(earlier).queryByRole("button", { name: /reported-only.ts/ }),
       ).not.toBeInTheDocument();
       await user.click(within(earlier).getByRole("button", { name: "Review src/parser.ts" }));
-      expect(
-        await within(dock).findByRole("heading", { name: "Generation 1 changes" }),
-      ).toBeVisible();
+      expect(await within(dock).findByRole("heading", { name: "Attempt 1 changes" })).toBeVisible();
       expect(
         await within(dock).findByRole("table", { name: "Diff for src/parser.ts" }),
       ).toHaveTextContent("captured generation 1");
       expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
       await user.click(within(dock).getByRole("button", { name: "Back to agent" }));
-      const latest = await within(dock).findByRole("region", { name: "Generation 2 result" });
+      const latest = await within(dock).findByRole("region", { name: "Attempt 2" });
       await user.click(within(latest).getByRole("button", { name: "Review changes" }));
       expect(
         await within(dock).findByRole("table", { name: "Diff for src/parser.ts" }),

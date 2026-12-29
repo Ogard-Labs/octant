@@ -4796,9 +4796,7 @@ export class CheckoutThreadService {
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case THREAD_COMMAND.checkout.complete: {
         // Use host activity so settling cannot hide work still in progress.
-        const restSignals = boardRuntimeActivityFromWorks(
-          this.#persistence.readCheckoutRuntimeWorks(current.id),
-        );
+        const restSignals = this.#restSignals(current);
         const decision = decideCompleteThread({
           lifecycle: current.lifecycle,
           executing: restSignals.executing,
@@ -4832,7 +4830,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.snoozeAtUsageReset: {
         const restSignals = checkWait
           ? this.threadActivity(current.id)
-          : boardRuntimeActivityFromWorks(this.#persistence.readCheckoutRuntimeWorks(current.id));
+          : this.#restSignals(current);
         // A limit-owned wake time comes from the current journaled stop.
         const snoozeUntil =
           command.kind === THREAD_COMMAND.checkout.snooze
@@ -6832,6 +6830,23 @@ export class CheckoutThreadService {
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)
     );
+  }
+
+  /**
+   * What stops a person from putting the thread away or snoozing it. A turn
+   * its provider would not go on with still reads `waiting`, but the thread
+   * says Failed and holds no question, so telling the person to answer it
+   * first would leave them no way to let the thread go.
+   */
+  #restSignals(thread: ThreadWithCheckout): {
+    readonly executing: boolean;
+    readonly awaitingInput: boolean;
+  } {
+    const works = this.#persistence.readCheckoutRuntimeWorks(thread.id);
+    const { executing, awaitingInput, stoppedShort } = boardRuntimeActivityFromWorks(works);
+    const refused =
+      stoppedShort !== undefined && this.#limitedFact(thread, works).latestTurnFailed === true;
+    return { executing, awaitingInput: awaitingInput && !refused };
   }
 
   /**
