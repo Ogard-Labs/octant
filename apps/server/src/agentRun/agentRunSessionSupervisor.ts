@@ -71,14 +71,14 @@ export class AgentRunSessionSupervisor implements AgentRunProcessSupervisorPort 
 
   checkResume(run: AgentRun): AgentRunResumeReadiness | Promise<AgentRunResumeReadiness> {
     if (this.#sessions.has(run.id))
-      return { status: "refused", message: "This child still owns an active session." };
+      return { status: "refused", message: "This agent still has an active session." };
     if (this.#port.resume === undefined || this.#port.checkResume === undefined) {
       return {
         status: "refused",
         message:
           run.lifecycleStatus === "completed"
-            ? "This execution cannot verify a saved child conversation. Start a new delegation from the parent."
-            : "This execution cannot verify a saved child conversation.",
+            ? "This agent's saved conversation cannot be verified. Start a new agent from its thread."
+            : "This agent's saved conversation cannot be verified.",
       };
     }
     return this.#port.checkResume(run);
@@ -105,7 +105,7 @@ export class AgentRunSessionSupervisor implements AgentRunProcessSupervisorPort 
     if (this.#sessions.has(run.id))
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "This child already owns a live session.",
+        "This agent already has a live session.",
       );
     const prepared = this.#port.prepareStart?.(run, input);
     if (prepared === undefined) return undefined;
@@ -122,7 +122,7 @@ export class AgentRunSessionSupervisor implements AgentRunProcessSupervisorPort 
     if (this.#sessions.has(run.id))
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "This child still owns an active session.",
+        "This agent still has an active session.",
       );
     const prepared = this.#port.prepareResume?.(run, input);
     if (prepared === undefined) return undefined;

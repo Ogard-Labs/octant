@@ -266,7 +266,7 @@ export function createNativeHarnessSessionRouteHandler(
       action !== "approvals" &&
       action !== "questions"
     )
-      return failure("A paired device may answer only its own child requests here.", 403, origin);
+      return failure("A paired device may answer only its own agents' requests here.", 403, origin);
 
     if (request.method === "GET" && action === "") {
       if (person.kind === "remote-device") {
@@ -397,7 +397,7 @@ export function createNativeHarnessSessionRouteHandler(
           ))
       )
         return failure(
-          "This child request does not belong to this device's turn, or is no longer pending.",
+          "This agent's request does not belong to this device's turn, or is no longer pending.",
           403,
           origin,
         );
@@ -524,7 +524,7 @@ export function createNativeHarnessSessionRouteHandler(
         )
       )
         return failure(
-          "This child request does not belong to this device's turn, or is no longer pending.",
+          "This agent's request does not belong to this device's turn, or is no longer pending.",
           403,
           origin,
         );

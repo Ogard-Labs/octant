@@ -2141,7 +2141,7 @@ export function wireProviders(deps: ProvidersDependencies) {
               String(parent.bindingRevisionId),
         });
         return context === undefined
-          ? "Child preparation ownership is unavailable."
+          ? "This agent's worktree cannot be set up for it right now."
           : worktreePreparation.ensure(context);
       },
       service: managedWorktreeService,

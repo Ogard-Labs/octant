@@ -21,6 +21,7 @@ import {
   goalLoopPauseText,
   mayCompleteGoalLoop,
   narrowGoalLoopCeiling,
+  receiptCapabilityName,
 } from "@octant/domain";
 import type { GoalLoopFrame } from "./goalLoopEventStore";
 
@@ -681,7 +682,7 @@ export class GoalLoopService {
     if (unenforceable !== undefined) {
       return this.#refused(
         "ceiling-unenforceable",
-        `A turn in this thread always has ${unenforceable}, so a loop cannot run with it withheld.`,
+        `A turn in this thread always has ${receiptCapabilityName(unenforceable)}, so a loop cannot run with it withheld.`,
       );
     }
 

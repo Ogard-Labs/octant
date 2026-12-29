@@ -3959,7 +3959,7 @@ describe("ACP provider driver profile quirks", () => {
           const card = approvals[0];
           if (card?.kind !== "approval-request") throw new Error("approval missing");
           expect(card.description).toBe(
-            "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which.",
+            "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which.",
           );
           expect(client.respondPermission).not.toHaveBeenCalled();
           yield* connection.answerApproval({
@@ -4099,7 +4099,9 @@ describe("ACP provider driver profile quirks", () => {
     expect(guarded.events).toHaveLength(1);
     const card = guarded.events[0];
     if (card?.kind !== "approval-request") throw new Error("approval missing");
-    expect(card.description).toBe("A Goose subagent asks to run a tool. Goose doesn't say which.");
+    expect(card.description).toBe(
+      "An agent Goose started asks to run a tool. Goose doesn't say which.",
+    );
     expect(guarded.client.respondPermission).toHaveBeenCalledWith("subagent-permission", "reject");
 
     // Plan runs no subagents, so such a request still fails the turn.
@@ -4172,7 +4174,7 @@ describe("ACP provider driver profile quirks", () => {
       childAgentId: "child-call-3",
       status: "running",
       summary:
-        "Goose is running a subagent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.",
+        "Goose is running an agent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.",
     });
     expect(events[1]).toMatchObject({ toolCallId: "child-call-3", source: "hosted-tool" });
     // Each event takes its own place in the session's sequence.

@@ -202,7 +202,7 @@ export function childTerminalTools(
       posture: () => host.executionPolicy,
       approve: ({ text }, signal) =>
         host.ask({
-          summary: `Run this in a helper's terminal?\n${text}`,
+          summary: `Run this in an agent's terminal?\n${text}`,
           approvalClass: "child-terminal",
           signal,
         }),

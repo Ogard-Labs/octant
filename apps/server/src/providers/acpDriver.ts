@@ -442,7 +442,7 @@ function unnamedPermission(
   }
   if (!acpSubagentsRun(mode, executionPolicy, nativeSetup)) return {};
   return {
-    unnamedPermissionDescription: `A ${profile.displayName} subagent asks to run a tool. ${profile.displayName} doesn't say which.`,
+    unnamedPermissionDescription: `An agent ${profile.displayName} started asks to run a tool. ${profile.displayName} doesn't say which.`,
   };
 }
 

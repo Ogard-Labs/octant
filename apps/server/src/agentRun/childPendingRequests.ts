@@ -192,7 +192,7 @@ export async function listChildPendingRequests(
     const questionnaire = modeQuestionnaire(run.routingReceipt.mode, item.questionnaire);
     const task = cut(
       run.routingReceipt.mode === THREAD_ROUTE.folder
-        ? sanitizeRequestText(run.task, "Subagent task")
+        ? sanitizeRequestText(run.task, "Agent task")
         : run.task,
       MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
     );
@@ -449,7 +449,7 @@ export async function answerChildQuestionAsAgent(
   if (providerInstanceId === undefined) return "answer-unavailable";
   if (sources.strict()) {
     const allowed = await sources.ask?.(
-      "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",
+      "Let this thread's agent answer a question from an agent it started? Under Strict you are asked before it does.",
       signal,
     );
     if (allowed !== "approved") return "declined";

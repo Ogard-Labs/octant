@@ -145,14 +145,14 @@ Devin's `subagents_enabled` in its managed configuration; these two report the
 subagents run as they always did and are not reported as a setup feature. A
 permission request that names a call Octant never saw is a subagent's: in a
 session whose subagents run it is shown through the ordinary approval path as
-"A <agent> subagent asks to run a tool. <agent> doesn't say which." with Allow
+"An agent <agent> started asks to run a tool. <agent> doesn't say which." with Allow
 and Deny under the thread's level, instead of failing the turn; in Plan and
 Chat it still fails the turn. Vibe names the child's session and
 [Antigravity](#google-antigravity) reports a delegation batch. Both are
 observations. The driver cannot dispatch a child on the host's behalf, so
 `nativeChildAgents` stays unavailable for every ACP agent. The first
 such request for a call Octant never saw journals a child run keyed by that
-call, before its approval card: it says "<agent> is running a subagent.
+call, before its approval card: it says "<agent> is running an agent.
 Octant cannot see its tool calls or when it ends, only the approvals it asks
 for.", as a Mistral Vibe custom-agent run says what Octant cannot see, and it
 marks the thread as having read outside content under `hosted-tool`, since

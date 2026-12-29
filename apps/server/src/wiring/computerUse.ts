@@ -684,7 +684,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                   : folderThreadProjection.read(decodeThreadId(threadId))?.title;
             return childOwner(owner) === undefined
               ? (title ?? "this task")
-              : `a helper of ${title ?? "this task"}`;
+              : `an agent of ${title ?? "this task"}`;
           },
           record: (() => {
             const recorder = createComputerUseValidationEvidenceRecorder({

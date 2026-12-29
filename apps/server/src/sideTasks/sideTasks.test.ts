@@ -482,7 +482,7 @@ describe("side tasks", () => {
     it("answers an outside-content refusal with the question, and starts once the person says yes", async () => {
       const store = storeOn(openConnection());
       const sideTaskId = await offered(store);
-      const question = "Let this thread start helper agents?";
+      const question = "Let this thread start agents?";
       const host = agentHost();
       const startAgent = vi.fn<SideTaskStartDependencies["startAgent"]>(async (input) =>
         input.allowOutsideContent
@@ -1251,7 +1251,7 @@ describe("side tasks", () => {
     it("requires the explicit confirmation, and takes the yes to outside content only as its own field", async () => {
       const store = storeOn(openConnection());
       const sideTaskId = await offered(store);
-      const question = "Let this thread start helper agents?";
+      const question = "Let this thread start agents?";
       const host = agentHost();
       const startAgent = vi.fn<SideTaskStartDependencies["startAgent"]>(async (input) =>
         input.allowOutsideContent

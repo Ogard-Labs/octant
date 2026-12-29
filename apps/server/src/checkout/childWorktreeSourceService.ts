@@ -83,7 +83,7 @@ export class ChildWorktreeSourceService {
     | { readonly status: "refused"; readonly message: string }
   > {
     if (!context.current())
-      return refuses("The parent checkout changed. Review its child source again.");
+      return refuses("This checkout changed. Review what agents start from again.");
     const previous = this.#latest(context.threadId)?.payload;
     if (previous?.selected !== undefined && this.#bound(context) === undefined)
       return refuses(
@@ -103,7 +103,7 @@ export class ChildWorktreeSourceService {
     snapshotId?: string,
   ): Promise<ChildWorktreeSourceResult> {
     if (!context.current())
-      return refuses("The parent checkout changed. Review its child source again.");
+      return refuses("This checkout changed. Review what agents start from again.");
     if (action === "inspect") return { status: "ready", review: this.inspect(context) };
     const latest = this.#latest(context.threadId);
     if (action === "use-committed") {

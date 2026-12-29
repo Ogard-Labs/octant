@@ -2480,7 +2480,7 @@ describe("createAgentRunSessionRuntime", () => {
     );
     expect(await settled(runtime.start(agentRun()))).toMatchObject({
       kind: "interrupted",
-      reason: "Child-owned tool cleanup did not finish within three seconds.",
+      reason: "Closing this agent's tools did not finish within three seconds.",
     });
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -3080,7 +3080,7 @@ describe("durable child provider identity", () => {
     ).toMatchObject({
       status: "refused",
       message:
-        "The child has no compatible saved provider conversation. Start a new delegation from the parent.",
+        "This agent has no saved conversation it can continue. Start a new agent from its thread.",
     });
     expect(await runtime.checkResume?.(agentRun())).toMatchObject({ status: "refused" });
     expect(() => runtime.resume?.(agentRun())).toThrow("Retry");

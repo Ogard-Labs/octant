@@ -601,7 +601,7 @@ export function childThreadSecrets(
       windowId: String(windowId),
       threadId: host.runId,
       cardThreadId: host.parentThreadId,
-      cardReasonPrefix: `Subagent (${host.run.role})`,
+      cardReasonPrefix: `Agent (${host.run.role})`,
       turnId: host.runId,
       authority: (): ThreadSecretAuthority | undefined => {
         const owner = host.window();

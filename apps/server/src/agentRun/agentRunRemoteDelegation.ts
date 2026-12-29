@@ -1859,7 +1859,7 @@ export async function answerRemoteHelperQuestion(input: {
   if (input.strict?.() === true) {
     if (input.ask === undefined) return "declined";
     const approved = await input.ask(
-      `Let this thread answer pending question ${input.requestId} on remote helper ${input.helper.runId}?\nAnswer: ${input.answer}`,
+      `Let this thread's agent answer a question from an agent it started on another computer?\nAnswer: ${input.answer}`,
       input.signal,
     );
     if (!approved) return "declined";

@@ -898,7 +898,7 @@ function mapToolUse(
         ...(task === undefined ? {} : { task }),
         ...(modelId === undefined ? {} : { modelId }),
         status: "starting",
-        summary: "Claude started a subagent.",
+        summary: "Claude started an agent.",
       }),
     ];
   }
@@ -960,7 +960,7 @@ function mapChildAssistant(
         kind: "child-agent-activity",
         childAgentId: parent.toolCallId,
         status: "running",
-        summary: `The subagent is using ${toolName}.`,
+        summary: `The agent is using ${toolName}.`,
       }),
     );
     const outsideContent = OUTSIDE_CONTENT_TOOLS.get(use.toolName);
@@ -1225,7 +1225,7 @@ function mapToolResults(
           kind: "child-agent-activity",
           childAgentId: state.toolCallId,
           status: pair.result.isError ? "failed" : "completed",
-          summary: pair.result.isError ? "The subagent failed." : "The subagent finished.",
+          summary: pair.result.isError ? "The agent failed." : "The agent finished.",
         }),
       );
     }
@@ -1454,7 +1454,7 @@ function mapTask(
       kind: "child-agent-activity",
       childAgentId,
       status: next.lifecycle === "completed" ? "completed" : "failed",
-      summary: next.lifecycle === "completed" ? "The subagent finished." : "The subagent failed.",
+      summary: next.lifecycle === "completed" ? "The agent finished." : "The agent failed.",
       ...(finalSummary === undefined ? {} : { finalSummary }),
       ...(usage === undefined ? {} : { usage }),
     }),

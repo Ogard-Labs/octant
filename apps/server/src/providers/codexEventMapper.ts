@@ -794,10 +794,10 @@ export function mapCodexSubagentCall(
         status,
         summary:
           status === "running" || status === "starting"
-            ? "Codex is running a subagent."
+            ? "Codex is running an agent."
             : status === "completed"
-              ? "The subagent finished."
-              : "The subagent stopped before it finished.",
+              ? "The agent finished."
+              : "The agent stopped before it finished.",
       }),
     );
   }
@@ -1724,7 +1724,7 @@ export function mapCodexSubagentRequest(
     message.method === "item/tool/requestUserInput" ||
     message.method === "mcpServer/elicitation/request"
   ) {
-    return protocolFailure("Provider subagent asked a question.");
+    return protocolFailure("An agent Codex started asked a question.");
   }
   return message.method === "item/tool/call"
     ? dynamicTool(context, message, "subagent")

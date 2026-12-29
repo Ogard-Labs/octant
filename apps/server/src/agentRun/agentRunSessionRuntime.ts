@@ -562,13 +562,13 @@ export function createAgentRunSessionRuntime(
     ) {
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The child's selected reasoning is no longer supported by its current model.",
+        "This agent's selected reasoning is no longer supported by its current model.",
       );
     }
     if (hasStored && values === undefined) {
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The child's selected model options are no longer supported by its current model.",
+        "This agent's selected model options are no longer supported by its current model.",
       );
     }
     return values;
@@ -587,7 +587,7 @@ export function createAgentRunSessionRuntime(
     )
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The Project's provider policy does not allow this child's provider or model. Delegate a new child on an allowed provider.",
+        "The Project's provider policy does not allow this agent's provider or model. Start a new agent on an allowed provider.",
       );
     const refusal = options.helperRunRefusal?.(target.providerInstanceId);
     if (refusal !== undefined) throw new AgentRunSessionError("provider-unavailable", refusal);
@@ -602,10 +602,10 @@ export function createAgentRunSessionRuntime(
       throw new AgentRunSessionError(
         "resume-unavailable",
         run.lifecycleStatus === "waiting"
-          ? "This child has no saved session to resume; its existing wait remains unchanged."
+          ? "This agent has no saved session to resume, so it keeps waiting."
           : run.lifecycleStatus === "completed"
-            ? "The child has no compatible saved provider conversation. Start a new delegation from the parent."
-            : "The child has no compatible saved provider conversation. Use Retry to start a fresh session.",
+            ? "This agent has no saved conversation it can continue. Start a new agent from its thread."
+            : "This agent has no saved conversation it can continue. Use Retry to start a fresh session.",
       );
     }
     const target = effectiveAgentRunExecutionTarget(run.routingReceipt);
@@ -635,8 +635,8 @@ export function createAgentRunSessionRuntime(
       throw new AgentRunSessionError(
         "resume-unavailable",
         run.lifecycleStatus === "completed"
-          ? "The child has no compatible saved provider conversation. Start a new delegation from the parent."
-          : "The child has no compatible saved provider conversation. Use Retry to start a fresh session.",
+          ? "This agent has no saved conversation it can continue. Start a new agent from its thread."
+          : "This agent has no saved conversation it can continue. Use Retry to start a fresh session.",
       );
     }
     modelOptionsFor(run);
@@ -647,7 +647,7 @@ export function createAgentRunSessionRuntime(
     )
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "The saved follow-up may already have reached the provider. Review the child conversation before starting a new delegation; it will not be silently resent.",
+        "The saved follow-up may already have reached the provider. Review this agent's conversation before starting a new one; it will not be silently resent.",
       );
     return previous;
   };
@@ -660,7 +660,7 @@ export function createAgentRunSessionRuntime(
     if (sessions.has(run.id))
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "This child already owns a live session.",
+        "This agent already has a live session.",
       );
     // Authority is re-derived from the persisted run, never inherited from
     // the parent thread at execution time: the parent's live grant may have
@@ -756,7 +756,7 @@ export function createAgentRunSessionRuntime(
     if (prompt.trim().length === 0 || (continuation !== undefined && prompt.length > 4096)) {
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "A child follow-up must contain between 1 and 4096 characters.",
+        "A follow-up to an agent must contain between 1 and 4096 characters.",
       );
     }
 
@@ -857,7 +857,7 @@ export function createAgentRunSessionRuntime(
       ) {
         throw new AgentRunSessionError(
           "resume-unavailable",
-          "The child session cannot be persisted under its parent thread.",
+          "This agent's session could not be saved with its thread.",
         );
       }
     } catch {
@@ -866,7 +866,7 @@ export function createAgentRunSessionRuntime(
         options.spendCeiling?.abandon({ reservationId: spendReservationId });
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "The child session cannot be persisted under its parent thread.",
+        "This agent's session could not be saved with its thread.",
       );
     }
     let owned = false;
@@ -888,7 +888,7 @@ export function createAgentRunSessionRuntime(
         if (owned)
           throw new AgentRunSessionError(
             "resume-unavailable",
-            "This child continuation preparation is no longer available.",
+            "This agent can no longer continue this way. Resume it again.",
           );
         owned = true;
       },
@@ -929,7 +929,7 @@ export function createAgentRunSessionRuntime(
       if (sessions.has(run.id))
         throw new AgentRunSessionError(
           "provider-unavailable",
-          "This child already owns a live session.",
+          "This agent already has a live session.",
         );
       appManagedTools = options.appManagedTools?.({
         run,
@@ -947,7 +947,7 @@ export function createAgentRunSessionRuntime(
     const verifyWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
       if (run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout) return undefined;
       const refusal =
-        "workspace-unavailable: The child's original managed workspace could not be verified. Restore it or delegate a new child.";
+        "workspace-unavailable: This agent's original workspace could not be verified. Restore it or start a new agent.";
       try {
         const observed = await options.verifyCodeWorkspace?.({ run, signal });
         signal.throwIfAborted();
@@ -1091,11 +1091,11 @@ export function createAgentRunSessionRuntime(
               .then(() => appManagedTools?.close?.())
               .then(
                 () => undefined,
-                () => "Child-owned tool cleanup failed.",
+                () => "Closing this agent's tools failed.",
               ),
             new Promise<string>((resolve) => {
               timer = setTimeout(
-                () => resolve("Child-owned tool cleanup did not finish within three seconds."),
+                () => resolve("Closing this agent's tools did not finish within three seconds."),
                 3_000,
               );
             }),
@@ -1403,7 +1403,7 @@ export function createAgentRunSessionRuntime(
               return {
                 status: "refused",
                 message:
-                  "The child's original managed workspace could not be verified. Restore it or delegate a new child.",
+                  "This agent's original workspace could not be verified. Restore it or start a new agent.",
               };
           } finally {
             if (timer !== undefined) clearTimeout(timer);
@@ -1417,7 +1417,7 @@ export function createAgentRunSessionRuntime(
           message:
             error instanceof AgentRunSessionError
               ? error.message
-              : "The saved child conversation could not be verified.",
+              : "This agent's saved conversation could not be verified.",
         };
       }
     },
@@ -2000,7 +2000,7 @@ function runSessionTurn(
       return yield* Effect.fail({
         category: "unsupported",
         message:
-          "This helper cannot inherit the parent's sandbox boundary. Delegate to a helper with folder access in the same Project.",
+          "This agent cannot inherit its thread's sandbox. Start an agent with folder access in the same Project.",
       } satisfies ProviderFailure);
     const sandboxAdmission =
       sandboxProjectId === undefined || sandboxMode === THREAD_ROUTE.text
@@ -2063,7 +2063,7 @@ function runSessionTurn(
             Effect.fail({
               category: "provider-failed",
               message:
-                "The child provider did not become ready within 2 minutes. Retry after checking the provider.",
+                "The agent's provider did not become ready within 2 minutes. Retry after checking the provider.",
             } satisfies ProviderFailure),
         }),
       );
@@ -2129,7 +2129,7 @@ function runSessionTurn(
           Effect.fail({
             category: "provider-failed",
             message:
-              "The child provider did not start within 2 minutes. Retry after checking the provider.",
+              "The agent's provider did not start within 2 minutes. Retry after checking the provider.",
           } satisfies ProviderFailure),
       }),
     );
@@ -2142,8 +2142,7 @@ function runSessionTurn(
     ) {
       return yield* Effect.fail({
         category: "stale-resume",
-        message:
-          "The provider did not preserve a compatible child session identity and resume cursor.",
+        message: "The provider did not keep a session this agent can resume.",
       } satisfies ProviderFailure);
     }
 
@@ -2477,7 +2476,7 @@ function collectSessionEvents(
                     },
                     catch: (): ProviderFailure => ({
                       category: "unavailable",
-                      message: "The child permission request could not be answered.",
+                      message: "The agent's permission request could not be answered.",
                     }),
                   });
                   if (interactionSignal?.aborted) return;
@@ -2520,7 +2519,7 @@ function collectSessionEvents(
                     },
                     catch: (): ProviderFailure => ({
                       category: "unavailable",
-                      message: "The child question could not be answered.",
+                      message: "The agent's question could not be answered.",
                     }),
                   });
                   if (interactionSignal?.aborted) return;
@@ -2528,7 +2527,7 @@ function collectSessionEvents(
                     yield* Effect.fail({
                       category: "unsupported",
                       message:
-                        "The child question was not answered. Resume after providing input or retry explicitly.",
+                        "The agent's question was not answered. Resume after providing input or retry explicitly.",
                     } satisfies ProviderFailure);
                     return;
                   }
@@ -2649,7 +2648,7 @@ function collectSessionEvents(
               if (!input.recordCursor(event.resumeCursor)) {
                 return yield* Effect.fail({
                   category: "stale-resume",
-                  message: "The provider returned incompatible child continuation state.",
+                  message: "The provider returned a session this agent cannot continue.",
                 } satisfies ProviderFailure);
               }
               // A provider that completes without a visible reply produced no

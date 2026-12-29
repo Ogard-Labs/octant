@@ -128,7 +128,7 @@ export function helperRunRefusalOf(instance: ProviderSignInFacts | undefined): s
     configuration.authentication !== "agent-platform"
   )
     return undefined;
-  return `${acpAgentProfile(instance.driverKind).name} can't run as a helper on Agent Platform: helpers can't read your Application Default Credentials. Use a Gemini API key account for helper work.`;
+  return `${acpAgentProfile(instance.driverKind).name} can't run an agent that a thread starts on Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.`;
 }
 
 export interface AgentRunDelegationInput {
@@ -319,7 +319,7 @@ const TAINTED_DELEGATION_MESSAGE =
  * starts an agent from an offer of that thread.
  */
 export const MARKED_DELEGATION_QUESTION =
-  "Let this thread start helper agents? It has read outside content (a helper's reply counts), which may be steering what it asks a helper to do. Approving covers this thread's later helpers.";
+  "Let this thread start agents? It has read outside content (an agent's reply counts), which may be steering what it asks an agent to do. Approving covers the agents this thread starts later.";
 
 /**
  * Whether outside content stops this delegation. A thread that can ask its
@@ -1345,7 +1345,7 @@ export function isAgentRunTargetEligible(
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
 export const REVIEWER_UNAVAILABLE_MESSAGE =
-  "No reviewer can answer this helper's prompts at Auto. Octant Shield can only review a helper in its own worktree on a runtime that supports Shield.";
+  "No reviewer can answer this agent's prompts at Auto. Octant Shield can only review an agent in its own worktree on a runtime that supports Shield.";
 
 /**
  * A helper that recorded Shield as its reviewer runs again only where Shield

@@ -148,7 +148,7 @@ approval reaches `session/request_permission` on the parent's session as
 or input, and the child's entries never reach the parent's updates. The
 maintainer accepted that: such a request, one naming a tool call Octant
 never saw and carrying no title, is shown through the ordinary approval path
-as "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which." with
+as "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which." with
 Allow and Deny, and the thread's level decides it as any other request
 (`unnamedPermissionDescription` on the profile; another agent's such request
 still fails the turn). Wherever the subagents run, `VIBE_AGENT_PATHS`,

@@ -164,7 +164,7 @@ export class OpenCodeChildSessions {
         ...(this.#owners.has(parent) ? { parentChildAgentId: parent } : {}),
         ...(task === undefined ? {} : { task }),
         status: "starting",
-        summary: "OpenCode delegated a task to a subagent.",
+        summary: "OpenCode gave a task to an agent.",
       });
       return route.kind === "child" ? { ...route, created: true } : route;
     }
@@ -183,9 +183,7 @@ export class OpenCodeChildSessions {
           modelId: learnedModel,
           status,
           summary:
-            status === "starting"
-              ? "OpenCode delegated a task to a subagent."
-              : "The subagent is working.",
+            status === "starting" ? "OpenCode gave a task to an agent." : "The agent is working.",
         },
         undefined,
         true,
@@ -324,10 +322,10 @@ export class OpenCodeChildSessions {
       status,
       summary:
         status === "running"
-          ? "The subagent is working."
+          ? "The agent is working."
           : status === "completed"
-            ? "The subagent finished."
-            : "The subagent stopped before it finished.",
+            ? "The agent finished."
+            : "The agent stopped before it finished.",
     };
   }
 
