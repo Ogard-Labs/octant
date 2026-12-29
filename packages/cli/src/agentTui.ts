@@ -1364,7 +1364,7 @@ class AgentScreen {
     } else if (this.#listing === "palette") {
       this.#panel.title = " Command palette ";
       this.#panelText.content =
-        "diff · review checkout changes\nthreads · list sessions\nnew · start a session\nmodel · choose provider/model\nnext-waiting · open a pending ask\nagents · helper agents\ngoal · objective\nType a command and Enter. Ctrl+P closes.";
+        "diff · review checkout changes\nthreads · list sessions\nnew · start a session\nmodel · choose provider/model\nnext-waiting · open a pending ask\nagents · list agents\ngoal · objective\nType a command and Enter. Ctrl+P closes.";
       this.#panel.visible = true;
     } else if (this.#suggestions !== undefined && this.#suggestions.items.length > 0) {
       this.#panel.title = this.#suggestions.kind === "file" ? " Files " : " Threads ";
@@ -1382,7 +1382,7 @@ class AgentScreen {
       this.#panel.visible = true;
     } else if (this.#listing === "agents" || this.#listing === "agent") {
       const listed = this.#listing === "agents";
-      this.#panel.title = listed ? " Helper agents " : " Helper agent ";
+      this.#panel.title = listed ? " Agents " : " Agent ";
       this.#panel.borderColor = p.border;
       const lines = listed
         ? childListLines(this.#children, Date.now(), this.#childrenAsking(this.#session))
@@ -1424,7 +1424,7 @@ class AgentScreen {
           "/steer text  note for the lead's next step    /goal · /goal revise text",
           "/notes       show retained notes · /notes copy · /notes discard",
           "/fork        fork at the last reply           /checkpoint · /checkpoints · /restore N",
-          "/agents      list the helper agents           /agent N shows one · /agent N text replies",
+          "/agents      list the agents                  /agent N shows one · /agent N text replies",
           "drag + Ctrl+C  copy selected text           /copy   copy the last reply",
           "y · a · n    answer an approval            1..9 or text  answer a question",
         ].join("\n"),
@@ -2537,7 +2537,7 @@ class AgentScreen {
   /** `/agent N` opens one helper; `/agent N <message>` steers, follows up on, or answers it. */
   async #agent(argument: string): Promise<void> {
     if (this.#home !== undefined) {
-      this.#note = "Side Chat only reads; /back to work with the thread's helpers.";
+      this.#note = "Side Chat only reads; /back to work with the thread's agents.";
       this.#draw();
       return;
     }
@@ -2549,7 +2549,7 @@ class AgentScreen {
     }
     const child = pickAgentChild(this.#children, reference);
     if (child === undefined) {
-      this.#note = "Pick a helper by number from /agents: /agent 1";
+      this.#note = "Pick an agent by number from /agents: /agent 1";
       this.#draw();
       return;
     }
@@ -2567,7 +2567,7 @@ class AgentScreen {
           ? replied.message
           : replied.how === "answered"
             ? "Answered."
-            : "Sent to the helper.";
+            : "Sent to the agent.";
       await this.refresh();
     }
     const read = await readAgentChild(this.#input.session, child);

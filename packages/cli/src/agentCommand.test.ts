@@ -1453,7 +1453,7 @@ describe("octant agent helper agents", () => {
     expect(code).toBe(0);
     expect(stdout.text()).toContain("1. [72000000] working");
     expect(stdout.text()).toContain("Reading the lexer.");
-    expect(stdout.text()).toContain("Sent to the helper; it reads it at its next step.");
+    expect(stdout.text()).toContain("Sent to the agent; it reads it at its next step.");
     expect(posted[0]).toMatchObject({
       body: { runId, expectedVersion: 3, message: "use sqlite" },
     });

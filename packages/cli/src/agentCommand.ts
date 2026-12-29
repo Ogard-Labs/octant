@@ -465,7 +465,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
       await runTurn(input, threadId, input.command.openingPrompt, lines);
     }
     input.stdout.write(
-      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the helper agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
+      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
     );
     for (;;) {
       const line = await lines.next();
@@ -730,9 +730,7 @@ async function showAgentChildren(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write(
-      "No helper agent matches that. List them with: octant harness agents <thread>\n",
-    );
+    input.stderr.write("No agent matches that. List them with: octant harness agents <thread>\n");
     return 1;
   }
   const read = await readAgentChild(input.session, child);
@@ -761,7 +759,7 @@ async function agentChildCommand(
   const [reference = "", ...rest] = argument.split(/\s+/);
   const message = argument.slice(reference.length).trim();
   if (reference.length === 0) {
-    input.stderr.write("Pick a helper by number from /agents: /agent 1\n");
+    input.stderr.write("Pick an agent by number from /agents: /agent 1\n");
     return;
   }
   if (rest.length === 0) {
@@ -775,7 +773,7 @@ async function agentChildCommand(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write("No helper agent matches that. List them with /agents.\n");
+    input.stderr.write("No agent matches that. List them with /agents.\n");
     return;
   }
   const session = await readSession(input, threadId, true);
@@ -792,8 +790,8 @@ async function agentChildCommand(
       replied.how === "answered"
         ? "Answered.\n"
         : replied.how === "steered"
-          ? "Sent to the helper; it reads it at its next step.\n"
-          : "Sent to the helper; it picks the work back up.\n",
+          ? "Sent to the agent; it reads it at its next step.\n"
+          : "Sent to the agent; it picks the work back up.\n",
     );
 }
 
