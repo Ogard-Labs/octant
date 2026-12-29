@@ -54,6 +54,7 @@ import {
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
   isLibraryDoneWith,
+  libraryArrived,
   libraryArtifactMark,
   libraryDeletions,
   libraryFilesOf,
@@ -766,9 +767,33 @@ export class ConnectLibraryService {
     return libraryReads(store, staying);
   }
 
+  /**
+   * What got there counts as sent from when that is known. So it does before
+   * anything is taken in that others made of it, or that says it was deleted.
+   */
+  #takeInArrived(): void {
+    const view = this.isOn ? this.#viewNow() : undefined;
+    if (view === undefined) return;
+    const queued = new Set(this.#options.artifacts.state().queue.map(({ queueId }) => queueId));
+    for (const { queueId, slot } of libraryArrived(view, queued)) {
+      const [read] = libraryReads(view.store, [slot]);
+      if (read !== undefined) this.#notePublished(queueId, read);
+    }
+  }
+
+  #notePublished(queueId: string, { entry, instanceId, sequence }: ReplicaArtifactRead): void {
+    const { displayName } = entry.origin;
+    const { contentHash } = entry;
+    this.#options.artifacts.journal.append({
+      eventName: REPLICA_ARTIFACT_EVENT_NAMES.published,
+      payload: { queueId, instanceId, displayName, sequence, contentHash },
+    });
+  }
+
   /** Takes in what is new, some at a time, and again for as long as that brings any. */
   async #takeIn(): Promise<ReturnType<ReplicaArtifactReconciler["reconcile"]>> {
     const { reconciler } = this.#options.artifacts;
+    this.#takeInArrived();
     const kept = new Map<
       string,
       ReturnType<ReplicaArtifactReconciler["reconcile"]>["kept"][number]
@@ -874,16 +899,7 @@ export class ConnectLibraryService {
     if (!this.#isQueued(queueId) && this.#isKnown(read.entry.artifact.canvasId)) {
       return { status: "withdrawn" };
     }
-    this.#options.artifacts.journal.append({
-      eventName: REPLICA_ARTIFACT_EVENT_NAMES.published,
-      payload: {
-        queueId,
-        instanceId: row,
-        displayName: read.entry.origin.displayName,
-        sequence: number,
-        contentHash: read.entry.contentHash,
-      },
-    });
+    this.#notePublished(queueId, read);
     return { status: "published", sequence: number };
   }
 

@@ -297,6 +297,24 @@ export function libraryUnread(
   });
 }
 
+/**
+ * What still waits in sync's queue though the service has it, or had it until
+ * somebody deleted it: the answer to it was lost. By the name it was asked for.
+ */
+export function* libraryArrived(
+  { computer, store }: Pick<LibraryView, "computer" | "store">,
+  queued: ReadonlySet<string>,
+): Generator<{ readonly queueId: string; readonly slot: Slot }> {
+  if (queued.size === 0) return;
+  for (const [row, { counts }] of computer.stand().rows) {
+    for (const { number } of counts) {
+      const kept = store.file(row, number);
+      if (kept?.kind !== "locked" || !kept.sent || kept.queueId === undefined) continue;
+      if (queued.has(kept.queueId)) yield { queueId: kept.queueId, slot: slotOf(row, number) };
+    }
+  }
+}
+
 /** A deletion shows a version that it deletes, and says more than that one's own entry does. */
 const DELETION_SAYS_MORE = 16 * 1024;
 

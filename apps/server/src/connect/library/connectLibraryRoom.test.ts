@@ -883,6 +883,47 @@ describe("deleting what arrived while the answer about it was lost", () => {
     }
   });
 
+  it.each([
+    ["by another computer", 0, false],
+    ["by another computer, with more to send", 3, false],
+    ["there itself", 0, true],
+    ["there itself, with more to send", 3, true],
+  ])("does not go once more with all that was there before, deleted %s", async (...given) => {
+    const [, others, isOwn] = given;
+    const { hosts, service } = await on("Laptop");
+    const [laptop] = hosts as [Host];
+    const joins = async (name: string) => {
+      const host = new TestHost(service, name);
+      await laptop.listed.accept(host.listed);
+      await host.listed.hear();
+      return host;
+    };
+    const studio = await joins("Studio");
+    const canvasId = randomUUID();
+    await studio.write("Launch", { canvasId });
+    for (let at = 0; at < others; at += 1) await studio.write(`Notes ${String(at)}`);
+    // It has its keys first, and then the answer about its first version is lost.
+    await studio.does({ kind: "turn-on", send: "new" });
+    await settleHosts(laptop, studio);
+    service.losesAnswer = true;
+    await studio.does(EVERYTHING);
+    await studio.library.idle();
+    await laptop.look();
+    expect(laptop.synced()).toEqual(["Launch"]);
+    expect(studio.synced()).toEqual([]);
+    expect(await deletes(isOwn ? studio : laptop, canvasId)).toBe("done");
+    await settleHosts(laptop, studio);
+    for (const host of [laptop, studio]) {
+      expect(host.shownAs(canvasId)?.status).toBe("deleted");
+      expect(await titles(host)).toHaveLength(others);
+    }
+    const mini = await joins("Mini");
+    await mini.does(EVERYTHING);
+    await settleHosts(laptop, studio, mini);
+    expect(mini.shownAs(canvasId)).toBeUndefined();
+    expect(mini.synced()).toHaveLength(others);
+  });
+
   it("leaves it there also with a picture that arrived so", async () => {
     const { computers, service } = await library(2);
     const [a, b] = computers as unknown as Two;

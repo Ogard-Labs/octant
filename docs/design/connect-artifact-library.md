@@ -801,7 +801,9 @@ computer is not named, and stands beside the deletion.
   then, and be deleted on another before that is made up for. The service says only that some file
   was deleted in that place. A note that gives this one's digest shows that it had arrived, so its
   computer goes on after it. Where no note does, something else was there, and it begins a new row.
-  Its own notes do not count for that, since they wait behind that file.
+  Its own notes do not count for that, since they wait behind that file. What arrived so counts as
+  sent before any deletion is taken in. So the artifact shows as deleted on that computer too, and
+  does not go out once more with all that was there before.
 - **It goes on by itself** once the person has said yes, after a restart too. While the service is
   away the note waits. While the library is off on that computer none goes out, and it goes on once
   it is on again. A note that the service lost is handed back first, and no other deletion waits for

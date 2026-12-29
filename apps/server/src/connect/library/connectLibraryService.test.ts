@@ -219,6 +219,38 @@ describe("a library that is on", () => {
     ]);
   });
 
+  it("says that a version waits until it is there, however often it looks meanwhile", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    service.sendsLeft = 0;
+    await studio.write("Launch");
+    await studio.look();
+    expect(studio.library.status().waiting).toBe(1);
+    // Once the service answers again it has no room for that, so it is signed anew later.
+    service.down = undefined;
+    service.isFull = true;
+    await studio.look();
+    expect(studio.library.status()).toMatchObject({ standing: "full", waiting: 1 });
+    service.isFull = false;
+    await settleHosts(studio, laptop);
+    expect(studio.library.status()).toMatchObject({ standing: "in-step", waiting: 0 });
+    expect(laptop.synced()).toEqual(["Launch"]);
+  });
+
+  it("writes nothing down where nothing is new, also while something waits", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Launch");
+    await settleHosts(studio, laptop);
+    service.isFull = true;
+    await studio.write("Notes");
+    await settleHosts(studio, laptop);
+    expect(studio.waiting()).toBe(1);
+    const appending = vi.spyOn(Journal.prototype, "append");
+    await settleHosts(studio, laptop);
+    expect(appending).not.toHaveBeenCalled();
+  });
+
   it("asks for the eight digits of a computer that was let in with six", async () => {
     const { hosts } = await testHosts("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
