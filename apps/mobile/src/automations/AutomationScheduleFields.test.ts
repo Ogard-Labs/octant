@@ -32,10 +32,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const WEBHOOK = {
+const WEBHOOK: AutomationEventSourceChoice = {
   integrationId: "octant.webhooks",
   sourceId: "deliveries",
-  sourceIdentity: "c".repeat(64),
   label: "Webhook",
   fields: [
     { id: "endpoint", label: "Endpoint", required: true },
@@ -45,14 +44,17 @@ const WEBHOOK = {
       required: false,
     })),
   ],
-} as unknown as AutomationEventSourceChoice;
-const GITHUB = {
+};
+const GITHUB: AutomationEventSourceChoice = {
   integrationId: "octant.github",
   sourceId: "pull-requests",
-  sourceIdentity: "d".repeat(64),
   label: "GitHub: pull requests",
-  fields: [{ id: "repository", label: "Repository", required: true }],
-} as unknown as AutomationEventSourceChoice;
+  fields: [
+    { id: "repository", label: "Repository", required: true },
+    { id: "kind", label: "What to watch", required: true },
+    { id: "hold-own-pull-requests", label: "Hold its own", required: false },
+  ],
+};
 
 /** The form over one source, and the filters it would store now. */
 function form(source: AutomationEventSourceChoice, eventFilters: Record<string, string>) {
@@ -62,12 +64,11 @@ function form(source: AutomationEventSourceChoice, eventFilters: Record<string, 
       ...initialRoutineScheduleState(undefined, {
         timeZone: "Europe/Oslo",
         onceLocal: "2026-08-11T09:00",
-        intervalAnchorLocal: "2026-08-11T09:00",
+        anchorLocal: "2026-08-11T09:00",
       }),
       kind: "integration-event",
       integrationId: source.integrationId,
       sourceId: source.sourceId,
-      sourceIdentity: source.sourceIdentity,
       eventFilters,
     }));
     latest = trigger;
@@ -163,5 +164,17 @@ describe("the phone's event form", () => {
     const github = form(GITHUB, { repository: "octant/app" });
     expect(github.at("mobile-automation-missed")).not.toBeNull();
     expect(github.text()).toContain("Octant has to be running on the computer.");
+  });
+
+  it("says what a run opens itself under the field that is about it", () => {
+    const pulls = "Left off, a pull request it opens itself can start its next run.";
+    const watching = (kind: string) => form(GITHUB, { repository: "octant/app", kind });
+    const pullRequests = watching("pull-requests");
+    expect(pullRequests.field("Hold its own")?.parentElement?.textContent).toContain(pulls);
+    const issues = watching("issues");
+    expect(issues.text()).not.toContain(pulls);
+    expect(issues.field("What to watch (required)")?.parentElement?.textContent).toContain(
+      "An issue it opens itself can start its next run.",
+    );
   });
 });
