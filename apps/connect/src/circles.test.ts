@@ -65,6 +65,7 @@ function serviceIn(dataDir: string): Circles {
     changed: (account) => told.push(account),
     proves: (entryId) => proven.has(entryId),
     tellWaysIn: (email, what) => mailed.push(`${email}: ${what}`),
+    tellStays: (email) => mailed.push(`${email}: stays`),
   });
 }
 
@@ -869,6 +870,37 @@ describe("leaving", () => {
     const write = { after: circle.entries.length, entries: [all, last] };
     expect(await service.write(studio.entry, write)).toBeUndefined();
     expect(left()).toHaveLength(2);
+  });
+
+  test("an account stays when another one takes off what had ordered it to go", async () => {
+    const service = circles();
+    const [studio, phone, spare] = [party("desktop"), party("device"), party("device")];
+    const { accountId } = studio.entry;
+    const isGoing = () => store?.departures.order(accountId) !== undefined;
+    let circle = await begin(service, studio);
+    for (const { member } of [phone, spare]) {
+      circle = await add(service, circle, studio, { kind: "accept", member });
+    }
+    const off = ({ key }: Party) => ({ kind: "remove", member: key.fingerprint }) as const;
+    store?.departures.setOrder(accountId, phone.key.fingerprint);
+    // Another one's end says nothing about it, and neither does its own.
+    circle = await add(service, circle, studio, off(spare));
+    circle = await add(service, circle, phone, off(phone));
+    expect([isGoing(), mailed]).toEqual([true, []]);
+    circle = await add(service, circle, studio, { kind: "accept", member: phone.member });
+    circle = await add(service, circle, studio, off(phone));
+    expect([isGoing(), mailed]).toEqual([false, [`${ME}: stays`]]);
+    // Whoever signs out everywhere may well mean both.
+    circle = await add(service, circle, studio, { kind: "accept", member: phone.member });
+    store?.departures.setOrder(accountId, phone.key.fingerprint);
+    const first = entry(circle, studio, off(phone));
+    const without = await readConnectCircle([...circle.entries, first], CRYPTO);
+    const write = {
+      after: circle.entries.length,
+      entries: [first, entry(without, studio, off(studio))],
+    };
+    expect(await service.write(studio.entry, write)).toBeUndefined();
+    expect(isGoing()).toBe(true);
   });
 });
 

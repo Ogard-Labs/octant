@@ -21,7 +21,7 @@ export const DEPARTURE_TABLES = `
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS account_orders (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
-    asked_at INTEGER NOT NULL, due_at INTEGER NOT NULL
+    asked_at INTEGER NOT NULL, due_at INTEGER NOT NULL, asked_by TEXT
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS deleted_accounts (
     account_id TEXT PRIMARY KEY, at INTEGER NOT NULL, links_ended INTEGER NOT NULL
@@ -118,24 +118,34 @@ export class Departures {
 
   // Ordered to go.
 
-  order(accountId: string): { readonly askedAt: number; readonly dueAt: number } | undefined {
+  order(
+    accountId: string,
+  ):
+    | { readonly askedAt: number; readonly dueAt: number; readonly by: string | undefined }
+    | undefined {
     const row = this.#db
-      .query<{ asked_at: number; due_at: number }, [string]>(
-        "SELECT asked_at, due_at FROM account_orders WHERE account_id = ?",
+      .query<{ asked_at: number; due_at: number; asked_by: string | null }, [string]>(
+        "SELECT asked_at, due_at, asked_by FROM account_orders WHERE account_id = ?",
       )
       .get(accountId);
-    return row === null ? undefined : { askedAt: row.asked_at, dueAt: row.due_at };
+    return row === null
+      ? undefined
+      : { askedAt: row.asked_at, dueAt: row.due_at, by: row.asked_by ?? undefined };
   }
 
-  /** The first order stands, so asking again does not put it off. Answers whether this was it. */
-  setOrder(accountId: string): boolean {
+  /**
+   * The first order stands, so asking again does not put it off. Answers whether this was it.
+   * `by` is the key that whoever asks has on a list, or would have.
+   */
+  setOrder(accountId: string, by: string | undefined): boolean {
     const now = this.#clock();
     return (
       this.#db
         .query(
-          "INSERT OR IGNORE INTO account_orders (account_id, asked_at, due_at) VALUES (?, ?, ?)",
+          `INSERT OR IGNORE INTO account_orders (account_id, asked_at, due_at, asked_by)
+           VALUES (?, ?, ?, ?)`,
         )
-        .run(accountId, now, now + CONNECT_LEAVING_MS).changes > 0
+        .run(accountId, now, now + CONNECT_LEAVING_MS, by ?? null).changes > 0
     );
   }
 

@@ -122,7 +122,8 @@ const decodeAct = Schema.decodeUnknownSync(
     Schema.Struct({
       act: Schema.Literal("change-plan"),
       plan: text(64),
-      name: text(80),
+      /** Only a new one, so that a form from before takes no other change back. */
+      name: Schema.optional(text(80)),
       numbers: PlanNumbers,
     }),
     Schema.Struct({ act: Schema.Literal("remove-plan"), plan: text(64) }),
@@ -145,12 +146,15 @@ const decodeAct = Schema.decodeUnknownSync(
         }),
       ).check(Schema.isMinLength(1), Schema.isMaxLength(ALLOWANCE_NUMBERS.length)),
     }),
-    /** The two pages, and the day that the terms on the first of them hold from. */
+    /**
+     * The two pages, and the day that the terms on the first of them hold from.
+     * What is left out stays as it is.
+     */
     Schema.Struct({
       act: Schema.Literal("terms"),
-      terms: text(500),
-      privacy: text(500),
-      from: LastDay,
+      terms: Schema.optional(text(500)),
+      privacy: Schema.optional(text(500)),
+      from: Schema.optional(LastDay),
     }),
     Schema.Struct({ act: Schema.Literal("no-terms") }),
     /** Without a number no account is deleted for not being used. */
@@ -833,7 +837,7 @@ export class Panel {
     const { allowances } = this.#on.store;
     const plan = allowances.plan(planId);
     if (plan === undefined) return { kind: "not-found" };
-    const name = readPlanName(typedName);
+    const name = typedName === undefined ? plan.name : readPlanName(typedName);
     const change = this.#numbersTyped(numbers, plan.numbers, planId === STANDARD_PLAN);
     if (name === undefined || change === undefined) return { kind: "invalid" };
     if (name === plan.name && change.size === 0) return { kind: "not-found" };
@@ -903,9 +907,13 @@ export class Panel {
 
   #setTerms({ from, privacy, terms: page }: ActOf<"terms">): Changed {
     const { terms } = this.#on.store;
-    const next = readTerms({ terms: page, privacy, from });
-    if (typeof next === "string") return { kind: "invalid" };
     const held = terms.current();
+    const next = readTerms({
+      terms: page ?? held?.terms ?? "",
+      privacy: privacy ?? held?.privacy ?? "",
+      from: from ?? held?.from ?? "",
+    });
+    if (typeof next === "string") return { kind: "invalid" };
     if (held?.from === next.from && held.terms === next.terms && held.privacy === next.privacy) {
       return { kind: "not-found" };
     }

@@ -107,17 +107,25 @@ phone's Connect page.
 
 - **Within the seven days** the address is mailed at once, and every computer says it with
   **Keep my account**. Whoever was in anywhere and was not taken off by another can stop it, one
-  whose sign-in waits included, and so can somebody who counts as the person.
+  whose sign-in waits included, and so can somebody who counts as the person or could delete it
+  at once.
+- **The order ends** when another computer takes off the phone or computer that gave it, and the
+  address is mailed that the account stays. It goes on when that one takes itself off, or when the
+  person signs out everywhere.
+- **For an hour after the service starts** nothing goes by itself, so whoever could not reach it
+  when the day came can still keep the account.
 - **Being taken off a list by another** ends what one could do by having been on it. Signing
   oneself out does not.
 - **For links,** the service writes down under which list it gave a
   [pass](octant-connect.md#share-links), until the last day a link by that pass can have. A list
-  that an earlier one was put back over counts for nothing here.
+  that an earlier one was put back over counts for nothing here, and neither do links from before
+  the service wrote this down.
 - **It deletes everything of the account,** the address on the list included, so whoever wants
   back in signs up or is added again, and gets nothing back. The address stays when it is the
   last one there is, since a service that nobody may sign in to does not start.
-- **The signed list ends with the account** when a computer on it deletes that at once. Every
-  other computer then stops letting in what it accepted by the list, as after [signing out
+- **The signed list ends with the account** when a computer on it deletes that at once. Both are
+  written down together or neither. Every other computer then stops letting in what it accepted by
+  the list, as after [signing out
   everywhere](octant-connect.md#signing-out-losing-a-device-and-starting-over). The service
   keeps the ended list for 90 days, so that one that was away can still ask how it ended, and
   takes it from nobody again.
@@ -136,9 +144,10 @@ phone's Connect page.
   it. They end on their last day, or where they were published. An older share service knows no
   such request, and its links go on until it is updated.
 - **A restored backup** does not bring the account back on the service that deleted it, nor its
-  address, unless that was listed again since. An account begun after that is kept. A new
-  service cannot know what was deleted since the backup it is given, so whoever runs it deletes
-  it there again.
+  address, unless that was listed again since. An account begun after that is kept. Of an address
+  that had no account nothing is left to go by, so one that was only listed or waiting is back
+  after it. A new service cannot know what was deleted since the backup it is given, so whoever
+  runs it deletes it there again.
 - **Backups lose it** when they are deleted, which is up to whoever runs the service, and their
   notice says when.
 - **Shares with other people** are not built. [Their
@@ -233,7 +242,8 @@ already](canvas-public-links.md).
 - Deleting: from the only computer, from one of three, from a phone alone, from a phone beside a
   computer, with the server's code and a passkey, by somebody who started the list over from the
   person's mail, by a computer that was taken off, stopped within the seven days by a computer that
-  waits, and with the service stopped between the steps.
+  waits, ended when the phone that ordered it is taken off, and with the service stopped between
+  the steps.
 - Nothing of a deleted account is left in the database or on the disk but its number and the list
   that ended with it, and that one goes after 90 days. A restore from the day before brings back
   neither the account nor its address, unless the address was listed again.

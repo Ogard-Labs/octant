@@ -751,7 +751,14 @@ describe("the account itself", () => {
     return new Leaving({
       store,
       library,
-      circles: new Circles({ store, clock, changed: () => {}, proves, tellWaysIn: () => {} }),
+      circles: new Circles({
+        store,
+        clock,
+        changed: () => {},
+        proves,
+        tellWaysIn: () => {},
+        tellStays: () => {},
+      }),
       signIn: {
         proves,
         proofOf: (entryId) => proofs.get(entryId),
@@ -906,6 +913,52 @@ describe("the account itself", () => {
     expect(mails.at(-1)?.subject).toBe("Your Octant Connect account is deleted");
   });
 
+  test("waits for an hour after a start, so that whoever found nobody here can still keep it", async () => {
+    const { library, one } = await two();
+    const asks = phone();
+    proofs.set(asks.entryId, "server");
+    const { accountId } = entryOf(asks);
+    expect(await leavingFrom(library).leave(entryOf(asks), { when: "later" })).toBeUndefined();
+    now += 2 * CONNECT_LEAVING_MS;
+    const later = leavingFrom(library);
+    await later.sweep();
+    expect(theStore().hasAccount(ME)).toBe(true);
+    now += 60 * 60_000 - 1;
+    await later.sweep();
+    expect(later.keep(entryOf(one))).toBeUndefined();
+    now += 1;
+    await later.sweep();
+    expect(theStore().hasAccount(ME)).toBe(true);
+    theStore().departures.setOrder(accountId, undefined);
+    now += CONNECT_LEAVING_MS;
+    await later.sweep();
+    expect(theStore().hasAccount(ME)).toBe(false);
+  });
+
+  test("goes with its list or not at all", async () => {
+    const { library, list, one, other } = await two();
+    const leaving = leavingFrom(library);
+    const store = theStore();
+    const { accountId } = entryOf(one);
+    const held = store.circlesOf(accountId)[0]?.entries ?? [];
+    for (const { identity } of [other, one]) {
+      list.change(one, { kind: "remove", member: identity.fingerprint }, false);
+    }
+    const close = { after: held.length, entries: list.entries.slice(held.length) };
+    const { departures } = store;
+    const real = departures.noteDeleted.bind(departures);
+    departures.noteDeleted = () => {
+      throw new Error("The disk is full.");
+    };
+    await expect(leaving.leave(entryOf(one), { when: "now", close })).rejects.toThrow("full");
+    expect(store.circlesOf(accountId)[0]?.entries).toEqual(held);
+    expect([leaving.may(entryOf(one)), departures.endedList(list.id)]).toEqual(["now", undefined]);
+    departures.noteDeleted = real;
+    expect(await leaving.leave(entryOf(one), { when: "now", close })).toBeUndefined();
+    expect(store.hasAccount(ME)).toBe(false);
+    expect(departures.endedList(list.id)).toHaveLength(held.length + 2);
+  });
+
   test("has its links ended by whoever keeps those, however long that takes", async () => {
     const { library, one } = await two();
     const leaving = leavingFrom(library);
@@ -948,6 +1001,19 @@ describe("the account itself", () => {
     now += 60_000;
     await leaving.sweep();
     expect(asked).toHaveLength(2);
+  });
+
+  test("says that its links are not ended yet where that cannot be written down", async () => {
+    const { library, one } = await two();
+    const leaving = leavingFrom(library);
+    theStore().departures.linksEnded = () => {
+      throw new Error("The database is closed.");
+    };
+    expect(await leaving.leave(entryOf(one), { when: "now" })).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tally.problems().map(({ what }) => what)).toEqual([
+      "The links of a deleted account could not be ended yet.",
+    ]);
   });
 });
 

@@ -545,22 +545,27 @@ export class ConnectStore {
    * more, but where it is kept out. The last one listed stays on the list,
    * since a service that nobody may sign in to does not start.
    */
-  forget(email: string): boolean {
+  forget(email: string, first: () => void = () => {}): boolean {
     let isKnown = false;
-    const hadAccount = this.#deleteWith(email, () => {
+    const also = () => {
       const isLast = this.isListed(email) && this.addresses().length === 1;
       isKnown = this.isListed(email);
       this.removeAddress(email);
       if (isLast) this.addAddress(email);
       if (this.admissions.stopWaiting(email)) isKnown = true;
       if (this.operators.forget(email)) isKnown = true;
-    });
+    };
+    const hadAccount = this.#deleteWith(email, also, first);
     return hadAccount || isKnown;
   }
 
-  /** Only a random number is left of it, by which its links are ended and no backup brings it back. */
-  #deleteWith(email: string, also: () => void): boolean {
+  /**
+   * Only a random number is left of it, by which its links are ended and no backup brings it back.
+   * Where `first` or `also` throws, nothing was done.
+   */
+  #deleteWith(email: string, also: () => void, first: () => void = () => {}): boolean {
     const accountId = this.#db.transaction(() => {
+      first();
       const held = this.accountId(email);
       if (held !== undefined) {
         this.departures.noteDeleted(held);

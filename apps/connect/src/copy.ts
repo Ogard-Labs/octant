@@ -14,6 +14,7 @@ const when = (at: number | undefined) => (at === undefined ? undefined : iso(at)
 const NOT_IN_IT = [
   "The files of your artifact library, and what the service notes from their outside to know which computer may delete them. They are locked, so nobody here can read them. Your computers have them and can export them.",
   "Your public links. The service that keeps those knows no accounts. Each link is on the computer that published it.",
+  "Which of the people who run the service did what stands under what was done.",
   "Backups, which hold the same as this for as long as the privacy notice says.",
 ];
 

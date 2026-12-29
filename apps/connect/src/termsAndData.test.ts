@@ -333,6 +333,7 @@ function parts(mailsAtAll = true) {
     changed: () => {},
     proves: () => false,
     tellWaysIn: () => {},
+    tellStays: () => {},
   });
   const leaving = new Leaving({
     store,
@@ -895,6 +896,35 @@ describe("deleting the account", () => {
     expect((await notices(studio)).goesAt).toBe(goesAt);
     expect((await leave(studio, "DELETE")).status).toBe("done");
     expect(await notices(alone)).toEqual({ status: "ok" });
+  });
+
+  test("later is stopped by the app that asked for it, also where there is no computer", async () => {
+    start();
+    const alone = await signIn("device");
+    expect((await leave(alone, "POST", { when: "later" })).status).toBe("done");
+    expect((await leave(alone, "DELETE")).status).toBe("done");
+    expect(await notices(alone)).toEqual({ status: "ok" });
+  });
+
+  test("later ends when a computer takes off the phone that asked for it, and that is mailed", async () => {
+    start();
+    const phone = await signIn("device");
+    const { entries, identity, key, list } = await startList();
+    const member = { role: "device" as const, publicKey: phone.spki };
+    const [accepted, taken] = [
+      { kind: "accept" as const, member },
+      { kind: "remove" as const, member: phone.fingerprint },
+    ];
+    const all = signedList(identity, [...list, accepted, taken], now);
+    const write = (after: number) =>
+      ask("POST", "/v1/circle", { after, entries: [all[after]] }, key);
+    expect((await write(entries.length)).status).toBe("ok");
+    expect((await leave(phone, "POST", { when: "later" })).status).toBe("done");
+    expect((await notices(key)).goesAt).toBeDefined();
+    expect((await write(entries.length + 1)).status).toBe("ok");
+    expect(await notices(key)).toEqual({ status: "ok" });
+    await settled();
+    expect(mails.at(-1)?.subject).toBe("Your Octant Connect account is not deleted");
   });
 
   test("is asked only so often, since finding out who may is work", async () => {

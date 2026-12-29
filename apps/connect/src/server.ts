@@ -12,7 +12,7 @@ import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
 import { LibraryApi, readBody } from "./libraryApi.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
-import { sendSmtpMail, type SendMail } from "./mail.ts";
+import { accountStaysMail, sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
 import { Panel } from "./panel.ts";
 import { Pulse } from "./pulse.ts";
@@ -100,6 +100,10 @@ export function startConnectService(
     changed: (accountId) => relay.circleChanged(accountId),
     proves: (entryId) => signIn.proves(entryId),
     tellWaysIn: (email, what) => signIn.tellWaysIn(email, what),
+    tellStays: (email) => {
+      const mail = accountStaysMail({ to: email, address: theAddress(), at: clock() });
+      void signIn.mail("a notice", mail);
+    },
   });
   const signIn = new SignIn({
     store,

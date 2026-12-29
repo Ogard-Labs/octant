@@ -641,6 +641,29 @@ describe("the panel", () => {
     ]);
   });
 
+  test("takes back nothing that was changed on the server while a form was open", async () => {
+    const { act, state } = await opened();
+    await act({ act: "add-plan", name: "Plus", numbers: [] });
+    const { plan } = (await state()).plans[1];
+    expect(admin("plan", "rename", "Plus", "Pro").code).toBe(0);
+    const numbers = [{ number: "room", most: "5GB" }];
+    expect((await act({ act: "change-plan", plan, numbers })).status).toBe("ok");
+    expect((await state()).plans[1]).toMatchObject({ name: "Pro", numbers: { room: "5 GB" } });
+
+    const page = "https://octant.example.com";
+    const terms = { terms: `${page}/terms`, privacy: `${page}/privacy`, from: "2027-02-01" };
+    // There is nothing yet that the rest could stay as.
+    expect((await act({ act: "terms", terms: terms.terms })).kind).toBe("invalid");
+    await act({ act: "terms", ...terms });
+    expect(admin("terms", terms.terms, terms.privacy, "2028-01-01").code).toBe(0);
+    expect((await act({ act: "terms", privacy: `${page}/notice` })).status).toBe("ok");
+    expect((await state()).terms).toMatchObject({
+      terms: terms.terms,
+      privacy: `${page}/notice`,
+      from: "2028-01-01",
+    });
+  });
+
   test("changes no plan and gives none when something about it cannot be", async () => {
     const { act, cookie, state } = await opened();
     withAccount(ME);
@@ -818,7 +841,7 @@ describe("the panel", () => {
       numbers: [{ number: "links", most: "7", lastDay: "" }],
     });
     const beside = new ConnectStore(folder, () => now);
-    beside.departures.setOrder(beside.accountId(ben) ?? "");
+    beside.departures.setOrder(beside.accountId(ben) ?? "", undefined);
     beside.close();
     expect((await people()).map(({ goesAt }: any) => goesAt)).toEqual([
       now + CONNECT_LEAVING_MS,

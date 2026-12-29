@@ -73,7 +73,7 @@ const SURE = {
   ],
   forget: [
     "Delete all there is about this address?",
-    "The account and everything it keeps here are gone for good, its public links end, and the address is nowhere any more, not even in what was done here. This is for somebody who asks for it. Tell them yourself once it is done.",
+    "The account and everything it keeps here are gone for good, its public links end, and the address is nowhere any more, not even in what was done here. A blocked address stays blocked, and the last one that may sign in stays. This is for somebody who asks for it. Tell them yourself once it is done.",
     "Forget",
   ],
   terms: [
@@ -512,17 +512,24 @@ function showSignUp({ mode, mostPeople, perDay }) {
   at("most-people").value = mostPeople;
 }
 
+/** With what stands now, by which it shows later whether somebody typed something new. */
+function fillTerms({ from = "", privacy = "", terms = "" } = {}) {
+  for (const [id, value] of [
+    ["terms-page", terms],
+    ["terms-privacy", privacy],
+    ["terms-from", from],
+  ]) {
+    at(id).defaultValue = value;
+    at(id).value = value;
+  }
+}
 function showTerms({ terms, unusedMonths }) {
   at("terms-sum").textContent =
     terms === undefined
       ? "None yet, so nobody is asked to accept anything. A service for people you do not know needs them."
       : `${terms.accepted.toLocaleString()} of ${many(terms.accounts, "account")} accepted these.`;
   at("terms-none").hidden = terms === undefined;
-  if (!editing.has("terms")) {
-    at("terms-page").value = terms?.terms ?? "";
-    at("terms-privacy").value = terms?.privacy ?? "";
-    at("terms-from").value = terms?.from ?? "";
-  }
+  if (!editing.has("terms")) fillTerms(terms);
   if (!editing.has("unused")) at("unused-months").value = unusedMonths ?? "";
 }
 
@@ -590,8 +597,9 @@ function fillPlan(form, held, ...acts) {
         if (await act({ act: "add-plan", name, numbers }, name)) showNewPlan(false);
         return;
       }
-      if (numbers.length === 0 && !isNew(input("plan-name"))) return say("Nothing was changed.");
-      await act({ act: "change-plan", plan: held.plan, name, numbers }, name);
+      const renamed = isNew(input("plan-name")) ? { name } : {};
+      if (numbers.length === 0 && !("name" in renamed)) return say("Nothing was changed.");
+      await act({ act: "change-plan", plan: held.plan, ...renamed, numbers }, name);
     },
     ...acts,
   );
@@ -1066,20 +1074,24 @@ at("sign-up").onsubmit = async (event) => {
 };
 at("terms").onsubmit = async (event) => {
   event.preventDefault();
-  const from = at("terms-from").value;
-  const value = {
-    act: "terms",
-    terms: at("terms-page").value.trim(),
-    privacy: at("terms-privacy").value.trim(),
-    from,
-  };
-  const held = setBy;
-  if (held?.from === from && held.terms === value.terms && held.privacy === value.privacy) {
-    return say("Nothing was changed.");
-  }
+  // Only what is new, so that this takes back nothing that was set on the server meanwhile.
+  const typed = Object.fromEntries(
+    [
+      ["terms", at("terms-page")],
+      ["privacy", at("terms-privacy")],
+      ["from", at("terms-from")],
+    ]
+      .filter(([, input]) => setBy === undefined || isNew(input))
+      .map(([name, input]) => [name, input.value.trim()]),
+  );
+  if (Object.keys(typed).length === 0) return say("Nothing was changed.");
+  const from = typed.from ?? setBy.from;
   // Another link under the same day mails nobody again.
-  const asks = held?.from === from ? "corrected" : "terms";
-  if (await act(value, `that hold from ${lastDayOf(from)}`, asks, "")) editing.delete("terms");
+  const asks = setBy?.from === from ? "corrected" : "terms";
+  const about = `that hold from ${lastDayOf(from)}`;
+  if (!(await act({ act: "terms", ...typed }, about, asks, ""))) return;
+  editing.delete("terms");
+  fillTerms(setBy);
 };
 at("terms-none").onclick = () => {
   editing.delete("terms");

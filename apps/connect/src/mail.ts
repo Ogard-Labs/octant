@@ -386,6 +386,24 @@ export function accountGoesMail(input: {
   };
 }
 
+/** That it stays after all, since another one took off what had ordered that. */
+export function accountStaysMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your Octant Connect account is not deleted",
+    text: [
+      `At ${time(input.at)}, one of your computers signed out the phone or computer that had asked for your account on the Octant Connect at ${new URL(input.address).host} to be deleted. So the account stays, with all that is kept for you there.`,
+      "",
+      `If you want it deleted all the same, open Octant on one of your computers, go to ${WHERE}, and choose Delete my account.`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
 const GONE = {
   asked: "was deleted, as it was asked for",
   unused: "was deleted, since nobody had used it for long",
