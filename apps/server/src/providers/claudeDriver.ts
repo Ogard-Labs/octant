@@ -6886,7 +6886,12 @@ function makeConnection(
             );
           }
           if (state === undefined || state.terminal || waiting === undefined || waiting.attached) {
-            return Effect.fail(failure("protocol", "No turn Claude started by itself is waiting."));
+            return Effect.fail(
+              failure(
+                "protocol",
+                "What Claude started by itself had ended before Octant could show it. Send a message to go on.",
+              ),
+            );
           }
           return Effect.sync(() => {
             waiting.attached = true;

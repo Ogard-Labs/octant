@@ -272,6 +272,45 @@ describe("OutlivingSessions", () => {
     await keeper.close();
   });
 
+  it("reattaches to the runtime's turn when a tool is offered only to a person's turn, and not at another level", async () => {
+    const personsTool = {
+      name: "octant_remember_person",
+      description: "Remember what the person said.",
+      inputSchema: { type: "object" },
+    } as const;
+    for (const [change, sessions] of [
+      [{}, 1],
+      [{ executionPolicy: "plan" }, 2],
+    ] as const) {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor();
+      await turn(
+        keeper,
+        runtime,
+        () => runtime.report({ tasks: [{ taskId: "watch" }] }),
+        start({ tools: [personsTool] }),
+      );
+      runtime.report({ turnRunning: true, runtimeTurnWaiting: true });
+      await turn(keeper, runtime, () => undefined, start(change), undefined, undefined, true);
+      expect(runtime.started).toHaveLength(sessions);
+      await keeper.close();
+    }
+  });
+
+  it("starts a session anew when a person's turn is offered other tools", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () => runtime.report({ tasks: [{ taskId: "watch" }] }));
+    await turn(
+      keeper,
+      runtime,
+      () => undefined,
+      start({ tools: [{ name: "octant_html", description: "Show.", inputSchema: {} }] }),
+    );
+    expect(runtime.started).toHaveLength(2);
+    await keeper.close();
+  });
+
   it("honors a prediction opt-out when another interactive turn takes the session", async () => {
     const runtime = fakeRuntime();
     const keeper = keeperFor();

@@ -124,6 +124,8 @@ interface Kept {
         readonly handle: ProviderSessionHandle;
         /** How the session was started; a turn needing anything else starts another. */
         readonly startedAs: string;
+        /** The same without the tools it was offered, for a turn that only attaches. */
+        readonly startedAsBesidesTools: string;
         readonly nativePromptPrediction: boolean;
         unwatch?: () => void;
       }
@@ -413,16 +415,20 @@ export class OutlivingSessions {
         const startedAs = sessionShape(input);
         const nativePromptPrediction = input.nativePromptPrediction === true;
         const live = kept.session;
+        // An attachment sends no prompt. Reopening to drop the optional
+        // prediction, or for a tool only a person's own turn is offered,
+        // would destroy the very turn we need to attach to. A call to a tool
+        // this turn is not offered is refused by the turn itself.
+        const attaches = runtimeTurn === true && kept.work?.runtimeTurnWaiting === true;
         if (
           live !== undefined &&
           String(live.sessionId) === String(input.sessionId) &&
-          live.startedAs === startedAs &&
+          (live.startedAs === startedAs ||
+            (attaches && live.startedAsBesidesTools === sessionShape(input, true))) &&
           kept.work !== undefined &&
           !kept.work.ended &&
-          // An attachment sends no prompt. Reopening to drop the optional
-          // prediction would destroy the very turn we need to attach to.
           (live.nativePromptPrediction === nativePromptPrediction ||
-            (runtimeTurn === true && kept.work.runtimeTurnWaiting && !nativePromptPrediction))
+            (attaches && !nativePromptPrediction))
         ) {
           return live.handle;
         }
@@ -432,7 +438,13 @@ export class OutlivingSessions {
         if (live !== undefined) yield* Effect.promise(() => this.#stopSession(kept));
         const handle = yield* opened({ ...input, outlivesTurn: true });
         const watched = connection.backgroundWork?.(handle.sessionId);
-        kept.session = { sessionId: handle.sessionId, handle, startedAs, nativePromptPrediction };
+        kept.session = {
+          sessionId: handle.sessionId,
+          handle,
+          startedAs,
+          startedAsBesidesTools: sessionShape(input, true),
+          nativePromptPrediction,
+        };
         if (watched !== undefined) {
           kept.work = watched.current();
           this.#recordTaskStartTimes(kept, kept.work);
@@ -665,7 +677,10 @@ function unref(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeo
  * What a session was started with, beyond its id and cursor. Functions (the
  * wake-up schedule) are the host's own and do not change the session.
  */
-function sessionShape(input: ProviderSessionStart | ProviderSessionResume): string {
+function sessionShape(
+  input: ProviderSessionStart | ProviderSessionResume,
+  besidesTools = false,
+): string {
   const {
     sessionId: _sessionId,
     nativePromptPrediction: _nativePromptPrediction,
@@ -673,8 +688,8 @@ function sessionShape(input: ProviderSessionStart | ProviderSessionResume): stri
     outlivesTurn: _outlivesTurn,
     ...rest
   } = input as ProviderSessionStart & Partial<ProviderSessionResume>;
-  const { resumeCursor: _cursor, current: _current, ...shape } = rest;
-  return JSON.stringify(shape, (_key, value: unknown) =>
+  const { resumeCursor: _cursor, current: _current, tools, ...shape } = rest;
+  return JSON.stringify(besidesTools ? shape : { ...shape, tools }, (_key, value: unknown) =>
     typeof value === "function" ? undefined : value,
   );
 }

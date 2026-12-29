@@ -839,7 +839,10 @@ its events held, and is read whole on attach; a second turn the runtime
 starts before the first was attached stops the session, because one attach
 reads one turn. A person's send is refused while such a turn waits to be
 opened, and a turn needing a session started differently (another level,
-model, or tool set) stops the kept one, and its tasks, first. Between turns the runtime's
+model, or tool set) stops the kept one, and its tasks, first. The runtime's own
+turn takes the session up even where its tool list is another (no person wrote
+it, so it is not offered what only a person's turn is), and a call to a tool it
+is not offered is refused. Between turns the runtime's
 own task frames are not shown in any turn; a task's end only changes the
 live tasks.
 
