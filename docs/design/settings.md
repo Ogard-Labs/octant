@@ -530,7 +530,9 @@ from before, so on every other computer the way there led to nothing
 (2026-12-29). Next comes **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
-delivery row over a delivery row said one thing twice) and, while push is not
+delivery row over a delivery row said one thing twice; with push set up and no
+phone registered, one line says to pair a phone and turn notifications on in
+the Octant app, instead of **Off** and **0**) and, while push is not
 set up on the computer, that notice as the card's last row. Each section's first row is named for what it does
 (**Banners and sound**, **Send to paired phones**, **Send automation
 updates**) and carries the section's introduction as its sentence: a first
