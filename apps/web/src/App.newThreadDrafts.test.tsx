@@ -2799,4 +2799,137 @@ describe("Work scratch folders and Turn into Project", () => {
     expect(within(sidebar).queryByRole("button", { name: /Collapse No Project/ })).toBeNull();
     expect(within(sidebar).getByRole("button", { name: /^Draft Q3 launch brief/ })).toBeVisible();
   });
+
+  it("leaves a newer draft's text, error state and submission count intact when an earlier slow Chat create fails late", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const folderlessApi = chats();
+    let rejectFirstCreate: ((reason?: unknown) => void) | undefined;
+    let createCalls = 0;
+    const originalExecute = folderlessApi.execute;
+    folderlessApi.execute = vi.fn<typeof originalExecute>(async (command) => {
+      if (command.kind === THREAD_COMMAND.text.create) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          return new Promise((_, reject) => {
+            rejectFirstCreate = reject;
+          });
+        }
+      }
+      return originalExecute(command);
+    });
+
+    render(
+      <App
+        folderlessThreadClient={folderlessApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoMemoryProjects())}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(folderlessShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "First slow prompt");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(createCalls).toBe(1));
+
+    // Start a brand-new draft in another Project while the first create is still pending.
+    await user.click(screen.getByRole("button", { name: "New thread in Site" }));
+    const newerPrompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(newerPrompt).toHaveValue(""));
+    await user.type(newerPrompt, "Second fresher prompt");
+    expect(newerPrompt).toHaveValue("Second fresher prompt");
+
+    // The earlier slow create now rejects late: it must not overwrite the newer
+    // draft's text, surface a stale refusal over it, or trigger a second send.
+    await act(async () => {
+      rejectFirstCreate?.(
+        new FolderlessThreadClientFailure({ category: "invalid", message: "Stale create refused" }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+      "Second fresher prompt",
+    );
+    expect(screen.queryByText(/Stale create refused/)).toBeNull();
+    expect(createCalls).toBe(1);
+  });
+
+  it("drops coordinator state from a later ordinary Code draft so its create payload stays ordinary", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const codeApi = codesRecordingCreates();
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // Open a coordinator draft in Octant and type into it.
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Start a coordinator in/ })).getByRole(
+        "option",
+        { name: /Octant/ },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Coordinator words",
+    );
+
+    // Start an ordinary draft in Octant: coordinator must reset and stay off on send.
+    await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      ),
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Ordinary task payload",
+    );
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(
+        codeApi.execute.mock.calls.some(
+          ([command]) =>
+            command.kind === THREAD_COMMAND.checkout.create ||
+            command.kind === THREAD_COMMAND.checkout.createManaged,
+        ),
+      ).toBe(true),
+    );
+    expect(
+      codeApi.execute.mock.calls.some(
+        ([command]) => command.kind === "set-code-thread-coordinator",
+      ),
+    ).toBe(false);
+    expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain(
+      "Coordinator words",
+    );
+  });
 });

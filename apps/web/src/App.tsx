@@ -65,7 +65,6 @@ import {
   NewTaskDraftsContext,
   newThreadDraftHasContent,
   newThreadDraftScope,
-  type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
 import { afterDraftKept } from "./composer/newThreadDrafts";
 import type { SavedComposerDraft } from "./composer/composerStashStore";
@@ -461,7 +460,6 @@ import {
   resolveFolderDraftChoice,
   unresolvedDraftProjectMessage,
 } from "./shell/draftThreadResolution";
-import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import {
   activeFolderlessThreadTabId,
   activeCheckoutThreadTabId,
@@ -813,7 +811,6 @@ import {
   setCheckoutThreadCoordinator,
   setCheckoutThreadCoordinatorBounds,
 } from "./checkout/checkoutThreadCommands";
-import type { CoordinatorDraftChoices } from "./shell/CoordinatorOption";
 import {
   createPlannerProposalTask,
   type PlannerProposalReview,
@@ -832,7 +829,6 @@ import {
   drawnThreadToOpen,
   sidebarDestinationVisibility,
   type ThreadNavigationItem,
-  type SidebarNavigationDescriptorId,
   type ThreadProviderIdentity,
 } from "./shell/navigationModel";
 import {
@@ -1585,6 +1581,25 @@ function LaunchedShell(
     pendingSavedDraftProp,
     draftPendingMessage,
     setDraftPendingMessage,
+    pendingIssue,
+    setPendingIssue,
+    pendingCreateFrom,
+    setPendingCreateFrom,
+    pendingDraftPrompt,
+    setPendingDraftPrompt,
+    pendingDraftBranch,
+    setPendingDraftBranch,
+    draftStartFrom,
+    setDraftStartFrom,
+    pendingDraftCoordinator,
+    setPendingDraftCoordinator,
+    pendingDraftCoordinatorChoices,
+    setPendingDraftCoordinatorChoices,
+    currentDraftTransitionToken,
+    advanceDraftTransition,
+    isDraftTransitionCurrent,
+    beginDraftCreate,
+    isDraftCreateCurrent,
   } = useNewThreadDraftSession({
     serverUrl: props.launch.serverUrl,
     windowId: String(props.launch.windowId),
@@ -1593,9 +1608,6 @@ function LaunchedShell(
     closeWorkspaceReaders: () => closeWorkspaceReaders(),
     clearCodeSelection() {
       setPairedProject((previous) => (previous?.fromDraft ? undefined : previous));
-      setPendingDraftBranch(undefined);
-      setPendingDraftCoordinator(undefined);
-      setPendingDraftCoordinatorChoices({});
     },
     clearTodoStart() {
       if (todoStartRef.current !== undefined) setTodoStart(undefined);
@@ -1646,16 +1658,6 @@ function LaunchedShell(
     setSelectedProjectPullRequest,
   } = readerActions;
   const railPlaceholder = destination.page === "placeholder" ? destination.placeholder : undefined;
-  const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
-  // A Linear issue a row on Home handed to New thread with its words.
-  const [pendingCreateFrom, setPendingCreateFrom] = useState<NewTaskCreateFromSelection>();
-  // A Canvas plan task handed to a new thread: the draft opens with it written
-  // in, and the person sends it like any new thread.
-  const [pendingDraftPrompt, setPendingDraftPrompt] = useState<string>();
-  const [pendingDraftBranch, setPendingDraftBranch] = useState<string>();
-  const [draftStartFrom, setDraftStartFrom] = useState<{ readonly projectId: string } | undefined>(
-    undefined,
-  );
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
@@ -1663,15 +1665,6 @@ function LaunchedShell(
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
   >(undefined);
-  // A checkout draft whose thread becomes a coordinator before its first message
-  // is sent, by the Project it starts in. New coordinator opens the draft with
-  // it on; the draft's own option turns it on and off. It follows the draft
-  // into another Project of this computer, and is dropped with the Project.
-  const [pendingDraftCoordinator, setPendingDraftCoordinator] = useState<ProjectId>();
-  // What the person chose for that coordinator in the draft: a fixed level
-  // for its workers and its own bounds. Nothing chosen leaves the defaults.
-  const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoices] =
-    useState<CoordinatorDraftChoices>({});
   const [githubIssueAuthority, setGithubIssueAuthority] = useState<string>();
   const [githubIssuesReadAvailable, setGithubIssuesReadAvailable] = useState(false);
   // Not known until GitHub answers: Home's pull-request tiles wait for that
@@ -3608,6 +3601,9 @@ function LaunchedShell(
     if (remembered !== undefined) setLastSelectedHealthyHostId(remembered);
   }
   function chooseDraftComputer(hostId: HostId) {
+    // Switching the draft's target computer supersedes any older in-flight
+    // keep/handoff so it cannot redirect back to the previous computer.
+    advanceDraftTransition(THREAD_ROUTE.checkout);
     handleSelectCreateHost(hostId);
     manualCreateHost.current = hostId;
     if (pairedProject?.fromDraft) placedCreateHost.current = hostId;
@@ -4593,6 +4589,19 @@ function LaunchedShell(
     remoteTodoProjects,
     placementPreferences,
   );
+  // Live snapshot for async draft-open revalidation after keeping an earlier draft.
+  const placementContextRef = useRef({
+    allProjects: projectController.allProjects,
+    availabilityByProject: projectController.availabilityByProject,
+    choose: placement.choose,
+    createHostId,
+  });
+  placementContextRef.current = {
+    allProjects: projectController.allProjects,
+    availabilityByProject: projectController.availabilityByProject,
+    choose: placement.choose,
+    createHostId,
+  };
   const remoteTodoSlot =
     remoteTodo === undefined ? undefined : hostFederationTransports?.get(remoteTodo.hostId);
   const todoProjects = useMemo(
@@ -10079,22 +10088,24 @@ function LaunchedShell(
   ): Promise<boolean> {
     // Only ordinary new checkout drafts may move to a linked Project. Existing
     // drafts, coordinator starts and branch choices keep their original target.
-    const project =
+    const placementEligible =
       mode === THREAD_ROUTE.checkout &&
       !options?.coordinator &&
       !options?.startFrom &&
-      options?.takeIn === undefined
-        ? projectController.allProjects.find((item) => item.id === projectId)
-        : undefined;
-    const choosePlacement = (manual: HostId | undefined) =>
-      project?.type === THREAD_ROUTE.checkout
-        ? placement.choose(
-            project,
+      options?.takeIn === undefined;
+    const choosePlacementNow = (manual: HostId | undefined) => {
+      if (!placementEligible) return undefined;
+      const live = placementContextRef.current;
+      const liveProject = live.allProjects.find((item) => item.id === projectId);
+      return liveProject?.type === THREAD_ROUTE.checkout
+        ? live.choose(
+            liveProject,
             manual,
-            projectController.availabilityByProject.get(project.id)?.status === "available",
+            live.availabilityByProject.get(liveProject.id)?.status === "available",
           )
         : undefined;
-    const placementDecision = choosePlacement(
+    };
+    const placementDecision = choosePlacementNow(
       createHostViewScope.kind === "host-filter"
         ? createHostViewScope.hostId
         : manualCreateHost.current,
@@ -10106,17 +10117,26 @@ function LaunchedShell(
     // The draft being left is kept under the Project it was in before this
     // one is named.
     const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
+    const token = currentDraftTransitionToken(mode);
     const kept = "then" in outcome ? await outcome : outcome;
-    if (kept.status !== "kept" && kept.status !== "nothing") return false;
-    if (mode === THREAD_ROUTE.checkout && options?.coordinator) {
-      setPendingDraftCoordinator(projectId);
+    if (
+      (kept.status !== "kept" && kept.status !== "nothing") ||
+      !isDraftTransitionCurrent(mode, token)
+    ) {
+      return false;
     }
     if (placementDecision?.target) {
       const destination = placementDecision.target;
       const hostId = decodeHostId(destination.hostId);
-      // Keeping an existing draft can take time. Never silently redirect
-      // the next one to a different computer if a session changed meanwhile.
-      if (!choosePlacement(hostId)?.target) {
+      // Keeping an existing draft can take time. Revalidate against live
+      // federation/project state so a vanished paired Project or disconnected
+      // computer never silently redirects or falls through to another host.
+      const rechecked = choosePlacementNow(hostId);
+      if (
+        rechecked?.target === undefined ||
+        rechecked.target.hostId !== destination.hostId ||
+        rechecked.target.projectId !== destination.projectId
+      ) {
         setWindowNotice(
           couldNot(
             `start a draft on ${destination.name}`,
@@ -10146,6 +10166,9 @@ function LaunchedShell(
     } else {
       placedCreateHost.current = undefined;
     }
+    if (mode === THREAD_ROUTE.checkout && options?.coordinator) {
+      setPendingDraftCoordinator(projectId);
+    }
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -10154,7 +10177,10 @@ function LaunchedShell(
     // coordinator, a just-created Project) is aimed at this computer. With a
     // paired computer left selected in the picker, the draft showed that
     // computer's start screen instead, and the coordinator intent was lost.
-    if (!placementDecision && String(createHostId) !== String(LOCAL_HOST_ID))
+    if (
+      !placementDecision &&
+      String(placementContextRef.current.createHostId) !== String(LOCAL_HOST_ID)
+    )
       handleSelectCreateHost(LOCAL_HOST_ID);
     // The branch-start intent belongs to exactly this draft: keyed to the
     // Project it was opened for and cleared for every other way a draft
@@ -10898,9 +10924,16 @@ function LaunchedShell(
     if (target.kind === "project" && project === undefined) return;
     const mode: ThreadRoute = project?.type ?? THREAD_ROUTE.text;
     const outcome = resetNewTaskDraft(mode);
+    const token = currentDraftTransitionToken(mode);
     const kept = "then" in outcome ? await outcome : outcome;
-    if (kept.status !== "kept" && kept.status !== "nothing") return;
+    if (
+      (kept.status !== "kept" && kept.status !== "nothing") ||
+      !isDraftTransitionCurrent(mode, token)
+    ) {
+      return;
+    }
     closeWorkspaceReaders();
+    if (mode === THREAD_ROUTE.checkout) aimDraftAtThisComputer();
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
     const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
@@ -11257,11 +11290,17 @@ function LaunchedShell(
       stay?.queued?.mode === THREAD_ROUTE.checkout ? stay.queued.operationId : crypto.randomUUID(),
     );
     const identity = { mode: THREAD_ROUTE.checkout, operationId } as const;
+    const submitToken = stay === undefined ? beginDraftCreate(THREAD_ROUTE.checkout) : undefined;
+    const capturedCoordinator = pendingDraftCoordinator;
+    const capturedCoordinatorChoices = pendingDraftCoordinatorChoices;
     let attempt: FirstSendAttempt | undefined;
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
-      if (stay === undefined) setDraftError(message);
-      else if (message !== undefined)
+      if (stay === undefined) {
+        if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
+          setDraftError(message);
+        }
+      } else if (message !== undefined)
         stay.report({
           status: "refused",
           reason: message,
@@ -11545,20 +11584,24 @@ function LaunchedShell(
       await attempt?.created(createdThreadId, checkoutId);
       await linkStartedTodo(sentFromTodo, THREAD_ROUTE.checkout, String(created.thread.id));
       // The branch Start a fix handed in now belongs to this thread; the next
-      // draft must not open on it.
-      setPendingDraftBranch(undefined);
+      // draft must not open on it, unless a newer draft already superseded this send.
+      if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
+        setPendingDraftBranch(undefined);
+      }
       // A draft whose Coordinator option is on makes its thread a coordinator
       // before the first message, so the opening turn already runs under the
       // coordinator's read-only gate. A refusal (a fifth coordinator, a window
       // that is not local) leaves an ordinary thread with the prompt unsent.
       if (
-        pendingDraftCoordinator !== undefined &&
-        String(pendingDraftCoordinator) === String(project.id) &&
+        capturedCoordinator !== undefined &&
+        String(capturedCoordinator) === String(project.id) &&
         plannerReview === undefined
       ) {
-        setPendingDraftCoordinator(undefined);
-        setPendingDraftCoordinatorChoices({});
-        const { workerLevel, bounds } = pendingDraftCoordinatorChoices;
+        if (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken)) {
+          setPendingDraftCoordinator(undefined);
+          setPendingDraftCoordinatorChoices({});
+        }
+        const { workerLevel, bounds } = capturedCoordinatorChoices;
         const made = await checkoutThreadController.execute(
           setCheckoutThreadCoordinator(created.thread, true, workerLevel),
         );
@@ -11675,7 +11718,12 @@ function LaunchedShell(
     } finally {
       attempt?.finish();
       worktreeLaunch?.finish();
-      if (stay === undefined) setDraftCreating(false);
+      if (
+        stay === undefined &&
+        (submitToken === undefined || isDraftCreateCurrent(THREAD_ROUTE.checkout, submitToken))
+      ) {
+        setDraftCreating(false);
+      }
     }
   }
 
@@ -11768,14 +11816,18 @@ function LaunchedShell(
       ...typedClaim,
       background: stay !== undefined,
     };
+    const submitToken = stay === undefined ? beginDraftCreate(mode) : undefined;
     let attempt: FirstSendAttempt | undefined;
     // A start the composer stays on (⌘↩) leaves the window on the draft: the
     // thread is not opened, and a refusal goes to that composer, which is
     // already the next draft.
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
-      if (stay === undefined) setDraftError(message);
-      else if (message !== undefined)
+      if (stay === undefined) {
+        if (submitToken === undefined || isDraftCreateCurrent(mode, submitToken)) {
+          setDraftError(message);
+        }
+      } else if (message !== undefined)
         stay.report({
           status: "refused",
           reason: message,
@@ -12364,7 +12416,10 @@ function LaunchedShell(
       return attempt !== undefined;
     } finally {
       attempt?.finish();
-      if (stay === undefined) {
+      if (
+        stay === undefined &&
+        (submitToken === undefined || isDraftCreateCurrent(mode, submitToken))
+      ) {
         setDraftCreating(false);
         setDraftPendingMessage(undefined);
       }

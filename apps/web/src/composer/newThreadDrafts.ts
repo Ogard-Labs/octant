@@ -98,6 +98,7 @@ export type KeepNewThreadDraftResult =
   | { readonly status: "kept"; readonly entry: SavedComposerDraft }
   | { readonly status: "nothing" }
   | { readonly status: "changed"; readonly retracked: boolean }
+  | { readonly status: "superseded" }
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
 
@@ -161,8 +162,16 @@ export async function keepNewThreadDraft(input: {
    * pass this so a failed keep leaves the open draft intact in place.
    */
   readonly deferClear?: boolean;
+  /**
+   * Optional ownership guard for concurrent transitions. When this returns
+   * false, a newer switch/discard/send has superseded this keep and the late
+   * completion must leave the newer draft untouched.
+   */
+  readonly isCurrent?: () => boolean;
 }): Promise<KeepNewThreadDraftResult> {
+  const scope = newThreadDraftScope(input.mode);
   if (!hasComposerStashContent(capture(input.drafts, input.mode))) {
+    if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
     input.clear();
     return { status: "nothing" };
   }
@@ -173,8 +182,12 @@ export async function keepNewThreadDraft(input: {
     const { createComposerStashStore } = loadedStore ?? (await loadNewThreadDraftStore());
     store = createComposerStashStore(globalThis.indexedDB);
   } catch {
-    return { status: "failed" };
+    return input.isCurrent !== undefined && !input.isCurrent()
+      ? { status: "superseded" }
+      : { status: "failed" };
   }
+  if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
+  const initialGeneration = input.drafts.generation(scope);
   const draft = capture(input.drafts, input.mode);
   if (!hasComposerStashContent(draft)) {
     input.clear();
@@ -184,11 +197,14 @@ export async function keepNewThreadDraft(input: {
     host: input.host,
     mode: input.mode,
     projectId: input.projectId,
-    composerId: newThreadDraftScope(input.mode),
+    composerId: scope,
     threadId: null,
     windowId: input.drafts.windowId,
   };
-  const stillCurrent = () => sameCapturedDraft(capture(input.drafts, input.mode), draft);
+  const stillCurrent = () =>
+    (input.isCurrent === undefined || input.isCurrent()) &&
+    input.drafts.generation(scope) === initialGeneration &&
+    sameCapturedDraft(capture(input.drafts, input.mode), draft);
   // Clearing remounts the composer, whose first read is the record that
   // followed this draft. IndexedDB runs a database's transactions in the order
   // they are opened, so the keep, which deletes that record, opens first.
@@ -198,6 +214,12 @@ export async function keepNewThreadDraft(input: {
   if (input.deferClear !== true) input.clear();
   try {
     const entry = await kept;
+    if (input.isCurrent !== undefined && !input.isCurrent()) {
+      if (entry !== undefined) {
+        await store.discard(entry.id, input.host).catch(() => undefined);
+      }
+      return { status: "superseded" };
+    }
     if (entry === undefined) return { status: "changed", retracked: false };
     if (input.deferClear === true) {
       if (!stillCurrent()) {
@@ -214,6 +236,7 @@ export async function keepNewThreadDraft(input: {
     }
     return { status: "kept", entry };
   } catch {
+    if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
     if (input.deferClear !== true) putBack(input.drafts, input.mode, draft);
     return { status: "failed" };
   }

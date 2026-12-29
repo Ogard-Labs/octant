@@ -23,10 +23,12 @@ const kept = vi.hoisted(() => ({
           readonly savedAt: number;
           readonly draft: { readonly text: string; readonly typed?: true };
         }) => void;
+        readonly reject: (reason?: unknown) => void;
       }
     | undefined,
   holdNextKeep: false,
   respectStillCurrent: false,
+  failNextKeep: false,
 }));
 
 vi.mock("./composerStashStore", () => ({
@@ -36,9 +38,13 @@ vi.mock("./composerStashStore", () => ({
       draft: { readonly text: string },
       stillCurrent?: () => boolean,
     ) => {
+      if (kept.failNextKeep) {
+        kept.failNextKeep = false;
+        throw new Error("IndexedDB quota exceeded");
+      }
       if (kept.holdNextKeep) {
         kept.holdNextKeep = false;
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           kept.pending = {
             resolve: (entry) => {
               if (kept.respectStillCurrent && stillCurrent !== undefined && !stillCurrent()) {
@@ -48,6 +54,7 @@ vi.mock("./composerStashStore", () => ({
               kept.drafts.push(entry.draft);
               resolve(entry);
             },
+            reject,
           };
         });
       }
@@ -75,6 +82,7 @@ afterEach(() => {
   kept.pending = undefined;
   kept.holdNextKeep = false;
   kept.respectStillCurrent = false;
+  kept.failNextKeep = false;
   vi.unstubAllGlobals();
 });
 
@@ -203,5 +211,123 @@ describe("keeping New thread's draft", () => {
       deferClear: true,
     });
     expect(kept.drafts[1]?.typed).toBeUndefined();
+  });
+
+  it("drops a superseded delayed keep without clearing or retracking a newer draft and its files", async () => {
+    vi.stubGlobal("indexedDB", {});
+    await loadNewThreadDraftStore();
+    const drafts = createNewTaskDrafts("window");
+    const scope = newThreadDraftScope("code");
+    const oldFile = new File(["old"], "old.png", { type: "image/png" });
+    const newFile = new File(["new"], "new.png", { type: "image/png" });
+    drafts.write(scope, "Older draft");
+    drafts.writeImages(scope, [oldFile]);
+    const clear = vi.fn(() => discardNewThreadDraft(drafts, "code"));
+    let current = true;
+    kept.holdNextKeep = true;
+
+    const keeping = keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear,
+      deferClear: true,
+      isCurrent: () => current,
+    });
+
+    // A newer transition replaces the draft before the earlier keep finishes.
+    current = false;
+    drafts.write(scope, "Newer draft");
+    drafts.writeImages(scope, [newFile]);
+
+    kept.pending?.resolve({
+      id: "superseded-keep",
+      source: { host: "local", mode: "code", projectId: null, composerId: scope, threadId: null },
+      savedAt: 0,
+      draft: { text: "Older draft" },
+    });
+
+    await expect(keeping).resolves.toEqual({ status: "superseded" });
+    expect(clear).not.toHaveBeenCalled();
+    expect(kept.discarded).toEqual(["superseded-keep"]);
+    expect(kept.tracked).toEqual([]);
+    expect(drafts.read(scope)).toBe("Newer draft");
+    expect(drafts.readImages(scope)).toEqual([newFile]);
+  });
+
+  it("leaves draft text and files editable when storage fails on keep", async () => {
+    vi.stubGlobal("indexedDB", {});
+    await loadNewThreadDraftStore();
+    const drafts = createNewTaskDrafts("window");
+    const scope = newThreadDraftScope("code");
+    const attached = new File(["png"], "diagram.png", { type: "image/png" });
+    drafts.write(scope, "Do not lose this");
+    drafts.writeImages(scope, [attached]);
+    const clear = vi.fn(() => discardNewThreadDraft(drafts, "code"));
+
+    // Deferred clear failure leaves the draft untouched in place.
+    kept.failNextKeep = true;
+    await expect(
+      keepNewThreadDraft({
+        drafts,
+        mode: "code",
+        host: "local",
+        projectId: null,
+        clear,
+        deferClear: true,
+      }),
+    ).resolves.toEqual({ status: "failed" });
+    expect(clear).not.toHaveBeenCalled();
+    expect(drafts.read(scope)).toBe("Do not lose this");
+    expect(drafts.readImages(scope)).toEqual([attached]);
+
+    // Immediate clear failure puts both text and files back when the composer is still empty.
+    kept.failNextKeep = true;
+    await expect(
+      keepNewThreadDraft({
+        drafts,
+        mode: "code",
+        host: "local",
+        projectId: null,
+        clear,
+      }),
+    ).resolves.toEqual({ status: "failed" });
+    expect(drafts.read(scope)).toBe("Do not lose this");
+    expect(drafts.readImages(scope)).toEqual([attached]);
+  });
+
+  it("detects a generation bump even when text returns to its original value while keep is pending", async () => {
+    vi.stubGlobal("indexedDB", {});
+    await loadNewThreadDraftStore();
+    const drafts = createNewTaskDrafts("window");
+    const scope = newThreadDraftScope("code");
+    drafts.write(scope, "Same text");
+    const clear = vi.fn(() => discardNewThreadDraft(drafts, "code"));
+    kept.holdNextKeep = true;
+
+    const keeping = keepNewThreadDraft({
+      drafts,
+      mode: "code",
+      host: "local",
+      projectId: null,
+      clear,
+      deferClear: true,
+    });
+
+    // User edits and reverts to the same text while keep is in flight.
+    drafts.write(scope, "Same text!");
+    drafts.write(scope, "Same text");
+    kept.pending?.resolve({
+      id: "stale-gen",
+      source: { host: "local", mode: "code", projectId: null, composerId: scope, threadId: null },
+      savedAt: 0,
+      draft: { text: "Same text" },
+    });
+
+    await expect(keeping).resolves.toEqual({ status: "changed", retracked: true });
+    expect(clear).not.toHaveBeenCalled();
+    expect(kept.discarded).toEqual(["stale-gen"]);
+    expect(drafts.read(scope)).toBe("Same text");
   });
 });
