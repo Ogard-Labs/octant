@@ -774,22 +774,61 @@ describe("end-to-end workday flow", () => {
 
       // 3. Read-only / restricted paired computer: surface stays read-only AND a real
       // /api/code/commands dispatch attempt is refused (403) without mutating host state.
-      const restrictedAttempts: Array<{ readonly path: string; readonly kind: unknown }> = [];
-      const restrictedMutations: unknown[] = [];
-      const restrictedBridge = await readyPairedBridge([], {
-        actsAsHostPerson: false,
-        accessLevel: "read-only",
-        handleProductRequest: (request) => {
-          if (request.path === THREAD_COMMAND_PATH.checkout && request.method === "POST") {
-            const body = request.body as Record<string, unknown>;
-            restrictedAttempts.push({ path: request.path, kind: body.kind });
+      const restrictedServerState = {
+        accessLevel: "read-only" as "read-only" | "full",
+        approvalStatus: "pending" as "pending" | "approved" | "denied",
+        attempts: [] as Array<{
+          readonly path: string;
+          readonly kind: unknown;
+          readonly status: number;
+        }>,
+        appliedMutations: [] as Array<{
+          readonly kind: unknown;
+          readonly approvalId: unknown;
+          readonly decision: unknown;
+        }>,
+      };
+      const restrictedHandler = (request: {
+        readonly method: string;
+        readonly path: string;
+        readonly body: unknown;
+      }) => {
+        if (request.path === THREAD_COMMAND_PATH.checkout && request.method === "POST") {
+          const body = request.body as Record<string, unknown>;
+          if (restrictedServerState.accessLevel !== "full") {
+            restrictedServerState.attempts.push({
+              path: request.path,
+              kind: body.kind,
+              status: 403,
+            });
             return Response.json(
               { category: "forbidden", code: "forbidden", message: "Read-only paired access." },
               { status: 403 },
             );
           }
-          return undefined;
-        },
+          restrictedServerState.attempts.push({
+            path: request.path,
+            kind: body.kind,
+            status: 200,
+          });
+          restrictedServerState.approvalStatus =
+            body.decision === "approved" ? "approved" : "denied";
+          restrictedServerState.appliedMutations.push({
+            kind: body.kind,
+            approvalId: body.approvalId,
+            decision: body.decision,
+          });
+          return Response.json({
+            kind: "operation-accepted",
+            operationId: String(body.operationId ?? ""),
+          });
+        }
+        return undefined;
+      };
+      const restrictedBridge = await readyPairedBridge([], {
+        actsAsHostPerson: false,
+        accessLevel: restrictedServerState.accessLevel,
+        handleProductRequest: restrictedHandler,
       });
       const laptopHostId = decodeHostId(HOST_ID);
       const hostList: ReadonlyArray<HostIdentity> = [
@@ -817,23 +856,34 @@ describe("end-to-end workday flow", () => {
 
       const restrictedCheckoutClient =
         createPairedComputerCheckoutThreadClients(restrictedBridge).code;
+      const restrictedSource: CoordinatorWorkerRequestSource = {
+        ...makeSource([], restrictedCheckoutClient),
+        pendingRequestClient: {
+          list: vi.fn(async () => ({
+            requests: restrictedServerState.approvalStatus === "pending" ? [workerApproval] : [],
+            truncated: false,
+          })),
+        } satisfies PendingRequestClient,
+      };
       const restrictedView = render(
         <CoordinatorWorkerRequests
           onOpenWorker={vi.fn()}
-          source={makeSource([workerApproval], restrictedCheckoutClient)}
+          source={restrictedSource}
           workers={workers}
         />,
       );
       await user.click(await screen.findByRole("button", { name: "Approve" }));
-      await waitFor(() => expect(restrictedAttempts).toHaveLength(1));
-      expect(restrictedAttempts[0]).toEqual({
+      await waitFor(() => expect(restrictedServerState.attempts).toHaveLength(1));
+      expect(restrictedServerState.attempts[0]).toEqual({
         path: THREAD_COMMAND_PATH.checkout,
         kind: "answer-provider-approval",
+        status: 403,
       });
       expect(await screen.findByRole("status")).toHaveTextContent(
         /not delivered|failed|read-only|refused/i,
       );
-      expect(restrictedMutations).toEqual([]);
+      expect(restrictedServerState.approvalStatus).toBe("pending");
+      expect(restrictedServerState.appliedMutations).toEqual([]);
       restrictedView.unmount();
     } finally {
       hasFocusSpy.mockRestore();

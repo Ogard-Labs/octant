@@ -392,4 +392,30 @@ describe("thread switch readiness tracing", () => {
       }
     }
   });
+
+  it("never emits thread-switch-ready when requestAnimationFrame is unavailable", async () => {
+    (globalThis as { __OCTANT_PERF_TRACE?: boolean }).__OCTANT_PERF_TRACE = true;
+    const flushPrior = stubFrames();
+
+    render(
+      <section className="workspace-pane" data-active="true" data-pane-thread-id={threadB}>
+        <div data-transcript-window="">
+          <div data-transcript-row="">Ready reply</div>
+        </div>
+        <textarea aria-label="Message" className="composer-input" />
+      </section>,
+    );
+
+    // Start a watch while rAF is present, then remove rAF before switching to threadB.
+    traceThreadSwitchReady(threadA);
+    vi.stubGlobal("requestAnimationFrame", undefined);
+
+    const stop = traceThreadSwitchReady(threadB);
+    // Flushing the superseded prior watch must not emit, and no timer fallback may fire.
+    flushPrior();
+    flushPrior();
+    await new Promise<void>((resolve) => setTimeout(resolve, 30));
+    expect(readInteractionMarks()).toEqual([]);
+    expect(() => stop()).not.toThrow();
+  });
 });

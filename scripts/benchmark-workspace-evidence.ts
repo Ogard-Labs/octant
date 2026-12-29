@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -11,8 +12,12 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { arch, cpus, hostname, release, tmpdir, totalmem } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  documentIsVisible,
+  scheduleVisibleInterval,
+} from "../apps/web/src/polling/documentVisibility";
 
 export interface DurationSummary {
   readonly status: "measured";
@@ -37,6 +42,18 @@ export interface UnavailableSample {
 export type SampleMetric = DurationSummary | MissingSample;
 
 export type CaptureSize = "small" | "large" | "both";
+
+export type ArtifactSizeBand = "empty" | "small" | "large" | "both";
+
+export interface CaptureArtifactStamp {
+  readonly runId: string;
+  readonly size: ArtifactSizeBand;
+}
+
+const SCALE_THREAD_COUNT_BANDS = {
+  small: { min: 1, max: 1_000 },
+  large: { min: 1_001, max: Number.POSITIVE_INFINITY },
+} as const;
 
 export interface MachineMetadata {
   readonly arch: string;
@@ -134,6 +151,7 @@ export interface HostRouteSwitchSummary {
 }
 
 export interface ScaleBenchmarkData {
+  readonly captureArtifact?: CaptureArtifactStamp;
   readonly warmupRuns?: number;
   readonly measuredRuns?: number;
   readonly transport?: {
@@ -151,7 +169,10 @@ export interface ScaleBenchmarkData {
 }
 
 export interface PairedClientTrafficSummary {
-  readonly transport: "simulated-paired-transport" | "local-loopback-paired-simulation";
+  readonly transport:
+    | "loopback-paired-visibility-harness"
+    | "simulated-paired-transport"
+    | "local-loopback-paired-simulation";
   readonly computerCount: number;
   readonly windowDurationMs: number;
   readonly visibleIdleRequests: number;
@@ -159,13 +180,21 @@ export interface PairedClientTrafficSummary {
   readonly optionalReadsDuringIdle: number;
   readonly coveredIdleRequests: number;
   readonly coveredIdleBytes: number;
+  readonly coveredOptionalReadsDuringIdle?: number;
+  readonly coveredFocusState?: "unfocused-visible";
   readonly hiddenIdleRequests: number;
   readonly hiddenIdleBytes: number;
   readonly restoredAndReconnectRequests: number;
   readonly restoredAndReconnectBytes: number;
 }
 
+export interface PairedTrafficCapture {
+  readonly captureArtifact?: CaptureArtifactStamp;
+  readonly profiles: ReadonlyArray<PairedClientTrafficSummary>;
+}
+
 export interface RenderedSwitchCapture {
+  readonly captureArtifact?: CaptureArtifactStamp;
   readonly transport: string;
   readonly attempts: ReadonlyArray<VisibleThreadSwitchAttempt>;
 }
@@ -377,8 +406,84 @@ export function evaluateVisibleThreadSwitch(
   };
 }
 
+function isArtifactSizeBand(value: unknown): value is ArtifactSizeBand {
+  return value === "empty" || value === "small" || value === "large" || value === "both";
+}
+
+export function validateCaptureArtifactStamp(raw: unknown, label: string): CaptureArtifactStamp {
+  if (typeof raw !== "object" || raw === null) {
+    throw new Error(`${label} is missing captureArtifact metadata (runId/size).`);
+  }
+  const candidate = raw as Record<string, unknown>;
+  if (typeof candidate.runId !== "string" || candidate.runId.trim().length === 0) {
+    throw new Error(`${label} has an invalid or missing captureArtifact.runId.`);
+  }
+  if (!isArtifactSizeBand(candidate.size)) {
+    throw new Error(`${label} has an invalid captureArtifact.size.`);
+  }
+  return { runId: candidate.runId, size: candidate.size };
+}
+
+function assertArtifactMatchesManifest(
+  stamp: CaptureArtifactStamp | undefined,
+  expected: CaptureArtifactStamp,
+  label: string,
+): void {
+  if (stamp === undefined) {
+    throw new Error(
+      `Artifact "${label}" is missing captureArtifact metadata (runId/size); refusing to aggregate unstamped files.`,
+    );
+  }
+  if (stamp.runId !== expected.runId) {
+    throw new Error(
+      `Artifact "${label}" runId "${stamp.runId}" does not match manifest runId "${expected.runId}"; refusing to mix cross-run captures.`,
+    );
+  }
+  if (stamp.size !== expected.size) {
+    throw new Error(
+      `Artifact "${label}" size "${stamp.size}" does not match expected "${expected.size}"; refusing to mix mismatched captures.`,
+    );
+  }
+}
+
+export function stampServerStartJsonl(jsonl: string, stamp: CaptureArtifactStamp): string {
+  return `${JSON.stringify({ captureArtifact: stamp })}\n${jsonl}`;
+}
+
+export function stampJsonArtifact<T extends object>(
+  payload: T,
+  stamp: CaptureArtifactStamp,
+): T & { readonly captureArtifact: CaptureArtifactStamp } {
+  return { ...payload, captureArtifact: stamp };
+}
+
+export function validateScaleSizeBand(
+  data: ScaleBenchmarkData,
+  band: "small" | "large",
+  label: string,
+): number {
+  const counts = Object.values(data.threads);
+  if (counts.length === 0 || counts.some((count) => !isFiniteNonNegative(count))) {
+    throw new Error(`${label} has invalid thread counts.`);
+  }
+  const totalThreads = counts.reduce((sum, count) => sum + count, 0);
+  const limits = SCALE_THREAD_COUNT_BANDS[band];
+  if (totalThreads < limits.min || totalThreads > limits.max) {
+    throw new Error(
+      `${label} reports ${String(totalThreads)} threads, which does not match the "${band}" size band; refusing mismatched scale artifact.`,
+    );
+  }
+  if (data.captureArtifact !== undefined && data.captureArtifact.size !== band) {
+    throw new Error(
+      `${label} captureArtifact.size is "${data.captureArtifact.size}", not "${band}"; refusing mismatched scale artifact.`,
+    );
+  }
+  return totalThreads;
+}
+
 function summarizeHostScale(
   data: ScaleBenchmarkData | undefined,
+  band: "small" | "large",
   label: string,
   missing: string[],
 ): HostScaleSummary | MissingSample {
@@ -386,7 +491,7 @@ function summarizeHostScale(
     missing.push(label);
     return { status: "missing", reason: `Missing ${label} capture.` };
   }
-  const totalThreads = Object.values(data.threads).reduce((sum, count) => sum + count, 0);
+  const totalThreads = validateScaleSizeBand(data, band, label);
   return {
     status: "measured",
     totalThreads,
@@ -425,6 +530,16 @@ function takeOrMissing<T extends object>(
 export function buildWorkspaceEvidenceReport(
   input: WorkspaceEvidenceInput,
 ): WorkspaceEvidenceReport {
+  if (input.requestedSize === "small" && input.hostSwitches?.large !== undefined) {
+    throw new Error(
+      'Refusing to aggregate "large" host switch data under a "small" capture report.',
+    );
+  }
+  if (input.requestedSize === "large" && input.hostSwitches?.small !== undefined) {
+    throw new Error(
+      'Refusing to aggregate "small" host switch data under a "large" capture report.',
+    );
+  }
   const missingEvidence: string[] = [];
 
   const startup = {
@@ -439,11 +554,13 @@ export function buildWorkspaceEvidenceReport(
   const hostThreadSwitches = {
     small: summarizeHostScale(
       input.hostSwitches?.small,
+      "small",
       "hostThreadSwitches.small",
       missingEvidence,
     ),
     large: summarizeHostScale(
       input.hostSwitches?.large,
+      "large",
       "hostThreadSwitches.large",
       missingEvidence,
     ),
@@ -543,7 +660,8 @@ export function buildWorkspaceEvidenceReport(
       generatedAt: input.generatedAt,
       ...(input.requestedSize === undefined ? {} : { requestedSize: input.requestedSize }),
       limitations: input.limitations ?? [
-        "Uses disposable local fixtures and simulated paired transports; excludes real network latency, packaged desktop shell startup, and live provider turns.",
+        "Real host measurements (server startup, host idle CPU/RSS, and in-process scale route benchmarks) use disposable local SQLite stores without live provider turns or real network RTT.",
+        "Rendered thread switches and paired traffic are harness probes (a Chromium pane harness running production interactionTrace readiness logic, and a loopback HTTP paired-traffic harness running production documentVisibility scheduling); packaged desktop shell startup, full rendered desktop app switches, and connected-desktop live smokes remain separate.",
       ],
     },
     complete: missingEvidence.length === 0,
@@ -655,10 +773,12 @@ function validateStartupEntry(raw: unknown, label: string): ParsedStartupEntry |
 }
 
 export function parseServerStartJsonl(jsonl: string): {
+  readonly captureArtifact?: CaptureArtifactStamp;
   readonly summary?: Record<string, ParsedStartupEntry | UnavailableSample>;
   readonly idleHost?: ProcessIdleSample | UnavailableSample;
   readonly sustainedIdleHost?: ProcessIdleSample | UnavailableSample;
 } {
+  let captureArtifact: CaptureArtifactStamp | undefined;
   let summary: Record<string, ParsedStartupEntry | UnavailableSample> | undefined;
   let idleHost: ProcessIdleSample | UnavailableSample | undefined;
   let sustainedIdleHost: ProcessIdleSample | UnavailableSample | undefined;
@@ -667,6 +787,16 @@ export function parseServerStartJsonl(jsonl: string): {
     if (!line.startsWith("{")) continue;
     const parsed: unknown = JSON.parse(line);
     if (typeof parsed !== "object" || parsed === null) continue;
+    if ("captureArtifact" in parsed && parsed.captureArtifact !== undefined) {
+      const nextStamp = validateCaptureArtifactStamp(parsed.captureArtifact, "server-start JSONL");
+      if (
+        captureArtifact !== undefined &&
+        (captureArtifact.runId !== nextStamp.runId || captureArtifact.size !== nextStamp.size)
+      ) {
+        throw new Error("Conflicting captureArtifact stamps found in server-start JSONL.");
+      }
+      captureArtifact = nextStamp;
+    }
     if ("summary" in parsed && typeof parsed.summary === "object" && parsed.summary !== null) {
       const validated: Record<string, ParsedStartupEntry | UnavailableSample> = {};
       for (const [key, value] of Object.entries(parsed.summary as Record<string, unknown>)) {
@@ -682,6 +812,7 @@ export function parseServerStartJsonl(jsonl: string): {
     }
   }
   return {
+    ...(captureArtifact === undefined ? {} : { captureArtifact }),
     ...(summary === undefined ? {} : { summary }),
     ...(idleHost === undefined ? {} : { idleHost }),
     ...(sustainedIdleHost === undefined ? {} : { sustainedIdleHost }),
@@ -756,7 +887,11 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
       );
     }
   }
-  lines.push("", "## Rendered Thread Switches (Visible Pane, Transcript & Usable Composer)");
+  lines.push(
+    "",
+    "## Rendered Thread Switches (Chromium Harness With Production Readiness Trace)",
+    "- Scope: Chromium harness page running production `traceThreadSwitchReady` (`apps/web/src/polling/interactionTrace.ts`) over a synthetic pane DOM; distinct from a full desktop app switch measurement.",
+  );
   const rendered = report.renderedThreadSwitches;
   if (rendered.status === "missing") {
     lines.push(`- Status: missing (${rendered.reason ?? "No rendered thread switches captured."})`);
@@ -788,17 +923,24 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
     formatIdle("6,000-thread early", report.idleAndBackground.noClientHostIdle.largeEarly),
     formatIdle("6,000-thread sustained", report.idleAndBackground.noClientHostIdle.largeSustained),
     "",
-    "## Connected-Client & Paired Traffic (Visible, Covered, Hidden, Restored)",
+    "## Loopback Paired-Traffic Harness (Visible, Covered, Hidden, Restored)",
+    "- Scope: Loopback HTTP harness running production `scheduleVisibleInterval` visibility gating (`apps/web/src/polling/documentVisibility.ts`); distinct from a full connected-desktop live smoke.",
   );
   const paired = report.idleAndBackground.pairedClientTraffic;
   if (paired.status === "missing") {
     lines.push(`- Status: missing (${paired.reason})`);
   } else {
     for (const profile of paired.profiles) {
+      const coveredOptionalSuffix =
+        profile.coveredOptionalReadsDuringIdle === undefined
+          ? ""
+          : ` (${profile.coveredOptionalReadsDuringIdle} optional reads)`;
+      const coveredStateLabel =
+        profile.coveredFocusState === "unfocused-visible" ? " [unfocused-visible]" : "";
       lines.push(
         `- ${profile.computerCount} computer${profile.computerCount === 1 ? "" : "s"} (${profile.transport}, ${(profile.windowDurationMs / 1000).toFixed(1)} s windows):`,
         `  - Visible idle: ${profile.visibleIdleRequests} requests, ${profile.visibleIdleBytes} bytes (${profile.optionalReadsDuringIdle} optional reads)`,
-        `  - Covered idle: ${profile.coveredIdleRequests} requests, ${profile.coveredIdleBytes} bytes`,
+        `  - Covered idle${coveredStateLabel}: ${profile.coveredIdleRequests} requests, ${profile.coveredIdleBytes} bytes${coveredOptionalSuffix}`,
         `  - Hidden idle: ${profile.hiddenIdleRequests} requests, ${profile.hiddenIdleBytes} bytes`,
         `  - Restored & reconnect: ${profile.restoredAndReconnectRequests} requests, ${profile.restoredAndReconnectBytes} bytes`,
       );
@@ -821,6 +963,7 @@ export function validateCaptureProvenance(raw: unknown): CaptureProvenance {
   const machine = value.machine as Record<string, unknown> | undefined;
   if (
     typeof value.runId !== "string" ||
+    value.runId.trim().length === 0 ||
     typeof value.capturedAt !== "string" ||
     typeof value.gitCommit !== "string" ||
     typeof value.runtime !== "string" ||
@@ -851,6 +994,19 @@ function withWarmup(
   return { ...entry, warmupRuns };
 }
 
+function resolveDeclaredArtifactPath(outDir: string, relativeFile: string): string {
+  if (isAbsolute(relativeFile)) {
+    throw new Error(`Artifact path "${relativeFile}" must be relative to the capture directory.`);
+  }
+  const root = resolve(outDir);
+  const fullPath = resolve(root, relativeFile);
+  const rel = relative(root, fullPath);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Artifact path "${relativeFile}" escapes the capture directory.`);
+  }
+  return fullPath;
+}
+
 export function assembleReportFromDirectory(options: {
   readonly outDir: string;
   readonly expectedSize?: CaptureSize;
@@ -869,31 +1025,116 @@ export function assembleReportFromDirectory(options: {
       `Capture provenance size is "${provenance.size}", not requested "${options.expectedSize}"; refusing to mix captures.`,
     );
   }
+  if (
+    provenance.size === "small" &&
+    (provenance.artifacts.largeFirstStart !== undefined ||
+      provenance.artifacts.largePrimedStart !== undefined ||
+      provenance.artifacts.largeScale !== undefined)
+  ) {
+    throw new Error(
+      'Capture provenance with size "small" declares large artifacts; refusing to mix captures.',
+    );
+  }
+  if (
+    provenance.size === "large" &&
+    (provenance.artifacts.smallFirstStart !== undefined ||
+      provenance.artifacts.smallPrimedStart !== undefined ||
+      provenance.artifacts.smallScale !== undefined)
+  ) {
+    throw new Error(
+      'Capture provenance with size "large" declares small artifacts; refusing to mix captures.',
+    );
+  }
 
-  const readDeclaredStart = (relativeFile: string | undefined) => {
+  const readDeclaredStart = (
+    relativeFile: string | undefined,
+    expectedArtifactSize: ArtifactSizeBand,
+  ) => {
     if (relativeFile === undefined) return undefined;
-    const filePath = join(options.outDir, relativeFile);
+    const filePath = resolveDeclaredArtifactPath(options.outDir, relativeFile);
     if (!existsSync(filePath)) return undefined;
-    return parseServerStartJsonl(readFileSync(filePath, "utf8"));
-  };
-  const readDeclaredJson = <T>(relativeFile: string | undefined): T | undefined => {
-    if (relativeFile === undefined) return undefined;
-    return readJsonIfExists<T>(join(options.outDir, relativeFile));
+    const parsed = parseServerStartJsonl(readFileSync(filePath, "utf8"));
+    assertArtifactMatchesManifest(
+      parsed.captureArtifact,
+      { runId: provenance.runId, size: expectedArtifactSize },
+      relativeFile,
+    );
+    return parsed;
   };
 
-  const emptyStart = readDeclaredStart(provenance.artifacts.emptyStart);
-  const smallFirst = readDeclaredStart(provenance.artifacts.smallFirstStart);
-  const smallPrimed = readDeclaredStart(provenance.artifacts.smallPrimedStart);
-  const largeFirst = readDeclaredStart(provenance.artifacts.largeFirstStart);
-  const largePrimed = readDeclaredStart(provenance.artifacts.largePrimedStart);
-  const smallScale = readDeclaredJson<ScaleBenchmarkData>(provenance.artifacts.smallScale);
-  const largeScale = readDeclaredJson<ScaleBenchmarkData>(provenance.artifacts.largeScale);
-  const renderedSwitches = readDeclaredJson<RenderedSwitchCapture>(
-    provenance.artifacts.renderedSwitches,
-  );
-  const pairedTraffic = readDeclaredJson<ReadonlyArray<PairedClientTrafficSummary>>(
-    provenance.artifacts.pairedTraffic,
-  );
+  const readDeclaredScale = (
+    relativeFile: string | undefined,
+    band: "small" | "large",
+  ): ScaleBenchmarkData | undefined => {
+    if (relativeFile === undefined) return undefined;
+    const filePath = resolveDeclaredArtifactPath(options.outDir, relativeFile);
+    const data = readJsonIfExists<ScaleBenchmarkData>(filePath);
+    if (data === undefined) return undefined;
+    const stamp =
+      data.captureArtifact === undefined
+        ? undefined
+        : validateCaptureArtifactStamp(data.captureArtifact, relativeFile);
+    assertArtifactMatchesManifest(stamp, { runId: provenance.runId, size: band }, relativeFile);
+    validateScaleSizeBand(data, band, relativeFile);
+    return data;
+  };
+
+  const readDeclaredRenderedSwitches = (
+    relativeFile: string | undefined,
+  ): RenderedSwitchCapture | undefined => {
+    if (relativeFile === undefined) return undefined;
+    const filePath = resolveDeclaredArtifactPath(options.outDir, relativeFile);
+    const data = readJsonIfExists<RenderedSwitchCapture>(filePath);
+    if (data === undefined) return undefined;
+    const stamp =
+      data.captureArtifact === undefined
+        ? undefined
+        : validateCaptureArtifactStamp(data.captureArtifact, relativeFile);
+    assertArtifactMatchesManifest(
+      stamp,
+      { runId: provenance.runId, size: provenance.size },
+      relativeFile,
+    );
+    return data;
+  };
+
+  const readDeclaredPairedTraffic = (
+    relativeFile: string | undefined,
+  ): ReadonlyArray<PairedClientTrafficSummary> | undefined => {
+    if (relativeFile === undefined) return undefined;
+    const filePath = resolveDeclaredArtifactPath(options.outDir, relativeFile);
+    const raw = readJsonIfExists<unknown>(filePath);
+    if (raw === undefined) return undefined;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      throw new Error(
+        `Artifact "${relativeFile}" must be an object containing captureArtifact metadata and profiles.`,
+      );
+    }
+    const candidate = raw as PairedTrafficCapture;
+    const stamp =
+      candidate.captureArtifact === undefined
+        ? undefined
+        : validateCaptureArtifactStamp(candidate.captureArtifact, relativeFile);
+    assertArtifactMatchesManifest(
+      stamp,
+      { runId: provenance.runId, size: provenance.size },
+      relativeFile,
+    );
+    if (!Array.isArray(candidate.profiles)) {
+      throw new Error(`Artifact "${relativeFile}" is missing a valid profiles array.`);
+    }
+    return candidate.profiles;
+  };
+
+  const emptyStart = readDeclaredStart(provenance.artifacts.emptyStart, "empty");
+  const smallFirst = readDeclaredStart(provenance.artifacts.smallFirstStart, "small");
+  const smallPrimed = readDeclaredStart(provenance.artifacts.smallPrimedStart, "small");
+  const largeFirst = readDeclaredStart(provenance.artifacts.largeFirstStart, "large");
+  const largePrimed = readDeclaredStart(provenance.artifacts.largePrimedStart, "large");
+  const smallScale = readDeclaredScale(provenance.artifacts.smallScale, "small");
+  const largeScale = readDeclaredScale(provenance.artifacts.largeScale, "large");
+  const renderedSwitches = readDeclaredRenderedSwitches(provenance.artifacts.renderedSwitches);
+  const pairedTraffic = readDeclaredPairedTraffic(provenance.artifacts.pairedTraffic);
 
   const emptyCold = withWarmup(emptyStart?.summary?.cold, 0);
   const emptyCached = withWarmup(emptyStart?.summary?.cached, 2);
@@ -939,28 +1180,46 @@ export function assembleReportFromDirectory(options: {
   });
 }
 
-function cleanStaleCaptureOutputs(outDir: string): void {
-  const stalePaths = [
-    "capture-metadata.json",
-    "empty-start.jsonl",
-    "small-first-start.jsonl",
-    "small-primed-start.jsonl",
-    "large-first-start.jsonl",
-    "large-primed-start.jsonl",
-    "rendered-switches.json",
-    "paired-traffic.json",
-    "small",
-    "large",
-  ];
-  for (const entry of stalePaths) {
-    rmSync(join(outDir, entry), { recursive: true, force: true });
+/**
+ * Prepare a clean target directory for a fresh capture without ever deleting
+ * existing files, unrelated sibling directories, or unrequested size folders.
+ * When `--out` is already populated, isolates the new capture inside a fresh
+ * `run-<runId>` subdirectory.
+ */
+export function prepareCaptureOutputDirectory(options: {
+  readonly outDir: string;
+  readonly runId: string;
+}): { readonly captureDir: string; readonly isolatedRunSubdir: boolean } {
+  mkdirSync(options.outDir, { recursive: true });
+  const existing = readdirSync(options.outDir);
+  if (existing.length === 0) {
+    return { captureDir: options.outDir, isolatedRunSubdir: false };
   }
+  const captureDir = join(options.outDir, `run-${options.runId}`);
+  if (existsSync(captureDir)) {
+    throw new Error(
+      `Run output directory already exists (${captureDir}); refusing to overwrite existing run.`,
+    );
+  }
+  mkdirSync(captureDir, { recursive: true });
+  return { captureDir, isolatedRunSubdir: true };
+}
+
+function bundleProductionInteractionTrace(repoRoot: string): string {
+  const sourcePath = join(repoRoot, "apps/web/src/polling/interactionTrace.ts");
+  return execFileSync("bun", ["build", "--target=browser", "--format=esm", sourcePath], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: 4 * 1024 * 1024,
+  });
 }
 
 export async function captureRenderedSwitchesWithChromium(options?: {
   readonly rounds?: number;
 }): Promise<RenderedSwitchCapture> {
   const rounds = options?.rounds ?? 4;
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const interactionTraceBundle = bundleProductionInteractionTrace(repoRoot);
   const { chromium } = await import("playwright-core");
   const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
   const scratch = mkdtempSync(join(tmpdir(), "octant-rendered-switch-bench-"));
@@ -975,6 +1234,12 @@ export async function captureRenderedSwitchesWithChromium(options?: {
     const origin = "https://workspace-bench.example.test";
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
+      if (url.origin === origin && url.pathname === "/interactionTrace.js") {
+        return route.fulfill({
+          contentType: "application/javascript; charset=utf-8",
+          body: interactionTraceBundle,
+        });
+      }
       if (url.origin === origin && url.pathname === "/") {
         return route.fulfill({
           contentType: "text/html; charset=utf-8",
@@ -995,9 +1260,22 @@ export async function captureRenderedSwitchesWithChromium(options?: {
     <textarea class="composer-input" aria-label="Message"></textarea>
   </section>
   <div class="cover-overlay" id="cover" data-open="false"></div>
-  <script>
+  <script type="module">
+    import {
+      clearInteractionMarks,
+      markInteraction,
+      readInteractionMarks,
+      traceThreadSwitchReady,
+    } from "/interactionTrace.js";
+
+    window.__OCTANT_PERF_TRACE = true;
+
     window.__switchTo = async function(threadId, delayMs, coverDuringRender) {
+      clearInteractionMarks();
       const requestedAtMs = performance.now();
+      markInteraction("renderer", "thread-switch-requested", threadId);
+      const stopTrace = traceThreadSwitchReady(threadId, { timeoutMs: 10_000 });
+
       const pane = document.querySelector(".workspace-pane");
       const win = pane.querySelector("[data-transcript-window]");
       const composer = pane.querySelector(".composer-input");
@@ -1026,33 +1304,29 @@ export async function captureRenderedSwitchesWithChromium(options?: {
         cover.setAttribute("data-open", "false");
       }
 
-      // Wait until visibly rendered, hit-testable, and painted across an animation frame.
-      await new Promise((resolveReady) => {
-        let readyOnce = false;
-        function check() {
-          const rect = composer.getBoundingClientRect();
-          const style = getComputedStyle(composer);
-          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-          const usable =
-            document.visibilityState !== "hidden" &&
-            !composer.disabled &&
-            style.display !== "none" &&
-            style.visibility !== "hidden" &&
-            style.opacity !== "0" &&
-            rect.width > 0 &&
-            rect.height > 0 &&
-            hit !== null &&
-            composer.contains(hit);
-          if (usable && readyOnce) {
-            resolveReady();
+      const readyMark = await new Promise((resolveReady, rejectReady) => {
+        const deadline = performance.now() + 10_000;
+        function waitForMark() {
+          const mark = readInteractionMarks().find(
+            (entry) =>
+              entry.layer === "renderer" &&
+              entry.name === "thread-switch-ready" &&
+              entry.threadId === threadId,
+          );
+          if (mark !== undefined) {
+            resolveReady(mark);
             return;
           }
-          readyOnce = usable;
-          requestAnimationFrame(check);
+          if (performance.now() >= deadline) {
+            rejectReady(new Error("Timed out waiting for production thread-switch-ready mark."));
+            return;
+          }
+          requestAnimationFrame(waitForMark);
         }
-        requestAnimationFrame(check);
+        requestAnimationFrame(waitForMark);
       });
-      const composerUsableAtMs = performance.now();
+      stopTrace();
+
       return {
         requestedThreadId: threadId,
         requestedAtMs,
@@ -1060,7 +1334,7 @@ export async function captureRenderedSwitchesWithChromium(options?: {
         responseThreadId: payload.threadId,
         renderedThreadId: pane.getAttribute("data-pane-thread-id"),
         transcriptReadyAtMs,
-        composerUsableAtMs,
+        composerUsableAtMs: readyMark.at,
         hostReadMs,
       };
     };
@@ -1087,6 +1361,9 @@ export async function captureRenderedSwitchesWithChromium(options?: {
     });
 
     await page.goto(`${origin}/`);
+    await page.waitForFunction(
+      () => typeof (window as unknown as { __switchTo?: unknown }).__switchTo === "function",
+    );
     const attempts: VisibleThreadSwitchAttempt[] = [];
     // Include one superseded attempt so rejection accounting is verified alongside completed switches.
     attempts.push({
@@ -1114,7 +1391,7 @@ export async function captureRenderedSwitchesWithChromium(options?: {
       }
     }
     return {
-      transport: "chromium-local-fixture",
+      transport: "chromium-harness-with-production-interaction-trace",
       attempts,
     };
   } finally {
@@ -1128,6 +1405,58 @@ export async function captureRenderedSwitchesWithChromium(options?: {
   }
 }
 
+class HarnessVisibilityDocument {
+  #visibilityState: "visible" | "hidden" = "visible";
+  #focused = true;
+  readonly #listeners = new Map<string, Set<() => void>>();
+
+  get visibilityState(): "visible" | "hidden" {
+    return this.#visibilityState;
+  }
+
+  hasFocus(): boolean {
+    return this.#visibilityState === "visible" && this.#focused;
+  }
+
+  addEventListener(type: string, listener: () => void): void {
+    const bucket = this.#listeners.get(type) ?? new Set<() => void>();
+    bucket.add(listener);
+    this.#listeners.set(type, bucket);
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    this.#listeners.get(type)?.delete(listener);
+  }
+
+  setState(state: "visible" | "hidden", focused: boolean): void {
+    const visibilityChanged = this.#visibilityState !== state;
+    const focusChanged = this.#focused !== focused;
+    this.#visibilityState = state;
+    this.#focused = focused;
+    if (visibilityChanged) {
+      const listeners = this.#listeners.get("visibilitychange");
+      if (listeners !== undefined) {
+        for (const listener of Array.from(listeners)) {
+          listener();
+        }
+      }
+    }
+    if (focusChanged) {
+      const eventType = focused ? "focus" : "blur";
+      const listeners = this.#listeners.get(eventType);
+      if (listeners !== undefined) {
+        for (const listener of Array.from(listeners)) {
+          listener();
+        }
+      }
+    }
+  }
+}
+
+function waitMs(durationMs: number): Promise<void> {
+  return new Promise((resolveWait) => setTimeout(resolveWait, durationMs));
+}
+
 export async function capturePairedClientTraffic(options?: {
   readonly windowDurationMs?: number;
   readonly pollIntervalMs?: number;
@@ -1136,6 +1465,18 @@ export async function capturePairedClientTraffic(options?: {
   const pollIntervalMs = options?.pollIntervalMs ?? 100;
 
   async function measureFleet(computerCount: 1 | 3): Promise<PairedClientTrafficSummary> {
+    interface TrafficWindowCounter {
+      requests: number;
+      bytes: number;
+      optionalReads: number;
+    }
+    let activeCounter: TrafficWindowCounter = { requests: 0, bytes: 0, optionalReads: 0 };
+    const snapCounter = (): TrafficWindowCounter => {
+      const snapshot = { ...activeCounter };
+      activeCounter = { requests: 0, bytes: 0, optionalReads: 0 };
+      return snapshot;
+    };
+
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname === "/api/code/navigation") {
@@ -1156,93 +1497,160 @@ export async function capturePairedClientTraffic(options?: {
               })),
               runtime: [],
             });
+        activeCounter.requests += 1;
+        activeCounter.bytes += Buffer.byteLength(body, "utf8");
         res.writeHead(200, { "content-type": "application/json" });
         res.end(body);
         return;
       }
       if (url.pathname === "/api/pending-requests") {
+        const body = JSON.stringify({ requests: [], truncated: false });
+        activeCounter.requests += 1;
+        activeCounter.bytes += Buffer.byteLength(body, "utf8");
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ requests: [], truncated: false }));
+        res.end(body);
         return;
       }
-      res.writeHead(404);
-      res.end();
+      const body = JSON.stringify({});
+      activeCounter.requests += 1;
+      activeCounter.bytes += Buffer.byteLength(body, "utf8");
+      activeCounter.optionalReads += 1;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(body);
     });
 
     await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+
+    const globalScope = globalThis as Record<string, unknown>;
+    const hadDocument = Object.prototype.hasOwnProperty.call(globalScope, "document");
+    const previousDocument = globalScope.document;
+    const visibilityDoc = new HarnessVisibilityDocument();
+    globalScope.document = visibilityDoc;
+
+    let stopScheduler: (() => void) | undefined;
     try {
       const address = server.address();
       if (address === null || typeof address === "string") {
-        throw new Error("Paired simulation server did not bind a loopback port.");
+        throw new Error("Paired visibility harness server did not bind a loopback port.");
       }
       const baseUrl = `http://127.0.0.1:${String(address.port)}`;
 
-      const pollOnce = async (delta: boolean): Promise<{ requests: number; bytes: number }> => {
-        let requests = 0;
-        let bytes = 0;
-        await Promise.all(
-          Array.from({ length: computerCount }, async () => {
-            const navPath = delta
-              ? "/api/code/navigation?changes=cursor-1"
-              : "/api/code/navigation";
-            const [navRes, pendingRes] = await Promise.all([
-              fetch(`${baseUrl}${navPath}`),
-              fetch(`${baseUrl}/api/pending-requests`),
-            ]);
-            bytes += (await navRes.arrayBuffer()).byteLength;
-            bytes += (await pendingRes.arrayBuffer()).byteLength;
-            requests += 2;
-          }),
-        );
-        return { requests, bytes };
+      const cursors: Array<string | undefined> = Array.from(
+        { length: computerCount },
+        () => undefined,
+      );
+      const inFlight = new Set<Promise<void>>();
+      let polling = false;
+
+      const drainInFlight = async (): Promise<void> => {
+        while (inFlight.size > 0) {
+          await Promise.all(inFlight);
+        }
       };
 
-      const runWindow = async (
-        state: "visible" | "covered" | "hidden",
-      ): Promise<{ requests: number; bytes: number }> => {
-        if (state === "hidden") {
-          await new Promise((resolveWait) => setTimeout(resolveWait, windowDurationMs));
-          return { requests: 0, bytes: 0 };
+      const pollFleet = async (): Promise<void> => {
+        if (!documentIsVisible() || polling) return;
+        polling = true;
+        const job = (async () => {
+          try {
+            await Promise.all(
+              cursors.map(async (cursor, index) => {
+                const navPath =
+                  cursor === undefined
+                    ? "/api/code/navigation"
+                    : `/api/code/navigation?changes=${encodeURIComponent(cursor)}`;
+                const [navRes, pendingRes] = await Promise.all([
+                  fetch(`${baseUrl}${navPath}`),
+                  fetch(`${baseUrl}/api/pending-requests`),
+                ]);
+                await navRes.arrayBuffer();
+                await pendingRes.arrayBuffer();
+                cursors[index] = "cursor-1";
+              }),
+            );
+          } finally {
+            polling = false;
+          }
+        })();
+        inFlight.add(job);
+        try {
+          await job;
+        } finally {
+          inFlight.delete(job);
         }
-        let requests = 0;
-        let bytes = 0;
-        const ticks = Math.max(1, Math.floor(windowDurationMs / pollIntervalMs));
-        for (let tick = 0; tick < ticks; tick += 1) {
-          await new Promise((resolveWait) => setTimeout(resolveWait, pollIntervalMs));
-          const step = await pollOnce(true);
-          requests += step.requests;
-          bytes += step.bytes;
-        }
-        return { requests, bytes };
       };
 
-      // Initial mount sync (excluded from idle window counters).
-      await pollOnce(false);
-      // 1. Visible idle window: bounded incremental polling, zero optional reads.
-      const visible = await runWindow("visible");
-      // 2. Covered idle window: visible in DOM while covered/unfocused, bounded incremental polling.
-      const covered = await runWindow("covered");
-      // 3. Hidden window: visibilityState === "hidden", zero live monitoring traffic.
-      const hidden = await runWindow("hidden");
-      // 4. Restored + reconnect: visibility returns and primary computer performs a fresh full read.
-      const restored = await pollOnce(true);
-      const reconnect = await pollOnce(false);
+      // Drive the production visibility-aware interval scheduler directly.
+      stopScheduler = scheduleVisibleInterval(
+        () => {
+          void pollFleet();
+        },
+        pollIntervalMs,
+        { runImmediately: true },
+      );
+
+      // Wait for the immediate initial mount sync, then clear mount counters.
+      await drainInFlight();
+      snapCounter();
+
+      // 1. Visible & focused idle window: production scheduleVisibleInterval ticks normally.
+      await waitMs(windowDurationMs);
+      visibilityDoc.setState("visible", false);
+      await drainInFlight();
+      const visible = snapCounter();
+
+      // 2. Covered (unfocused-visible) idle window: document remains visible while unfocused.
+      if (visibilityDoc.hasFocus()) {
+        throw new Error("Covered window must be unfocused while remaining visible.");
+      }
+      await waitMs(windowDurationMs);
+      // Transition to hidden first so production scheduleVisibleInterval synchronously cancels
+      // its interval before draining any in-flight covered request.
+      visibilityDoc.setState("hidden", false);
+      await drainInFlight();
+      const covered = snapCounter();
+
+      // 3. Hidden idle window: production scheduleVisibleInterval cleared the interval on
+      // visibilitychange; server counter verifies zero requests without hardcoding.
+      await waitMs(windowDurationMs);
+      await drainInFlight();
+      const hidden = snapCounter();
+
+      // 4. Restored & reconnect: restoring visibility triggers scheduleVisibleInterval's
+      // immediate catch-up tick, followed by cursor invalidation + full reconnect sync.
+      visibilityDoc.setState("visible", true);
+      await Promise.resolve();
+      await drainInFlight();
+      stopScheduler();
+      stopScheduler = undefined;
+      cursors.fill(undefined);
+      await pollFleet();
+      await drainInFlight();
+      const restoredAndReconnect = snapCounter();
 
       return {
-        transport: "local-loopback-paired-simulation",
+        transport: "loopback-paired-visibility-harness",
         computerCount,
         windowDurationMs,
         visibleIdleRequests: visible.requests,
         visibleIdleBytes: visible.bytes,
-        optionalReadsDuringIdle: 0,
+        optionalReadsDuringIdle: visible.optionalReads,
         coveredIdleRequests: covered.requests,
         coveredIdleBytes: covered.bytes,
+        coveredOptionalReadsDuringIdle: covered.optionalReads,
+        coveredFocusState: "unfocused-visible",
         hiddenIdleRequests: hidden.requests,
         hiddenIdleBytes: hidden.bytes,
-        restoredAndReconnectRequests: restored.requests + reconnect.requests,
-        restoredAndReconnectBytes: restored.bytes + reconnect.bytes,
+        restoredAndReconnectRequests: restoredAndReconnect.requests,
+        restoredAndReconnectBytes: restoredAndReconnect.bytes,
       };
     } finally {
+      stopScheduler?.();
+      if (hadDocument) {
+        globalScope.document = previousDocument;
+      } else {
+        delete globalScope.document;
+      }
       await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
     }
   }
@@ -1276,7 +1684,7 @@ function parseCliArgs(argv: ReadonlyArray<string>) {
   let skipBrowser = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--out") {
+    if (arg === "--out" || arg === "--output-dir") {
       outDir = argv[++index];
     } else if (arg === "--size") {
       const value = argv[++index];
@@ -1316,12 +1724,21 @@ async function main(): Promise<void> {
   if (resolve(outDir).startsWith(repoRoot)) {
     throw new Error("--out must point to a disposable directory outside the repository.");
   }
-  mkdirSync(outDir, { recursive: true });
-  const smallDir = join(outDir, "small");
-  const largeDir = join(outDir, "large");
+
+  let targetDir = outDir;
 
   if (!reportOnly) {
-    cleanStaleCaptureOutputs(outDir);
+    const runId = randomUUID();
+    const prepared = prepareCaptureOutputDirectory({ outDir, runId });
+    targetDir = prepared.captureDir;
+    if (prepared.isolatedRunSubdir) {
+      process.stderr.write(
+        `Output directory already contains files; isolating fresh capture in ${targetDir}\n`,
+      );
+    }
+
+    const smallDir = join(targetDir, "small");
+    const largeDir = join(targetDir, "large");
     const artifacts: {
       emptyStart?: string;
       smallFirstStart?: string;
@@ -1342,6 +1759,12 @@ async function main(): Promise<void> {
         ["run", "--cwd", "apps/server", "test:evidence", "src/scale/threadLists.benchmark.test.ts"],
         { ...env, OCTANT_SCALE_SMALL: "1", OCTANT_SCALE_BENCHMARK_OUT: smallDir },
       );
+      const scaleFile = join(smallDir, "scale-benchmark.json");
+      const rawScale = JSON.parse(readFileSync(scaleFile, "utf8")) as ScaleBenchmarkData;
+      writeFileSync(
+        scaleFile,
+        `${JSON.stringify(stampJsonArtifact(rawScale, { runId, size: "small" }), null, 2)}\n`,
+      );
       artifacts.smallScale = join("small", "scale-benchmark.json");
     }
     if (size === "large" || size === "both") {
@@ -1351,6 +1774,12 @@ async function main(): Promise<void> {
         ["run", "--cwd", "apps/server", "test:evidence", "src/scale/threadLists.benchmark.test.ts"],
         { ...env, OCTANT_SCALE_SMALL: "0", OCTANT_SCALE_BENCHMARK_OUT: largeDir },
       );
+      const scaleFile = join(largeDir, "scale-benchmark.json");
+      const rawScale = JSON.parse(readFileSync(scaleFile, "utf8")) as ScaleBenchmarkData;
+      writeFileSync(
+        scaleFile,
+        `${JSON.stringify(stampJsonArtifact(rawScale, { runId, size: "large" }), null, 2)}\n`,
+      );
       artifacts.largeScale = join("large", "scale-benchmark.json");
     }
     runCommand("bun", ["run", "--cwd", "apps/server", "build"], process.env);
@@ -1359,7 +1788,10 @@ async function main(): Promise<void> {
       ["scripts/benchmark-server-start.ts", String(runs), "--idle"],
       process.env,
     );
-    writeFileSync(join(outDir, "empty-start.jsonl"), emptyOut);
+    writeFileSync(
+      join(targetDir, "empty-start.jsonl"),
+      stampServerStartJsonl(emptyOut, { runId, size: "empty" }),
+    );
     artifacts.emptyStart = "empty-start.jsonl";
 
     const selectedTargets: ReadonlyArray<readonly ["small" | "large", string]> = [
@@ -1377,7 +1809,10 @@ async function main(): Promise<void> {
         process.env,
       );
       const firstFile = `${label}-first-start.jsonl`;
-      writeFileSync(join(outDir, firstFile), firstOut);
+      writeFileSync(
+        join(targetDir, firstFile),
+        stampServerStartJsonl(firstOut, { runId, size: label }),
+      );
       if (label === "small") artifacts.smallFirstStart = firstFile;
       else artifacts.largeFirstStart = firstFile;
       if (includePrimed) {
@@ -1394,7 +1829,10 @@ async function main(): Promise<void> {
           process.env,
         );
         const primedFile = `${label}-primed-start.jsonl`;
-        writeFileSync(join(outDir, primedFile), primedOut);
+        writeFileSync(
+          join(targetDir, primedFile),
+          stampServerStartJsonl(primedOut, { runId, size: label }),
+        );
         if (label === "small") artifacts.smallPrimedStart = primedFile;
         else artifacts.largePrimedStart = primedFile;
       }
@@ -1403,16 +1841,20 @@ async function main(): Promise<void> {
     if (!skipBrowser) {
       const rendered = await captureRenderedSwitchesWithChromium();
       writeFileSync(
-        join(outDir, "rendered-switches.json"),
-        `${JSON.stringify(rendered, null, 2)}\n`,
+        join(targetDir, "rendered-switches.json"),
+        `${JSON.stringify(stampJsonArtifact(rendered, { runId, size }), null, 2)}\n`,
       );
       artifacts.renderedSwitches = "rendered-switches.json";
     }
 
     const pairedTraffic = await capturePairedClientTraffic();
+    const pairedCapture: PairedTrafficCapture = {
+      captureArtifact: { runId, size },
+      profiles: pairedTraffic,
+    };
     writeFileSync(
-      join(outDir, "paired-traffic.json"),
-      `${JSON.stringify(pairedTraffic, null, 2)}\n`,
+      join(targetDir, "paired-traffic.json"),
+      `${JSON.stringify(pairedCapture, null, 2)}\n`,
     );
     artifacts.pairedTraffic = "paired-traffic.json";
 
@@ -1421,7 +1863,7 @@ async function main(): Promise<void> {
       encoding: "utf8",
     }).trim();
     const provenance: CaptureProvenance = {
-      runId: randomUUID(),
+      runId,
       capturedAt: new Date().toISOString(),
       gitCommit,
       runtime: `bun ${process.versions.bun ?? "unknown"} / node ${process.version}`,
@@ -1438,22 +1880,22 @@ async function main(): Promise<void> {
       artifacts,
     };
     writeFileSync(
-      join(outDir, "capture-metadata.json"),
+      join(targetDir, "capture-metadata.json"),
       `${JSON.stringify(provenance, null, 2)}\n`,
     );
   }
 
   const report = assembleReportFromDirectory({
-    outDir,
+    outDir: targetDir,
     ...(reportOnly && sizeExplicit ? { expectedSize: size } : {}),
   });
 
   writeFileSync(
-    join(outDir, "workspace-evidence-report.json"),
+    join(targetDir, "workspace-evidence-report.json"),
     `${JSON.stringify(report, null, 2)}\n`,
   );
   const markdown = renderWorkspaceEvidenceMarkdown(report);
-  writeFileSync(join(outDir, "workspace-evidence-report.md"), markdown);
+  writeFileSync(join(targetDir, "workspace-evidence-report.md"), markdown);
   process.stdout.write(markdown);
 }
 

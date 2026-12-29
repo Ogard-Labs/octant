@@ -169,8 +169,10 @@ function hasPositiveSize(element: Element): boolean {
  * Marks `thread-switch-ready` only when the latest requested thread is active
  * in a visible pane, its transcript is rendered, its composer input is
  * unobstructed and can accept input, and a painted frame has elapsed before
- * the deadline. A newer switch cancels the previous watch so a delayed answer
- * for an earlier thread cannot count as a completed switch.
+ * the deadline. When `requestAnimationFrame` is unavailable, paint
+ * confirmation cannot be established so no mark is emitted. A newer switch
+ * cancels the previous watch so a delayed answer for an earlier thread cannot
+ * count as a completed switch.
  */
 export function traceThreadSwitchReady(
   requestedThreadId: string,
@@ -181,10 +183,12 @@ export function traceThreadSwitchReady(
   current.__OCTANT_THREAD_SWITCH_CANCEL?.();
   const generation = (current.__OCTANT_THREAD_SWITCH_GEN ?? 0) + 1;
   current.__OCTANT_THREAD_SWITCH_GEN = generation;
+  if (typeof requestAnimationFrame !== "function") {
+    return () => {};
+  }
   const deadline = performance.now() + (options?.timeoutMs ?? 15_000);
   let cancelled = false;
   let frameId: number | undefined;
-  let timerId: ReturnType<typeof setTimeout> | undefined;
   let readyComposer: HTMLElement | undefined;
 
   const stop = () => {
@@ -193,10 +197,6 @@ export function traceThreadSwitchReady(
     if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(frameId);
       frameId = undefined;
-    }
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-      timerId = undefined;
     }
     if (current.__OCTANT_THREAD_SWITCH_CANCEL === stop) {
       current.__OCTANT_THREAD_SWITCH_CANCEL = undefined;
@@ -253,16 +253,15 @@ export function traceThreadSwitchReady(
 
   const scheduleNext = () => {
     if (cancelled || current.__OCTANT_THREAD_SWITCH_GEN !== generation) return;
-    if (typeof requestAnimationFrame === "function") {
-      frameId = requestAnimationFrame(check);
-    } else {
-      timerId = setTimeout(check, 4);
+    if (typeof requestAnimationFrame !== "function") {
+      stop();
+      return;
     }
+    frameId = requestAnimationFrame(check);
   };
 
   const check = () => {
     frameId = undefined;
-    timerId = undefined;
     if (cancelled || current.__OCTANT_THREAD_SWITCH_GEN !== generation) return;
     if (performance.now() >= deadline) {
       stop();

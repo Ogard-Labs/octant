@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,10 +8,14 @@ import {
   capturePairedClientTraffic,
   evaluateVisibleThreadSwitch,
   parseServerStartJsonl,
+  prepareCaptureOutputDirectory,
   renderWorkspaceEvidenceMarkdown,
+  stampJsonArtifact,
+  stampServerStartJsonl,
   summarizeDurations,
   type CaptureProvenance,
   type PairedClientTrafficSummary,
+  type PairedTrafficCapture,
   type ScaleBenchmarkData,
 } from "./benchmark-workspace-evidence";
 
@@ -44,7 +48,7 @@ function sampleScaleData(threadsPerMode: number): ScaleBenchmarkData {
 function samplePairedProfiles(): ReadonlyArray<PairedClientTrafficSummary> {
   return [
     {
-      transport: "local-loopback-paired-simulation",
+      transport: "loopback-paired-visibility-harness",
       computerCount: 1,
       windowDurationMs: 60_000,
       visibleIdleRequests: 8,
@@ -52,13 +56,15 @@ function samplePairedProfiles(): ReadonlyArray<PairedClientTrafficSummary> {
       optionalReadsDuringIdle: 0,
       coveredIdleRequests: 8,
       coveredIdleBytes: 1_240,
+      coveredOptionalReadsDuringIdle: 0,
+      coveredFocusState: "unfocused-visible",
       hiddenIdleRequests: 0,
       hiddenIdleBytes: 0,
       restoredAndReconnectRequests: 4,
       restoredAndReconnectBytes: 2_480,
     },
     {
-      transport: "local-loopback-paired-simulation",
+      transport: "loopback-paired-visibility-harness",
       computerCount: 3,
       windowDurationMs: 60_000,
       visibleIdleRequests: 24,
@@ -66,6 +72,8 @@ function samplePairedProfiles(): ReadonlyArray<PairedClientTrafficSummary> {
       optionalReadsDuringIdle: 0,
       coveredIdleRequests: 24,
       coveredIdleBytes: 3_720,
+      coveredOptionalReadsDuringIdle: 0,
+      coveredFocusState: "unfocused-visible",
       hiddenIdleRequests: 0,
       hiddenIdleBytes: 0,
       restoredAndReconnectRequests: 12,
@@ -181,7 +189,7 @@ describe("workspace performance evidence aggregation", () => {
         small: sampleScaleData(40),
       },
       renderedSwitches: {
-        transport: "chromium-local-fixture",
+        transport: "chromium-harness-with-production-interaction-trace",
         attempts: [
           {
             requestedThreadId: "thread-a",
@@ -227,18 +235,24 @@ describe("workspace performance evidence aggregation", () => {
     expect(markdown).toContain(
       "Local (in-process-local-http): p50 12.50 ms, p90 18.20 ms (18 switch samples)",
     );
-    expect(markdown).toContain("## Rendered Thread Switches");
+    expect(markdown).toContain(
+      "## Rendered Thread Switches (Chromium Harness With Production Readiness Trace)",
+    );
+    expect(markdown).toContain("distinct from a full desktop app switch measurement");
     expect(markdown).toContain("Switches: 1 completed, 1 rejected");
     expect(markdown).toContain("Rendered usable latency: min 75.0 ms");
     expect(markdown).toContain("Separate host read latency: min 15.0 ms");
     expect(markdown).toContain(
-      "## Connected-Client & Paired Traffic (Visible, Covered, Hidden, Restored)",
+      "## Loopback Paired-Traffic Harness (Visible, Covered, Hidden, Restored)",
     );
+    expect(markdown).toContain("distinct from a full connected-desktop live smoke");
     expect(markdown).toContain("Visible idle: 8 requests, 1240 bytes (0 optional reads)");
-    expect(markdown).toContain("Covered idle: 8 requests, 1240 bytes");
+    expect(markdown).toContain(
+      "Covered idle [unfocused-visible]: 8 requests, 1240 bytes (0 optional reads)",
+    );
     expect(markdown).toContain("Hidden idle: 0 requests, 0 bytes");
     expect(markdown).toContain("Restored & reconnect: 4 requests, 2480 bytes");
-    expect(markdown).toContain("3 computers (local-loopback-paired-simulation");
+    expect(markdown).toContain("3 computers (loopback-paired-visibility-harness");
   });
 
   it("marks missing CPU or RSS fields as unavailable instead of coercing to zeros or inferred RSS", () => {
@@ -308,51 +322,99 @@ describe("workspace performance evidence aggregation", () => {
     expect(markdown).toContain("120-thread sustained: unavailable (");
   });
 
+  it("never deletes unrelated sibling files/directories or unrequested size directories when preparing output", () => {
+    const emptyOut = mkdtempSync(join(tmpdir(), "octant-evidence-empty-out-"));
+    tempDirs.push(emptyOut);
+    const direct = prepareCaptureOutputDirectory({ outDir: emptyOut, runId: "run-empty-1" });
+    expect(direct).toEqual({ captureDir: emptyOut, isolatedRunSubdir: false });
+
+    const populatedOut = mkdtempSync(join(tmpdir(), "octant-evidence-populated-out-"));
+    tempDirs.push(populatedOut);
+    const siblingFile = join(populatedOut, "notes.txt");
+    const siblingDir = join(populatedOut, "keep-me");
+    const siblingNested = join(siblingDir, "important.txt");
+    const largeDir = join(populatedOut, "large");
+    const largeScale = join(largeDir, "scale-benchmark.json");
+    mkdirSync(siblingDir, { recursive: true });
+    mkdirSync(largeDir, { recursive: true });
+    writeFileSync(siblingFile, "do not delete");
+    writeFileSync(siblingNested, "preserve sibling directory");
+    writeFileSync(largeScale, JSON.stringify(sampleScaleData(2_000)));
+
+    const prepared = prepareCaptureOutputDirectory({
+      outDir: populatedOut,
+      runId: "run-small-2",
+    });
+    expect(prepared).toEqual({
+      captureDir: join(populatedOut, "run-run-small-2"),
+      isolatedRunSubdir: true,
+    });
+    expect(existsSync(prepared.captureDir)).toBe(true);
+    expect(readFileSync(siblingFile, "utf8")).toBe("do not delete");
+    expect(readFileSync(siblingNested, "utf8")).toBe("preserve sibling directory");
+    expect(existsSync(largeScale)).toBe(true);
+    expect((JSON.parse(readFileSync(largeScale, "utf8")) as ScaleBenchmarkData).threads.code).toBe(
+      2_000,
+    );
+  });
+
   it("preserves capture-time provenance on report-only assembly and isolates unrequested stale files", () => {
     const outDir = mkdtempSync(join(tmpdir(), "octant-evidence-provenance-"));
     tempDirs.push(outDir);
     mkdirSync(join(outDir, "small"), { recursive: true });
     mkdirSync(join(outDir, "large"), { recursive: true });
 
+    const runId = "run-old-1";
+
     // Simulate a stale large capture left over in the same directory from an earlier run.
     writeFileSync(
       join(outDir, "large", "scale-benchmark.json"),
-      JSON.stringify(sampleScaleData(2_000)),
+      JSON.stringify(
+        stampJsonArtifact(sampleScaleData(2_000), { runId: "run-older", size: "large" }),
+      ),
     );
     writeFileSync(
       join(outDir, "small", "scale-benchmark.json"),
-      JSON.stringify(sampleScaleData(40)),
+      JSON.stringify(stampJsonArtifact(sampleScaleData(40), { runId, size: "small" })),
     );
     writeFileSync(
       join(outDir, "empty-start.jsonl"),
-      [
-        JSON.stringify({
-          idleHost: {
-            pid: 1001,
-            processRole: "octant-host",
-            elapsedMs: 30_000,
-            cpuMs: 30,
-            percentOfCore: 0.1,
-            startMiB: 80,
-            peakMiB: 84,
-            endMiB: 82,
-            rssSamples: 16,
-          },
-        }),
-        JSON.stringify({
-          summary: {
-            cold: { samples: 3, readyMs: { p50: 190, p95: 220 }, rssMiB: { p50: 82, p95: 85 } },
-            cached: { samples: 3, readyMs: { p50: 140, p95: 160 }, rssMiB: { p50: 80, p95: 83 } },
-          },
-        }),
-      ].join("\n"),
+      stampServerStartJsonl(
+        [
+          JSON.stringify({
+            idleHost: {
+              pid: 1001,
+              processRole: "octant-host",
+              elapsedMs: 30_000,
+              cpuMs: 30,
+              percentOfCore: 0.1,
+              startMiB: 80,
+              peakMiB: 84,
+              endMiB: 82,
+              rssSamples: 16,
+            },
+          }),
+          JSON.stringify({
+            summary: {
+              cold: { samples: 3, readyMs: { p50: 190, p95: 220 }, rssMiB: { p50: 82, p95: 85 } },
+              cached: { samples: 3, readyMs: { p50: 140, p95: 160 }, rssMiB: { p50: 80, p95: 83 } },
+            },
+          }),
+        ].join("\n"),
+        { runId, size: "empty" },
+      ),
     );
+    const pairedCapture: PairedTrafficCapture = {
+      captureArtifact: { runId, size: "small" },
+      profiles: samplePairedProfiles(),
+    };
+    writeFileSync(join(outDir, "paired-traffic.json"), JSON.stringify(pairedCapture, null, 2));
 
     // Missing capture-metadata.json must fail closed instead of attributing to current checkout.
     expect(() => assembleReportFromDirectory({ outDir })).toThrow(/Missing capture provenance/);
 
     const provenance: CaptureProvenance = {
-      runId: "run-old-1",
+      runId,
       capturedAt: "2026-12-01T08:15:00.000Z",
       gitCommit: "deadbee",
       runtime: "bun 1.3.0 / node v22.10.0",
@@ -364,6 +426,7 @@ describe("workspace performance evidence aggregation", () => {
       artifacts: {
         emptyStart: "empty-start.jsonl",
         smallScale: join("small", "scale-benchmark.json"),
+        pairedTraffic: "paired-traffic.json",
       },
     };
     writeFileSync(join(outDir, "capture-metadata.json"), JSON.stringify(provenance, null, 2));
@@ -389,26 +452,147 @@ describe("workspace performance evidence aggregation", () => {
     // Stale large/scale-benchmark.json is ignored because provenance only declared smallScale.
     expect(report.hostThreadSwitches.small.status).toBe("measured");
     expect(report.hostThreadSwitches.large.status).toBe("missing");
+    expect(report.idleAndBackground.pairedClientTraffic.status).toBe("measured");
   });
 
-  it("captures real timed loopback paired traffic distinguishing visible, covered, hidden and restored states", async () => {
+  it("rejects cross-run artifacts, unstamped files, and 6,000-thread artifacts under a small manifest", () => {
+    const outDir = mkdtempSync(join(tmpdir(), "octant-evidence-mismatch-"));
+    tempDirs.push(outDir);
+    mkdirSync(join(outDir, "small"), { recursive: true });
+
+    const provenance: CaptureProvenance = {
+      runId: "run-small-current",
+      capturedAt: "2026-12-29T10:00:00.000Z",
+      gitCommit: "abc1234",
+      runtime: "bun 1.4.4 / node v22.10.0",
+      host: "bench-host",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      size: "small",
+      runs: 3,
+      includePrimed: false,
+      artifacts: {
+        smallScale: join("small", "scale-benchmark.json"),
+      },
+    };
+    writeFileSync(join(outDir, "capture-metadata.json"), JSON.stringify(provenance, null, 2));
+
+    // 1. Cross-run 6,000-thread artifact placed under small/scale-benchmark.json.
+    writeFileSync(
+      join(outDir, "small", "scale-benchmark.json"),
+      JSON.stringify(
+        stampJsonArtifact(sampleScaleData(2_000), { runId: "run-large-other", size: "large" }),
+      ),
+    );
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "small" })).toThrow(
+      /does not match manifest runId/,
+    );
+
+    // 2. Even if stamped with the current runId and size="small", 6,000 threads fails the small size band.
+    writeFileSync(
+      join(outDir, "small", "scale-benchmark.json"),
+      JSON.stringify(
+        stampJsonArtifact(sampleScaleData(2_000), { runId: "run-small-current", size: "small" }),
+      ),
+    );
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "small" })).toThrow(
+      /6000 threads, which does not match the "small" size band/,
+    );
+
+    // 3. Unstamped artifact is rejected.
+    writeFileSync(
+      join(outDir, "small", "scale-benchmark.json"),
+      JSON.stringify(sampleScaleData(40)),
+    );
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "small" })).toThrow(
+      /missing captureArtifact metadata/,
+    );
+
+    // 4. Cross-run JSONL artifact is rejected even when scale artifact is valid.
+    writeFileSync(
+      join(outDir, "small", "scale-benchmark.json"),
+      JSON.stringify(
+        stampJsonArtifact(sampleScaleData(40), { runId: "run-small-current", size: "small" }),
+      ),
+    );
+    writeFileSync(
+      join(outDir, "empty-start.jsonl"),
+      stampServerStartJsonl(
+        JSON.stringify({
+          summary: {
+            cold: { samples: 3, readyMs: { p50: 190, p95: 220 }, rssMiB: { p50: 82, p95: 85 } },
+          },
+        }),
+        { runId: "run-different", size: "empty" },
+      ),
+    );
+    writeFileSync(
+      join(outDir, "capture-metadata.json"),
+      JSON.stringify(
+        {
+          ...provenance,
+          artifacts: {
+            ...provenance.artifacts,
+            emptyStart: "empty-start.jsonl",
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "small" })).toThrow(
+      /does not match manifest runId/,
+    );
+
+    // 5. Small manifest declaring largeScale is rejected up front.
+    writeFileSync(
+      join(outDir, "capture-metadata.json"),
+      JSON.stringify(
+        {
+          ...provenance,
+          artifacts: {
+            largeScale: join("large", "scale-benchmark.json"),
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "small" })).toThrow(
+      /declares large artifacts/,
+    );
+  });
+
+  it("captures loopback paired traffic through production scheduleVisibleInterval visibility gating", async () => {
     const profiles = await capturePairedClientTraffic({
-      windowDurationMs: 60,
+      windowDurationMs: 120,
       pollIntervalMs: 30,
     });
     expect(profiles).toHaveLength(2);
     const [single, triple] = profiles;
+    expect(single?.transport).toBe("loopback-paired-visibility-harness");
+    expect(triple?.transport).toBe("loopback-paired-visibility-harness");
     expect(single?.computerCount).toBe(1);
     expect(triple?.computerCount).toBe(3);
+    expect(single?.coveredFocusState).toBe("unfocused-visible");
+    expect(triple?.coveredFocusState).toBe("unfocused-visible");
     expect(single?.visibleIdleRequests).toBeGreaterThan(0);
+    expect((single?.visibleIdleRequests ?? 0) % 2).toBe(0);
     expect(single?.coveredIdleRequests).toBeGreaterThan(0);
+    expect((single?.coveredIdleRequests ?? 0) % 2).toBe(0);
     expect(single?.hiddenIdleRequests).toBe(0);
     expect(single?.hiddenIdleBytes).toBe(0);
     expect(single?.optionalReadsDuringIdle).toBe(0);
-    expect(single?.restoredAndReconnectRequests).toBeGreaterThan(0);
-    expect(triple?.visibleIdleRequests).toBe((single?.visibleIdleRequests ?? 0) * 3);
-    expect(triple?.coveredIdleRequests).toBe((single?.coveredIdleRequests ?? 0) * 3);
+    expect(single?.coveredOptionalReadsDuringIdle).toBe(0);
+    expect(single?.restoredAndReconnectRequests).toBe(4);
+    expect(triple?.visibleIdleRequests).toBeGreaterThan(0);
+    expect((triple?.visibleIdleRequests ?? 0) % 6).toBe(0);
+    expect(triple?.coveredIdleRequests).toBeGreaterThan(0);
+    expect((triple?.coveredIdleRequests ?? 0) % 6).toBe(0);
     expect(triple?.hiddenIdleRequests).toBe(0);
+    expect(triple?.hiddenIdleBytes).toBe(0);
+    expect(triple?.optionalReadsDuringIdle).toBe(0);
+    expect(triple?.coveredOptionalReadsDuringIdle).toBe(0);
+    expect(triple?.restoredAndReconnectRequests).toBe(12);
     expect(triple?.restoredAndReconnectBytes).toBeGreaterThan(
       single?.restoredAndReconnectBytes ?? 0,
     );
