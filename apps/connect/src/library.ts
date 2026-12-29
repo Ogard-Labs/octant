@@ -29,7 +29,7 @@ import {
   libraryListPoint,
 } from "@octant/domain/connect-library-rows";
 import { keyFingerprint, sha256Hex, signatureHolds } from "./keys.ts";
-import { LibraryFileLost } from "./libraryDisk.ts";
+import type { KeptRoom } from "./keptRoom.ts";
 import { LIBRARY_KEY_FILE_CRYPTO } from "./libraryKeys.ts";
 import type {
   LibraryFact,
@@ -38,6 +38,7 @@ import type {
   StoredLibraryFile,
   StoredLibraryRow,
 } from "./libraryRecords.ts";
+import { LockedFileLost } from "./lockedFiles.ts";
 import { type ConnectStore, readStoredCircle, type StoredEntry } from "./store.ts";
 
 const MIB = 1024 * 1024;
@@ -59,9 +60,6 @@ const ROWS_PER_ACCOUNT = 20_000;
 const MOST_SAID = { rows: 10_000, bytes: MIB } as const;
 /** How far past the newest file somebody may hand back one, where those between are lost for good. */
 const HANDED_BACK_AHEAD = 10_000;
-/** What stays free on the disk for all else here, and a part of it that only key files and notes use. */
-const DISK_KEPT_FREE = 1024 * MIB;
-const DISK_LAST = 256 * MIB;
 /** About how much one answer brings. One file always fits. */
 const ANSWER_BYTES = 8 * MIB;
 const ANSWER_FILES = 2_000;
@@ -108,19 +106,20 @@ export type LibraryProof = "server" | { readonly passkeyAddedBy: string };
 export class Library {
   readonly #store: ConnectStore;
   readonly #records: LibraryRecords;
+  readonly #room: KeptRoom;
   readonly #changed: (accountId: string) => void;
   /** The last thing that each account's library was asked to do, which the next one waits for. */
   readonly #turns = new Map<string, Promise<unknown>>();
-  /** What the disk is writing for any account, which nothing else counts yet. */
-  #coming = 0;
 
   constructor(options: {
     readonly store: ConnectStore;
+    readonly room: KeptRoom;
     /** The account's computers are told that there is something new. */
     readonly changed: (accountId: string) => void;
   }) {
     this.#store = options.store;
     this.#records = options.store.library;
+    this.#room = options.room;
     this.#changed = options.changed;
   }
 
@@ -191,10 +190,10 @@ export class Library {
     const asker = this.#asker(asking);
     if (asker === undefined) return refused("not-allowed");
     const { accountId } = asker;
-    const { allBytes, takes } = this.#records.rules();
-    const { bytes, files } = this.#records.space(accountId);
-    // An account without a limit still has no more than there is for all of them.
-    const mostBytes = Math.min(this.#store.allowances.of(accountId).room, allBytes);
+    const { takes } = this.#records.rules();
+    const { files } = this.#records.space(accountId);
+    const bytes = this.#store.keptBytes(accountId);
+    const mostBytes = this.#room.mostOf(accountId);
     const order = this.#records.order(accountId);
     return {
       status: "ok",
@@ -262,7 +261,7 @@ export class Library {
       } catch (error) {
         // Dropped meanwhile, or lost. It is as if nobody had sent it, until the disk is looked
         // over. After its head, or by any other error, the answer ends without its last word.
-        if (isBegun || !(error instanceof LibraryFileLost)) throw error;
+        if (isBegun || !(error instanceof LockedFileLost)) throw error;
       } finally {
         await pieces.return(undefined);
       }
@@ -292,18 +291,14 @@ export class Library {
   #whyNoRoom(asker: Asker, { kind, row }: Sent, bytes: number): NotTaken | undefined {
     const { accountId } = asker;
     if (this.#records.isOver({ accountId, row })) return notTaken("over");
-    const { allBytes, takes } = this.#records.rules();
+    const { takes } = this.#records.rules();
     const space = this.#records.space(accountId);
     // Where it was never offered, nothing is begun.
     if (!takes && (kind === "change" || space.places === 0)) return notTaken("off");
-    const free = this.#records.disk.free() - this.#coming - bytes;
-    if (space.places >= CONNECT_LIBRARY_MOST_PLACES || free < DISK_LAST) return notTaken("full");
-    const fits =
-      space.bytes + bytes <= this.#store.allowances.of(accountId).room &&
-      space.files < LIBRARY_MOST_FILES &&
-      this.#records.spaceOfAll().bytes + this.#coming + bytes <= allBytes &&
-      free >= DISK_KEPT_FREE;
-    if (fits) return undefined;
+    if (space.places >= CONNECT_LIBRARY_MOST_PLACES || !this.#room.fitsLast(bytes)) {
+      return notTaken("full");
+    }
+    if (space.files < LIBRARY_MOST_FILES && this.#room.fits(accountId, bytes)) return undefined;
     if (kind === "change") return notTaken("full");
     const used = this.#records.neededBytes(accountId);
     const left = leftOf(NEEDED_BYTES, used, asker.list, asker.own.entry);
@@ -317,11 +312,11 @@ export class Library {
       const noRoom = this.#whyNoRoom(asker, sent, bytes.byteLength);
       if (noRoom !== undefined) return noRoom;
       // Other accounts are not waited for, and must not take the same room meanwhile.
-      this.#coming += bytes.byteLength;
+      const giveBack = this.#room.take(asking.accountId, bytes.byteLength);
       try {
         return await this.#put(asker, sent, bytes);
       } finally {
-        this.#coming -= bytes.byteLength;
+        giveBack();
       }
     });
   }

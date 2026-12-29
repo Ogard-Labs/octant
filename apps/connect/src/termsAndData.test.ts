@@ -23,6 +23,7 @@ import {
 } from "./connect.test-support.ts";
 import { copyOf } from "./copy.ts";
 import { monthsFrom, UNUSED_TOLD_MS } from "./departures.ts";
+import { KeptRoom } from "./keptRoom.ts";
 import { sha256Hex } from "./keys.ts";
 import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
@@ -326,7 +327,7 @@ function parts(mailsAtAll = true) {
       return true;
     },
   };
-  const library = new Library({ store, changed: () => {} });
+  const library = new Library({ store, room: new KeptRoom(store), changed: () => {} });
   const circles = new Circles({
     store,
     clock,

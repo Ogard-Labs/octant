@@ -367,6 +367,15 @@ export class ConnectStore {
     this.#db.close();
   }
 
+  /** What all the locked files of an account take, which its room is measured by. */
+  keptBytes(accountId: string): number {
+    return this.library.space(accountId).bytes;
+  }
+
+  keptBytesOfAll(): number {
+    return this.library.spaceOfAll().bytes;
+  }
+
   /** Changes when another process wrote, so the service notices its commands. */
   outsideVersion(): number {
     return (

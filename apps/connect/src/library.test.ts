@@ -29,6 +29,7 @@ import {
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
+import { KeptRoom } from "./keptRoom.ts";
 import { hmacBase64Url, sha256Hex } from "./keys.ts";
 import { Leaving } from "./leaving.ts";
 import { Library, LIBRARY_ORDER_MS, type LibraryProof } from "./library.ts";
@@ -74,7 +75,8 @@ function open(takes = true): Library {
   store.addAddress(ME);
   store.addAddress("other@example.com");
   store.library.setRules({ takes });
-  return new Library({ store, changed: (accountId) => told.push(accountId) });
+  const room = new KeptRoom(store);
+  return new Library({ store, room, changed: (accountId) => told.push(accountId) });
 }
 
 let hosts = 0;

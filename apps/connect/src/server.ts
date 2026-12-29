@@ -8,9 +8,10 @@ import { handleApi, type ApiContext } from "./api.ts";
 import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
 import { carrierLimits, type CarrierLimits } from "./carrier.ts";
+import { KeptRoom } from "./keptRoom.ts";
 import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
-import { LibraryApi, readBody } from "./libraryApi.ts";
+import { LibraryApi } from "./libraryApi.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
 import { accountStaysMail, sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
@@ -20,6 +21,7 @@ import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
 import { ConnectRelay, isRelayPath, type RelayLimits, type SocketState } from "./relay.ts";
+import { readBody, SignedRequests } from "./signedRequests.ts";
 import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
 import { Tally } from "./tally.ts";
@@ -117,8 +119,13 @@ export function startConnectService(
     tally,
   });
   const network = new NetworkLimits(clock, () => tally.count("network-waits"));
-  const library = new Library({ store, changed: (accountId) => relay.libraryChanged(accountId) });
-  const libraryApi = new LibraryApi({ library, store, proofs, signIn, relay, network, clock });
+  const requests = new SignedRequests({ store, proofs, relay, network, clock });
+  const library = new Library({
+    store,
+    room: new KeptRoom(store),
+    changed: (accountId) => relay.libraryChanged(accountId),
+  });
+  const libraryApi = new LibraryApi({ library, requests, signIn, clock });
   // An account from before its use was written down counts from now.
   store.departures.countFromNow();
   const leaving = new Leaving({
