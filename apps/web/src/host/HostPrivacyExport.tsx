@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { HostExportClientResult } from "@octant/client-runtime/host-control-client";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingRow, SettingsState } from "../settings/primitives";
+import { SettingRow } from "../settings/primitives";
 
 type ExportState =
   | { readonly kind: "idle" }
@@ -77,9 +77,12 @@ export function useHostPrivacyExport(
  * export" over a button "Export my data" named it three ways.
  */
 export function HostPrivacyExportRow({ exporter }: { readonly exporter: HostPrivacyExportState }) {
-  const pending = exporter.state.kind === "pending";
+  const { state } = exporter;
+  const pending = state.kind === "pending";
   return (
     <SettingRow
+      problem={state.kind === "refused" || state.kind === "error" ? state.text : undefined}
+      result={state.kind === "saved" ? "Saved octant-host-export.ndjson." : undefined}
       description="Save everything this computer holds about you as a readable file."
       label="Export my data"
       scope="host"
@@ -97,20 +100,4 @@ export function HostPrivacyExportRow({ exporter }: { readonly exporter: HostPriv
       </OctantButton>
     </SettingRow>
   );
-}
-
-/** What the last export did, under the group that holds its row. */
-export function HostPrivacyExportOutcome({
-  exporter,
-}: {
-  readonly exporter: HostPrivacyExportState;
-}) {
-  const { state } = exporter;
-  if (state.kind === "saved") {
-    return <SettingsState kind="success">Saved octant-host-export.ndjson.</SettingsState>;
-  }
-  if (state.kind === "refused" || state.kind === "error") {
-    return <SettingsState kind="error">{state.text}</SettingsState>;
-  }
-  return null;
 }

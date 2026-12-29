@@ -340,7 +340,7 @@ describe("HostSettingsSection", () => {
     // Where each file lives is on Diagnostics, not between backup and retention.
     expect(screen.queryByText("Data map")).toBeNull();
     expect(screen.getByRole("button", { name: "Create backup" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Restore from backup" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Restore setting" })).toBeVisible();
   });
 
   it("says what this computer is and does, and keeps its ids and readiness for Diagnostics", async () => {
@@ -817,19 +817,25 @@ describe("HostSettingsSection", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The backup was not created");
   });
 
-  it("shows the honest online-restore refusal with offline guidance", async () => {
+  it("says where a backup is restored instead of offering a button that cannot do it", async () => {
     render(<HostDataSettingsSection client={makeClient()} />);
 
     await screen.findByLabelText("Name (optional)");
-    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "Stop the Octant host, then run the offline restore command with --confirm.",
-        ),
-      ).toBeInTheDocument();
-    });
+    expect(screen.getByRole("group", { name: "Restore setting" })).toHaveTextContent(
+      "If damaged data stops the desktop app from starting, it offers to restore a backup.",
+    );
+    expect(screen.queryByRole("button", { name: /restore/i })).not.toBeInTheDocument();
+  });
+
+  it("says what a backup did in the row that asked for it", async () => {
+    render(<HostDataSettingsSection client={makeClient()} />);
+
+    await screen.findByLabelText("Name (optional)");
+    fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
+
+    const answer = await screen.findByText(/Backup manual created/);
+    expect(screen.getByRole("group", { name: "Backup setting" })).toContainElement(answer);
   });
 
   it("completes a full load, lifecycle, backup, and recovery walkthrough with zero console errors", async () => {
@@ -849,8 +855,6 @@ describe("HostSettingsSection", () => {
       await screen.findByText("Accepted.");
       fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
       await screen.findByText(/Backup manual created/);
-      fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
-      await screen.findByText(/offline restore command/);
 
       expect(consoleError).not.toHaveBeenCalled();
     } finally {
@@ -880,11 +884,9 @@ describe("HostSettingsSection", () => {
     expect(backupLabel).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Create backup" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Restore from backup" })).toHaveFocus();
 
     await user.keyboard("{Enter}");
-    await screen.findByText(/offline restore command/);
+    await screen.findByText(/Backup manual created/);
   });
 
   it("keeps every control keyboard-reachable as a native button or input", async () => {
@@ -897,13 +899,7 @@ describe("HostSettingsSection", () => {
     await screen.findByText("Managed service");
     await screen.findByLabelText("Name (optional)");
 
-    for (const name of [
-      "Refresh status",
-      "Stop service",
-      "Restart service",
-      "Create backup",
-      "Restore from backup",
-    ]) {
+    for (const name of ["Refresh status", "Stop service", "Restart service", "Create backup"]) {
       const control = screen.getByRole("button", { name });
       expect(control.tagName).toBe("BUTTON");
       expect(control).not.toHaveAttribute("tabindex", "-1");

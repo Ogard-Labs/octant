@@ -549,7 +549,11 @@ control, and Access was the other half of the question Permissions answers, so
 the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
-with room for a setting of what Canvas mirrors. The purge row names what the
+with room for a setting of what Canvas mirrors. A backup is put back only while Octant is stopped, so the
+**Restore** row draws no button: it says that the desktop app offers to restore
+on its recovery screen when damaged data stops it from starting. What
+**Create backup** and **Export my data** did is said in their own rows, under
+the button. The purge row names what the
 scope chosen above it covers ("Expired threads on this computer", the
 Project's or the thread's own name) and says in one sentence what goes: a
 computer or a Project loses only threads past their window, a Project also its

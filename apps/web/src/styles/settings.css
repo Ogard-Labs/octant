@@ -984,11 +984,13 @@
 /* A row's problem stands under its control, ending on the controls' edge. The
    row's name and sentence stay at its top beside the control, and a third
    track takes the height the reason adds. */
-.settings-view .setrow:has(> .setrow-control > .setrow-problem) {
+.settings-view .setrow:has(> .setrow-control > :is(.setrow-problem, .setrow-result)) {
   grid-template-rows: auto auto 1fr;
 }
 
-.settings-view .setrow:has(> .setrow-control > .setrow-problem) > .setrow-control {
+.settings-view
+  .setrow:has(> .setrow-control > :is(.setrow-problem, .setrow-result))
+  > .setrow-control {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -998,7 +1000,7 @@
 
 /* Wide enough to read: held to the control's width, a number field's reason
    ran one or two words to a line. */
-.settings-view .setrow-control > .setrow-problem {
+.settings-view .setrow-control > :is(.setrow-problem, .setrow-result) {
   max-width: 280px;
   margin: 0;
   text-align: end;
@@ -6350,6 +6352,13 @@ html[data-octant-increased-contrast="true"]
   width: max-content;
   contain: none;
   text-align: end;
+}
+
+.settings-view .setrow-control > .setrow-result {
+  width: max-content;
+  contain: none;
+  color: var(--oct-ink-secondary);
+  font-size: var(--oct-type-sm);
 }
 
 /* The range the field takes, under it while a typed number is outside it. */

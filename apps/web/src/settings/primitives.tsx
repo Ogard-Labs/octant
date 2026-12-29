@@ -283,6 +283,11 @@ export interface SettingRowProps {
    * the field `aria-invalid` and `aria-describedby={settingRowProblemId(id)}`.
    */
   readonly problem?: ReactNode;
+  /**
+   * What the action in this row did, said under its button rather than at the
+   * foot of the section, where it would sit beside another row's control.
+   */
+  readonly result?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -321,6 +326,7 @@ export function SettingRow({
   atDefault = false,
   dependent,
   problem,
+  result,
   children,
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -433,6 +439,11 @@ export function SettingRow({
           <OctantFieldError className="setrow-problem" id={settingRowProblemId(settingId)}>
             {problem}
           </OctantFieldError>
+        )}
+        {result === undefined || result === null ? null : (
+          <p className="setrow-result" role="status">
+            {result}
+          </p>
         )}
       </div>
     </div>
