@@ -4,7 +4,10 @@ import {
   CONNECT_WIRE_VERSION,
   type ConnectAbout,
   type ConnectAccount,
+  type ConnectCopyAnswer,
   type ConnectEmailSignInStarted,
+  type ConnectLeavingAnswer,
+  type ConnectNotices,
   type ConnectPasskeys,
   type ConnectPasskeysOffered,
   type ConnectProfileCopy,
@@ -14,11 +17,13 @@ import {
   type ConnectSharePass,
   type ConnectSignedIn,
   type ConnectSignOutRequest,
+  type ConnectTermsAnswer,
   decodeConnectBrowserAddRequest,
   decodeConnectBrowserSignInRequest,
   type ConnectThreadGroup,
   decodeConnectCompleteRequest,
   decodeConnectEmailSignInRequest,
+  decodeConnectLeaveRequest,
   decodeConnectOwnEntryUpdate,
   decodeConnectPasskeyRemoveRequest,
   decodeConnectProfileCopy,
@@ -30,6 +35,7 @@ import {
   decodeConnectProviderUnlinkRequest,
   decodeConnectSharePassRequest,
   decodeConnectSignOutRequest,
+  decodeConnectTermsAcceptance,
 } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_ROUTES,
@@ -54,7 +60,9 @@ import { readAddress } from "./address.ts";
 import { answer, refusal } from "./answers.ts";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
+import { copyOf } from "./copy.ts";
 import { hmacBase64Url, isP256PublicKey, signatureHolds } from "./keys.ts";
+import type { Leaving } from "./leaving.ts";
 import { type Clock, type NetworkBucket, networkKey, type NetworkLimits } from "./limits.ts";
 import { passkeyHost } from "./passkeys.ts";
 import type { Proofs } from "./proofs.ts";
@@ -71,18 +79,22 @@ export interface ApiContext {
   readonly proofs: Proofs;
   readonly relay: ConnectRelay;
   readonly circles: Circles;
+  readonly leaving: Leaving;
   readonly network: NetworkLimits;
   readonly clock: Clock;
 }
 
 class Refused extends Error {
   readonly kind: ConnectRefusalKind;
-  constructor(kind: ConnectRefusalKind) {
+  readonly waitMs: number | undefined;
+  constructor(kind: ConnectRefusalKind, waitMs?: number) {
     super(kind);
     this.kind = kind;
+    this.waitMs = waitMs;
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const DONE = { status: "done" } as const;
 const BUCKETS: Readonly<Record<string, NetworkBucket>> = {
   [CONNECT_ROUTES.signInEmail]: "sign-in",
@@ -154,7 +166,7 @@ export async function handleApi(
   try {
     return await route(request, url, context, networkKey(client));
   } catch (error) {
-    if (error instanceof Refused) return refusal(error.kind);
+    if (error instanceof Refused) return refusal(error.kind, error.waitMs);
     throw error;
   }
 }
@@ -197,6 +209,16 @@ async function route(
     const held = way === "provider" ? signIn.providerName : passkeyHost(context.address);
     if (held === undefined) throw new Refused("not-offered");
   };
+  /** Whoever asks about the account's end, once it is known what the lists and the library say. */
+  const leaves = async (): Promise<StoredEntry> => {
+    const entry = signedBy();
+    const wait = context.leaving.take(entry);
+    if (wait > 0) throw new Refused("too-many", wait);
+    await context.relay.spend(entry.accountId, context.leaving.effort(entry));
+    const still = store.entry(entry.entryId);
+    if (still === undefined) throw new Refused("not-signed-in");
+    return still;
+  };
   /** The list as this sign-in may see it once its request is done. */
   const listFor = ({ entryId }: StoredEntry): Response => {
     const state = circles.state(entryId);
@@ -207,6 +229,55 @@ async function route(
   switch (at) {
     case `GET ${CONNECT_ROUTES.about}`:
       return answer(about(context));
+
+    case `GET ${CONNECT_ROUTES.terms}`: {
+      const terms = store.terms.current();
+      return answer({
+        status: "ok",
+        ...(terms === undefined ? {} : { terms }),
+      } satisfies ConnectTermsAnswer);
+    }
+
+    case `POST ${CONNECT_ROUTES.terms}`: {
+      const { accountId } = signedBy();
+      const { from: day } = read(decodeConnectTermsAcceptance, body);
+      // Others may stand by now, which nobody has read who names these.
+      if (store.terms.current()?.from !== day) throw new Refused("not-found");
+      store.terms.accept(accountId, day, "octant");
+      return answer(DONE);
+    }
+
+    case `GET ${CONNECT_ROUTES.notices}`:
+      return answer(noticesOf(store, signedBy()));
+
+    case `GET ${CONNECT_ROUTES.copy}`: {
+      const { accountId, email } = signedBy("take-copy");
+      const copy = copyOf(store, email, {
+        at: context.clock(),
+        where: `the Octant Connect at ${new URL(context.address).host}`,
+      });
+      await context.relay.spend(accountId, JSON.stringify(copy).length);
+      return answer({ status: "ok", copy } satisfies ConnectCopyAnswer);
+    }
+
+    case `GET ${CONNECT_ROUTES.leave}`:
+      return answer({
+        status: "ok",
+        may: context.leaving.may(await leaves()),
+      } satisfies ConnectLeavingAnswer);
+
+    case `POST ${CONNECT_ROUTES.leave}`: {
+      const { when } = read(decodeConnectLeaveRequest, body);
+      const refused = context.leaving.leave(await leaves(), when);
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(DONE);
+    }
+
+    case `DELETE ${CONNECT_ROUTES.leave}`: {
+      const refused = context.leaving.keep(await leaves());
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(DONE);
+    }
 
     case `POST ${CONNECT_ROUTES.signInEmail}`: {
       const asked = read(decodeConnectEmailSignInRequest, body);
@@ -489,6 +560,10 @@ async function route(
         expiresAt: context.clock() + CONNECT_SHARE_PASS_LIFETIME_MS,
         limits: { mark, mostLinks, mostDays },
       };
+      const list = store.standingCircle(accountId)?.id;
+      if (list !== undefined) {
+        store.departures.noteLink(accountId, list, pass.expiresAt + mostDays * DAY_MS);
+      }
       const signature = hmacBase64Url(
         share.passKey,
         connectSharePassPayload({ ...pass, shareOrigin: share.origin }),
@@ -570,6 +645,29 @@ function accountOf(context: ApiContext, asking: StoredEntry): ConnectAccount {
       name: link.name,
       linkedAt: iso(link.linkedAt) as ConnectAccount["providerLinks"][number]["linkedAt"],
     })),
+  };
+}
+
+function noticesOf(store: ConnectStore, { accountId }: StoredEntry): ConnectNotices {
+  type Terms = NonNullable<ConnectNotices["terms"]>;
+  const terms = store.terms.current();
+  const accepted = store.terms.accepted(accountId);
+  const goesAt = store.departures.order(accountId)?.dueAt;
+  return {
+    status: "ok",
+    ...(terms === undefined
+      ? {}
+      : {
+          terms: {
+            ...terms,
+            ...(accepted?.from === terms.from
+              ? { acceptedAt: iso(accepted.at) as NonNullable<Terms["acceptedAt"]> }
+              : {}),
+          },
+        }),
+    ...(goesAt === undefined
+      ? {}
+      : { goesAt: iso(goesAt) as NonNullable<ConnectNotices["goesAt"]> }),
   };
 }
 

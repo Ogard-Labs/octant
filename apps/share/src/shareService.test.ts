@@ -30,7 +30,9 @@ import { CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION } from "@octant/contracts/canvas-
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
 import {
+  CONNECT_SHARE_END_PATH,
   type ConnectShareLimits,
+  connectShareEndPayload,
   connectSharePassPayload,
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
@@ -519,6 +521,84 @@ describe("share service", () => {
     expect(await ends(await update(before, year, mine))).toBe(375);
     const stored = readFileSync(join(dataDir, "shares", `${before.shareId}.json`), "utf8");
     expect(stored).not.toContain(mine.mark);
+  });
+
+  test("ends every link of an account when Octant Connect says that it is gone", async () => {
+    start(BESIDE_CONNECT);
+    const [mine, theirs] = ["m", "t"].map((letter) => ({
+      mark: letter.repeat(43),
+      mostLinks: Infinity,
+      mostDays: Infinity,
+    }));
+    const [one, other, kept, nobodys] = ["a", "b", "c", "d"].map((letter) => ownedCreate(letter));
+    if (mine === undefined || one === undefined || other === undefined) throw new Error("No link.");
+    if (kept === undefined || nobodys === undefined) throw new Error("No link.");
+    for (const [link, limits] of [
+      [one, mine],
+      [other, mine],
+      [kept, theirs],
+      [nobodys, undefined],
+    ] as const) {
+      expect((await publish(link, limits)).status).toBe(201);
+    }
+    const end = async ({
+      key = CONNECT_PASS_KEY,
+      shareOrigin = service?.publicUrl ?? "",
+      expiresAt = now + 60_000,
+      signed = mine.mark,
+      method = "POST",
+    } = {}) => {
+      const payload = connectShareEndPayload({ shareOrigin, mark: signed, expiresAt });
+      const signature = createHmac("sha256", key).update(payload).digest("base64url");
+      return await fetch(`${service?.publicUrl}${CONNECT_SHARE_END_PATH}`, {
+        method,
+        ...(method === "GET"
+          ? {}
+          : { body: JSON.stringify({ mark: mine.mark, expiresAt, signature }) }),
+      });
+    };
+    const seen = async () =>
+      await Promise.all(
+        [one, other, kept, nobodys].map(
+          async ({ shareId }) => (await fetch(`${service?.publicUrl}/s/${shareId}`)).status,
+        ),
+      );
+
+    for (const [asked, status] of [
+      [{ key: "x".repeat(43) }, 403],
+      [{ shareOrigin: "https://other.example.com" }, 403],
+      [{ signed: "t".repeat(43) }, 403],
+      [{ expiresAt: now }, 403],
+      [{ expiresAt: now + 3_600_000 }, 403],
+      [{ method: "GET" }, 404],
+    ] as const) {
+      expect((await end(asked)).status).toBe(status);
+    }
+    expect(await seen()).toEqual([200, 200, 200, 200]);
+
+    // Also for links that it only knows from its folder.
+    restart();
+    const ended = await end();
+    expect([ended.status, await ended.json()]).toEqual([200, { ended: 2 }]);
+    expect(await seen()).toEqual([410, 410, 200, 200]);
+    const left = readdirSync(join(dataDir, "shares")).sort();
+    expect(left).toEqual([kept, nobodys].map(({ shareId }) => `${shareId}.json`).sort());
+    // What stays of them says when they ended, and nothing of whose they were.
+    expect(readFileSync(join(dataDir, "tombstones", `${one.shareId}.json`), "utf8")).not.toContain(
+      mine.mark,
+    );
+    expect(await (await end()).json()).toEqual({ ended: 0 });
+    // Whoever has one of them learns the same as after revoking it, and cannot bring it back.
+    expect((await publish(one, mine)).status).toBe(410);
+  });
+
+  test("ends no account's links where no Octant Connect is beside it", async () => {
+    start();
+    const asked = await fetch(`${service?.publicUrl}${CONNECT_SHARE_END_PATH}`, {
+      method: "POST",
+      body: JSON.stringify({ mark: "m".repeat(43), expiresAt: now + 1, signature: "s".repeat(43) }),
+    });
+    expect(asked.status).toBe(404);
   });
 
   test("replays an owned create without changing its receipt, payload or protected terms", async () => {

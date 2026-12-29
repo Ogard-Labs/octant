@@ -2,16 +2,17 @@
 
 This topic specification owns how much one account may keep and share on an
 [Octant Connect](octant-connect.md): the numbers, the plans that hold them, who sets them,
-what counts, what happens when they are reached, and how a person makes room or leaves.
+what counts, what happens when they are reached, and how a person makes room.
 
 [Connect artifact library](connect-artifact-library.md) owns the files that take the
 room, [Connect shared artifacts](connect-shared-artifacts.md) owns sharing with people, and
-[Public links](canvas-public-links.md) owns links. What one account may send at once is
+[Public links](canvas-public-links.md) owns links. [Connect terms and personal
+data](connect-terms-and-data.md) owns deleting an account. What one account may send at once is
 [another limit](octant-connect.md#reaching-a-computer-when-away), and no allowance changes
 it.
 
-**Not built yet:** the number of people, since sharing with people is not built either, and
-[leaving the service](#leaving-the-service). The rest of this page is.
+**Not built yet:** the number of people, since sharing with people is not built either. The
+rest of this page is.
 
 _Rationale (maintainer decision, 2026-12-28):_ an allowance is about room and numbers alone.
 Every feature is free on every service. Nothing in Octant sets how many people an account
@@ -204,49 +205,6 @@ _Rationale, the whole artifact and not its oldest versions:_ a deletion is one t
 computer can say in the same way. Dropping some versions and keeping the rest needs a form of its
 own, and leaves people unsure of what is still there.
 
-## Leaving the service
-
-**Not built yet.** Today only whoever runs the service [removes an
-account](octant-connect.md#signing-out-losing-a-device-and-starting-over). A person can
-then do it too: **Delete my account on this Octant Connect…**, in a window on a computer
-that is in.
-
-1. It says what goes: the library, the shares the person owns and that those people lose them,
-   its place in what others share with it, public links, the profile and thread settings kept
-   there, passkeys and every sign-in. It says what stays: every artifact on every computer, and
-   pairings made with a code.
-2. It says which artifacts are on the service and not on this computer, and offers to fetch
-   them first.
-3. The person types the account's address. The computer signs a `close` for each share the
-   person owns, a `left` for each they were given, and the order, the last with its host
-   identity key.
-4. The service revokes the links by their mark, deletes the rest and mails the address. Links
-   from before the mark are named, and each is revoked where it was made.
-
-- **At once only from a computer with a right to all of it:** the
-  [library's](connect-artifact-library.md#who-may-do-what) to every row, and for a share the
-  person owns, one they were given, or a link, that it is in on the signed list that stood when
-  that was opened, given or published. The service notes that list with each. An account with
-  none of the four is deleted by any computer that is in, since nothing is there that such a
-  one could not delete already.
-- **Otherwise it takes what deleting the library takes** from [somebody without such a
-  computer](connect-artifact-library.md#deleting-everything): the server's code, or a passkey
-  that was added on one, and seven days. The address is mailed at once and every computer says so.
-  Any computer with a right to any of it can stop it, one whose sign-in waits included. No share is
-  then closed by a signed entry, so the others [keep what they
-  have](connect-shared-artifacts.md#what-the-service-does).
-- **A mailed code is never enough**, and neither is a list that was started over with one.
-- **What stays on the service** is each access list for a year, with the signed lists and cards
-  that show who signed it, so that the others learn that a share is over and can check it. None
-  of it holds an address or a name. Backups lose the rest after 14 days, or what the operator
-  set.
-- **The same address** can sign in again as a new account, if it is still listed. It gets
-  nothing back.
-
-_Rationale, a computer and not the mailbox:_ it is the rule for deleting [the
-library](connect-artifact-library.md#deleting-everything). Somebody in the person's mail must not
-be able to end their account.
-
 ## What this leaves out
 
 - **Keeping fewer old versions.** The library's note says that an artifact is gone. One that
@@ -282,8 +240,3 @@ be able to end their account.
   was lost, and with a computer that was away until the artifact was restored or changed. No other
   artifact loses anything, and whatever of it that computer can take in is still there: every
   version, comment and answer. What keeps standing on the service does not make a note each day.
-- Leaving: from the only computer, from one of three, without a computer, by somebody who
-  started the list over from the person's mail, also when the person was only given shares and
-  owns nothing, stopped within the seven days, and with the
-  service stopped halfway. Nothing of the account is left on disk
-  but what this page names, and a restore from the day before does not bring it back.

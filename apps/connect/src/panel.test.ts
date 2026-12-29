@@ -2,6 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONNECT_LEAVING_MS } from "@octant/domain/octant-connect-policy";
 import { runAdmin } from "./adminCli.ts";
 import { GB, MB } from "./allowances.ts";
 import { authenticatorCode } from "./authenticator.ts";
@@ -743,6 +744,94 @@ describe("the panel", () => {
     expect((await act({ act: "allowance", numbers: [number("room", "5")] })).kind).toBe("invalid");
     expect((await set([number("room", "5")], "nobody@example.com")).kind).toBe("not-found");
     expect((await people())[0].numbers).toEqual({ links: { most: "none" } });
+  });
+
+  test("sets the terms, says who accepted them, and takes them away", async () => {
+    const { act, cookie, state } = await opened();
+    withAccount(ME, "ben@example.org");
+    const people = async () => (await call("/panel/people", { headers: cookie })).body.people;
+    const page = "https://octant.example.com";
+    const terms = { terms: `${page}/terms`, privacy: `${page}/privacy`, from: "2027-02-01" };
+    expect((await state()).terms).toBeUndefined();
+    for (const wrong of [
+      { ...terms, terms: "http://octant.example.com/terms" },
+      { ...terms, privacy: "octant.example.com/privacy" },
+      { ...terms, from: "2027-02-30" },
+      { ...terms, from: "" },
+    ]) {
+      expect((await act({ act: "terms", ...wrong })).kind).toBe("invalid");
+    }
+    expect((await act({ act: "terms", ...terms })).status).toBe("ok");
+    expect((await act({ act: "terms", ...terms })).kind).toBe("not-found");
+    expect((await state()).terms).toEqual({ ...terms, accounts: 2, accepted: 0 });
+
+    const beside = new ConnectStore(folder, () => now);
+    beside.terms.accept(beside.accountId("ben@example.org") ?? "", terms.from, "octant");
+    beside.close();
+    expect((await state()).terms).toMatchObject({ accounts: 2, accepted: 1 });
+    expect(await people()).toMatchObject([
+      { email: "ben@example.org", accepted: { from: terms.from, at: now, by: "octant" } },
+      { email: ME },
+    ]);
+    expect((await people())[1].accepted).toBeUndefined();
+    // A corrected link is the same terms, and another day is not.
+    expect((await act({ act: "terms", ...terms, terms: `${page}/new` })).status).toBe("ok");
+    expect((await state()).terms.accepted).toBe(1);
+    expect((await act({ act: "terms", ...terms, from: "2028-01-01" })).status).toBe("ok");
+    expect((await state()).terms.accepted).toBe(0);
+    expect((await act({ act: "no-terms" })).status).toBe("ok");
+    expect((await act({ act: "no-terms" })).kind).toBe("not-found");
+    expect((await state()).terms).toBeUndefined();
+    const { privacy } = terms;
+    expect(await logOf(state)).toEqual([
+      "no-terms ",
+      `terms that hold from 2028-01-01: ${page}/terms and ${privacy}`,
+      `terms that hold from 2027-02-01: ${page}/new and ${privacy}`,
+      `terms that hold from 2027-02-01: ${page}/terms and ${privacy}`,
+    ]);
+  });
+
+  test("says how long an account that nobody uses is kept", async () => {
+    const { act, state } = await opened();
+    expect((await state()).unusedMonths).toBeUndefined();
+    for (const months of [0, 5, 121, 12.5]) {
+      expect((await act({ act: "unused", months })).kind).toBe("invalid");
+    }
+    expect((await act({ act: "unused" })).kind).toBe("not-found");
+    expect((await act({ act: "unused", months: 24 })).status).toBe("ok");
+    expect((await act({ act: "unused", months: 24 })).kind).toBe("not-found");
+    expect((await state()).unusedMonths).toBe(24);
+    expect(admin("unused").message).toContain("24 months");
+    expect((await act({ act: "unused" })).status).toBe("ok");
+    expect((await state()).unusedMonths).toBeUndefined();
+    expect(await logOf(state)).toEqual(["unused are kept", "unused are deleted after 24 months"]);
+  });
+
+  test("forgets somebody, also in what it wrote down, and shows whose account is about to go", async () => {
+    const { act, cookie, state } = await opened();
+    const ben = "ben@example.org";
+    withAccount(ME, ben);
+    const people = async () => (await call("/panel/people", { headers: cookie })).body.people;
+    await act({
+      act: "allowance",
+      email: ben,
+      numbers: [{ number: "links", most: "7", lastDay: "" }],
+    });
+    const beside = new ConnectStore(folder, () => now);
+    beside.departures.setOrder(beside.accountId(ben) ?? "");
+    beside.close();
+    expect((await people()).map(({ goesAt }: any) => goesAt)).toEqual([
+      now + CONNECT_LEAVING_MS,
+      undefined,
+    ]);
+    expect((await act({ act: "forget", email: ben })).status).toBe("ok");
+    expect((await act({ act: "forget", email: ben })).kind).toBe("not-found");
+    expect((await people()).map(({ email }: any) => email)).toEqual([ME]);
+    expect(await logOf(state)).toEqual([
+      "forget a deleted address",
+      "allowance a deleted address: links 7",
+    ]);
+    expect(JSON.stringify(await state())).not.toContain(ben);
   });
 
   test("says that a passkey's name is taken", async () => {

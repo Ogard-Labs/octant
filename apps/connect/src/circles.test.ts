@@ -48,7 +48,15 @@ afterEach(() => {
 
 function circles(): Circles {
   folder = mkdtempSync(join(tmpdir(), "octant-circles-"));
-  store = new ConnectStore(folder, () => now);
+  return serviceIn(folder);
+}
+/** Another server, which knows nobody yet. */
+function circlesOnNewServer(): Circles {
+  store?.close();
+  return serviceIn(join(folder, "new"));
+}
+function serviceIn(dataDir: string): Circles {
+  store = new ConnectStore(dataDir, () => now);
   store.addAddress(ME);
   store.addAddress("other@example.com");
   return new Circles({
@@ -362,6 +370,10 @@ describe("the circle an account's computers sign", () => {
     store?.deleteAccount(ME);
     expect(service.state(studio.entry.entryId)).toBeUndefined();
     expect(store?.circle(studio.entry.accountId)).toEqual([]);
+    // Where it was deleted it does not come back.
+    expect(store?.restore(file).status).toBe("restored");
+    expect(store?.circle(studio.entry.accountId)).toEqual([]);
+    circlesOnNewServer();
     expect(store?.restore(file).status).toBe("restored");
     expect(store?.circle(studio.entry.accountId)).toEqual(circle.entries);
   });
@@ -641,11 +653,10 @@ describe("a restored backup", () => {
   });
 
   test("stands where the server has none, and the longer copy counts where it has", async () => {
-    const service = circles();
-    const { list, stolen, studio } = await three(service);
+    const { list, stolen, studio } = await three(circles());
     const file = backup();
     const { accountId } = studio.entry;
-    store?.deleteAccount(ME);
+    const service = circlesOnNewServer();
     expect(store?.restore(file).status).toBe("restored");
     expect(store?.circle(accountId)).toEqual(list.entries);
     const [before, back] = [backup(), signInAgain(service, studio)];
@@ -683,14 +694,14 @@ describe("a restored backup", () => {
     expect(store?.restore(file).status).toBe("restored");
     expect(store?.circle(studio.entry.accountId)).toEqual(fork);
 
-    // With its account gone, a computer that was on it may put it up in another one.
-    store?.deleteAccount(ME);
-    const moved = signInAgain(service, attic, "other@example.com");
-    expect(await putUp(service, moved, latest.entries)).toBeUndefined();
-    await add(service, latest, moved, { kind: "accept", member: other.member });
+    // Where nobody has it, a computer that was on it may put it up in another account.
+    const anew = circlesOnNewServer();
+    const moved = signInAgain(anew, attic, "other@example.com");
+    expect(await putUp(anew, moved, latest.entries)).toBeUndefined();
+    await add(anew, latest, moved, { kind: "accept", member: other.member });
     store?.addAddress("later@example.com");
     const later = party("desktop", "later@example.com");
-    const theirs = await signOutEverywhere(service, await begin(service, later), later);
+    const theirs = await signOutEverywhere(anew, await begin(anew, later), later);
     expect(store?.restore(file).status).toBe("restored");
     expect(store?.circle(studio.entry.accountId)).toEqual(latest.entries);
     expect(store?.circle(moved.entry.accountId)).toEqual([]);
@@ -802,8 +813,9 @@ describe("leaving", () => {
     const file = backup();
     store?.deleteAccount(ME);
     expect(last(mini)).toEqual({ status: "refused", kind: "not-found" });
+    const anew = circlesOnNewServer();
     expect(store?.restore(file).status).toBe("restored");
-    expect(last(mini)).toEqual({ status: "ok", entries: until });
+    expect(lastOf(anew, circle.id, mini)).toEqual({ status: "ok", entries: until });
   });
 
   test("a removed computer cannot go on from the person's list in an account of its own", async () => {

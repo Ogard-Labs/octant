@@ -3,6 +3,10 @@ import {
   ConnectName,
   decodeConnectAbout,
   decodeConnectBrowserAddRequest,
+  decodeConnectLeaveRequest,
+  decodeConnectNotices,
+  decodeConnectShareEndRequest,
+  decodeConnectTermsAnswer,
   decodeConnectHostCommand,
   decodeConnectHostStatus,
   decodeConnectOpenRequest,
@@ -61,6 +65,45 @@ describe("Connect wire shapes", () => {
     };
     expect(decodeConnectOpenRequest(JSON.stringify(body))).toEqual(body);
     expect(() => decodeConnectOpenRequest("{")).toThrow();
+  });
+});
+
+describe("what a service says about itself", () => {
+  const terms = {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy#connect",
+    from: "2027-02-01",
+  };
+
+  it("links pages that a browser opens and nothing else", () => {
+    expect(decodeConnectTermsAnswer({ status: "ok", terms })).toEqual({ status: "ok", terms });
+    expect(decodeConnectTermsAnswer({ status: "ok" })).toEqual({ status: "ok" });
+    for (const wrong of [
+      "http://octant.example.com/terms",
+      "javascript:alert(1)",
+      "octant://terms",
+      "https://me:secret@octant.example.com/terms",
+      "https://octant.example.com",
+      " https://octant.example.com/terms",
+      `https://octant.example.com/${"a".repeat(300)}`,
+    ]) {
+      const answer = { status: "ok", terms: { ...terms, terms: wrong } };
+      expect(() => decodeConnectTermsAnswer(answer)).toThrow();
+    }
+  });
+
+  it("may say more one day, and says nothing that an app of today trips over", () => {
+    const later = { status: "ok", terms: { ...terms, summary: "New prices" }, news: [] };
+    expect(decodeConnectNotices(later)).toEqual({ status: "ok", terms });
+  });
+
+  it("is asked in words that leave nothing to guess", () => {
+    expect(() => decodeConnectLeaveRequest({})).toThrow();
+    expect(() => decodeConnectLeaveRequest({ when: "no" })).toThrow();
+    const end = { mark: "m".repeat(43), expiresAt: 5, signature: "s".repeat(43) };
+    expect(decodeConnectShareEndRequest(end)).toEqual(end);
+    expect(() => decodeConnectShareEndRequest({ ...end, account: "all" })).toThrow();
+    expect(() => decodeConnectShareEndRequest({ ...end, mark: "" })).toThrow();
   });
 });
 

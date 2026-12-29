@@ -28,12 +28,16 @@ const DONE = {
   unblock: "Unblocked",
   "sign-out": "Signed out",
   "delete-account": "Deleted the account of",
+  forget: "Forgot",
   "sign-up": "Changed sign-up to",
   "add-plan": "Added the plan",
   "change-plan": "Changed the plan",
   "remove-plan": "Removed the plan",
   plan: "Changed the plan of",
   allowance: "Changed the numbers of",
+  terms: "Set the terms",
+  "no-terms": "Took the terms away",
+  unused: "Accounts that nobody uses",
   "add-passkey": "Added the passkey",
   "remove-passkey": "Removed the passkey",
   "add-authenticator": "Added the authenticator app",
@@ -64,8 +68,31 @@ const SURE = {
   ],
   "delete-account": [
     "Delete this account?",
-    "Its list of computers, passkeys, profile, thread settings and artifact library are gone for good. The address may still sign in.",
+    "Its list of computers, passkeys, profile, thread settings, artifact library and public links are gone for good. The address may still sign in.",
     "Delete account",
+  ],
+  forget: [
+    "Delete all there is about this address?",
+    "The account and everything it keeps here are gone for good, its public links end, and the address is nowhere any more, not even in what was done here. This is for somebody who asks for it. Tell them yourself once it is done.",
+    "Forget",
+  ],
+  terms: [
+    "Give everybody these terms?",
+    () =>
+      mails
+        ? "Every account that has not accepted them gets one mail, from ten minutes after you save. Open both pages first and check the day."
+        : "This service sends no mail, so people read of them only in Octant. Open both pages first and check the day.",
+    "Save",
+  ],
+  "no-terms": [
+    "Take the terms away?",
+    "Nobody is asked to accept anything any more, and no page to sign in on links the privacy notice. What each account accepted is kept.",
+    "Take away",
+  ],
+  unused: [
+    "Delete accounts that nobody uses?",
+    "Each goes for good with its artifact library, once nobody has used it for so long. The time counts from today at the earliest.",
+    "Save",
   ],
   "sign-out": [
     "Sign out everything?",
@@ -95,6 +122,7 @@ const SURE = {
   ],
 };
 
+let mails = false;
 let leaves;
 const isOpen = () => document.body.hasAttribute("data-open");
 /** On the card while it is being opened, and over the page once it is. */
@@ -105,12 +133,13 @@ const say = (text, stays = false) => {
   if (isOpen() && !stays) leaves = setTimeout(() => say(""), TOAST_MS);
 };
 const day = (time) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
-/** A last day is one in UTC, wherever it is read. */
-const until = (lastDay) => {
-  if (lastDay === undefined) return "";
-  const says = { dateStyle: "medium", timeZone: "UTC" };
-  return ` until ${new Date(`${lastDay}T00:00:00Z`).toLocaleDateString(undefined, says)}`;
-};
+/** A day that somebody set is one in UTC, wherever it is read. */
+const lastDayOf = (typed) =>
+  new Date(`${typed}T00:00:00Z`).toLocaleDateString(undefined, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+const until = (lastDay) => (lastDay === undefined ? "" : ` until ${lastDayOf(lastDay)}`);
 const clock = (time) => new Date(time).toLocaleTimeString(undefined, { timeStyle: "short" });
 const when = (time) => `${day(time)}, ${clock(time)}`;
 const many = (number, one, more = `${one}s`) =>
@@ -203,7 +232,6 @@ const send = (path, value) => settled(post(path, value));
 let news;
 /** The code that was sent last, by what its answer is to say it is for. */
 let sent;
-let mails = false;
 async function showAsk() {
   clearTimeout(news);
   say("");
@@ -297,6 +325,11 @@ function lookAt(state) {
     ["Add a passkey", "#security"],
   );
   look(!state.mails, "This service sends no mail, so sign-in codes have to be read on the server.");
+  look(
+    state.signUp.mode !== "closed" && state.terms === undefined,
+    "New people may ask to sign up, and no page tells them your terms or what is kept about them.",
+    ["Add them", "#people"],
+  );
   look(
     state.met.some(({ what }) => what === "mail-failed"),
     "Mails could not be sent in the last day, and nobody can sign in with a code they never get.",
@@ -469,13 +502,28 @@ function showDay({ points, spanMs, spans }) {
   );
 }
 
-/** What is being typed or chosen is left alone until it is saved. */
-let editing = false;
+/** The forms that somebody types or chooses something in are left alone until that is saved. */
+const editing = new Set();
+for (const id of ["sign-up", "terms", "unused"]) at(id).oninput = () => editing.add(id);
 function showSignUp({ mode, mostPeople, perDay }) {
-  if (editing) return;
+  if (editing.has("sign-up")) return;
   for (const choice of document.getElementsByName("mode")) choice.checked = choice.value === mode;
   at("per-day").value = perDay;
   at("most-people").value = mostPeople;
+}
+
+function showTerms({ terms, unusedMonths }) {
+  at("terms-sum").textContent =
+    terms === undefined
+      ? "None yet, so nobody is asked to accept anything. A service for people you do not know needs them."
+      : `${terms.accepted.toLocaleString()} of ${many(terms.accounts, "account")} accepted these.`;
+  at("terms-none").hidden = terms === undefined;
+  if (!editing.has("terms")) {
+    at("terms-page").value = terms?.terms ?? "";
+    at("terms-privacy").value = terms?.privacy ?? "";
+    at("terms-from").value = terms?.from ?? "";
+  }
+  if (!editing.has("unused")) at("unused-months").value = unusedMonths ?? "";
 }
 
 /** What an account has a number for, by the word the server knows it by, and how a list says it. */
@@ -720,8 +768,11 @@ function showState(state, isNews) {
   showNow(state);
   showDay(state.day);
   showKeys(state);
+  mails = state.mails;
   showSignUp(state.signUp);
   showPlans(state.plans, isNews);
+  showTerms(state);
+  setBy = state.terms;
   const mayCome = {
     closed: "Sign-up is closed, so only addresses you add may sign in.",
     waiting: "New addresses wait here until you let them in.",
@@ -785,6 +836,12 @@ function showState(state, isNews) {
   );
 }
 
+/** The terms that stand, by which each line says whether its account accepted them. */
+let setBy;
+const WAYS = { "sign-in": "by signing in", octant: "in Octant" };
+const accepted = ({ at: time, by, from }) =>
+  `Accepted the terms from ${lastDayOf(from)}, ${WAYS[by] ?? ""} on ${when(time)}.`;
+
 let looksFor = 0;
 async function showPeople(isNews = false) {
   const asked = (looksFor += 1);
@@ -801,7 +858,7 @@ async function showPeople(isNews = false) {
     "found",
     answer.people.map((person) => {
       const { addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp } = person;
-      const { libraryBytes, mostBytes, numbers, plan } = person;
+      const { accepted: terms, goesAt, libraryBytes, mostBytes, numbers, plan } = person;
       const most = mostBytes === undefined ? "" : ` of ${roomSize(mostBytes)}`;
       const hasRoom = libraryBytes > 0 || numbers.room !== undefined;
       const hasOwn = Object.keys(numbers).length > 0;
@@ -817,14 +874,24 @@ async function showPeople(isNews = false) {
             : `Last used ${when(lastUsedAt)}`,
         hasAccount ? many(apps, "app or computer", "apps and computers") : "Has not signed in",
         hasRoom ? `Artifacts take ${roomSize(libraryBytes)}${most}, locked` : "",
+        hasAccount && setBy !== undefined && terms?.from !== setBy.from
+          ? "Has not accepted the terms"
+          : "",
+        goesAt === undefined ? "" : `Asked to be deleted, on ${day(goesAt)}`,
       ];
       const acts = [
         apps > 0 && actOn("Sign out", "sign-out", email),
         actOn("Remove", "remove", email),
         actOn("Block", "block", email),
         hasAccount && actOn("Delete account", "delete-account", email),
+        actOn("Forget", "forget", email),
       ];
       const choices = [boxed("acts", ...acts.filter(Boolean))];
+      if (terms !== undefined) {
+        const says = make("p", accepted(terms));
+        says.className = "quiet";
+        choices.push(says);
+      }
       if (hasAccount) {
         const [ofPlan, ofOwn] = [make("form"), make("form")];
         for (const form of [ofPlan, ofOwn]) form.className = "allowance";
@@ -986,19 +1053,45 @@ at("leave").onclick = async () => {
   say("Signed out.");
 };
 at("day-form").oninput = () => showDay(drawn);
-at("sign-up").oninput = () => {
-  editing = true;
-};
 at("sign-up").onsubmit = async (event) => {
   event.preventDefault();
   const mode = new FormData(at("sign-up")).get("mode");
   const perDay = Number(at("per-day").value);
   const mostPeople = Number(at("most-people").value);
-  editing = false;
+  editing.delete("sign-up");
   await act(
     { act: "sign-up", mode, perDay, mostPeople },
     `${mode}, ${perDay} a day, ${mostPeople} in all`,
   );
+};
+at("terms").onsubmit = async (event) => {
+  event.preventDefault();
+  const from = at("terms-from").value;
+  const value = {
+    act: "terms",
+    terms: at("terms-page").value.trim(),
+    privacy: at("terms-privacy").value.trim(),
+    from,
+  };
+  const held = setBy;
+  if (held?.from === from && held.terms === value.terms && held.privacy === value.privacy) {
+    return say("Nothing was changed.");
+  }
+  // Another link under the same day mails nobody again.
+  const asks = held?.from === from ? "corrected" : "terms";
+  if (await act(value, `that hold from ${lastDayOf(from)}`, asks, "")) editing.delete("terms");
+};
+at("terms-none").onclick = () => {
+  editing.delete("terms");
+  void act({ act: "no-terms" }, "");
+};
+at("unused").onsubmit = async (event) => {
+  event.preventDefault();
+  const typed = at("unused-months").value;
+  const months = typed === "" ? undefined : Number(typed);
+  const [about, asks] =
+    months === undefined ? ["are kept", "kept"] : [`are deleted after ${months} months`, "unused"];
+  if (await act({ act: "unused", months }, about, asks, "")) editing.delete("unused");
 };
 at("email").oninput = () => void showPeople();
 at("plan-shown").onchange = () => void showPeople();

@@ -11,10 +11,17 @@ import {
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
+import type { ConnectRole } from "@octant/contracts/octant-connect";
 import {
   connectCircleEntryText,
   nextConnectCircleEntry,
 } from "@octant/domain/octant-connect-circle";
+import {
+  CONNECT_LEAVING_MS,
+  connectShareEndPayload,
+  connectShareMarkPayload,
+} from "@octant/domain/octant-connect-policy";
+import { Circles } from "./circles.ts";
 import {
   computerMember,
   registration,
@@ -22,8 +29,9 @@ import {
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
-import { sha256Hex } from "./keys.ts";
-import { Library, LIBRARY_ORDER_MS } from "./library.ts";
+import { hmacBase64Url, sha256Hex } from "./keys.ts";
+import { Leaving } from "./leaving.ts";
+import { Library, LIBRARY_ORDER_MS, type LibraryProof } from "./library.ts";
 import {
   lockedFile,
   rowsAreOver,
@@ -33,7 +41,9 @@ import {
 } from "./library.test-support.ts";
 import { runAdmin } from "./adminCli.ts";
 import { GB } from "./allowances.ts";
+import type { Mail } from "./mail.ts";
 import { ConnectStore, type StoredEntry } from "./store.ts";
+import { Tally } from "./tally.ts";
 
 setDefaultTimeout(30_000);
 
@@ -75,13 +85,13 @@ interface Computer {
 }
 
 /** Signs a computer in, which says who it is and is on no list yet. */
-function computer(email = ME, identity = testKey()): Computer {
+function computer(email = ME, identity = testKey(), role: ConnectRole = "desktop"): Computer {
   hosts += 1;
   const hostId = decodeStableHostId(`11111111-1111-4111-8111-${String(hosts).padStart(12, "0")}`);
   const by = "email" as const;
   const signedIn = theStore().signIn({
     email,
-    registration: registration(testKey(), "computer"),
+    registration: registration(testKey(), role),
     by,
   });
   if (signedIn === undefined) throw new Error("Not signed in.");
@@ -709,6 +719,235 @@ describe("everything, ordered without a computer", () => {
     expect(stateOf(library, one).rows.map((each) => each.row)).toEqual([next.row as never]);
     expect(filesOnDisk(row.row)).toEqual([]);
     expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("over");
+  });
+});
+
+describe("the account itself", () => {
+  const SHARE = {
+    origin: "https://share.example.com",
+    reachedAt: "http://share:4100",
+    passKey: "k".repeat(43),
+  };
+  /** Who showed who the person is, and by what. */
+  let proofs = new Map<string, LibraryProof>();
+  let mails: Mail[] = [];
+  /** What the share service was asked, and whether it answers. */
+  let asked: Array<{ readonly url: string; readonly body: Record<string, unknown> }> = [];
+  let isShareThere = true;
+  let tally = new Tally(() => now);
+
+  afterEach(() => {
+    proofs = new Map();
+    mails = [];
+    asked = [];
+    isShareThere = true;
+  });
+
+  function leavingFrom(library: Library): Leaving {
+    const store = theStore();
+    const clock = () => now;
+    tally = new Tally(clock);
+    const proves = (entryId: string) => proofs.has(entryId);
+    return new Leaving({
+      store,
+      library,
+      circles: new Circles({ store, clock, changed: () => {}, proves, tellWaysIn: () => {} }),
+      signIn: {
+        proves,
+        proofOf: (entryId) => proofs.get(entryId),
+        mail: async (_what, mail) => mails.push(mail) > 0,
+      },
+      relay: { sweep: () => {} },
+      tally,
+      clock,
+      address: () => "https://connect.example.com",
+      share: SHARE,
+      fetch: async (url, init) => {
+        if (!isShareThere) throw new Error("It is away.");
+        asked.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return Response.json({ ended: 1 });
+      },
+    });
+  }
+
+  /** A phone, which is known by the key it signed in with. */
+  function phone(): {
+    readonly entryId: string;
+    readonly member: { role: "device"; publicKey: string };
+  } {
+    const key = testKey();
+    const by = "email" as const;
+    const entry = theStore().signIn({ email: ME, registration: registration(key, "device"), by });
+    if (entry === undefined) throw new Error("Not signed in.");
+    return { entryId: entry.entryId, member: { role: "device", publicKey: key.spki } };
+  }
+  const entryOf = ({ entryId }: { readonly entryId: string }): StoredEntry => {
+    const entry = theStore().entry(entryId);
+    if (entry === undefined) throw new Error("Signed out.");
+    return entry;
+  };
+
+  test("goes at once from a computer that could delete all of it, and later from others", async () => {
+    const { library, list, one, other } = await two();
+    const leaving = leavingFrom(library);
+    const third = computer();
+    list.accept(one, third);
+    const mobile = phone();
+    list.change(one, { kind: "accept", member: mobile.member });
+    const windowless = computer(ME, testKey(), "computer");
+    list.accept(one, windowless);
+    const waits = computer();
+    const may = (who: { readonly entryId: string }) => leaving.may(entryOf(who));
+    // Its own row, and one that it was given the keys of.
+    expect([may(one), may(other)]).toEqual(["now", "now"]);
+    // They were there all along, and have no right to that row.
+    expect([may(third), may(mobile)]).toEqual(["later", "later"]);
+    expect([may(windowless), may(waits)]).toEqual(["no", "no"]);
+    // Nobody is given more than was asked for, or sooner.
+    expect(leaving.leave(entryOf(third), "now")).toBe("not-allowed");
+    expect(leaving.leave(entryOf(waits), "later")).toBe("not-allowed");
+    expect(theStore().hasAccount(ME)).toBe(true);
+    expect(mails).toEqual([]);
+
+    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    expect(theStore().hasAccount(ME)).toBe(false);
+    expect(theStore().isListed(ME)).toBe(false);
+    expect(theStore().entry(one.entryId)).toBeUndefined();
+    expect(readdirSync(join(folder, "library"))).toEqual([]);
+    expect(mails.map(({ subject, to }) => [to, subject])).toEqual([
+      [ME, "Your Octant Connect account is deleted"],
+    ]);
+  });
+
+  test("cannot be ended by somebody in the person's mail while anything of theirs is there", async () => {
+    const { library, list, one } = await two();
+    const leaving = leavingFrom(library);
+    const thief = computer();
+    const theirs = new List(thief);
+    expect(leaving.may(entryOf(thief))).toBe("no");
+    // Not by letting the person's own computer in there and taking it off again either.
+    theirs.accept(thief, one);
+    theirs.remove(thief, one);
+    expect(leaving.may(entryOf(thief))).toBe("no");
+    list.stand();
+    expect(leaving.may(entryOf(thief))).toBe("no");
+    expect(leaving.may(entryOf(one))).toBe("now");
+    // Links count as much as the library does.
+    const row = list.row(one);
+    expect(await ends(library, one, list, [row.row])).toBeDefined();
+    const other = computer("other@example.com");
+    const own = new List(other);
+    theStore().departures.noteLink(entryOf(other).accountId, own.id, now + 1000);
+    const later = computer("other@example.com");
+    new List(later);
+    expect(leaving.may(entryOf(later))).toBe("no");
+    // Until the last of them can have ended.
+    now += 2000;
+    expect(leaving.may(entryOf(later))).toBe("now");
+  });
+
+  test("is what a computer had a say in until another took it off", async () => {
+    const { library, list, one, other } = await two();
+    const leaving = leavingFrom(library);
+    const third = computer();
+    list.accept(one, third);
+    proofs.set(phone().entryId, "server");
+    expect(leaving.leave(entryOf(third), "later")).toBeUndefined();
+    // One that signed itself out goes on having it, also while its next sign-in waits.
+    list.remove(other, other);
+    expect(leaving.may(entryOf(other))).toBe("no");
+    expect(leaving.mayKeep(entryOf(other))).toBe(true);
+    list.remove(one, third);
+    expect(leaving.mayKeep(entryOf(third))).toBe(false);
+    expect(leaving.keep(entryOf(third))).toBe("not-allowed");
+    expect(leaving.keep(entryOf(other))).toBeUndefined();
+    expect(leaving.keep(entryOf(other))).toBe("not-found");
+  });
+
+  test("goes after seven days when somebody who counts as the person asks, unless it is stopped", async () => {
+    const { library, one } = await two();
+    const leaving = leavingFrom(library);
+    const thief = computer();
+    const asks = phone();
+    expect(leaving.may(entryOf(asks))).toBe("no");
+    // A passkey says as much as the computer that added it could do.
+    proofs.set(asks.entryId, { passkeyAddedBy: thief.identity.fingerprint });
+    expect(leaving.may(entryOf(asks))).toBe("no");
+    proofs.set(asks.entryId, { passkeyAddedBy: one.identity.fingerprint });
+    expect(leaving.may(entryOf(asks))).toBe("later");
+    proofs.set(asks.entryId, "server");
+    expect(leaving.leave(entryOf(asks), "now")).toBe("not-allowed");
+    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    const { accountId } = entryOf(asks);
+    const { departures } = theStore();
+    const goesAt = now + CONNECT_LEAVING_MS;
+    expect(departures.order(accountId)?.dueAt).toBe(goesAt);
+    // Asking again neither puts it off nor mails the person again.
+    now += 1000;
+    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    expect(departures.order(accountId)?.dueAt).toBe(goesAt);
+    expect(mails.map(({ subject }) => subject)).toEqual([
+      "Your Octant Connect account will be deleted",
+    ]);
+    expect(mails[0]?.text).toContain(new Date(goesAt).toISOString().slice(0, 10));
+    expect(leaving.keep(entryOf(thief))).toBe("not-allowed");
+    expect(leaving.keep(entryOf(one))).toBeUndefined();
+    now = goesAt;
+    await leaving.sweep();
+    expect(theStore().hasAccount(ME)).toBe(true);
+
+    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    now += CONNECT_LEAVING_MS - 1;
+    await leaving.sweep();
+    expect(theStore().hasAccount(ME)).toBe(true);
+    now += 1;
+    await leaving.sweep();
+    expect(theStore().hasAccount(ME)).toBe(false);
+    expect(mails.at(-1)?.subject).toBe("Your Octant Connect account is deleted");
+  });
+
+  test("has its links ended by whoever keeps those, however long that takes", async () => {
+    const { library, one } = await two();
+    const leaving = leavingFrom(library);
+    const { accountId } = entryOf(one);
+    const mark = hmacBase64Url(SHARE.passKey, connectShareMarkPayload(accountId));
+    isShareThere = false;
+    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    await leaving.sweep();
+    expect(tally.problems().map(({ what }) => what)).toEqual([
+      "The share service did not end the links of a deleted account yet.",
+    ]);
+    isShareThere = true;
+    // It is left alone for a while after it did not answer.
+    now += 60_000;
+    await leaving.sweep();
+    expect(asked).toEqual([]);
+    now += 10 * 60_000;
+    await leaving.sweep();
+    const [first] = asked;
+    expect(first?.url).toBe("http://share:4100/api/v1/accounts/end");
+    const { expiresAt, signature } = first?.body ?? {};
+    const said = { shareOrigin: SHARE.origin, mark, expiresAt: Number(expiresAt) };
+    expect(first?.body).toEqual({ mark, expiresAt, signature });
+    expect(signature).toBe(hmacBase64Url(SHARE.passKey, connectShareEndPayload(said)));
+    // A pass that was given right before was good for five minutes, and those are over here.
+    await leaving.sweep();
+    expect(asked).toHaveLength(1);
+  });
+
+  test("has them ended again once nobody can hold a pass for one more", async () => {
+    const { library, one } = await two();
+    const leaving = leavingFrom(library);
+    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    // It was asked for at once, and the answer comes when such a pass is over.
+    expect(asked).toHaveLength(1);
+    now += 5 * 60_000 + 1;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await leaving.sweep();
+    expect(asked).toHaveLength(2);
+    now += 60_000;
+    await leaving.sweep();
+    expect(asked).toHaveLength(2);
   });
 });
 

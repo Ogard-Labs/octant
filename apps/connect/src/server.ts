@@ -8,6 +8,7 @@ import { handleApi, type ApiContext } from "./api.ts";
 import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
 import { carrierLimits, type CarrierLimits } from "./carrier.ts";
+import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
 import { LibraryApi, readBody } from "./libraryApi.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
@@ -22,6 +23,7 @@ import { ConnectRelay, isRelayPath, type RelayLimits, type SocketState } from ".
 import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
 import { Tally } from "./tally.ts";
+import { Telling } from "./telling.ts";
 
 /** An avatar is at most 96 KiB of text. Nothing else comes near, but for the files of a library. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -113,6 +115,27 @@ export function startConnectService(
   const network = new NetworkLimits(clock, () => tally.count("network-waits"));
   const library = new Library({ store, changed: (accountId) => relay.libraryChanged(accountId) });
   const libraryApi = new LibraryApi({ library, store, proofs, signIn, relay, network, clock });
+  // An account from before its use was written down counts from now.
+  store.departures.countFromNow();
+  const leaving = new Leaving({
+    store,
+    library,
+    circles,
+    signIn,
+    relay,
+    tally,
+    clock,
+    address: theAddress,
+    share: config.share,
+    fetch: dependencies.fetch ?? fetch,
+  });
+  const telling = new Telling({
+    store,
+    signIn,
+    address: theAddress,
+    mails: sendMail !== undefined,
+    clock,
+  });
   const context = (): ApiContext => ({
     address: theAddress(),
     mails: sendMail !== undefined,
@@ -122,6 +145,7 @@ export function startConnectService(
     proofs,
     relay,
     circles,
+    leaving,
     network,
     clock,
   });
@@ -172,7 +196,7 @@ export function startConnectService(
         if (wait > 0) return refusal("too-many", wait);
         const page =
           (await handlePasskeys(request, url, { address, signIn, store })) ??
-          (await handlePages(request, url, signIn, address));
+          (await handlePages(request, url, { address, signIn, store }));
         return page ?? refusal("not-found");
       } catch {
         // A failure names nothing about the request it came from.
@@ -213,10 +237,15 @@ export function startConnectService(
         });
 
   /** What it could not do now is done the next time, and says nothing about whose it was. */
-  const quietly = (work: Promise<void>) => {
-    work.catch(() => tally.problem("The disk with the artifact libraries could not be written."));
+  const quietly = (
+    work: Promise<void>,
+    problem = "The disk with the artifact libraries could not be written.",
+  ) => {
+    work.catch(() => tally.problem(problem));
   };
+  const leave = () => quietly(leaving.sweep(), "An account that is due could not be deleted.");
   signIn.tellLetIn();
+  leave();
   let outside = store.outsideVersion();
   const notice = setInterval(() => {
     const now = store.outsideVersion();
@@ -225,6 +254,8 @@ export function startConnectService(
     store.admissions.sweep();
     signIn.tellLetIn();
     relay.sweep();
+    // A command may have deleted an account, whose links end from here.
+    leave();
   }, NOTICE_MS);
   const sweep = setInterval(() => {
     signIn.sweep();
@@ -236,6 +267,8 @@ export function startConnectService(
     relay.sweep();
     pulse.beat(relay.use());
     quietly(library.sweep());
+    leave();
+    quietly(telling.sweep(), "What was mailed could not be written down.");
   }, SWEEP_MS);
   const lookOver = setInterval(() => quietly(library.lookOver()), LOOK_OVER_MS);
   quietly(library.lookOver());

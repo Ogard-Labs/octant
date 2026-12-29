@@ -262,6 +262,65 @@
                 <button id="plan-add" type="button">Add a plan</button>
                 <form id="plan-new" class="allowance" aria-label="A new plan" hidden></form>
               </section>
+              <section class="card" aria-labelledby="terms-title">
+                <h2 id="terms-title">Terms</h2>
+                <p id="terms-sum" class="quiet"></p>
+                <form id="terms" class="allowance">
+                  <label>
+                    Address of the terms
+                    <input
+                      id="terms-page"
+                      type="url"
+                      autocomplete="off"
+                      required
+                      maxlength="300"
+                      pattern="https://.+"
+                      title="An address that begins with https://"
+                      placeholder="https://"
+                    />
+                  </label>
+                  <label>
+                    Address of the privacy notice
+                    <input
+                      id="terms-privacy"
+                      type="url"
+                      autocomplete="off"
+                      required
+                      maxlength="300"
+                      pattern="https://.+"
+                      title="An address that begins with https://"
+                      placeholder="https://"
+                    />
+                  </label>
+                  <label>
+                    The day the terms hold from
+                    <input id="terms-from" type="date" required />
+                  </label>
+                  <p class="quiet">
+                    Every way to sign in links both pages, and signing in accepts the terms. Another
+                    day makes them a new version, and every account gets one mail about it. Give
+                    people 30 days.
+                  </p>
+                  <div class="acts">
+                    <button type="submit">Save</button>
+                    <button id="terms-none" class="danger" type="button" hidden>Take away</button>
+                  </div>
+                </form>
+              </section>
+              <section class="card" aria-labelledby="unused-title">
+                <h2 id="unused-title">Accounts nobody uses</h2>
+                <form id="unused" class="allowance">
+                  <label>
+                    Delete after this many months
+                    <input id="unused-months" type="number" min="6" max="120" placeholder="Never" />
+                  </label>
+                  <p class="quiet">
+                    A computer that is switched on uses its account. People get a mail 30 days
+                    before, and keep theirs by signing in. Leave it empty to keep every account.
+                  </p>
+                  <div class="acts"><button type="submit">Save</button></div>
+                </form>
+              </section>
             </div>
           </div>
         </section>

@@ -961,10 +961,14 @@ dt {
 #plan-add {
   margin-top: 16px;
 }
-#found :is(.allowance, .own) {
+#found :is(.allowance, .own, .quiet) {
   flex: 1 1 100%;
   margin-top: 4px;
   padding-left: 44px;
+}
+#found .allowance .quiet {
+  margin-top: 0;
+  padding-left: 0;
 }
 #found .own .allowance {
   margin-top: 12px;
@@ -1073,7 +1077,7 @@ dialog form {
     flex: 1;
     padding: 0 8px;
   }
-  #found :is(.acts, .allowance, .own) {
+  #found :is(.acts, .allowance, .own, .quiet) {
     padding-left: 0;
   }
 }

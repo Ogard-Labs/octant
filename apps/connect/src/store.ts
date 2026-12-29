@@ -23,11 +23,13 @@ import {
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
 import { ALLOWANCE_TABLES, Allowances, dayOf, STANDARD_PLAN } from "./allowances.ts";
+import { DEPARTURE_TABLES, Departures } from "./departures.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import { LibraryDisk } from "./libraryDisk.ts";
 import { LIBRARY_ACCOUNTS, LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
 import type { Clock } from "./limits.ts";
 import { Operators, OPERATOR_TABLES } from "./operators.ts";
+import { Terms, TERMS_TABLES } from "./terms.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 
 const SCHEMA_VERSION = 1;
@@ -102,6 +104,8 @@ const TABLES = `
   ${ALLOWANCE_TABLES}
   ${OPERATOR_TABLES}
   ${LIBRARY_TABLES}
+  ${TERMS_TABLES}
+  ${DEPARTURE_TABLES}
 `;
 
 /** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
@@ -329,6 +333,8 @@ export class ConnectStore {
   readonly allowances: Allowances;
   readonly operators: Operators;
   readonly library: LibraryRecords;
+  readonly terms: Terms;
+  readonly departures: Departures;
 
   constructor(dataDir: string, clock: Clock = Date.now) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -352,6 +358,8 @@ export class ConnectStore {
     this.allowances = new Allowances(this.#db, clock);
     this.operators = new Operators(this.#db, clock);
     this.library = new LibraryRecords(this.#db, new LibraryDisk(dataDir), clock);
+    this.terms = new Terms(this.#db, clock);
+    this.departures = new Departures(this.#db, clock);
     this.#orderCircles();
   }
 
@@ -477,6 +485,23 @@ export class ConnectStore {
     })();
   }
 
+  /** When each thing about an address was written down that is there still. */
+  addressDates(email: string): {
+    readonly listedAt: number | undefined;
+    readonly signedUpAt: number | undefined;
+    readonly waitsSince: number | undefined;
+    readonly blockedAt: number | undefined;
+  } {
+    const at = (sql: string) =>
+      this.#db.query<{ at: number }, [string]>(`${sql} WHERE email = ?`).get(email)?.at;
+    return {
+      listedAt: at("SELECT added_at AS at FROM listed_addresses"),
+      signedUpAt: at("SELECT at FROM signed_up"),
+      waitsSince: at("SELECT asked_at AS at FROM waiting_addresses"),
+      blockedAt: at("SELECT blocked_at AS at FROM blocked_addresses"),
+    };
+  }
+
   isListed(email: string): boolean {
     return this.#db.query("SELECT 1 FROM listed_addresses WHERE email = ?").get(email) !== null;
   }
@@ -494,6 +519,12 @@ export class ConnectStore {
       .get(email)?.account_id;
   }
 
+  accountMadeAt(accountId: string): number | undefined {
+    return this.#db
+      .query<{ at: number }, [string]>("SELECT created_at AS at FROM accounts WHERE account_id = ?")
+      .get(accountId)?.at;
+  }
+
   #accountFor(email: string): string {
     const held = this.accountId(email);
     if (held !== undefined) return held;
@@ -504,11 +535,48 @@ export class ConnectStore {
     return accountId;
   }
 
+  /** Deletes an account and all that is kept for it. Its address may sign in again and starts anew. */
   deleteAccount(email: string): boolean {
-    const accountId = this.accountId(email);
+    return this.#deleteWith(email, () => {});
+  }
+
+  /**
+   * The same for somebody who asked to be forgotten: the address is nowhere any
+   * more, but where it is kept out. The last one listed stays on the list,
+   * since a service that nobody may sign in to does not start.
+   */
+  forget(email: string): boolean {
+    let isKnown = false;
+    const hadAccount = this.#deleteWith(email, () => {
+      const isLast = this.isListed(email) && this.addresses().length === 1;
+      isKnown = this.isListed(email);
+      this.removeAddress(email);
+      if (isLast) this.addAddress(email);
+      if (this.admissions.stopWaiting(email)) isKnown = true;
+      if (this.operators.forget(email)) isKnown = true;
+    });
+    return hadAccount || isKnown;
+  }
+
+  /** Only a random number is left of it, by which its links are ended and no backup brings it back. */
+  #deleteWith(email: string, also: () => void): boolean {
+    const accountId = this.#db.transaction(() => {
+      const held = this.accountId(email);
+      if (held !== undefined) {
+        this.departures.noteDeleted(held);
+        this.#db.query("DELETE FROM accounts WHERE account_id = ?").run(held);
+      }
+      also();
+      return held;
+    })();
+    // What was deleted is still in what was written since the last time this was done.
+    this.#db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     if (accountId === undefined) return false;
-    this.#db.query("DELETE FROM accounts WHERE account_id = ?").run(accountId);
-    this.library.disk.removeAccount(accountId);
+    try {
+      this.library.disk.removeAccount(accountId);
+    } catch {
+      // Nothing names it any more, so it goes when the disk is looked over.
+    }
     return true;
   }
 
@@ -538,13 +606,24 @@ export class ConnectStore {
     readonly linkId: string;
     readonly name: string;
     readonly linkedAt: number;
+    readonly issuer: string;
+    readonly subject: string;
   }> {
     return this.#db
-      .query<{ link_id: string; name: string; linked_at: number }, [string]>(
-        "SELECT link_id, name, linked_at FROM provider_links WHERE account_id = ? ORDER BY linked_at",
+      .query<
+        {
+          linkId: string;
+          name: string;
+          linkedAt: number;
+          issuer: string;
+          subject: string;
+        },
+        [string]
+      >(
+        `SELECT link_id AS linkId, name, linked_at AS linkedAt, issuer, subject
+         FROM provider_links WHERE account_id = ? ORDER BY linked_at`,
       )
-      .all(accountId)
-      .map((row) => ({ linkId: row.link_id, name: row.name, linkedAt: row.linked_at }));
+      .all(accountId);
   }
 
   /** False when that provider account is linked already, here or to someone else. */
@@ -679,6 +758,8 @@ export class ConnectStore {
       readonly subject: string;
       readonly name: string;
     };
+    /** The day of the terms that the person was told signing in accepts. */
+    readonly accepts?: string | undefined;
   }): StoredEntry | undefined {
     return this.#db.transaction(() => {
       if (!this.isListed(input.email)) return undefined;
@@ -732,6 +813,8 @@ export class ConnectStore {
           linkId,
           now,
         );
+      this.departures.used(accountId);
+      if (input.accepts !== undefined) this.terms.accept(accountId, input.accepts, "sign-in");
       return this.entryByKey(fingerprint);
     })();
   }
@@ -773,6 +856,7 @@ export class ConnectStore {
     this.#db
       .query("UPDATE entries SET last_used_at = ? WHERE entry_id = ?")
       .run(now, entry.entryId);
+    this.departures.used(entry.accountId);
   }
 
   updateEntry(
@@ -1131,7 +1215,8 @@ export class ConnectStore {
    * so a device signed out since the backup stays out. What this service has
    * of the circles since then is kept, and sign-up is closed. An account that
    * came since is kept when it has an artifact library, which nobody else may
-   * have. Whoever runs this lists its address again to let that person in.
+   * have. Whoever runs this lists its address again to let that person in. One
+   * that was deleted stays deleted.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -1160,9 +1245,11 @@ export class ConnectStore {
       this.#db.transaction(() => {
         const known = this.#db.query<CircleRow, []>(NAMED_CIRCLES).all().map(namedCircleOf);
         this.#db.exec("CREATE TEMP TABLE kept_order AS SELECT * FROM main.circle_order");
+        // With a library in it, or begun by somebody who had deleted the one that the backup has.
         this.#db.exec(
           `CREATE TEMP TABLE kept_accounts AS SELECT * FROM main.accounts
-           WHERE account_id IN (${LIBRARY_ACCOUNTS})`,
+           WHERE account_id IN (${LIBRARY_ACCOUNTS}) OR email IN (
+             SELECT email FROM backup.accounts JOIN main.deleted_accounts USING (account_id))`,
         );
         this.#db.exec("CREATE TEMP TABLE here AS SELECT email FROM main.accounts");
         this.#db.exec(
@@ -1174,6 +1261,8 @@ export class ConnectStore {
            FROM main.account_plans JOIN main.accounts USING (account_id)`,
         );
         const library = this.library.setAside();
+        const terms = this.terms.setAside();
+        const departures = this.departures.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
         for (const table of [...RESTORED_TABLES, ...optional]) {
@@ -1186,6 +1275,7 @@ export class ConnectStore {
         );
         this.#db.exec("INSERT OR IGNORE INTO main.accounts SELECT * FROM kept_accounts");
         this.#db.exec("DROP TABLE kept_accounts");
+        departures.keepGone(tables);
         // Whoever had an account here keeps the plan and the numbers it had, also when it had
         // none, and also when it is another account of the same address that comes back.
         this.#db.exec(
@@ -1254,6 +1344,8 @@ export class ConnectStore {
         this.#orderCircles();
         for (const circle of known) this.#keepAfterRestore(circle);
         library.putBack(tables);
+        terms.putBack(tables);
+        departures.putBack(tables);
         // Whoever puts a backup back looks at it first, and then lets new people in.
         this.admissions.setRules({ mode: "closed" });
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");

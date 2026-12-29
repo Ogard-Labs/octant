@@ -575,6 +575,23 @@ close a share by that name, turn sharing off for an account, or block the accoun
 | A person's word about whom their computers have met, and whom they blocked                                                 | It is taken back, or the account is removed |
 | An invitation and its answers, locked, with the accounts they came from                                                    | It is answered or ends, seven days at most  |
 
+### When an account goes
+
+[Deleting an account](connect-terms-and-data.md#deleting-the-account) says who may and when. With
+shares it also:
+
+- says which shares the person owns, that those people lose them, and that the person's own
+  place in what others share goes too.
+- signs a `close` for each share the person owns and a `left` for each they were given, on a
+  computer that may do it at once. Being in on the signed list that stood when each was opened or
+  given is part of what makes it one, so the service notes that list with each.
+- closes no share by a signed entry when it goes in seven days, so the others [keep what they
+  have](#what-the-service-does).
+
+**What stays on the service** is each access list for a year, with the signed lists and cards
+that show who signed it, so that the others learn that a share is over and can check it. None of
+it holds an address or a name.
+
 ## Threats
 
 | Who                                                   | Can                                                                                                                                                                                                                                                                               | Cannot                                                                                                                                                                           |

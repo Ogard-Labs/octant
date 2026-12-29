@@ -15,7 +15,11 @@ import {
   STANDARD_PLAN,
   typeMost,
 } from "./allowances.ts";
+import { copyOf, isKept } from "./copy.ts";
+import { monthsFrom, UNUSED_MONTHS } from "./departures.ts";
+import { termsSentences } from "./mail.ts";
 import { ConnectStore } from "./store.ts";
+import { readTerms } from "./terms.ts";
 
 const USAGE = `Octant Connect, on the server that runs it:
 
@@ -28,6 +32,15 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect delete-account <email>    delete an address's account and all that is kept for it
   octant-connect block <email>             remove an address and keep it from signing up
   octant-connect unblock <email>           let it ask again; it is not added
+
+  octant-connect terms                     what people accept by signing in, and how many have
+  octant-connect terms <terms> <privacy> <day>
+                                           the addresses of the terms and of the privacy notice,
+                                           and the day these terms hold from
+  octant-connect terms none                nothing to accept any more
+  octant-connect copy <email>              print all that is kept about an address, for its person
+  octant-connect forget <email>            delete all of that, for a person who asks for it
+  octant-connect unused <months>           delete accounts that nobody uses for so long, or never
 
   octant-connect sign-up                   whether new people may sign up, and how many
   octant-connect sign-up <how>             closed, waiting (you let each one in) or open
@@ -212,6 +225,59 @@ function lastDayOf(
   return allowances.isOver(lastDay) ? failed("That day has gone by.", 2) : { lastDay };
 }
 
+const isDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
+
+/** What people accept, and how many of them have. */
+function termsNow({ departures, terms }: ConnectStore): string {
+  const current = terms.current();
+  if (current === undefined) return "There are no terms, so nobody is asked to accept any.";
+  const { from, privacy, terms: page } = current;
+  const { accepted, accounts } = terms.progress(from);
+  const toTell = departures.termsToTell(from).length;
+  return [
+    `Terms:           ${page}`,
+    `Privacy notice:  ${privacy}`,
+    `Hold from:       ${from}`,
+    `${String(accepted)} of ${count(accounts, "account")} accepted them.${
+      toTell === 0
+        ? ""
+        : ` ${count(toTell, "account gets", "accounts get")} one mail about them, from ten minutes after you set them, if this service sends mail.`
+    }`,
+  ].join("\n");
+}
+
+function termsCommand(words: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
+  const [first, privacy, from, ...more] = words;
+  if (first === undefined) return done(termsNow(store));
+  if (first === "none" && privacy === undefined) {
+    store.terms.set(undefined);
+    return done(termsNow(store));
+  }
+  if (privacy === undefined || from === undefined || more.length > 0) return failed(USAGE, 2);
+  const typed = readTerms({ terms: first, privacy, from });
+  if (typed === "link") return failed("Both pages are https addresses.", 2);
+  if (typed === "day") return failed("That is a day such as 2027-12-31.", 2);
+  store.terms.set(typed);
+  return done(termsNow(store));
+}
+
+function unusedNow({ departures }: ConnectStore): string {
+  const months = departures.unusedMonths();
+  return months === undefined
+    ? "No account is deleted for not being used."
+    : `An account that nobody uses for ${String(months)} months is deleted, and none before ${isDay(monthsFrom(departures.unusedSetAt(), months))}. Its person is mailed 30 days before that, and keeps it by signing in. Without mail on this service nobody can be told, and none is deleted.`;
+}
+
+/** Why an address is there still after it was forgotten. */
+function whyKept(email: string, store: ConnectStore): string {
+  if (store.isListed(email)) {
+    return " The address stays on the list, since it is the last one there, and a service that nobody may sign in to does not start.";
+  }
+  return store.addressDates(email).blockedAt === undefined
+    ? ""
+    : " It stays blocked, and the address is kept for that alone.";
+}
+
 /** How much accounts may keep and share, which takes more words than the other commands. */
 function allowance(words: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
   const { allowances } = store;
@@ -337,6 +403,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
   const [command, argument, ...rest] = args;
   if (command === "allowance") return allowance(args.slice(1), store);
   if (command === "plan") return plan(args.slice(1), store);
+  if (command === "terms") return termsCommand(args.slice(1), store);
   if (command === undefined || rest.length > 0) return failed(USAGE, 2);
   if (command === "people" && argument === undefined) {
     const people = store.addresses();
@@ -348,11 +415,10 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
   }
   if (command === "waiting" && argument === undefined) {
     const waiting = store.admissions.waiting();
-    const day = (at: number) => new Date(at).toISOString().slice(0, 10);
     return done(
       waiting.length === 0
         ? "Nobody waits."
-        : waiting.map(({ askedAt, email }) => `${day(askedAt)}  ${email}`).join("\n"),
+        : waiting.map(({ askedAt, email }) => `${isDay(askedAt)}  ${email}`).join("\n"),
     );
   }
   if (command === "panel-reset" && argument === undefined) {
@@ -374,6 +440,19 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     if (argument !== "on" && argument !== "off") return failed("It is on or off.", 2);
     store.library.setRules({ takes: argument === "on" });
     return done(libraryNow(store));
+  }
+  if (command === "unused") {
+    if (argument === undefined) return done(unusedNow(store));
+    const { least, most } = UNUSED_MONTHS;
+    const months = /^\d{1,3}$/.test(argument) ? Number(argument) : 0;
+    if (argument !== "never" && (months < least || months > most)) {
+      return failed(
+        `That is a whole number of months from ${String(least)} to ${String(most)}, or never.`,
+        2,
+      );
+    }
+    store.departures.setUnusedMonths(argument === "never" ? undefined : months);
+    return done(unusedNow(store));
   }
   if (argument === undefined) return failed(USAGE, 2);
   if (command === "library-each" || command === "library-all") {
@@ -422,7 +501,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "remove":
       return store.removeAddress(email)
         ? done(
-            `${email} may no longer sign in, and its apps and computers are signed out. Its passkeys are gone, and its account is kept until you run delete-account.`,
+            `${email} may no longer sign in, and its apps and computers are signed out. Its passkeys are gone, and its account is kept until you run delete-account or forget.`,
           )
         : failed(`${email} was not on the list.`);
     case "block":
@@ -437,10 +516,28 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
         : failed(`${email} was not blocked.`);
     case "code": {
       const code = mintServerCode();
-      return store.setServerCode(email, code.replaceAll("-", ""))
-        ? done(`${code}\nIt works once, for ten minutes. Type it where the app asks for a code.`)
-        : failed(`${email} is not on the list. Add it first.`);
+      if (!store.setServerCode(email, code.replaceAll("-", ""))) {
+        return failed(`${email} is not on the list. Add it first.`);
+      }
+      const terms = store.terms.current();
+      const accepts =
+        terms === undefined
+          ? []
+          : ["Tell whoever types it:", ...termsSentences(terms, "this Octant Connect")];
+      const works = "It works once, for ten minutes. Type it where the app asks for a code.";
+      return done([code, works, ...accepts].join("\n"));
     }
+    case "copy": {
+      if (!isKept(store, email)) return failed(`Nothing is kept about ${email}.`);
+      const copy = copyOf(store, email, { at: Date.now(), where: "this Octant Connect" });
+      return done(JSON.stringify(copy, null, 2));
+    }
+    case "forget":
+      return store.forget(email)
+        ? done(
+            `Forgot ${email}: its account with all that was kept there, its places on the lists, and its name in the panel's log.${whyKept(email, store)} Its published links end within a minute, while the service runs. Nothing was mailed about it. Backups from before still hold it. Restored here they do not bring the account back, but on another server they do.`,
+          )
+        : failed(`Nothing is kept about ${email}.${whyKept(email, store)}`);
     case "sign-out": {
       const ended = count(store.signOutAddress(email), "app or computer", "apps and computers");
       return done(`Signed out ${ended} for ${email}.`);
@@ -448,7 +545,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "delete-account":
       return store.deleteAccount(email)
         ? done(
-            `Deleted the account of ${email}: its list, passkeys, provider links, profile, thread settings and artifact library. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
+            `Deleted the account of ${email}: its list, passkeys, provider links, profile, thread settings and artifact library. The address may sign in again, and starts anew. Pairings on each computer are untouched. Its published links end within a minute, while the service runs.`,
           )
         : failed(`${email} has no account.`);
     default:

@@ -30,6 +30,7 @@ import {
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import { authenticatorSetup, authenticatorStep, mintAuthenticatorSecret } from "./authenticator.ts";
 import type { PanelConfig } from "./config.ts";
+import { UNUSED_MONTHS } from "./departures.ts";
 import { hmacBase64Url, mintDigits, mintToken, sameText, sha256Hex } from "./keys.ts";
 import { type Clock, WindowCounter } from "./limits.ts";
 import { panelCodeMail, panelWaysMail, type PanelWayChange, time } from "./mail.ts";
@@ -41,11 +42,13 @@ import {
   read,
   usePasskeyOptions,
 } from "./passkeys.ts";
+import { FORGOTTEN } from "./operators.ts";
 import type { Pulse } from "./pulse.ts";
 import type { ConnectRelay } from "./relay.ts";
 import type { SignIn } from "./signIn.ts";
 import type { ConnectStore } from "./store.ts";
 import type { Tally } from "./tally.ts";
+import { readTerms } from "./terms.ts";
 import { CertificateWatch, readVitals } from "./vitals.ts";
 import { checkAssertion, readNewPasskey } from "./webauthn.ts";
 
@@ -98,6 +101,7 @@ const ABOUT_AN_ADDRESS = [
   "unblock",
   "sign-out",
   "delete-account",
+  "forget",
 ] as const;
 const Most = Schema.String.check(Schema.isMaxLength(20));
 const LastDay = Schema.String.check(Schema.isMaxLength(10));
@@ -140,6 +144,23 @@ const decodeAct = Schema.decodeUnknownSync(
           lastDay: LastDay,
         }),
       ).check(Schema.isMinLength(1), Schema.isMaxLength(ALLOWANCE_NUMBERS.length)),
+    }),
+    /** The two pages, and the day that the terms on the first of them hold from. */
+    Schema.Struct({
+      act: Schema.Literal("terms"),
+      terms: text(500),
+      privacy: text(500),
+      from: LastDay,
+    }),
+    Schema.Struct({ act: Schema.Literal("no-terms") }),
+    /** Without a number no account is deleted for not being used. */
+    Schema.Struct({
+      act: Schema.Literal("unused"),
+      months: Schema.optional(
+        Schema.Int.check(
+          Schema.isBetween({ minimum: UNUSED_MONTHS.least, maximum: UNUSED_MONTHS.most }),
+        ),
+      ),
     }),
     Schema.Struct({ act: Schema.Literal("remove-passkey"), name: Name }),
     Schema.Struct({ act: Schema.Literal("remove-authenticator") }),
@@ -676,7 +697,8 @@ export class Panel {
       )
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
-    const { admissions, allowances, library, operators } = store;
+    const { admissions, allowances, departures, library, operators, terms } = store;
+    const current = terms.current();
     const app = operators.authenticator();
     const { allBytes, takes } = library.rules();
     const having = allowances.accountsByPlan();
@@ -712,6 +734,8 @@ export class Panel {
         accounts: having.get(planId) ?? 0,
         numbers: typed(numbers),
       })),
+      ...(current === undefined ? {} : { terms: { ...current, ...terms.progress(current.from) } }),
+      unusedMonths: departures.unusedMonths(),
       passkeys: operators.passkeys().map(({ addedAt, lastUsedAt, name }) => ({
         name,
         addedAt,
@@ -727,7 +751,7 @@ export class Panel {
 
   #people(find: string, plan: string): object {
     const { relay, store } = this.#on;
-    const { allowances } = store;
+    const { allowances, departures, terms } = store;
     const online = new Map(relay.use().accounts.map((each) => [each.accountId, each.connections]));
     const kept = new Map(store.library.accounts().map((each) => [each.accountId, each.bytes]));
     // One more than is shown, to say that there are more.
@@ -758,6 +782,8 @@ export class Panel {
               { most: typeMost(number, most), lastDay },
             ]),
           ),
+          accepted: terms.accepted(accountId),
+          goesAt: departures.order(accountId)?.dueAt,
         };
       }),
     };
@@ -875,6 +901,25 @@ export class Panel {
     return `${email}: ${said.join(", ")}`;
   }
 
+  #setTerms({ from, privacy, terms: page }: ActOf<"terms">): Changed {
+    const { terms } = this.#on.store;
+    const next = readTerms({ terms: page, privacy, from });
+    if (typeof next === "string") return { kind: "invalid" };
+    const held = terms.current();
+    if (held?.from === next.from && held.terms === next.terms && held.privacy === next.privacy) {
+      return { kind: "not-found" };
+    }
+    terms.set(next);
+    return `that hold from ${next.from}: ${next.terms} and ${next.privacy}`;
+  }
+
+  #setUnused({ months }: ActOf<"unused">): Changed {
+    const { departures } = this.#on.store;
+    if (departures.unusedMonths() === months) return { kind: "not-found" };
+    departures.setUnusedMonths(months);
+    return months === undefined ? "are kept" : `are deleted after ${String(months)} months`;
+  }
+
   #do(act: Act, session: Session): Response {
     const { relay, signIn, store } = this.#on;
     const { admissions, operators } = store;
@@ -909,6 +954,15 @@ export class Panel {
         return changed(this.#givePlan(act));
       case "allowance":
         return changed(this.#changeNumbers(act));
+      case "terms":
+        return changed(this.#setTerms(act));
+      case "no-terms": {
+        const had = store.terms.current() !== undefined;
+        store.terms.set(undefined);
+        return done(act.act, "", had);
+      }
+      case "unused":
+        return changed(this.#setUnused(act));
     }
     if (act.act === "remove-passkey" || act.act === "remove-authenticator") {
       const about = act.act === "remove-passkey" ? act.name : "";
@@ -942,6 +996,8 @@ export class Panel {
         return done(act.act, email, store.signOutAddress(email) > 0);
       case "delete-account":
         return done(act.act, email, store.deleteAccount(email));
+      case "forget":
+        return done(act.act, FORGOTTEN, store.forget(email));
     }
   }
 }

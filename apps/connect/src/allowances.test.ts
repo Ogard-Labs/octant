@@ -41,6 +41,12 @@ function open(): ConnectStore {
   store = new ConnectStore(folder, () => now);
   return store;
 }
+/** Another server, which knows nobody yet. */
+function openNew(): ConnectStore {
+  store?.close();
+  store = new ConnectStore(join(folder, "new"), () => now);
+  return store;
+}
 /** Signs somebody in, which makes the account. */
 function account(held: ConnectStore, email: string): string {
   held.addAddress(email);
@@ -167,11 +173,15 @@ describe("what an account may have", () => {
     held.allowances.setOwn(me, "room", undefined);
     held.allowances.setOwn(me, "links", { most: 3, lastDay: undefined });
     held.allowances.setStandard({ room: 200 * MB });
-    held.deleteAccount(BEN);
     expect(held.restore(copy).status).toBe("restored");
     // Taking a number back is one of the things that were done since.
     expect(held.allowances.of(me)).toEqual({ ...STANDARD, room: 200 * MB, links: 3 });
     expect(held.allowances.of(ben)).toEqual({ ...STANDARD, room: 25 * GB });
+    // Where nothing was done since, each has what it had then.
+    const fresh = openNew();
+    expect(fresh.restore(copy).status).toBe("restored");
+    expect(fresh.allowances.of(me)).toEqual({ ...STANDARD, room: 25 * GB });
+    expect(fresh.allowances.of(ben)).toEqual({ ...STANDARD, room: 25 * GB });
   });
 
   test("a backup's account gets what the one of the same address has now", () => {
@@ -181,15 +191,29 @@ describe("what an account may have", () => {
       held.allowances.setOwn(account(held, email), "room", { most: 25 * GB, lastDay: undefined });
     }
     held.backup(copy);
-    // Both begin again, and only one of them is given a number.
-    for (const email of [ME, BEN]) held.deleteAccount(email);
-    const [me] = [account(held, ME), account(held, BEN)];
-    held.allowances.setOwn(me, "links", { most: 3, lastDay: "2027-12-31" });
-    expect(held.restore(copy).status).toBe("restored");
-    const now = (email: string) => held.allowances.own(held.accountId(email) ?? "");
-    expect(held.accountId(ME)).not.toBe(me);
+    // Both begin again elsewhere, and only one of them is given a number.
+    const fresh = openNew();
+    const [me] = [account(fresh, ME), account(fresh, BEN)];
+    fresh.allowances.setOwn(me, "links", { most: 3, lastDay: "2027-12-31" });
+    expect(fresh.restore(copy).status).toBe("restored");
+    const now = (email: string) => fresh.allowances.own(fresh.accountId(email) ?? "");
+    expect(fresh.accountId(ME)).not.toBe(me);
     expect([...now(ME)]).toEqual([["links", { most: 3, lastDay: "2027-12-31" }]]);
     expect([...now(BEN)]).toEqual([]);
+  });
+
+  test("an account that somebody began after deleting the backup's keeps what it has", () => {
+    const held = open();
+    const copy = join(folder, "copy.sqlite");
+    held.allowances.setOwn(account(held, ME), "room", { most: 25 * GB, lastDay: undefined });
+    const plus = held.allowances.makePlan("Plus", new Map([["links", 50]]))?.planId ?? "";
+    held.backup(copy);
+    held.deleteAccount(ME);
+    const me = account(held, ME);
+    held.allowances.givePlan(me, { planId: plus, lastDay: undefined });
+    expect(held.restore(copy).status).toBe("restored");
+    expect(held.accountId(ME)).toBe(me);
+    expect(held.allowances.of(me)).toEqual({ ...STANDARD, links: 50 });
   });
 
   test("a backup from before there were such numbers takes none away", () => {
@@ -272,7 +296,6 @@ describe("a plan", () => {
     held.backup(copy);
     held.allowances.givePlan(me, { planId: team, lastDay: undefined });
     held.allowances.changePlan(plus, { numbers: new Map([["room", 50 * GB]]) });
-    held.deleteAccount(BEN);
     expect(held.restore(copy).status).toBe("restored");
     expect(held.allowances.heldPlan(me)).toEqual({ planId: team, lastDay: undefined });
     // What the plan is here holds, and not what it was in the backup.
@@ -293,19 +316,15 @@ describe("a plan", () => {
     held.allowances.givePlan(ben, { planId: team, lastDay: "2027-12-31" });
     const copy = join(folder, "copy.sqlite");
     held.backup(copy);
-    const fresh = new ConnectStore(join(folder, "new"), () => now);
-    try {
-      fresh.allowances.changePlan(STANDARD_PLAN, { name: "Free" });
-      const here = plan(fresh, "PLUS", { room: 30 * GB });
-      expect(fresh.restore(copy).status).toBe("restored");
-      expect(fresh.allowances.plans().map(({ name }) => name)).toEqual(["Free", "PLUS", "Team"]);
-      expect(fresh.allowances.heldPlan(me)).toEqual({ planId: here, lastDay: undefined });
-      expect(fresh.allowances.of(me).room).toBe(30 * GB);
-      expect(fresh.allowances.heldPlan(ben)).toEqual({ planId: team, lastDay: "2027-12-31" });
-      expect(fresh.allowances.of(ben).links).toBe(9);
-    } finally {
-      fresh.close();
-    }
+    const fresh = openNew();
+    fresh.allowances.changePlan(STANDARD_PLAN, { name: "Free" });
+    const here = plan(fresh, "PLUS", { room: 30 * GB });
+    expect(fresh.restore(copy).status).toBe("restored");
+    expect(fresh.allowances.plans().map(({ name }) => name)).toEqual(["Free", "PLUS", "Team"]);
+    expect(fresh.allowances.heldPlan(me)).toEqual({ planId: here, lastDay: undefined });
+    expect(fresh.allowances.of(me).room).toBe(30 * GB);
+    expect(fresh.allowances.heldPlan(ben)).toEqual({ planId: team, lastDay: "2027-12-31" });
+    expect(fresh.allowances.of(ben).links).toBe(9);
   });
 });
 
