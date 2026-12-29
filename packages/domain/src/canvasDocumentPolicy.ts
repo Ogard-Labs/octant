@@ -416,15 +416,19 @@ const OCTANT_ADDRESS = /(?:\]\(\s*<?|<|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?)octant:/g
  * The text with each inline link to a Canvas, a thread or a Project file
  * written as its name alone, as a share and every export carry it: what it
  * names is the host's to check, and a reader elsewhere may open none of it. A
- * file's path stays behind with the link.
+ * file's path stays behind with the link. A link whose address `keeps` names
+ * stays as it is.
  */
-export function canvasPlainInlineReferences(text: string): string {
+export function canvasPlainInlineReferences(
+  text: string,
+  keeps: (href: string) => boolean = () => false,
+): string {
   if (!/octant:/iu.test(text)) return text;
   const masked = maskCode(text);
   let out = "";
   let cursor = 0;
   for (const link of octantLinks(masked)) {
-    if (canvasInlineReference(link.href) === undefined) continue;
+    if (canvasInlineReference(link.href) === undefined || keeps(link.href)) continue;
     out +=
       text.slice(cursor, link.start) +
       text.slice(link.start + 1, link.start + 1 + link.label.length);

@@ -44,11 +44,12 @@ const CANVAS_OWN_FIELDS = [
 ] as const;
 
 /** Equality that ignores the order keys were written in. */
-function sameValue(left: unknown, right: unknown): boolean {
-  return stableJson(left) === stableJson(right);
+export function sameCanvasValue(left: unknown, right: unknown): boolean {
+  return stableCanvasJson(left) === stableCanvasJson(right);
 }
 
-function stableJson(value: unknown): string {
+/** The same text for the same value, whatever order its keys were written in. */
+export function stableCanvasJson(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) =>
     inner !== null && typeof inner === "object" && !Array.isArray(inner)
       ? Object.fromEntries(
@@ -69,7 +70,7 @@ const blockChangeId = (block: Pick<CanvasBlock, "blockId">): string =>
  * the Canvas is checked; those values follow the sheet, whose change is
  * decided on its own, so they are never a decision of the reading block's.
  */
-function ownSettings(block: CanvasBlock): unknown {
+export function canvasBlockOwnSettings(block: CanvasBlock): unknown {
   if (block.kind === "chart" && block.sourceSheet !== undefined) {
     const { series: _series, ...own } = block;
     return own;
@@ -94,7 +95,7 @@ type Look = CanvasDefinition["designSystem"];
  * no look leaves it as it is, as removing a look does.
  */
 function wearing(block: CanvasBlock, from: Look, to: Look): CanvasBlock {
-  if (to === undefined || sameValue(from, to)) return block;
+  if (to === undefined || sameCanvasValue(from, to)) return block;
   return canvasDesignWearingLook(block, to, from);
 }
 
@@ -215,7 +216,7 @@ export function canvasSuggestionChanges(
   proposed: CanvasDefinition,
 ): ReadonlyArray<CanvasSuggestionChange> {
   const changes: Array<CanvasSuggestionChange> = [];
-  if (CANVAS_OWN_FIELDS.some((field) => !sameValue(base[field], proposed[field]))) {
+  if (CANVAS_OWN_FIELDS.some((field) => !sameCanvasValue(base[field], proposed[field]))) {
     changes.push({ changeId: "canvas", kind: "canvas" });
   }
   const baseById = new Map(base.blocks.map((block) => [String(block.blockId), block]));
@@ -243,9 +244,9 @@ export function canvasSuggestionChanges(
     } else if (after === undefined) {
       changes.push({ changeId: blockChangeId(block), kind: "removed", blockId: block.blockId });
     } else if (
-      !sameValue(
-        ownSettings(wearing(before, base.designSystem, proposed.designSystem)),
-        ownSettings(after),
+      !sameCanvasValue(
+        canvasBlockOwnSettings(wearing(before, base.designSystem, proposed.designSystem)),
+        canvasBlockOwnSettings(after),
       )
     ) {
       changes.push({ changeId: blockChangeId(block), kind: "changed", blockId: block.blockId });
