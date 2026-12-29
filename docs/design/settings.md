@@ -799,7 +799,7 @@ this computer's or an endpoint's, or this computer's while that endpoint cannot
 be used, with **Choose a voice…** or **Change…**), the
 Microphone dictation records from on this computer, a Test
 microphone row that plays a
-short clip back on this computer, the image profiles, custom image
+short clip back on this computer, the image providers, custom image
 sources (a row per source that says what it runs), with **Add image source**,
 **Add image provider** and **Add video provider** each the last row of its list,
 the secondary button in words alone (it opens its form below, not a menu, so it
@@ -810,9 +810,9 @@ aloud are one **Speech** section with that one line. Notices over the page's fir
 heading said the same thing four times. The form's fields stand as Settings rows, label at
 the start and control on the content edge, since labels over fields in two
 columns read as a form of its own among the page's rows,
-and, once two image profiles are ready, **Used without asking** with one
-select, **Image profile used without asking** (First ready profile, then each ready
-profile by name), the profile a general or folder thread at Full access, or
+and, once two image providers are ready, **Used without asking** with one
+select, **Image provider used without asking** (First ready provider, then each ready
+provider by name), the one a general or folder thread at Full access, or
 outside Strict, uses instead of asking when its Project keeps no choice (maintainer decision,
 2026-12-07). The Provider catalog lists every bundled driver of both kinds and
 sends each one to the page that configures it. A sign-in
@@ -850,7 +850,7 @@ the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; a
 section whose rows all differ is named once by its heading ("except Agents and
 Coordinator playbooks"); it wraps where the window is narrow, since the exceptions are the point of it. A row
-most windows do not draw, such as the choice between two image profiles, is left
+most windows do not draw, such as the choice between two image providers, is left
 out, and so is a row the page does not have now: one this window cannot draw, such as
 phone notifications where the computer sends none, one that is still being read or could
 not be read, one that comes with a switch that is off, such as the two under Thread

@@ -66,7 +66,7 @@ describe("ProviderCreateForm presentation limits", () => {
     expect(await screen.findByRole("option", { name: "OpenAI-compatible HTTP" })).toBeVisible();
   });
 
-  it("keeps image creation disabled when host credential storage is unavailable", async () => {
+  it("says a browser cannot add an image provider instead of drawing a form to fill in", async () => {
     const user = userEvent.setup();
     render(
       <ProviderCreateForm
@@ -78,8 +78,11 @@ describe("ProviderCreateForm presentation limits", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Add image provider" }));
-    expect(screen.getByRole("button", { name: "Add OpenAI image profile" })).toBeDisabled();
-    expect(screen.getByLabelText("API key")).toBeDisabled();
+    expect(screen.getByTestId("provider-keys-desktop-only")).toHaveTextContent(
+      "Add this provider in the desktop app.",
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.queryByLabelText("API key")).toBeNull();
   });
 
   it("passes the image configuration and transient credential to the existing create lifecycle", async () => {
@@ -104,14 +107,14 @@ describe("ProviderCreateForm presentation limits", () => {
 
     await user.click(screen.getByRole("button", { name: "Add image provider" }));
     await user.type(screen.getByLabelText("Provider name"), "OpenAI Images");
-    const allowlistField = screen.getByLabelText("Model allowlist");
+    const allowlistField = screen.getByLabelText("Models to offer");
     await user.clear(allowlistField);
     await user.type(allowlistField, "gpt-image-2, gpt-image-1");
     const defaultModelField = screen.getByLabelText("Default model");
     await user.clear(defaultModelField);
     await user.type(defaultModelField, "gpt-image-2");
     await user.type(screen.getByLabelText("API key"), "secret");
-    await user.click(screen.getByRole("button", { name: "Add OpenAI image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenAI image provider" }));
 
     expect(onCreateOpenAiImage).toHaveBeenCalledTimes(1);
   });
@@ -133,14 +136,14 @@ describe("ProviderCreateForm presentation limits", () => {
     await user.click(screen.getByRole("button", { name: "Add image provider" }));
     const name = screen.getByLabelText("Provider name");
     await user.type(name, "Unfinished image provider");
-    const allowlistField = screen.getByLabelText("Model allowlist");
+    const allowlistField = screen.getByLabelText("Models to offer");
     await user.clear(allowlistField);
     await user.type(allowlistField, "gpt-image-2");
     const defaultModelField = screen.getByLabelText("Default model");
     await user.clear(defaultModelField);
     await user.type(defaultModelField, "gpt-image-2");
     await user.type(screen.getByLabelText("API key"), "secret");
-    await user.click(screen.getByRole("button", { name: "Add OpenAI image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenAI image provider" }));
 
     expect(onCreateOpenAiImage).toHaveBeenCalledTimes(1);
     expect(name).toHaveValue("Unfinished image provider");

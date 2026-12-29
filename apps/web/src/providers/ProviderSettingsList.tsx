@@ -1376,7 +1376,7 @@ function ProviderRow(props: ProviderRowProps) {
                   )}
                   {hostPlatform === "linux"
                     ? null
-                    : "On macOS, open this profile in Octant desktop to add or replace its key. "}
+                    : "On macOS, open this provider in Octant desktop to add or replace its key. "}
                   This browser cannot save or remove credentials.
                 </p>
               ) : null}
@@ -2201,7 +2201,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                   {props.instance.configuration.quality === undefined ? null : (
@@ -2219,7 +2219,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                   {props.instance.configuration.aspectRatio === undefined ? null : (
@@ -2239,7 +2239,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2249,7 +2249,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2259,7 +2259,7 @@ function ProviderRow(props: ProviderRowProps) {
                   <ProviderFact label="Default model">
                     {props.instance.configuration.defaultModel}
                   </ProviderFact>
-                  <ProviderFact label="Allowlist">
+                  <ProviderFact label="Models offered">
                     {props.instance.configuration.modelAllowlist.join(", ")}
                   </ProviderFact>
                 </div>
@@ -2775,12 +2775,12 @@ function authenticationGuidance(
       return "Install and authenticate Oh My Pi (`omp`), then check the connection again. Octant treats Oh My Pi as distinct from Pi.";
     case "claude":
       return instance.configuration.authentication === "api-key"
-        ? `Add or replace the Anthropic API key on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`
+        ? `Add or replace the Anthropic API key on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`
         : instance.configuration.authentication === "gateway"
-          ? `Add or replace the gateway token on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`
+          ? `Add or replace the gateway token on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`
           : "Authenticate with the official Claude Code app or CLI, then check the connection again.";
     case "anthropic-compatible":
-      return `Add or replace the Anthropic API key on ${computer}. It remains write-only and is stored in ${hostCredentialStore(hostPlatform)}, then check the connection again.`;
+      return `Add or replace the Anthropic API key on ${computer}, then check the connection again. Octant keeps it in ${hostCredentialStore(hostPlatform)} and never shows it again.`;
     case "azure-foundry":
       return `Add or replace the Azure AI Foundry API key on ${computer}. It is stored in ${hostCredentialStore(hostPlatform)} and sent as the api-key header, then check the connection again.`;
     default:

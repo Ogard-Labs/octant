@@ -57,7 +57,11 @@ describe("VideoGenerationSettingsView", () => {
     render(
       <VideoGenerationSettingsView
         onSettingsChange={vi.fn()}
-        providerController={providerController(snapshot)}
+        providerController={{
+          ...providerController(snapshot),
+          credentialManagementAvailable: true,
+          providerCredentialStatus: vi.fn(async () => "missing" as const),
+        }}
         providerSnapshot={snapshot}
         settings={{} as VideoGenerationSettings}
       />,
@@ -65,7 +69,7 @@ describe("VideoGenerationSettingsView", () => {
 
     expect(screen.getByRole("article", { name: "Gemini Video" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add video provider" }));
-    expect(screen.getByRole("form", { name: "Add Gemini video profile" })).toBeVisible();
+    expect(screen.getByRole("form", { name: "Add Gemini video provider" })).toBeVisible();
   });
 
   it("says that a Project set to ask again asks before every clip, at Full access too", () => {

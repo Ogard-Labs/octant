@@ -64,14 +64,14 @@ export function OpenAiImageFields(props: {
     <>
       <ProviderField
         className="provider-settings__models-field"
-        label="Model allowlist"
+        label="Models to offer"
         settingId={settingId("model-allowlist")}
       >
         <OctantTextarea
           aria-label={
             props.instance === undefined
-              ? "Model allowlist"
-              : `Model allowlist for ${props.instance.displayName}`
+              ? "Models to offer"
+              : `Models to offer for ${props.instance.displayName}`
           }
           className="settings-view__text-input window-no-drag"
           defaultValue={
@@ -132,7 +132,9 @@ export function OpenAiImageFields(props: {
         />
       </ProviderField>
       <ProviderField
-        label={props.instance === undefined ? "API key" : "API key (leave blank to preserve)"}
+        label={
+          props.instance === undefined ? "API key" : "API key (leave empty to keep the saved one)"
+        }
         settingId={settingId("api-key")}
       >
         <OctantInput
@@ -149,15 +151,13 @@ export function OpenAiImageFields(props: {
         />
       </ProviderField>
       <p className="provider-settings__field-guidance">
-        Suggested models are data, not a catalog Octant maintains:{" "}
-        {OPENAI_IMAGE_MODEL_PRESETS.join(", ")}. Enter any model IDs. GPT Image models require
-        OpenAI Organization Verification. The API key is stored write-only in{" "}
-        {hostCredentialStore(hostPlatform)}. This profile has no editable base URL.
+        Type the IDs of the models you want, for example {OPENAI_IMAGE_MODEL_PRESETS.join(", ")}.
+        GPT Image models need your OpenAI organization to be verified. Octant keeps the API key in{" "}
+        {hostCredentialStore(hostPlatform)} and never shows it again.
       </p>
       {!props.credentialManagementAvailable ? (
         <p className="provider-settings__field-guidance">
-          Manage credentials in the Octant desktop app. Credential changes are unavailable in this
-          browser.
+          A browser cannot save an API key. Use the Octant desktop app.
         </p>
       ) : null}
     </>
@@ -177,14 +177,14 @@ export function GeminiImageFields(props: {
     <>
       <ProviderField
         className="provider-settings__models-field"
-        label="Model allowlist"
+        label="Models to offer"
         settingId={settingId("model-allowlist")}
       >
         <OctantTextarea
           aria-label={
             props.instance === undefined
-              ? "Model allowlist"
-              : `Model allowlist for ${props.instance.displayName}`
+              ? "Models to offer"
+              : `Models to offer for ${props.instance.displayName}`
           }
           className="settings-view__text-input window-no-drag"
           defaultValue={
@@ -254,7 +254,9 @@ export function GeminiImageFields(props: {
         />
       </ProviderField>
       <ProviderField
-        label={props.instance === undefined ? "API key" : "API key (leave blank to preserve)"}
+        label={
+          props.instance === undefined ? "API key" : "API key (leave empty to keep the saved one)"
+        }
         settingId={settingId("api-key")}
       >
         <OctantInput
@@ -271,15 +273,13 @@ export function GeminiImageFields(props: {
         />
       </ProviderField>
       <p className="provider-settings__field-guidance">
-        Suggested models are data, not a catalog Octant maintains:{" "}
-        {GEMINI_IMAGE_MODEL_PRESETS.join(", ")}. Enter any model IDs. gemini-2.5-flash-image is a
-        legacy suggestion. The API key is stored write-only in {hostCredentialStore(hostPlatform)}.
-        This profile has no editable base URL.
+        Type the IDs of the models you want, for example {GEMINI_IMAGE_MODEL_PRESETS.join(", ")}.
+        gemini-2.5-flash-image is an older model. Octant keeps the API key in{" "}
+        {hostCredentialStore(hostPlatform)} and never shows it again.
       </p>
       {!props.credentialManagementAvailable ? (
         <p className="provider-settings__field-guidance">
-          Manage credentials in the Octant desktop app. Credential changes are unavailable in this
-          browser.
+          A browser cannot save an API key. Use the Octant desktop app.
         </p>
       ) : null}
     </>
@@ -326,8 +326,8 @@ function ImageBaseUrlField(props: {
       </ProviderField>
       {changed ? (
         <p className="provider-settings__field-guidance" id={noteId} role="status">
-          Saving a different address removes this profile&apos;s stored API key, so it is never sent
-          to the new server. Enter the key again to keep using the profile.
+          Saving a different address removes this provider&apos;s saved API key, so it is never sent
+          to the new server. Enter the key again to keep using the provider.
         </p>
       ) : null}
     </>
@@ -360,14 +360,14 @@ export function BflImageFields(props: {
     <>
       <ProviderField
         className="provider-settings__models-field"
-        label="Model allowlist"
+        label="Models to offer"
         settingId={settingId("model-allowlist")}
       >
         <OctantTextarea
           aria-label={
             props.instance === undefined
-              ? "Model allowlist"
-              : `Model allowlist for ${props.instance.displayName}`
+              ? "Models to offer"
+              : `Models to offer for ${props.instance.displayName}`
           }
           className="settings-view__text-input window-no-drag"
           defaultValue={
@@ -399,7 +399,9 @@ export function BflImageFields(props: {
         savedBaseUrl={configuration?.baseUrl}
       />
       <ProviderField
-        label={props.instance === undefined ? "API key" : "API key (leave blank to preserve)"}
+        label={
+          props.instance === undefined ? "API key" : "API key (leave empty to keep the saved one)"
+        }
         settingId={settingId("api-key")}
       >
         <OctantInput
@@ -416,17 +418,15 @@ export function BflImageFields(props: {
         />
       </ProviderField>
       <p className="provider-settings__field-guidance">
-        Suggested models are data, not a catalog Octant maintains:{" "}
-        {BFL_IMAGE_MODEL_PRESETS.join(", ")}. Enter any model IDs. The API key is stored write-only
-        in {hostCredentialStore(hostPlatform)}. Leave the base URL blank to call Black Forest Labs
-        directly, or enter a proxy (HTTPS, or HTTP on {thisComputerName(hostPlatform)}). This
-        profile has no quality or size — Black Forest Labs generates one image per request with its
-        own defaults.
+        Type the IDs of the models you want, for example {BFL_IMAGE_MODEL_PRESETS.join(", ")}.
+        Octant keeps the API key in {hostCredentialStore(hostPlatform)} and never shows it again.
+        Leave Base URL empty to use Black Forest Labs itself, or enter a proxy address (HTTPS, or
+        HTTP on {thisComputerName(hostPlatform)}). Each request makes one image, at the model’s own
+        quality and size.
       </p>
       {!props.credentialManagementAvailable ? (
         <p className="provider-settings__field-guidance">
-          Manage credentials in the Octant desktop app. Credential changes are unavailable in this
-          browser.
+          A browser cannot save an API key. Use the Octant desktop app.
         </p>
       ) : null}
     </>
@@ -446,14 +446,14 @@ export function IdeogramImageFields(props: {
     <>
       <ProviderField
         className="provider-settings__models-field"
-        label="Model allowlist"
+        label="Models to offer"
         settingId={settingId("model-allowlist")}
       >
         <OctantTextarea
           aria-label={
             props.instance === undefined
-              ? "Model allowlist"
-              : `Model allowlist for ${props.instance.displayName}`
+              ? "Models to offer"
+              : `Models to offer for ${props.instance.displayName}`
           }
           className="settings-view__text-input window-no-drag"
           defaultValue={
@@ -485,7 +485,9 @@ export function IdeogramImageFields(props: {
         savedBaseUrl={configuration?.baseUrl}
       />
       <ProviderField
-        label={props.instance === undefined ? "API key" : "API key (leave blank to preserve)"}
+        label={
+          props.instance === undefined ? "API key" : "API key (leave empty to keep the saved one)"
+        }
         settingId={settingId("api-key")}
       >
         <OctantInput
@@ -502,17 +504,14 @@ export function IdeogramImageFields(props: {
         />
       </ProviderField>
       <p className="provider-settings__field-guidance">
-        Suggested models are data, not a catalog Octant maintains:{" "}
-        {IDEOGRAM_IMAGE_MODEL_PRESETS.join(", ")}. Enter any model IDs. The API key is stored
-        write-only in {hostCredentialStore(hostPlatform)}. Leave the base URL blank to call Ideogram
-        directly, or enter a proxy (HTTPS, or HTTP on {thisComputerName(hostPlatform)}). This
-        profile has no rendering speed or aspect ratio — Ideogram generates images with its own
-        defaults.
+        Type the IDs of the models you want, for example {IDEOGRAM_IMAGE_MODEL_PRESETS.join(", ")}.
+        Octant keeps the API key in {hostCredentialStore(hostPlatform)} and never shows it again.
+        Leave Base URL empty to use Ideogram itself, or enter a proxy address (HTTPS, or HTTP on{" "}
+        {thisComputerName(hostPlatform)}). Ideogram picks the speed and shape of each image itself.
       </p>
       {!props.credentialManagementAvailable ? (
         <p className="provider-settings__field-guidance">
-          Manage credentials in the Octant desktop app. Credential changes are unavailable in this
-          browser.
+          A browser cannot save an API key. Use the Octant desktop app.
         </p>
       ) : null}
     </>
@@ -852,14 +851,14 @@ export function VideoProfileFields(props: {
     <>
       <ProviderField
         className="provider-settings__models-field"
-        label="Model allowlist"
+        label="Models to offer"
         settingId={settingId("model-allowlist")}
       >
         <OctantTextarea
           aria-label={
             props.instance === undefined
-              ? "Model allowlist"
-              : `Model allowlist for ${props.instance.displayName}`
+              ? "Models to offer"
+              : `Models to offer for ${props.instance.displayName}`
           }
           className="settings-view__text-input window-no-drag"
           defaultValue={configuration?.modelAllowlist.join(", ") ?? copy.presets.join(", ")}
@@ -884,7 +883,9 @@ export function VideoProfileFields(props: {
         />
       </ProviderField>
       <ProviderField
-        label={props.instance === undefined ? "API key" : "API key (leave blank to preserve)"}
+        label={
+          props.instance === undefined ? "API key" : "API key (leave empty to keep the saved one)"
+        }
         settingId={settingId("api-key")}
       >
         <OctantInput
@@ -901,14 +902,13 @@ export function VideoProfileFields(props: {
         />
       </ProviderField>
       <p className="provider-settings__field-guidance">
-        {copy.models}: {copy.presets.join(", ")}. Aspect ratio, resolution, and length are chosen
-        for each clip. The API key is stored write-only in {hostCredentialStore(hostPlatform)}. This
-        profile has no editable base URL.
+        {copy.models}: {copy.presets.join(", ")}. Aspect ratio, resolution and length are chosen for
+        each video. Octant keeps the API key in {hostCredentialStore(hostPlatform)} and never shows
+        it again.
       </p>
       {!props.credentialManagementAvailable ? (
         <p className="provider-settings__field-guidance">
-          Manage credentials in the Octant desktop app. Credential changes are unavailable in this
-          browser.
+          A browser cannot save an API key. Use the Octant desktop app.
         </p>
       ) : null}
     </>

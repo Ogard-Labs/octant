@@ -139,6 +139,16 @@ export interface ProviderCreateFormPresentationProps {
   readonly initialBinaryPath?: string;
 }
 
+function isMediaProviderType(value: ProviderCreateProviderType): boolean {
+  return (
+    value === "openai-image" ||
+    value === "gemini-native-image" ||
+    value === "bfl-image" ||
+    value === "ideogram-image" ||
+    isVideoProviderType(value)
+  );
+}
+
 export function ProviderCreateForm(
   props: ProviderCreateFormProps & ProviderCreateFormPresentationProps,
 ) {
@@ -185,12 +195,13 @@ export function ProviderCreateForm(
   const allowedProviderTypes = props.allowedProviderTypes;
   // An image or video profile is connected on Voice, images & video, whose fields
   // stand as Settings rows: label at the start, control on the content edge.
-  const mediaProfile =
-    providerType === "openai-image" ||
-    providerType === "gemini-native-image" ||
-    providerType === "bfl-image" ||
-    providerType === "ideogram-image" ||
-    isVideoProviderType(providerType);
+  const mediaProfile = isMediaProviderType(providerType);
+  // A list that holds only image or video providers has nothing a browser can
+  // add, so it says so without drawing a form that could never be sent.
+  const nothingToAddHere =
+    !props.credentialManagementAvailable &&
+    allowedProviderTypes !== undefined &&
+    allowedProviderTypes.every(isMediaProviderType);
   const selectedBinaryName = isAcpAgentKind(providerType)
     ? acpAgentProfile(providerType).executable
     : providerType === "oh-my-pi"
@@ -234,663 +245,667 @@ export function ProviderCreateForm(
                 : "This browser cannot store an API key. Add a provider that needs one in the desktop app; here you can connect an endpoint that needs no key, such as a server on this computer."}
             </OctantAlert>
           )}
-          <form
-            aria-label={
-              providerType === "openai-compatible"
-                ? "Add OpenAI-compatible provider"
-                : providerType === "anthropic-compatible"
-                  ? "Add Anthropic-compatible provider"
-                  : providerType === "azure-foundry"
-                    ? "Add Azure AI Foundry provider"
-                    : providerType === "openai-image"
-                      ? "Add OpenAI image profile"
-                      : providerType === "gemini-native-image"
-                        ? "Add Gemini image profile"
-                        : providerType === "bfl-image"
-                          ? "Add Black Forest Labs image profile"
-                          : providerType === "ideogram-image"
-                            ? "Add Ideogram image profile"
-                            : isVideoProviderType(providerType)
-                              ? `Add ${VIDEO_PROFILE_LABELS[providerType]} profile`
-                              : providerType === "ollama"
-                                ? "Add Ollama provider"
-                                : providerType === "claude"
-                                  ? "Add Claude provider"
-                                  : isAcpAgentKind(providerType)
-                                    ? `Add ${acpAgentProfile(providerType).name} provider`
-                                    : "Add provider"
-            }
-            className={`provider-settings__create provider-settings__create--${providerType}${
-              mediaProfile ? " provider-settings__create--rows" : ""
-            }`}
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              if (!form.checkValidity()) {
-                const invalid = form.querySelector(":invalid");
-                const field =
-                  invalid instanceof HTMLInputElement ||
-                  invalid instanceof HTMLSelectElement ||
-                  invalid instanceof HTMLTextAreaElement
-                    ? invalid
-                    : undefined;
-                const label =
-                  field?.getAttribute("aria-label") ?? field?.getAttribute("name") ?? "This field";
-                setValidationMessage(
-                  field === undefined || field.validity.valueMissing
-                    ? `${label} is required.`
-                    : `${label} isn't valid.`,
-                );
-                field?.focus();
-                return;
+          {nothingToAddHere ? null : (
+            <form
+              aria-label={
+                providerType === "openai-compatible"
+                  ? "Add OpenAI-compatible provider"
+                  : providerType === "anthropic-compatible"
+                    ? "Add Anthropic-compatible provider"
+                    : providerType === "azure-foundry"
+                      ? "Add Azure AI Foundry provider"
+                      : providerType === "openai-image"
+                        ? "Add OpenAI image provider"
+                        : providerType === "gemini-native-image"
+                          ? "Add Gemini image provider"
+                          : providerType === "bfl-image"
+                            ? "Add Black Forest Labs image provider"
+                            : providerType === "ideogram-image"
+                              ? "Add Ideogram image provider"
+                              : isVideoProviderType(providerType)
+                                ? `Add ${VIDEO_PROFILE_LABELS[providerType]} provider`
+                                : providerType === "ollama"
+                                  ? "Add Ollama provider"
+                                  : providerType === "claude"
+                                    ? "Add Claude provider"
+                                    : isAcpAgentKind(providerType)
+                                      ? `Add ${acpAgentProfile(providerType).name} provider`
+                                      : "Add provider"
               }
-              setValidationMessage(undefined);
-              const data = new FormData(form);
-              setCreating(true);
-              let operation: Promise<boolean>;
-              if (
-                providerType === "opencode" ||
-                providerType === "pi" ||
-                providerType === "oh-my-pi"
-              ) {
-                operation = props.onCreate(
-                  providerType,
-                  String(data.get("displayName") ?? ""),
-                  String(data.get("binaryPath") ?? ""),
-                );
-              } else if (providerType === "codex") {
-                const accent = String(data.get("accent") ?? "").trim();
-                operation = props.onCreate(
-                  providerType,
-                  String(data.get("displayName") ?? ""),
-                  String(data.get("binaryPath") ?? ""),
-                  ...(accent === "" ? [] : [accent]),
-                );
-              } else if (providerType === "claude") {
-                const configuration = claudeConfigurationFromFields({
-                  binaryPath: String(data.get("binaryPath") ?? ""),
-                  authentication: claudeAuthentication,
-                  accent: String(data.get("accent") ?? ""),
-                });
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateClaude(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  claudeAuthentication === "api-key"
-                    ? enteredCredential
-                    : emptyTransientCredential(enteredCredential),
-                );
-              } else if (isAcpAgentKind(providerType)) {
-                const profile = acpAgentProfile(providerType);
-                const omitAuthentication =
-                  profile.allowsOmittedAuthentication === true &&
-                  acpAuthentication === "provider-owned";
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateAcpAgent(
-                  String(data.get("displayName") ?? ""),
-                  {
-                    kind: acpAgentConfigurationKind(providerType),
+              className={`provider-settings__create provider-settings__create--${providerType}${
+                mediaProfile ? " provider-settings__create--rows" : ""
+              }`}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                if (!form.checkValidity()) {
+                  const invalid = form.querySelector(":invalid");
+                  const field =
+                    invalid instanceof HTMLInputElement ||
+                    invalid instanceof HTMLSelectElement ||
+                    invalid instanceof HTMLTextAreaElement
+                      ? invalid
+                      : undefined;
+                  const label =
+                    field?.getAttribute("aria-label") ??
+                    field?.getAttribute("name") ??
+                    "This field";
+                  setValidationMessage(
+                    field === undefined || field.validity.valueMissing
+                      ? `${label} is required.`
+                      : `${label} isn't valid.`,
+                  );
+                  field?.focus();
+                  return;
+                }
+                setValidationMessage(undefined);
+                const data = new FormData(form);
+                setCreating(true);
+                let operation: Promise<boolean>;
+                if (
+                  providerType === "opencode" ||
+                  providerType === "pi" ||
+                  providerType === "oh-my-pi"
+                ) {
+                  operation = props.onCreate(
+                    providerType,
+                    String(data.get("displayName") ?? ""),
+                    String(data.get("binaryPath") ?? ""),
+                  );
+                } else if (providerType === "codex") {
+                  const accent = String(data.get("accent") ?? "").trim();
+                  operation = props.onCreate(
+                    providerType,
+                    String(data.get("displayName") ?? ""),
+                    String(data.get("binaryPath") ?? ""),
+                    ...(accent === "" ? [] : [accent]),
+                  );
+                } else if (providerType === "claude") {
+                  const configuration = claudeConfigurationFromFields({
                     binaryPath: String(data.get("binaryPath") ?? ""),
-                    ...(acpAuthentication === undefined || omitAuthentication
-                      ? {}
-                      : { authentication: acpAuthentication }),
-                    ...(acpAuthentication === "agent-platform"
-                      ? { googleCloud: googleCloudFromForm(data) }
-                      : {}),
-                  },
-                  acpAuthentication === "api-key"
-                    ? enteredCredential
-                    : emptyTransientCredential(enteredCredential),
-                );
-              } else if (providerType === "ollama") {
-                operation = props.onCreateOllama(String(data.get("displayName") ?? ""), {
-                  kind: "ollama-native-http",
-                  baseUrl: String(data.get("baseUrl") ?? ""),
-                });
-              } else if (providerType === "anthropic-compatible") {
-                const configuration = anthropicConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateAnthropicCompatible(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  configuration.authentication !== "none"
-                    ? enteredCredential
-                    : emptyTransientCredential(enteredCredential),
-                );
-              } else if (providerType === "azure-foundry") {
-                const configuration = foundryConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateAzureFoundry(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else if (providerType === "openai-image") {
-                const configuration = openAiImageConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateOpenAiImage(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else if (providerType === "gemini-native-image") {
-                const configuration = geminiImageConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateGeminiImage(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else if (providerType === "bfl-image") {
-                const configuration = bflImageConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateBflImage(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else if (providerType === "ideogram-image") {
-                const configuration = ideogramImageConfigurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateIdeogramImage(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else if (isVideoProviderType(providerType)) {
-                const configuration = videoConfigurationFrom(
-                  data,
-                  VIDEO_CONFIGURATION_KINDS[providerType],
-                );
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateVideo(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  enteredCredential,
-                );
-              } else {
-                const configuration = configurationFrom(data);
-                const enteredCredential = transientCredential(credentialInput.current);
-                operation = props.onCreateOpenAiCompatible(
-                  String(data.get("displayName") ?? ""),
-                  configuration,
-                  configuration.authentication === "bearer"
-                    ? enteredCredential
-                    : emptyTransientCredential(enteredCredential),
-                );
-              }
-              void operation
-                .then((created) => {
-                  if (created) {
-                    form.reset();
-                    setClaudeAuthentication("subscription");
-                    setClaudeAccent("");
-                    setClaudeBinaryPath("");
-                    setCodexAccent("");
-                    setCodexBinaryPath("");
-                  }
-                })
-                .finally(() => setCreating(false));
-            }}
-          >
-            <label>
-              <span>Provider type</span>
-              <OctantSelectField
-                aria-label="Provider type"
-                className="settings-view__select window-no-drag"
-                disabled={props.busy || creating}
-                onValueChange={(value) => setProviderType(value as typeof providerType)}
-                options={[
-                  { id: "opencode", group: "Coding agents", label: "OpenCode" },
-                  { id: "codex", group: "Coding agents", label: "Codex" },
-                  { id: "claude", group: "Coding agents", label: "Claude Code" },
-                  { id: "pi", group: "Coding agents", label: "Pi RPC" },
-                  { id: "oh-my-pi", group: "Coding agents", label: "Oh My Pi" },
-                  ...ACP_AGENT_KINDS.map((kind) => ({
-                    id: kind,
-                    group: "Coding agents",
-                    label: `${acpAgentProfile(kind).name} ACP`,
-                  })),
-                  {
-                    id: "openai-compatible",
-                    group: "Chat, voice & custom image APIs",
-                    label: "OpenAI-compatible HTTP",
-                  },
-                  {
-                    id: "anthropic-compatible",
-                    group: "Chat, voice & custom image APIs",
-                    label: "Anthropic-compatible HTTP",
-                  },
-                  {
-                    id: "azure-foundry",
-                    group: "Chat, voice & custom image APIs",
-                    label: "Azure AI Foundry",
-                  },
-                  {
-                    id: "ollama",
-                    group: "Chat, voice & custom image APIs",
-                    label: "Ollama native HTTP",
-                  },
-                  { id: "openai-image", group: "Image generation", label: "OpenAI Image" },
-                  {
-                    id: "gemini-native-image",
-                    group: "Image generation",
-                    label: "Gemini Image",
-                  },
-                  {
-                    id: "bfl-image",
-                    group: "Image generation",
-                    label: "Black Forest Labs Image",
-                  },
-                  { id: "ideogram-image", group: "Image generation", label: "Ideogram Image" },
-                  { id: "gemini-video", group: "Video generation", label: "Gemini Video" },
-                  { id: "runway-video", group: "Video generation", label: "Runway Video" },
-                  { id: "fal-video", group: "Video generation", label: "fal Video" },
-                ].filter(
-                  (option) =>
-                    allowedProviderTypes === undefined ||
-                    allowedProviderTypes.includes(option.id as ProviderCreateProviderType),
-                )}
-                value={providerType}
-              />
-            </label>
-            <label>
-              <span>Provider name</span>
-              <OctantInput
-                aria-label="Provider name"
-                className="settings-view__text-input window-no-drag"
-                name="displayName"
-                required
-                {...(props.initialDisplayName === undefined
-                  ? {}
-                  : { defaultValue: props.initialDisplayName })}
-                {...(props.openWithNameFocused === true ? { autoFocus: true } : {})}
-              />
-            </label>
-            {providerType !== "openai-compatible" &&
-            providerType !== "anthropic-compatible" &&
-            providerType !== "azure-foundry" &&
-            providerType !== "openai-image" &&
-            providerType !== "gemini-native-image" &&
-            providerType !== "bfl-image" &&
-            providerType !== "ideogram-image" &&
-            !isVideoProviderType(providerType) &&
-            providerType !== "ollama" ? (
+                    authentication: claudeAuthentication,
+                    accent: String(data.get("accent") ?? ""),
+                  });
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateClaude(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    claudeAuthentication === "api-key"
+                      ? enteredCredential
+                      : emptyTransientCredential(enteredCredential),
+                  );
+                } else if (isAcpAgentKind(providerType)) {
+                  const profile = acpAgentProfile(providerType);
+                  const omitAuthentication =
+                    profile.allowsOmittedAuthentication === true &&
+                    acpAuthentication === "provider-owned";
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateAcpAgent(
+                    String(data.get("displayName") ?? ""),
+                    {
+                      kind: acpAgentConfigurationKind(providerType),
+                      binaryPath: String(data.get("binaryPath") ?? ""),
+                      ...(acpAuthentication === undefined || omitAuthentication
+                        ? {}
+                        : { authentication: acpAuthentication }),
+                      ...(acpAuthentication === "agent-platform"
+                        ? { googleCloud: googleCloudFromForm(data) }
+                        : {}),
+                    },
+                    acpAuthentication === "api-key"
+                      ? enteredCredential
+                      : emptyTransientCredential(enteredCredential),
+                  );
+                } else if (providerType === "ollama") {
+                  operation = props.onCreateOllama(String(data.get("displayName") ?? ""), {
+                    kind: "ollama-native-http",
+                    baseUrl: String(data.get("baseUrl") ?? ""),
+                  });
+                } else if (providerType === "anthropic-compatible") {
+                  const configuration = anthropicConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateAnthropicCompatible(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    configuration.authentication !== "none"
+                      ? enteredCredential
+                      : emptyTransientCredential(enteredCredential),
+                  );
+                } else if (providerType === "azure-foundry") {
+                  const configuration = foundryConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateAzureFoundry(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else if (providerType === "openai-image") {
+                  const configuration = openAiImageConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateOpenAiImage(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else if (providerType === "gemini-native-image") {
+                  const configuration = geminiImageConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateGeminiImage(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else if (providerType === "bfl-image") {
+                  const configuration = bflImageConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateBflImage(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else if (providerType === "ideogram-image") {
+                  const configuration = ideogramImageConfigurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateIdeogramImage(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else if (isVideoProviderType(providerType)) {
+                  const configuration = videoConfigurationFrom(
+                    data,
+                    VIDEO_CONFIGURATION_KINDS[providerType],
+                  );
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateVideo(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    enteredCredential,
+                  );
+                } else {
+                  const configuration = configurationFrom(data);
+                  const enteredCredential = transientCredential(credentialInput.current);
+                  operation = props.onCreateOpenAiCompatible(
+                    String(data.get("displayName") ?? ""),
+                    configuration,
+                    configuration.authentication === "bearer"
+                      ? enteredCredential
+                      : emptyTransientCredential(enteredCredential),
+                  );
+                }
+                void operation
+                  .then((created) => {
+                    if (created) {
+                      form.reset();
+                      setClaudeAuthentication("subscription");
+                      setClaudeAccent("");
+                      setClaudeBinaryPath("");
+                      setCodexAccent("");
+                      setCodexBinaryPath("");
+                    }
+                  })
+                  .finally(() => setCreating(false));
+              }}
+            >
               <label>
-                <span>{selectedDriverLabel} binary</span>
-                <OctantInput
-                  key={providerType}
-                  aria-label={`${selectedDriverLabel} binary`}
-                  className="settings-view__text-input window-no-drag"
-                  name="binaryPath"
-                  onChange={
-                    providerType === "claude"
-                      ? (event) => setClaudeBinaryPath(event.currentTarget.value)
-                      : providerType === "codex"
-                        ? (event) => setCodexBinaryPath(event.currentTarget.value)
-                        : undefined
-                  }
-                  placeholder={`/absolute/path/to/${selectedBinaryName}`}
-                  required
-                  {...(providerType === "claude"
-                    ? { value: claudeBinaryPath }
-                    : providerType === "codex"
-                      ? { value: codexBinaryPath }
-                      : {})}
+                <span>Provider type</span>
+                <OctantSelectField
+                  aria-label="Provider type"
+                  className="settings-view__select window-no-drag"
+                  disabled={props.busy || creating}
+                  onValueChange={(value) => setProviderType(value as typeof providerType)}
+                  options={[
+                    { id: "opencode", group: "Coding agents", label: "OpenCode" },
+                    { id: "codex", group: "Coding agents", label: "Codex" },
+                    { id: "claude", group: "Coding agents", label: "Claude Code" },
+                    { id: "pi", group: "Coding agents", label: "Pi RPC" },
+                    { id: "oh-my-pi", group: "Coding agents", label: "Oh My Pi" },
+                    ...ACP_AGENT_KINDS.map((kind) => ({
+                      id: kind,
+                      group: "Coding agents",
+                      label: `${acpAgentProfile(kind).name} ACP`,
+                    })),
+                    {
+                      id: "openai-compatible",
+                      group: "Chat, voice & custom image APIs",
+                      label: "OpenAI-compatible HTTP",
+                    },
+                    {
+                      id: "anthropic-compatible",
+                      group: "Chat, voice & custom image APIs",
+                      label: "Anthropic-compatible HTTP",
+                    },
+                    {
+                      id: "azure-foundry",
+                      group: "Chat, voice & custom image APIs",
+                      label: "Azure AI Foundry",
+                    },
+                    {
+                      id: "ollama",
+                      group: "Chat, voice & custom image APIs",
+                      label: "Ollama native HTTP",
+                    },
+                    { id: "openai-image", group: "Image generation", label: "OpenAI Image" },
+                    {
+                      id: "gemini-native-image",
+                      group: "Image generation",
+                      label: "Gemini Image",
+                    },
+                    {
+                      id: "bfl-image",
+                      group: "Image generation",
+                      label: "Black Forest Labs Image",
+                    },
+                    { id: "ideogram-image", group: "Image generation", label: "Ideogram Image" },
+                    { id: "gemini-video", group: "Video generation", label: "Gemini Video" },
+                    { id: "runway-video", group: "Video generation", label: "Runway Video" },
+                    { id: "fal-video", group: "Video generation", label: "fal Video" },
+                  ].filter(
+                    (option) =>
+                      allowedProviderTypes === undefined ||
+                      allowedProviderTypes.includes(option.id as ProviderCreateProviderType),
+                  )}
+                  value={providerType}
                 />
               </label>
-            ) : providerType === "ollama" ? (
-              <>
+              <label>
+                <span>Provider name</span>
+                <OctantInput
+                  aria-label="Provider name"
+                  className="settings-view__text-input window-no-drag"
+                  name="displayName"
+                  required
+                  {...(props.initialDisplayName === undefined
+                    ? {}
+                    : { defaultValue: props.initialDisplayName })}
+                  {...(props.openWithNameFocused === true ? { autoFocus: true } : {})}
+                />
+              </label>
+              {providerType !== "openai-compatible" &&
+              providerType !== "anthropic-compatible" &&
+              providerType !== "azure-foundry" &&
+              providerType !== "openai-image" &&
+              providerType !== "gemini-native-image" &&
+              providerType !== "bfl-image" &&
+              providerType !== "ideogram-image" &&
+              !isVideoProviderType(providerType) &&
+              providerType !== "ollama" ? (
                 <label>
-                  <span>Ollama API base URL</span>
+                  <span>{selectedDriverLabel} binary</span>
                   <OctantInput
-                    aria-describedby="ollama-create-endpoint-guidance"
-                    aria-label="Ollama API base URL"
+                    key={providerType}
+                    aria-label={`${selectedDriverLabel} binary`}
                     className="settings-view__text-input window-no-drag"
-                    defaultValue="http://127.0.0.1:11434"
-                    name="baseUrl"
+                    name="binaryPath"
+                    onChange={
+                      providerType === "claude"
+                        ? (event) => setClaudeBinaryPath(event.currentTarget.value)
+                        : providerType === "codex"
+                          ? (event) => setCodexBinaryPath(event.currentTarget.value)
+                          : undefined
+                    }
+                    placeholder={`/absolute/path/to/${selectedBinaryName}`}
                     required
-                    type="url"
+                    {...(providerType === "claude"
+                      ? { value: claudeBinaryPath }
+                      : providerType === "codex"
+                        ? { value: codexBinaryPath }
+                        : {})}
                   />
                 </label>
-                <p
-                  className="provider-settings__field-guidance"
-                  id="ollama-create-endpoint-guidance"
-                >
-                  Connects to an existing user-managed Ollama service on this computer or your
-                  network; a public address needs HTTPS. Octant does not install, start, stop,
-                  update, or authenticate Ollama.
-                </p>
-              </>
-            ) : providerType === "anthropic-compatible" ? (
-              <>
-                <label>
-                  <span>API base URL</span>
-                  <OctantInput
-                    aria-describedby="anthropic-create-endpoint-guidance"
-                    aria-label="API base URL"
-                    className="settings-view__text-input window-no-drag"
-                    name="baseUrl"
-                    placeholder="https://api.anthropic.com/v1"
-                    required
-                    type="url"
-                  />
-                </label>
-                {/* Keyed by type so switching from an OpenAI-compatible form,
+              ) : providerType === "ollama" ? (
+                <>
+                  <label>
+                    <span>Ollama API base URL</span>
+                    <OctantInput
+                      aria-describedby="ollama-create-endpoint-guidance"
+                      aria-label="Ollama API base URL"
+                      className="settings-view__text-input window-no-drag"
+                      defaultValue="http://127.0.0.1:11434"
+                      name="baseUrl"
+                      required
+                      type="url"
+                    />
+                  </label>
+                  <p
+                    className="provider-settings__field-guidance"
+                    id="ollama-create-endpoint-guidance"
+                  >
+                    Connects to an existing user-managed Ollama service on this computer or your
+                    network; a public address needs HTTPS. Octant does not install, start, stop,
+                    update, or authenticate Ollama.
+                  </p>
+                </>
+              ) : providerType === "anthropic-compatible" ? (
+                <>
+                  <label>
+                    <span>API base URL</span>
+                    <OctantInput
+                      aria-describedby="anthropic-create-endpoint-guidance"
+                      aria-label="API base URL"
+                      className="settings-view__text-input window-no-drag"
+                      name="baseUrl"
+                      placeholder="https://api.anthropic.com/v1"
+                      required
+                      type="url"
+                    />
+                  </label>
+                  {/* Keyed by type so switching from an OpenAI-compatible form,
                     which the Model endpoints list opens on, starts Anthropic
                     at its own API-key default rather than the bearer choice
                     the shared field remembered. */}
-                <HttpCredentialFields
-                  key={`create-anthropic-compatible-${providerType}`}
-                  authentication="api-key"
-                  authenticationLabel="Authentication"
-                  controlClassName="window-no-drag"
-                  credentialInput={credentialInput}
-                  credentialLabel="API key"
-                  credentialManagementAvailable={props.credentialManagementAvailable}
-                  supportsApiKey
-                />
-                <label>
-                  <span>Anthropic protocol version</span>
-                  <OctantInput
-                    aria-label="Anthropic protocol version"
-                    className="settings-view__text-input window-no-drag"
-                    name="protocolVersion"
-                    placeholder="2023-06-01"
-                    required
+                  <HttpCredentialFields
+                    key={`create-anthropic-compatible-${providerType}`}
+                    authentication="api-key"
+                    authenticationLabel="Authentication"
+                    controlClassName="window-no-drag"
+                    credentialInput={credentialInput}
+                    credentialLabel="API key"
+                    credentialManagementAvailable={props.credentialManagementAvailable}
+                    supportsApiKey
                   />
-                </label>
-                <label>
-                  <span>Protocol preference</span>
-                  <OctantSelectField
-                    aria-label="Protocol preference"
-                    className="settings-view__select window-no-drag"
-                    defaultValue="auto"
-                    name="protocol"
-                    options={[
-                      { id: "auto", label: "Automatic" },
-                      { id: "messages", label: "Messages" },
-                    ]}
-                  />
-                </label>
-                <label className="provider-settings__models-field">
-                  <span>Manual model IDs</span>
-                  <OctantTextarea
-                    aria-label="Manual model IDs"
-                    className="settings-view__text-input window-no-drag"
-                    name="manualModelIds"
-                    placeholder="claude-3-5-sonnet, claude-3-opus"
-                    rows={2}
-                  />
-                </label>
-                <p
-                  className="provider-settings__field-guidance"
-                  id="anthropic-create-endpoint-guidance"
-                >
-                  Remote endpoints require HTTPS. HTTP is allowed only for loopback hosts such as
-                  localhost or 127.0.0.1.
-                </p>
-                {!props.credentialManagementAvailable ? (
-                  <p className="provider-settings__field-guidance">
-                    Manage credentials in the Octant desktop app. Credential changes are unavailable
-                    in this browser.
+                  <label>
+                    <span>Anthropic protocol version</span>
+                    <OctantInput
+                      aria-label="Anthropic protocol version"
+                      className="settings-view__text-input window-no-drag"
+                      name="protocolVersion"
+                      placeholder="2023-06-01"
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span>Protocol preference</span>
+                    <OctantSelectField
+                      aria-label="Protocol preference"
+                      className="settings-view__select window-no-drag"
+                      defaultValue="auto"
+                      name="protocol"
+                      options={[
+                        { id: "auto", label: "Automatic" },
+                        { id: "messages", label: "Messages" },
+                      ]}
+                    />
+                  </label>
+                  <label className="provider-settings__models-field">
+                    <span>Manual model IDs</span>
+                    <OctantTextarea
+                      aria-label="Manual model IDs"
+                      className="settings-view__text-input window-no-drag"
+                      name="manualModelIds"
+                      placeholder="claude-3-5-sonnet, claude-3-opus"
+                      rows={2}
+                    />
+                  </label>
+                  <p
+                    className="provider-settings__field-guidance"
+                    id="anthropic-create-endpoint-guidance"
+                  >
+                    Remote endpoints require HTTPS. HTTP is allowed only for loopback hosts such as
+                    localhost or 127.0.0.1.
                   </p>
-                ) : null}
-              </>
-            ) : providerType === "azure-foundry" ? (
-              <>
-                <label>
-                  <span>Foundry OpenAI v1 base URL</span>
-                  <OctantInput
-                    aria-describedby="foundry-create-endpoint-guidance"
-                    aria-label="Foundry OpenAI v1 base URL"
-                    className="settings-view__text-input window-no-drag"
-                    name="baseUrl"
-                    placeholder="https://<resource>.openai.azure.com/openai/v1/"
-                    required
-                    type="url"
+                  {!props.credentialManagementAvailable ? (
+                    <p className="provider-settings__field-guidance">
+                      Manage credentials in the Octant desktop app. Credential changes are
+                      unavailable in this browser.
+                    </p>
+                  ) : null}
+                </>
+              ) : providerType === "azure-foundry" ? (
+                <>
+                  <label>
+                    <span>Foundry OpenAI v1 base URL</span>
+                    <OctantInput
+                      aria-describedby="foundry-create-endpoint-guidance"
+                      aria-label="Foundry OpenAI v1 base URL"
+                      className="settings-view__text-input window-no-drag"
+                      name="baseUrl"
+                      placeholder="https://<resource>.openai.azure.com/openai/v1/"
+                      required
+                      type="url"
+                    />
+                  </label>
+                  <HttpCredentialFields
+                    key={`create-azure-foundry-${providerType}`}
+                    authentication="api-key"
+                    authenticationLabel="Authentication"
+                    controlClassName="window-no-drag"
+                    credentialInput={credentialInput}
+                    credentialLabel="API key"
+                    credentialManagementAvailable={props.credentialManagementAvailable}
+                    fixedAuthentication
+                    supportsApiKey
                   />
-                </label>
-                <HttpCredentialFields
-                  key={`create-azure-foundry-${providerType}`}
-                  authentication="api-key"
-                  authenticationLabel="Authentication"
-                  controlClassName="window-no-drag"
-                  credentialInput={credentialInput}
-                  credentialLabel="API key"
-                  credentialManagementAvailable={props.credentialManagementAvailable}
-                  fixedAuthentication
-                  supportsApiKey
-                />
-                <label>
-                  <span>Protocol preference</span>
-                  <OctantSelectField
-                    aria-label="Protocol preference"
-                    className="settings-view__select window-no-drag"
-                    defaultValue="auto"
-                    name="protocol"
-                    options={[
-                      { id: "auto", label: "Automatic" },
-                      { id: "responses", label: "Responses" },
-                      { id: "chat-completions", label: "Chat Completions" },
-                    ]}
-                  />
-                </label>
-                <label className="provider-settings__models-field">
-                  <span>Deployment IDs</span>
-                  <OctantTextarea
-                    aria-label="Deployment IDs"
-                    className="settings-view__text-input window-no-drag"
-                    name="manualModelIds"
-                    placeholder="deployment-a, deployment-b"
-                    rows={2}
-                  />
-                </label>
-                <p
-                  className="provider-settings__field-guidance"
-                  id="foundry-create-endpoint-guidance"
-                >
-                  Reuses the OpenAI-compatible transport against the documented /openai/v1/
-                  endpoint. API keys are stored write-only in {hostCredentialStore(hostPlatform)}{" "}
-                  and sent as the api-key header. List deployments in the order you want them to
-                  appear.
-                </p>
-                {!props.credentialManagementAvailable ? (
-                  <p className="provider-settings__field-guidance">
-                    Manage credentials in the Octant desktop app. Credential changes are unavailable
-                    in this browser.
+                  <label>
+                    <span>Protocol preference</span>
+                    <OctantSelectField
+                      aria-label="Protocol preference"
+                      className="settings-view__select window-no-drag"
+                      defaultValue="auto"
+                      name="protocol"
+                      options={[
+                        { id: "auto", label: "Automatic" },
+                        { id: "responses", label: "Responses" },
+                        { id: "chat-completions", label: "Chat Completions" },
+                      ]}
+                    />
+                  </label>
+                  <label className="provider-settings__models-field">
+                    <span>Deployment IDs</span>
+                    <OctantTextarea
+                      aria-label="Deployment IDs"
+                      className="settings-view__text-input window-no-drag"
+                      name="manualModelIds"
+                      placeholder="deployment-a, deployment-b"
+                      rows={2}
+                    />
+                  </label>
+                  <p
+                    className="provider-settings__field-guidance"
+                    id="foundry-create-endpoint-guidance"
+                  >
+                    Reuses the OpenAI-compatible transport against the documented /openai/v1/
+                    endpoint. Octant keeps API keys in {hostCredentialStore(hostPlatform)}, never
+                    shows them again, and sends them as the api-key header. List deployments in the
+                    order you want them to appear.
                   </p>
-                ) : null}
-              </>
-            ) : providerType === "openai-image" ? (
-              <OpenAiImageFields
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-              />
-            ) : providerType === "gemini-native-image" ? (
-              <GeminiImageFields
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-              />
-            ) : providerType === "bfl-image" ? (
-              <BflImageFields
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-              />
-            ) : providerType === "ideogram-image" ? (
-              <IdeogramImageFields
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-              />
-            ) : isVideoProviderType(providerType) ? (
-              <VideoProfileFields
-                key={providerType}
-                driverKind={providerType}
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-              />
-            ) : (
-              <>
-                <label>
-                  <span>API base URL</span>
-                  <OctantInput
-                    aria-describedby="provider-create-endpoint-guidance"
-                    aria-label="API base URL"
-                    className="settings-view__text-input window-no-drag"
-                    name="baseUrl"
-                    placeholder="https://gateway.example/v1"
-                    required
-                    type="url"
-                  />
-                </label>
-                <HttpCredentialFields
-                  authentication="bearer"
-                  authenticationLabel="Authentication"
-                  controlClassName="window-no-drag"
+                  {!props.credentialManagementAvailable ? (
+                    <p className="provider-settings__field-guidance">
+                      Manage credentials in the Octant desktop app. Credential changes are
+                      unavailable in this browser.
+                    </p>
+                  ) : null}
+                </>
+              ) : providerType === "openai-image" ? (
+                <OpenAiImageFields
                   credentialInput={credentialInput}
-                  credentialLabel="API key"
                   credentialManagementAvailable={props.credentialManagementAvailable}
                 />
-                <label>
-                  <span>Protocol preference</span>
-                  <OctantSelectField
-                    aria-label="Protocol preference"
-                    className="settings-view__select window-no-drag"
-                    defaultValue="auto"
-                    name="protocol"
-                    options={[
-                      { id: "auto", label: "Automatic" },
-                      { id: "responses", label: "Responses" },
-                      { id: "chat-completions", label: "Chat Completions" },
-                    ]}
-                  />
-                </label>
-                <label className="provider-settings__models-field">
-                  <span>Manual model IDs</span>
-                  <OctantTextarea
-                    aria-label="Manual model IDs"
-                    className="settings-view__text-input window-no-drag"
-                    name="manualModelIds"
-                    placeholder="model-a, model-b"
-                    rows={2}
-                  />
-                </label>
-                <p
-                  className="provider-settings__field-guidance"
-                  id="provider-create-endpoint-guidance"
-                >
-                  Remote endpoints require HTTPS. HTTP is allowed only for loopback hosts such as
-                  localhost or 127.0.0.1.
-                </p>
-                {!props.credentialManagementAvailable ? (
-                  <p className="provider-settings__field-guidance">
-                    Manage credentials in the Octant desktop app. Credential changes are unavailable
-                    in this browser.
-                  </p>
-                ) : null}
-              </>
-            )}
-            {providerType === "claude" ? (
-              <>
-                <ClaudeCreateAuthenticationFields
-                  authentication={claudeAuthentication}
+              ) : providerType === "gemini-native-image" ? (
+                <GeminiImageFields
                   credentialInput={credentialInput}
                   credentialManagementAvailable={props.credentialManagementAvailable}
-                  onAuthenticationChange={(next) => {
-                    if (next === "subscription" && credentialInput.current !== null) {
-                      credentialInput.current.value = "";
+                />
+              ) : providerType === "bfl-image" ? (
+                <BflImageFields
+                  credentialInput={credentialInput}
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                />
+              ) : providerType === "ideogram-image" ? (
+                <IdeogramImageFields
+                  credentialInput={credentialInput}
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                />
+              ) : isVideoProviderType(providerType) ? (
+                <VideoProfileFields
+                  key={providerType}
+                  driverKind={providerType}
+                  credentialInput={credentialInput}
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                />
+              ) : (
+                <>
+                  <label>
+                    <span>API base URL</span>
+                    <OctantInput
+                      aria-describedby="provider-create-endpoint-guidance"
+                      aria-label="API base URL"
+                      className="settings-view__text-input window-no-drag"
+                      name="baseUrl"
+                      placeholder="https://gateway.example/v1"
+                      required
+                      type="url"
+                    />
+                  </label>
+                  <HttpCredentialFields
+                    authentication="bearer"
+                    authenticationLabel="Authentication"
+                    controlClassName="window-no-drag"
+                    credentialInput={credentialInput}
+                    credentialLabel="API key"
+                    credentialManagementAvailable={props.credentialManagementAvailable}
+                  />
+                  <label>
+                    <span>Protocol preference</span>
+                    <OctantSelectField
+                      aria-label="Protocol preference"
+                      className="settings-view__select window-no-drag"
+                      defaultValue="auto"
+                      name="protocol"
+                      options={[
+                        { id: "auto", label: "Automatic" },
+                        { id: "responses", label: "Responses" },
+                        { id: "chat-completions", label: "Chat Completions" },
+                      ]}
+                    />
+                  </label>
+                  <label className="provider-settings__models-field">
+                    <span>Manual model IDs</span>
+                    <OctantTextarea
+                      aria-label="Manual model IDs"
+                      className="settings-view__text-input window-no-drag"
+                      name="manualModelIds"
+                      placeholder="model-a, model-b"
+                      rows={2}
+                    />
+                  </label>
+                  <p
+                    className="provider-settings__field-guidance"
+                    id="provider-create-endpoint-guidance"
+                  >
+                    Remote endpoints require HTTPS. HTTP is allowed only for loopback hosts such as
+                    localhost or 127.0.0.1.
+                  </p>
+                  {!props.credentialManagementAvailable ? (
+                    <p className="provider-settings__field-guidance">
+                      Manage credentials in the Octant desktop app. Credential changes are
+                      unavailable in this browser.
+                    </p>
+                  ) : null}
+                </>
+              )}
+              {providerType === "claude" ? (
+                <>
+                  <ClaudeCreateAuthenticationFields
+                    authentication={claudeAuthentication}
+                    credentialInput={credentialInput}
+                    credentialManagementAvailable={props.credentialManagementAvailable}
+                    onAuthenticationChange={(next) => {
+                      if (next === "subscription" && credentialInput.current !== null) {
+                        credentialInput.current.value = "";
+                      }
+                      setClaudeAuthentication(next);
+                    }}
+                  />
+                  <ClaudeAccountSettingsFields
+                    accent={claudeAccent}
+                    binaryPath={claudeBinaryPath}
+                    extraAccount={
+                      claudeAuthentication === "api-key" || props.claudeHostProfileTaken === true
                     }
-                    setClaudeAuthentication(next);
-                  }}
+                    onAccentChange={setClaudeAccent}
+                    showSignInCommand={claudeAuthentication === "subscription"}
+                  />
+                </>
+              ) : null}
+              {providerType === "codex" ? (
+                <CodexAccountSettingsFields
+                  accent={codexAccent}
+                  binaryPath={codexBinaryPath}
+                  extraAccount={props.codexHostProfileTaken === true}
+                  onAccentChange={setCodexAccent}
                 />
-                <ClaudeAccountSettingsFields
-                  accent={claudeAccent}
-                  binaryPath={claudeBinaryPath}
-                  extraAccount={
-                    claudeAuthentication === "api-key" || props.claudeHostProfileTaken === true
+              ) : null}
+              {isAcpAgentKind(providerType) ? (
+                <AcpAgentCreateAuthenticationFields
+                  key={`create-${providerType}`}
+                  authentication={acpAuthentication}
+                  credentialInput={credentialInput}
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                  kind={providerType}
+                  onAuthenticationChange={(authentication) =>
+                    setAcpAuthenticationChoice({ kind: providerType, authentication })
                   }
-                  onAccentChange={setClaudeAccent}
-                  showSignInCommand={claudeAuthentication === "subscription"}
                 />
-              </>
-            ) : null}
-            {providerType === "codex" ? (
-              <CodexAccountSettingsFields
-                accent={codexAccent}
-                binaryPath={codexBinaryPath}
-                extraAccount={props.codexHostProfileTaken === true}
-                onAccentChange={setCodexAccent}
-              />
-            ) : null}
-            {isAcpAgentKind(providerType) ? (
-              <AcpAgentCreateAuthenticationFields
-                key={`create-${providerType}`}
-                authentication={acpAuthentication}
-                credentialInput={credentialInput}
-                credentialManagementAvailable={props.credentialManagementAvailable}
-                kind={providerType}
-                onAuthenticationChange={(authentication) =>
-                  setAcpAuthenticationChoice({ kind: providerType, authentication })
+              ) : null}
+              {providerType === "pi" ? (
+                <p className="provider-settings__field-guidance">
+                  Uses provider-owned authentication and model credentials through Pi. Authenticate
+                  with the official Pi CLI, then check the connection.
+                </p>
+              ) : null}
+              {providerType === "oh-my-pi" ? (
+                <p className="provider-settings__field-guidance">
+                  Uses provider-owned authentication through Oh My Pi (`omp`). Octant treats Oh My
+                  Pi as distinct from Pi, pins a supported version for the fail-closed probe, and
+                  does not treat discovery as turn readiness.
+                </p>
+              ) : null}
+              {validationMessage === undefined ? null : (
+                <OctantAlert className="provider-settings__alert" tone="warning">
+                  {validationMessage}
+                </OctantAlert>
+              )}
+              <OctantButton
+                className="settings-view__action window-no-drag"
+                disabled={
+                  props.busy ||
+                  creating ||
+                  (acpAuthentication === "api-key" && !props.credentialManagementAvailable) ||
+                  ((providerType === "openai-image" ||
+                    providerType === "gemini-native-image" ||
+                    providerType === "bfl-image" ||
+                    providerType === "ideogram-image" ||
+                    isVideoProviderType(providerType)) &&
+                    !props.credentialManagementAvailable)
                 }
-              />
-            ) : null}
-            {providerType === "pi" ? (
-              <p className="provider-settings__field-guidance">
-                Uses provider-owned authentication and model credentials through Pi. Authenticate
-                with the official Pi CLI, then check the connection.
-              </p>
-            ) : null}
-            {providerType === "oh-my-pi" ? (
-              <p className="provider-settings__field-guidance">
-                Uses provider-owned authentication through Oh My Pi (`omp`). Octant treats Oh My Pi
-                as distinct from Pi, pins a supported version for the fail-closed probe, and does
-                not treat discovery as turn readiness.
-              </p>
-            ) : null}
-            {validationMessage === undefined ? null : (
-              <OctantAlert className="provider-settings__alert" tone="warning">
-                {validationMessage}
-              </OctantAlert>
-            )}
-            <OctantButton
-              className="settings-view__action window-no-drag"
-              disabled={
-                props.busy ||
-                creating ||
-                (acpAuthentication === "api-key" && !props.credentialManagementAvailable) ||
-                ((providerType === "openai-image" ||
-                  providerType === "gemini-native-image" ||
-                  providerType === "bfl-image" ||
-                  providerType === "ideogram-image" ||
-                  isVideoProviderType(providerType)) &&
-                  !props.credentialManagementAvailable)
-              }
-              type="submit"
-            >
-              {creating
-                ? "Adding…"
-                : props.submitLabel !== undefined
-                  ? props.submitLabel
-                  : providerType === "openai-compatible"
-                    ? "Add OpenAI-compatible provider"
-                    : providerType === "anthropic-compatible"
-                      ? "Add Anthropic-compatible provider"
-                      : providerType === "azure-foundry"
-                        ? "Add Azure AI Foundry provider"
-                        : providerType === "openai-image"
-                          ? "Add OpenAI image profile"
-                          : providerType === "gemini-native-image"
-                            ? "Add Gemini image profile"
-                            : providerType === "bfl-image"
-                              ? "Add Black Forest Labs image profile"
-                              : providerType === "ideogram-image"
-                                ? "Add Ideogram image profile"
-                                : isVideoProviderType(providerType)
-                                  ? `Add ${VIDEO_PROFILE_LABELS[providerType]} profile`
-                                  : `Add ${selectedDriverLabel}`}
-            </OctantButton>
-          </form>
+                type="submit"
+              >
+                {creating
+                  ? "Adding…"
+                  : props.submitLabel !== undefined
+                    ? props.submitLabel
+                    : providerType === "openai-compatible"
+                      ? "Add OpenAI-compatible provider"
+                      : providerType === "anthropic-compatible"
+                        ? "Add Anthropic-compatible provider"
+                        : providerType === "azure-foundry"
+                          ? "Add Azure AI Foundry provider"
+                          : providerType === "openai-image"
+                            ? "Add OpenAI image provider"
+                            : providerType === "gemini-native-image"
+                              ? "Add Gemini image provider"
+                              : providerType === "bfl-image"
+                                ? "Add Black Forest Labs image provider"
+                                : providerType === "ideogram-image"
+                                  ? "Add Ideogram image provider"
+                                  : isVideoProviderType(providerType)
+                                    ? `Add ${VIDEO_PROFILE_LABELS[providerType]} provider`
+                                    : `Add ${selectedDriverLabel}`}
+              </OctantButton>
+            </form>
+          )}
           {providerType === "openai-compatible" ? <BedrockMantleGuide /> : null}
         </div>
       ) : null}

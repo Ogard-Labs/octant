@@ -45,14 +45,14 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
         <SettingsSection title="Used without asking">
           <div className="setgroup">
             <SettingRow
-              description="Agents make video with this profile when nothing asks you first."
-              more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. A clip made from images always asks.`}
-              label="Video profile used without asking"
+              description="Agents make video with this provider when nothing asks you first."
+              more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. A clip made from images always asks.`}
+              label="Video provider used without asking"
               scope="host"
               settingId="video-profile-full-access"
             >
               <OctantSelectField
-                aria-label="Video profile used without asking"
+                aria-label="Video provider used without asking"
                 className="settings-view__select window-no-drag"
                 onValueChange={(value) => {
                   const { defaultProfileInstanceId: _previous, ...rest } = props.settings;
@@ -64,7 +64,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
                   });
                 }}
                 options={[
-                  { id: "", label: "First ready profile" },
+                  { id: "", label: "First ready provider" },
                   ...ready.map((instance) => ({
                     id: String(instance.id),
                     label: instance.displayName,
