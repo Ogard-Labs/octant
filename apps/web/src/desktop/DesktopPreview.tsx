@@ -1,5 +1,6 @@
 import "../styles/desktop.css";
 import { useEffect, useId, useRef, useState } from "react";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopPreviewAnswer, DesktopPreviewRequest } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -75,13 +76,16 @@ export function DesktopPreview(props: {
   };
   useEffect(() => {
     alive.current = true;
-    void refresh();
-    const timer = setInterval(() => {
-      if (!busy.current && document.visibilityState === "visible") void refresh();
-    }, 3000);
+    const stopRefresh = scheduleVisibleInterval(
+      () => {
+        if (!busy.current) void refresh();
+      },
+      3000,
+      { runImmediately: true },
+    );
     return () => {
       alive.current = false;
-      clearInterval(timer);
+      stopRefresh();
       for (const controller of operations.current) controller.abort();
       operations.current.clear();
     };

@@ -27,6 +27,7 @@ import { ThreadAsksContext } from "../transcript/threadAsks";
 import { CheckoutWorkspace } from "../checkout/CheckoutWorkspace";
 import { createCheckoutThreadReadCursorStore } from "../checkout/checkoutThreadControllerState";
 import { useCheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { createThreadReadSync, type ThreadReadSync } from "../threads/threadReadSync";
 import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
@@ -1236,23 +1237,15 @@ function RemoteCheckoutConversation(
         if (!cancelled) setActProjectIds(undefined);
       }
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refreshActScope();
-    };
-    refreshActScope();
     // Re-read the Act scope while a thread stays open (matching the code
     // navigation refresh interval) and on window focus so adding or removing
     // the open Project from Act updates Watching mode without reconnecting.
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") refreshActScope();
-    }, 5_000);
+    const stopRefresh = scheduleVisibleInterval(refreshActScope, 5_000, { runImmediately: true });
     window.addEventListener("focus", refreshActScope);
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      stopRefresh();
       window.removeEventListener("focus", refreshActScope);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [props.actsAsHostPerson, props.clients.project, props.connected, props.readOnly]);
   const threads = (controller.bootstrap?.threads ?? []).filter(

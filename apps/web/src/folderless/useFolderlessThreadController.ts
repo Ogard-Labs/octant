@@ -35,15 +35,7 @@ import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { MentionableThreadId } from "@octant/contracts";
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
@@ -68,18 +60,18 @@ import {
   type ThreadNavigationItem,
   type LiveTurnFacts,
 } from "../shell/navigationModel";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createReadCursorStore,
   readThrough,
   type ReadCursorStore,
 } from "../threads/readCursorStore";
-import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import { readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import { useThreadListRefresh } from "../threads/useThreadListRefresh";
+import { useThreadReadState } from "../threads/useThreadReadState";
 import {
   reopenMayMarkSettleUndo,
   threadActivityTime,
 } from "@octant/domain/thread-completion-policy";
-import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
 /** Told why a command failed; `status` is absent when the host gave no readable answer. */
 export type FolderlessThreadFailureListener = (
@@ -411,21 +403,14 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     ...(options.draftStore === undefined ? {} : { store: options.draftStore }),
   });
   const pendingDraft = composerDraft.text;
-  const readCursors = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getSnapshot,
-    readCursorStore.getSnapshot,
-  );
-  const readBaseline = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getBaseline,
-    readCursorStore.getBaseline,
-  );
-  const markedUnreadThreads = useSyncExternalStore(
-    readCursorStore.subscribe,
-    readCursorStore.getMarkedUnread,
-    readCursorStore.getMarkedUnread,
-  );
+  const readSync = options.readSync;
+  const readState = useThreadReadState({
+    mode: THREAD_ROUTE.text,
+    readCursorStore,
+    readSync,
+    resetKey: client,
+  });
+  const hostReadByThread = readState.hostRead;
   const [followUpByThread, setFollowUpByThread] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [executingByThread, setExecutingByThread] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
@@ -457,7 +442,6 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const mounted = useRef(true);
   const activeThreadIdRef = useRef(options.activeThreadId);
   const bootstrapGeneration = useRef(0);
-  const requestNavigation = useRef<(() => void) | undefined>(undefined);
   const threadGeneration = useRef(0);
   const replyBeatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const replyBeatPending = useRef(false);
@@ -531,34 +515,17 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     });
   }, []);
 
-  const [hostReadByThread, setHostReadByThread] = useState<ReadonlyMap<string, ThreadReadState>>(
-    () => new Map(),
-  );
-  const readSync = options.readSync;
-  // A host that shares its person's read state sends it on every row; one that
-  // does not leaves this device's own cursors in charge.
   const applyHostRead = useCallback(
     (threads: FolderlessThreadNavigationRows) => {
-      if (threads.length === 0) return;
-      readSync?.observe(threads.some((thread) => thread.readThrough !== undefined));
-      const reported = hostReadStates(
+      readState.mergeHostRows(
         threads.map((thread) => ({
           threadId: String(thread.id),
           readThrough: thread.readThrough,
           markedUnread: thread.markedUnread,
         })),
       );
-      // A Mark unread on the host, from this person's other windows or
-      // devices, is cleared by the next read of the thread here, even when
-      // this window had already sent that position.
-      for (const [threadId, state] of reported) {
-        if (state.markedUnread) readCursorStore.hostMarkedUnread(threadId);
-      }
-      setHostReadByThread((current) =>
-        reported.size === 0 && current.size === 0 ? current : new Map([...current, ...reported]),
-      );
     },
-    [readCursorStore, readSync],
+    [readState.mergeHostRows],
   );
   const applyNavigation = useCallback((threads: FolderlessThreadNavigationRows, fresh: boolean) => {
     setSequenceByThread((current) => {
@@ -1191,89 +1158,37 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   // answer can populate the whole sidebar unless it reached the SQL page
   // limit, when only a bootstrap can rule out missing older threads.
   const navigationReady = shellNavigation || bootstrap !== undefined;
-  useEffect(() => {
-    if (!navigationReady) return;
-    const lifetime = new AbortController();
-    let inFlight = false;
-    let pending = false;
-    const drain = async () => {
-      if (inFlight || lifetime.signal.aborted || !documentIsVisible()) return;
-      inFlight = true;
-      try {
-        while (pending && !lifetime.signal.aborted && documentIsVisible()) {
-          pending = false;
-          try {
-            const generation = bootstrapGeneration.current;
-            const next = await client.navigation(
-              AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
-            );
-            if (lifetime.signal.aborted || !mounted.current) return;
-            // Reads finish in order. A notice during this read asks for one
-            // fresh snapshot afterwards, without multiplying decodes of the
-            // coordinator's shared response or starving a long-running turn.
-            const fresh = generation === bootstrapGeneration.current;
-            if (fresh) acceptSidebar(next.threads);
-            applyNavigation(next.threads, fresh);
-            applyHostRead(next.threads);
-            // A first look at this host starts with nothing to review: its
-            // threads already read as read. The store ignores this once the
-            // host has a baseline. A host with no threads yet starts at zero,
-            // so its first turn after this look reads as unread instead of
-            // becoming the baseline.
-            readCursorStore.seedBaseline(
-              Math.max(0, ...next.threads.map((thread) => thread.lastSequence)),
-            );
-          } catch (error) {
-            // Retain the last authoritative facts; a later notice or tick retries.
-            if (lifetime.signal.aborted || !mounted.current) return;
-            failSidebar(error);
-          }
-        }
-      } finally {
-        inFlight = false;
-      }
-    };
-    const request = () => {
-      pending = true;
-      void drain();
-    };
-    requestNavigation.current = request;
-    const visible = () => {
-      if (pending) void drain();
-    };
-    if (navigationRefreshMs <= 0) document.addEventListener("visibilitychange", visible);
-    const stop =
-      navigationRefreshMs > 0
-        ? scheduleVisibleInterval(request, Math.max(10, navigationRefreshMs), {
-            runImmediately: true,
-          })
-        : undefined;
-    return () => {
-      lifetime.abort();
-      pending = false;
-      if (requestNavigation.current === request) requestNavigation.current = undefined;
-      document.removeEventListener("visibilitychange", visible);
-      stop?.();
-    };
-  }, [
-    applyHostRead,
-    applyNavigation,
+  useThreadListRefresh({
+    enabled: navigationReady,
     client,
-    navigationReady,
-    navigationRefreshMs,
-    readCursorStore,
-  ]);
-
-  useEffect(() => {
-    if (!navigationReady || (!shellNavigation && options.changeRevision === undefined)) return;
-    // A controller that follows the change feed also reads the list once it is
-    // ready. A host that has just started has no change to announce, and a
-    // window opened then showed every thread as read, with its own stale Mark
-    // as unread winning over what its person had read elsewhere. An interval
-    // makes its own first read.
-    if ((options.changeRevision ?? 0) <= 0 && navigationRefreshMs > 0) return;
-    requestNavigation.current?.();
-  }, [client, navigationReady, navigationRefreshMs, options.changeRevision, shellNavigation]);
+    intervalMs: navigationRefreshMs,
+    changeRevision: options.changeRevision,
+    runImmediately: true,
+    runInitialWhenFeedOnly: shellNavigation || options.changeRevision !== undefined,
+    sampleGeneration: () => bootstrapGeneration.current,
+    read: (signal) => client.navigation(AbortSignal.any([signal, AbortSignal.timeout(10_000)])),
+    onSuccess: (next, { startGeneration }) => {
+      if (!mounted.current) return;
+      // Reads finish in order. A notice during this read asks for one fresh
+      // snapshot afterwards, without multiplying decodes of the coordinator's
+      // shared response or starving a long-running turn.
+      const fresh = startGeneration === bootstrapGeneration.current;
+      if (fresh) acceptSidebar(next.threads);
+      applyNavigation(next.threads, fresh);
+      applyHostRead(next.threads);
+      // A first look at this host starts with nothing to review: its threads
+      // already read as read. The store ignores this once the host has a
+      // baseline. A host with no threads yet starts at zero, so its first turn
+      // after this look reads as unread instead of becoming the baseline.
+      readCursorStore.seedBaseline(
+        Math.max(0, ...next.threads.map((thread) => thread.lastSequence)),
+      );
+    },
+    onError: (error) => {
+      if (!mounted.current) return;
+      failSidebar(error);
+    },
+  });
 
   useEffect(() => {
     activeThreadIdRef.current = options.activeThreadId;
@@ -1330,16 +1245,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
             : { lineageParentThreadId: String(thread.branchedFrom.threadId) }),
           ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
           providerInstanceId: String(thread.providerInstanceId),
-          readSequence: readStateOf({
-            threadId: String(thread.id),
-            localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
-            localMarkedUnread: markedUnreadThreads.has(String(thread.id)),
-            host: hostReadByThread,
-            pendingMarkedUnread:
-              readSync?.pendingMarkedUnread(THREAD_ROUTE.text, String(thread.id)) === true,
-            readSinceHostMark:
-              readSync?.readSinceHostMark(THREAD_ROUTE.text, String(thread.id)) === true,
-          }).readSequence,
+          readSequence: readState.stateOf(String(thread.id)).readSequence,
           threadId: String(thread.id),
           title: thread.title,
           updatedAt: updatedAtByThread.get(String(thread.id)) ?? threadActivityTime(thread),
@@ -1360,17 +1266,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     // a thread whose latest sequence this window has not heard yet. With a
     // host that shares read state, the host's mark is the one that counts.
     return built.map((item) =>
-      readStateOf({
-        threadId: item.threadId,
-        localReadThrough: 0,
-        localMarkedUnread: markedUnreadThreads.has(item.threadId),
-        host: hostReadByThread,
-        pendingMarkedUnread:
-          readSync?.pendingMarkedUnread(THREAD_ROUTE.text, item.threadId) === true,
-        readSinceHostMark: readSync?.readSinceHostMark(THREAD_ROUTE.text, item.threadId) === true,
-      }).markedUnread
-        ? { ...item, unread: true }
-        : item,
+      readState.stateOf(item.threadId).markedUnread ? { ...item, unread: true } : item,
     );
   }, [
     awaitingKindByThread,
@@ -1382,11 +1278,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     followUpByThread,
     limitedByThread,
     liveTurnByThread,
-    hostReadByThread,
-    markedUnreadThreads,
-    readBaseline,
-    readSync,
-    readCursors,
+    readState,
     subagentsByThread,
     sequenceByThread,
     updatedAtByThread,

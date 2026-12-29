@@ -421,20 +421,30 @@ export function createReadCursorStore<ThreadId>(options: {
       lastSequence > readThrough(state.baseline, state.cursors, String(threadId)),
     mark: (threadId, sequence) => {
       const key = String(threadId);
-      record({ kind: "mark", key, sequence }, true);
+      const moved = record({ kind: "mark", key, sequence }, true);
       // Opening a thread posts its read even when this window already had it,
       // so a Mark unread another window put on the host is cleared.
       if (synced(key)) {
+        const clearingHostMark = options.sync !== undefined && !announcedToHost.has(key);
         announcedToHost.add(key);
         options.sync?.moved(key, sequence);
+        if (!moved && clearingHostMark) {
+          state = { ...state, cursors: new Map(state.cursors) };
+          announce();
+        }
       }
     },
     markDeferred: (threadId, sequence) => {
       const key = String(threadId);
       const moved = record({ kind: "mark", key, sequence }, false);
       if ((moved || !announcedToHost.has(key)) && synced(key)) {
+        const clearingHostMark = options.sync !== undefined && !announcedToHost.has(key);
         announcedToHost.add(key);
         options.sync?.moved(key, sequence);
+        if (!moved && clearingHostMark) {
+          state = { ...state, cursors: new Map(state.cursors) };
+          scheduleFlush();
+        }
       }
     },
     // Unlike a stream update, explicitly marking unread promises restart

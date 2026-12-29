@@ -34,6 +34,8 @@ export interface VisibleIntervalOptions {
    * wait a full refresh period after bootstrap.
    */
   readonly runImmediately?: boolean;
+  /** Called when the document transitions to hidden and the interval pauses. */
+  readonly onHidden?: () => void;
 }
 
 /**
@@ -55,6 +57,7 @@ export function scheduleVisibleInterval(
   const onVisibilityChange = () => {
     schedule();
     if (documentIsVisible()) tick();
+    else options.onHidden?.();
   };
   schedule();
   if (options.runImmediately === true && documentIsVisible()) tick();
@@ -63,6 +66,59 @@ export function scheduleVisibleInterval(
   }
   return () => {
     if (timer !== undefined) clearInterval(timer);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
+  };
+}
+
+/**
+ * Call `callback` once after `delayMs` while the document is visible. Becoming
+ * hidden cancels the pending timeout so hidden windows do not wake on idle
+ * polls; becoming visible again after sitting hidden calls `callback` once so
+ * the reader catches up without waiting another full delay.
+ */
+export function scheduleVisibleTimeout(callback: () => void, delayMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let done = false;
+  const finish = () => {
+    if (done || !documentIsVisible()) return;
+    done = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
+    callback();
+  };
+  const onVisibilityChange = () => {
+    if (done) return;
+    if (!documentIsVisible()) {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      return;
+    }
+    if (timer === undefined) finish();
+  };
+  if (documentIsVisible()) {
+    timer = setTimeout(() => {
+      timer = undefined;
+      finish();
+    }, delayMs);
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+  return () => {
+    done = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     }
