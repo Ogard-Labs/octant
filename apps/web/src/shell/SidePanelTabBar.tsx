@@ -384,8 +384,14 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
         <span aria-hidden="true" className="side-panel-empty__icon">
           <DockToolIcon surface={tool.id} />
         </span>
-        <span className="side-panel-empty__words">
+        <span className="side-panel-empty__words" data-reason={disabled ? "" : undefined}>
           <span className="side-panel-empty__label">{tool.label}</span>
+          {/* A dimmed tool says why in view; the button's description says it aloud. */}
+          {disabled ? (
+            <span aria-hidden="true" className="side-panel-empty__reason">
+              {tool.disabledReason}
+            </span>
+          ) : null}
           {/* The space keeps the two apart in the tool's spoken name. */}
           {state === undefined ? null : (
             <>

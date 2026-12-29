@@ -1564,7 +1564,8 @@ affected. It never picks a file or opens a closed tool.
 
 With no open tab, the dock opens on the **Open a tool** launcher
 ([Side panel tabs](#side-panel-tabs)), which says what is going on in a tool
-under its name. A tool chosen there takes the keyboard, which the launcher
+under its name. A tool the thread cannot use yet is dimmed there with its reason
+in view under the name, since a hover's text is not one a person goes looking for. A tool chosen there takes the keyboard, which the launcher
 would otherwise take with it as it leaves: the Browser in its address, another
 tool in its first field, else in the tool itself. A stack of cards with the thread's own facts stood here before;
 Environment holds each of them, and a launcher that only names tools hid what
