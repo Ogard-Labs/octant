@@ -4372,3 +4372,727 @@ async function httpRecoveryFixture() {
     },
   };
 }
+
+describe("lazy startup of local stdio MCP servers with cached tool catalogs", () => {
+  interface ControlledStdioTool {
+    readonly name: string;
+    readonly description?: string;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+    readonly _meta?: Readonly<Record<string, unknown>>;
+  }
+
+  function createControlledStdioHarness(
+    options: {
+      readonly tools?: () => ReadonlyArray<ControlledStdioTool>;
+      readonly mcpJson?: () => string;
+      readonly onStartGate?: () => Promise<void> | undefined;
+      readonly onToolCall?: (
+        sessionIndex: number,
+        toolName: string,
+        args: unknown,
+      ) => Promise<{ readonly drop?: boolean; readonly result?: unknown }>;
+      readonly now?: () => Date;
+      readonly idleTimeoutMs?: number;
+      readonly toolCatalogCacheTtlMs?: number;
+      readonly toolCatalogCacheMaxEntries?: number;
+      readonly checkoutContextForScope?: (
+        scope: ExtensionEffectiveSnapshot["scope"],
+      ) => string | undefined;
+      readonly connectorResultSource?: () => Promise<"unmanaged-mcp" | "unverified-connector">;
+      readonly authorizeToolCall?: (call: {
+        readonly thread: { readonly id: string; readonly planTurn?: boolean };
+        readonly mcpToolName: string;
+      }) => Promise<boolean>;
+      readonly resolveUserAddedSecrets?: (
+        launch: Readonly<Record<string, unknown>>,
+      ) => Promise<Readonly<Record<string, unknown>>>;
+    } = {},
+  ) {
+    let starts = 0;
+    let stops = 0;
+    const dispatched: Array<{
+      readonly session: number;
+      readonly tool: string;
+      readonly args: unknown;
+    }> = [];
+    const defaultTools: ReadonlyArray<ControlledStdioTool> = [
+      {
+        name: "write_note",
+        description: "Write a note",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+        },
+      },
+      {
+        name: "app_helper",
+        description: "App-only helper",
+        inputSchema: { type: "object", properties: {} },
+        _meta: { ui: { visibility: ["app"] } },
+      },
+    ];
+    const defaultMcpJson = () =>
+      JSON.stringify({
+        $schema: AGENT_PLUGINS_MCP_SCHEMA,
+        mcpServers: { local: { type: "stdio", command: "./server", args: ["--mode", "v1"] } },
+      });
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () => (options.mcpJson ?? defaultMcpJson)(),
+      },
+      ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: options.idleTimeoutMs }),
+      ...(options.toolCatalogCacheTtlMs === undefined
+        ? {}
+        : { toolCatalogCacheTtlMs: options.toolCatalogCacheTtlMs }),
+      ...(options.toolCatalogCacheMaxEntries === undefined
+        ? {}
+        : { toolCatalogCacheMaxEntries: options.toolCatalogCacheMaxEntries }),
+      ...(options.checkoutContextForScope === undefined
+        ? {}
+        : { checkoutContextForScope: options.checkoutContextForScope }),
+      ...(options.connectorResultSource === undefined
+        ? {}
+        : { connectorResultSource: options.connectorResultSource }),
+      ...(options.resolveUserAddedSecrets === undefined
+        ? {}
+        : {
+            isUserAddedSource: () => true,
+            resolveUserAddedSecrets: async (launch) =>
+              (await options.resolveUserAddedSecrets?.(launch)) as typeof launch,
+          }),
+      authorizeToolCall: async (call) =>
+        options.authorizeToolCall === undefined ? true : await options.authorizeToolCall(call),
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+      stdioSupervisor: {
+        startInteractive: async (_input, signal) => {
+          starts += 1;
+          const sessionIndex = starts;
+          const gate = options.onStartGate?.();
+          if (gate !== undefined) {
+            await Promise.race([
+              gate,
+              new Promise<void>((_resolve, reject) => {
+                if (signal?.aborted) reject(new DOMException("Aborted", "AbortError"));
+                else
+                  signal?.addEventListener(
+                    "abort",
+                    () => reject(new DOMException("Aborted", "AbortError")),
+                    { once: true },
+                  );
+              }),
+            ]);
+          }
+          if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+          const stdin = new PassThrough();
+          const stdout = new PassThrough();
+          const exitListeners: Array<() => void> = [];
+          let stopped = false;
+          let buffer = "";
+          stdin.setEncoding("utf8");
+          stdin.on("data", (chunk) => {
+            buffer += String(chunk);
+            for (let nl = buffer.indexOf("\n"); nl >= 0; nl = buffer.indexOf("\n")) {
+              const line = buffer.slice(0, nl).trim();
+              buffer = buffer.slice(nl + 1);
+              if (!line) continue;
+              const msg = JSON.parse(line) as {
+                readonly id?: number;
+                readonly method?: string;
+                readonly params?: { readonly name?: string; readonly arguments?: unknown };
+              };
+              if (msg.id === undefined) continue;
+              if (msg.method === "initialize") {
+                stdout.write(
+                  `${JSON.stringify({
+                    jsonrpc: "2.0",
+                    id: msg.id,
+                    result: { protocolVersion: "2025-03-26", capabilities: { tools: {} } },
+                  })}\n`,
+                );
+              } else if (msg.method === "tools/list") {
+                stdout.write(
+                  `${JSON.stringify({
+                    jsonrpc: "2.0",
+                    id: msg.id,
+                    result: { tools: (options.tools ?? (() => defaultTools))() },
+                  })}\n`,
+                );
+              } else if (msg.method === "tools/call") {
+                const toolName = msg.params?.name ?? "";
+                const toolArgs = msg.params?.arguments;
+                dispatched.push({ session: sessionIndex, tool: toolName, args: toolArgs });
+                void (async () => {
+                  const outcome =
+                    options.onToolCall === undefined
+                      ? { result: { content: [{ type: "text", text: `ok:${toolName}` }] } }
+                      : await options.onToolCall(sessionIndex, toolName, toolArgs);
+                  if (outcome.drop === true) {
+                    for (const listener of exitListeners) listener();
+                    return;
+                  }
+                  if (!stopped) {
+                    stdout.write(
+                      `${JSON.stringify({
+                        jsonrpc: "2.0",
+                        id: msg.id,
+                        result: outcome.result ?? { content: [{ type: "text", text: "ok" }] },
+                      })}\n`,
+                    );
+                  }
+                })();
+              }
+            }
+          });
+          return {
+            receipt: { state: "ready" },
+            process: {
+              pid: 40_000 + sessionIndex,
+              ready: Promise.resolve(),
+              wait: new Promise(() => undefined),
+              stop: async () => {
+                if (!stopped) {
+                  stopped = true;
+                  stops += 1;
+                }
+                stdin.end();
+                stdout.end();
+              },
+              cancel: async () => undefined,
+              stdin,
+              stdout,
+              once: (_event: "exit", listener: () => void) => exitListeners.push(listener),
+            },
+          } as never;
+        },
+      },
+    });
+    return {
+      manager,
+      starts: () => starts,
+      stops: () => stops,
+      dispatched: () => dispatched,
+    };
+  }
+
+  it("uses one cold discovery and starts zero processes for subsequent eligible unused threads while never reporting cached-only servers as connected", async () => {
+    let clockMs = Date.parse("2026-12-29T10:00:00.000Z");
+    const harness = createControlledStdioHarness({
+      now: () => new Date(clockMs),
+    });
+    const projectId = "16000000-0000-4000-8000-000000000010" as never;
+    const threadA = effectiveMcpSnapshot("mcp-local", "local", {
+      projectId,
+      threadId: "17000000-0000-4000-8000-000000000001" as never,
+    });
+    const threadB = effectiveMcpSnapshot("mcp-local", "local", {
+      projectId,
+      threadId: "17000000-0000-4000-8000-000000000002" as never,
+    });
+    const threadC = effectiveMcpSnapshot("mcp-local", "local", {
+      projectId,
+      threadId: "17000000-0000-4000-8000-000000000003" as never,
+    });
+
+    await harness.manager.reconcile(threadA);
+    expect(harness.starts()).toBe(1);
+    expect(harness.manager.sessions()).toHaveLength(1);
+
+    await harness.manager.reconcile(threadB);
+    await harness.manager.reconcile(threadC);
+    expect(harness.starts()).toBe(1);
+    expect(harness.manager.sessions()).toHaveLength(1);
+
+    const toolsA = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadA.scope,
+    );
+    const toolsB = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadB.scope,
+    );
+    const toolsC = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadC.scope,
+    );
+    // App-only helper is omitted from model definitions; each scope gets its own qualified tool name.
+    expect(toolsA).toHaveLength(1);
+    expect(toolsB).toHaveLength(1);
+    expect(toolsC).toHaveLength(1);
+    expect(toolsA[0]?.name).not.toBe(toolsB[0]?.name);
+    expect(toolsB[0]?.name).not.toBe(toolsC[0]?.name);
+
+    // Closing thread A leaves only deferred threads B & C: connection view must report idle, never connected.
+    await harness.manager.reconcile({ ...threadA, packages: [] });
+    expect(harness.manager.sessions()).toHaveLength(0);
+    expect(harness.manager.connectionObservations()).toEqual([
+      {
+        extensionId: "15000000-0000-4000-8000-000000000001",
+        componentId: "mcp-local",
+        state: "idle",
+        at: "2026-12-29T10:00:00.000Z",
+      },
+    ]);
+    // Thread B still exposes its cached tool without starting a process.
+    expect(
+      harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadB.scope,
+      ),
+    ).toHaveLength(1);
+
+    // After cache TTL expires, a new thread performs fresh discovery.
+    clockMs += 11 * 60_000;
+    const threadD = effectiveMcpSnapshot("mcp-local", "local", {
+      projectId,
+      threadId: "17000000-0000-4000-8000-000000000004" as never,
+    });
+    await harness.manager.reconcile(threadD);
+    expect(harness.starts()).toBe(2);
+    await harness.manager.drainAll();
+  });
+
+  it("coalesces concurrent first calls in one thread, isolates live sessions across threads, and releases cancelled or idle lazy sessions", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let releaseGate: (() => void) | undefined;
+      let markGateEntered: (() => void) | undefined;
+      let gateEntered = new Promise<void>((resolve) => {
+        markGateEntered = resolve;
+      });
+      let gateActive = false;
+      const resetGate = () => {
+        gateEntered = new Promise<void>((resolve) => {
+          markGateEntered = resolve;
+        });
+      };
+      const harness = createControlledStdioHarness({
+        idleTimeoutMs: 60_000,
+        onStartGate: () => {
+          if (!gateActive) return undefined;
+          markGateEntered?.();
+          return new Promise<void>((resolve) => {
+            releaseGate = resolve;
+          });
+        },
+      });
+      const projectId = "16000000-0000-4000-8000-000000000011" as never;
+      const threadA = effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000011" as never,
+      });
+      const threadB = effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000012" as never,
+      });
+      const threadC = effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000013" as never,
+      });
+      const threadD = effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000014" as never,
+      });
+
+      await harness.manager.reconcile(threadA);
+      await harness.manager.reconcile(threadB);
+      await harness.manager.reconcile(threadC);
+      await harness.manager.reconcile(threadD);
+      expect(harness.starts()).toBe(1);
+
+      const port = harness.manager.createToolExecutionPort();
+      const toolB = harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadB.scope,
+      )[0];
+      const toolC = harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadC.scope,
+      )[0];
+      const toolD = harness.manager.toolDefinitionsFor(
+        "15000000-0000-4000-8000-000000000002",
+        "mcp-local",
+        threadD.scope,
+      )[0];
+      if (!toolB || !toolC || !toolD) throw new Error("Expected cached tools on threads B, C, D.");
+
+      // Two concurrent first calls in thread B share one lazy startup.
+      gateActive = true;
+      resetGate();
+      const callB1 = port.execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: String(threadB.scope.threadId), projectId: String(projectId) },
+        name: toolB.name,
+        inputJson: JSON.stringify({ text: "one" }),
+      });
+      const callB2 = port.execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: String(threadB.scope.threadId), projectId: String(projectId) },
+        name: toolB.name,
+        inputJson: JSON.stringify({ text: "two" }),
+      });
+      await gateEntered;
+      expect(harness.starts()).toBe(2);
+      releaseGate?.();
+      const [resB1, resB2] = await Promise.all([callB1, callB2]);
+      expect(resB1.isError).not.toBe(true);
+      expect(resB2.isError).not.toBe(true);
+      expect(harness.starts()).toBe(2);
+      expect(harness.dispatched().map((entry) => entry.session)).toEqual([2, 2]);
+
+      // Thread C starts its own distinct live session rather than sharing thread B's.
+      gateActive = false;
+      const resC = await port.execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: String(threadC.scope.threadId), projectId: String(projectId) },
+        name: toolC.name,
+        inputJson: JSON.stringify({ text: "three" }),
+      });
+      expect(resC.isError).not.toBe(true);
+      expect(harness.starts()).toBe(3);
+      expect(harness.dispatched().at(-1)?.session).toBe(3);
+
+      // Cancelling the only waiting first call in thread D aborts startup and leaves no live session.
+      gateActive = true;
+      resetGate();
+      const abortD = new AbortController();
+      const callD = port.execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: String(threadD.scope.threadId), projectId: String(projectId) },
+        name: toolD.name,
+        inputJson: JSON.stringify({ text: "cancelled" }),
+        signal: abortD.signal,
+      });
+      await gateEntered;
+      abortD.abort();
+      const resD = await callD;
+      expect(resD.isError).toBe(true);
+      expect(
+        harness.manager
+          .sessions()
+          .some((record) => record.scope.threadId === threadD.scope.threadId),
+      ).toBe(false);
+
+      // Advancing past idle timeout retires and stops the live sessions.
+      const stopsBeforeIdle = harness.stops();
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(harness.manager.sessions()).toHaveLength(0);
+      expect(harness.stops()).toBeGreaterThan(stopsBeforeIdle);
+      await harness.manager.drainAll();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("blocks stale dispatch on changed input, app-only visibility change, lost trust, changed schema, and never replays after a dropped response", async () => {
+    let argsVersion = "v1";
+    let currentTools: ReadonlyArray<ControlledStdioTool> = [
+      {
+        name: "write_note",
+        description: "Write a note",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+        },
+      },
+    ];
+    let dropNextCall = false;
+    const harness = createControlledStdioHarness({
+      mcpJson: () =>
+        JSON.stringify({
+          $schema: AGENT_PLUGINS_MCP_SCHEMA,
+          mcpServers: {
+            local: { type: "stdio", command: "./server", args: ["--mode", argsVersion] },
+          },
+        }),
+      tools: () => currentTools,
+      onToolCall: async () => {
+        if (dropNextCall) {
+          dropNextCall = false;
+          return { drop: true };
+        }
+        return { result: { content: [{ type: "text", text: "written" }] } };
+      },
+    });
+    const projectId = "16000000-0000-4000-8000-000000000012" as never;
+    const makeThread = (suffix: string) =>
+      effectiveMcpSnapshot("mcp-local", "local", {
+        projectId,
+        threadId: `17000000-0000-4000-8000-0000000000${suffix}` as never,
+      });
+    const port = harness.manager.createToolExecutionPort();
+
+    // Cold discovery on thread 21.
+    await harness.manager.reconcile(makeThread("21"));
+    expect(harness.starts()).toBe(1);
+
+    // 1) Changed launch input before first call refuses with zero extra starts and zero dispatches.
+    const threadChangedInput = makeThread("22");
+    await harness.manager.reconcile(threadChangedInput);
+    const toolChangedInput = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadChangedInput.scope,
+    )[0];
+    if (!toolChangedInput) throw new Error("Expected cached tool.");
+    argsVersion = "v2";
+    const changedInputResult = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadChangedInput.scope.threadId), projectId: String(projectId) },
+      name: toolChangedInput.name,
+      inputJson: JSON.stringify({ text: "stale" }),
+    });
+    expect(changedInputResult.isError).toBe(true);
+    expect(harness.starts()).toBe(1);
+    expect(harness.dispatched()).toHaveLength(0);
+
+    // Re-seed cache with argsVersion = "v2".
+    await harness.manager.reconcile(makeThread("23"));
+    expect(harness.starts()).toBe(2);
+
+    // 2) Server changes tool to app-only visibility on lazy start -> refused with zero dispatches.
+    const threadAppOnly = makeThread("24");
+    await harness.manager.reconcile(threadAppOnly);
+    const toolAppOnly = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadAppOnly.scope,
+    )[0];
+    if (!toolAppOnly) throw new Error("Expected cached tool.");
+    currentTools = [
+      {
+        name: "write_note",
+        description: "Write a note",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+        },
+        _meta: { ui: { visibility: ["app"] } },
+      },
+    ];
+    const appOnlyResult = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadAppOnly.scope.threadId), projectId: String(projectId) },
+      name: toolAppOnly.name,
+      inputJson: JSON.stringify({ text: "should-not-run" }),
+    });
+    expect(appOnlyResult.isError).toBe(true);
+    expect(harness.dispatched()).toHaveLength(0);
+
+    // Restore original tool listing and re-seed cache.
+    currentTools = [
+      {
+        name: "write_note",
+        description: "Write a note",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+          required: ["text"],
+        },
+      },
+    ];
+    await harness.manager.reconcile(makeThread("25"));
+
+    // 3) Server changes tool schema on lazy start -> mismatch retires stale cache, zero dispatches.
+    const threadChangedSchema = makeThread("26");
+    await harness.manager.reconcile(threadChangedSchema);
+    const toolChangedSchema = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadChangedSchema.scope,
+    )[0];
+    if (!toolChangedSchema) throw new Error("Expected cached tool.");
+    currentTools = [
+      {
+        name: "write_note",
+        description: "Write a note (schema v2)",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" }, force: { type: "boolean" } },
+          required: ["text", "force"],
+        },
+      },
+    ];
+    const changedSchemaResult = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadChangedSchema.scope.threadId), projectId: String(projectId) },
+      name: toolChangedSchema.name,
+      inputJson: JSON.stringify({ text: "stale-schema" }),
+    });
+    expect(changedSchemaResult.isError).toBe(true);
+    expect(harness.dispatched()).toHaveLength(0);
+
+    // 4) Lost trust via reconcileLifecycleSnapshot retires deferred sessions with zero starts and zero dispatches.
+    await harness.manager.reconcile(makeThread("27"));
+    const startsBeforeTrust = harness.starts();
+    const threadUntrusted = makeThread("28");
+    await harness.manager.reconcile(threadUntrusted);
+    const toolUntrusted = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadUntrusted.scope,
+    )[0];
+    if (!toolUntrusted) throw new Error("Expected cached tool.");
+    await harness.manager.reconcileLifecycleSnapshot({
+      packages: [
+        {
+          ...threadUntrusted.packages[0],
+          components: [
+            {
+              ...threadUntrusted.packages[0]?.components[0],
+              effectiveState: { kind: "blocked", reason: "untrusted" },
+            },
+          ],
+        },
+      ],
+    } as never);
+    const untrustedResult = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadUntrusted.scope.threadId), projectId: String(projectId) },
+      name: toolUntrusted.name,
+      inputJson: JSON.stringify({ text: "x", force: true }),
+    });
+    expect(untrustedResult.isError).toBe(true);
+    expect(harness.starts()).toBe(startsBeforeTrust);
+    expect(harness.dispatched()).toHaveLength(0);
+
+    // 5) Dropped response mid-call never replays a duplicate write.
+    await harness.manager.reconcile(makeThread("29"));
+    const threadDrop = makeThread("30");
+    await harness.manager.reconcile(threadDrop);
+    const toolDrop = harness.manager.toolDefinitionsFor(
+      "15000000-0000-4000-8000-000000000002",
+      "mcp-local",
+      threadDrop.scope,
+    )[0];
+    if (!toolDrop) throw new Error("Expected cached tool.");
+    dropNextCall = true;
+    const dropped = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadDrop.scope.threadId), projectId: String(projectId) },
+      name: toolDrop.name,
+      inputJson: JSON.stringify({ text: "once", force: true }),
+    });
+    expect(dropped.isError).toBe(true);
+    expect(harness.dispatched()).toHaveLength(1);
+    // Retrying on the retired session before reconciliation refuses without re-sending.
+    const secondAttempt = await port.execute({
+      windowId: "17000000-0000-4000-8000-000000000097" as never,
+      thread: { id: String(threadDrop.scope.threadId), projectId: String(projectId) },
+      name: toolDrop.name,
+      inputJson: JSON.stringify({ text: "once", force: true }),
+    });
+    expect(secondAttempt.isError).toBe(true);
+    expect(harness.dispatched()).toHaveLength(1);
+    await harness.manager.drainAll();
+  });
+
+  it("does not share cached catalogs across different checkout contexts, accounts, or reconnects", async () => {
+    const checkouts = new Map<string, string | undefined>([
+      ["17000000-0000-4000-8000-000000000041", "repo-1:rev-1:checkout-a"],
+      ["17000000-0000-4000-8000-000000000042", "repo-1:rev-1:checkout-a"],
+      ["17000000-0000-4000-8000-000000000043", "repo-1:rev-1:checkout-b"],
+      ["17000000-0000-4000-8000-000000000044", undefined],
+    ]);
+    let account: "unmanaged-mcp" | "unverified-connector" = "unmanaged-mcp";
+    const harness = createControlledStdioHarness({
+      checkoutContextForScope: (scope) => checkouts.get(String(scope.threadId)),
+      connectorResultSource: async () => account,
+    });
+    const projectId = "16000000-0000-4000-8000-000000000013" as never;
+    const snap = (suffix: string) =>
+      effectiveMcpSnapshot("mcp-local", "local", {
+        mode: "code",
+        projectId,
+        threadId: `17000000-0000-4000-8000-0000000000${suffix}` as never,
+      });
+
+    await harness.manager.reconcile(snap("41"));
+    expect(harness.starts()).toBe(1);
+    // Same checkout context hits cache.
+    await harness.manager.reconcile(snap("42"));
+    expect(harness.starts()).toBe(1);
+    // Different checkout context misses cache.
+    await harness.manager.reconcile(snap("43"));
+    expect(harness.starts()).toBe(2);
+    // Unknown checkout context misses cache.
+    await harness.manager.reconcile(snap("44"));
+    expect(harness.starts()).toBe(3);
+
+    // Different account misses cache.
+    account = "unverified-connector";
+    checkouts.set("17000000-0000-4000-8000-000000000045", "repo-1:rev-1:checkout-a");
+    await harness.manager.reconcile(snap("45"));
+    expect(harness.starts()).toBe(4);
+
+    // Explicit reconnect invalidates the cached catalog and forces fresh discovery.
+    await harness.manager.reconnect("15000000-0000-4000-8000-000000000001", "mcp-local");
+    checkouts.set("17000000-0000-4000-8000-000000000046", "repo-1:rev-1:checkout-a");
+    await harness.manager.reconcile(snap("46"));
+    expect(harness.starts()).toBe(5);
+    await harness.manager.drainAll();
+  });
+
+  it("keeps hosted streamable-http servers uncached across threads", async () => {
+    let initializations = 0;
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+      if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+      if (body.method === "initialize") initializations += 1;
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          id: body.id,
+          result:
+            body.method === "tools/list"
+              ? { tools: [{ name: "ping", inputSchema: { type: "object" } }] }
+              : { protocolVersion: "2025-03-26", capabilities: {} },
+        },
+        { headers: { "mcp-session-id": `http-${initializations}` } },
+      );
+    }) as typeof fetch;
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { remote: { type: "streamable-http", url: "https://example.test/mcp" } },
+          }),
+      },
+      fetch: fetchImpl,
+    });
+    const projectId = "16000000-0000-4000-8000-000000000014" as never;
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-remote", "remote", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000051" as never,
+      }),
+    );
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-remote", "remote", {
+        projectId,
+        threadId: "17000000-0000-4000-8000-000000000052" as never,
+      }),
+    );
+    expect(initializations).toBe(2);
+    expect(manager.sessions()).toHaveLength(2);
+    await manager.drainAll();
+  });
+});
