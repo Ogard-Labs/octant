@@ -4156,6 +4156,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters),
       validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
       queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
+      cancelQueuedProposalStart: (proposal) =>
+        coordinatorService.cancelQueuedProposalStart(proposal),
     });
     // Merge when ready, Auto-fix, and coordinator done-when checks. The forge
     // calls run through the host's own `gh`; with none installed every check
@@ -4533,6 +4535,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             };
       },
       readAssignmentProposal: (id) => codePlannerService.assignmentProposal(id),
+      proposalStarted: (proposalId, workerThreadId) =>
+        codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
       readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),
       spendCeilingAvailable: ({ projectId, threadId }) => {
         const snap = spendCeiling.snapshot({

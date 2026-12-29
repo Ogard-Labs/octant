@@ -1,6 +1,7 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   approveCoordinatorProposalBatch,
+  declineCoordinatorProposal,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
   setCoordinatorProposalBatchHold,
@@ -192,6 +193,11 @@ export interface CoordinatorDelegationPreviewProps {
   readonly projectRoot?: string;
   readonly projectAccessLimit?: ProjectAccessLimit;
   readonly proposals: ReadonlyArray<CoordinatorProposalEntry>;
+  /**
+   * Approved proposals that wait in the queue. Their worker does not exist
+   * yet, so a person can still decline them.
+   */
+  readonly queuedProposals?: ReadonlyArray<CoordinatorProposalEntry>;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly graphSnapshot?: CoordinatorWorkspaceGraphSnapshot;
   readonly threads?: ReadonlyArray<ThreadWithCheckout>;
@@ -388,6 +394,11 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       ),
     [graphSnapshot],
   );
+  const queuedProposalById = useMemo(() => {
+    const map = new Map<string, CoordinatorProposalEntry>();
+    for (const entry of props.queuedProposals ?? []) map.set(String(entry.proposal.id), entry);
+    return map;
+  }, [props.queuedProposals]);
   const incomingPrereqsById = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const edge of graphSnapshot?.edges ?? []) {
@@ -1058,6 +1069,10 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                         node.role === undefined ? undefined : WORKER_ROLE_NAMES[node.role];
                       const stateLabel = node.status === "blocked" ? "Blocked" : "Queued";
                       const isArchivedPrereq = node.waitingReason?.kind === "prerequisite-archived";
+                      const queuedEntry = queuedProposalById.get(
+                        node.proposalId ?? node.assignmentId,
+                      );
+                      const executePlannerProposal = props.client.executePlannerProposal;
                       return (
                         <li
                           className="delegation-preview__row"
@@ -1115,6 +1130,30 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                               replace this step.
                             </p>
                           ) : null}
+                          {queuedEntry === undefined ||
+                          executePlannerProposal === undefined ? null : (
+                            <div className="delegation-preview__actions" role="group">
+                              <OctantButton
+                                aria-label={`Decline ${node.title}`}
+                                disabled={props.disabled}
+                                onClick={() => {
+                                  props.onDecide(async () => {
+                                    const outcome = await declineCoordinatorProposal({
+                                      port: { executePlannerProposal },
+                                      entry: queuedEntry,
+                                    });
+                                    props.onRefreshGraph?.();
+                                    return outcome;
+                                  });
+                                }}
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                Decline
+                              </OctantButton>
+                            </div>
+                          )}
                         </li>
                       );
                     })}

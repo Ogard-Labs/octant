@@ -232,6 +232,26 @@ describe("proposing and resolving work", () => {
     ).toMatchObject({ status: "refused", reason: "proposal-not-pending" });
   });
 
+  it("lets the user decline a queued proposal, whose worker does not exist yet, and never confirm it again", () => {
+    const queued = decodeCodePlannerWorkProposal({
+      ...pendingProposal,
+      status: "queued",
+      resolvedAt: "2026-08-29T10:00:00.000Z",
+      stagedStartId: "90000000-0000-4000-8000-000000000001",
+      waitingFor: ["20000000-0000-4000-8000-000000000010"],
+    });
+    expect(
+      decideCodePlannerProposalResolution({ proposal: queued, action: "decline" }),
+    ).toMatchObject({ status: "allowed" });
+    expect(
+      decideCodePlannerProposalResolution({
+        proposal: queued,
+        action: "confirm",
+        creationProjectId: projectId,
+      }),
+    ).toMatchObject({ status: "refused", reason: "proposal-not-pending" });
+  });
+
   it("refuses to confirm a proposal into a different Project than it was proposed for", () => {
     expect(
       decideCodePlannerProposalResolution({

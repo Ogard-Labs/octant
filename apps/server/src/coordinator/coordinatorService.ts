@@ -97,6 +97,8 @@ import {
   type CoordinatorDoneWhenThreadFact,
   type CoordinatorEvidenceFacts,
   type MessageWakeDefaults,
+  type CoordinatorAfterEnded,
+  type CoordinatorAfterWorkerFact,
   type OfferedProviderModels,
   type RecordedProposalGraphInput,
   type RecordedStagedStartGraphInput,
@@ -186,6 +188,11 @@ export interface CoordinatorServicePorts {
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
   }) => { readonly ok: true } | { readonly ok: false; readonly message: string };
+  /**
+   * Tells the planner that the worker of a queued proposal now exists, so the
+   * proposal reads as confirmed with its thread instead of queued for ever.
+   */
+  readonly proposalStarted?: (proposalId: string, workerThreadId: string) => void;
   readonly workerPullRequestHead?: (workerThreadId: string) =>
     | {
         readonly repositoryOwner: string;
@@ -695,6 +702,12 @@ export class CoordinatorService {
   /** Turns the host started with words the person sent earlier, until they start. */
   readonly #resentTurns = new Set<string>();
   readonly #dispatchingStaged = new Set<string>();
+  /**
+   * Approved queued starts that are ready and wait only for room: an open
+   * worker slot or spend under the ceiling. Kept in memory, since the next
+   * sweep works it out again.
+   */
+  readonly #stagedCapacityWaits = new Map<string, string>();
   readonly #autoReviewedWorkers = new Set<string>();
   readonly #pendingAutoReviewWorkers = new Set<string>();
   /**
@@ -1399,16 +1412,24 @@ export class CoordinatorService {
     const settings = this.#ports.readSettings();
     const now = this.#ports.now();
     const workers = caller === undefined ? [] : this.#openWorkers(caller);
-    const openStagedCount = this.#openStagedFor(input.callerThreadId).filter(
+    const otherOpenStaged = this.#openStagedFor(input.callerThreadId).filter(
       (entry) => entry.stagedStartId !== dispatchingStagedStartId,
-    ).length;
-    const startsInLastHour =
-      (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) + openStagedCount;
+    );
+    const openStagedCount = otherOpenStaged.length;
     const approvedQueuedProposal =
       dispatchingStagedItem !== undefined &&
       (dispatchingStagedItem.approvedFromProposal === true ||
         (input.assignmentId !== undefined &&
           this.#ports.readAssignmentProposal?.(input.assignmentId)?.status === "queued"));
+    // The hourly limit counts each start once. A proposal was counted when the
+    // coordinator made it, so a queued approved proposal is not counted again
+    // as a reservation, and starting it is not held to the limit a second
+    // time. A start the coordinator queued on its own was not counted yet, so
+    // it holds a place until it starts.
+    const startsInLastHour = approvedQueuedProposal
+      ? 0
+      : (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) +
+        otherOpenStaged.filter((entry) => entry.approvedFromProposal !== true).length;
     const approvedExecutionPolicy = approvedQueuedProposal
       ? dispatchingStagedItem?.approvedExecutionPolicy
       : undefined;
@@ -1433,9 +1454,13 @@ export class CoordinatorService {
         overrides: settings?.coordinatorStartingByProject,
         projectId: caller === undefined ? "" : String(caller.projectId),
       }),
+      // Queued starts hold a place so the coordinator cannot start more than
+      // the limit while they wait. An approved start that is ready needs only
+      // a free place among the running workers. Counting the others waiting
+      // beside it would let a full queue block itself for good.
       openWorkers:
         workers.length +
-        openStagedCount +
+        (approvedQueuedProposal ? 0 : openStagedCount) +
         (this.#ports.linkedWorkers?.()?.openCount(input.callerThreadId) ?? 0),
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour,
@@ -1774,6 +1799,7 @@ export class CoordinatorService {
     const willPropose = !approvedQueuedProposal && (decision.status === "propose" || asksFirst);
     const afterDecision = this.#evaluateAfter(caller, call, {
       allowPendingProposals: willPropose || dispatchingStagedItem !== undefined,
+      queuedStart: dispatchingStagedItem !== undefined,
     });
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
@@ -1882,7 +1908,7 @@ export class CoordinatorService {
     if (spendCheck !== undefined && !spendCheck.ok) {
       return refusedAnswer("policy", spendCheck.message);
     }
-    this.#ports.counts.recordStart(input.callerThreadId, now);
+    if (!approvedQueuedProposal) this.#ports.counts.recordStart(input.callerThreadId, now);
     return await this.#createWorker(
       input.windowId,
       caller,
@@ -4307,6 +4333,38 @@ export class CoordinatorService {
   }
 
   /**
+   * Takes the queued start of a proposal a person declined out of the queue.
+   * Refused while the sweep is creating its worker. From that point the
+   * worker exists or is about to, and declining would no longer stop it.
+   */
+  cancelQueuedProposalStart(proposal: CodePlannerWorkProposal):
+    | { readonly status: "cancelled" }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      } {
+    if (proposal.status !== "queued") return { status: "cancelled" };
+    if (this.#dispatchingStaged.has(proposal.stagedStartId)) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This assignment is starting now. Open its worker to stop it.",
+      };
+    }
+    const coordinatorThreadId = String(proposal.plannerThreadId);
+    const open = this.#openStagedFor(coordinatorThreadId).some(
+      (item) => item.stagedStartId === proposal.stagedStartId,
+    );
+    if (open) {
+      this.#settleStagedStart(coordinatorThreadId, proposal.stagedStartId, "cancelled", {
+        reason: "Declined before it started.",
+      });
+    }
+    return { status: "cancelled" };
+  }
+
+  /**
    * Builds a strictly read-only snapshot of the coordinator's live worker
    * dependency graph, recorded spend, automatic routing records, first-turn
    * fallback reviews, and `Done when` evidence.
@@ -4509,7 +4567,17 @@ export class CoordinatorService {
       );
       const accessLevel = item.approvedExecutionPolicy ?? item.call.level;
       const summary = optionalBoundedText(item.call.prompt, 4_000);
-      const blockReason = optionalBoundedText(item.reason, 400);
+      // A person who declines a blocked assignment has dealt with it. It
+      // reads as cancelled from then on, not as a block still to resolve.
+      const declined =
+        item.approvedFromProposal === true &&
+        item.assignmentId !== undefined &&
+        item.status !== "dispatched" &&
+        this.#ports.readAssignmentProposal?.(item.assignmentId)?.status === "declined";
+      const blockReason = optionalBoundedText(
+        declined ? "Declined before it started." : item.reason,
+        400,
+      );
       const branchBase = optionalBoundedText(coordinator.deliveryTarget.proposedBaseBranch, 256);
       const providerName = optionalBoundedText(fact?.providerName, 160);
       const modelName = optionalBoundedText(item.approvedModelName ?? fact?.label, 256);
@@ -4518,19 +4586,26 @@ export class CoordinatorService {
         assignmentId: item.assignmentId ?? item.stagedStartId,
         title: clampBoundedText(item.call.title, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
         ...(summary === undefined ? {} : { summary }),
-        outcome: item.status,
+        outcome: declined ? "cancelled" : item.status,
         ...(item.workerThreadId === undefined
           ? {}
           : { workerThreadId: decodeThreadId(item.workerThreadId) }),
         ...(blockReason === undefined ? {} : { blockReason }),
-        ...(atCapacity
+        ...(this.#stagedCapacityWaits.has(item.stagedStartId)
           ? {
               capacityWaitReason: clampBoundedText(
-                `Waiting for worker capacity (${String(openWorkerCount)} of ${String(openLimit)} open workers running).`,
+                this.#stagedCapacityWaits.get(item.stagedStartId) ?? "",
                 400,
               ),
             }
-          : {}),
+          : atCapacity
+            ? {
+                capacityWaitReason: clampBoundedText(
+                  `Waiting for worker capacity (${String(openWorkerCount)} of ${String(openLimit)} open workers running).`,
+                  400,
+                ),
+              }
+            : {}),
         projectId: coordinator.projectId,
         projectName: clampBoundedText(project.name, 160),
         ...(branchBase === undefined ? {} : { branchBase }),
@@ -5580,12 +5655,29 @@ export class CoordinatorService {
     }
   }
 
+  /** Why a ready, approved start cannot run yet, when the reason passes by itself. */
+  #stagedCapacityWait(coordinator: ThreadWithCheckout): string | undefined {
+    const openLimit = this.#ports.readSettings()?.coordinatorOpenWorkerLimit ?? 6;
+    const open =
+      this.#openWorkers(coordinator).length +
+      (this.#ports.linkedWorkers?.()?.openCount(String(coordinator.id)) ?? 0);
+    if (open >= openLimit) {
+      return `Waiting for worker capacity (${String(open)} of ${String(openLimit)} open workers running).`;
+    }
+    const spend = this.#ports.spendCeilingAvailable?.({
+      projectId: coordinator.projectId,
+      threadId: coordinator.id,
+    });
+    return spend !== undefined && !spend.ok ? spend.message : undefined;
+  }
+
   #settleStagedStart(
     coordinatorThreadId: string,
     stagedStartId: string,
     outcome: "dispatched" | "blocked" | "cancelled",
     extra?: { readonly workerThreadId?: string; readonly reason?: string },
   ): void {
+    this.#stagedCapacityWaits.delete(stagedStartId);
     if (this.#ports.stagedStarts !== undefined) {
       this.#ports.stagedStarts.settled(coordinatorThreadId, {
         stagedStartId,
@@ -5611,17 +5703,31 @@ export class CoordinatorService {
   #evaluateAfter(
     caller: ThreadWithCheckout,
     call: CoordinatorStartInput,
-    options?: { readonly allowPendingProposals?: boolean },
+    options?: {
+      readonly allowPendingProposals?: boolean;
+      /**
+       * The start was queued earlier, when every name in `after` was checked.
+       * A name the host no longer finds was therefore removed since.
+       */
+      readonly queuedStart?: boolean;
+    },
   ) {
-    const ownWorkers = new Map<
-      string,
-      {
-        readonly id: string;
-        readonly lifecycle: string;
-        readonly settled: boolean;
-        readonly branchIntent?: string;
-      }
-    >();
+    const ownWorkers = new Map<string, CoordinatorAfterWorkerFact>();
+    // A prerequisite the host knows can never settle. Naming why lets work
+    // queued after it stop with a reason a person can act on, where an
+    // unknown reference would read as a mistake and a still-open one would
+    // wait for good.
+    const ended = (
+      key: string,
+      why: CoordinatorAfterEnded,
+      title: string | undefined,
+    ): CoordinatorAfterWorkerFact => ({
+      id: key,
+      lifecycle: "archived",
+      settled: false,
+      ended: why,
+      ...(title === undefined ? {} : { title }),
+    });
     for (const thread of this.#ports.readThreads()) {
       if (!isLocalWorker(thread, caller)) continue;
       ownWorkers.set(String(thread.id), {
@@ -5661,15 +5767,22 @@ export class CoordinatorService {
           for (const key of keys) {
             ownWorkers.set(key, fact);
           }
+        } else {
+          // The worker this start made is gone from here. Deleting a thread
+          // keeps no record that it settled, so the host cannot count it done.
+          for (const key of [...keys, staged.workerThreadId]) {
+            if (!ownWorkers.has(key)) {
+              ownWorkers.set(
+                key,
+                ended(key, worker === undefined ? "deleted" : "moved", staged.call.title),
+              );
+            }
+          }
         }
       } else if (staged.status === "blocked" || staged.status === "cancelled") {
         for (const key of keys) {
           if (!ownWorkers.has(key)) {
-            ownWorkers.set(key, {
-              id: key,
-              lifecycle: "archived",
-              settled: false,
-            });
+            ownWorkers.set(key, ended(key, "not-started", staged.call.title));
           }
         }
       }
@@ -5693,15 +5806,36 @@ export class CoordinatorService {
           }
         } else if (proposal.status === "confirmed") {
           const worker = this.#ports.readThread(String(proposal.createdThreadId));
-          if (worker !== undefined) {
+          if (worker !== undefined && isLocalWorker(worker, caller)) {
             ownWorkers.set(proposalKey, {
               id: String(worker.id),
               lifecycle: worker.lifecycle,
               settled: worker.completedAt !== undefined || worker.markedDoneAt !== undefined,
               branchIntent: worker.deliveryTarget.branchIntent,
             });
+          } else if (ownWorkers.get(proposalKey)?.ended !== "moved") {
+            ownWorkers.set(
+              proposalKey,
+              ended(proposalKey, worker === undefined ? "deleted" : "moved", proposal.title),
+            );
+          }
+        } else if (proposal.status === "declined") {
+          // Says more than the cancelled queue entry a decline leaves behind.
+          const known = ownWorkers.get(proposalKey);
+          if (known === undefined || known.ended !== undefined) {
+            ownWorkers.set(proposalKey, ended(proposalKey, "declined", proposal.title));
           }
         }
+      }
+    }
+    for (const reference of call.after ?? []) {
+      const id = reference.split("@")[0] ?? reference;
+      if (ownWorkers.has(id)) continue;
+      const thread = this.#ports.readThread(id);
+      if (thread !== undefined && thread.coordinatorThreadId === caller.id) {
+        ownWorkers.set(id, ended(id, "moved", undefined));
+      } else if (thread === undefined && options?.queuedStart === true) {
+        ownWorkers.set(id, ended(id, "deleted", undefined));
       }
     }
     return validateCoordinatorAfter({
@@ -5729,12 +5863,26 @@ export class CoordinatorService {
       if (item.approvedFromProposal === true && item.assignmentId !== undefined) {
         const backingProposal = this.#ports.readAssignmentProposal?.(item.assignmentId);
         if (
+          backingProposal?.status === "confirmed" &&
+          this.#ports.readThread(String(backingProposal.createdThreadId)) !== undefined
+        ) {
+          // The host stopped after it made the worker and before it settled
+          // this start. The worker is the outcome, so record it as one.
+          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
+            workerThreadId: String(backingProposal.createdThreadId),
+          });
+          continue;
+        }
+        if (
           backingProposal !== undefined &&
           (backingProposal.status !== "queued" ||
             backingProposal.stagedStartId !== item.stagedStartId)
         ) {
           this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
-            reason: "Backing proposal is no longer queued.",
+            reason:
+              backingProposal.status === "declined"
+                ? "Declined before it started."
+                : "Backing proposal is no longer queued.",
           });
           continue;
         }
@@ -5757,6 +5905,7 @@ export class CoordinatorService {
       }
       const decision = this.#evaluateAfter(coordinator, item.call, {
         allowPendingProposals: true,
+        queuedStart: true,
       });
       if (decision.status === "wait") continue;
       if (decision.status === "refused") {
@@ -5772,6 +5921,16 @@ export class CoordinatorService {
         }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
         continue;
       }
+      if (item.approvedFromProposal === true) {
+        // A person approved this start. Room comes back on its own, so a
+        // full roster or a reached spend ceiling makes it wait, not fail.
+        const waitsFor = this.#stagedCapacityWait(coordinator);
+        if (waitsFor !== undefined) {
+          this.#stagedCapacityWaits.set(item.stagedStartId, waitsFor);
+          continue;
+        }
+      }
+      this.#stagedCapacityWaits.delete(item.stagedStartId);
       this.#dispatchingStaged.add(item.stagedStartId);
       try {
         // Dispatch with a stable assignmentId BEFORE appending terminal
@@ -5802,6 +5961,23 @@ export class CoordinatorService {
           answer.result.status === "queued"
         ) {
           // Still waiting on a prerequisite: the item stays queued, untouched.
+          continue;
+        }
+        if (
+          item.approvedFromProposal === true &&
+          answer.isError &&
+          typeof answer.result === "object" &&
+          answer.result !== null &&
+          "reason" in answer.result &&
+          (answer.result.reason === "limit-reached" || answer.result.reason === "rate-limited")
+        ) {
+          // The roster filled between the check above and the start.
+          this.#stagedCapacityWaits.set(
+            item.stagedStartId,
+            "message" in answer.result && typeof answer.result.message === "string"
+              ? answer.result.message
+              : "Waiting for worker capacity.",
+          );
           continue;
         }
         if (answer.isError) {
@@ -5869,6 +6045,17 @@ export class CoordinatorService {
             this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
               ...(workerThreadId === undefined ? {} : { workerThreadId }),
             });
+            if (
+              item.approvedFromProposal === true &&
+              item.assignmentId !== undefined &&
+              workerThreadId !== undefined
+            ) {
+              try {
+                this.#ports.proposalStarted?.(item.assignmentId, workerThreadId);
+              } catch (error) {
+                this.#ports.onError?.("Could not record a queued proposal as started.", error);
+              }
+            }
             if (reference !== undefined) {
               alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
               this.#rosterAlerts.set(item.coordinatorThreadId, alerts);

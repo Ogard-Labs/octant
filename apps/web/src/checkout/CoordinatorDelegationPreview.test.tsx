@@ -584,6 +584,93 @@ describe("CoordinatorDelegationPreview", () => {
     expect(document.body.textContent).not.toMatch(/\$\d|estimate/i);
   });
 
+  it("offers Decline on a queued assignment and sends one decline for its proposal", async () => {
+    const queuedEntry = {
+      proposalVersion: 3 as never,
+      proposal: {
+        id: NOTES_PROPOSAL_ID as never,
+        projectId: PROJECT_ID,
+        plannerThreadId: COORD_ID,
+        fromCoordinator: true as const,
+        title: "Draft release notes",
+        intent: "Write Release 2.0 changelog notes.",
+        status: "queued" as const,
+        proposedAt: NOW,
+        resolvedAt: NOW,
+        stagedStartId: "90000000-0000-4000-8000-000000000031",
+        waitingFor: [String(BUILD_ID)],
+        workerOptions: {
+          task: "docs" as const,
+          executionPolicy: "approval-gated" as const,
+          after: [BUILD_ID],
+        },
+      },
+    };
+    const queuedNode = (assignmentId: string, title: string, proposalId?: string) => ({
+      assignmentId,
+      kind: "queued" as const,
+      status: "queued" as const,
+      title,
+      ...(proposalId === undefined ? {} : { proposalId }),
+      stagedStartId: "90000000-0000-4000-8000-000000000031",
+      destination: { projectId: PROJECT_ID, projectName: "Release 2.0", branchBase: "main" },
+      accessLevel: "approval-gated" as const,
+      waitingReason: {
+        kind: "missing-prerequisites" as const,
+        message: "Waiting on prerequisites.",
+        prerequisiteIds: [String(BUILD_ID)],
+      },
+    });
+    const executePlannerProposal = vi.fn(async () => ({
+      status: "declined" as const,
+      proposal: { ...queuedEntry.proposal, status: "declined" as const },
+    }));
+    const decided: Array<{ readonly status: string }> = [];
+    render(
+      <CoordinatorDelegationPreview
+        client={{
+          execute: vi.fn(),
+          executePlannerProposal: executePlannerProposal as never,
+          putEvidence: vi.fn(),
+          executeOperation: vi.fn(),
+        }}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        defaultOpen
+        disabled={false}
+        graphSnapshot={makeSnapshot({
+          nodes: [
+            queuedNode(NOTES_PROPOSAL_ID, "Draft release notes", NOTES_PROPOSAL_ID),
+            // Queued by the coordinator on its own. No proposal a person
+            // approved, so there is nothing for a person to decline here.
+            queuedNode("90000000-0000-4000-8000-000000000032", "Tag the release"),
+          ],
+        })}
+        onBatchNotStarted={vi.fn()}
+        onDecide={(action) => {
+          void action().then((outcome) => decided.push(outcome));
+        }}
+        onOpenThread={vi.fn()}
+        projectName="Release 2.0"
+        proposals={[]}
+        providerGroups={providerGroups}
+        queuedProposals={[queuedEntry]}
+      />,
+    );
+
+    const list = screen.getByRole("list", { name: "Queued and blocked assignments" });
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(list).getByRole("button", { name: "Decline Draft release notes" }));
+
+    await waitFor(() => expect(decided).toEqual([{ status: "declined" }]));
+    expect(executePlannerProposal).toHaveBeenCalledTimes(1);
+    expect(executePlannerProposal).toHaveBeenCalledWith({
+      kind: "decline-planner-work-proposal",
+      proposalId: NOTES_PROPOSAL_ID,
+      expectedVersion: 3,
+    });
+  });
+
   it("renders read-only automatic-start delegation records and first-turn fallback reviews with duplicate suppression", async () => {
     const executeCoordinatorFallback = vi.fn(async () => ({
       status: "started" as const,

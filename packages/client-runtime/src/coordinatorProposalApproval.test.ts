@@ -356,6 +356,23 @@ describe("coordinator proposal batch actions", () => {
       "confirm-planner-work-proposal",
       "queue-planner-work-proposal",
     ]);
+
+    // A caller with no settled set cannot tell whether the build is done, so
+    // it leaves that to the host. Every proposal that waits is queued.
+    kinds.length = 0;
+    const unknown = await approveCoordinatorProposalBatch({
+      port,
+      entries: [review, siteWithPrereq, notesWithPrereq],
+      coordinator,
+      uuid: () => `30000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      now: () => new Date(NOW),
+    });
+    expect(unknown).toEqual({ approved: 0, notStarted: 0, queued: 3, declined: 0, remaining: 0 });
+    expect(kinds).toEqual([
+      "queue-planner-work-proposal",
+      "queue-planner-work-proposal",
+      "queue-planner-work-proposal",
+    ]);
   });
 
   it("edits, holds, and resumes proposals under expectedVersion", async () => {

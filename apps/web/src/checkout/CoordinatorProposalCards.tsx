@@ -110,6 +110,12 @@ export function CoordinatorProposalCards(
       entry.proposal.status === "pending" &&
       String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
   );
+  const queuedProposals = (planner.view?.proposals ?? []).filter(
+    (entry) =>
+      entry.proposal.fromCoordinator === true &&
+      entry.proposal.status === "queued" &&
+      String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
+  );
   const hasQueuedOrBlockedPlan = (graph.snapshot?.nodes ?? []).some(
     (node) => node.kind === "queued" && (node.status === "queued" || node.status === "blocked"),
   );
@@ -199,6 +205,7 @@ export function CoordinatorProposalCards(
         projectName={props.projectName ?? "Project"}
         {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
         proposals={proposals}
+        queuedProposals={queuedProposals}
         {...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups })}
         {...(props.controller.bootstrap?.threads === undefined
           ? {}

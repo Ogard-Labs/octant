@@ -580,7 +580,12 @@ on). The person's fallback list is their consent (maintainer decision,
   also stored on the created worker thread (`coordinatorAfter`) so the
   dependency graph survives restarts without inferring links. If a prerequisite
   is archived without settling, the staged start becomes `blocked` and wakes the
-  coordinator without offering to retry the archived worker.
+  coordinator without offering to retry the archived worker. The same holds
+  for a prerequisite that can no longer settle: a worker thread that was
+  deleted or moved to another Project, a proposal a person declined, or a
+  queued start that ended without a worker. The reason names which one and
+  what happened to it. Deleting a thread keeps no record that it had settled,
+  so the host does not count a deleted prerequisite as done.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
@@ -629,7 +634,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve**, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started
@@ -918,8 +923,9 @@ workers itself.
   does not hold the condition open, and an all-passing row does not meet it.
   That row shows one thing, that a verdict is out of date. If its head moved
   while the host was reading, or has moved since, the check result reads as
-  stale for the new revision until the next forge read. A `thread-done` condition stays open until the host accepts
-  settlement (`markedDoneAt` or host-recorded settlement). `Done when`
+  stale for the new revision until the next forge read. A `thread-done`
+  condition stays open until the host accepts settlement (`markedDoneAt` or
+  host-recorded settlement). `Done when`
   conditions remain strictly separate from recorded worker prerequisite edges
   in the dependency graph.
 - **Host-checked schedule with backoff.** The host evaluates each active
@@ -1282,6 +1288,22 @@ first-turn replacement model requires consent.
   proposal names none), and without the coordinator's auto-approve, exactly as
   an assignment approved to start at once. A prerequisite that reopens while
   the host dispatches leaves the same queued assignment waiting.
+  A person can decline a queued assignment until the host begins creating its
+  worker. The decline and the cancelled start are one journal transaction.
+  Hold does not apply, since it exists for a proposal nobody has approved yet.
+  While the worker is being created the host refuses the decline and points
+  at the worker instead. The hard line is that the record never reads
+  declined for an assignment whose worker started. Once that worker exists
+  the proposal reads as confirmed with it, the same as one approved to start
+  at once.
+  A proposal counts toward the hourly start limit once, when the coordinator
+  makes it. Its queued start is not counted a second time and holds no hourly
+  place. A ready approved assignment waits while the coordinator's running
+  workers are at the open-worker limit or its spend is at the ceiling, and
+  starts on a later sweep when there is room. It needs a free place among the
+  running workers only, so a queue longer than the limit drains in order
+  instead of blocking itself. Any other refusal blocks the assignment with
+  its reason, and the person can decline it.
 - **Automatic-start read-only record.** Under Start without asking, recorded
   routing decisions and actual destinations appear in an expandable read-only
   **Delegation record** without pausing work, adding prompts, or permitting

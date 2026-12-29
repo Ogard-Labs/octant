@@ -391,6 +391,154 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     expect(queuedStarts).toHaveLength(1);
     expect(createdCommands).toHaveLength(1); // still NO thread created for queued review!
   });
+
+  /** A planner service with one coordinator and one worker the queue waits on. */
+  function makeQueuedPlannerHarness(input?: { readonly cancelRefused?: boolean }) {
+    const { connection, journal } = createDb();
+    const project = {
+      id: PROJECT_ID,
+      type: "code",
+      lifecycle: "active",
+      name: "Release 2.0",
+    } as unknown as Project;
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), makeThread(COORD_ID, { coordinator: true })],
+      [String(BUILD_ID), makeThread(BUILD_ID, { coordinatorThreadId: COORD_ID })],
+    ]);
+    const persistence = {
+      connection,
+      journal,
+      readProject: (id: ProjectId) => (String(id) === String(PROJECT_ID) ? project : undefined),
+      readThreadWithCheckout: (id: ThreadId) => threads.get(String(id)),
+      readThreadsWithCheckout: () => [...threads.values()],
+    } as unknown as PersistenceService;
+    const cancelled: string[] = [];
+    const service = new CodePlannerService({
+      persistence,
+      clock: () => NOW,
+      uuid: () => randomUUID(),
+      canAccessProject: () => true,
+      isMarkedWithOutsideContent: () => false,
+      createThread: async () => {
+        throw new Error("unused");
+      },
+      validateProposalForHost: () => ({ status: "ok" }),
+      queueStagedProposal: (queueInput) => ({
+        status: "queued",
+        stagedStartId: queueInput.stagedStartId ?? "90000000-0000-4000-8000-000000000002",
+        waitingFor: [...queueInput.after],
+      }),
+      cancelQueuedProposalStart: (proposal) => {
+        if (input?.cancelRefused === true) {
+          return {
+            status: "refused",
+            reason: "proposal-changed",
+            message: "This assignment is starting now. Open its worker to stop it.",
+          };
+        }
+        cancelled.push(String(proposal.id));
+        return { status: "cancelled" };
+      },
+    });
+    const entryOf = (proposalId: string) =>
+      service
+        .readView(WINDOW_ID, PROJECT_ID)
+        .proposals.find((entry) => String(entry.proposal.id) === proposalId);
+    const queueOne = async () => {
+      const proposed = service.proposeForCoordinator(
+        COORD_ID,
+        { title: "Publish release notes", intent: "Write the notes once the build is done." },
+        { task: "feature", executionPolicy: "approval-gated", after: [String(BUILD_ID)] },
+      );
+      if (proposed.status !== "proposed") throw new Error("not proposed");
+      const proposalId = String(proposed.proposal.id);
+      const pending = entryOf(proposalId);
+      if (pending === undefined) throw new Error("no pending entry");
+      const queued = await service.resolveProposal(WINDOW_ID, {
+        kind: "queue-planner-work-proposal",
+        proposalId: proposed.proposal.id,
+        expectedVersion: pending.proposalVersion,
+      });
+      expect(queued.status).toBe("queued");
+      return proposalId;
+    };
+    return { service, threads, cancelled, entryOf, queueOne };
+  }
+
+  it("lets a person decline a queued proposal and takes its start out of the queue", async () => {
+    const harness = makeQueuedPlannerHarness();
+    const proposalId = await harness.queueOne();
+    const queued = harness.entryOf(proposalId);
+    if (queued === undefined) return;
+
+    const declined = decodeCodePlannerProposalOutcome(
+      await harness.service.resolveProposal(WINDOW_ID, {
+        kind: "decline-planner-work-proposal",
+        proposalId: queued.proposal.id,
+        expectedVersion: queued.proposalVersion,
+      }),
+    );
+    expect(declined.status).toBe("declined");
+    expect(harness.cancelled).toEqual([proposalId]);
+    const after = harness.entryOf(proposalId)?.proposal;
+    expect(after?.status).toBe("declined");
+    expect(after).not.toHaveProperty("stagedStartId");
+    expect(after).not.toHaveProperty("waitingFor");
+  });
+
+  it("keeps a queued proposal queued when its worker is already being created", async () => {
+    const harness = makeQueuedPlannerHarness({ cancelRefused: true });
+    const proposalId = await harness.queueOne();
+    const queued = harness.entryOf(proposalId);
+    if (queued === undefined) return;
+
+    const refused = decodeCodePlannerProposalOutcome(
+      await harness.service.resolveProposal(WINDOW_ID, {
+        kind: "decline-planner-work-proposal",
+        proposalId: queued.proposal.id,
+        expectedVersion: queued.proposalVersion,
+      }),
+    );
+    expect(refused.status).toBe("refused");
+    expect(harness.entryOf(proposalId)?.proposal.status).toBe("queued");
+  });
+
+  it("records a queued proposal as confirmed once the host has started its worker", async () => {
+    const harness = makeQueuedPlannerHarness();
+    const proposalId = await harness.queueOne();
+    const workerId = decodeThreadId(proposalId);
+    harness.threads.set(proposalId, makeThread(workerId, { coordinatorThreadId: COORD_ID }));
+
+    harness.service.markQueuedProposalStarted(proposalId, workerId);
+    const started = harness.service.assignmentProposal(proposalId);
+    expect(started?.status).toBe("confirmed");
+    if (started?.status === "confirmed") expect(started.createdThreadId).toBe(workerId);
+    expect(started).not.toHaveProperty("stagedStartId");
+
+    // A second report changes nothing, and it can no longer be declined.
+    harness.service.markQueuedProposalStarted(proposalId, workerId);
+    const entry = harness.entryOf(proposalId);
+    if (entry === undefined) return;
+    const declineStarted = await harness.service.resolveProposal(WINDOW_ID, {
+      kind: "decline-planner-work-proposal",
+      proposalId: entry.proposal.id,
+      expectedVersion: entry.proposalVersion,
+    });
+    expect(declineStarted.status).toBe("refused");
+  });
+
+  it("repairs a queued proposal whose worker exists when the host stopped before recording it", async () => {
+    const harness = makeQueuedPlannerHarness();
+    const proposalId = await harness.queueOne();
+    // The worker of a queued start takes the proposal's id.
+    harness.threads.set(
+      proposalId,
+      makeThread(decodeThreadId(proposalId), { coordinatorThreadId: COORD_ID }),
+    );
+
+    const repaired = harness.entryOf(proposalId)?.proposal;
+    expect(repaired?.status).toBe("confirmed");
+  });
 });
 
 describe("CoordinatorService graph snapshot, restart recovery, fallback reviews, and route auth", () => {
@@ -1112,6 +1260,10 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     readonly workerOptions: Record<string, unknown>;
     /** Runs when the dispatch path asks whether the coordinator is marked. */
     readonly onDispatchCheck?: (threads: Map<string, ThreadWithCheckout>) => void;
+    /** What the queued start waits for. Defaults to the build worker. */
+    readonly after?: ReadonlyArray<string>;
+    /** Other proposals this coordinator made, as the planner holds them. */
+    readonly otherProposals?: ReadonlyArray<Record<string, unknown>>;
   }) {
     const { connection, journal } = createDb();
     const stagedStarts = createCoordinatorStagedStartJournal({
@@ -1135,6 +1287,18 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     > = [];
     const proposalId = "50000000-0000-4000-8000-000000000081";
     const stagedStartId = "90000000-0000-4000-8000-000000000081";
+    const startedProposals: Array<{ readonly proposalId: string; readonly workerId: string }> = [];
+    const after = input.after ?? [String(BUILD_ID)];
+    const otherProposals = (input.otherProposals ?? []).map((other) =>
+      decodeCodePlannerWorkProposal({
+        projectId: PROJECT_ID,
+        plannerThreadId: COORD_ID,
+        intent: "Earlier work.",
+        fromCoordinator: true,
+        proposedAt: NOW,
+        ...other,
+      }),
+    );
     const proposal = decodeCodePlannerWorkProposal({
       id: proposalId,
       projectId: PROJECT_ID,
@@ -1146,11 +1310,11 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       proposedAt: NOW,
       resolvedAt: NOW,
       stagedStartId,
-      waitingFor: [String(BUILD_ID)],
+      waitingFor: [...after],
       workerOptions: {
         task: "feature",
         size: "normal",
-        after: [String(BUILD_ID)],
+        after: [...after],
         ...input.workerOptions,
       },
     });
@@ -1196,7 +1360,13 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       startHostTurn: async () => ({ status: "started", operationId: "op-queued-1" }),
       propose: () => ({ status: "refused", message: "unused" }),
       readAssignmentProposal: (id: string) => (id === proposalId ? proposal : undefined),
-      readProposals: () => [{ proposal, proposalVersion: 2 }],
+      readProposals: () => [
+        { proposal, proposalVersion: 2 },
+        ...otherProposals.map((other) => ({ proposal: other, proposalVersion: 2 })),
+      ],
+      proposalStarted: (startedId: string, workerId: string) => {
+        startedProposals.push({ proposalId: startedId, workerId });
+      },
       stagedStarts,
       counts: createCoordinatorCountStore(connection),
     } as never);
@@ -1204,7 +1374,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       service.queueApprovedProposalStart({
         proposal,
         windowId: WINDOW_ID,
-        after: [String(BUILD_ID)],
+        after: [...after],
         stagedStartId,
       });
     const settleBuild = () => threads.set(String(BUILD_ID), { ...buildWorker, completedAt: NOW });
@@ -1215,6 +1385,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       createdCommands,
       stagedStarts,
       stagedStartId,
+      proposal,
+      proposalId,
+      startedProposals,
       queue,
       settleBuild,
       reopenBuild,
@@ -1235,6 +1408,41 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     // The person approved Ask first. The coordinator running in Auto does not
     // turn that into Auto for a worker they approved.
     expect(harness.createdCommands[0]).not.toHaveProperty("autoApprove");
+    // The planner is told, so the proposal stops reading as queued.
+    expect(harness.startedProposals).toEqual([
+      { proposalId: harness.proposalId, workerId: String(harness.createdCommands[0]?.threadId) },
+    ]);
+  });
+
+  it("takes a declined proposal's start out of the queue, and refuses while its worker is being created", async () => {
+    const declined = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(declined.queue().status).toBe("queued");
+    expect(declined.service.cancelQueuedProposalStart(declined.proposal)).toEqual({
+      status: "cancelled",
+    });
+    expect(declined.stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+    declined.settleBuild();
+    await declined.service.sweep();
+    expect(declined.createdCommands).toHaveLength(0);
+
+    // Once the sweep is creating the worker, a decline can no longer stop it,
+    // so the host says so instead of recording a decline that did nothing.
+    let duringDispatch: ReturnType<typeof starting.service.cancelQueuedProposalStart> | undefined;
+    const starting = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      onDispatchCheck: () => {
+        duringDispatch ??= starting.service.cancelQueuedProposalStart(starting.proposal);
+      },
+    });
+    expect(starting.queue().status).toBe("queued");
+    starting.settleBuild();
+    await starting.service.sweep();
+    expect(duringDispatch?.status).toBe("refused");
+    expect(starting.createdCommands).toHaveLength(1);
   });
 
   it("starts a queued approved worker on the model shown at approval after the coordinator's model changes", async () => {
@@ -1261,6 +1469,110 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(harness.createdCommands).toHaveLength(1);
     expect(harness.createdCommands[0]?.providerInstanceId).toBe(PROVIDER_A);
     expect(harness.createdCommands[0]?.modelId).toBe("claude-sonnet-4-6");
+  });
+
+  it("holds a ready approved start while the roster is full, then starts it when a worker finishes", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    // Six other workers fill the default roster of six.
+    const busyIds = [1, 2, 3, 4, 5, 6].map((n) =>
+      decodeThreadId(`10000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`),
+    );
+    for (const id of busyIds) {
+      harness.threads.set(
+        String(id),
+        makeThread(id, { title: "Busy worker", coordinatorThreadId: COORD_ID }),
+      );
+    }
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    // A full roster passes by itself, so the approved start waits. It is not
+    // marked blocked, which nothing would ever lift.
+    expect(harness.createdCommands).toHaveLength(0);
+    const waiting = harness.stagedStarts.openFor(String(COORD_ID));
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]?.stagedStartId).toBe(harness.stagedStartId);
+    const graph = harness.service.workspaceGraphSnapshot(String(COORD_ID));
+    const node = graph?.nodes.find((entry) => entry.assignmentId === harness.proposalId);
+    expect(node?.waitingReason?.kind).toBe("capacity-wait");
+
+    const first = harness.threads.get(String(busyIds[0]));
+    if (first === undefined) throw new Error("busy worker missing");
+    harness.threads.set(String(busyIds[0]), { ...first, completedAt: NOW });
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+  });
+
+  it("does not hold an approved start to the hourly limit a second time", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: {
+        executionPolicy: "approval-gated",
+        coordinatorBounds: { startsPerHour: 1 },
+      },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    // The build worker was created this hour, which already uses the one
+    // start the coordinator may make. The proposal was counted when it was
+    // made, so starting it now is not a second start against the limit.
+    harness.settleBuild();
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(1);
+  });
+
+  it("stops a queued start with a plain reason when the worker it waits for is deleted", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.threads.delete(String(BUILD_ID));
+    await harness.service.sweep();
+
+    // Nothing can settle a deleted thread, so the start does not wait for
+    // good. It stops, and the reason names what happened.
+    expect(harness.createdCommands).toHaveLength(0);
+    expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+    const settled = harness.stagedStarts
+      .historyFor?.(String(COORD_ID))
+      .find((entry) => entry.stagedStartId === harness.stagedStartId);
+    expect(settled?.status).toBe("blocked");
+    expect(settled?.reason).toBe(
+      `Worker ${String(BUILD_ID)} was deleted, so work cannot run after it.`,
+    );
+  });
+
+  it("stops a queued start with a plain reason when the proposal it waits for is declined", async () => {
+    const declinedId = "50000000-0000-4000-8000-000000000082";
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      after: [declinedId],
+      otherProposals: [
+        {
+          id: declinedId,
+          title: "Cut the release branch",
+          status: "declined",
+          resolvedAt: NOW,
+        },
+      ],
+    });
+    expect(harness.queue().status).toBe("queued");
+    await harness.service.sweep();
+
+    expect(harness.createdCommands).toHaveLength(0);
+    const settled = harness.stagedStarts
+      .historyFor?.(String(COORD_ID))
+      .find((entry) => entry.stagedStartId === harness.stagedStartId);
+    expect(settled?.status).toBe("blocked");
+    expect(settled?.reason).toBe(
+      `"Cut the release branch" (${declinedId}) was declined, so work cannot run after it.`,
+    );
   });
 
   it("keeps a queued Plan worker read-only when its prerequisite reopens during dispatch", async () => {

@@ -174,6 +174,17 @@ export interface CodePlannerServiceOptions {
         readonly reason: CodePlannerProposalRefusalReason;
         readonly message: string;
       };
+  /**
+   * Takes a queued proposal's start out of the queue because a person
+   * declined it. Refused while the host is creating its worker.
+   */
+  readonly cancelQueuedProposalStart?: (proposal: CodePlannerWorkProposal) =>
+    | { readonly status: "cancelled" }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      };
 }
 
 export class CodePlannerServiceError extends Error {
@@ -204,6 +215,7 @@ export class CodePlannerService {
   readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
+  readonly #cancelQueuedProposalStart: CodePlannerServiceOptions["cancelQueuedProposalStart"];
   readonly #creating = new Set<string>();
 
   constructor(options: CodePlannerServiceOptions) {
@@ -217,6 +229,7 @@ export class CodePlannerService {
     this.#rechooseAsBuilder = options.rechooseAsBuilder;
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#queueStagedProposal = options.queueStagedProposal;
+    this.#cancelQueuedProposalStart = options.cancelQueuedProposalStart;
   }
 
   readView(authenticatedWindowId: WindowId, projectIdInput: unknown): CodePlannerView {
@@ -228,8 +241,9 @@ export class CodePlannerService {
     }
     this.#assertWindowAccess(authenticatedWindowId, projectId);
     for (const entry of readCodePlannerProposals(this.#persistence.connection, projectId)) {
-      if (!this.#creating.has(String(entry.proposal.id)))
-        this.#recoverCreatedProposal(entry.proposal, entry.proposalVersion);
+      if (this.#creating.has(String(entry.proposal.id))) continue;
+      this.#recoverCreatedProposal(entry.proposal, entry.proposalVersion);
+      this.#recoverStartedQueuedProposal(entry.proposal, entry.proposalVersion);
     }
     return decodeCodePlannerView({
       designation: this.#designation(projectId),
@@ -440,6 +454,26 @@ export class CodePlannerService {
       ?.proposal;
   }
 
+  /**
+   * Records that the host started the worker of a queued proposal, so the
+   * proposal reads as confirmed with its thread instead of queued for ever.
+   * Host-only. The coordinator service calls it after its sweep made the
+   * worker. No wire command reaches it.
+   */
+  markQueuedProposalStarted(proposalId: string, threadId: ThreadId): void {
+    let projected: ReturnType<typeof readCodePlannerProposal>;
+    try {
+      projected = readCodePlannerProposal(
+        this.#persistence.connection,
+        decodeCodePlannerProposalId(proposalId),
+      );
+    } catch {
+      return;
+    }
+    if (projected === undefined) return;
+    this.#confirmQueuedProposal(projected.proposal, projected.proposalVersion, threadId);
+  }
+
   proposeForCoordinator(
     coordinatorThreadId: ThreadId,
     draftInput: { readonly title: string; readonly intent: string },
@@ -613,14 +647,35 @@ export class CodePlannerService {
       };
 
     if (command.kind === "decline-planner-work-proposal") {
-      const declined: CodePlannerWorkProposal = {
-        ...decision.proposal,
-        status: "declined",
-        resolvedAt: decodeTimestamp(this.#clock()),
-      };
+      const undecided = decision.proposal;
+      let declined: CodePlannerWorkProposal;
+      if (undecided.status === "queued") {
+        const { stagedStartId: _stagedStartId, waitingFor: _waitingFor, ...rest } = undecided;
+        declined = { ...rest, status: "declined", resolvedAt: decodeTimestamp(this.#clock()) };
+      } else {
+        declined = {
+          ...undecided,
+          status: "declined",
+          resolvedAt: decodeTimestamp(this.#clock()),
+        };
+      }
+      class QueuedStartNotCancelled extends Error {
+        constructor(readonly refusal: Extract<CodePlannerProposalOutcome, { status: "refused" }>) {
+          super(refusal.message);
+        }
+      }
       try {
-        this.#appendProposal(declined, command.expectedVersion, actor);
+        // Declining a queued proposal and taking its start out of the queue
+        // are one unit. Neither is saved or announced without the other.
+        this.#persistence.journal.transaction(() => {
+          if (undecided.status === "queued") {
+            const cancelled = this.#cancelQueuedProposalStart?.(undecided);
+            if (cancelled?.status === "refused") throw new QueuedStartNotCancelled(cancelled);
+          }
+          this.#appendProposal(declined, command.expectedVersion, actor);
+        });
       } catch (error) {
+        if (error instanceof QueuedStartNotCancelled) return error.refusal;
         // A concurrent resolution between the version check and this append is
         // the same expected race the confirm path answers with a value.
         if (error instanceof ConcurrencyConflict) {
@@ -1312,10 +1367,11 @@ export class CodePlannerService {
     }
     this.#creating.add(key);
     try {
-      // Commit proposal CAS and staged-start admission in one atomic SQLite
-      // transaction so a version conflict or queueing refusal never leaves an
-      // orphaned staged worker dispatch in the journal.
-      const runAtomic = this.#persistence.connection.transaction(() => {
+      // Commit proposal CAS and staged-start admission as one journal unit,
+      // so a version conflict or queueing refusal never leaves an orphaned
+      // staged worker dispatch in the journal, and no listener hears of the
+      // first write before the second has succeeded.
+      const committed = this.#persistence.journal.transaction(() => {
         this.#appendProposal(next, expectedVersion, actor);
         const queued = queueStagedProposal({
           proposal,
@@ -1328,7 +1384,6 @@ export class CodePlannerService {
         }
         return queued;
       });
-      const committed = runAtomic();
       return {
         status: "queued",
         proposal: this.#requireProposal(next.id),
@@ -1534,6 +1589,48 @@ export class CodePlannerService {
     } catch (error) {
       if (error instanceof ConcurrencyConflict) return "conflict";
       throw this.#unavailable();
+    }
+  }
+
+  /**
+   * A queued proposal whose worker exists was started by the host. This is
+   * the repair for a host that stopped between creating the worker and
+   * recording it. The worker of a queued proposal takes the proposal's id.
+   */
+  #recoverStartedQueuedProposal(proposal: CodePlannerWorkProposal, version: number): boolean {
+    if (proposal.status !== "queued") return false;
+    // The proposal id and the thread id are the same GUID for a queued start.
+    const thread = this.#persistence.readThreadWithCheckout(String(proposal.id) as ThreadId);
+    if (
+      thread === undefined ||
+      String(thread.projectId) !== String(proposal.projectId) ||
+      String(thread.coordinatorThreadId) !== String(proposal.plannerThreadId)
+    )
+      return false;
+    return this.#confirmQueuedProposal(proposal, version, thread.id);
+  }
+
+  #confirmQueuedProposal(
+    proposal: CodePlannerWorkProposal,
+    version: number,
+    threadId: ThreadId,
+  ): boolean {
+    if (proposal.status !== "queued") return false;
+    const { stagedStartId: _stagedStartId, waitingFor: _waitingFor, ...rest } = proposal;
+    try {
+      this.#appendProposal(
+        {
+          ...rest,
+          status: "confirmed",
+          resolvedAt: decodeTimestamp(this.#clock()),
+          createdThreadId: threadId,
+        },
+        version,
+        { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+      );
+      return true;
+    } catch {
+      return false;
     }
   }
 

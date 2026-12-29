@@ -404,9 +404,13 @@ export async function setCoordinatorProposalBatchHold(input: {
 /**
  * Approves a batch of pending coordinator proposals sequentially using the exact
  * same versioned command path as single-proposal approval. Proposals with
- * unsettled prerequisites (when `settledIds` is provided) are queued on the host
- * without creating a thread yet; immediate proposals start right away. Stops on
- * the first refusal so no later proposal runs past an unexpected host error.
+ * unsettled prerequisites are queued on the host without creating a thread
+ * yet; immediate proposals start right away. A caller that knows which
+ * prerequisites settled passes `settledIds`. One that does not, such as a
+ * paired browser with no graph, leaves it out, and every proposal that names
+ * a prerequisite is queued. The host starts it on its next sweep when the
+ * prerequisites already settled. Stops on the first refusal so no later
+ * proposal runs past an unexpected host error.
  */
 export async function approveCoordinatorProposalBatch(input: {
   readonly port: CoordinatorProposalDecisionPort;
@@ -492,11 +496,18 @@ function waitsOnPrerequisites(
 ): boolean {
   const after = entry.proposal.workerOptions?.after;
   if (after === undefined || after.length === 0) return false;
+  // Without a settled set the caller cannot tell, and the host can. It starts
+  // a queued assignment as soon as its prerequisites are settled.
+  if (settledIds === undefined) return true;
   return after.some((depId) => {
     const key = String(depId);
-    if (pendingIds.has(key)) return true;
-    return settledIds !== undefined && !settledIds.has(key);
+    return pendingIds.has(key) || !settledIds.has(key);
   });
+}
+
+/** Whether a proposal names work that must settle before it starts. */
+export function coordinatorProposalHasPrerequisites(entry: CoordinatorProposalEntry): boolean {
+  return (entry.proposal.workerOptions?.after?.length ?? 0) > 0;
 }
 
 /**
