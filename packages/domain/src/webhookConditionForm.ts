@@ -241,7 +241,8 @@ export function webhookConditionHint(
 ): string | undefined {
   if (edit.kind === "written" || edit.comparison === "exists") return undefined;
   const one = edit.comparison === "starts-with";
-  const values = one ? [edit.value] : edit.value.split(",");
+  // Quotes round the whole list land in its first and last value.
+  const values = [edit.value, ...(one ? [] : edit.value.split(","))];
   if (values.some((value) => /^(["'“”‘’]).+["'“”‘’]$/s.test(value.trim())))
     return say`Quotes are part of the value. Leave them out unless the sender writes them.`;
   return one && edit.value.includes(",")

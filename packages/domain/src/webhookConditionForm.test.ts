@@ -207,6 +207,8 @@ describe("what a row lacks", () => {
     const quotes = "Quotes are part of the value. Leave them out unless the sender writes them.";
     expect(webhookConditionHint(parts("body.a", "is", '"opened"'))).toBe(quotes);
     expect(webhookConditionHint(parts("body.a", "is", "one, “two”"))).toBe(quotes);
+    expect(webhookConditionHint(parts("body.a", "is", ' "opened, reopened" '))).toBe(quotes);
+    expect(webhookConditionHint(parts("body.a", "is", '6" pipe, 8" pipe'))).toBeUndefined();
     expect(webhookConditionHint(parts("body.a", "starts-with", "one, two"))).toBe(
       "“starts with” takes one value, so the comma is part of it.",
     );
