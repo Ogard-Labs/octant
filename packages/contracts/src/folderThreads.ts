@@ -85,15 +85,16 @@ export type FolderDefaultAccess = typeof FolderDefaultAccess.Type;
 /**
  * The guardrail level a folder thread runs at, in the words a checkout thread's
  * mode picker uses: Work and Code share one capability set (shell, Git, file
- * writes, local tools) and differ only in what they show. `ask-first` asks
- * the person for every command and edit, `auto-accept-edits` lets edits
- * inside the Project folder land without a prompt while commands still ask,
- * `auto` lets the provider's own reviewer answer (a provider without one asks
- * first), `full-access` runs with no sandbox and no prompts, and `plan` is
- * Code's read-only Plan: the agent looks and proposes and changes nothing.
- * Plan may also be where a new thread starts. The first two are what Work
- * threads recorded before the levels were shared, so older journals replay
- * unchanged.
+ * writes, local tools) and differ only in what they show. At `ask-first` the
+ * person answers for anything with effects, as the provider judges it: a
+ * command it knows only reads, or one the person's own provider rules allow,
+ * runs without asking. `auto-accept-edits` is the same with edits inside the
+ * Project folder waived, `auto` lets the provider's own reviewer answer (a
+ * provider without one asks first), `full-access` runs with no sandbox and no
+ * prompts, and `plan` is Code's read-only Plan: the agent looks and proposes
+ * and changes nothing. Plan may also be where a new thread starts. The first
+ * two are what Work threads recorded before the levels were shared, so older
+ * journals replay unchanged.
  */
 export const FolderThreadAccess = Schema.Literals([
   "ask-first",
