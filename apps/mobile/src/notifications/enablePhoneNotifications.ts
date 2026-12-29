@@ -436,6 +436,50 @@ export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotifica
   return input.book.lifecycle.run(input.hostId, () => clearNotifications(input), IN_FLIGHT_WAIT_MS);
 }
 
+export type AllowAndroidLiveStatusHostOutcome =
+  | "allowed"
+  | "ineligible"
+  | "pending-withdrawal"
+  | "denied"
+  | "failed";
+
+/**
+ * Clears a still-paired Android computer from the native forgotten-host filter
+ * before live status resumes or registers, while waiting behind any in-flight
+ * withdrawal, leaving offline pending withdrawals intact, and never opting back
+ * into ordinary alerts.
+ */
+export async function allowAndroidLiveStatusHost(input: {
+  readonly hostId: string;
+  readonly permission: MobileNotificationPermissionPort;
+  readonly book?: Pick<PushRegistrationBook, "lifecycle" | "list"> | undefined;
+  readonly isEligible?: () => boolean;
+}): Promise<AllowAndroidLiveStatusHostOutcome> {
+  if (input.permission.platform !== "android") return "allowed";
+  const run = async (isCancelled: () => boolean): Promise<AllowAndroidLiveStatusHostOutcome> => {
+    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    if (input.book !== undefined) {
+      const entries = await input.book.list().catch(() => undefined);
+      if (entries === undefined) return "failed";
+      if (entries.some((entry) => entry.hostId === input.hostId && entry.forgetPending === true)) {
+        return "pending-withdrawal";
+      }
+    }
+    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+      return "denied";
+    }
+    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    try {
+      await input.permission.allowHost?.(input.hostId);
+    } catch {
+      return "failed";
+    }
+    return isCancelled() || input.isEligible?.() === false ? "ineligible" : "allowed";
+  };
+  return input.book !== undefined ? input.book.lifecycle.run(input.hostId, run) : run(() => false);
+}
+
 /**
  * Turns live status off along with a computer's notifications, since with no
  * choice it would be on again wherever the computer can send. An off the

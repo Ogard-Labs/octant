@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useMemo } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
@@ -8,13 +8,19 @@ import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
 import { createLiveStatusPreferencesStore } from "./liveStatusPreferences";
 import { liveStatusStarts } from "./liveStatusStarts";
 import {
+  enablePhoneNotifications,
+  forgetPhoneNotificationsForHost,
+} from "./enablePhoneNotifications";
+import {
   createUnavailableNotificationPermissionPort,
   type LiveStatusPushTokenEvent,
   type MobileNotificationPermissionPort,
   type NotificationPermissionStatus,
 } from "./notificationPermissionPort";
+import { createNativeNotificationPermissionPort } from "./octantPushModule";
 import { createPushRegistrationBook, type PushRegistrationBook } from "./pushRegistrationBook";
 import { useLiveStatusSync } from "./useLiveStatusSync";
+import { usePhoneNotificationRotation } from "./usePhoneNotificationRotation";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -1072,5 +1078,384 @@ describe("a computer's answer about who starts the card", () => {
     expect(computer.registrations).toEqual([]);
     expect(android.updateLiveStatus).not.toHaveBeenCalled();
     expect(computer.clears()).toBe(1);
+  });
+});
+
+describe("Android native eligibility with notification rotation", () => {
+  const deviceId = "device-android-1";
+  const removedHostId = "22222222-2222-4222-8222-222222222222";
+  const PUSH_PATH = "/api/remote/auth/push-token";
+
+  function nativeAndroidMock(
+    options: {
+      readonly initialStatus?: NotificationPermissionStatus;
+      readonly devicePushToken?: () => Promise<string | null>;
+    } = {},
+  ) {
+    let status: NotificationPermissionStatus = options.initialStatus ?? "granted";
+    const forgottenHosts = new Set<string>();
+    const acceptedLocalUpdates: Array<{ readonly hostId: string; readonly payload: string }> = [];
+    const rejectedLocalUpdates: Array<{ readonly hostId: string; readonly payload: string }> = [];
+    const allowCalls: string[] = [];
+    const forgetCalls: string[] = [];
+    const endCalls: string[] = [];
+
+    const permission = createNativeNotificationPermissionPort(
+      {
+        isSupported: () => true,
+        isLiveStatusSupported: () => true,
+        permissionStatus: async () => status,
+        requestPermission: async () => status,
+        devicePushToken:
+          options.devicePushToken ??
+          (async () => (status === "granted" ? "fcm-device-token-1" : null)),
+        allowHost: async (id) => {
+          allowCalls.push(id);
+          forgottenHosts.delete(id);
+          return true;
+        },
+        forgetHost: async (id) => {
+          forgetCalls.push(id);
+          forgottenHosts.add(id);
+          return true;
+        },
+        updateLiveStatus: async (id, payloadJson) => {
+          // Mirrors OctantPushModule.kt: forgotten hosts are rejected natively.
+          if (forgottenHosts.has(id)) {
+            rejectedLocalUpdates.push({ hostId: id, payload: payloadJson });
+            return false;
+          }
+          acceptedLocalUpdates.push({ hostId: id, payload: payloadJson });
+          return true;
+        },
+        endLiveStatus: async (id) => {
+          endCalls.push(id);
+          return true;
+        },
+        writeWidgetSnapshot: async () => true,
+        removeWidgetHost: async () => true,
+      },
+      { platform: "android" },
+    );
+
+    return {
+      permission,
+      forgottenHosts,
+      acceptedLocalUpdates,
+      rejectedLocalUpdates,
+      allowCalls,
+      forgetCalls,
+      endCalls,
+      setStatus: (next: NotificationPermissionStatus) => {
+        status = next;
+      },
+      // Mirrors OctantMessagingService.kt: drops incoming live-status for forgotten hosts or denied notifications.
+      acceptsIncomingLiveStatus: (id: string) => status === "granted" && !forgottenHosts.has(id),
+    };
+  }
+
+  function fullConnection() {
+    const asked: string[] = [];
+    const pushRegistrations: unknown[] = [];
+    const liveRegistrations: unknown[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ method, path, body }) => {
+        asked.push(`${method} ${path}`);
+        if (path === PUSH_PATH) {
+          if (method === "GET") return Response.json(CAN_SEND);
+          if (method === "PUT") {
+            pushRegistrations.push(JSON.parse(String(body)));
+            return Response.json({ result: "registered", occurredAt });
+          }
+          if (method === "DELETE") {
+            return Response.json({ result: "cleared", occurredAt });
+          }
+        }
+        if (path === LIVE_STATUS_PATH) {
+          if (method === "PUT") {
+            liveRegistrations.push(JSON.parse(String(body)));
+            return Response.json({ result: "registered", occurredAt, delivery: "updates" });
+          }
+          if (method === "DELETE") {
+            return Response.json({ result: "cleared", occurredAt });
+          }
+        }
+        return new Response(null, { status: 404 });
+      },
+    };
+    return { transport, asked, pushRegistrations, liveRegistrations };
+  }
+
+  async function mountBoth(input: {
+    readonly permission: MobileNotificationPermissionPort;
+    readonly book: PushRegistrationBook;
+    readonly preferences: ReturnType<typeof createLiveStatusPreferencesStore>;
+    readonly transport: MobileRemoteTransport | undefined;
+    readonly health?: MobileHostHealthKind;
+  }) {
+    function Harness(props: {
+      readonly transport: MobileRemoteTransport | undefined;
+      readonly health?: MobileHostHealthKind | undefined;
+    }) {
+      const readyTransport = props.health === "unavailable" ? undefined : props.transport;
+      const transports = useMemo(() => (readyTransport ? [readyTransport] : []), [readyTransport]);
+      usePhoneNotificationRotation({
+        enabled: true,
+        book: input.book,
+        permission: input.permission,
+        decisionsOnly: false,
+        deviceIdForHost: async (id) => (id === hostId ? deviceId : undefined),
+        transportForHost: (id) => (id === hostId ? readyTransport : undefined),
+        transports,
+      });
+      useLiveStatusSync({
+        enabled: true,
+        hosts: [{ hostId, label: "Studio Mac" }],
+        hostsLoaded: true,
+        widgetFocus: undefined,
+        currentLists: new Map(readyTransport ? [[readyTransport, Date.parse(occurredAt)]] : []),
+        keptListRead: true,
+        health: [
+          {
+            hostId,
+            origin: "https://host.example",
+            label: "Studio Mac",
+            kind: props.health ?? (props.transport ? "ready" : "unavailable"),
+          },
+        ],
+        rows: working,
+        projectName: () => undefined,
+        transportForHost: (id) => (id === hostId ? readyTransport : undefined),
+        permission: input.permission,
+        preferences: input.preferences,
+        registrations: input.book,
+      });
+      return null;
+    }
+
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    const update = async (next: {
+      readonly transport: MobileRemoteTransport | undefined;
+      readonly health?: MobileHostHealthKind | undefined;
+    }) => {
+      await act(async () => {
+        root.render(createElement(Harness, next));
+      });
+      await settle();
+    };
+    const reopen = async () => {
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await settle();
+    };
+    await update({ transport: input.transport, health: input.health });
+    return { update, reopen };
+  }
+
+  it("restores live status eligibility when Android permission returns without opting back into ordinary alerts or unblocking removed hosts", async () => {
+    const android = nativeAndroidMock();
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+
+    // A previously removed computer was forgotten and must stay blocked.
+    await forgetPhoneNotificationsForHost({
+      hostId: removedHostId,
+      permission: android.permission,
+      book,
+      liveStatusPreferences: preferences,
+      retryOnReconnect: false,
+    });
+    expect(android.forgottenHosts.has(removedHostId)).toBe(true);
+
+    // Pair and enable both ordinary notifications and Live status for the active computer.
+    await preferences.set(hostId, { liveStatus: true });
+    const enabled = await enablePhoneNotifications({
+      transport: computer.transport,
+      deviceId,
+      permission: android.permission,
+      book,
+    });
+    expect(enabled).toEqual({ status: "registered" });
+    expect(await book.list()).toHaveLength(1);
+
+    const { reopen } = await mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      transport: computer.transport,
+    });
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(android.acceptedLocalUpdates.length).toBeGreaterThan(0);
+    expect(android.rejectedLocalUpdates).toEqual([]);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+    expect(computer.liveRegistrations).toHaveLength(1);
+
+    // Revoke Android notification permission and return to the app.
+    computer.pushRegistrations.length = 0;
+    computer.liveRegistrations.length = 0;
+    android.acceptedLocalUpdates.length = 0;
+    android.rejectedLocalUpdates.length = 0;
+    android.setStatus("denied");
+    await reopen();
+
+    // Rotation withdrew the ordinary registration and added the host to the native forgotten filter.
+    expect(computer.asked).toContain(`DELETE ${PUSH_PATH}`);
+    expect(computer.asked).toContain(`DELETE ${LIVE_STATUS_PATH}`);
+    expect(await book.list()).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+    expect(await android.permission.updateLiveStatus?.(hostId, "{}")).toBe(false);
+
+    // Restore Android notification permission and return to the app.
+    android.acceptedLocalUpdates.length = 0;
+    android.rejectedLocalUpdates.length = 0;
+    android.allowCalls.length = 0;
+    android.setStatus("granted");
+    await reopen();
+
+    // Live status native eligibility is restored for the still-paired computer:
+    // both local updates and incoming FCM live-status payloads are accepted again.
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(android.allowCalls).toContain(hostId);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+    expect(android.acceptedLocalUpdates.some((entry) => entry.hostId === hostId)).toBe(true);
+    expect(android.rejectedLocalUpdates).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([
+      { version: 1, platform: "android", activityToken: "fcm-device-token-1", threadTitles: false },
+    ]);
+
+    // Ordinary alerts were NOT implicitly re-enabled.
+    expect(computer.pushRegistrations).toEqual([]);
+    expect(await book.list()).toEqual([]);
+
+    // The removed computer stayed blocked throughout.
+    expect(android.forgottenHosts.has(removedHostId)).toBe(true);
+    expect(android.allowCalls).not.toContain(removedHostId);
+    expect(android.acceptsIncomingLiveStatus(removedHostId)).toBe(false);
+    expect(await android.permission.updateLiveStatus?.(removedHostId, "{}")).toBe(false);
+  });
+
+  it("resumes live status alone after revoke and restore without enabling ordinary alerts", async () => {
+    const android = nativeAndroidMock();
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+
+    const { reopen } = await mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      transport: computer.transport,
+    });
+    expect(computer.liveRegistrations).toHaveLength(1);
+    expect(computer.pushRegistrations).toEqual([]);
+    expect(android.acceptedLocalUpdates.length).toBeGreaterThan(0);
+
+    android.setStatus("denied");
+    await reopen();
+    expect(android.endCalls).toContain(hostId);
+    expect(computer.asked).toContain(`DELETE ${LIVE_STATUS_PATH}`);
+
+    computer.liveRegistrations.length = 0;
+    android.acceptedLocalUpdates.length = 0;
+    android.rejectedLocalUpdates.length = 0;
+    android.setStatus("granted");
+    await reopen();
+
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+    expect(android.acceptedLocalUpdates.some((entry) => entry.hostId === hostId)).toBe(true);
+    expect(android.rejectedLocalUpdates).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([
+      { version: 1, platform: "android", activityToken: "fcm-device-token-1", threadTitles: false },
+    ]);
+    expect(computer.pushRegistrations).toEqual([]);
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("waits for an offline permission withdrawal to finish on reconnect before restoring live status eligibility", async () => {
+    const android = nativeAndroidMock();
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+
+    await preferences.set(hostId, { liveStatus: true });
+    await enablePhoneNotifications({
+      transport: computer.transport,
+      deviceId,
+      permission: android.permission,
+      book,
+    });
+
+    const { update, reopen } = await mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      transport: computer.transport,
+    });
+    expect(computer.liveRegistrations).toHaveLength(1);
+
+    // Go offline, then revoke Android notification permission.
+    await update({ transport: undefined, health: "unavailable" });
+    computer.pushRegistrations.length = 0;
+    computer.liveRegistrations.length = 0;
+    android.setStatus("denied");
+    await reopen();
+
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(await book.list()).toMatchObject([{ hostId, deviceId, forgetPending: true }]);
+
+    // Restore permission while the computer is still offline: the host stays
+    // forgotten locally until the pending ordinary-push withdrawal reaches it.
+    android.allowCalls.length = 0;
+    android.setStatus("granted");
+    await reopen();
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.allowCalls).toEqual([]);
+
+    // Reconnect: pending withdrawal finishes first, then Live status restores cleanly.
+    android.acceptedLocalUpdates.length = 0;
+    android.rejectedLocalUpdates.length = 0;
+    await update({ transport: computer.transport, health: "ready" });
+
+    expect(computer.asked).toContain(`DELETE ${PUSH_PATH}`);
+    expect(await book.list()).toEqual([]);
+    expect(computer.pushRegistrations).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+    expect(android.acceptedLocalUpdates.some((entry) => entry.hostId === hostId)).toBe(true);
+    expect(android.rejectedLocalUpdates).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([
+      { version: 1, platform: "android", activityToken: "fcm-device-token-1", threadTitles: false },
+    ]);
+  });
+
+  it("withholds Android live status registration when permission is revoked while the token request is in flight", async () => {
+    const pendingToken = Promise.withResolvers<string | null>();
+    const android = nativeAndroidMock({
+      devicePushToken: () => pendingToken.promise,
+    });
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: true });
+
+    await mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      transport: computer.transport,
+    });
+    expect(computer.liveRegistrations).toEqual([]);
+
+    android.setStatus("denied");
+    pendingToken.resolve("late-fcm-token");
+    await settle();
+
+    expect(computer.liveRegistrations).toEqual([]);
   });
 });

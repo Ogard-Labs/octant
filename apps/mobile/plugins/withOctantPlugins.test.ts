@@ -399,8 +399,9 @@ describe("mobile native extension targets and quick actions", () => {
       "firebase_messaging_auto_init_enabled",
       "firebase_analytics_collection_enabled",
     ]) {
-      const entry = metadata.find((item) => item.$["android:name"] === key);
-      expect(entry?.$["android:value"], key).toBe("false");
+      const entries = metadata.filter((item) => item.$["android:name"] === key);
+      expect(entries, key).toHaveLength(1);
+      expect(entries[0]?.$["android:value"], key).toBe("false");
     }
   });
 

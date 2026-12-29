@@ -66,4 +66,21 @@ describe("the record of computers this phone registered notifications with", () 
     expect(await digestPlatformToken("secret-token")).toBe(digest);
     expect(await digestPlatformToken("other-token")).not.toBe(digest);
   });
+
+  it("notifies subscribers when registrations are added, marked pending, or removed", async () => {
+    const book = createPushRegistrationBook(storage());
+    let notifications = 0;
+    const unsubscribe = book.subscribe(() => {
+      notifications += 1;
+    });
+    await book.record(record("one"));
+    await book.record({ ...record("one"), forgetPending: true });
+    await book.remove("missing");
+    expect(notifications).toBe(2);
+    await book.remove("one");
+    expect(notifications).toBe(3);
+    unsubscribe();
+    await book.record(record("two"));
+    expect(notifications).toBe(3);
+  });
 });

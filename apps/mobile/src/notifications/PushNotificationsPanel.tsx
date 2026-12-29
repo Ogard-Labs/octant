@@ -28,6 +28,7 @@ import type {
   PushUnavailableReason,
 } from "./notificationPermissionPort";
 import {
+  allowAndroidLiveStatusHost,
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
   formatEnableRefusal,
@@ -212,7 +213,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         (await props.permission.getStatus()) === "granted"
       ) {
         const token = await props.permission.getDevicePushToken();
-        if (token !== undefined) {
+        if (
+          token !== undefined &&
+          (await allowAndroidLiveStatusHost({
+            hostId: props.transport.hostId,
+            permission: props.permission,
+            book: props.book,
+          })) === "allowed"
+        ) {
           await registerMobileLiveStatusToken({
             transport: props.transport,
             platform: "android",
@@ -280,7 +288,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       } else {
         if (props.permission.platform === "android" && props.permission.available) {
           const token = await props.permission.getDevicePushToken();
-          if (token !== undefined) {
+          if (
+            token !== undefined &&
+            (await allowAndroidLiveStatusHost({
+              hostId: props.transport.hostId,
+              permission: props.permission,
+              book: props.book,
+            })) === "allowed"
+          ) {
             await registerMobileLiveStatusToken({
               transport: props.transport,
               platform: "android",

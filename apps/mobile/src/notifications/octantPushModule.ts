@@ -33,7 +33,7 @@ export interface OctantPushNativeModule {
   readonly requestPermission: () => Promise<unknown>;
   /** The platform token as text, or nothing when the system gave none. */
   readonly devicePushToken: () => Promise<unknown>;
-  /** Removes a computer from the forgotten-host list when re-enabling push. */
+  /** Removes a computer from the forgotten-host list when re-enabling push or live status. */
   readonly allowHost?: (hostId: string) => Promise<unknown>;
   /** Answers `true` once delivered notifications, Live Activities, and widget rows are cleared and the host is forgotten. */
   readonly forgetHost: (hostId: string) => Promise<unknown>;

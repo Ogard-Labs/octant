@@ -113,6 +113,8 @@ export interface PushRegistrationBook {
   readonly remove: (hostId: string) => Promise<void>;
   /** Hears of each computer notifications were off for and have just come on for. */
   readonly onTurnedOn: (listener: (hostId: string) => void) => () => void;
+  /** Hears when any registration is added, updated, marked pending, or removed. */
+  readonly subscribe: (listener: () => void) => () => void;
   /**
    * Whether the person said Not now when Octant asked about notifications. It
    * is not asked again, whatever computer comes next, until they turn them on
@@ -188,6 +190,16 @@ export function createPushRegistrationBook(
   };
 
   const listeners = new Set<(hostId: string) => void>();
+  const subscribers = new Set<() => void>();
+  const notifySubscribers = () => {
+    for (const subscriber of subscribers) {
+      try {
+        subscriber();
+      } catch {
+        // Subscriber failure never breaks persistence.
+      }
+    }
+  };
   return {
     lifecycle: createPhoneNotificationLifecycle(),
     list: () => serialized(readAll),
@@ -197,9 +209,11 @@ export function createPushRegistrationBook(
         const earlier = entries.find((existing) => existing.hostId === entry.hostId);
         await writeAll([...entries.filter((existing) => existing !== earlier), entry]);
         const wasOn = earlier?.deviceId === entry.deviceId && earlier.forgetPending !== true;
-        if (wasOn || entry.forgetPending === true) return;
-        await storage.deleteItem(DECLINED_KEY);
-        for (const listener of listeners) listener(entry.hostId);
+        if (!wasOn && entry.forgetPending !== true) {
+          await storage.deleteItem(DECLINED_KEY);
+          for (const listener of listeners) listener(entry.hostId);
+        }
+        notifySubscribers();
       }),
     declined: () => serialized(async () => (await storage.getItem(DECLINED_KEY)) !== null),
     decline: () => serialized(() => storage.setItem(DECLINED_KEY, "yes")),
@@ -207,11 +221,18 @@ export function createPushRegistrationBook(
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    subscribe: (listener) => {
+      subscribers.add(listener);
+      return () => void subscribers.delete(listener);
+    },
     remove: (hostId) =>
       serialized(async () => {
         const entries = await readAll();
         const remaining = entries.filter((existing) => existing.hostId !== hostId);
-        if (remaining.length !== entries.length) await writeAll(remaining);
+        if (remaining.length !== entries.length) {
+          await writeAll(remaining);
+          notifySubscribers();
+        }
       }),
   };
 }

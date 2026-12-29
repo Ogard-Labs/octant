@@ -63,6 +63,8 @@ async function showLiveStatusSettings(options: {
   readonly notifications?: "granted" | "denied";
   readonly preferences?: LiveStatusPreferencesStore;
   readonly opensSealedText?: boolean;
+  readonly allowHost?: (hostId: string) => Promise<void>;
+  readonly forgetHost?: (hostId: string) => Promise<void>;
 }) {
   const asked: string[] = [];
   const transport: MobileRemoteTransport = {
@@ -77,6 +79,7 @@ async function showLiveStatusSettings(options: {
     },
   };
   const preferences = options.preferences ?? createLiveStatusPreferencesStore(memoryStorage());
+  const book = createPushRegistrationBook(memoryStorage());
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -102,9 +105,11 @@ async function showLiveStatusSettings(options: {
             getStatus: async () => options.notifications ?? "granted",
             request: async () => "granted" as const,
             getDevicePushToken: async () => "device-token-1",
+            ...(options.allowHost === undefined ? {} : { allowHost: options.allowHost }),
+            ...(options.forgetHost === undefined ? {} : { forgetHost: options.forgetHost }),
           },
           hostLabel: "Studio Mac",
-          book: createPushRegistrationBook(memoryStorage()),
+          book,
           liveStatusPreferences: preferences,
           resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
         }),
@@ -123,6 +128,7 @@ async function showLiveStatusSettings(options: {
   return {
     container,
     asked,
+    book,
     preferences,
     press,
     liveStatusOn: () =>
@@ -188,6 +194,31 @@ describe("live status in a computer's notification settings", () => {
     await panel.press('input[aria-label="Show thread names"]');
     expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
     await expect(preferences.get(liveHostId)).resolves.toMatchObject({ threadTitles: false });
+  });
+
+  it("restores Android native eligibility when re-enabling live status alone after turning off notifications", async () => {
+    const forgottenHosts = new Set<string>();
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      allowHost: async (id) => {
+        forgottenHosts.delete(id);
+      },
+      forgetHost: async (id) => {
+        forgottenHosts.add(id);
+      },
+    });
+    await panel.press('[data-testid="mobile-push-clear"]');
+    expect(forgottenHosts.has(liveHostId)).toBe(true);
+    expect(panel.liveStatusOn()).toBe(false);
+
+    panel.asked.length = 0;
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(true);
+    expect(forgottenHosts.has(liveHostId)).toBe(false);
+    expect(panel.asked).toContain("PUT /api/remote/auth/live-status-token");
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/push-token");
+    await expect(panel.book.list()).resolves.toEqual([]);
   });
 
   it("shows the person's choice whatever the computer can send", async () => {
