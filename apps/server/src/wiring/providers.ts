@@ -159,7 +159,6 @@ import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { resolveRuntimeProject } from "./runtimeNetwork";
 import { ClaudeResumeIdentityJournal } from "../providers/claudeResumeIdentityJournal";
-import { JournalProviderSessionOwnership } from "../providers/providerSessionHolds";
 import { ClaudeResumeIdentityStore } from "../providers/claudeResumeIdentityStore";
 import { type CodexProcessPort, makeCodexProcessLive } from "../providers/codexProcess";
 import { stopAccountSignIns } from "../providers/accountSignIn";
@@ -825,7 +824,10 @@ export type ProvidersDependencies = Pick<
     | "capacityScheduler"
   > &
   Pick<HarnessStateWiring, "nativeHarnessSessions" | "serverProjectStore" | "serverRegistry"> &
-  Pick<IntegrationsWiring, "githubExtensionSnapshot" | "providerRuntimeNetwork"> &
+  Pick<
+    IntegrationsWiring,
+    "githubExtensionSnapshot" | "providerRuntimeNetwork" | "sessionOwnership"
+  > &
   Pick<ComputerUseWiring, "computerUseProcess"> &
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<WorkspaceWiring, "spendCeilingService"> &
@@ -876,6 +878,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     processAuthorityNow,
     processAuthorityTime,
     providerRuntimeNetwork,
+    sessionOwnership,
     providerRuntimeRegistry,
     serverProjectStore,
     serverRegistry,
@@ -2293,7 +2296,6 @@ export function wireProviders(deps: ProvidersDependencies) {
           clock: () => new Date().toISOString(),
         }),
       });
-    const sessionOwnership = new JournalProviderSessionOwnership(persistence.connection);
     const nativeHarnessTranscripts = new JournalNativeHarnessTranscriptStore({
       journal: persistence.journal,
       uuid: randomUUID,

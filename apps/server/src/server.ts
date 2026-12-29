@@ -698,6 +698,7 @@ export function startOctantServer(
       siblingThreadsService,
       terminalSessionImports,
       terminalSessionRoutes,
+      sessionOwnership,
       threadOutsideContentMarks,
       trackerMentionTrackers,
       toolEgressRules,
@@ -931,6 +932,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      sessionOwnership,
       readWindowReach,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       runtimeScratch: threadRuntimeScratch,

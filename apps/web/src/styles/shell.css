@@ -3412,10 +3412,7 @@ form > .attachment-strip.folder-composer-adapter__attachments {
 .create-from__note {
   flex: 0 0 auto;
   margin: 0;
-  padding: 0 var(--oct-menu-row-inset);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: var(--oct-space-1) var(--oct-menu-row-inset);
 }
 
 /* The popup's list states (rows, skeleton, "none", an error) all stand in the

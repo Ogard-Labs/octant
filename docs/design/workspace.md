@@ -4445,8 +4445,10 @@ includes available managed worktrees whose ready ownership receipt matches its
 current binding, thread, repository and checkout. Clients supply no source
 folder: the server resolves eligible scopes and verifies the session's own
 canonical working directory at listing and again at creation. Symlink escapes
-and foreign scopes are refused; the picker and imported history name the exact
-original working directory.
+and foreign scopes are refused; the imported history names the exact original
+working directory, and a picker row its folder, with the whole path in its
+tooltip. Sessions Octant ran itself are left out: its own threads are in the
+sidebar. The popup draws its tabs only where there is more than one source.
 
 Selecting a session explicitly chooses a **text handoff**. The server rereads
 bounded visible user/assistant words, excludes original inputs, tool activity,
