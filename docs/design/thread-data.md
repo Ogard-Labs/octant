@@ -67,7 +67,8 @@
   approval: it offers a review that opens the full prompt. A
   Computer use approval the host gates as marked but whose sources it cannot
   read carries an empty list, so it still says so. A child run's approval
-  names no sources: it is never remembered in the first place.
+  names no sources: it is never remembered for the thread, and what the child's
+  own runtime keeps ends with the child's session.
 
 - **Provider runtimes' own web tools.** A runtime's built-in web search or page
   fetch, or a tool the model's provider runs on its own servers, hands its
