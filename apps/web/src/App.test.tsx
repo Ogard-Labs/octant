@@ -6358,7 +6358,7 @@ describe("App", () => {
         ).toHaveTextContent("captured generation 2");
         await user.click(within(reviewDock).getByRole("button", { name: "Back to agent" }));
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         expect(screen.getByRole("region", { name: "Agent" })).toBeVisible();
         expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
@@ -6367,7 +6367,7 @@ describe("App", () => {
         await reopenTool(user, "Review");
         expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         return;
       }
@@ -6407,7 +6407,7 @@ describe("App", () => {
           screen.getByRole("region", { name: "Workspace pane: Another Code thread" }),
         );
         expect(
-          screen.queryByRole("region", { name: "Saved child review" }),
+          screen.queryByRole("region", { name: "Saved agent review" }),
         ).not.toBeInTheDocument();
         await user.click(originalPane);
       } else {
@@ -6415,7 +6415,7 @@ describe("App", () => {
         await reopenTool(user, "Review");
       }
       expect(await screen.findByRole("button", { name: "Working tree" })).toBeVisible();
-      expect(screen.queryByRole("region", { name: "Saved child review" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Saved agent review" })).not.toBeInTheDocument();
       expect(review).toHaveBeenCalledTimes(2);
     },
   );

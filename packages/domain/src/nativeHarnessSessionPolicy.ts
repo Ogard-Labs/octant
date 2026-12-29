@@ -111,7 +111,7 @@ const TOOL_QUESTIONS: Readonly<Record<NativeHarnessApproval["toolName"], string>
   "goal-check": "Check the thread's goal",
   skill: "Use a skill",
   diagnostics: "Read the code's problems",
-  delegate: "Start a child run",
+  delegate: "Start an agent",
   "provider-action": "Run a provider action",
 };
 

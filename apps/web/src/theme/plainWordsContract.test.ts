@@ -123,6 +123,16 @@ const HELPER_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text
   { where: /^settings\/ProtectedFilesSettings\.tsx:/, text: /\bcredential helper\b/i },
 ];
 
+// Sentences where "child" names a process a debugged program started, or an
+// element inside another on a captured page.
+const CHILD_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
+  {
+    where: /^debug\/DebugSessionView\.tsx:/,
+    text: /\bchild process(es)?\b|^Child · (running|paused)$/i,
+  },
+  { where: /^browser\/ProductFeedbackEvidence\.tsx:/, text: /^Direct children$/ },
+];
+
 // Sentences where "task" names something distinct from an Octant thread:
 // side tasks, the agent's Tasks list / task progress / plan tasks, background
 // processes ("Background task" / live tasks / background model tasks), remote
@@ -418,12 +428,17 @@ describe("the interface says things in plain words", () => {
   });
 
   // DESIGN.md, Voice: Agents, never "subagent", "helper", or "child agent" for
-  // an agent a thread starts. Coordinator "workers" (full peer threads a
-  // coordinator starts, docs/design/coordinator-threads.md) and "test workers"
-  // keep their distinct names, as does Git's own credential helper.
+  // an agent a thread starts, and never "child" or "child run" either: the
+  // card an agent asks on held a button that said "Open child". Coordinator
+  // "workers" (full peer threads a coordinator starts,
+  // docs/design/coordinator-threads.md) and "test workers" keep their distinct
+  // names, as does Git's own credential helper.
   it("calls delegated agents Agents, never subagent, helper, or child agent", () => {
     expect(
-      sentencesSaying(/\b(subagents?|helpers?|child agents?)\b/i, HELPER_NOT_AN_AGENT),
+      sentencesSaying(/\b(sub-?agents?|helpers?|child|children)\b/i, [
+        ...HELPER_NOT_AN_AGENT,
+        ...CHILD_NOT_AN_AGENT,
+      ]),
     ).toEqual([]);
   });
 

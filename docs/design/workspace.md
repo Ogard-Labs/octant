@@ -116,7 +116,7 @@ and a line saying what the last usage limit did and whether the thread
 continued;
 [Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
 **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
-thread has started any, its **Subagents**: a heading with how many run ("1
+thread has started any, its **Agents**: a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
@@ -4785,7 +4785,7 @@ explicit Skip. The Project overview's Actions list lets the person review and
 designate one automatic worktree setup recipe. See the owning
 [worktree setup rule](code-worktrees.md#project-actions-hooks-and-worktree-setup).
 
-The same dialog's **Child source** tab controls the parent task's source for
+The same dialog's **Agent copies** tab controls the parent task's source for
 future children. **Committed revision** is the default. **Review current edits**
 captures a preview with base revision, snapshot identity, tracked changes and
 eligible untracked paths; **Use this snapshot** is the separate enabling

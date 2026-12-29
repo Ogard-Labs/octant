@@ -102,7 +102,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} parentThreadId={parentThreadId} />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("label")).toHaveTextContent("2 child runs · Waiting"),
+      expect(screen.getByLabelText("label")).toHaveTextContent("2 agents · Waiting"),
     );
     expect(client.parentSummary).toHaveBeenCalledWith(parentThreadId);
   });
@@ -112,7 +112,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("label")).toHaveTextContent("No child runs · Idle"),
+      expect(screen.getByLabelText("label")).toHaveTextContent("No agents · Idle"),
     );
     expect(client.parentSummary).not.toHaveBeenCalled();
   });
@@ -294,7 +294,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} parentThreadId={parentThreadId} />);
 
     await waitFor(() => expect(screen.getByLabelText("reconnecting")).toHaveTextContent("stale"));
-    expect(screen.getByLabelText("label")).toHaveTextContent("No child runs · Idle");
+    expect(screen.getByLabelText("label")).toHaveTextContent("No agents · Idle");
   });
 
   it("drops the previous thread's children the moment the parent thread changes", async () => {

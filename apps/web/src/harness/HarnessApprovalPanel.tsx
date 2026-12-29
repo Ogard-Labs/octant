@@ -44,7 +44,7 @@ function childLine(approval: NativeHarnessApproval): ReactNode {
   if (approval.source === undefined) return undefined;
   return (
     <span title={String(approval.source.runId)}>
-      Child {String(approval.source.runId).slice(0, 8)} ·{" "}
+      Agent {String(approval.source.runId).slice(0, 8)} ·{" "}
       {approval.source.providerName ?? "Provider"} · {approval.source.modelId}
     </span>
   );

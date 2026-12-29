@@ -181,6 +181,17 @@ describe("automationCenterModel labels", () => {
     expect(summary).toBe("Ask first · filesystem, shell, git, tools");
     expect(summary).not.toContain("digest");
   });
+
+  it("calls the agents a run may start agents", () => {
+    const { effective } = definition.authorityProfile;
+    const profile = {
+      ...definition.authorityProfile,
+      effective: { ...effective, subagents: true },
+    };
+    expect(automationAuthoritySummary(profile)).toBe(
+      "Ask first · filesystem, shell, git, tools, agents",
+    );
+  });
 });
 
 describe("automationRunThreadTarget", () => {

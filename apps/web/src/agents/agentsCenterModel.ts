@@ -10,6 +10,7 @@ import {
   accessLevelReceiptName,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
   isAgentRunActiveStatus,
+  receiptCapabilitiesText,
 } from "@octant/domain";
 
 export type AgentsCenterStatusFilter = AgentRunCenterStatusFilter;
@@ -34,10 +35,6 @@ export function agentRunUsageQualityLabel(quality: AgentRunUsageQuality): string
 }
 
 export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["authority"]): string {
-  const capabilities = (
-    ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
-  ).filter((key) => authority[key]);
-  const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
   // Only a helper started at Auto records a reviewer: Octant Shield answers
   // its prompts first. No other level records one.
   const reviewed =
@@ -45,7 +42,7 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
   const level = accessLevelReceiptName(authority.executionPolicy, reviewed);
   // How long an approval lasts is left out: the record always names one value,
   // while the computer's setting, Strict and the provider decide it.
-  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText}`;
+  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${receiptCapabilitiesText(authority)}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {

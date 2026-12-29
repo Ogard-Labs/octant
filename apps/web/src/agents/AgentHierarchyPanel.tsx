@@ -218,7 +218,7 @@ export function AgentHierarchyPanel(props: {
       )}
 
       {props.observationsTruncated ? (
-        <p className="agent-hierarchy__banner">Earlier observed children are not retained.</p>
+        <p className="agent-hierarchy__banner">Earlier agents are not kept in this list.</p>
       ) : null}
       {showGraph ? (
         <AgentRunDependencyGraph

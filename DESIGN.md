@@ -106,10 +106,11 @@ network hosts and SSH host aliases, cloud machines and state machines, and
 remote, local dev, MCP, language, and model API servers distinct); Automations
 are never "routines", threads are never "tasks" (keeping `side tasks`, the
 agent's `Tasks` list, `To-dos`, background tasks, and run prompts distinct),
-and agents a thread starts are `Agents` rather than "subagents", "helpers", or
-"child agents" (keeping coordinator `workers` and `test workers` distinct). The
-word "target" does not appear in the interface, and neither does "designate": a
-person chooses a thread and stops using it (2026-12-28).
+and agents a thread starts are `Agents` rather than "subagents", "helpers",
+"child agents" or "child runs" (2026-12-29; keeping coordinator `workers` and
+`test workers` distinct). The word "target" does not appear in the interface,
+and neither does "designate": a person chooses a thread and stops using it
+(2026-12-28).
 
 **One thread list.** Use **New thread**, the title and the Project wherever
 someone starts, finds, moves or resumes a thread. The host stores one type

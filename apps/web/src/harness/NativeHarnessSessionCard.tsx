@@ -85,7 +85,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const display = useSettingsDisplay();
   const childAttribution = (source: NativeHarnessInteractionSource) => (
     <span title={String(source.runId)}>
-      Child {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
+      Agent {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
       · {display.label(source.modelId)}
     </span>
   );

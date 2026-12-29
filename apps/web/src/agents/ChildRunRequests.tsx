@@ -181,7 +181,7 @@ function ChildRequest(
             variant="link"
             onClick={() => props.onOpenSubagent?.(String(source.runId))}
           >
-            Open child
+            Open agent
           </OctantButton>
         )}
       </p>
@@ -209,7 +209,7 @@ function ChildRequest(
     </span>
   );
   return (
-    <section aria-label="Child requests" className="child-requests">
+    <section aria-label="Requests from agents" className="child-requests">
       {"toolName" in request ? (
         <HarnessApprovalPanel
           approval={request}
@@ -249,7 +249,7 @@ function ChildRequest(
                     variant="link"
                     onClick={() => props.onOpenSubagent?.(String(source.runId))}
                   >
-                    Open child
+                    Open agent
                   </OctantButton>
                 )}
               </>

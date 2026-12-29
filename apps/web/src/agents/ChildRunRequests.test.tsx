@@ -191,7 +191,9 @@ describe("answering a child beside its parent", () => {
       answer: "Strict",
     });
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Child requests" })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("region", { name: "Requests from agents" }),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -449,7 +451,7 @@ describe("answering a child beside its parent", () => {
       within(card).getByText("Inspect parser · Worker · large · /checkout/child"),
     ).toBeVisible();
     // Nothing about who asks stands outside the card.
-    const requests = screen.getByRole("region", { name: "Child requests" });
+    const requests = screen.getByRole("region", { name: "Requests from agents" });
     expect(requests.textContent?.replace(card.textContent ?? "", "")).toBe("");
   });
 
@@ -492,10 +494,10 @@ describe("a thread's children's requests above its composer", () => {
     );
     const rendered = render(pane(threadId));
     const approvalCard = await screen.findByRole("group", { name: "Approval requested" });
-    await userEvent.click(within(approvalCard).getByRole("button", { name: "Open child" }));
+    await userEvent.click(within(approvalCard).getByRole("button", { name: "Open agent" }));
     expect(onOpenSubagent).toHaveBeenCalledWith(runId);
     rendered.rerender(pane("22222222-2222-4222-8222-222222222222"));
-    expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open agent" })).not.toBeInTheDocument();
   });
 });
 
@@ -548,7 +550,7 @@ describe("a helper's request in its own thread", () => {
     await waitFor(
       () =>
         expect(
-          within(parent).queryByRole("region", { name: "Child requests" }),
+          within(parent).queryByRole("region", { name: "Requests from agents" }),
         ).not.toBeInTheDocument(),
       { timeout: 4_000 },
     );

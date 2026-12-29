@@ -868,7 +868,7 @@ export function evaluateAgentRunCommand(
         ) {
           reject(
             "unsupported-transition",
-            "A completed child requires an explicit follow-up message.",
+            "A finished agent needs a follow-up message to continue.",
           );
         }
         if (
@@ -882,7 +882,7 @@ export function evaluateAgentRunCommand(
         }
         const generation = (current.generation ?? 1) + 1;
         if (!Number.isSafeInteger(generation))
-          reject("unsupported-transition", "Child result generation limit reached.");
+          reject("unsupported-transition", "This agent cannot take another follow-up.");
         const {
           result: _result,
           resultDelivery: _delivery,

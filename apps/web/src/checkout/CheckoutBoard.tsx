@@ -1207,7 +1207,7 @@ function cardDetailRows(
     });
   }
   if (card.childAgents.latestSummary !== undefined) {
-    rows.push({ label: "Latest child run", value: card.childAgents.latestSummary });
+    rows.push({ label: "Latest agent", value: card.childAgents.latestSummary });
   }
   if (at !== undefined) {
     rows.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(at)) });

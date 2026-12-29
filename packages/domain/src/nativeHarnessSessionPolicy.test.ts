@@ -30,6 +30,10 @@ describe("An approval's own words", () => {
     expect(nativeHarnessApprovalCall(approval)).toBe("npm test");
   });
 
+  it("calls what a thread starts an agent", () => {
+    expect(nativeHarnessApprovalQuestion({ toolName: "delegate" })).toBe("Start an agent");
+  });
+
   it("still gives a reason for a class it has no words for", () => {
     expect(nativeHarnessApprovalReason({ approvalClass: "something-new" })).toBe(
       "This thread asks before it does this.",

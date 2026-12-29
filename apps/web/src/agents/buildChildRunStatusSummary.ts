@@ -14,7 +14,7 @@ export interface ChildRunStatusSummary {
   readonly waiting: number;
   readonly blocked: number;
   readonly state: ChildRunStatusState;
-  /** Icon-independent wording, e.g. "3 child runs · Working". */
+  /** Icon-independent wording, e.g. "3 agents · Working". */
   readonly label: string;
   /** One sentence explaining the count, for the chrome's accessible name. */
   readonly detail: string;
@@ -109,8 +109,8 @@ function currentEntry(
 }
 
 function countLabel(outstanding: number): string {
-  if (outstanding === 0) return "No child runs";
-  return outstanding === 1 ? "1 child run" : `${outstanding} child runs`;
+  if (outstanding === 0) return "No agents";
+  return outstanding === 1 ? "1 agent" : `${outstanding} agents`;
 }
 
 function stateLabel(state: ChildRunStatusState): string {
@@ -126,13 +126,13 @@ function detailLabel(counts: {
   readonly waiting: number;
   readonly blocked: number;
 }): string {
-  if (counts.outstanding === 0) return "This thread has no outstanding child runs.";
+  if (counts.outstanding === 0) return "No agents are at work in this thread.";
   const parts: string[] = [];
   if (counts.working > 0) parts.push(`${counts.working} working`);
   if (counts.waiting > 0) parts.push(`${counts.waiting} waiting`);
   if (counts.blocked > 0) parts.push(`${counts.blocked} blocked`);
   if (parts.length === 0) {
-    return `${counts.outstanding} finished child ${counts.outstanding === 1 ? "run needs" : "runs need"} acknowledgement.`;
+    return `${counts.outstanding} finished ${counts.outstanding === 1 ? "agent needs" : "agents need"} acknowledgement.`;
   }
   return `${parts.join(", ")} on this thread.`;
 }

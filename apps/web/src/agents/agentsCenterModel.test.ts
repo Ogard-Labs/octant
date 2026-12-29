@@ -67,6 +67,12 @@ describe("agentsCenterModel", () => {
     }
   });
 
+  it("calls the agents an agent may start agents", () => {
+    expect(agentRunAuthoritySummary({ ...summary.authority, subagents: true })).toBe(
+      "Plan · read-only · network, tools, agents",
+    );
+  });
+
   it("describes the agent's access without requiring a thread type", () => {
     expect(agentRunWorkspaceLabel("chat-virtual")).toBe("No folder access");
     expect(agentRunWorkspaceLabel("work-root")).toBe("Project folder");

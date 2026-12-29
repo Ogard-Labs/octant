@@ -75,7 +75,7 @@ export function SavedAgentReview(props: {
   const unavailable = !canRead || failed || response?.status === "unavailable";
 
   return (
-    <section aria-label="Saved child review" className="git-history agent-review">
+    <section aria-label="Saved agent review" className="git-history agent-review">
       <div className="git-history__toolbar">
         {props.onBack === undefined ? null : (
           <OctantButton ref={back} onClick={props.onBack} variant="ghost" size="sm">

@@ -382,7 +382,7 @@ export function AgentRunHierarchy(props: {
     <>
       {summaryReconnecting ? (
         <OctantAlert className="agent-hierarchy__banner" layout="row" tone="neutral">
-          Reconnecting. Showing the last child activity and results reported.
+          Reconnecting. Showing what the agents last reported.
         </OctantAlert>
       ) : null}
       {errorMessage === undefined ? null : (
