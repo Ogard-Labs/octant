@@ -1,4 +1,5 @@
 export * from "./agentAccessProof";
+export * from "./agentMutationReceiptPolicy";
 export * from "./browserAgentAvailability";
 export * from "./questionnaire";
 export * from "./browserAutomationPolicy";

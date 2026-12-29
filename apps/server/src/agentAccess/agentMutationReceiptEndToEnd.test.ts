@@ -1,0 +1,1469 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  AGENT_MUTATION_RECEIPT_AGGREGATE,
+  AgentGrantId,
+  CorrelationId,
+  DEFAULT_AGENT_GRANT_LIMITS,
+  EventId,
+  EventName,
+  decodeAggregateVersion,
+  decodeEventActor,
+  decodeFolderlessAttachmentId,
+  decodeFolderlessRouteCommand,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeProviderObservedState,
+  decodeThreadId,
+  decodeUtcTimestamp,
+  decodeWindowId,
+  type AgentAccessResult,
+  type AgentGrantScope,
+  type FolderlessSettings,
+  type ProviderProbeResult,
+  type ProviderRuntimeEvent,
+} from "@octant/contracts";
+import { runAgentMcpServer, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import { Cause, Context, Effect, Exit, Layer, Queue, Schema, Scope, Stream } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
+import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import { ContextHarnessService } from "../context/contextHarnessService";
+import { makeProviderCapacityScheduler } from "../context/contextRuntime";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
+import { FolderlessThreadService } from "../folderless/folderlessThreadService";
+import { ResearchRouter } from "../folderless/research/researchRouter";
+import { ThreadWorkService } from "../folderless/threadWorkService";
+import {
+  FOLDERLESS_SETTINGS_AGGREGATE_ID,
+  readFolderlessSettings,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
+} from "../persistence/folderlessThreadProjection";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { createAgentAccessAdministrationRouteHandler } from "./agentAccessAdministrationRoutes";
+import { createAgentAccessListenerRouteHandler } from "./agentAccessRoutes";
+import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "./agentAccessService";
+import type { AgentSessionDependencies } from "./agentAccessSession";
+import { AgentMutationReceiptService } from "./agentMutationReceiptService";
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const hostId = "30000000-0000-4000-8000-000000000001";
+const providerId = "86000000-0000-4000-8000-000000000003";
+const modelId = "model-a";
+const codeProjectId = "20000000-0000-4000-8000-000000000001";
+const origin = "https://192.168.1.20:8443";
+const pin = `sha256-${"A".repeat(43)}`;
+const desktopSecret = "desktop-secret-for-local-cli-tests";
+
+const decodeEventId = Schema.decodeUnknownSync(EventId);
+const decodeEventName = Schema.decodeUnknownSync(EventName);
+const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
+const decodeGrantId = Schema.decodeUnknownSync(AgentGrantId);
+
+function createdGrantId(result: AgentAccessResult): string {
+  if (result.kind !== "grant") throw new Error(`Expected grant, got ${result.kind}`);
+  return String(result.grant.grant.grantId);
+}
+
+function makeProbe(at: string): ProviderProbeResult {
+  return decodeProviderObservedState({
+    instanceId: decodeProviderInstanceId(providerId),
+    readiness: "ready",
+    processState: "running",
+    models: [
+      {
+        id: modelId,
+        displayName: modelId,
+        contextLimit: 8_000,
+        reasoning: "supported",
+        inputModalities: ["text"],
+        options: [],
+        source: "discovered",
+        verification: "verified",
+      },
+      {
+        id: "model-b",
+        displayName: "model-b",
+        contextLimit: 8_000,
+        reasoning: "supported",
+        inputModalities: ["text"],
+        options: [],
+        source: "discovered",
+        verification: "verified",
+      },
+    ],
+    verifiedToolModelIds: [modelId],
+    capabilities: {
+      streaming: "supported",
+      resume: "supported",
+      interruption: "supported",
+      approvals: "supported",
+      userQuestions: "supported",
+      reasoning: "supported",
+      usage: "supported",
+      toolActivity: "supported",
+      fileChanges: "supported",
+      diffs: "supported",
+      taskProgress: "supported",
+      nativeChildAgents: "supported",
+      harnessAutoReview: "unsupported",
+      nativeAttachments: "supported",
+      nativeWebResearch: "supported",
+      appManagedTools: "supported",
+      citations: "supported",
+    },
+    observedAt: at,
+  });
+}
+
+function makeProvidersBootstrap(at: string) {
+  return {
+    instances: [
+      {
+        id: providerId,
+        driverKind: "openai-compatible",
+        displayName: "OpenAI",
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl: "http://127.0.0.1:1/v1/",
+          protocol: "auto",
+          manualModelIds: [],
+          authentication: "none",
+        },
+        version: 1,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+    defaults: {
+      permissionPersistence: "current-session",
+      version: 0,
+    },
+    observedStates: [makeProbe(at)],
+  };
+}
+
+async function createRealChatHost(options: {
+  readonly dataDir: string;
+  readonly clock: { now: number };
+  readonly onProviderStart?: () => Promise<void> | void;
+  readonly onBeforeChatCommand?: (kind: string) => Promise<void> | void;
+}) {
+  const nowIso = () => new Date(options.clock.now).toISOString();
+  const scope = Effect.runSync(Scope.make());
+  const built = await Effect.runPromise(
+    Layer.buildWithScope(
+      makePersistenceLive({ dataDirectory: options.dataDir, clock: nowIso }),
+      scope,
+    ),
+  );
+  const persistence = Context.get(built, Persistence);
+  const { connection, journal } = persistence;
+
+  // Seed default Chat settings once on a fresh database.
+  if (readFolderlessSettings(connection) === undefined) {
+    const settings: FolderlessSettings = {
+      defaultProviderInstanceId: decodeProviderInstanceId(providerId),
+      defaultModelId: decodeProviderModelId(modelId),
+      defaultResearchEnabled: false,
+      defaultResearchRouting: "automatic",
+      defaultPersonalityInstructions: "Be concise.",
+      version: decodeAggregateVersion(1),
+      updatedAt: decodeUtcTimestamp(nowIso()),
+    };
+    journal.append({
+      aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
+      expectedVersion: decodeAggregateVersion(0),
+      events: [
+        {
+          eventId: decodeEventId(randomUUID()),
+          eventName: decodeEventName("text.settings-updated@1"),
+          eventVersion: 1,
+          correlationId: decodeCorrelationId(randomUUID()),
+          actor: decodeEventActor({
+            kind: "local-user",
+            actorId: "86000000-0000-4000-8000-000000000001",
+          }),
+          occurredAt: decodeUtcTimestamp(nowIso()),
+          payload: { kind: "settings-updated", settings },
+        },
+      ],
+    });
+  }
+
+  let providerTurnStarts = 0;
+  let seq = 0;
+  const driver: ProviderDriver = {
+    kind: "openai-compatible",
+    conversationOwnership: "host",
+    probe: () => Effect.succeed(makeProbe(nowIso())),
+    acquire: () => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent, Cause.Done>());
+      return Effect.succeed({
+        subscribe: Effect.succeed(Stream.fromQueue(queue)),
+        start: (startInput) => Effect.succeed({ sessionId: startInput.sessionId }),
+        resume: (resumeInput) =>
+          Effect.succeed({
+            sessionId: resumeInput.sessionId,
+            resumeCursor: resumeInput.resumeCursor,
+          }),
+        send: (turn) =>
+          Effect.gen(function* () {
+            providerTurnStarts += 1;
+            if (options.onProviderStart !== undefined) {
+              yield* Effect.promise(async () => {
+                await options.onProviderStart?.();
+              });
+            }
+            const instanceId = decodeProviderInstanceId(providerId);
+            const correlationId = decodeCorrelationId(randomUUID());
+            seq += 1;
+            yield* Queue.offer(queue, {
+              kind: "text-delta",
+              instanceId,
+              sessionId: turn.sessionId,
+              sequence: seq,
+              correlationId,
+              occurredAt: decodeUtcTimestamp(nowIso()),
+              text: "All checks passed.",
+            });
+            seq += 1;
+            yield* Queue.offer(queue, {
+              kind: "completed",
+              instanceId,
+              sessionId: turn.sessionId,
+              sequence: seq,
+              correlationId,
+              occurredAt: decodeUtcTimestamp(nowIso()),
+            });
+          }),
+        interrupt: () => Effect.void,
+        stop: () => Effect.void,
+        answerApproval: () => Effect.void,
+        answerUserInput: () => Effect.void,
+        answerTool: () => Effect.void,
+      });
+    },
+  };
+
+  const contextHarness = new ContextHarnessService({
+    persistence,
+    uuid: randomUUID,
+    clock: nowIso,
+  });
+  const threadWork = new ThreadWorkService({
+    persistence,
+    uuid: randomUUID,
+    clock: nowIso,
+  });
+  const externalContent = new ExternalContentIngestionStore({
+    connection,
+    journal,
+    clock: nowIso,
+    uuid: randomUUID,
+    actor: AGENT_ACCESS_LOCAL_ACTOR,
+  });
+
+  const chatService = new FolderlessThreadService({
+    persistence,
+    dataDirectory: options.dataDir,
+    conversationInputTransfer: new ConversationInputTransfer({
+      dataDirectory: options.dataDir,
+      ownerCurrent: (owner) =>
+        persistence.readThreadWithoutFolder(decodeThreadId(owner.threadId))?.lifecycle === "active",
+      sourceCurrent: (reference) =>
+        persistence.readThreadWithoutFolder(decodeThreadId(reference.source.threadId))
+          ?.lifecycle === "active",
+      supports: () => true,
+      read: (reference) =>
+        new FolderlessAttachmentStore(options.dataDir).read({
+          folderlessThreadId: decodeThreadId(reference.source.threadId),
+          folderlessAttachmentId: decodeFolderlessAttachmentId(reference.source.attachmentId),
+          displayName: reference.displayName,
+          size: reference.byteLength,
+          hash: reference.digest,
+          finalizedAt: decodeUtcTimestamp(nowIso()),
+        }),
+    }),
+    uuid: randomUUID,
+    clock: nowIso,
+    threadWork,
+    driver: () => driver,
+    contextHarness,
+    capacityScheduler: makeProviderCapacityScheduler({
+      now: () => options.clock.now,
+      random: () => 0.5,
+      maxRetryJitterMs: 0,
+      ambiguousReservationTtlMs: 60_000,
+    }),
+    researchRouter: new ResearchRouter({
+      webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
+    }),
+    turnTimeoutMs: 5_000,
+    providerChangeProbeSettleMs: 0,
+  });
+
+  const windowAuthorityStore = new WindowAuthorityStore();
+  const access = new AgentAccessService({
+    connection,
+    journal,
+    uuid: randomUUID,
+    now: () => options.clock.now,
+    listener: () => ({ origin, pin, hostId }),
+    projectType: (id) => (id === codeProjectId ? "code" : undefined),
+  });
+  const receipts = new AgentMutationReceiptService({
+    connection,
+    journal,
+    access,
+    uuid: randomUUID,
+    now: () => options.clock.now,
+    isLocalWindowAlive: (windowId) => {
+      try {
+        return (
+          windowAuthorityStore.currentAuthority(decodeWindowId(windowId), options.clock.now) !==
+          undefined
+        );
+      } catch {
+        return false;
+      }
+    },
+  });
+
+  let injectChatSendFailure: (() => Response | undefined) | undefined;
+
+  const sessionDeps: AgentSessionDependencies = {
+    service: access,
+    hostId: () => hostId,
+    threadProject: (threadId) => {
+      try {
+        const thread = readThreadWithoutFolder(connection, decodeThreadId(threadId));
+        if (thread === undefined) return undefined;
+        return thread.projectId === undefined ? {} : { projectId: String(thread.projectId) };
+      } catch {
+        return undefined;
+      }
+    },
+    threadAccess: (threadId) => {
+      try {
+        const thread = readThreadWithoutFolder(connection, decodeThreadId(threadId));
+        if (thread === undefined) return undefined;
+        return {
+          kind: "chat",
+          modelId: String(thread.modelId),
+          lifecycle: thread.lifecycle,
+          ...(thread.completedAt === undefined ? {} : { completedAt: String(thread.completedAt) }),
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    markOutsideContent: (threadId, grant) => {
+      externalContent.record({
+        threadId,
+        provenance: { origin: "external-content", sourceLabel: "outside-agent" },
+        contentReference: `agent-access:${String(grant.grantId)}`,
+        correlationId: randomUUID(),
+        authorized: true,
+      });
+    },
+    dispatch: async ({ request }) => {
+      const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/api/projects/bootstrap") {
+        return Response.json({ active: [], archived: [], availability: [], memory: [] });
+      }
+      if (request.method === "GET" && url.pathname === "/api/providers/bootstrap") {
+        return Response.json(makeProvidersBootstrap(nowIso()));
+      }
+      if (request.method === "GET" && url.pathname === "/api/chat/bootstrap") {
+        const projected = readFolderlessSettings(connection);
+        return Response.json({
+          settings: projected?.settings,
+          threads: readThreadsWithoutFolder(connection),
+        });
+      }
+      if (request.method === "GET" && url.pathname === "/api/pending-requests") {
+        return Response.json({ requests: [], truncated: false });
+      }
+      const nativeSession = /^\/api\/native-harness\/sessions\/([^/]+)$/.exec(url.pathname);
+      if (request.method === "GET" && nativeSession !== null) {
+        return Response.json({ view: null });
+      }
+      const chatThread = /^\/api\/chat\/threads\/([^/]+)$/.exec(url.pathname);
+      if (request.method === "GET" && chatThread !== null) {
+        try {
+          return Response.json(chatService.read(decodeThreadId(chatThread[1] ?? "")));
+        } catch {
+          return Response.json({ message: "No thread found." }, { status: 404 });
+        }
+      }
+      if (request.method === "POST" && url.pathname === "/api/chat/commands") {
+        const body = (await request.json()) as Record<string, unknown>;
+        if (typeof body["kind"] === "string") {
+          await options.onBeforeChatCommand?.(body["kind"]);
+        }
+        if (body["kind"] === "send-chat-turn" || body["kind"] === THREAD_COMMAND.text.sendTurn) {
+          const injected = injectChatSendFailure?.();
+          if (injected !== undefined) return injected;
+        }
+        try {
+          const command = decodeFolderlessRouteCommand(body);
+          if (
+            command.kind === THREAD_COMMAND.text.createToolsOff ||
+            command.kind === THREAD_COMMAND.text.sendToolsOffTurn
+          ) {
+            return Response.json({ message: "Unsupported" }, { status: 400 });
+          }
+          const result = await chatService.execute(command);
+          return Response.json(result);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return Response.json({ message }, { status: 400 });
+        }
+      }
+      return Response.json(
+        { message: `Unhandled ${request.method} ${url.pathname}` },
+        { status: 404 },
+      );
+    },
+  };
+
+  const mcpHandler = createAgentAccessListenerRouteHandler({
+    service: access,
+    session: sessionDeps,
+    mutationReceipts: receipts,
+    version: "test",
+    pollIntervalMs: 5,
+  });
+
+  const adminHandler = createAgentAccessAdministrationRouteHandler({
+    desktopBridgeSecret: desktopSecret,
+    windowAuthorityStore,
+    service: access,
+    mutationReceipts: receipts,
+    stopRunningTurns: async () => undefined,
+    now: () => options.clock.now,
+  });
+
+  return {
+    connection,
+    journal,
+    chatService,
+    access,
+    receipts,
+    windowAuthorityStore,
+    mcpHandler,
+    adminHandler,
+    providerTurnStarts: () => providerTurnStarts,
+    setInjectChatSendFailure: (fn: (() => Response | undefined) | undefined) => {
+      injectChatSendFailure = fn;
+    },
+    close: async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    },
+  };
+}
+
+function makeGrantScope(overrides: Partial<AgentGrantScope> = {}): AgentGrantScope {
+  return {
+    projects: [],
+    modes: ["chat"],
+    highestLevel: "ask-first",
+    threads: "own",
+    tools: ["start_work", "send_message", "read_thread"],
+    limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 2, turnsPerDay: 5 },
+    direct: true,
+    ...overrides,
+  };
+}
+
+async function callMcp(
+  handler: ReturnType<typeof createAgentAccessListenerRouteHandler>,
+  bearerKey: string,
+  name: string,
+  args: Record<string, unknown>,
+  id = 1,
+) {
+  const response = await handler(
+    new Request(`${origin}/api/agent-access/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${bearerKey}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name, arguments: args },
+      }),
+    }),
+    { sourceClass: "lan-private" },
+  );
+  if (response === undefined) throw new Error("Expected response.");
+  return {
+    status: response.status,
+    body: (await response.json()) as {
+      result?: {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+        structuredContent: Record<string, unknown>;
+      };
+      error?: unknown;
+    },
+  };
+}
+
+describe("Agent mutation retry keys end-to-end", () => {
+  it("supports caller-supplied Chat threadId, guarantees single provider turn on retry/canonical match/concurrency, isolates grants, refunds deterministic refusals, and enforces narrowing/revocation", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-e2e-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const startGate = Promise.withResolvers<void>();
+    let gateArmed = false;
+
+    const host = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      onProviderStart: async () => {
+        if (gateArmed) await startGate.promise;
+      },
+    });
+    try {
+      // 1. Direct Chat thread create accepts caller-supplied UUID, validates UUID format, and rejects duplicates.
+      const explicitThreadId = randomUUID();
+      const directCreate = await host.chatService.execute({
+        kind: THREAD_COMMAND.text.create,
+        threadId: decodeThreadId(explicitThreadId),
+        title: "Explicit UUID chat",
+      });
+      expect(directCreate).toMatchObject({
+        kind: "thread-created",
+        thread: { id: explicitThreadId },
+      });
+      await expect(
+        host.chatService.execute({
+          kind: THREAD_COMMAND.text.create,
+          threadId: decodeThreadId(explicitThreadId),
+          title: "Duplicate UUID chat",
+        }),
+      ).rejects.toThrow();
+      expect(() =>
+        decodeFolderlessRouteCommand({
+          kind: "create-chat-thread",
+          threadId: "not-a-valid-uuid",
+          title: "Bad UUID",
+        }),
+      ).toThrow();
+
+      // 2. Create two separate grants to prove strict cross-grant isolation.
+      const grantAId = createdGrantId(
+        host.access.execute(
+          { kind: "create", draft: { name: "E2E bot A", scope: makeGrantScope(), days: 30 } },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const grantBId = createdGrantId(
+        host.access.execute(
+          { kind: "create", draft: { name: "E2E bot B", scope: makeGrantScope(), days: 30 } },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rotA = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantAId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      const rotB = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantBId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rotA.kind !== "direct-key" || rotB.kind !== "direct-key") {
+        throw new Error("Expected direct keys.");
+      }
+      const keyA = rotA.key;
+      const keyB = rotB.key;
+
+      // 3. Concurrent duplicate start_work with same idempotencyKey -> coalesces onto ONE provider turn!
+      gateArmed = true;
+      const p1 = callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Summarize status",
+        idempotencyKey: "start-key-0001",
+      });
+      const p2 = callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Summarize status",
+        // Canonical match: explicit case-variant endpoint/model matches omitted default!
+        model: "openai/MODEL-A",
+        idempotencyKey: "start-key-0001",
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      startGate.resolve();
+      gateArmed = false;
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r1.body.result?.isError).toBeUndefined();
+      expect(r2.body.result?.isError).toBeUndefined();
+      const createdThreadId = String(r1.body.result?.structuredContent["threadId"]);
+      expect(createdThreadId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      );
+      expect(r2.body.result?.structuredContent["threadId"]).toBe(createdThreadId);
+      // Actual fake-provider turn starts === 1!
+      expect(host.providerTurnStarts()).toBe(1);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        1,
+      );
+
+      // 4. Cross-grant isolation: grant B using the exact same key creates its own thread (no collision/leak).
+      const rB = await callMcp(host.mcpHandler, keyB, "start_work", {
+        prompt: "Grant B work",
+        idempotencyKey: "start-key-0001",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(rB.body.result?.isError).toBeUndefined();
+      expect(rB.body.result?.structuredContent["threadId"]).not.toBe(createdThreadId);
+      expect(host.providerTurnStarts()).toBe(2);
+
+      // 5. Retry with transient option change (`wait: true`) replays cleanly without starting a new turn.
+      const r3 = await callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Summarize status",
+        idempotencyKey: "start-key-0001",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(r3.status).toBe(200);
+      expect(r3.body.result?.isError).toBeUndefined();
+      expect(r3.body.result?.structuredContent["threadId"]).toBe(createdThreadId);
+      expect(host.providerTurnStarts()).toBe(2);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        1,
+      );
+
+      // 6. Same key with different payload -> conflict immediately, zero extra turns or budget!
+      const conflict = await callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Different prompt!",
+        idempotencyKey: "start-key-0001",
+      });
+      expect(conflict.status).toBe(200);
+      expect(conflict.body.result?.isError).toBe(true);
+      expect(conflict.body.result?.structuredContent).toMatchObject({
+        error: { category: "conflict" },
+      });
+      expect(host.providerTurnStarts()).toBe(2);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        1,
+      );
+
+      // 7. send_message with idempotencyKey -> starts 1 new turn, retry replays without 2nd turn.
+      const send1 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Second question",
+        idempotencyKey: "send-key-0001",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(send1.body.result?.isError).toBeUndefined();
+      expect(host.providerTurnStarts()).toBe(3);
+
+      const send2 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Second question",
+        idempotencyKey: "send-key-0001",
+        wait: false,
+      });
+      expect(send2.body.result?.isError).toBeUndefined();
+      expect(send2.body.result?.structuredContent["threadId"]).toBe(createdThreadId);
+      expect(host.providerTurnStarts()).toBe(3);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        2,
+      );
+
+      // 8. Deterministic pre-provider refusal (HTTP 409 thread busy with secret-like raw upstream text)
+      //    settles `rejected` with budgetRefunded: true and replays closed-enum template without leaking raw text!
+      host.setInjectChatSendFailure(() =>
+        Response.json(
+          { message: "Thread already has a turn running (raw secret sk_live_secret_xyz)" },
+          { status: 409 },
+        ),
+      );
+      const rej1 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Busy refusal test",
+        idempotencyKey: "send-key-rej1",
+      });
+      expect(rej1.body.result?.isError).toBe(true);
+      expect(rej1.body.result?.structuredContent).toMatchObject({
+        error: { category: "conflict" },
+      });
+      expect(JSON.stringify(rej1.body)).not.toContain("sk_live_secret_xyz");
+      // Daily budget was refunded back to 2!
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        2,
+      );
+
+      // Replay returns identical deterministic template without touching provider or budget.
+      host.setInjectChatSendFailure(undefined);
+      const rej2 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Busy refusal test",
+        idempotencyKey: "send-key-rej1",
+      });
+      expect(rej2.body.result?.structuredContent).toEqual(rej1.body.result?.structuredContent);
+      expect(host.providerTurnStarts()).toBe(3);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        2,
+      );
+
+      // 9. Ambiguous 503 during send_message -> settles unconfirmed, retains daily budget, retry returns unconfirmed without auto-resend!
+      host.setInjectChatSendFailure(() =>
+        Response.json({ message: "Gateway timeout upstream" }, { status: 503 }),
+      );
+      const unc1 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Maybe dispatched",
+        idempotencyKey: "send-key-unc1",
+      });
+      expect(unc1.body.result?.isError).toBe(true);
+      expect(unc1.body.result?.structuredContent).toMatchObject({
+        error: { category: "unconfirmed", threadId: createdThreadId },
+      });
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        3,
+      );
+
+      host.setInjectChatSendFailure(undefined);
+      const unc2 = await callMcp(host.mcpHandler, keyA, "send_message", {
+        threadId: createdThreadId,
+        prompt: "Maybe dispatched",
+        idempotencyKey: "send-key-unc1",
+      });
+      expect(unc2.body.result?.isError).toBe(true);
+      expect(unc2.body.result?.structuredContent).toMatchObject({
+        error: { category: "unconfirmed", threadId: createdThreadId },
+      });
+      expect(host.providerTurnStarts()).toBe(3);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantAId)?.turnsToday).toBe(
+        3,
+      );
+
+      // 10. Narrowing grant refuses replay without leaking threadId; revoking returns 401!
+      const grantBeforeNarrow = host.access.read(grantAId);
+      if (grantBeforeNarrow === undefined) throw new Error("Missing grant.");
+      const narrowed = host.access.execute(
+        {
+          kind: "change",
+          grantId: decodeGrantId(grantAId),
+          expectedGeneration: grantBeforeNarrow.generation,
+          name: grantBeforeNarrow.name,
+          scope: {
+            ...grantBeforeNarrow.scope,
+            tools: ["read_thread"],
+          },
+        },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      expect(narrowed.kind).toBe("grant");
+      const narrowedRetry = await callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Summarize status",
+        idempotencyKey: "start-key-0001",
+      });
+      expect(JSON.stringify(narrowedRetry.body)).not.toContain(createdThreadId);
+
+      host.access.execute(
+        { kind: "revoke", grantId: decodeGrantId(grantAId), stopRunningTurns: false },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      const revokedRetry = await callMcp(host.mcpHandler, keyA, "start_work", {
+        prompt: "Summarize status",
+        idempotencyKey: "start-key-0001",
+      });
+      expect(revokedRetry.status).toBe(401);
+      expect(JSON.stringify(revokedRetry.body)).not.toContain(createdThreadId);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("reconciles every crash window across real SQLite restart and handles mid-flight revocation during coalescing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-restart-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+
+    let grantId = "";
+    let bearerKey = "";
+    let keyBeforeCreateDigest = "";
+    let keyAfterCreateDigest = "";
+    let keyAfterTurnDigest = "";
+    let threadAfterCreate = "";
+    let threadAfterTurn = "";
+    let turnAfterTurn = "";
+
+    // Phase 1: create three realistic orphaned pending states before abrupt host shutdown.
+    const host1 = await createRealChatHost({ dataDir: dir, clock });
+    try {
+      grantId = createdGrantId(
+        host1.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Restart bot",
+              scope: makeGrantScope({
+                limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 4, turnsPerDay: 5 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rot = host1.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rot.kind !== "direct-key") throw new Error("Expected direct key.");
+      bearerKey = rot.key;
+
+      const callerId = `grant:${grantId}`;
+      const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+
+      // Crash A: claimed start_work, crashed before thread creation.
+      keyBeforeCreateDigest = digest("crash-before-create");
+      const claimA = host1.receipts.claim({
+        callerId,
+        toolName: "start_work",
+        keyDigest: keyBeforeCreateDigest,
+        payloadDigest: digest("payload-a"),
+        threadId: randomUUID(),
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(claimA.kind).toBe("claimed");
+
+      // Crash B: claimed start_work, Chat thread created in authoritative journal, crashed before turn accepted.
+      keyAfterCreateDigest = digest("crash-after-create");
+      threadAfterCreate = randomUUID();
+      const claimB = host1.receipts.claim({
+        callerId,
+        toolName: "start_work",
+        keyDigest: keyAfterCreateDigest,
+        payloadDigest: digest("payload-b"),
+        threadId: threadAfterCreate,
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(claimB.kind).toBe("claimed");
+      await host1.chatService.execute({
+        kind: THREAD_COMMAND.text.create,
+        threadId: decodeThreadId(threadAfterCreate),
+        title: "Created before crash",
+      });
+
+      // Crash C: claimed start_work, Chat thread AND turn accepted in authoritative journal, crashed before settle!
+      keyAfterTurnDigest = digest("crash-after-turn");
+      threadAfterTurn = randomUUID();
+      turnAfterTurn = randomUUID();
+      const claimC = host1.receipts.claim({
+        callerId,
+        toolName: "start_work",
+        keyDigest: keyAfterTurnDigest,
+        payloadDigest: digest("payload-c"),
+        threadId: threadAfterTurn,
+        plannedTurnId: turnAfterTurn,
+        mode: "chat",
+      });
+      expect(claimC.kind).toBe("claimed");
+      await host1.chatService.execute({
+        kind: THREAD_COMMAND.text.create,
+        threadId: decodeThreadId(threadAfterTurn),
+        title: "Accepted before crash",
+      });
+      const sendCmd = decodeFolderlessRouteCommand({
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: threadAfterTurn,
+        expectedVersion: 1,
+        submissionId: turnAfterTurn,
+        prompt: "Run once before crash",
+      });
+      if (
+        sendCmd.kind === THREAD_COMMAND.text.createToolsOff ||
+        sendCmd.kind === THREAD_COMMAND.text.sendToolsOffTurn
+      ) {
+        throw new Error("Unexpected command kind.");
+      }
+      await host1.chatService.execute(sendCmd);
+      expect(host1.providerTurnStarts()).toBe(1);
+      // Abrupt shutdown without settling any of the 3 pending receipts!
+    } finally {
+      await host1.close();
+    }
+
+    // Phase 2: Reopen SQLite on a fresh host instance and run startup recovery.
+    const enteredCreate = Promise.withResolvers<void>();
+    const releaseCreate = Promise.withResolvers<void>();
+    let gateCreate = false;
+    const host2 = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      onBeforeChatCommand: async (kind) => {
+        if (gateCreate && kind === THREAD_COMMAND.text.create) {
+          gateCreate = false;
+          enteredCreate.resolve();
+          await releaseCreate.promise;
+        }
+      },
+    });
+    try {
+      host2.receipts.recoverPendingOnStartup();
+      // Startup recovery MUST NEVER start a provider turn!
+      expect(host2.providerTurnStarts()).toBe(0);
+
+      const callerId = `grant:${grantId}`;
+      const rA = host2.receipts.read(callerId, "start_work", keyBeforeCreateDigest);
+      expect(rA).toMatchObject({
+        outcome: "rejected",
+        errorCategory: "unavailable",
+        refusalCode: "interrupted-before-create",
+        budgetRefunded: true,
+      });
+
+      const rB = host2.receipts.read(callerId, "start_work", keyAfterCreateDigest);
+      expect(rB).toMatchObject({
+        outcome: "unconfirmed",
+        errorCategory: "unconfirmed",
+        refusalCode: "dispatch-unconfirmed",
+        threadId: threadAfterCreate,
+      });
+      expect(rB?.budgetRefunded).toBe(false);
+
+      const rC = host2.receipts.read(callerId, "start_work", keyAfterTurnDigest);
+      expect(rC).toMatchObject({
+        outcome: "accepted",
+        threadId: threadAfterTurn,
+        turnId: turnAfterTurn,
+      });
+      // Daily budget: A refunded (0), B kept charged (1), C kept charged (1) => total 2!
+      expect(host2.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        2,
+      );
+      // Attribution was ensured during recovery of C, so read_thread on threadAfterTurn works under "own" threads!
+      const readC = await callMcp(host2.mcpHandler, bearerKey, "read_thread", {
+        threadId: threadAfterTurn,
+      });
+      expect(readC.body.result?.isError).toBeUndefined();
+      expect(readC.body.result?.structuredContent["threadId"]).toBe(threadAfterTurn);
+
+      // Phase 3: Mid-flight grant revocation while a duplicate retry is deterministically coalescing!
+      gateCreate = true;
+      const live1 = callMcp(host2.mcpHandler, bearerKey, "start_work", {
+        prompt: "Revoke me mid flight",
+        idempotencyKey: "mid-flight-revoke-1",
+      });
+      await enteredCreate.promise;
+      // Now live1 holds the durable `pending` claim and is blocked before thread create.
+      // Launch live2 with the exact same key so it enters `resolvePending` coalescing.
+      const live2 = callMcp(host2.mcpHandler, bearerKey, "start_work", {
+        prompt: "Revoke me mid flight",
+        idempotencyKey: "mid-flight-revoke-1",
+      });
+      await new Promise((r) => setTimeout(r, 25));
+      // Revoke the grant mid-flight while live2 is coalescing.
+      host2.access.execute(
+        { kind: "revoke", grantId: decodeGrantId(grantId), stopRunningTurns: false },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      releaseCreate.resolve();
+
+      const [, secondAfterRevoke] = await Promise.all([live1, live2]);
+      expect(secondAfterRevoke.status).toBe(401);
+      // Neither call could start a provider turn because grant was revoked before thread create completed.
+      expect(host2.providerTurnStarts()).toBe(0);
+    } finally {
+      await host2.close();
+    }
+  });
+
+  it("handles local stdio octant agent mcp with addProject: true retry, crash recovery reuse, local-cli isolation, and zero leaked secrets or paths in journal", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-local-cli-retry-"));
+    const repoFolder = realpathSync(mkdtempSync(join(tmpdir(), "octant-secret-repo-path-")));
+    mkdirSync(join(repoFolder, "src"));
+    directories.push(dir, repoFolder);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const dbPath = join(dir, "store.sqlite3");
+
+    const openLocalHarness = () => {
+      const connection = openSqlite(dbPath);
+      const nowIso = () => new Date(clock.now).toISOString();
+      applyMigrations(connection, MIGRATIONS, nowIso);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: nowIso,
+      });
+      const windowAuthorityStore = new WindowAuthorityStore();
+      const access = new AgentAccessService({
+        connection,
+        journal,
+        uuid: randomUUID,
+        now: () => clock.now,
+        listener: () => ({ origin, pin, hostId }),
+        projectType: () => undefined,
+      });
+      const receipts = new AgentMutationReceiptService({
+        connection,
+        journal,
+        access,
+        uuid: randomUUID,
+        now: () => clock.now,
+        isLocalWindowAlive: (windowId) => {
+          try {
+            return (
+              windowAuthorityStore.currentAuthority(decodeWindowId(windowId), clock.now) !==
+              undefined
+            );
+          } catch {
+            return false;
+          }
+        },
+      });
+      const adminHandler = createAgentAccessAdministrationRouteHandler({
+        desktopBridgeSecret: desktopSecret,
+        windowAuthorityStore,
+        service: access,
+        mutationReceipts: receipts,
+        stopRunningTurns: async () => undefined,
+        now: () => clock.now,
+      });
+      return { connection, journal, windowAuthorityStore, access, receipts, adminHandler };
+    };
+
+    const h1 = openLocalHarness();
+    const activeProjects: Array<Record<string, unknown>> = [];
+    const codeThreads = new Map<
+      string,
+      {
+        readonly id: string;
+        readonly projectId: string;
+        readonly title: string;
+        readonly turns: Array<{ readonly operationId: string }>;
+      }
+    >();
+    let projectCreateCount = 0;
+    let threadCreateCount = 0;
+    let turnStartCount = 0;
+    let crashOnFirstThreadCreate = false;
+    const at = new Date(clock.now).toISOString();
+    const checkoutId = "50000000-0000-4000-8000-000000000005";
+    const bindingRevisionId = "50000000-0000-4000-8000-000000000006";
+
+    const openSession = async (): Promise<OpenedLocalControlSession> => {
+      const windowId = randomUUID();
+      const capability = randomBytes(32).toString("base64url");
+      h1.windowAuthorityStore.register({
+        windowId: decodeWindowId(windowId),
+        capability,
+        now: clock.now,
+      });
+      return {
+        kind: "opened",
+        windowId,
+        close: async () => {
+          h1.windowAuthorityStore.revoke(decodeWindowId(windowId));
+        },
+        send: async (request) => {
+          if (request.path.startsWith("/api/desktop/agent-access")) {
+            const res = await h1.adminHandler(
+              new Request(`http://127.0.0.1:13773${request.path}`, {
+                method: request.method,
+                headers: {
+                  "content-type": "application/json",
+                  "x-octant-desktop-secret": desktopSecret,
+                  "x-octant-window-capability": capability,
+                },
+                ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+              }),
+            );
+            return { status: res?.status ?? 404, body: res ? await res.json() : {} };
+          }
+          if (request.path === "/api/projects/bootstrap") {
+            return {
+              status: 200,
+              body: { active: activeProjects, archived: [], availability: [], memory: [] },
+            };
+          }
+          if (request.path === "/api/desktop/project-binding-receipts") {
+            return { status: 201, body: { receiptId: "receipt-local-1" } };
+          }
+          if (request.path === "/api/projects/commands") {
+            projectCreateCount += 1;
+            const body = request.body as { projectId: string; name: string };
+            activeProjects.push({
+              id: body.projectId,
+              name: body.name,
+              type: "code",
+              lifecycle: "active",
+              pinned: false,
+              rank: "1/2",
+              version: 1,
+              createdAt: at,
+              updatedAt: at,
+              binding: { canonicalRoot: repoFolder },
+              bindingRevisionId,
+              codeAccessPersistence: "current-session",
+            });
+            return { status: 200, body: {} };
+          }
+          if (request.path === "/api/providers/bootstrap") {
+            return { status: 200, body: makeProvidersBootstrap(at) };
+          }
+          if (request.path === "/api/code/settings") {
+            return {
+              status: 200,
+              body: {
+                defaultModel: { providerInstanceId: providerId, modelId },
+                defaultExecutionPolicy: "approval-gated",
+                defaultPermissionPersistence: "current-session",
+                version: 1,
+                updatedAt: at,
+              },
+            };
+          }
+          if (request.path === "/api/shell/bootstrap") {
+            return { status: 200, body: { workspaceVersion: 1 } };
+          }
+          if (request.path === "/api/shell/commands") {
+            return { status: 200, body: {} };
+          }
+          if (request.path === "/api/pending-requests") {
+            return { status: 200, body: { requests: [], truncated: false } };
+          }
+          if (request.path === "/api/code/navigation") {
+            return {
+              status: 200,
+              body: {
+                threads: [...codeThreads.values()].map((t) => ({
+                  id: t.id,
+                  projectId: t.projectId,
+                  bindingRevisionId,
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  checkoutId,
+                  title: t.title,
+                  lifecycle: "active",
+                  providerInstanceId: providerId,
+                  modelId,
+                  executionPolicy: "approval-gated",
+                  permissionPersistence: "current-session",
+                  deliveryTarget: {
+                    branchIntent: "main",
+                    remoteName: "origin",
+                    proposedBaseRepository: "local/repo",
+                    proposedBaseBranch: "main",
+                    outcomeKind: "local-implementation",
+                    confirmedAt: at,
+                  },
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                })),
+                activity: [],
+                runtime: [],
+                plannerThreadIds: [],
+              },
+            };
+          }
+          if (request.path === "/api/code/evidence" && request.method === "PUT") {
+            return {
+              status: 200,
+              body: {
+                contentId: "90000000-0000-4000-8000-000000000001",
+                digest: "a".repeat(64),
+                byteLength: 10,
+              },
+            };
+          }
+          if (request.path === "/api/code/evidence/batch") {
+            const body = request.body as { threadId: string };
+            return { status: 200, body: { threadId: body.threadId, items: [] } };
+          }
+          const codeThreadMatch = /^\/api\/code\/threads\/([^/]+)$/.exec(request.path);
+          if (request.method === "GET" && codeThreadMatch !== null) {
+            const t = codeThreads.get(codeThreadMatch[1] ?? "");
+            if (t === undefined) return { status: 404, body: {} };
+            return {
+              status: 200,
+              body: {
+                thread: {
+                  id: t.id,
+                  projectId: t.projectId,
+                  bindingRevisionId,
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  checkoutId,
+                  title: t.title,
+                  lifecycle: "active",
+                  providerInstanceId: providerId,
+                  modelId,
+                  executionPolicy: "approval-gated",
+                  permissionPersistence: "current-session",
+                  deliveryTarget: {
+                    branchIntent: "main",
+                    remoteName: "origin",
+                    proposedBaseRepository: "local/repo",
+                    proposedBaseBranch: "main",
+                    outcomeKind: "local-implementation",
+                    confirmedAt: at,
+                  },
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                },
+                checkout: {
+                  id: checkoutId,
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  kind: "existing-worktree",
+                  availability: "available",
+                  head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+                  observedAt: at,
+                },
+                lastSequence: 1,
+              },
+            };
+          }
+          const convWindow = /^\/api\/code\/threads\/([^/]+)\/conversation\/window/.exec(
+            request.path,
+          );
+          if (request.method === "GET" && convWindow !== null) {
+            const t = codeThreads.get(convWindow[1] ?? "");
+            return {
+              status: 200,
+              body: {
+                version: 1,
+                threadId: convWindow[1] ?? "",
+                turns: (t?.turns ?? []).map((turn) => ({
+                  operationId: turn.operationId,
+                  providerInstanceId: providerId,
+                  modelId,
+                  sessionId: "89000000-0000-4000-8000-000000000001",
+                  startedAt: at,
+                  updatedAt: at,
+                  status: "completed",
+                  prompt: {
+                    contentId: "90000000-0000-4000-8000-000000000001",
+                    digest: "a".repeat(64),
+                    byteLength: 10,
+                  },
+                  assistant: [],
+                })),
+                hasEarlier: false,
+                hasLater: false,
+              },
+            };
+          }
+          const harnessMatch = /^\/api\/native-harness\/sessions\/([^/]+)$/.exec(request.path);
+          if (request.method === "GET" && harnessMatch !== null) {
+            return { status: 200, body: { view: null } };
+          }
+          if (request.path === "/api/code/commands") {
+            const body = request.body as Record<string, unknown>;
+            if (body["kind"] === "prepare-code-project-checkout") {
+              return {
+                status: 200,
+                body: {
+                  kind: "checkout-prepared",
+                  bindingRevisionId,
+                  checkout: {
+                    id: checkoutId,
+                    repositoryId: `repo_${"a".repeat(64)}`,
+                    kind: "existing-worktree",
+                    availability: "available",
+                    head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+                    observedAt: at,
+                  },
+                },
+              };
+            }
+            if (
+              body["kind"] === THREAD_COMMAND.checkout.create ||
+              body["kind"] === "create-code-thread"
+            ) {
+              if (crashOnFirstThreadCreate) {
+                crashOnFirstThreadCreate = false;
+                return { status: 400, body: { message: "Checkout branch required" } };
+              }
+              threadCreateCount += 1;
+              const thread = body["thread"] as { id: string; projectId: string; title: string };
+              codeThreads.set(thread.id, {
+                id: thread.id,
+                projectId: thread.projectId,
+                title: thread.title,
+                turns: [],
+              });
+              return { status: 200, body: { kind: "thread-created", thread } };
+            }
+            if (body["kind"] === "start-provider-turn") {
+              turnStartCount += 1;
+              const tid = String(body["threadId"]);
+              const opId = String(body["operationId"]);
+              codeThreads.get(tid)?.turns.push({ operationId: opId });
+              return {
+                status: 200,
+                body: { kind: "operation-accepted", operationId: opId },
+              };
+            }
+          }
+          return {
+            status: 404,
+            body: { message: `Unexpected ${request.method} ${request.path}` },
+          };
+        },
+      };
+    };
+
+    try {
+      const input = new PassThrough();
+      const responses: Array<Record<string, unknown>> = [];
+      const waiters: Array<() => void> = [];
+      const done = runAgentMcpServer({
+        openSession,
+        input,
+        stdout: {
+          write: (chunk) => {
+            for (const line of chunk.split("\n")) {
+              if (line.trim()) responses.push(JSON.parse(line) as Record<string, unknown>);
+            }
+            for (const wake of waiters.splice(0)) wake();
+          },
+        },
+        stderr: { write: () => undefined },
+        version: "test",
+        pollIntervalMs: 5,
+      });
+
+      const sendRpc = async (id: number, args: Record<string, unknown>) => {
+        input.write(
+          `${JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            method: "tools/call",
+            params: { name: "start_work", arguments: args },
+          })}\n`,
+        );
+        for (;;) {
+          const found = responses.find((msg) => msg["id"] === id);
+          if (found !== undefined) return found;
+          await new Promise<void>((resolve) => waiters.push(resolve));
+        }
+      };
+
+      const secretPrompt = "Fix auth bug using sk_secret_token_do_not_persist";
+
+      // Scenario A: addProject: true creates Project, then thread creation fails deterministically.
+      // Subsequent call with a fresh key MUST reuse the already-created Project (`projectCreateCount === 1`).
+      crashOnFirstThreadCreate = true;
+      const failedAdd = await sendRpc(1, {
+        prompt: secretPrompt,
+        folder: repoFolder,
+        addProject: true,
+        idempotencyKey: "local-add-project-failed-1",
+      });
+      expect((failedAdd["result"] as { isError?: boolean }).isError).toBe(true);
+      expect(projectCreateCount).toBe(1);
+      expect(threadCreateCount).toBe(0);
+
+      // Scenario B: retry with fresh key reuses the Project created in Scenario A (projectCreateCount stays 1!),
+      // creates thread once, starts turn once.
+      const key = "local-add-project-retry-key";
+      const first = await sendRpc(2, {
+        prompt: secretPrompt,
+        folder: repoFolder,
+        addProject: true,
+        idempotencyKey: key,
+      });
+      const firstResult = first["result"] as {
+        isError?: boolean;
+        structuredContent: Record<string, unknown>;
+      };
+      expect(firstResult.structuredContent).not.toHaveProperty("error");
+      expect(firstResult.isError).toBeUndefined();
+      const threadId = String(firstResult.structuredContent["threadId"]);
+      expect(projectCreateCount).toBe(1);
+      expect(threadCreateCount).toBe(1);
+      expect(turnStartCount).toBe(1);
+
+      // Scenario C: retry with the SAME key & `addProject: true` AFTER Project exists matches canonical payloadDigest
+      // (zero false conflict!) and replays cleanly without duplicating Project, thread, or turn!
+      const second = await sendRpc(3, {
+        prompt: secretPrompt,
+        folder: repoFolder,
+        addProject: true,
+        idempotencyKey: key,
+      });
+      const secondResult = second["result"] as {
+        isError?: boolean;
+        structuredContent: Record<string, unknown>;
+      };
+      expect(secondResult.isError).toBeUndefined();
+      expect(secondResult.structuredContent["threadId"]).toBe(threadId);
+      expect(projectCreateCount).toBe(1);
+      expect(threadCreateCount).toBe(1);
+      expect(turnStartCount).toBe(1);
+
+      // Scenario D: local-cli key isolation from a granted caller using the exact same key!
+      const grantId = createdGrantId(
+        h1.access.execute(
+          { kind: "create", draft: { name: "Granted caller", scope: makeGrantScope(), days: 30 } },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const grantClaim = h1.receipts.claim({
+        callerId: `grant:${grantId}`,
+        toolName: "start_work",
+        keyDigest: createHash("sha256").update(key).digest("hex"),
+        payloadDigest: createHash("sha256").update("different-grant-payload").digest("hex"),
+        threadId: randomUUID(),
+        plannedTurnId: randomUUID(),
+        mode: "chat",
+      });
+      expect(grantClaim.kind).toBe("claimed");
+
+      input.end();
+      expect(await done).toBe(0);
+
+      // Secret-free & path-free audit of persisted journal events AND projection rows!
+      const journalRows = h1.connection
+        .prepare("SELECT payload_json FROM event_journal WHERE stream = ?")
+        .all(AGENT_MUTATION_RECEIPT_AGGREGATE) as ReadonlyArray<{ readonly payload_json: string }>;
+      expect(journalRows.length).toBeGreaterThanOrEqual(4);
+      const projectionRows = h1.connection.prepare("SELECT * FROM agent_mutation_receipts").all();
+      const serialized = JSON.stringify({ journalRows, projectionRows });
+      expect(serialized).not.toContain(secretPrompt);
+      expect(serialized).not.toContain("sk_secret_token_do_not_persist");
+      expect(serialized).not.toContain(repoFolder);
+      expect(serialized).not.toContain("octant-secret-repo-path");
+      expect(serialized).not.toContain(key);
+    } finally {
+      h1.connection.close();
+    }
+  });
+});

@@ -78,6 +78,7 @@ export function refusalCategoryFromResponse(response: {
     if (error === "rate-limited") return "rate-limited";
     if (error === "unauthorized" || error === "forbidden") return "forbidden";
     if (error === "not-found") return "not-found";
+    if (error === "conflict") return "conflict";
     if (error === "unavailable") return "unavailable";
   }
   if (response.status === 401 || response.status === 403) return "forbidden";
@@ -153,6 +154,7 @@ export async function sendAgentPrompt(
   extras: {
     readonly attachmentIds?: ReadonlyArray<string>;
     readonly threadMentionIds?: ReadonlyArray<string>;
+    readonly plannedTurnId?: string;
   } = {},
 ): Promise<HostRefusal | { readonly kind: "sent" }> {
   const sent = await session.send({
@@ -163,7 +165,7 @@ export async function sendAgentPrompt(
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       prompt,
-      submissionId: randomUUID(),
+      submissionId: extras.plannedTurnId ?? randomUUID(),
       ...(extras.attachmentIds === undefined || extras.attachmentIds.length === 0
         ? {}
         : { attachmentIds: extras.attachmentIds }),
@@ -173,6 +175,9 @@ export async function sendAgentPrompt(
     },
   });
   if (sent.status !== 200) {
+    if (sent.status === 0 || sent.status >= 500) {
+      return hostRefusalFromResponse(sent, "The host refused the turn.", "unconfirmed");
+    }
     return hostRefusalFromResponse(sent, "The host refused the turn.");
   }
   return { kind: "sent" };

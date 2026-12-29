@@ -11,6 +11,7 @@ import {
   listWaitingRequests,
   octantThreadDeepLink,
   readAgentThreadState,
+  startAgentTurn,
 } from "./agentStart";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
@@ -1315,5 +1316,49 @@ describe("recent threads in the terminal", () => {
     expect(waitingByThread.get(secretChatId)?.answerableHere).toBe(false);
     expect(waitingByThread.get(ordinaryChatId)?.answerableHere).toBe(true);
     expect(answerRefusal).toMatchObject({ kind: "refused", category: "forbidden" });
+  });
+
+  it("forwards caller-planned turn correlation IDs through startAgentTurn", async () => {
+    const plannedTurnId = "11111111-1111-4111-8111-111111111111";
+    let observedPlannedTurnId: string | undefined;
+    let listed = false;
+    const port: agentThreads.AgentThreadPort = {
+      mode: "code",
+      threadId,
+      read: async () => ({
+        id: threadId,
+        mode: "code",
+        title: "Planned turn",
+        providerInstanceId: "provider",
+        modelId: "model",
+        version: 1,
+        workItems: [],
+        turns: listed
+          ? [
+              {
+                id: plannedTurnId,
+                at: "2026-11-16T12:00:00.000Z",
+                prompt: "Go",
+                reply: "",
+                replyAt: "2026-11-16T12:00:00.000Z",
+                outcome: "streaming",
+              },
+            ]
+          : [],
+      }),
+      send: async (_prompt, extras) => {
+        observedPlannedTurnId = extras?.plannedTurnId;
+        listed = true;
+        return { kind: "sent" };
+      },
+      interrupt: async () => ({ kind: "nothing-running" }),
+    };
+
+    const started = await startAgentTurn(port, "Go", {
+      pollIntervalMs: 1,
+      plannedTurnId,
+    });
+    expect(observedPlannedTurnId).toBe(plannedTurnId);
+    expect(started).toMatchObject({ kind: "started", turnId: plannedTurnId });
   });
 });

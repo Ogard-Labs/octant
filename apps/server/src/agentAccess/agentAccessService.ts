@@ -50,6 +50,7 @@ import { canonicalDeviceKeyFacts } from "../remote/deviceKeyFacts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { Journal } from "../persistence/journal";
 import {
+  countAgentMutationChargedTurnsForDay,
   readAgentGrantRecord,
   readAgentGrants,
   readAgentThread,
@@ -585,15 +586,30 @@ export class AgentAccessService {
     };
   }
 
-  /** Counts one turn against the grant's daily limit, or refuses it. */
+  /** Counts one non-idempotent turn against the grant's daily limit, or refuses it. */
   takeTurn(grantId: string): boolean {
     const grant = this.read(grantId);
     if (!isActive(grant)) return false;
     const now = this.#now();
     const turns = recent(this.#turns, grantId, now, DAY_MS);
-    if (turns.length >= grant.scope.limits.turnsPerDay) return false;
+    const durableCharged = countAgentMutationChargedTurnsForDay(
+      this.#options.connection,
+      `grant:${grantId}`,
+      utcDay(now),
+    );
+    if (turns.length + durableCharged >= grant.scope.limits.turnsPerDay) return false;
     turns.push(now);
     return true;
+  }
+
+  /** Non-idempotent turns counted in memory for this grant during the current day window. */
+  nonIdempotentTurnsCount(grantId: string): number {
+    return recent(this.#turns, grantId, this.#now(), DAY_MS).length;
+  }
+
+  /** Non-idempotent turn starts currently held in memory for this grant. */
+  nonIdempotentTurnStarts(grantId: string): number {
+    return this.#turnStarts.get(grantId) ?? 0;
   }
 
   /** Journals that an agent started a thread, so it is its own from then on. */
@@ -1173,7 +1189,13 @@ export class AgentAccessService {
         ? {}
         : { lastSourceClass: stored.last_source_class }),
       threadsStarted: this.threadsOf(grantId).length,
-      turnsToday: recent(this.#turns, grantId, this.#now(), DAY_MS).length,
+      turnsToday:
+        recent(this.#turns, grantId, now, DAY_MS).length +
+        countAgentMutationChargedTurnsForDay(
+          this.#options.connection,
+          `grant:${grantId}`,
+          utcDay(now),
+        ),
       signIns: this.#oauthRows(grantId).map((row): AgentOAuthSignIn => ({
         connectionId: decodeConnectionId(row.connection_id),
         clientName: row.client_name,
@@ -1264,6 +1286,10 @@ function recent(
 
 function iso(at: number): UtcTimestamp {
   return decodeTimestamp(new Date(at).toISOString());
+}
+
+function utcDay(at: number): string {
+  return new Date(at).toISOString().slice(0, 10);
 }
 
 /** The host itself, for facts no person decided: an expiry, a thread an agent started. */

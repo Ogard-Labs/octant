@@ -10,6 +10,7 @@ import {
 import { remoteAccessPausedResponse } from "../remote/remoteHttpAuthentication";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { AgentAccessService } from "./agentAccessService";
+import type { AgentMutationReceiptService } from "./agentMutationReceiptService";
 import {
   agentToolPolicy,
   createAgentSession,
@@ -37,6 +38,7 @@ type JsonObject = Readonly<Record<string, unknown>>;
 export interface AgentAccessListenerRouteOptions {
   readonly service: AgentAccessService;
   readonly session: AgentSessionDependencies;
+  readonly mutationReceipts?: AgentMutationReceiptService;
   readonly version: string;
   readonly pollIntervalMs?: number;
   readonly events?: AgentEventRoutes;
@@ -234,6 +236,9 @@ export function createAgentAccessListenerRouteHandler(
       openSession: async () => createAgentSession({ grant, signal, deps: options.session }),
       signal,
       policy,
+      ...(options.mutationReceipts === undefined
+        ? {}
+        : { mutationReceipts: options.mutationReceipts.portForGrant(grant) }),
       cursorKey,
       includeLocalDeepLinks: sourceClass === "loopback",
       ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
@@ -244,7 +249,9 @@ export function createAgentAccessListenerRouteHandler(
     }));
     const answer = (value: ToolAnswer) => complete(formatAgentToolResponse(value));
     if (!(request.headers.get("accept") ?? "").includes("text/event-stream")) {
-      return rpc(answer(await call));
+      const resolved = await call;
+      if (resolved.unauthorized === true) return unauthorized();
+      return rpc(answer(resolved));
     }
     // A waiting call can outlast the server's idle limit, so the answer comes
     // as one server-sent event after comment frames that keep the line open.

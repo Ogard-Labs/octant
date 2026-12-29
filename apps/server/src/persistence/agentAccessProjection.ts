@@ -1,21 +1,28 @@
 import {
   AGENT_ACCESS_EVENT_NAMES,
+  AGENT_MUTATION_RECEIPT_EVENT_NAMES,
   AgentDirectKeyRotatedV1,
   AgentGrantChangedV1,
   AgentGrantCreatedV1,
   AgentGrantRevokedV1,
   AgentKeyEnrolledV1,
   AgentKeyRemovedV1,
+  AgentMutationClaimedV1,
+  AgentMutationSettledV1,
   AgentThreadStartedV1,
   AgentTurnSentV1,
   MAX_AGENT_TURN_ATTRIBUTIONS,
   decodeAgentGrant,
+  decodeAgentMutationReceipt,
   type AgentGrant,
   type AgentGrantMode,
+  type AgentMutationReceipt,
+  type AgentMutationTool,
   type AgentThreadAttribution,
   type AgentTurnAttribution,
   type EventEnvelope,
 } from "@octant/contracts";
+import { AGENT_MUTATION_RECEIPT_GRACE_TTL_MS } from "@octant/domain";
 import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
@@ -28,6 +35,8 @@ const decodeRotated = Schema.decodeUnknownSync(AgentDirectKeyRotatedV1);
 const decodeRevoked = Schema.decodeUnknownSync(AgentGrantRevokedV1);
 const decodeThreadStarted = Schema.decodeUnknownSync(AgentThreadStartedV1);
 const decodeTurnSent = Schema.decodeUnknownSync(AgentTurnSentV1);
+const decodeMutationClaimed = Schema.decodeUnknownSync(AgentMutationClaimedV1);
+const decodeMutationSettled = Schema.decodeUnknownSync(AgentMutationSettledV1);
 
 /**
  * Agent grants as the journal records them, one whole row per grant, and the
@@ -42,13 +51,81 @@ export class AgentAccessProjection implements Projection {
   reset(connection: SqliteConnection): void {
     connection.exec(
       `DELETE FROM agent_access_grant_projection; DELETE FROM agent_access_thread_projection;
-       DELETE FROM agent_access_turn_projection;`,
+       DELETE FROM agent_access_turn_projection; DELETE FROM agent_mutation_receipts;`,
     );
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
     if (event.eventVersion !== 1) return;
     const name = String(event.eventName);
+    if (name === AGENT_MUTATION_RECEIPT_EVENT_NAMES.claimed) {
+      const claimed = decodeMutationClaimed(event.payload);
+      const tombstoneExpiresAt = new Date(
+        Date.parse(claimed.expiresAt) + AGENT_MUTATION_RECEIPT_GRACE_TTL_MS,
+      ).toISOString();
+      connection
+        .prepare(
+          `INSERT OR REPLACE INTO agent_mutation_receipts
+             (caller_id, tool_name, key_digest, payload_digest, outcome, thread_id,
+              planned_turn_id, turn_id, mode, project_id, canonical_folder_root_digest,
+              planned_project_id, created_project_id, error_category, refusal_code,
+              budget_charged_day, budget_refunded, claimed_at, expires_at,
+              tombstone_expires_at, settled_at, last_sequence)
+           VALUES (?, ?, ?, ?, 'pending', ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, NULL, ?, 0, ?, ?, ?, NULL, ?)`,
+        )
+        .run(
+          claimed.callerId,
+          claimed.toolName,
+          claimed.keyDigest,
+          claimed.payloadDigest,
+          claimed.threadId,
+          claimed.plannedTurnId,
+          claimed.mode,
+          claimed.projectId === undefined ? null : String(claimed.projectId),
+          claimed.canonicalFolderRootDigest ?? null,
+          claimed.plannedProjectId === undefined ? null : String(claimed.plannedProjectId),
+          claimed.budgetChargedDay ?? null,
+          claimed.claimedAt,
+          claimed.expiresAt,
+          tombstoneExpiresAt,
+          event.globalSequence,
+        );
+      return;
+    }
+    if (name === AGENT_MUTATION_RECEIPT_EVENT_NAMES.settled) {
+      const settled = decodeMutationSettled(event.payload);
+      connection
+        .prepare(
+          `UPDATE agent_mutation_receipts
+           SET outcome = ?,
+               thread_id = ?,
+               mode = ?,
+               turn_id = ?,
+               created_project_id = COALESCE(?, created_project_id),
+               error_category = ?,
+               refusal_code = ?,
+               budget_refunded = CASE WHEN ? = 1 THEN 1 ELSE budget_refunded END,
+               settled_at = ?,
+               last_sequence = ?
+           WHERE caller_id = ? AND tool_name = ? AND key_digest = ?`,
+        )
+        .run(
+          settled.outcome,
+          settled.threadId,
+          settled.mode,
+          settled.turnId ?? null,
+          settled.createdProjectId === undefined ? null : String(settled.createdProjectId),
+          settled.errorCategory ?? null,
+          settled.refusalCode ?? null,
+          settled.budgetRefunded === true ? 1 : 0,
+          settled.settledAt,
+          event.globalSequence,
+          settled.callerId,
+          settled.toolName,
+          settled.keyDigest,
+        );
+      return;
+    }
     if (name === AGENT_ACCESS_EVENT_NAMES.grantCreated) {
       const created = decodeCreated(event.payload);
       write(connection, event, {
@@ -329,4 +406,193 @@ export function readAgentTurnAttributions(
     turnKey: row.turn_key,
     agentName: decodeAgentGrant(JSON.parse(row.grant_json)).name,
   }));
+}
+
+interface MutationReceiptRow {
+  readonly caller_id: string;
+  readonly tool_name: string;
+  readonly key_digest: string;
+  readonly payload_digest: string;
+  readonly outcome: string;
+  readonly thread_id: string;
+  readonly planned_turn_id: string;
+  readonly turn_id: string | null;
+  readonly mode: string;
+  readonly project_id: string | null;
+  readonly canonical_folder_root_digest: string | null;
+  readonly planned_project_id: string | null;
+  readonly created_project_id: string | null;
+  readonly error_category: string | null;
+  readonly refusal_code: string | null;
+  readonly budget_charged_day: string | null;
+  readonly budget_refunded: number;
+  readonly claimed_at: string;
+  readonly expires_at: string;
+  readonly tombstone_expires_at: string;
+  readonly settled_at: string | null;
+}
+
+function decodeMutationReceiptRow(row: MutationReceiptRow): AgentMutationReceipt {
+  return decodeAgentMutationReceipt({
+    callerId: row.caller_id,
+    toolName: row.tool_name,
+    keyDigest: row.key_digest,
+    payloadDigest: row.payload_digest,
+    outcome: row.outcome,
+    threadId: row.thread_id,
+    plannedTurnId: row.planned_turn_id,
+    ...(row.turn_id === null ? {} : { turnId: row.turn_id }),
+    mode: row.mode,
+    ...(row.project_id === null ? {} : { projectId: row.project_id }),
+    ...(row.canonical_folder_root_digest === null
+      ? {}
+      : { canonicalFolderRootDigest: row.canonical_folder_root_digest }),
+    ...(row.planned_project_id === null ? {} : { plannedProjectId: row.planned_project_id }),
+    ...(row.created_project_id === null ? {} : { createdProjectId: row.created_project_id }),
+    ...(row.error_category === null ? {} : { errorCategory: row.error_category }),
+    ...(row.refusal_code === null ? {} : { refusalCode: row.refusal_code }),
+    ...(row.budget_charged_day === null ? {} : { budgetChargedDay: row.budget_charged_day }),
+    budgetRefunded: row.budget_refunded === 1,
+    claimedAt: row.claimed_at,
+    expiresAt: row.expires_at,
+    tombstoneExpiresAt: row.tombstone_expires_at,
+    ...(row.settled_at === null ? {} : { settledAt: row.settled_at }),
+  });
+}
+
+export function readAgentMutationReceipt(
+  connection: SqliteConnection,
+  callerId: string,
+  toolName: AgentMutationTool,
+  keyDigest: string,
+): AgentMutationReceipt | undefined {
+  const row = connection
+    .prepare(
+      `SELECT caller_id, tool_name, key_digest, payload_digest, outcome, thread_id,
+              planned_turn_id, turn_id, mode, project_id, canonical_folder_root_digest,
+              planned_project_id, created_project_id, error_category, refusal_code,
+              budget_charged_day, budget_refunded, claimed_at, expires_at,
+              tombstone_expires_at, settled_at
+       FROM agent_mutation_receipts
+       WHERE caller_id = ? AND tool_name = ? AND key_digest = ?`,
+    )
+    .get(callerId, toolName, keyDigest) as MutationReceiptRow | undefined;
+  return row === undefined ? undefined : decodeMutationReceiptRow(row);
+}
+
+export function listPendingAgentMutationReceipts(
+  connection: SqliteConnection,
+): ReadonlyArray<AgentMutationReceipt> {
+  const rows = connection
+    .prepare(
+      `SELECT caller_id, tool_name, key_digest, payload_digest, outcome, thread_id,
+              planned_turn_id, turn_id, mode, project_id, canonical_folder_root_digest,
+              planned_project_id, created_project_id, error_category, refusal_code,
+              budget_charged_day, budget_refunded, claimed_at, expires_at,
+              tombstone_expires_at, settled_at
+       FROM agent_mutation_receipts
+       WHERE outcome = 'pending'
+       ORDER BY last_sequence ASC`,
+    )
+    .all() as ReadonlyArray<MutationReceiptRow>;
+  return rows.map(decodeMutationReceiptRow);
+}
+
+export function readPendingAgentMutationThreadIds(
+  connection: SqliteConnection,
+  callerId: string,
+): ReadonlyArray<string> {
+  const rows = connection
+    .prepare(
+      `SELECT thread_id FROM agent_mutation_receipts
+       WHERE caller_id = ? AND outcome = 'pending'`,
+    )
+    .all(callerId) as ReadonlyArray<{ readonly thread_id: string }>;
+  return rows.map((row) => row.thread_id);
+}
+
+export function countAgentMutationChargedTurnsForDay(
+  connection: SqliteConnection,
+  callerId: string,
+  utcDay: string,
+): number {
+  const row = connection
+    .prepare(
+      `SELECT count(*) AS total FROM agent_mutation_receipts
+       WHERE caller_id = ? AND budget_charged_day = ? AND budget_refunded = 0`,
+    )
+    .get(callerId, utcDay) as { readonly total: number } | undefined;
+  return row?.total ?? 0;
+}
+
+export function countAgentMutationReceiptsForCaller(
+  connection: SqliteConnection,
+  callerId: string,
+): number {
+  const row = connection
+    .prepare(`SELECT count(*) AS total FROM agent_mutation_receipts WHERE caller_id = ?`)
+    .get(callerId) as { readonly total: number } | undefined;
+  return row?.total ?? 0;
+}
+
+/**
+ * Prunes ONLY settled terminal (`accepted` / `rejected`) receipts past the
+ * 7-day tombstone grace window, oldest first. Never prunes `pending` or
+ * `unconfirmed` rows.
+ */
+export function pruneExpiredAgentMutationReceipts(
+  connection: SqliteConnection,
+  callerId: string,
+  nowIso: string,
+  limit: number,
+): number {
+  if (limit <= 0) return 0;
+  const result = connection
+    .prepare(
+      `DELETE FROM agent_mutation_receipts
+       WHERE rowid IN (
+         SELECT rowid FROM agent_mutation_receipts
+         WHERE caller_id = ?
+           AND outcome IN ('accepted', 'rejected')
+           AND tombstone_expires_at <= ?
+         ORDER BY claimed_at ASC, last_sequence ASC
+         LIMIT ?
+       )`,
+    )
+    .run(callerId, nowIso, limit);
+  return result.changes;
+}
+
+export function deletePrunableAgentMutationReceipt(
+  connection: SqliteConnection,
+  callerId: string,
+  toolName: AgentMutationTool,
+  keyDigest: string,
+  nowIso: string,
+): number {
+  const result = connection
+    .prepare(
+      `DELETE FROM agent_mutation_receipts
+       WHERE caller_id = ?
+         AND tool_name = ?
+         AND key_digest = ?
+         AND outcome IN ('accepted', 'rejected')
+         AND tombstone_expires_at <= ?`,
+    )
+    .run(callerId, toolName, keyDigest, nowIso);
+  return result.changes;
+}
+
+export function hasAgentTurnAttribution(
+  connection: SqliteConnection,
+  threadId: string,
+  turnKey: string,
+): boolean {
+  const row = connection
+    .prepare(
+      `SELECT 1 AS present FROM agent_access_turn_projection
+       WHERE thread_id = ? AND turn_key = ? LIMIT 1`,
+    )
+    .get(threadId, turnKey);
+  return row !== undefined;
 }

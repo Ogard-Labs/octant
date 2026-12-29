@@ -10,6 +10,8 @@ import {
   AGENT_MCP_ERROR_CATEGORIES,
   AGENT_THREAD_SUMMARY_STATUSES,
   decodeAgentConnectionFile,
+  decodeAgentMutationReceipt,
+  type AgentMutationReceipt,
 } from "@octant/contracts";
 import * as agentHost from "./agentHost";
 import * as agentThreads from "./agentThread";
@@ -20,6 +22,7 @@ import {
   callAgentTool,
   formatAgentToolResponse,
   runAgentMcpServer,
+  type AgentMutationReceiptPort,
   type AgentToolPolicy,
 } from "./agentMcpServer";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
@@ -1444,5 +1447,224 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
     );
     expect(fallback.isError).toBe(true);
     expect(fallback.errorCategory).toBe("forbidden");
+  });
+
+  it("advertises and validates idempotencyKey schemas, fails closed on older hosts, and round-trips retries through the signed bridge", async () => {
+    expect(AGENT_MCP_ERROR_CATEGORIES).toContain("conflict");
+
+    // 1. Both start_work and send_message advertise idempotencyKey with 8..128 ASCII non-whitespace pattern,
+    //    both locally and under a grant (while grant start_work still omits addProject).
+    const policy: AgentToolPolicy = {
+      tools: new Set(["start_work", "send_message", "read_thread"]),
+      projectAllowed: () => true,
+      threadAllowed: () => true,
+      modes: new Set(["code"]),
+      allowedAccessLevels: ["plan", "ask-first"],
+      defaultAccess: "ask-first",
+      allowsFullAccess: false,
+      beforeTurn: async () => ({ kind: "admitted", release: () => undefined }),
+    };
+    for (const tools of [AGENT_MCP_TOOLS, agentToolList(policy)]) {
+      for (const toolName of ["start_work", "send_message"]) {
+        const tool = tools.find((entry) => entry["name"] === toolName);
+        const schema = tool?.["inputSchema"] as {
+          properties: Record<string, Record<string, unknown>>;
+        };
+        expect(schema.properties["idempotencyKey"]).toEqual(
+          expect.objectContaining({
+            type: "string",
+            minLength: 8,
+            maxLength: 128,
+            pattern: "^[!-~]{8,128}$",
+          }),
+        );
+      }
+    }
+
+    // 2. Invalid idempotencyKey values are refused pre-flight with invalid-argument without opening a session.
+    const fakeHost = host();
+    for (const badKey of [
+      "short",
+      "has space123",
+      "tab\t123456",
+      "non-ascii-é12",
+      "k".repeat(129),
+    ]) {
+      const bad = await callAgentTool(
+        "send_message",
+        { threadId, prompt: "hi", idempotencyKey: badKey },
+        { openSession: fakeHost.openSession, signal: new AbortController().signal },
+      );
+      expect(bad.isError).toBe(true);
+      expect(bad.errorCategory).toBe("invalid-argument");
+    }
+    expect(fakeHost.opened()).toBe(0);
+
+    // 3. Local stdio fails closed (`unavailable`) when the host lacks /api/desktop/agent-access/mutation-receipts.
+    const stubThread = thread("code");
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({
+      kind: "opened",
+      mode: "code",
+      projectName: "Repo",
+    });
+    vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue(stubThread.port);
+    const oldHost = await callAgentTool(
+      "send_message",
+      { threadId, prompt: "Continue", idempotencyKey: "valid-retry-key-1" },
+      { openSession: fakeHost.openSession, signal: new AbortController().signal },
+    );
+    expect(oldHost.isError).toBe(true);
+    expect(oldHost.errorCategory).toBe("unavailable");
+    expect(stubThread.sent).toHaveLength(0);
+
+    // 4. Signed bridge round trip replays accepted receipt and returns conflict on payload mismatch.
+    const receipts = new Map<string, AgentMutationReceipt>();
+    const inMemoryPort: AgentMutationReceiptPort = {
+      claim: async (input) => {
+        const k = `${input.toolName}:${input.keyDigest}`;
+        const existing = receipts.get(k);
+        if (existing !== undefined) {
+          if (existing.payloadDigest !== input.payloadDigest) {
+            return {
+              kind: "refused",
+              category: "conflict",
+              refusalCode: "idempotency-key-conflict",
+              message: "That idempotencyKey was already used with a different request payload.",
+            };
+          }
+          return { kind: "existing", receipt: existing };
+        }
+        const rec = decodeAgentMutationReceipt({
+          callerId: "grant:64000000-0000-4000-8000-000000000001",
+          toolName: input.toolName,
+          keyDigest: input.keyDigest,
+          payloadDigest: input.payloadDigest,
+          outcome: "pending",
+          threadId: input.threadId,
+          plannedTurnId: input.plannedTurnId,
+          mode: input.mode,
+          budgetRefunded: false,
+          claimedAt: now,
+          expiresAt: "2026-11-12T09:00:00.000Z",
+          tombstoneExpiresAt: "2026-11-19T09:00:00.000Z",
+        });
+        receipts.set(k, rec);
+        return { kind: "claimed", receipt: rec };
+      },
+      settle: async (input) => {
+        const k = `${input.toolName}:${input.keyDigest}`;
+        const existing = receipts.get(k);
+        if (existing === undefined) return undefined;
+        const settled = decodeAgentMutationReceipt({
+          ...existing,
+          outcome: input.outcome,
+          ...(input.turnId === undefined ? {} : { turnId: input.turnId }),
+          settledAt: now,
+        });
+        receipts.set(k, settled);
+        return settled;
+      },
+      resolvePending: async (input) => receipts.get(`${input.toolName}:${input.keyDigest}`),
+    };
+
+    const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const connection = decodeAgentConnectionFile({
+      version: 1,
+      origin: "https://127.0.0.1:8443",
+      hostId: "30000000-0000-4000-8000-000000000001",
+      grantId: "64000000-0000-4000-8000-000000000001",
+      fingerprint: "a".repeat(64),
+      publicKey: pair.publicKey.export({ format: "pem", type: "spki" }).toString().trim(),
+      privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    });
+    const input = new PassThrough();
+    const responses: Array<Record<string, unknown>> = [];
+    const bridgeDone = runAgentMcpBridge({
+      connection,
+      input,
+      stdout: {
+        write: (chunk) => {
+          for (const line of chunk.split("\n")) {
+            if (line.trim()) responses.push(JSON.parse(line) as Record<string, unknown>);
+          }
+        },
+      },
+      stderr: { write: () => undefined },
+      fetch: async ({ body }) => {
+        const rpcReq = JSON.parse(body) as {
+          id: number;
+          params?: { name?: string; arguments?: Record<string, unknown> };
+        };
+        const answer = await callAgentTool(
+          rpcReq.params?.name ?? "",
+          rpcReq.params?.arguments ?? {},
+          {
+            openSession: fakeHost.openSession,
+            signal: new AbortController().signal,
+            policy,
+            mutationReceipts: inMemoryPort,
+            pollIntervalMs: 1,
+          },
+        );
+        return {
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: rpcReq.id,
+            result: formatAgentToolResponse(answer),
+          }),
+        };
+      },
+    });
+
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "send_message",
+          arguments: { threadId, prompt: "Run unit tests", idempotencyKey: "bridge-retry-01" },
+        },
+      })}\n`,
+    );
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "send_message",
+          arguments: { threadId, prompt: "Run unit tests", idempotencyKey: "bridge-retry-01" },
+        },
+      })}\n`,
+    );
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "send_message",
+          arguments: { threadId, prompt: "Different task", idempotencyKey: "bridge-retry-01" },
+        },
+      })}\n`,
+    );
+    input.end();
+    expect(await bridgeDone).toBe(0);
+    expect(stubThread.sent).toEqual(["Run unit tests"]);
+    const resp2 = responses.find((msg) => msg["id"] === 2)?.["result"] as {
+      isError?: boolean;
+      structuredContent: { threadId?: string };
+    };
+    expect(resp2.isError).toBeUndefined();
+    expect(resp2.structuredContent.threadId).toBe(threadId);
+    const resp3 = responses.find((msg) => msg["id"] === 3)?.["result"] as {
+      isError?: boolean;
+      structuredContent: { error?: { category?: string } };
+    };
+    expect(resp3.isError).toBe(true);
+    expect(resp3.structuredContent.error?.category).toBe("conflict");
   });
 });

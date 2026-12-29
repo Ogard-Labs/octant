@@ -76,7 +76,7 @@ const TURN_LISTED_TIMEOUT_MS = 30_000;
 export async function startAgentTurn(
   port: AgentThreadPort,
   prompt: string,
-  options: { readonly pollIntervalMs?: number } = {},
+  options: { readonly pollIntervalMs?: number; readonly plannedTurnId?: string } = {},
 ): Promise<AgentTurnStart> {
   const baseline = await port.read();
   if (baseline === undefined) {
@@ -90,8 +90,12 @@ export async function startAgentTurn(
   // Held in an object so each check reads the send's answer as of now; it
   // lands while the reads below are awaited.
   const send: { answer?: AgentTurnSend } = {};
+  const sendExtras = {
+    ...(port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true as const } : {}),
+    ...(options.plannedTurnId === undefined ? {} : { plannedTurnId: options.plannedTurnId }),
+  };
   const sending = port
-    .send(prompt, port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true } : undefined)
+    .send(prompt, Object.keys(sendExtras).length === 0 ? undefined : sendExtras)
     .catch((): HostRefusal => ({
       kind: "refused",
       category: "unconfirmed",

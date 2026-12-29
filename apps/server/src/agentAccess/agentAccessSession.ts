@@ -48,7 +48,8 @@ export interface AgentSessionDependencies {
     | "noteTurnThread"
     | "turnThreadsOf"
     | "recordTurnSent"
-  >;
+  > &
+    Partial<Pick<AgentAccessService, "readActive" | "projectIsActive">>;
   readonly dispatch: (
     handoff: AuthenticatedProductDispatchHandoff,
   ) => Promise<Response | undefined>;
@@ -63,6 +64,11 @@ export interface AgentSessionDependencies {
    * to the grant as it reads now, not as it read when the thread was made.
    */
   readonly threadAccess: (threadId: string) => AgentThreadAccess | undefined;
+  /**
+   * Optional provider-level outside-agent refusal check used during pre-flight
+   * before claiming a durable mutation receipt.
+   */
+  readonly outsideAgentProviderRefusal?: (providerInstanceId: string) => string | undefined;
   /**
    * Marks a thread as having taken in outside content. Throws when the mark
    * could not be recorded, and the agent's prompt is then not sent.
@@ -123,6 +129,10 @@ export type AgentThreadAccess = (
    * profile declares for its personal sign-in; absent when it declares none.
    */
   readonly outsideAgentRefusal?: string;
+  /** Thread lifecycle (`active`, `archived`, etc.) when available from persistence. */
+  readonly lifecycle?: string;
+  /** Set when the person marked the thread Done. */
+  readonly completedAt?: string;
 };
 
 /**
@@ -234,12 +244,148 @@ export function createAgentSession(input: {
 /** The tool policy that matches the guard, so refusals come before any request. */
 export function agentToolPolicy(
   grant: AgentGrant,
-  deps: Pick<AgentSessionDependencies, "service" | "threadProject" | "threadAccess">,
+  deps: Pick<
+    AgentSessionDependencies,
+    "service" | "threadProject" | "threadAccess" | "outsideAgentProviderRefusal"
+  >,
 ): AgentToolPolicy {
+  const currentGrant = (): AgentGrant | undefined => {
+    if (deps.service.readActive !== undefined) {
+      return deps.service.readActive(String(grant.grantId));
+    }
+    return grant.state === "active" ? grant : undefined;
+  };
+  const readLiveRunningThreads = async (
+    session: OpenedLocalControlSession,
+    limit: number,
+  ): Promise<ReadonlyArray<string>> => {
+    const running: string[] = [];
+    // Threads it started and threads it sent turns to (a Project thread the
+    // person made counts as soon as the agent runs a turn there).
+    const threads = new Map<string, AgentGrantMode>();
+    for (const thread of deps.service.threadsOf(String(grant.grantId)).slice(0, 20)) {
+      threads.set(thread.threadId, thread.mode);
+    }
+    for (const thread of deps.service.turnThreadsOf(String(grant.grantId))) {
+      threads.set(thread.threadId, thread.mode);
+    }
+    for (const [threadId, mode] of threads) {
+      if (running.length >= limit) break;
+      const snapshot = await agentThreadPort(session, mode, threadId)
+        .read()
+        .catch(() => undefined);
+      if (isAgentSnapshotRunning(snapshot)) running.push(threadId);
+    }
+    return running;
+  };
   return {
     tools: new Set(grant.scope.tools),
     projectAllowed: (projectId) => grant.scope.projects.some((id) => String(id) === projectId),
     threadAllowed: (threadId) => threadInScope(grant, threadId, deps),
+    modelAllowed: (modelId) => modelAllowed(grant, modelId),
+    ...(deps.outsideAgentProviderRefusal === undefined
+      ? {}
+      : { outsideAgentProviderRefusal: deps.outsideAgentProviderRefusal }),
+    checkThreadForSend: (threadId) => {
+      const current = currentGrant();
+      if (current === undefined) {
+        return {
+          allowed: false,
+          category: "forbidden",
+          message: "This agent's grant is no longer active.",
+        };
+      }
+      if (!threadInScope(current, threadId, deps)) {
+        return {
+          allowed: false,
+          category: "forbidden",
+          message: "That thread is not in this agent's grant.",
+        };
+      }
+      const access = deps.threadAccess(threadId);
+      if (access === undefined) {
+        return {
+          allowed: false,
+          category: "not-found",
+          message: "That thread is unavailable.",
+        };
+      }
+      if (access.lifecycle === "archived") {
+        return {
+          allowed: false,
+          category: "invalid-argument",
+          message: "That thread is archived; restore it before sending a message.",
+        };
+      }
+      if (access.completedAt !== undefined) {
+        return {
+          allowed: false,
+          category: "invalid-argument",
+          message: "That thread is marked Done; reopen it before sending a message.",
+        };
+      }
+      if (!withinCeiling(current, access)) {
+        return {
+          allowed: false,
+          category: "forbidden",
+          message: `That thread runs above this agent's grant, which now allows at most ${current.scope.highestLevel}; the person can lower the thread's access in Octant.`,
+        };
+      }
+      if (!modelAllowed(current, access.modelId)) {
+        return {
+          allowed: false,
+          category: "forbidden",
+          message: "That thread runs on a model this agent's grant does not include.",
+        };
+      }
+      if (access.outsideAgentRefusal !== undefined) {
+        return {
+          allowed: false,
+          category: "forbidden",
+          message: access.outsideAgentRefusal,
+        };
+      }
+      return { allowed: true };
+    },
+    recheckReceiptAccess: (receipt) => {
+      const current = currentGrant();
+      if (current === undefined) return "revoked";
+      if (!current.scope.tools.includes(receipt.toolName)) return "forbidden";
+      if (!current.scope.modes.includes(receipt.mode)) return "forbidden";
+      if (
+        receipt.projectId !== undefined &&
+        (!projectAllowed(current, String(receipt.projectId)) ||
+          deps.service.projectIsActive?.(String(receipt.projectId)) === false)
+      ) {
+        return "forbidden";
+      }
+      if (
+        receipt.outcome === "accepted" ||
+        receipt.outcome === "unconfirmed" ||
+        receipt.outcome === "pending"
+      ) {
+        const project = deps.threadProject(receipt.threadId);
+        if (project !== undefined) {
+          if (
+            project.projectId !== undefined &&
+            (!projectAllowed(current, project.projectId) ||
+              deps.service.projectIsActive?.(project.projectId) === false)
+          ) {
+            return "forbidden";
+          }
+          if (!threadInScope(current, receipt.threadId, deps)) return "forbidden";
+          const access = deps.threadAccess(receipt.threadId);
+          if (access !== undefined) {
+            if (access.lifecycle === "archived" || access.completedAt !== undefined) {
+              return "forbidden";
+            }
+          }
+        }
+      }
+      return "allowed";
+    },
+    liveRunningThreadIds: (session) =>
+      readLiveRunningThreads(session, grant.scope.limits.runningTurns),
     callerId: `grant:${String(grant.grantId)}`,
     modes: new Set(grant.scope.modes),
     allowedAccessLevels: levelsUpTo(grant.scope.highestLevel),
@@ -255,23 +401,10 @@ export function agentToolPolicy(
         hold.release();
         return { kind: "refused" as const, message, category: "rate-limited" as const };
       };
-      let running = hold.startingAlready;
-      // Threads it started and threads it sent turns to (a Project thread the
-      // person made counts as soon as the agent runs a turn there).
-      const threads = new Map<string, AgentGrantMode>();
-      for (const thread of deps.service.threadsOf(String(grant.grantId)).slice(0, 20)) {
-        threads.set(thread.threadId, thread.mode);
-      }
-      for (const thread of deps.service.turnThreadsOf(String(grant.grantId))) {
-        threads.set(thread.threadId, thread.mode);
-      }
-      for (const [threadId, mode] of threads) {
-        if (running >= grant.scope.limits.runningTurns) break;
-        const snapshot = await agentThreadPort(session, mode, threadId)
-          .read()
-          .catch(() => undefined);
-        if (isAgentSnapshotRunning(snapshot)) running += 1;
-      }
+      const remainingRoom = Math.max(0, grant.scope.limits.runningTurns - hold.startingAlready);
+      const liveRunning =
+        remainingRoom === 0 ? [] : await readLiveRunningThreads(session, remainingRoom);
+      const running = hold.startingAlready + liveRunning.length;
       if (running >= grant.scope.limits.runningTurns) {
         return refuse(
           `This agent already has ${running} turns running or starting, its limit; wait for one to end.`,
@@ -305,9 +438,12 @@ type GuardResult =
 const READS: ReadonlyArray<RegExp> = [
   /^\/api\/projects\/bootstrap$/,
   /^\/api\/providers\/bootstrap$/,
+  /^\/api\/chat\/bootstrap$/,
   /^\/api\/chat\/navigation$/,
   /^\/api\/code\/navigation$/,
   /^\/api\/code\/bootstrap$/,
+  /^\/api\/code\/settings$/,
+  /^\/api\/work\/settings$/,
   /^\/api\/work\/threads\/bootstrap$/,
   /^\/api\/pending-requests$/,
 ];
@@ -429,6 +565,7 @@ export function guardAgentRequest(input: {
         recordsThread: {
           mode: THREAD_ROUTE.text,
           ...(typeof projectId === "string" ? { projectId } : {}),
+          ...(typeof body["threadId"] === "string" ? { threadId: body["threadId"] } : {}),
         },
       };
     }

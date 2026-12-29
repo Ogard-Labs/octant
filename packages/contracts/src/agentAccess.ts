@@ -97,6 +97,7 @@ export const AGENT_MCP_ERROR_CATEGORIES = [
   "invalid-argument",
   "forbidden",
   "not-found",
+  "conflict",
   "rate-limited",
   "unconfirmed",
   "unavailable",
@@ -129,6 +130,201 @@ export const AgentMcpToolError = Schema.Struct({
 export type AgentMcpToolError = typeof AgentMcpToolError.Type;
 
 export const MAX_AGENT_THREAD_LIST_CURSOR_LENGTH = 512;
+
+export const AGENT_IDEMPOTENCY_KEY_MIN_LENGTH = 8;
+export const AGENT_IDEMPOTENCY_KEY_MAX_LENGTH = 128;
+/** Printable ASCII without whitespace or control characters (0x21..0x7e). */
+export const AGENT_IDEMPOTENCY_KEY_PATTERN = /^[!-~]{8,128}$/;
+export const AgentIdempotencyKey = Schema.String.check(
+  Schema.isPattern(AGENT_IDEMPOTENCY_KEY_PATTERN),
+);
+export type AgentIdempotencyKey = typeof AgentIdempotencyKey.Type;
+
+export const AGENT_LOCAL_CLI_CALLER_ID = "local-cli";
+export const AgentMutationCallerId = Schema.String.check(
+  Schema.isPattern(
+    /^(?:local-cli|grant:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  ),
+);
+export type AgentMutationCallerId = typeof AgentMutationCallerId.Type;
+
+export const AGENT_MUTATION_TOOLS = ["start_work", "send_message"] as const;
+export const AgentMutationTool = Schema.Literals(AGENT_MUTATION_TOOLS);
+export type AgentMutationTool = typeof AgentMutationTool.Type;
+
+export const AGENT_MUTATION_OUTCOMES = ["accepted", "rejected", "unconfirmed"] as const;
+export const AgentMutationOutcome = Schema.Literals(AGENT_MUTATION_OUTCOMES);
+export type AgentMutationOutcome = typeof AgentMutationOutcome.Type;
+
+export const AGENT_MUTATION_RECEIPT_STATES = [
+  "pending",
+  "accepted",
+  "rejected",
+  "unconfirmed",
+] as const;
+export const AgentMutationReceiptState = Schema.Literals(AGENT_MUTATION_RECEIPT_STATES);
+export type AgentMutationReceiptState = typeof AgentMutationReceiptState.Type;
+
+/**
+ * Closed set of bounded refusal codes stored on durable mutation receipts.
+ * Human-readable replay error messages are rendered strictly from
+ * `{ errorCategory, refusalCode }` templates so raw provider payloads,
+ * prompts, file paths, or secrets never enter durable receipts.
+ */
+export const AGENT_MUTATION_REFUSAL_CODES = [
+  "invalid-argument",
+  "idempotency-key-expired",
+  "idempotency-key-conflict",
+  "idempotency-capacity-exhausted",
+  "forbidden",
+  "grant-ceiling",
+  "outside-agent-refused",
+  "not-found",
+  "project-unavailable",
+  "thread-unavailable",
+  "model-unavailable",
+  "checkout-preparation-failed",
+  "checkout-branch-required",
+  "thread-creation-failed",
+  "thread-busy",
+  "stale-version",
+  "turn-budget-exceeded",
+  "running-turns-limit",
+  "outside-content-mark-failed",
+  "interrupted-before-create",
+  "dispatch-unconfirmed",
+  "dispatch-refused",
+] as const;
+export const AgentMutationRefusalCode = Schema.Literals(AGENT_MUTATION_REFUSAL_CODES);
+export type AgentMutationRefusalCode = typeof AgentMutationRefusalCode.Type;
+
+export const AGENT_MUTATION_RECEIPT_CAP_PER_CALLER = 512;
+export const AGENT_LOCAL_MUTATION_RECEIPTS_ROUTE = "/api/desktop/agent-access/mutation-receipts";
+
+const sha256Hex = fingerprint;
+const utcDay = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
+
+export const AGENT_MUTATION_RECEIPT_AGGREGATE = "agent-mutation-receipt";
+export const AGENT_MUTATION_RECEIPT_EVENT_NAMES = {
+  claimed: "agent-access.mutation-claimed@1",
+  settled: "agent-access.mutation-settled@1",
+} as const;
+
+export const AgentMutationClaimedV1 = Schema.Struct({
+  callerId: AgentMutationCallerId,
+  toolName: AgentMutationTool,
+  keyDigest: sha256Hex,
+  payloadDigest: sha256Hex,
+  threadId: GuidString,
+  plannedTurnId: GuidString,
+  mode: AgentGrantMode,
+  projectId: Schema.optional(ProjectId),
+  canonicalFolderRootDigest: Schema.optional(sha256Hex),
+  plannedProjectId: Schema.optional(ProjectId),
+  budgetChargedDay: Schema.optional(utcDay),
+  claimedAt: UtcTimestamp,
+  expiresAt: UtcTimestamp,
+});
+export type AgentMutationClaimedV1 = typeof AgentMutationClaimedV1.Type;
+
+export const AgentMutationSettledV1 = Schema.Struct({
+  callerId: AgentMutationCallerId,
+  toolName: AgentMutationTool,
+  keyDigest: sha256Hex,
+  outcome: AgentMutationOutcome,
+  threadId: GuidString,
+  mode: AgentGrantMode,
+  turnId: Schema.optional(GuidString),
+  createdProjectId: Schema.optional(ProjectId),
+  errorCategory: Schema.optional(AgentMcpErrorCategory),
+  refusalCode: Schema.optional(AgentMutationRefusalCode),
+  budgetRefunded: Schema.optional(Schema.Literal(true)),
+  settledAt: UtcTimestamp,
+});
+export type AgentMutationSettledV1 = typeof AgentMutationSettledV1.Type;
+
+export const AgentMutationReceipt = Schema.Struct({
+  callerId: AgentMutationCallerId,
+  toolName: AgentMutationTool,
+  keyDigest: sha256Hex,
+  payloadDigest: sha256Hex,
+  outcome: AgentMutationReceiptState,
+  threadId: GuidString,
+  plannedTurnId: GuidString,
+  turnId: Schema.optional(GuidString),
+  mode: AgentGrantMode,
+  projectId: Schema.optional(ProjectId),
+  canonicalFolderRootDigest: Schema.optional(sha256Hex),
+  plannedProjectId: Schema.optional(ProjectId),
+  createdProjectId: Schema.optional(ProjectId),
+  errorCategory: Schema.optional(AgentMcpErrorCategory),
+  refusalCode: Schema.optional(AgentMutationRefusalCode),
+  budgetChargedDay: Schema.optional(utcDay),
+  budgetRefunded: Schema.Boolean,
+  claimedAt: UtcTimestamp,
+  expiresAt: UtcTimestamp,
+  tombstoneExpiresAt: UtcTimestamp,
+  settledAt: Schema.optional(UtcTimestamp),
+});
+export type AgentMutationReceipt = typeof AgentMutationReceipt.Type;
+
+/**
+ * Loopback-only commands used by local `octant agent mcp` (no grant, bridge
+ * secret path). The server binds every command strictly to `local-cli` and
+ * never accepts a caller-supplied caller identity.
+ */
+export const AgentLocalMutationReceiptCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("claim"),
+    toolName: AgentMutationTool,
+    keyDigest: sha256Hex,
+    payloadDigest: sha256Hex,
+    threadId: GuidString,
+    plannedTurnId: GuidString,
+    mode: AgentGrantMode,
+    projectId: Schema.optional(ProjectId),
+    canonicalFolderRootDigest: Schema.optional(sha256Hex),
+    plannedProjectId: Schema.optional(ProjectId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("settle"),
+    toolName: AgentMutationTool,
+    keyDigest: sha256Hex,
+    outcome: AgentMutationOutcome,
+    threadId: GuidString,
+    mode: AgentGrantMode,
+    turnId: Schema.optional(GuidString),
+    createdProjectId: Schema.optional(ProjectId),
+    errorCategory: Schema.optional(AgentMcpErrorCategory),
+    refusalCode: Schema.optional(AgentMutationRefusalCode),
+    budgetRefunded: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("resolve-pending"),
+    toolName: AgentMutationTool,
+    keyDigest: sha256Hex,
+  }),
+]);
+export type AgentLocalMutationReceiptCommand = typeof AgentLocalMutationReceiptCommand.Type;
+
+export const AgentLocalMutationReceiptResult = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("claimed"), receipt: AgentMutationReceipt }),
+  Schema.Struct({ kind: Schema.Literal("existing"), receipt: AgentMutationReceipt }),
+  Schema.Struct({
+    kind: Schema.Literal("settled"),
+    receipt: Schema.optional(AgentMutationReceipt),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("resolved"),
+    receipt: Schema.optional(AgentMutationReceipt),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("refused"),
+    category: AgentMcpErrorCategory,
+    refusalCode: AgentMutationRefusalCode,
+  }),
+]);
+export type AgentLocalMutationReceiptResult = typeof AgentLocalMutationReceiptResult.Type;
 
 export const MAX_AGENT_GRANT_PROJECTS = 32;
 export const MAX_AGENT_GRANT_MODELS = 16;
@@ -716,6 +912,34 @@ export const decodeAgentOAuthSignInAnswer = Schema.decodeUnknownSync(
 );
 export const decodeAgentThreadAttributions = Schema.decodeUnknownSync(
   AgentThreadAttributions,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentIdempotencyKey = Schema.decodeUnknownSync(
+  AgentIdempotencyKey,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentMutationCallerId = Schema.decodeUnknownSync(
+  AgentMutationCallerId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentMutationClaimedV1 = Schema.decodeUnknownSync(
+  AgentMutationClaimedV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentMutationSettledV1 = Schema.decodeUnknownSync(
+  AgentMutationSettledV1,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentMutationReceipt = Schema.decodeUnknownSync(
+  AgentMutationReceipt,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentLocalMutationReceiptCommand = Schema.decodeUnknownSync(
+  AgentLocalMutationReceiptCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAgentLocalMutationReceiptResult = Schema.decodeUnknownSync(
+  AgentLocalMutationReceiptResult,
   STRICT_DECODE_OPTIONS,
 );
 

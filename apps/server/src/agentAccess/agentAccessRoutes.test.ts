@@ -270,6 +270,12 @@ describe("Agent access structured results, output schemas, grant narrowing, and 
         (startTool?.["inputSchema"] as { properties: Record<string, unknown> }).properties,
       ),
     ).not.toContain("addProject");
+    const validateStartWorkInput = ajv.compile(
+      startTool?.["inputSchema"] as Record<string, unknown>,
+    );
+    expect(validateStartWorkInput({ prompt: "Go", idempotencyKey: "valid-key-1234" })).toBe(true);
+    expect(validateStartWorkInput({ prompt: "Go", idempotencyKey: "short" })).toBe(false);
+    expect(validateStartWorkInput({ prompt: "Go", idempotencyKey: "has space 1234" })).toBe(false);
     const listThreadsSchema = listedBody.result.tools.find((t) => t["name"] === "list_threads")?.[
       "outputSchema"
     ] as Record<string, unknown>;
