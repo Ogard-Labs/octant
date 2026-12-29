@@ -265,6 +265,13 @@ export interface ProviderSessionStart {
    */
   readonly blockedTools?: ReadonlyArray<string>;
   /**
+   * The provider's own MCP servers the person turned off for Octant, by the
+   * name the provider's configuration gives them. A driver starts the session
+   * without them through what it passes at launch, never by writing to the
+   * provider's files. Absent or empty leaves them all as the provider has them.
+   */
+  readonly ownServersOff?: ReadonlyArray<string>;
+  /**
    * User-chosen values for options the model declares (`ProviderModel.options`),
    * keyed by option id. Drivers apply the ids they understand and ignore the
    * rest; absent means provider defaults.
@@ -487,6 +494,8 @@ export interface ProviderSessionResume {
   readonly ownChannels?: ProviderOwnChannels;
   /** As on {@link ProviderSessionStart}; restated on every resume. */
   readonly blockedTools?: ReadonlyArray<string>;
+  /** As on {@link ProviderSessionStart}; restated on every resume. */
+  readonly ownServersOff?: ReadonlyArray<string>;
   /**
    * The thread's current model. A driver that reports `modelSwitch` as
    * supported runs the resumed session on it; any other driver keeps the model

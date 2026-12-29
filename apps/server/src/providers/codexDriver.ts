@@ -417,7 +417,8 @@ function codexPlanThreadConfig(
  * of one of the person's MCP servers goes in that server's `disabled_tools`,
  * named only for a server the effective config at `cwd` has, because a
  * partial entry for a server it lacks would be read as a new, broken server.
- * A server already switched off stays off. Any other name is refused rather
+ * A server the person turned off for Octant is switched off whole, by the same
+ * rule. A server already switched off stays off. Any other name is refused rather
  * than run: Settings refuses it when added, so only an older list reaches
  * here with one.
  */
@@ -426,8 +427,9 @@ function codexBlockedToolsConfig(
   cwd: string,
   config: CodexThreadConfig,
   blocked: ReadonlyArray<string>,
+  serversOff: ReadonlyArray<string>,
 ): Effect.Effect<CodexThreadConfig, ProviderFailure> {
-  if (blocked.length === 0) return Effect.succeed(config);
+  if (blocked.length === 0 && serversOff.length === 0) return Effect.succeed(config);
   let next: CodexThreadConfig = config;
   const serverTools = new Map<string, Array<string>>();
   for (const tool of blocked) {
@@ -447,12 +449,15 @@ function codexBlockedToolsConfig(
       serverTools.set(named.server, [...(serverTools.get(named.server) ?? []), named.tool]);
     }
   }
-  if (serverTools.size === 0) return Effect.succeed(next);
+  if (serverTools.size === 0 && serversOff.length === 0) return Effect.succeed(next);
   const settled = next;
   return request(() => client.configRead({ cwd })).pipe(
     Effect.map((result) => {
       const configured = result.config.mcp_servers ?? {};
       const servers = { ...settled.mcp_servers };
+      for (const server of serversOff) {
+        if (Object.hasOwn(configured, server)) servers[server] = { enabled: false };
+      }
       for (const [server, tools] of serverTools) {
         if (!Object.hasOwn(configured, server)) continue;
         const current = servers[server];
@@ -3015,6 +3020,7 @@ function makeConnection(
       nativeSetup: ProviderNativeSetup | undefined,
       executionPolicy: ProviderExecutionPolicy,
       blockedTools: ReadonlyArray<string> = [],
+      serversOff: ReadonlyArray<string> = [],
     ): Effect.Effect<CodexThreadConfig, ProviderFailure> =>
       Effect.gen(function* () {
         // The person's own Project skills load as Codex loads them, so none
@@ -3044,7 +3050,13 @@ function makeConnection(
             ? modeConfig
             : { ...modeConfig, ...CODEX_WEB_SEARCH_OFF_CONFIG };
         const withSkills = skills === undefined ? webConfig : { ...webConfig, skills };
-        return yield* codexBlockedToolsConfig(client, projectRoot, withSkills, blockedTools);
+        return yield* codexBlockedToolsConfig(
+          client,
+          projectRoot,
+          withSkills,
+          blockedTools,
+          serversOff,
+        );
       });
 
     // Windows has no Octant profile to hold Plan read-only, so a Plan session
@@ -4269,6 +4281,7 @@ function makeConnection(
               input.nativeSetup,
               input.executionPolicy,
               input.blockedTools,
+              input.ownServersOff,
             );
             const posture = postureConfig(input);
             if (windowsStrictFullAccess(input) && posture.permissions === undefined) {
@@ -4381,6 +4394,7 @@ function makeConnection(
               input.nativeSetup,
               input.executionPolicy,
               input.blockedTools,
+              input.ownServersOff,
             );
             const posture = postureConfig(input);
             if (windowsStrictFullAccess(input) && posture.permissions === undefined) {

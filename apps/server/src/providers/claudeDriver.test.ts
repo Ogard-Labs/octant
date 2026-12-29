@@ -64,6 +64,7 @@ import {
   claudeOctantConfiguresSandbox,
   claudeOffersArtifacts,
   claudeOwnPermissions,
+  claudeCallsServerOff,
   claudeWithheldTools,
   CLAUDE_LEVEL_CHANGE_REFUSAL,
   CLAUDE_WAKEUP_UNAVAILABLE,
@@ -655,6 +656,15 @@ describe("Claude file tools and the secret guard", () => {
       expect(claudeSearchesRunUnguarded("full-access")).toBe(true);
       expect(claudeSearchesRunUnguarded("plan")).toBe(false);
     });
+  });
+});
+
+describe("Claude Code's own servers turned off for Octant", () => {
+  it("recognizes a call by the name Claude Code gives the server's tools", () => {
+    expect(claudeCallsServerOff(["my.docs"], "mcp__my_docs__search")).toBe(true);
+    expect(claudeCallsServerOff(["docs"], "mcp__docs2__search")).toBe(false);
+    expect(claudeCallsServerOff(["docs"], "WebFetch")).toBe(false);
+    expect(claudeCallsServerOff(undefined, "mcp__docs__search")).toBe(false);
   });
 });
 

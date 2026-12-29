@@ -768,6 +768,9 @@ function claudeOffersMcpServer(input: ClaudeOpenQueryInput, server: unknown): bo
   // The person's and the trusted Project's own servers; one that failed or
   // waits for sign-in simply offers no tools.
   if (typeof record.name !== "string") return false;
+  // One the person turned off for Octant is not started; a runtime that still
+  // runs it is refused rather than used.
+  if (input.ownServersOff?.includes(record.name) === true) return false;
   // A Plan session holds only the account's servers the person marked.
   return (
     claudeStartsOwnServers(input.nativeSetup) || (input.planMcpServers ?? []).includes(record.name)

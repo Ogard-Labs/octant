@@ -3582,6 +3582,47 @@ describe("Claude's full built-in tool set", () => {
     expect(failed).toMatchObject({ category: "protocol" });
   });
 
+  test("keeps the person's own servers they turned off from starting, through the launch's settings, and refuses a runtime that still runs one", async () => {
+    const nativeSetup = { toolServers: true } as never;
+    const ownServersOff = ["docs"];
+    const initialized = (servers: readonly unknown[]) => ({
+      ...safeRuntimeInitialization,
+      mcp_servers: servers,
+    });
+    const honoured = makeHarness([initialized([{ name: "tracker", status: "connected" }])]);
+    const opened = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* honoured.port.openQuery({
+            ...openInput,
+            nativeSetup,
+            ownServersOff,
+          });
+          return yield* Stream.runHead(query.messages);
+        }),
+      ),
+    );
+    expect(opened._tag === "Some" ? opened.value.kind : undefined).toBe("initialized");
+    expect(honoured.invocation?.options.settings).toMatchObject({
+      deniedMcpServers: [{ serverName: "docs" }],
+    });
+
+    const widened = makeHarness([initialized([{ name: "docs", status: "connected" }])]);
+    const failed = await failureOf(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* widened.port.openQuery({
+            ...openInput,
+            nativeSetup,
+            ownServersOff,
+          });
+          return yield* Stream.runDrain(query.messages);
+        }),
+      ),
+    );
+    expect(failed).toMatchObject({ category: "protocol" });
+  });
+
   test("refuses a runtime that holds a withheld tool", async () => {
     const harness = makeHarness([
       { ...safeRuntimeInitialization, tools: [...safeRuntimeInitialization.tools, "REPL"] },

@@ -164,6 +164,30 @@ function transportOfEntry(entry: object | undefined): McpServerConnection["trans
   return "unknown";
 }
 
+/** The command line or address the installed entry names; its values stay placeholders. */
+function summaryOfEntry(entry: object | undefined): string | undefined {
+  if (entry === undefined) return undefined;
+  if ("url" in entry && typeof entry.url === "string") return bounded(entry.url, 512);
+  if (!("command" in entry) || typeof entry.command !== "string") return undefined;
+  const args = "args" in entry && Array.isArray(entry.args) ? entry.args : [];
+  return bounded(
+    [entry.command, ...args.filter((arg): arg is string => typeof arg === "string")].join(" "),
+    512,
+  );
+}
+
+function bounded(text: string, limit: number): string | undefined {
+  const trimmed = text.trim().slice(0, limit).trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+/** What a reader who is not this host's own person is told: how a server is, not what it runs. */
+export function withoutServerSummaries(
+  listing: McpServerConnectionListing,
+): McpServerConnectionListing {
+  return { servers: listing.servers.map(({ summary: _summary, ...server }) => server) };
+}
+
 function configuredServer(
   configuration: string,
   displayName: string,
@@ -232,6 +256,8 @@ export async function listMcpServerConnections(
         entry !== undefined &&
         "url" in entry &&
         entry.url === "https://mcp.asana.com/mcp";
+      const summary = summaryOfEntry(entry);
+      const tools = observation?.tools?.flatMap((tool) => bounded(tool, 256) ?? []).slice(0, 256);
       servers.push({
         extensionId: packageState.extensionId,
         packageId: packageState.packageId,
@@ -240,6 +266,8 @@ export async function listMcpServerConnections(
           packageState.displayName ?? packageState.slug ?? String(packageState.packageId),
         serverName: component.component.displayName,
         transport: transportOfEntry(entry),
+        ...(summary === undefined ? {} : { summary }),
+        ...(tools === undefined ? {} : { tools }),
         ...(legacyAsana
           ? {
               state: "blocked",

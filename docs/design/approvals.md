@@ -1384,6 +1384,20 @@ is granted in place of what was taken away.
     sandbox, and the thread shows it as a note ([Thread view: Strict
     notice](thread-view.md#strict-notice)).
 
+    The same record holds the **MCP servers of Claude Code's and Codex's own**
+    that the person turned off for Octant (`blocked-tools.server-set@1`,
+    `serversOff` beside `tools`), under the same authority, and the host hands
+    their names to every session start and resume (`ownServersOff`). Claude Code
+    gets them as `deniedMcpServers` in the settings of that launch, which it
+    merges with the person's own list, so the server never starts; a runtime
+    that still reports one is refused as widened, and the gate refuses a call to
+    one. Codex gets `enabled = false` for the server in that thread's own
+    configuration, only where its configuration names the server. Neither
+    program's files are written, and the server keeps working outside Octant. A
+    change reaches a thread the next time the program starts in it. The
+    name of Octant's own tools (`octant`) is refused. The switch is on
+    [Settings › MCP servers](connectors.md#mcp-servers-page).
+
   Kept as product rules, since no provider feature depends on them: Plan is
   read-only, Chat has no folder or shell (it is an extra mode, not a limit
   on Work or Code), folders outside the Project ask below Full access as in

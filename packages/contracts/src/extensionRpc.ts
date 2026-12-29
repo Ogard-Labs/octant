@@ -634,6 +634,13 @@ export const McpServerConnection = Schema.Struct({
   packageName: boundedText(256),
   serverName: boundedText(256),
   transport: Schema.Literals(["stdio", "streamable-http", "unknown"]),
+  /**
+   * The command line this host runs or the address it contacts, never a value
+   * kept in the credential store. Only the host's own person is told it.
+   */
+  summary: Schema.optional(boundedText(512)),
+  /** The tools an open connection lists; absent while none is open. */
+  tools: Schema.optional(Schema.Array(boundedText(256)).check(Schema.isMaxLength(256))),
   state: McpServerConnectionState,
   /** The host owns the catalog package and its saved address needs replacement. */
   catalogSetupChanged: Schema.optional(Schema.Literal(true)),

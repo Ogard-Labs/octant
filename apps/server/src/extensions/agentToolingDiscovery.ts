@@ -24,8 +24,8 @@ const PLACEHOLDER =
 const MAX_CONFIG_BYTES = 256 * 1024;
 /**
  * Claude Code keeps per-Project history in its global file, which was 200 KB
- * on an ordinary computer; its compaction switches are read past the usual
- * limit so a long history does not read as the runtime's defaults.
+ * on an ordinary computer; its servers and compaction switches are read past
+ * the usual limit so a long history does not read as none and the defaults.
  */
 const MAX_CLAUDE_GLOBAL_BYTES = 8 * 1024 * 1024;
 
@@ -334,9 +334,17 @@ export class AgentToolingDiscovery {
     identities: Map<string, string>,
     notes: string[],
   ): Promise<void> {
-    const config = await this.#readJson(join(this.#options.home, ".claude.json"));
     const roots = this.#options.projectRoots();
-    if (isRecord(config)) {
+    // Each Claude account Octant runs with its own folder keeps its own servers.
+    const folders = await this.#options.claudeFolders?.();
+    const directories = new Set([
+      this.#options.home,
+      ...(folders?.own === undefined ? [] : [folders.own]),
+      ...(folders?.accounts ?? []).slice(0, 64).flatMap((account) => account.directory ?? []),
+    ]);
+    for (const directory of directories) {
+      const config = await this.#readJson(join(directory, ".claude.json"), MAX_CLAUDE_GLOBAL_BYTES);
+      if (!isRecord(config)) continue;
       this.#collectClaudeServers(servers, identities, notes, config.mcpServers, "user");
       const projects = isRecord(config.projects) ? config.projects : {};
       for (const root of roots) {

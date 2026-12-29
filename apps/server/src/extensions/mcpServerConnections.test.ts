@@ -4,7 +4,11 @@ import type {
   ExtensionSnapshot,
   McpServerSignInView,
 } from "@octant/contracts";
-import { listMcpServerConnections, transportOf } from "./mcpServerConnections";
+import {
+  listMcpServerConnections,
+  transportOf,
+  withoutServerSummaries,
+} from "./mcpServerConnections";
 import type { McpConnectionObservation } from "./agentPluginMcpSessionManager";
 
 const extensionId = "44000000-0000-4000-8000-000000000002";
@@ -102,6 +106,23 @@ describe("the server connection listing", () => {
       }),
       expect.objectContaining({ serverName: "local", transport: "stdio", state: "ready" }),
     ]);
+  });
+
+  it("tells the host's own person what a server runs and the tools an open connection lists", async () => {
+    const { listing } = await list({
+      components: [server("remote"), server("local")],
+      observations: [
+        { extensionId, componentId: "local", state: "connected", tools: ["search", "read"] },
+      ],
+    });
+    expect(listing.servers).toMatchObject([
+      { summary: "https://mcp.example.com/mcp" },
+      { summary: "node server.js", tools: ["search", "read"] },
+    ]);
+    expect(listing.servers[0]).not.toHaveProperty("tools");
+    const told = withoutServerSummaries(listing).servers;
+    expect(told.map((entry) => "summary" in entry)).toEqual([false, false]);
+    expect(told[1]).toMatchObject({ serverName: "local", state: "connected" });
   });
 
   it("guides an older catalog Asana connection to the new setup without changing a hand-added server", async () => {

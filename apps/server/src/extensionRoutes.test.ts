@@ -1914,8 +1914,9 @@ describe("server connection status in Settings", () => {
   const target = { extensionId, componentId: "mcp-docs" };
 
   it("lists connections for a local window and a paired device, and lets only the window reconnect", async () => {
+    const row = { extensionId, componentId: "mcp-docs", serverName: "Docs", state: "ready" };
     const connections = {
-      list: vi.fn(async () => ({ servers: [] })),
+      list: vi.fn(async () => ({ servers: [{ ...row, summary: "node docs.js" }] as never })),
       reconnect: vi.fn(async () => ({ kind: "reconnecting" as const })),
     };
     const handler = createExtensionRouteHandler({
@@ -1926,10 +1927,13 @@ describe("server connection status in Settings", () => {
     });
     const listed = await handler(request("/api/extensions/connections", { kind: "list" }));
     expect(listed?.status).toBe(200);
-    expect(await listed?.json()).toEqual({ servers: [] });
-    expect(
-      (await handler(pairedDeviceRequest("/api/extensions/connections", { kind: "list" })))?.status,
-    ).toBe(200);
+    expect(await listed?.json()).toEqual({ servers: [{ ...row, summary: "node docs.js" }] });
+    // Another person's device sees how a server is, not what this host runs.
+    const paired = await handler(
+      pairedDeviceRequest("/api/extensions/connections", { kind: "list" }),
+    );
+    expect(paired?.status).toBe(200);
+    expect(await paired?.json()).toEqual({ servers: [row] });
     expect(connections.list).toHaveBeenCalledTimes(2);
 
     const remote = await handler(

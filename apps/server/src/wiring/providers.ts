@@ -393,6 +393,8 @@ export interface ConfiguredProviderDriverOptions {
   readonly planMcpServers?: (provider: McpPlanServerProvider) => ReadonlyArray<string>;
   /** The tools the person blocked for a provider in Settings, read at each launch. */
   readonly blockedTools?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
+  /** The provider's own MCP servers the person turned off for Octant, read at each launch. */
+  readonly ownServersOff?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
   /**
    * The person's provider telemetry and self-update switches, and the host
    * credentials they let through to a provider of this driver kind, read at
@@ -688,7 +690,11 @@ export function makeConfiguredProviderDriver(
   const blockedTools = options.blockedTools;
   const blockable = blockableToolProvider(instance.driverKind);
   if (blockedTools !== undefined && blockable !== undefined) {
-    driver = withBlockedTools(driver, () => blockedTools(blockable));
+    driver = withBlockedTools(
+      driver,
+      () => blockedTools(blockable),
+      () => options.ownServersOff?.(blockable) ?? [],
+    );
   }
   // The person's telemetry and self-update switches, and the credentials
   // they let through to this provider, ride on every launch; each driver
@@ -904,6 +910,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const blockedTools = (provider: BlockableToolProvider) =>
       blockedToolsService.toolsFor(provider);
+    const ownServersOff = (provider: BlockableToolProvider) =>
+      blockedToolsService.serversOffFor(provider);
     const providerOwnChannels = (driverKind: ProviderInstance["driverKind"]) =>
       providerOwnChannelsFromSettings(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -2547,6 +2555,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             protectedPaths: hostProtectedPaths,
             planMcpServers,
             blockedTools,
+            ownServersOff,
             providerOwnChannels,
             get claudeInstances() {
               return persistence.readProviderInstances();
@@ -2807,6 +2816,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       protectedPaths: hostProtectedPaths,
       planMcpServers,
       blockedTools,
+      ownServersOff,
       providerOwnChannels,
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,

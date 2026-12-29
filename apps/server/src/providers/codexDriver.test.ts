@@ -2501,6 +2501,41 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
+  it("starts a thread without the person's own servers they turned off for Octant, and leaves the rest alone", async () => {
+    const f = fixture({
+      configRead: async () => ({
+        config: { mcp_servers: { docs: { command: "docs" }, tracker: { command: "tracker" } } },
+      }),
+    });
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    // `ghost` is no longer in the person's config, so nothing is written for it;
+    // a tool blocked on a server that is off needs no entry of its own.
+    const switches = { ownServersOff: ["docs", "ghost"], blockedTools: ["docs__search"] };
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "full-access",
+        ...switches,
+      }),
+    );
+    await Effect.runPromise(
+      acquired.connection.resume({
+        sessionId: "session-resumed" as never,
+        resumeCursor: { driverKind: "codex", value: "thread-existing" },
+        executionPolicy: "full-access",
+        ...switches,
+      }),
+    );
+    for (const method of ["thread/start", "thread/resume"]) {
+      const input = f.calls.find((call) => call.method === method)?.input as {
+        readonly config?: { readonly mcp_servers?: unknown };
+      };
+      expect(input.config?.mcp_servers).toEqual({ docs: { enabled: false } });
+    }
+    await acquired.close();
+  });
+
   it("refuses to start a session with a blocked Codex tool its config cannot switch off", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");

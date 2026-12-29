@@ -296,6 +296,12 @@ export interface ClaudeOpenQueryInput {
    */
   readonly blockedTools?: readonly string[];
   /**
+   * The person's own Claude servers they turned off for Octant. Named in the
+   * launch's flag settings, so Claude Code never starts one and its files are
+   * not touched.
+   */
+  readonly ownServersOff?: readonly string[];
+  /**
    * What this session loads of the person's own Claude setup, already held to
    * what the driver supports for the session's mode and posture. Absent opens
    * the query with no setting sources, skills, agents, plugins, or MCP
@@ -1019,6 +1025,8 @@ export interface ClaudeFlagSettings {
   readonly autoMemoryEnabled?: false;
   readonly autoCompactWindow?: number;
   readonly allowedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
+  /** Merged with the person's own list and always winning over an allowlist. */
+  readonly deniedMcpServers?: ReadonlyArray<{ readonly serverName: string }>;
   readonly disableClaudeAiConnectors?: true;
   readonly env?: Readonly<Record<string, string>>;
 }
@@ -2046,6 +2054,11 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             );
             const flagSettings: ClaudeFlagSettings = {
               ...native.settings,
+              ...(input.ownServersOff === undefined || input.ownServersOff.length === 0
+                ? {}
+                : {
+                    deniedMcpServers: input.ownServersOff.map((serverName) => ({ serverName })),
+                  }),
               // Reading native sandbox settings must not turn disabled
               // account hooks or memory back on through the same home file.
               ...(input.strict === false && input.tools.includes("Bash")

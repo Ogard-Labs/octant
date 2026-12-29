@@ -646,7 +646,7 @@ args = ["-y", "docs-mcp"]
 
   it("leaves a configuration larger than 256KiB unread", async () => {
     const found = discovery({
-      [`${HOME}/.claude.json`]: `{"mcpServers":{"huge":{"command":"${"x".repeat(256 * 1024)}"}}}`,
+      [`${HOME}/.gemini/settings.json`]: `{"mcpServers":{"huge":{"command":"${"x".repeat(256 * 1024)}"}}}`,
     });
     expect(await found.list()).toEqual({ servers: [], plugins: [], notes: [] });
   });
@@ -702,6 +702,36 @@ describe("what the person's own runtime files say about compacting", () => {
     expect(defaults.claude).toEqual({ autoCompact: false, autoCompactWindow: 180_000 });
     expect(defaults.claudeAccounts).toEqual([
       { providerInstanceId: workId, name: "Work", autoCompact: true, autoCompactWindow: 400_000 },
+    ]);
+  });
+
+  it("finds the servers of each Claude account's own folder, however long the file's history is", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude.json`]: JSON.stringify({
+          mcpServers: { docs: { command: "docs" } },
+          history: "x".repeat(300 * 1024),
+        }),
+        [`${WORK}/.claude.json`]: JSON.stringify({
+          mcpServers: { docs: { command: "docs" }, tracker: { command: "tracker" } },
+        }),
+      },
+      {
+        claudeFolders: {
+          own: undefined,
+          accounts: [
+            {
+              providerInstanceId: "35000000-0000-4000-8000-000000000001" as never,
+              name: "Work",
+              directory: WORK,
+            },
+          ],
+        },
+      },
+    );
+    expect((await found.list()).servers.map((server) => [server.origin, server.name])).toEqual([
+      ["claude-code", "docs"],
+      ["claude-code", "tracker"],
     ]);
   });
 

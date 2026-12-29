@@ -668,6 +668,24 @@ export function claudeBlockedToolNames(
   );
 }
 
+/** Claude's answer to a call of a server of its own the person turned off for Octant. */
+export const CLAUDE_SERVER_OFF_REFUSAL =
+  "This MCP server is turned off for Octant in Settings › MCP servers.";
+
+/**
+ * Whether a call reaches one of Claude Code's own servers the person turned
+ * off. Claude Code names a server's tools `mcp__server__tool`, with every
+ * character its tool names cannot hold written as an underscore.
+ */
+export function claudeCallsServerOff(
+  serversOff: ReadonlyArray<string> | undefined,
+  toolName: string,
+): boolean {
+  return (serversOff ?? []).some((server) =>
+    toolName.startsWith(`mcp__${server.replace(/[^A-Za-z0-9_-]/gu, "_")}__`),
+  );
+}
+
 export const CLAUDE_PLAN_MCP_SERVER_REFUSAL =
   'This MCP server is not allowed with Plan access. Mark it "Read-only — allowed with Plan access" in Settings to use it here.';
 
@@ -4393,6 +4411,7 @@ function makeConnection(
         readonly outlivesTurn?: boolean;
         readonly levelChanges?: boolean;
         readonly blockedTools?: ReadonlyArray<string>;
+        readonly ownServersOff?: ReadonlyArray<string>;
       },
       signal: AbortSignal,
       resumeSessionId?: string,
@@ -4948,6 +4967,9 @@ function makeConnection(
           }
           expireClaudePreToolGrants(activeState, factories.authorityNow());
           if (blockedTools.includes(request.toolName)) return deny(CLAUDE_BLOCKED_TOOL_REFUSAL);
+          if (claudeCallsServerOff(input.ownServersOff, request.toolName)) {
+            return deny(CLAUDE_SERVER_OFF_REFUSAL);
+          }
           // The level this call is judged at: Plan once the thread moved
           // there inside the turn, whatever the session launched at. A call
           // whose grant the hook gave before that is refused here too.
@@ -5276,6 +5298,9 @@ function makeConnection(
           }
           expireClaudePreToolGrants(activeState, factories.authorityNow());
           if (blockedTools.includes(request.toolName)) return deny(CLAUDE_BLOCKED_TOOL_REFUSAL);
+          if (claudeCallsServerOff(input.ownServersOff, request.toolName)) {
+            return deny(CLAUDE_SERVER_OFF_REFUSAL);
+          }
           // Plan once the thread moved there inside the turn, whatever the
           // session launched at.
           const executionPolicy = claudeGateLevel(activeState, input.executionPolicy);
@@ -5917,6 +5942,9 @@ function makeConnection(
               tools: executionOptions.tools,
               ...(withheldTools === undefined ? {} : { withheldTools }),
               ...(blockedTools.length === 0 ? {} : { blockedTools }),
+              ...(input.ownServersOff === undefined || input.ownServersOff.length === 0
+                ? {}
+                : { ownServersOff: input.ownServersOff }),
               ...(nativeSetup === undefined ? {} : { nativeSetup }),
               ...(instructions === undefined ? {} : { instructions }),
               ...claudeAutoCompactWindow(input.compactionPoint),
@@ -6261,6 +6289,7 @@ function makeConnection(
               ...(input.outlivesTurn === true ? { outlivesTurn: true } : {}),
               ...(input.levelChanges === true ? { levelChanges: true } : {}),
               ...(input.blockedTools === undefined ? {} : { blockedTools: input.blockedTools }),
+              ...(input.ownServersOff === undefined ? {} : { ownServersOff: input.ownServersOff }),
             },
             signal,
             input.resumeCursor.value,

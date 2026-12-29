@@ -756,8 +756,11 @@ command or address and the same environment and headers, is one row that names
 every source. Distinct connections that share a name stay separate. The
 listing is read-only. The person adds each server explicitly. Octant never
 writes to the other tools' files itself
-(the one way it changes an account's own tools is below). A configuration
-larger than 256KiB is left unread. The listing names each item
+(the one way it changes an account's own tools is below). Claude Code's file is
+read for the person's own folder and for the folder of each Claude account
+Octant runs. A configuration
+larger than 256KiB is left unread, except Claude Code's, which also keeps its
+history there and is read up to 8 MiB. The listing names each item
 by an opaque id and shows a command line or address, never a path or a
 value. Adding a found server is the same act as Add MCP server: `${VAR}`,
 `{env:VAR}`, and the tools' token variables are filled from the host environment
