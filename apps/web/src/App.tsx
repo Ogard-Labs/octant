@@ -365,7 +365,8 @@ import "./styles/panels.css";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
-import { sidebarFinishedThreads } from "./shell/runningNow";
+import { sidebarFailedThreads, sidebarFinishedThreads } from "./shell/runningNow";
+import { FailedThreadsContext } from "./threadBoard/failedThreads";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
@@ -8172,6 +8173,14 @@ function LaunchedShell(
     () => sidebarFinishedThreads(workingNowThreads, navigationModel.checkoutSidebarThreads),
     [navigationModel, workingNowThreads],
   );
+  const failedThreads = useMemo(
+    () => sidebarFailedThreads(workingNowThreads, navigationModel.checkoutSidebarThreads),
+    [navigationModel, workingNowThreads],
+  );
+  const failedThreadIds = useMemo(
+    () => new Set(failedThreads.map(({ thread }) => thread.threadId)),
+    [failedThreads],
+  );
   // Pinned Code rows have their own checkout details on Home.
   const pinnableThreads = useMemo(
     () =>
@@ -8898,9 +8907,10 @@ function LaunchedShell(
       needYou: inboxCount,
       includesNonThreads: nonThreadInboxCount > 0,
       working: runningThreadCount,
+      failed: failedThreads.length,
       finished: finishedThreads.length,
     }),
-    [finishedThreads, runningThreadCount, inboxCount, nonThreadInboxCount],
+    [failedThreads, finishedThreads, runningThreadCount, inboxCount, nonThreadInboxCount],
   );
   const homeActiveCodeProjects = useMemo(
     () =>
@@ -8971,6 +8981,7 @@ function LaunchedShell(
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
+    failedThreads,
     finishedThreads,
     pinnableThreads,
     workRequestClient,
@@ -14965,9 +14976,15 @@ function LaunchedShell(
                                                                                                             listedThreadActivity
                                                                                                           }
                                                                                                         >
-                                                                                                          {
-                                                                                                            shellWithAgentsModel
-                                                                                                          }
+                                                                                                          <FailedThreadsContext
+                                                                                                            value={
+                                                                                                              failedThreadIds
+                                                                                                            }
+                                                                                                          >
+                                                                                                            {
+                                                                                                              shellWithAgentsModel
+                                                                                                            }
+                                                                                                          </FailedThreadsContext>
                                                                                                         </ListedThreadActivityContext>
                                                                                                       </CheckoutDraftComputerContext.Provider>
                                                                                                     </PrepareShutdownContext.Provider>

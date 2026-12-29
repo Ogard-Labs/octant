@@ -107,8 +107,9 @@ export interface RecentWorkReadSource {
   readonly listedInSidebar: boolean;
 }
 
-/** The threads the sidebar counts as Finished. */
+/** The threads the sidebar counts as Finished, and those it says Failed on. */
 export interface FinishedThreadsReadSource {
+  readonly failed?: ReadonlyArray<WorkingNowThread>;
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;

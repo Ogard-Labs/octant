@@ -870,9 +870,13 @@ latest first: a turn that ended and that the person has not opened since
 threads with No Project included, whichever thread is under Home, so a thread is
 on Home exactly when its row in the sidebar says Finished, and the two counts
 are equal. One the person pinned says it under **Pinned**. Opening a thread takes its row off Home as it leaves
-the sidebar's group. The Board and the Inbox ask another question, whether the
+the sidebar's group. Before them stand the threads whose row in the sidebar says
+**Failed**, latest first, with that mark and that word on their line, and the
+sentence under Home's title counts them on their own ("one failed and three
+finished since you looked"). They stay until another turn runs or the thread is
+settled, as in the sidebar. The Board and the Inbox ask another question, whether the
 thread is settled, and say so in their heading. This heading opens the Inbox,
-where the threads the Board lists as Finished stand, opened or not.
+where the threads that failed and those the Board lists as Finished stand, opened or not.
 Before this Home listed those too, and said "5 of 8" beside a sidebar with
 nothing under Finished.
 

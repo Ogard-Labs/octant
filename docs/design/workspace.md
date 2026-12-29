@@ -3675,6 +3675,11 @@ group heading. The title opens the thread.
   count and "Not settled yet"; a row has the title over what came of the thread (the
   files it changed and its pull request, or what it made, as Home says it; no line
   when the host knows of nothing), the Project and the age.
+  Above it, only while there is one, **Failed** lists in the same rows the threads
+  the Board holds as Paused because their latest turn failed, which is what their
+  sidebar row says; its heading says "Open one to see why". A thread the person
+  stopped is not among them. They are not asked about, so no count has them but
+  the list's own and the Finished filter's.
   A row opens the thread, and **Settle** at its end
   [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the

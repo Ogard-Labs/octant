@@ -1,4 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { ProjectNamed } from "../projects/ProjectMark";
@@ -13,6 +14,7 @@ import {
   type BoardEntry,
   type ThreadBoardSource,
 } from "../threadBoard/readThreadBoard";
+import { FailedThreadsContext } from "../threadBoard/failedThreads";
 import { revealRows } from "../threadBoard/revealRows";
 import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import {
@@ -32,6 +34,7 @@ const FINISHED_ROWS = 25;
 
 export interface InboxFinishedThreads {
   readonly status: "off" | "loading" | "ready" | "failed";
+  /** Those whose latest turn failed first, then the finished ones. */
   readonly threads: ReadonlyArray<BoardEntry>;
   /** Asks the Board's reads again, after a thread was settled here or brought back. */
   readonly reread: () => void;
@@ -39,14 +42,15 @@ export interface InboxFinishedThreads {
 
 /**
  * The threads whose turn ended and which are not settled, as the Board lists
- * them. `revision` is the window's existing change signal; nothing here
- * runs on a timer. A read that fails keeps the last list.
+ * them, and the ones it lists as Paused because that turn failed. `revision`
+ * is the window's existing change signal; nothing here runs on a timer. A read that fails keeps the last list.
  */
 export function useInboxFinishedThreads(
   source: ThreadBoardSource | undefined,
   revision: unknown,
 ): InboxFinishedThreads {
   const listedAt = useContext(ListedThreadActivityContext);
+  const failedThreads = useContext(FailedThreadsContext);
   const [cards, setCards] = useState<ReadonlyArray<BoardEntry>>();
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState(0);
@@ -81,22 +85,28 @@ export function useInboxFinishedThreads(
   }, [asked, available, revision, includeFolderThreads]);
   const listed = (cards ?? []).filter(
     (entry) =>
-      threadBoardCardGroup(entry) === "finished" &&
+      (isFinishedEntry(entry) ||
+        (threadBoardCardGroup(entry) === "paused" &&
+          failedThreads.has(String(entry.card.threadId)))) &&
       boardListsEntry(entry, { includeFolderThreads, coordinators: source?.coordinators }),
   );
   return {
     status: !available ? "off" : failed ? "failed" : cards === undefined ? "loading" : "ready",
-    threads: groupThreadBoardCards(listed, "status", { projects: [], listedAt }).flatMap(
-      (column) => column.cards,
-    ),
+    threads: groupThreadBoardCards(listed, "status", { projects: [], listedAt })
+      .flatMap((column) => column.cards)
+      .toSorted((left, right) => Number(isFinishedEntry(left)) - Number(isFinishedEntry(right))),
     reread: () => setAsked((count) => count + 1),
   };
 }
 
+function isFinishedEntry(entry: BoardEntry): boolean {
+  return threadBoardCardGroup(entry) === "finished";
+}
+
 /**
- * The finished threads under what needs an answer. Its own list with its own
- * count: a finished thread asks nothing, so neither the Inbox's count nor the
- * dock badge holds it.
+ * The finished threads under what needs an answer, and before them the ones
+ * whose latest turn failed. Each is its own list with its own count: neither
+ * asks anything, so neither the Inbox's count nor the dock badge holds them.
  */
 export function InboxFinishedSection(props: {
   readonly finished: InboxFinishedThreads;
@@ -114,39 +124,54 @@ export function InboxFinishedSection(props: {
       </OctantAlert>
     ) : null;
   }
-  const count = finished.threads.length;
-  const shown = all ? finished.threads : finished.threads.slice(0, FINISHED_ROWS);
+  const failed = finished.threads.filter((entry) => !isFinishedEntry(entry));
+  const ended = finished.threads.filter(isFinishedEntry);
+  const count = ended.length;
+  const shown = all ? ended : ended.slice(0, FINISHED_ROWS);
+  const row = (entry: BoardEntry) => (
+    <FinishedRow
+      entry={entry}
+      key={entry.threadId}
+      now={props.now}
+      onOpenThread={props.onOpenThread}
+      projectName={props.projectNames.get(String(entry.projectId))}
+      reread={finished.reread}
+      settleListed={props.settleListed}
+    />
+  );
   return (
-    <PageSection
-      ariaLabel={`Finished (${String(count)})`}
-      count={count}
-      label={threadBoardGroupLabel("finished")}
-      note={threadBoardGroupNote("finished")}
-    >
-      <ul className="page-list">
-        {shown.map((entry) => (
-          <FinishedRow
-            entry={entry}
-            key={entry.threadId}
-            now={props.now}
-            onOpenThread={props.onOpenThread}
-            projectName={props.projectNames.get(String(entry.projectId))}
-            reread={finished.reread}
-            settleListed={props.settleListed}
-          />
-        ))}
-      </ul>
-      {shown.length === count ? null : (
-        <OctantButton
-          onClick={(event) => revealRows(event.currentTarget, () => setAll(true))}
-          size="sm"
-          type="button"
-          variant="ghost"
+    <>
+      {failed.length === 0 ? null : (
+        <PageSection
+          ariaLabel={`Failed (${String(failed.length)})`}
+          count={failed.length}
+          label={THREAD_STATUS_PRESENTATION.failed.label}
+          note="Open one to see why"
         >
-          {`Show all ${String(count)}`}
-        </OctantButton>
+          <ul className="page-list">{failed.map(row)}</ul>
+        </PageSection>
       )}
-    </PageSection>
+      {count === 0 ? null : (
+        <PageSection
+          ariaLabel={`Finished (${String(count)})`}
+          count={count}
+          label={threadBoardGroupLabel("finished")}
+          note={threadBoardGroupNote("finished")}
+        >
+          <ul className="page-list">{shown.map(row)}</ul>
+          {shown.length === count ? null : (
+            <OctantButton
+              onClick={(event) => revealRows(event.currentTarget, () => setAll(true))}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {`Show all ${String(count)}`}
+            </OctantButton>
+          )}
+        </PageSection>
+      )}
+    </>
   );
 }
 

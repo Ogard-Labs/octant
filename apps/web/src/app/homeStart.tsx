@@ -197,6 +197,7 @@ export interface HomeStartInput {
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
   /** The threads the sidebar counts as Finished, of every kind. */
+  readonly failedThreads: ReadonlyArray<WorkingNowThread>;
   readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly folderTurnClient: FolderTurnClient;
@@ -646,6 +647,7 @@ function buildHomeReadSources(
     },
     board: { ...input.board, onOpenEntry: input.onOpenBoardEntry },
     finished: {
+      failed: input.failedThreads,
       threads: input.finishedThreads,
       projectNames: workingNowProjectNames,
       onOpenThread: openListed,
