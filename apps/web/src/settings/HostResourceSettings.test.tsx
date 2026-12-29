@@ -72,7 +72,7 @@ describe("computer resource settings", () => {
           "New work is paused, and Resume starts it again with Automatic limits on.",
         ),
       ).toBeVisible();
-      expect(screen.queryByText(/your limits apply as set/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/instead of always using your limits/)).not.toBeInTheDocument();
       view.unmount();
     },
   );

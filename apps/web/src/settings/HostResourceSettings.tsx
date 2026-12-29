@@ -421,7 +421,7 @@ export function HostResourceSettings({
           description={
             paused
               ? "New work is paused, and Resume starts it again with Automatic limits on."
-              : "Starts less work while the computer is busy; off, your limits apply as set."
+              : "Starts less work while this computer is busy, instead of always using your limits."
           }
           scope="host"
           settingId="resource-limits"

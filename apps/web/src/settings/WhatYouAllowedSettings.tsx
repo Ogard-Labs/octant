@@ -179,13 +179,14 @@ function RememberedWebsites(props: {
         : {})}
       title="Remembered websites"
     >
+      {/* The closed line already says none are remembered, so an empty list
+          is one line on how a site gets there. */}
       <p className="oct-meta">
-        You chose “Always allow” or “Allow all sites in this profile” when Browser asked. Forget one
-        and Browser asks you again next time.
+        {count === 0
+          ? "A site is listed here when you choose “Always allow” as Browser asks."
+          : "You chose “Always allow” or “Allow all sites in this profile” when Browser asked. Forget one and Browser asks you again next time."}
       </p>
-      {props.origins.length === 0 && props.profileSites.length === 0 ? (
-        <SettingsState kind="empty">No remembered websites.</SettingsState>
-      ) : (
+      {count === 0 ? null : (
         <div className="setgroup">
           {props.profileSites.map((site, index) => {
             const key = `${browserProfileKey(site.profile)}\0${site.origin}`;
