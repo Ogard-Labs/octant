@@ -1,5 +1,6 @@
 import type {
   AutomationEventSourceCheckpoint,
+  AutomationLifecycle,
   AutomationRun,
   AutomationWebhookDeliveryResult,
   UtcTimestamp,
@@ -16,8 +17,10 @@ const row = (minute: number, id: string): WebhookDeliveryRow => ({
   deliveryId: id,
   eventId: id,
 });
-const run = (minute: number, id: string) =>
+const run = (minute: number, id: string, state: Partial<AutomationRun> = {}) =>
   ({
+    lifecycle: "completed",
+    ...state,
     createdAt: at(minute),
     occurrence: { kind: "integration-event", source: { event: { id } } },
   }) as unknown as AutomationRun;
@@ -42,11 +45,13 @@ async function results(input: {
   readonly runs?: ReadonlyArray<AutomationRun>;
   readonly checkpoint?: AutomationEventSourceCheckpoint;
   readonly unstarted?: ReadonlyArray<AutomationUnstartedEvent>;
+  readonly lifecycle?: AutomationLifecycle;
   readonly reasons?: Parameters<typeof webhookDeliveryResults>[0]["leftOutReasons"];
 }): Promise<ReadonlyArray<AutomationWebhookDeliveryResult | undefined>> {
   return webhookDeliveryResults({
     rows: input.rows,
     createdAt: at(0),
+    lifecycle: input.lifecycle ?? "enabled",
     runs: input.runs ?? [],
     checkpoint: input.checkpoint ?? checkpoint({}),
     unstarted: input.unstarted ?? [],
@@ -98,21 +103,61 @@ describe("what came of each webhook delivery", () => {
   });
 
   it.each(["held", "needs-rearm"] as const)(
-    "says a delivery waits for a review while the routine is %s",
+    "says only what waits is held for a review while the routine is %s",
     async (phase) => {
+      // The routine stopped on more than it lets wait, so nobody knows whether
+      // its rules would have taken this one.
       expect(
         await results({
-          rows: [row(4, "since"), row(3, "waits"), row(2, "stopped-on"), row(1, "read")],
+          rows: [row(4, "since"), row(3, "waits"), row(2, "not-judged"), row(1, "read")],
           checkpoint: checkpoint({
             phase,
             pending: [pending("waits")],
-            observedWindow: ["read", "stopped-on", "waits"],
+            observedWindow: ["read", "not-judged", "waits"],
             seen: ["read", "waits"],
           }),
         }),
-      ).toEqual([undefined, "held", "held", undefined]);
+      ).toEqual([undefined, "held", undefined, undefined]);
     },
   );
+
+  it.each(["watching", "needs-rearm"] as const)(
+    "promises no run and no review for what waited when the routine was archived (%s)",
+    async (phase) => {
+      expect(
+        await results({
+          lifecycle: "archived",
+          rows: [row(2, "to-confirm"), row(1, "waits")],
+          runs: [run(3, "to-confirm", { lifecycle: "awaiting-confirmation" })],
+          checkpoint: checkpoint({ phase, pending: [pending("waits")] }),
+        }),
+      ).toEqual(["left-out", "left-out"]);
+    },
+  );
+
+  it("says a run started only once it has", async () => {
+    const cancelled = { lifecycle: "cancelled" } as const;
+    const sent = { ...cancelled, dispatchIntent: {} } as Partial<AutomationRun>;
+    expect(
+      await results({
+        rows: [
+          row(5, "queued"),
+          row(4, "asks"),
+          row(3, "called-off"),
+          row(2, "sent"),
+          row(1, "again"),
+        ],
+        runs: [
+          run(6, "queued", { lifecycle: "queued" }),
+          run(6, "asks", { lifecycle: "awaiting-confirmation" }),
+          run(6, "called-off", cancelled),
+          run(6, "sent", sent),
+          run(7, "again"),
+          run(6, "again", cancelled),
+        ],
+      }),
+    ).toEqual(["waiting", "waiting", "left-out", "started", "started"]);
+  });
 
   it("puts a run and a wait before an older answer about the same delivery", async () => {
     expect(

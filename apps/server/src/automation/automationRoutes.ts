@@ -86,7 +86,11 @@ import {
 } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
-import { webhookDeliveryResults, type WebhookDeliveryRow } from "./webhookDeliveryResults";
+import {
+  webhookDeliveryResults,
+  webhookRunResult,
+  type WebhookDeliveryRow,
+} from "./webhookDeliveryResults";
 import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
@@ -653,6 +657,7 @@ async function handleWebhookDeliveries(
     const results = await webhookDeliveryResults({
       rows,
       createdAt: definition.createdAt,
+      lifecycle: definition.lifecycle,
       runs: projection.listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES }).runs,
       checkpoint: projection.getEventSource(automationId),
       unstarted: projection.getUnstartedEvents(automationId),
@@ -684,7 +689,12 @@ async function handleWebhookDeliveries(
   }
   const run = dependencies.projection
     .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
-    .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
+    .runs.find(
+      (candidate) =>
+        automationRunEventSource(candidate)?.event.id === detail.eventId &&
+        // A run that has not started received no prompt.
+        webhookRunResult(candidate) === "started",
+    );
   const prompt =
     run === undefined || !isAutomationThreadRun(run)
       ? undefined

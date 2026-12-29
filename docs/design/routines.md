@@ -365,8 +365,13 @@ host that could miss the handoff evidence.
   reason only when it is certain. Where the copy is gone or cut before what a
   rule reads, the record of the replay key is gone, the rules were edited
   since, or a re-arm skipped the delivery, the row says only that it started
-  no run. A delivery the routine has not looked at yet says **Accepted**, as
-  every accepted one does from an older host. Refresh stands on the Events part's line. Opening one shows its method,
+  no run, and so does one that still waited when the routine was archived. A
+  run that is queued or asks for the person's confirmation has not started, so
+  its delivery waits, and one cancelled before it was sent off started none. A
+  delivery the routine has not judged yet says **Accepted**: it came since the
+  last look, is held back while its folding is open, or was among more than the
+  routine lets wait, which stopped it. So does every accepted one from an older
+  host. Refresh stands on the Events part's line. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only. The dialog uses the available

@@ -468,8 +468,12 @@ describe("automation routes", () => {
         sourceLabel: "Pull requests",
       },
     } as never);
+    let lifecycle = "completed";
     const run = {
       ...automationRunForDefinition(definition),
+      get lifecycle() {
+        return lifecycle;
+      },
       occurrence: {
         kind: "integration-event",
         automationId: definition.id,
@@ -577,6 +581,12 @@ describe("automation routes", () => {
     });
     expect(opened.prompt).toContain("Review the pull request.");
     expect(opened.prompt).toContain("GitHub pull_request delivery");
+    // A run that still waits for the person's confirmation has received nothing.
+    lifecycle = "awaiting-confirmation";
+    expect(
+      await json(await handler(getRequest(path("&deliveryId=delivery-1")))),
+    ).not.toHaveProperty("prompt");
+    lifecycle = "completed";
     // A delivery that started no run of this routine shows no prompt.
     expect(
       await json(await handler(getRequest(path("&deliveryId=delivery-2")))),

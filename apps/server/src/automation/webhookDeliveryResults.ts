@@ -1,5 +1,6 @@
 import type {
   AutomationEventSourceCheckpoint,
+  AutomationLifecycle,
   AutomationRun,
   AutomationWebhookDeliveryResult,
   UtcTimestamp,
@@ -22,30 +23,44 @@ export type WebhookLeftOutReasons = (
 ) => Promise<ReadonlyMap<string, WebhookLeftOutReason>>;
 
 /**
+ * How far a run that carries an event got. One that waits for its turn, or for
+ * the person's confirmation, has started nothing yet, and one cancelled before
+ * it was sent off never will.
+ */
+export function webhookRunResult(run: AutomationRun): "started" | "waiting" | "left-out" {
+  if (run.lifecycle === "queued" || run.lifecycle === "awaiting-confirmation") return "waiting";
+  return run.lifecycle === "cancelled" && run.dispatchIntent === undefined ? "left-out" : "started";
+}
+
+/**
  * What came of each accepted delivery for one routine, by its place in the
  * log's rows (newest first). Read from what the host already keeps, and
  * nothing is stored. A row gets a reason only when that is certain, and no
- * result at all when the routine has not looked at its delivery.
+ * result at all when the routine has not judged its delivery: it has not
+ * looked since, holds it back while its folding is open, or stopped on more
+ * than it lets wait.
  */
 export async function webhookDeliveryResults(input: {
   readonly rows: ReadonlyArray<WebhookDeliveryRow>;
   readonly createdAt: UtcTimestamp;
+  readonly lifecycle: AutomationLifecycle;
   readonly runs: ReadonlyArray<AutomationRun>;
   readonly checkpoint: AutomationEventSourceCheckpoint | undefined;
   readonly unstarted: ReadonlyArray<AutomationUnstartedEvent>;
   readonly leftOutReasons: WebhookLeftOutReasons;
 }): Promise<ReadonlyArray<AutomationWebhookDeliveryResult | undefined>> {
   const { checkpoint } = input;
-  const runsAt = new Map<string, ReadonlyArray<number>>();
+  const runsOf = new Map<string, ReadonlyArray<AutomationRun>>();
   for (const run of input.runs) {
     const id = automationRunEventSource(run)?.event.id;
-    if (id !== undefined) runsAt.set(id, [...(runsAt.get(id) ?? []), Date.parse(run.createdAt)]);
+    if (id !== undefined) runsOf.set(id, [...(runsOf.get(id) ?? []), run]);
   }
   const unstarted = new Map(input.unstarted.map((event) => [event.id, event]));
   const pending = new Set(checkpoint?.pending.map((event) => event.id));
-  const window = new Set(checkpoint?.observedWindow);
-  const seen = new Set(checkpoint?.seen);
   const stopped = checkpoint?.phase === "held" || checkpoint?.phase === "needs-rearm";
+  // An archived routine never looks again and takes no confirmation, so what
+  // waits there starts nothing.
+  const archived = input.lifecycle === "archived";
   const createdAt = Date.parse(input.createdAt);
   // A sender may send one id again once the seven days it is remembered for
   // are over. What came of it then says nothing about the later delivery, nor
@@ -58,9 +73,15 @@ export async function webhookDeliveryResults(input: {
     const next = nextAt.get(id);
     nextAt.set(id, row.at);
     const isOfRow = (at: number) => at >= row.at && (next === undefined || at < next);
-    if (runsAt.get(id)?.some(isOfRow)) return "started";
+    const runs = (runsOf.get(id) ?? []).filter((run) => isOfRow(Date.parse(run.createdAt)));
+    if (runs.length > 0) {
+      const came = new Set(runs.map(webhookRunResult));
+      if (came.has("started")) return "started";
+      const confirmable = !archived || runs.some((run) => run.lifecycle === "queued");
+      return came.has("waiting") && confirmable ? "waiting" : "left-out";
+    }
     const newest = next === undefined;
-    if (newest && pending.has(id)) return stopped ? "held" : "waiting";
+    if (newest && pending.has(id)) return archived ? "left-out" : stopped ? "held" : "waiting";
     const event = unstarted.get(id);
     if (event !== undefined && isOfRow(Date.parse(event.at))) {
       if (event.why === "first-check") return "before-first-check";
@@ -69,8 +90,6 @@ export async function webhookDeliveryResults(input: {
     }
     // It was there before the routine, whose first look has been.
     if (checkpoint?.baselineReady === true && row.at < createdAt) return "before-first-check";
-    // The routine stopped on more than it could take, this one among them.
-    if (newest && stopped && window.has(id) && !seen.has(id)) return "held";
     return undefined;
   });
   if (asked.length === 0) return results;
