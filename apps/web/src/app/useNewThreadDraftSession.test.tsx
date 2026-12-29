@@ -143,17 +143,20 @@ describe("useNewThreadDraftSession", () => {
     expect(clearCodeSelection).toHaveBeenCalled();
   });
 
-  it("invalidates earlier submission tokens when a newer draft transition starts", () => {
+  it("invalidates earlier submission tokens and clears busy state when a draft is discarded or reset", () => {
     const { result } = createSessionHook();
     let firstSubmit = 0;
     act(() => {
       firstSubmit = result.current.beginDraftCreate(THREAD_ROUTE.text);
+      result.current.setDraftCreating(true);
     });
     expect(result.current.isDraftCreateCurrent(THREAD_ROUTE.text, firstSubmit)).toBe(true);
+    expect(result.current.draftCreating).toBe(true);
 
     act(() => {
-      void result.current.resetNewTaskDraft(THREAD_ROUTE.text);
+      void result.current.resetNewTaskDraft(THREAD_ROUTE.text, undefined, "discarded");
     });
     expect(result.current.isDraftCreateCurrent(THREAD_ROUTE.text, firstSubmit)).toBe(false);
+    expect(result.current.draftCreating).toBe(false);
   });
 });

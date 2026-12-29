@@ -139,7 +139,12 @@ export function useNewThreadDraftSession({
   ): KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult> {
     const scope = newThreadDraftScope(mode);
     const token = advanceDraftTransition(mode);
-    if (outcome !== "sent") beginDraftCreate(mode);
+    if (outcome !== "sent") {
+      beginDraftCreate(mode);
+      // Superseding an in-flight submission stops its guarded finally block
+      // from clearing busy state, so release draftCreating right here.
+      setDraftCreating(false);
+    }
     const clear = () => {
       clearTodoStart();
       // Chat's welcome keeps its own text per pane, and only the pane that sent
