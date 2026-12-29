@@ -985,10 +985,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. A Chat or Code
-  thread's own menu (the **…** Thread actions button) stands in the pane's
+  header), above Close pane, through the same handlers. A thread's
+  own menu (the **…** Thread actions button) stands in the pane's
   header, before the panel toggles; the receipt line an action leaves stays
-  above the transcript. In both modes it leads with the row's **Pin to
+  above the transcript. In every mode it leads with the row's **Pin to
   sidebar**, **Settle** and **Snooze…**, in the row's own words and through its
   handlers, so a thread just read is put away from where it was read
   (maintainer decision, 2026-12-23). Under a line come **Share as link…**,

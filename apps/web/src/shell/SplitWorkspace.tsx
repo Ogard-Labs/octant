@@ -762,10 +762,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     (surface.kind === "draft-thread" ||
       (surface.kind === "welcome" && surface.mode !== THREAD_ROUTE.text));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
-  // A text or checkout thread's menu stands in its header, before the panel
+  // A thread's menu stands in its header, before the panel
   // toggles. The place is offered only while the header's lead is drawn.
-  const offersThreadActions =
-    surface.kind === "thread" && surface.mode !== THREAD_ROUTE.folder && (showHeader || showTabs);
+  const offersThreadActions = surface.kind === "thread" && (showHeader || showTabs);
   const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the

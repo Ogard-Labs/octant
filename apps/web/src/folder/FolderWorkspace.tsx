@@ -1,3 +1,6 @@
+import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
+import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -353,6 +356,7 @@ import { TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
+  TurnResendAction,
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
@@ -725,6 +729,8 @@ function FolderTurnHeader(props: {
   readonly previousStrictKept?: StrictKeptProtections | undefined;
   readonly onStopTurn?: () => void;
   readonly providerGroups: ReadonlyArray<PickerGroup>;
+  /** The thread's last turn, the one a failure still offers to send again. */
+  readonly latest: boolean;
   /** Puts the stopped turn's prompt back in the composer to send again. */
   readonly onRestorePrompt?: (prompt: string) => void;
   /** The thread's resume record, when it names this turn's stop. */
@@ -775,6 +781,12 @@ function FolderTurnHeader(props: {
         running={props.turn.status === "accepted" || props.turn.status === "running"}
         {...(props.onStopTurn === undefined ? {} : { onStop: props.onStopTurn })}
       />
+      {usageLimit !== undefined ||
+      props.onRestorePrompt === undefined ||
+      !props.latest ||
+      (outcome !== "failed" && outcome !== "interrupted") ? null : (
+        <TurnResendAction onResend={() => props.onRestorePrompt?.(props.turn.prompt)} />
+      )}
       {usageLimit === undefined ? null : (
         <UsageLimitNotice
           limit={usageLimit}
@@ -979,6 +991,8 @@ export interface FolderWorkspaceProps {
   readonly automationClient?: AutomationClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Its hand-off was written, from the thread's own menu. */
+  readonly onThreadHandedOff?: (outcome: ThreadHandOffOutcome) => void;
   /** Opens the dock's Canvas tool on this Canvas; a Canvas drawn in the thread offers it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   /** The remote reader opens the same Canvas without a local sidebar. */
@@ -1270,6 +1284,8 @@ function withoutHostTools(props: FolderWorkspaceProps): FolderWorkspaceProps {
 
 export function FolderWorkspace(given: FolderWorkspaceProps) {
   const replyDetailLevel = useContext(ReplyDetailContext);
+  // The pane header's place for the thread's own menu, as a text thread has.
+  const headerActionsPlace = useContext(ThreadHeaderActionsContext);
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverFolderProject = serverCodeProjectFor(
     useServerCodeProjects().folderProjects,
@@ -3958,6 +3974,25 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           <h1 className="sr-only">{props.title}</h1>
+          {/* In the pane's header where one is drawn, as in a text thread. */}
+          {readOnly ? null : (
+            <div className="conversation-workspace__thread-actions thread-column">
+              <ThreadHeaderActionsMenu
+                mode={THREAD_ROUTE.folder}
+                threadId={String(props.threadId)}
+                title={props.title}
+                {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
+                {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+                {...(props.windowCapability === undefined
+                  ? {}
+                  : { windowCapability: props.windowCapability })}
+                {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+                {...(props.onThreadHandedOff === undefined
+                  ? {}
+                  : { onHandedOff: props.onThreadHandedOff })}
+              />
+            </div>
+          )}
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (
               <ThreadArtifactsConfirm
@@ -4325,6 +4360,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                     : { onRestorePrompt: composerDraft.setDraft })}
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
+                                  latest={row.head === latestTurn}
                                   heldOn={heldOn}
                                   previousStrictKept={previousStrictKeptOf(row.head)}
                                   {...(readOnly ||
@@ -4416,6 +4452,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               : { onRestorePrompt: composerDraft.setDraft })}
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
+                            latest={row.turn === latestTurn}
                             heldOn={heldOn}
                             previousStrictKept={previousStrictKeptOf(row.turn)}
                             {...(readOnly ||

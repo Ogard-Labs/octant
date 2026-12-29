@@ -561,7 +561,7 @@ numbered steps stay one item per line in the rich text between headings, and
 the provider's top heading level sits one under the document's title, so no
 section is set larger than the title (flattened, a code block read as prose and
 a list ran onto one line). **Hand off…** opens one dialog wherever it is
-chosen, in a Chat or Code thread's Thread actions and in a row's More alike (a
+chosen, in a thread's Thread actions and in a row's More alike (a
 row once wrote the document at once with only a notice): it says what is
 written (what the thread is about, what was done and what is left), that it
 is kept as a Canvas of the thread and opens beside it, and confirms with

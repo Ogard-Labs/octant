@@ -33,7 +33,7 @@ import type {
   ProjectProviderPolicy,
 } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
-import { Ellipsis, SquarePen } from "../ui/icons";
+import { Archive, Devices, Ellipsis, FolderInput, Image, RotateCcw, SquarePen } from "../ui/icons";
 import {
   Children,
   lazy,
@@ -338,6 +338,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       ? []
       : [
           {
+            icon: <Image aria-hidden="true" size={16} />,
             label: "Change icon…",
             value: "icon-change",
             disabled: !canChooseIcon,
@@ -346,8 +347,16 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           ...(iconDetails?.custom === true
             ? [
                 iconDetails.foundAvailable
-                  ? { label: "Use found icon", value: "icon-reset" }
-                  : { label: "Remove custom icon", value: "icon-reset" },
+                  ? {
+                      icon: <RotateCcw aria-hidden="true" size={16} />,
+                      label: "Use found icon",
+                      value: "icon-reset",
+                    }
+                  : {
+                      icon: <RotateCcw aria-hidden="true" size={16} />,
+                      label: "Remove custom icon",
+                      value: "icon-reset",
+                    },
               ]
             : []),
         ];
@@ -363,10 +372,26 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
     ...iconItems,
     ...(canAddToAnotherComputer
-      ? [{ label: "Add to another computer…", value: "add-to-computer" }]
+      ? [
+          {
+            icon: <Devices aria-hidden="true" size={16} />,
+            label: "Add to another computer…",
+            value: "add-to-computer",
+          },
+        ]
       : []),
-    ...(canRelink && !unavailable ? [{ label: "Relink folder", value: "relink" }] : []),
+    ...(canRelink && !unavailable
+      ? [
+          {
+            icon: <FolderInput aria-hidden="true" size={16} />,
+            label: "Relink folder",
+            value: "relink",
+          },
+        ]
+      : []),
     {
+      icon: <Archive aria-hidden="true" size={16} />,
+      startsGroup: true,
       label: props.project.type === THREAD_ROUTE.text ? "Archive" : "Archive Project",
       value: "archive",
     },

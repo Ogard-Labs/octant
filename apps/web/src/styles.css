@@ -1907,7 +1907,7 @@ html[data-octant-native-host="true"]
 .workspace-pane__grip {
   display: inline-flex;
   flex: 0 1 auto;
-  max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));
+  max-width: max(80%, 100% - var(--oct-space-12) - var(--oct-space-4));
   min-width: 0;
   min-height: 26px;
   align-items: center;

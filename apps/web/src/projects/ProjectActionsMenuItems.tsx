@@ -13,6 +13,19 @@ import {
   OctantMenuSubPopup,
   OctantMenuSubTrigger,
 } from "../ui/base/OctantMenu";
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  Devices,
+  FolderOpen,
+  Network,
+  Palette,
+  PanelLeft,
+  Pin,
+  PinOff,
+  RotateCcw,
+} from "../ui/icons";
 
 export interface ProjectActionsMenuProps {
   readonly canMoveDown: boolean;
@@ -78,10 +91,12 @@ export function ProjectActionsMenuItems(
       <OctantMenuPositioner className="outline-none window-no-drag">
         <OctantMenuPopup className="window-no-drag">
           <OctantMenuActionItem onClick={() => props.onOpen(project)}>
+            <FolderOpen aria-hidden="true" size={16} />
             Open Project
           </OctantMenuActionItem>
           {onNewCoordinator === undefined ? null : (
             <OctantMenuActionItem onClick={() => onNewCoordinator(project.id)}>
+              <Network aria-hidden="true" size={16} />
               New coordinator
             </OctantMenuActionItem>
           )}
@@ -89,10 +104,16 @@ export function ProjectActionsMenuItems(
           archived ||
           project.type !== THREAD_ROUTE.checkout ? null : (
             <OctantMenuActionItem onClick={() => onAddToAnotherComputer(project.id)}>
+              <Devices aria-hidden="true" size={16} />
               Add to another computer…
             </OctantMenuActionItem>
           )}
           <OctantMenuActionItem onClick={() => props.onMove(project.id, !project.pinned)}>
+            {project.pinned ? (
+              <PinOff aria-hidden="true" size={16} />
+            ) : (
+              <Pin aria-hidden="true" size={16} />
+            )}
             {project.pinned ? "Unpin Project" : "Pin Project"}
           </OctantMenuActionItem>
           {railPins === undefined ? null : (
@@ -103,6 +124,7 @@ export function ProjectActionsMenuItems(
                 ? { "aria-description": props.railFullReason, title: props.railFullReason }
                 : {})}
             >
+              <PanelLeft aria-hidden="true" size={16} />
               {railPinned ? "Unpin from rail" : "Pin to rail"}
             </OctantMenuActionItem>
           )}
@@ -110,6 +132,7 @@ export function ProjectActionsMenuItems(
             disabled={!props.canMoveUp}
             onClick={() => props.onReorder(project.id, project.pinned, props.previousProjectId)}
           >
+            <ArrowUp aria-hidden="true" size={16} />
             Move up
           </OctantMenuActionItem>
           <OctantMenuActionItem
@@ -118,11 +141,15 @@ export function ProjectActionsMenuItems(
               props.onReorder(project.id, project.pinned, undefined, props.nextProjectId)
             }
           >
+            <ArrowDown aria-hidden="true" size={16} />
             Move down
           </OctantMenuActionItem>
           {onColorChange === undefined ? null : (
             <OctantMenuSub>
-              <OctantMenuSubTrigger>Color</OctantMenuSubTrigger>
+              <OctantMenuSubTrigger>
+                <Palette aria-hidden="true" size={16} />
+                Color
+              </OctantMenuSubTrigger>
               <OctantMenuSubPopup>
                 <OctantMenuRadioGroup
                   onValueChange={(value) => {
@@ -150,6 +177,11 @@ export function ProjectActionsMenuItems(
           <OctantMenuActionItem
             onClick={() => (archived ? props.onRestore(project.id) : props.onArchive(project.id))}
           >
+            {archived ? (
+              <RotateCcw aria-hidden="true" size={16} />
+            ) : (
+              <Archive aria-hidden="true" size={16} />
+            )}
             {archived ? "Restore Project" : "Archive Project"}
           </OctantMenuActionItem>
         </OctantMenuPopup>

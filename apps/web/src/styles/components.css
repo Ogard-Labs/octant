@@ -1294,6 +1294,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   line-height: var(--oct-leading-detail);
 }
 
+.turn-header__resend {
+  margin: var(--oct-space-3) 0 0;
+}
+
 /* What a turn did, gathered on one quiet ground between the turn's header and
    its reply: a 34px row for each call with its mark, its name in the reading
    ink, its argument beside it in the meta ink and its time at the end. While a

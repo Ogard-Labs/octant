@@ -95,6 +95,7 @@ import {
   Share2,
   X,
 } from "../ui/icons";
+import { groupedCanvasMenu } from "./canvasOverflowMenu";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -3298,7 +3299,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const activeBlocks = canvasShareActiveBlocks(definition);
   const workbooks = activeBlocks.filter((block) => block.kind === "spreadsheet");
   const decks = activeBlocks.filter((block) => block.kind === "deck");
-  const overflowItems = [
+  const overflowItems = groupedCanvasMenu([
     ...(foldsTools && commentsAvailable
       ? [
           {
@@ -3510,7 +3511,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ]),
         ]
       : []),
-  ];
+  ]);
 
   const openCommentsOn = (blockId: string | undefined, rowId?: string) => {
     // A tool's pick moves no focus, so with the drawer already open focus is

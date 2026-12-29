@@ -85,7 +85,7 @@ describe("the line the thread header's tool row stands on", () => {
     // with the Project shown in that wider room, a long title at 900px was cut
     // shorter than before beside 120px of empty header.
     expect(rootRule(".workspace-pane__grip")).toContain(
-      squash("max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));"),
+      squash("max-width: max(80%, 100% - var(--oct-space-12) - var(--oct-space-4));"),
     );
   });
 

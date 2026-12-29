@@ -3422,6 +3422,16 @@ function renderNonCodeTab(
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <FolderWorkspace
                     transfer={transfer}
+                    {...(props.onThreadHandedOff === undefined
+                      ? {}
+                      : {
+                          onThreadHandedOff: (outcome: ThreadHandOffOutcome) =>
+                            props.onThreadHandedOff?.(
+                              String(tab.threadId),
+                              outcome,
+                              THREAD_ROUTE.folder,
+                            ),
+                        })}
                     {...(isFolderProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
                     {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}

@@ -2839,6 +2839,41 @@ describe("CheckoutWorkspace", () => {
 
     expect(screen.getAllByText(reason, { exact: false })).toHaveLength(1);
     expect(screen.queryByText(`Waiting · ${reason}`)).toBeNull();
+    expect(screen.getAllByText("Waiting")).toHaveLength(1);
+  });
+
+  it("marks a failed turn and puts its message back in the composer to send again", async () => {
+    const setPendingDraft = vi.fn();
+    render(
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "Update it",
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "The provider stopped before it answered.",
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+          setPendingDraft,
+        })}
+        threadId={threadId}
+      />,
+    );
+
+    expect(screen.getByText("Failed")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Edit and resend" }));
+    expect(setPendingDraft).toHaveBeenLastCalledWith("Update it", "Update it".length);
   });
 
   it("offers a new task in the Project when the provider refused to resume its session", async () => {

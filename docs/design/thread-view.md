@@ -40,6 +40,13 @@ polite announcement. At Answers only, the live line carries it while the
 command is hidden. Once the command finishes, its recorded result and call
 duration stay in the disclosure and an ongoing turn returns to its live line.
 
+The thread's last turn, when it failed or was cut off, ends with **Edit and
+resend**: the message goes back to the composer, before anything already written
+there, and nothing is sent until the person sends it, since the turn may have done
+part of the work. Chat offers **Retry** instead, and a usage limit its own notice.
+The line over the transcript that says what a Code turn waits on stays away when
+it would only repeat the header's word.
+
 A finished turn's duration ("Worked for 1m 5s") is drawn once, in the reply's
 foot line, never in the header or the fold's summary. A line narrower than
 380px leaves it out: at a phone's width the model's name, the time and the

@@ -303,6 +303,7 @@ import { TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
+  TurnResendAction,
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
@@ -1577,6 +1578,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // lost session) is waiting on nothing the person can click.
   const waitingState =
     openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
+  const newestMessage = props.controller.conversation.at(-1);
+  const waitingLine =
+    props.controller.providerRequests.length === 0 &&
+    props.controller.turnError !== undefined &&
+    // The parked turn's own row in the transcript already says why. Repeated
+    // here, a thread with three parked turns read the same sentence four times.
+    newestMessage?.text.includes(props.controller.turnError) !== true
+      ? `${waitingState.label} · ${props.controller.turnError}`
+      : props.controller.providerAnswerRefusal === undefined
+        ? waitingState.label
+        : `${waitingState.label} · ${props.controller.providerAnswerRefusal}`;
   const heldOn = busy ? openAsk : undefined;
   const followUpRoute: FollowUpRouteInput = {
     activeTurn: busy,
@@ -2942,23 +2954,18 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
 
           {props.controller.turnStatus === "waiting" ? (
             props.controller.turnUsageLimit === undefined &&
-            (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
+            (readOnly || props.controller.turnErrorCategory !== "tools-changed") &&
+            // The parked turn's own header says the same word; with nothing to
+            // add here, "Waiting" stood twice.
+            !(
+              newestMessage?.role === "assistant" &&
+              newestMessage.status === "waiting" &&
+              waitingLine === waitingState.label &&
+              !(parkedTurn && props.onNewThreadInProject !== undefined)
+            ) ? (
               <div className="checkout-workspace__waiting thread-column" role="status">
                 <StatusMark state={waitingState} />
-                <span>
-                  {props.controller.providerRequests.length === 0 &&
-                  props.controller.turnError !== undefined &&
-                  // The parked turn's own row in the transcript already says
-                  // why. Repeated here, a thread with three parked turns read
-                  // the same sentence four times.
-                  props.controller.conversation
-                    .at(-1)
-                    ?.text.includes(props.controller.turnError) !== true
-                    ? `${waitingState.label} · ${props.controller.turnError}`
-                    : props.controller.providerAnswerRefusal === undefined
-                      ? waitingState.label
-                      : `${waitingState.label} · ${props.controller.providerAnswerRefusal}`}
-                </span>
+                <span>{waitingLine}</span>
                 {parkedTurn && props.onNewThreadInProject !== undefined ? (
                   <OctantButton
                     onClick={() => props.onNewThreadInProject?.(thread.projectId)}
@@ -3788,6 +3795,25 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       }}
                                     />
                                   )}
+                                  {(message.status === "failed" ||
+                                    message.status === "interrupted") &&
+                                  !stopped &&
+                                  !readOnly &&
+                                  message.id === newestReplyId &&
+                                  turnUserMessage !== undefined ? (
+                                    <TurnResendAction
+                                      onResend={() => {
+                                        const next = composerAfterRewind(
+                                          turnUserMessage.text,
+                                          draft,
+                                        );
+                                        draftRevisionRef.current += 1;
+                                        setDraft(next);
+                                        props.controller.setPendingDraft?.(next, next.length);
+                                        textareaRef.current?.focus();
+                                      }}
+                                    />
+                                  ) : null}
                                   {/* Only an incomplete turn is live; one held on the
                             person keeps its status in the header. */}
                                   <TurnLiveLine
