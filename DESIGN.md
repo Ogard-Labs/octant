@@ -1835,8 +1835,9 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-The list stands under its states by default (Settings › Sidebar › Headings in the
-thread list; maintainer decision, 2026-12-23): **Pinned**, **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
+The list has no state headings by default (maintainer decision, 2026-12-26): **Pinned**
+stands over the pins, and the rest is one run. Settings › Sidebar › Headings in the
+thread list groups that run under **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
 and **Settled** are docked at the foot of the sidebar, in both arrangements and with
 Headings off as well, so what runs keeps one place while the list scrolls (maintainer
 decision, 2026-12-26). The foot has no line over it; an open group shows its rows

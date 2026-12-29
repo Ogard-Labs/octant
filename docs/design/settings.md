@@ -801,7 +801,7 @@ hidden, so its row says "Always shown" in the menu's place, a row the sidebar ca
 yet says what it waits for beside its name ("Appears once GitHub is connected",
 2026-12-28), and only the
 workspace destinations (Agents, Automations, Artifacts) can wait under More;
-Headings in the thread list, on by default, sidebar background, **Thread groups**
+Headings in the thread list, off by default, sidebar background, **Thread groups**
 ([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
 Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
 **Sort new threads into groups**, off by default; off, it keeps the groups and rules; the

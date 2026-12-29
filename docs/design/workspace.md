@@ -596,25 +596,26 @@ Leave those older choices intact. Use **Activity** if there is no saved choice.
 The stored values are `status` for Activity, `off` for Projects and `folders`
 for Groups. Treat an older `on` as Activity.
 
-By default the list stands under its state headings (maintainer decision,
-2026-12-23): **Pinned**, which also holds the coordinators, **Needs you** (an
-approval or an answer), **Working** (a running turn), **Finished** (a turn that
+By default the list has one heading, **Pinned**, which also holds the
+coordinators (maintainer decision, 2026-12-26). The rest follows with no heading
+of its own in the order a person acts on it: the threads waiting on the person
+first, then every other thread newest first. Newest first counts from
+when a thread last moved, which a pin, a rename, a snooze and the Undo of a
+Settle do not change
+([Thread visibility and completion](#thread-visibility-and-completion)).
+"Threads" is said once, by the list's
+toolbar. The pins end at a gap: 16px, one step past the 12px between any
+two groups, since no heading shows where they end. A run with no heading keeps
+the name **Threads** for a screen reader, which is not drawn.
+Settings › Sidebar › Headings in the thread list groups that run under state
+headings instead, and a choice saved before the default changed is kept:
+**Needs you** (an approval or an answer), **Finished** (a turn that
 ended and that the person has not opened since) and **Earlier** (everything
 else, a Code thread waiting on its pull request and an unread thread that
 failed or reached a limit among them, each with its own word on its row), newest
 first within each. A thread
-appears once, under the first heading that holds it. Newest first counts from
-when a thread last moved, which a pin, a rename, a snooze and the Undo of a
-Settle do not change
-([Thread visibility and completion](#thread-visibility-and-completion)).
-Settings › Sidebar › Headings in the thread list turns them off, and a choice
-saved before they became the default is kept. The list then keeps the
-**Pinned** heading alone, and the rest follows with no heading of its own in
-the order a person acts on it: the threads waiting on the person first, then
-every other thread newest first. "Threads" is said once, by the list's
-toolbar. The pins then end at a gap: 16px, one step past the 12px between any
-two groups, since no heading shows where they end. A run with no heading keeps
-the name **Threads** for a screen reader, which is not drawn. How the headings
+appears once, under the first heading that holds it. A running turn is under
+**Working** at the sidebar's foot, with the headings on or off. How the headings
 look and fold is in
 [Workspace presentation: Sidebar](workspace-presentation.md#sidebar).
 
