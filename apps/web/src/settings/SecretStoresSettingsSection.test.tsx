@@ -281,6 +281,41 @@ describe("SecretStoresSettingsSection", () => {
     expect(screen.queryByRole("button", { name: /Link/ })).not.toBeInTheDocument();
   });
 
+  it("names one thing to link first in both command lines left set up", async () => {
+    const { client } = fakeClient(viewOf(false), (command) =>
+      decodeSecretStoresResult(
+        command.kind === "read-aws-cli-key"
+          ? {
+              kind: "secret-stores-aws-cli-key",
+              reference: {
+                store: "onepassword",
+                accessKeyIdReference: "op://Private/AWS/access key id",
+                secretAccessKeyReference: "op://Private/AWS/secret access key",
+              },
+            }
+          : {
+              kind: "secret-stores-google-cli-account",
+              reference: {
+                store: "onepassword",
+                reference: REFERENCE,
+                serviceAccountEmail: "octant@example.iam.gserviceaccount.com",
+                scopes: ["https://www.googleapis.com/auth/cloud-platform.read-only"],
+              },
+            },
+      ),
+    );
+    render(<SecretStoresSettingsSection client={client} />);
+    const row = async (label: string) =>
+      (await screen.findByLabelText(label)).closest("[data-setting-id]");
+    for (const label of ["Access key ID item", "Secret access key item"]) {
+      expect(await row(label)).toHaveTextContent("Link a password manager first.");
+    }
+    expect(await row("Service-account JSON item")).toHaveTextContent(
+      "Link a password manager first.",
+    );
+    expect(screen.queryByText(/Link a store/)).toBeNull();
+  });
+
   it("is one group with one button until a store is linked, and one list after", async () => {
     const user = userEvent.setup();
     const { client } = fakeClient(viewOf(false), (command) =>

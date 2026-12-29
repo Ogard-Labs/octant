@@ -477,7 +477,7 @@ function McpClientSetupDialog(
                 {hasSavedSecret
                   ? "The saved secret is kept. Enter another item reference only to replace it."
                   : canLinkSecret
-                    ? "An item in your linked 1Password store. Octant checks it on this computer and keeps only a reference."
+                    ? "An item in your linked 1Password. Octant checks it on this computer and keeps only a reference."
                     : (linkFirst ??
                       "Link a password manager in Settings to choose a client secret. This form never takes the secret value.")}
               </span>

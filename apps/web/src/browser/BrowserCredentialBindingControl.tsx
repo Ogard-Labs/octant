@@ -749,8 +749,9 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
           >
             Review an item before saving permission for this exact website and Browser profile.
             Permission lasts up to eight hours, ends when Octant restarts, and does not renew from
-            website cookies. Store unlock and website sign-in are separate. Saving permission fills
-            nothing; filling and submitting each need your separate approval.
+            website cookies. Unlocking the password manager and signing in to the website are
+            separate. Saving permission fills nothing; filling and submitting each need your
+            separate approval.
           </OctantFormDialog>
         ) : null}
       </OctantDialogPresence>

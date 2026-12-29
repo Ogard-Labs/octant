@@ -396,8 +396,8 @@ export function GoogleCliAccountSettings({
             }
           >
             Allow gcloud commands in Octant&apos;s own shell to use short-lived tokens for this
-            account and these scopes. The service-account key remains in the linked store and
-            broker. The account&apos;s IAM roles can allow access to several Projects.
+            account and these scopes. The service-account key remains in the linked password manager
+            and broker. The account&apos;s IAM roles can allow access to several Projects.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

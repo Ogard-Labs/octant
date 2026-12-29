@@ -198,7 +198,7 @@ export function createSecretStoresService(
         if (!journaled({ name: "secret-store.unlinked", store, windowId })) {
           return secretStoresRefusal(
             "journal-unavailable",
-            "The store was unlinked, but the change could not be recorded.",
+            "The password manager was unlinked, but the change could not be recorded.",
           );
         }
         return viewFromBroker();

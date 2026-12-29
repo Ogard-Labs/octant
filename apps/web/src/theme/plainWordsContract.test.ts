@@ -462,6 +462,19 @@ describe("the interface says things in plain words", () => {
     ).toEqual([]);
   });
 
+  // docs/design/settings.md, Secret stores: what a person links is a password
+  // manager. "Link a store first." stood beside "Link a password manager
+  // first." for the same missing thing.
+  it("calls what a person links a password manager, never a store", () => {
+    const linking =
+      /^(settings\/(SecretStores|GoogleCli)|extensions\/McpClientSetup|providers\/ProviderLinkedKey|credentials\/|browser\/BrowserCredential)/;
+    expect(
+      sentencesSaying(/\b(a|the|linked|1Password) store\b|\bstore unlock\b/i).filter((sentence) =>
+        linking.test(sentence),
+      ),
+    ).toEqual([]);
+  });
+
   // DESIGN.md, Plain words: a loading state is its title alone. A message
   // under a spinner repeated its title on thirty screens ("Loading workspace"
   // over "Loading workspace."). A state that is only sometimes loading passes

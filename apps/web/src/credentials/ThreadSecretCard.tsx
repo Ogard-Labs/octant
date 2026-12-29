@@ -72,7 +72,7 @@ const FAILURES: Readonly<Record<ThreadSecretFailure, string>> = {
   locked: "Unlock 1Password on this computer, then try again, or enter the value.",
   missing: "Nothing was found there. Check it, or enter the value.",
   unavailable: "Octant could not save it. Try again, or enter the value.",
-  "not-linked": "1Password answers work only on this computer, with a linked store.",
+  "not-linked": "1Password answers work only on this computer, with 1Password linked.",
   "invalid-reference": "That reference does not name one secret. Check it, or enter the value.",
   "refused-by-strict": "Strict does not allow that. Choose a shorter time.",
   "lifetime-not-offered": "That time is not offered for this secret. Choose another.",

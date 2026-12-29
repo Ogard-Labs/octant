@@ -46,7 +46,9 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   "not-linked": t(
     "Link 1Password in Settings › Secret stores on the computer, then request a new card.",
   ),
-  changed: t("The linked store changed during lookup. Review it, then request a new card."),
+  changed: t(
+    "The linked password manager changed during lookup. Review it, then request a new card.",
+  ),
   unavailable: t(
     "1Password could not be reached on the computer. Request a new card to try again.",
   ),

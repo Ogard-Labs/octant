@@ -4355,7 +4355,7 @@
   "The link could not be copied.": "Linket kunne ikke kopieres.",
   "The link could not be revoked.": "Linket kunne ikke tilbagekaldes.",
   "The link named a branch Octant can't use, so the draft starts from your usual branch.": "Linket angav en branch, Octant ikke kan bruge, så udkastet starter fra din sædvanlige branch.",
-  "The linked store changed during lookup. Review it, then request a new card.": "Det tilknyttede lager blev ændret under opslaget. Gennemgå det, og bed om et nyt kort.",
+  "The linked password manager changed during lookup. Review it, then request a new card.": "Den tilknyttede adgangskodeadministrator blev ændret under opslaget. Gennemgå den, og bed om et nyt kort.",
   "The list of owners changed, so the unlock session ended.": "Listen over ejere er ændret, så oplåsningssessionen sluttede.",
   "The list of your computers and devices is full. Sign out everywhere, then sign in again.": "Listen over dine computere og enheder er fuld. Log ud alle steder, og log ind igen.",
   "The listener could not be reached.": "Kunne ikke få forbindelse til den adresse, computeren lytter på.",

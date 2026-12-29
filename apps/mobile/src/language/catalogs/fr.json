@@ -4355,7 +4355,7 @@
   "The link could not be copied.": "Impossible de copier le lien.",
   "The link could not be revoked.": "Impossible de révoquer le lien.",
   "The link named a branch Octant can't use, so the draft starts from your usual branch.": "Le lien nommait une branche qu’Octant ne peut pas utiliser : le brouillon part de votre branche habituelle.",
-  "The linked store changed during lookup. Review it, then request a new card.": "Le coffre lié a changé pendant la recherche. Vérifiez-le, puis demandez une nouvelle carte.",
+  "The linked password manager changed during lookup. Review it, then request a new card.": "Le gestionnaire de mots de passe lié a changé pendant la recherche. Vérifiez-le, puis demandez une nouvelle carte.",
   "The list of owners changed, so the unlock session ended.": "La liste des propriétaires a changé : la session de déverrouillage a pris fin.",
   "The list of your computers and devices is full. Sign out everywhere, then sign in again.": "La liste de vos ordinateurs et appareils est pleine. Déconnectez-vous partout, puis reconnectez-vous.",
   "The listener could not be reached.": "Impossible de joindre le listener.",

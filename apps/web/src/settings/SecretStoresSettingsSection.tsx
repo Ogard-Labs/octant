@@ -261,13 +261,13 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
         </SettingsSection>
       ) : linked ? (
         <SettingsSection
-          description="Octant keeps only an item's address and asks the store for the key each time. It never stores, logs, or shows the key."
+          description="Octant keeps only an item's address and asks the password manager for the key each time. Octant never stores, logs, or shows the key."
           title="Linked secret stores"
         >
           <div className="setgroup">
             {view.stores.map((store) => (
               <SettingRow
-                description={`${store.linked ? "Linked" : "Not linked"}${store.tool === "ready" ? " · Ready. The command line tool is installed and the store is unlocked." : ""}`}
+                description={`${store.linked ? "Linked" : "Not linked"}${store.tool === "ready" ? " · Ready. Its command line tool is installed and it is unlocked." : ""}`}
                 focused={props.focusedSetting === "secret-store-link"}
                 key={store.kind}
                 label={storeLabel(store)}
@@ -400,7 +400,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 items" above the fields it reads pointed at nothing yet. */}
             <SettingRow
               description={
-                linkedStore === undefined ? "Link a store first." : "The item holding the key ID."
+                linkedStore === undefined
+                  ? "Link a password manager first."
+                  : "The item holding the key ID."
               }
               htmlFor="secret-store-aws-key-id"
               label="Access key ID item"
@@ -421,7 +423,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             <SettingRow
               description={
                 linkedStore === undefined
-                  ? "Link a store first."
+                  ? "Link a password manager first."
                   : "The item holding the secret access key."
               }
               htmlFor="secret-store-aws-secret"
