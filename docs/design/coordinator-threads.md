@@ -911,7 +911,14 @@ workers itself.
   the exact repository (`owner/name`), pull request number, and current branch
   head revision (`headSha`). A check result observed against an older revision
   (`checksHeadSha !== headSha`) is reported as stale and never clears the
-  condition. A `thread-done` condition stays open until the host accepts
+  condition. The verdict comes only from the host's forge read of the pull
+  request's required checks. The pull request row the host keeps for its
+  lists counts every check, required or not, and can be older than the forge
+  read, so it never supplies or overrides a verdict: one red optional check
+  does not hold the condition open, and an all-passing row does not meet it.
+  That row shows one thing, that a verdict is out of date. If its head moved
+  while the host was reading, or has moved since, the check result reads as
+  stale for the new revision until the next forge read. A `thread-done` condition stays open until the host accepts
   settlement (`markedDoneAt` or host-recorded settlement). `Done when`
   conditions remain strictly separate from recorded worker prerequisite edges
   in the dependency graph.

@@ -600,7 +600,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(snapshot.doneWhen).toHaveLength(2);
     const prCondition = snapshot.doneWhen.find((item) => item.kind === "pull-request-checks-green");
     expect(prCondition?.met).toBe(false);
-    expect(prCondition?.staleRevision).toBe(true);
+    // The host has not read the forge. The saved row's check summary and
+    // revisions are not a required-checks verdict, so nothing is claimed.
+    expect(prCondition?.statusReason).toMatch(/not been read from the forge/i);
     const notesCondition = snapshot.doneWhen.find((item) => item.kind === "thread-done");
     expect(notesCondition?.met).toBe(false);
     expect(notesCondition?.settled).toBe(false);
@@ -2345,9 +2347,21 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     });
   });
 
-  it("refuses to mark Done when PR checks green in workspaceGraphSnapshot when independent checksHeadSha is missing", () => {
+  /**
+   * One coordinator whose Done when asks for green required checks on octo/site#42,
+   * one worker that owns that pull request, a saved pull request row and a forge.
+   */
+  function makeChecksHarness(input: {
+    readonly savedRow: () => {
+      readonly checks: "passing" | "pending" | "failing" | "unknown";
+      readonly headSha: string;
+    };
+    readonly forge?: () => {
+      readonly headSha: string;
+      readonly requiredChecks: "green" | "pending" | "failing";
+    };
+  }) {
     const { connection } = createDb();
-    const headSha = "a".repeat(40);
     const coordinator = makeThread(COORD_ID, {
       title: "Release 2.0",
       coordinator: true,
@@ -2362,15 +2376,13 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         ],
       },
     });
-    const worker = makeThread(SITE_ID, {
-      title: "Update site",
-      coordinatorThreadId: COORD_ID,
-    });
+    const worker = makeThread(SITE_ID, { title: "Update site", coordinatorThreadId: COORD_ID });
     const threads = new Map<string, ThreadWithCheckout>([
       [String(COORD_ID), coordinator],
       [String(SITE_ID), worker],
     ]);
-    let checksHeadSha: string | undefined = undefined;
+    const satisfied = new Map<string, string>();
+    const forge = input.forge;
     const service = new CoordinatorService({
       now: () => NOW_MS,
       uuid: () => randomUUID(),
@@ -2389,29 +2401,107 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       },
       startHostTurn: async () => ({ status: "refused", message: "unused" }),
       propose: () => ({ status: "refused", message: "unused" }),
-      workerPullRequestHead: () => ({
-        repositoryOwner: "octo",
-        repositoryName: "site",
-        number: 42,
-        state: "open",
-        checks: "passing",
-        headSha,
-        ...(checksHeadSha === undefined ? {} : { checksHeadSha }),
-      }),
+      wakes: {
+        decided: () => {},
+        settled: () => {},
+        open: () => [],
+        markDoneWhenSatisfied: (threadId, conditionKey) => {
+          satisfied.set(threadId, conditionKey);
+        },
+        resetDoneWhen: (threadId) => {
+          satisfied.delete(threadId);
+        },
+        satisfiedDoneWhen: () => new Map(satisfied),
+      },
+      ...(forge === undefined
+        ? {}
+        : {
+            observePullRequest: async () => {
+              const answer = forge();
+              return {
+                status: "observed" as const,
+                state: "open" as const,
+                repositoryOwner: "octo",
+                repositoryName: "site",
+                number: 42,
+                headSha: answer.headSha,
+                checksHeadSha: answer.headSha,
+                requiredChecks: answer.requiredChecks,
+              };
+            },
+          }),
+      workerPullRequestHead: () => {
+        const row = input.savedRow();
+        return {
+          repositoryOwner: "octo",
+          repositoryName: "site",
+          number: 42,
+          state: "open" as const,
+          checks: row.checks,
+          headSha: row.headSha,
+          checksHeadSha: row.headSha,
+        };
+      },
       counts: createCoordinatorCountStore(connection),
     });
+    const condition = () =>
+      decodeCoordinatorWorkspaceGraphSnapshot(service.workspaceGraphSnapshot(String(COORD_ID)))
+        .doneWhen[0];
+    return { service, satisfied, condition };
+  }
 
-    // Missing checksHeadSha MUST stay unmet (met: false).
-    const unverified = service.workspaceGraphSnapshot(String(COORD_ID));
-    expect(unverified?.doneWhen[0]?.met).toBe(false);
-    expect(unverified?.doneWhen[0]?.statusReason).toMatch(
-      /independently identify|checked revision/i,
+  it("never takes a required-checks verdict from the saved pull request row", async () => {
+    const head = "a".repeat(40);
+    // The saved row says every check passes on the current head. A required
+    // check that has not reported yet is not in that summary, so this is not
+    // "required checks green" until the forge says so.
+    const unread = makeChecksHarness({ savedRow: () => ({ checks: "passing", headSha: head }) });
+    await unread.service.sweep();
+    expect(unread.condition()?.met).toBe(false);
+    expect(unread.satisfied.size).toBe(0);
+
+    const read = makeChecksHarness({
+      savedRow: () => ({ checks: "passing", headSha: head }),
+      forge: () => ({ headSha: head, requiredChecks: "green" }),
+    });
+    expect(read.condition()?.met).toBe(false);
+    expect(read.condition()?.statusReason).toMatch(/not been read from the forge/i);
+    await read.service.sweep();
+    expect(read.condition()?.met).toBe(true);
+    expect(read.satisfied.size).toBe(1);
+  });
+
+  it("meets required checks green while an optional check is red", async () => {
+    const head = "a".repeat(40);
+    // The saved row summarises every check, so one red optional check makes
+    // it "failing". The forge read of required checks says green.
+    const harness = makeChecksHarness({
+      savedRow: () => ({ checks: "failing", headSha: head }),
+      forge: () => ({ headSha: head, requiredChecks: "green" }),
+    });
+    await harness.service.sweep();
+
+    expect(harness.satisfied.size).toBe(1);
+    expect(harness.condition()?.met).toBe(true);
+    expect(harness.condition()?.statusReason).toBe(
+      "Required checks passed on the current revision.",
     );
+  });
 
-    // Matching remote headSha + independent checksHeadSha satisfies the condition!
-    checksHeadSha = headSha;
-    const verified = service.workspaceGraphSnapshot(String(COORD_ID));
-    expect(verified?.doneWhen[0]?.met).toBe(true);
+  it("trusts the fresh forge head over an older saved pull request row", async () => {
+    const oldHead = "a".repeat(40);
+    const newHead = "b".repeat(40);
+    // The saved row was last refreshed before the worker pushed. The forge
+    // read is newer: it reports the new head, with green required checks.
+    const harness = makeChecksHarness({
+      savedRow: () => ({ checks: "pending", headSha: oldHead }),
+      forge: () => ({ headSha: newHead, requiredChecks: "green" }),
+    });
+    await harness.service.sweep();
+
+    expect(harness.satisfied.size).toBe(1);
+    expect(harness.condition()?.met).toBe(true);
+    expect(harness.condition()?.expectedHeadSha).toBe(newHead);
   });
 
   it("surfaces workerSpend and passive workerPendingRequests with exact requestKey in workspaceGraphSnapshot", () => {
@@ -2605,7 +2695,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(full?.earlierSpend).toMatchObject({ reportedUsd: 7.5, reportedWorkerCount: 2 });
   });
 
-  it("invalidates stale green Done when checks when the worker remote head advances to a newer failing SHA", async () => {
+  it("shows green Done when checks as stale once the worker remote head advances", async () => {
     const { connection } = createDb();
     const shaA = "a".repeat(40);
     const shaB = "b".repeat(40);
@@ -2689,8 +2779,11 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     );
     expect(failingSnap.doneWhen[0]?.met).toBe(false);
     expect(failingSnap.doneWhen[0]?.expectedHeadSha).toBe(shaB);
-    expect(failingSnap.doneWhen[0]?.observedHeadSha).toBe(shaB);
-    expect(failingSnap.doneWhen[0]?.statusReason).toMatch(/failing on the current revision/i);
+    // The checks the host read were for SHA A. The saved row's own summary
+    // counts every check, so it is never shown as a required-checks verdict.
+    expect(failingSnap.doneWhen[0]?.observedHeadSha).toBe(shaA);
+    expect(failingSnap.doneWhen[0]?.staleRevision).toBe(true);
+    expect(failingSnap.doneWhen[0]?.statusReason).not.toMatch(/failing/i);
   });
 
   it("preserves mixed spend classification ($1 recorded + $2 estimated + 1 unpriced) from usage_record_projection", () => {
@@ -2841,7 +2934,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(decoded.doneWhen[0]!.statusReason).toContain("before settling.");
   });
 
-  it("revalidates live worker PR head after an in-flight forge read so advancing from green SHA A to failing SHA B records 0 satisfactions and shows met: false", async () => {
+  it("treats a forge read as stale when the worker PR head advances while the read is in flight: 0 satisfactions and met: false", async () => {
     const { connection } = createDb();
     const shaA = "a".repeat(40);
     const shaB = "b".repeat(40);
@@ -2958,8 +3051,11 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(snapshot.doneWhen).toHaveLength(1);
     expect(snapshot.doneWhen[0]?.met).toBe(false);
     expect(snapshot.doneWhen[0]?.expectedHeadSha).toBe(shaB);
-    expect(snapshot.doneWhen[0]?.observedHeadSha).toBe(shaB);
-    expect(snapshot.doneWhen[0]?.statusReason).toMatch(/failing on the current revision/i);
+    // The forge answer was for SHA A, so it is stale for SHA B. No verdict is
+    // made up for SHA B from the saved row.
+    expect(snapshot.doneWhen[0]?.observedHeadSha).toBe(shaA);
+    expect(snapshot.doneWhen[0]?.staleRevision).toBe(true);
+    expect(snapshot.doneWhen[0]?.statusReason).not.toMatch(/failing/i);
   });
 
   it("revalidates live role eligibility and Ask before using consent after moveWorkerToModel during automatic first-turn fallback", async () => {

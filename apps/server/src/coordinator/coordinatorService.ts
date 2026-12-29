@@ -2909,63 +2909,40 @@ export class CoordinatorService {
       const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
       const observedAt = this.#ports.now();
       if (fact.status === "observed") {
+        // The forge answer stands. The saved pull request row counts every
+        // check, required or not, and can be older than the forge answer, so
+        // it never replaces a verdict. It is read before and after the forge
+        // call for one purpose: a row that moved in between means the answer
+        // may already be out of date.
         let effectiveFact = fact;
-        if (matchingWorkerPr !== undefined) {
-          const liveHeadSha = matchingWorkerPr.headSha;
-          const liveWorkerState: "open" | "merged" | "closed" =
+        if (workerPrBefore !== undefined && matchingWorkerPr !== undefined) {
+          const headAfter = matchingWorkerPr.headSha?.toLowerCase();
+          const headMoved =
+            workerPrBefore.headSha !== undefined &&
+            headAfter !== undefined &&
+            workerPrBefore.headSha.toLowerCase() !== headAfter &&
+            fact.headSha?.toLowerCase() !== headAfter;
+          const stateAfter: "open" | "merged" | "closed" =
             matchingWorkerPr.state === "draft" ? "open" : matchingWorkerPr.state;
-          const headShaConflict =
-            liveHeadSha !== undefined &&
-            ((fact.headSha !== undefined &&
-              liveHeadSha.toLowerCase() !== fact.headSha.toLowerCase()) ||
-              (fact.checksHeadSha !== undefined &&
-                liveHeadSha.toLowerCase() !== fact.checksHeadSha.toLowerCase()) ||
-              (workerPrBefore?.headSha !== undefined &&
-                workerPrBefore.headSha.toLowerCase() !== liveHeadSha.toLowerCase()));
-          const liveChecksChangedDuringRead =
-            matchingWorkerPr.checks !== undefined &&
-            matchingWorkerPr.checks !== workerPrBefore?.checks;
-          const liveChecksConflict =
-            matchingWorkerPr.checks !== undefined &&
-            fact.requiredChecks !== undefined &&
-            (matchingWorkerPr.checks === "failing" ||
-              (liveChecksChangedDuringRead && matchingWorkerPr.checks !== "passing"));
-          const liveStateConflict =
-            workerPrBefore !== undefined &&
-            workerPrBefore.state !== matchingWorkerPr.state &&
-            liveWorkerState !== fact.state;
-          if (headShaConflict || liveChecksConflict || liveStateConflict) {
-            const reconciledState = liveStateConflict ? liveWorkerState : fact.state;
-            const reconciledHeadSha = liveHeadSha ?? fact.headSha;
-            const liveChecksStatus: "failing" | "pending" | "unavailable" | undefined =
-              matchingWorkerPr.checks === "failing"
-                ? "failing"
-                : matchingWorkerPr.checks === "pending"
-                  ? "pending"
-                  : matchingWorkerPr.checks === "unknown"
-                    ? "unavailable"
-                    : undefined;
-            const reconciledChecks =
-              fact.requiredChecks === undefined
-                ? undefined
-                : (liveChecksStatus ?? fact.requiredChecks);
-            const reconciledChecksHeadSha =
-              liveChecksStatus !== undefined
-                ? (matchingWorkerPr.checksHeadSha ?? fact.checksHeadSha)
-                : fact.checksHeadSha;
+          const stateMoved =
+            workerPrBefore.state !== matchingWorkerPr.state && stateAfter !== fact.state;
+          const checksMovedOffPassing =
+            workerPrBefore.checks !== matchingWorkerPr.checks &&
+            matchingWorkerPr.checks !== "passing" &&
+            fact.requiredChecks === "green";
+          if (headMoved || stateMoved || checksMovedOffPassing) {
             effectiveFact = {
-              status: "observed",
-              state: reconciledState,
-              ...(fact.repositoryOwner === undefined
-                ? {}
-                : { repositoryOwner: fact.repositoryOwner }),
-              ...(fact.repositoryName === undefined ? {} : { repositoryName: fact.repositoryName }),
-              ...(fact.number === undefined ? {} : { number: fact.number }),
-              ...(reconciledHeadSha === undefined ? {} : { headSha: reconciledHeadSha }),
-              ...(reconciledChecksHeadSha === undefined
-                ? {}
-                : { checksHeadSha: reconciledChecksHeadSha }),
-              ...(reconciledChecks === undefined ? {} : { requiredChecks: reconciledChecks }),
+              ...fact,
+              ...(stateMoved ? { state: stateAfter } : {}),
+              // Checks read for the old head are stale for the new one. The
+              // policy sees the two revisions differ and leaves it unmet.
+              ...(headMoved && matchingWorkerPr.headSha !== undefined
+                ? { headSha: matchingWorkerPr.headSha }
+                : {}),
+              // Some check left passing during the read. Whether it is a
+              // required one is unknown, so green is not accepted this time
+              // and the next check reads the forge again.
+              ...(checksMovedOffPassing ? { requiredChecks: "unavailable" as const } : {}),
             };
           }
         }
@@ -4795,60 +4772,32 @@ export class CoordinatorService {
         continue;
       }
       const liveObserved = recorded?.fact;
-      // Never let a historical done-when observation on an older remote head
-      // (or stale check/merge state) override newer live worker PR evidence.
+      // The saved pull request row never supplies a required-checks verdict:
+      // it counts every check, required or not. It shows two things only.
+      // A head that moved since the forge read makes that read stale. And
+      // its state is a fact, so a pull request that has since merged or
+      // closed reads as such.
       const workerHeadChangedSinceObserved =
         workerPr?.headSha !== undefined &&
         recorded !== undefined &&
         recorded.workerHeadSha?.toLowerCase() !== workerPr.headSha.toLowerCase() &&
         liveObserved?.headSha?.toLowerCase() !== workerPr.headSha.toLowerCase();
-      const workerChecksChangedSinceObserved =
-        workerPr?.checks !== undefined &&
-        recorded !== undefined &&
-        ((recorded.workerChecks !== undefined && recorded.workerChecks !== workerPr.checks) ||
-          (recorded.workerChecks === undefined &&
-            (workerPr.checks === "failing" || workerPr.checks === "pending")));
       const workerStateChangedSinceObserved =
-        workerPr?.state !== undefined &&
+        workerPr !== undefined &&
         recorded !== undefined &&
         ((recorded.workerState !== undefined && recorded.workerState !== workerPr.state) ||
           (recorded.workerState === undefined &&
             liveObserved !== undefined &&
             liveObserved.state === "open" &&
             (workerPr.state === "merged" || workerPr.state === "closed")));
-      const liveMissingChecksForChecksItem =
-        item.kind === "pull-request-checks-green" &&
-        liveObserved !== undefined &&
-        liveObserved.requiredChecks === undefined &&
-        workerPr?.checks !== undefined;
-      const useWorkerPr =
-        workerPr !== undefined &&
-        (liveObserved === undefined ||
-          workerHeadChangedSinceObserved ||
-          workerChecksChangedSinceObserved ||
-          workerStateChangedSinceObserved ||
-          liveMissingChecksForChecksItem);
-      const workerRequiredChecks =
-        workerPr?.checks === "passing"
-          ? ("green" as const)
-          : workerPr?.checks === "failing"
-            ? ("failing" as const)
-            : workerPr?.checks === "pending"
-              ? ("pending" as const)
-              : undefined;
-      const observedState = useWorkerPr ? workerPr.state : liveObserved?.state;
-      const observedHeadSha = useWorkerPr ? workerPr.headSha : liveObserved?.headSha;
-      const observedChecksHeadSha = useWorkerPr
-        ? workerPr.checksHeadSha
-        : liveObserved?.checksHeadSha;
-      const observedRepoOwner = useWorkerPr
-        ? workerPr.repositoryOwner
-        : liveObserved?.repositoryOwner;
-      const observedRepoName = useWorkerPr ? workerPr.repositoryName : liveObserved?.repositoryName;
-      const observedNumber = useWorkerPr ? workerPr.number : liveObserved?.number;
-      const observedRequiredChecks = useWorkerPr
-        ? workerRequiredChecks
-        : liveObserved?.requiredChecks;
+      const observedState =
+        workerPr !== undefined && (liveObserved === undefined || workerStateChangedSinceObserved)
+          ? workerPr.state
+          : liveObserved?.state;
+      const observedHeadSha = workerHeadChangedSinceObserved
+        ? workerPr.headSha
+        : liveObserved?.headSha;
+      const observedChecksHeadSha = liveObserved?.checksHeadSha;
       if (item.kind === "pull-request-merged") {
         const met = observedState === "merged";
         results.push({
@@ -4875,11 +4824,11 @@ export class CoordinatorService {
         continue;
       }
       const checkMatch =
-        liveObserved === undefined && workerPr === undefined
+        liveObserved === undefined
           ? {
               status: "unavailable" as const,
               met: false as const,
-              reason: "Required checks have not been observed yet.",
+              reason: "Required checks have not been read from the forge yet.",
             }
           : matchPullRequestCheckEvidence({
               expected: {
@@ -4889,16 +4838,20 @@ export class CoordinatorService {
                 ...(observedHeadSha === undefined ? {} : { headSha: observedHeadSha }),
               },
               observed: {
-                ...(observedRepoOwner === undefined ? {} : { repositoryOwner: observedRepoOwner }),
-                ...(observedRepoName === undefined ? {} : { repositoryName: observedRepoName }),
-                ...(observedNumber === undefined ? {} : { number: observedNumber }),
-                ...(observedHeadSha === undefined ? {} : { headSha: observedHeadSha }),
-                ...(observedChecksHeadSha === undefined
+                ...(liveObserved.repositoryOwner === undefined
                   ? {}
-                  : { checksHeadSha: observedChecksHeadSha }),
-                ...(observedRequiredChecks === undefined
+                  : { repositoryOwner: liveObserved.repositoryOwner }),
+                ...(liveObserved.repositoryName === undefined
                   ? {}
-                  : { requiredChecks: observedRequiredChecks }),
+                  : { repositoryName: liveObserved.repositoryName }),
+                ...(liveObserved.number === undefined ? {} : { number: liveObserved.number }),
+                ...(liveObserved.headSha === undefined ? {} : { headSha: liveObserved.headSha }),
+                ...(liveObserved.checksHeadSha === undefined
+                  ? {}
+                  : { checksHeadSha: liveObserved.checksHeadSha }),
+                ...(liveObserved.requiredChecks === undefined
+                  ? {}
+                  : { requiredChecks: liveObserved.requiredChecks }),
               },
             });
       results.push({
