@@ -1132,7 +1132,8 @@ exports register the same drawing, but for the globe:
   access; a tablet or phone glyph is a kind of device or a viewport. A local
   server that is listening draws the live mark (`Radio`), not the screen.
 - The Environment button and the Environment tab: the letter i in a ring
-  (`Info`), what the panel is, facts about the thread.
+  (`Info`), what the panel is, facts about the thread. **Thread info** in the
+  composer is the thread itself, so it draws the hash a thread mention has (`Hash`).
 - Navigator wears the avatar chosen in [Settings](docs/design/settings.md).
   The default is a solid robot head with a ball on its antenna (`BotSparkle`).
   The 40 designs in `botAvatarDrawings.tsx` render inline in each window,
@@ -1165,9 +1166,12 @@ exports register the same drawing, but for the globe:
   upload arrow (`Upload`).
 - To-dos: ticked rows (`SquareCheck`), apart from the tick in a circle that
   says Finished and that settles a thread (`CircleCheck`).
-- Saved drafts: a bookmark (`Bookmark`). Decisions: a signpost (`Signpost`).
+- Saved drafts: a bookmark (`Bookmark`), and **Save draft**, which puts one
+  there, a disk (`Save`); a box is what Archive draws. Decisions: a signpost (`Signpost`).
 - A tree of files or Projects: branching rows (`ListTree`), apart from the
   panel glyphs beside it.
+- Compact session: a page of lines (`CompactLog`). The arrows that fold and
+  unfold mean only that, for the sidebar and for **Show as card**.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
   icon: they are the tab's context menu.
 - Goal: a target (`Target`), apart from the open issue's dot in a ring.
@@ -2876,7 +2880,8 @@ thread. Where a finger presses the rows (a coarse pointer) no key is drawn, on
 a row or in the footer, and each row is a control's height. A search with no match draws "Nothing matches." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
 rows were, starting at the rows' words, and the footer drops the keys that
-would act on a row. The New thread Project list's rows are the palette's
+would act on a row. Where the palette can still search the messages, that one row
+stands under the line and keeps its keys. The New thread Project list's rows are the palette's
 described rows, the Project's 16px mark in the icon column, each 48px: padded
 on their own they stood 51px and 52px and their words 12px right of that line. The palette's
 footer shows the keys that move (↑ ↓) and close
@@ -2894,7 +2899,8 @@ it, its keys at the row's end, with no "/" glyph and no group tag repeated on
 every row. The whole list is one grid, so names, descriptions and keys each
 share an edge from the first row to the last: a name takes what it needs up to
 half the row and the description has the rest. The `@` list and the subagents'
-model list stand on the same columns.
+model list stand on the same columns. A list that runs on past its float, here
+and in the palette, fades over its last 24px (`scroll-fade`).
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox

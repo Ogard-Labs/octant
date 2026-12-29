@@ -8,6 +8,9 @@ import type { PromptLinkInput } from "./promptLink";
 import { PromptLinkScopeContext } from "./promptLinkProjects";
 import type { ComposerStashBinding } from "./useComposerStash";
 
+/** Why a draft's rows wait: under each of them, so a dimmed row explains itself. */
+export const DRAFT_NEEDS_WORDS = "Write a message first.";
+
 /** Whether this window is Octant Nightly, whose links open Nightly. */
 export function isNightlyWindow(): boolean {
   return globalThis.window?.octantHost?.applicationIdentity?.flavor === "nightly";
@@ -71,19 +74,28 @@ export function usePromptLinkActions(binding: ComposerStashBinding): void {
     setRefused(undefined);
     void copyText(result.url);
   };
-  function action(label: string, input: PromptLinkInput) {
+  function action(label: string, carries: string, input: PromptLinkInput) {
+    const empty = input.words.trim().length === 0;
     return {
       about: "draft" as const,
       label,
       icon: <Link size={16} />,
-      disabled: input.words.trim().length === 0,
+      description: empty ? DRAFT_NEEDS_WORDS : carries,
+      disabled: empty,
       onSelect: () => void copy(input),
     };
   }
-  useRegisterComposerMenuAction("composer-prompt-link", action("Copy prompt link", alone));
+  useRegisterComposerMenuAction(
+    "composer-prompt-link",
+    action("Copy prompt link", "Opens a new thread with these words.", alone),
+  );
   useRegisterComposerMenuAction(
     "composer-prompt-link-with-project",
-    action("Copy prompt link with Project and model", withProject),
+    action(
+      "Copy prompt link with Project and model",
+      "Also picks this Project and model.",
+      withProject,
+    ),
   );
   useComposerNoticeSink(
     "composer-prompt-link",

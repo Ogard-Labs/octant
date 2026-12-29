@@ -85,7 +85,7 @@ single-click continuation, and preservation of the composer draft.
 In an existing thread, choose **+ → Thread info** in the composer to open the
 panel above the message, titled **Thread info** in the group label a menu names
 its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
-pressed while it is open, and **Continue elsewhere** and **Recap** say in a
+pressed while it is open and takes the focus back when Escape closes the panel, and **Continue elsewhere** and **Recap** say in a
 second line what they do, since their names alone did not (2026-12-28). It shows
 the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
@@ -93,7 +93,8 @@ the active thread’s
 composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
 answer the pointer across their whole width. A row is its name leading, and at
-the trailing edge its current value in muted ink and its arrow. The level in
+the trailing edge its current value in muted ink and one 16px arrow, the last thing in the row
+and the same on every row that opens something, **Continue elsewhere** too. The level in
 force heads the menu, its name over where it came from ("Matches your
 default"), and a hairline closes that group. A row that opens in place
 (**Access details**, **Credential commands**, **Active secrets**, **Provider cloud sessions**)
@@ -4123,7 +4124,7 @@ with choices, the question wraps in full above the provider and branch.
 The primary **Answer** button expands the
 numbered choices in place. Number keys apply only while choices are visible.
 **Reply…** opens the thread for a typed answer. Tool-call approvals retain
-**Deny** and **Approve**. Requests that need the thread or an agent's own
+**Deny** and **Allow once**. Requests that need the thread or an agent's own
 card still open there. A listed question replaces the generic wait reason
 while recovery and failing checks remain visible.
 

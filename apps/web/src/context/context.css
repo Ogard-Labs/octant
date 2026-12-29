@@ -351,7 +351,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.context-window-popover__facts dt,
 .context-window-popover__capabilities p > span:last-child {
   color: var(--octant-text-secondary);
 }
@@ -364,6 +363,14 @@
 
 .context-window-popover__capabilities p {
   margin: 0;
+}
+
+/* In the opened breakdown each kind of figure is a group of its own: the
+   window's parts, what is loaded, the thread's totals. */
+.context-window-popover__details > .context-window-popover__capabilities:not(:empty),
+.context-window-popover__details > .context-window-popover__facts:not(:empty) {
+  padding-top: 8px;
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .context-window-popover__limits,

@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
+import { ComposerAttachButton } from "./ComposerAttachButton";
+import { ComposerMenuActionProvider } from "./ComposerMenuActions";
 import { ThreadInfo, useThreadInfoAttention, useThreadInfoPanel } from "./ThreadInfo";
 
 function PendingReview(props: { readonly pending: boolean }) {
@@ -106,6 +109,26 @@ describe("ThreadInfo", () => {
     fireEvent.keyDown(screen.getByRole("region", { name: "Thread info" }), { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Thread info" })).toBeNull();
     expect(screen.getByRole("button", { name: "Thread info" })).toHaveFocus();
+  });
+
+  it("hands the focus back to the plus that opened it when it has no button of its own", async () => {
+    const user = userEvent.setup();
+    render(
+      <div className="composer-frame">
+        <ComposerMenuActionProvider offered>
+          <ComposerAttachButton onFileSelected={vi.fn()} onRefused={vi.fn()} />
+          <ThreadInfo>
+            <p>Saved commands</p>
+          </ThreadInfo>
+        </ComposerMenuActionProvider>
+      </div>,
+    );
+    const plus = await screen.findByRole("button", { name: "Add attachment or thread action" });
+    await user.click(plus);
+    await user.click(await screen.findByRole("menuitem", { name: "Thread info" }));
+    fireEvent.keyDown(screen.getByRole("region", { name: "Thread info" }), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Thread info" })).toBeNull();
+    expect(plus).toHaveFocus();
   });
 
   it("lists the thread's running subagents, then the earlier ones, and opens each", () => {

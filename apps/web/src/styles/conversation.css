@@ -781,7 +781,14 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
  */
 /* A float, as the `/` typeahead is (components.css paints it). */
 .thread-mention__typeahead {
+  display: flex;
   max-height: 260px;
+  flex-direction: column;
+}
+
+/* The list scrolls, not the float, so the fade at an edge takes rows alone. */
+.thread-mention__typeahead > .thread-mention__list {
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -1123,6 +1130,20 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   )
   .transcript-jump {
   bottom: var(--oct-space-1);
+}
+
+/* What the composer opens over the transcript covers the control: beside an
+   open list or the thread's info it lay on their rows and took the press. */
+:is(.transcript-jump-anchor, .conversation-workspace__conversation):has(
+    ~ .thread-composer
+      :is(
+        .thread-mention__typeahead,
+        .folderless-composer__command-typeahead,
+        .thread-info__panel:not([hidden])
+      )
+  )
+  .transcript-jump {
+  visibility: hidden;
 }
 
 /* The turn rail stands in the gutter left of the thread column, centred on

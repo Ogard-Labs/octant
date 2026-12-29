@@ -116,6 +116,12 @@ describe("the prompt's Markdown layout", () => {
     expect(markdownLayout("```\n**not bold**", []).runs).toEqual([]);
   });
 
+  it("shows a # with nothing after it, which opens the thread list, and hides a heading's", () => {
+    expect(markdownLayout("#", []).lines[0]?.kind).not.toBe("heading");
+    expect(markdownLayout("###", []).lines[0]?.kind).not.toBe("heading");
+    expect(markdownLayout("# ", []).lines[0]).toMatchObject({ kind: "heading", level: 1 });
+  });
+
   it("finds headings, quotes, rules, bullets, numbers and tasks with their markers", () => {
     const value = "# One\n### Three\n> said\n---\n- item\n  12. twelve\n- [x] done\n- [ ] open";
     const layout = markdownLayout(value, []);

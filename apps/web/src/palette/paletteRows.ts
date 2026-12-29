@@ -95,6 +95,9 @@ export function searchableCommands(
   return [...listed, ...rows.values()];
 }
 
+/** The row that searches messages: with nothing else left, the search itself found nothing. */
+export const MESSAGE_SEARCH_ID = "thread:search-messages";
+
 /**
  * The last row under any search: the same words in every message, in the full
  * search. The palette finds a thread by its name; this is the way on when the
@@ -110,7 +113,7 @@ export function messageSearchRow(
   if (words === "" || search === undefined) return [];
   return [
     {
-      id: "thread:search-messages",
+      id: MESSAGE_SEARCH_ID,
       title: `Search messages for “${words}”`,
       group: "Messages",
       action: { kind: "run", run: () => search(words) },

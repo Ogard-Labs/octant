@@ -5,7 +5,7 @@ import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
-import { Archive, Bookmark, Trash2 } from "../ui/icons";
+import { Bookmark, Save, Trash2 } from "../ui/icons";
 import {
   composerStashRecoveryKey,
   emptyComposerStashDraft,
@@ -14,7 +14,7 @@ import {
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerNoticeSink } from "./ComposerNotice";
 import { useComposerStash } from "./useComposerStash";
-import { usePromptLinkActions } from "./PromptLinkActions";
+import { DRAFT_NEEDS_WORDS, usePromptLinkActions } from "./PromptLinkActions";
 
 import {
   ComposerStashScopeContext,
@@ -84,7 +84,8 @@ function BoundComposerStashActions(
   const save = {
     about: "draft" as const,
     label: "Save draft",
-    icon: <Archive size={16} />,
+    icon: <Save size={16} />,
+    ...(hasContent ? {} : { description: DRAFT_NEEDS_WORDS }),
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
     onSelect: () => void stash.move(),
   };

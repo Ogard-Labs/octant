@@ -35,6 +35,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
@@ -6836,5 +6837,32 @@ describe("FolderWorkspace quiet coordinator reveal and image results", () => {
     );
 
     expect(await screen.findAllByText("Turn finished with no visible reply")).toHaveLength(1);
+  });
+});
+
+describe("a Work thread's own menu", () => {
+  it("stands in the pane header's place, with the thread's hand-off and export", async () => {
+    const user = userEvent.setup();
+    const place = document.createElement("div");
+    document.body.append(place);
+    try {
+      render(
+        <ThreadHeaderActionsContext.Provider value={place}>
+          <FolderWorkspace
+            initialThread={folderThread()}
+            {...queuedFolderThreadClients("completed")}
+            serverUrl="http://127.0.0.1:4000"
+            threadId={threadId}
+            title="Draft brief"
+            windowCapability="capability"
+          />
+        </ThreadHeaderActionsContext.Provider>,
+      );
+      await user.click(within(place).getByRole("button", { name: "Thread actions" }));
+      expect(await screen.findByRole("menuitem", { name: "Hand off…" })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
+    } finally {
+      place.remove();
+    }
   });
 });

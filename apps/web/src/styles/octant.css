@@ -6048,27 +6048,12 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   background: var(--oct-hairline);
   content: "";
 }
-/* A row that opens in place draws the arrow the other rows carry, and turns
-   it when its content is under it. */
-.thread-info__panel > details > summary {
-  list-style: none;
-}
-.thread-info__panel > details > summary::-webkit-details-marker {
-  display: none;
-}
-.thread-info__panel > details > summary::after {
-  flex: 0 0 auto;
-  width: 5px;
-  height: 5px;
-  margin-inline: auto var(--oct-space-1);
-  border-block-end: 1px solid var(--oct-muted);
-  border-inline-end: 1px solid var(--oct-muted);
-  transform: rotate(-45deg);
+/* A row that opens in place carries the arrow the other rows do, at the same
+   end, and turns it when its content is under it. */
+.thread-info__panel > details > summary > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--oct-muted);
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
-  content: "";
-}
-.thread-info__panel > details[open] > summary::after {
-  transform: rotate(45deg);
 }
 .thread-info__panel > details > :not(summary) {
   margin-inline: calc(var(--oct-space-2) + 1px);

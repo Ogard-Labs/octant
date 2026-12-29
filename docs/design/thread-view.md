@@ -868,6 +868,7 @@ above it, the last line read as touching the button);
 when a card or a held queue stands between the transcript and the composer,
 the button keeps to the transcript's foot above it. Floating inside the
 transcript, it sat on the text, and over a held queue it rose to mid-pane. It
+is not drawn while a list over the composer or Thread info covers its place. It
 returns to the end, resumes following, and goes away once the reader is back at
 the end, or once the rows shrink until the end is in view. A thread that fits its
 frame, or that opens at its end, never shows it.
@@ -1750,6 +1751,8 @@ before one that only holds it.
 **+** opens one menu in a fixed order, under quiet captions: **Add to message**
 (files, pictures, mentions, whatever the mode can attach), **Thread** (what
 changes the thread) and **Draft** (Save draft, Saved drafts, Copy prompt link).
+Each prompt link says what it carries in a line under its name, and a draft row
+that waits for words says "Write a message first." there.
 A caption with no row under it is not drawn.
 
 A Work thread's place is its working folder, with the full path in its tooltip.
@@ -1823,7 +1826,8 @@ undo takes either back. Bold (`**`), italic (`*`), strike-through (`~~`) and
 inline code (one backtick pair) are drawn styled with their markers hidden;
 a run's markers show, muted, while the caret or the selection touches it.
 `_` and `__` stay text, links stay plain, a backslash escapes the next
-character, and an unclosed marker is text. Headings (`#` to `######`), quotes
+character, and an unclosed marker is text. Headings (`#` to `######` and a space, so a lone `#`
+stays text while the thread list it opens is up), quotes
 (`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
 lists as lists. An 8px gap separates blocks such as a list, a quotation
 and a fenced sample. Consecutive list items and consecutive quoted lines
@@ -2323,8 +2327,9 @@ levels the model declares from least to most. The label sits above a full-width
 control. All levels stay on one line in one keyboard group, including seven
 choices at the default size. When the actual labels and font need more width
 than the strip has, a single menu row shows the current level and opens the
-same choices. **Default** leaves the level to the provider. The picker and the
-composer trigger both show that word. A chosen value shows at once without snapping back while it saves. When a model offers a
+same choices. **Default** leaves the level to the provider. The picker shows
+that word; the composer's button, which has no label before it, says **Default
+reasoning**. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
@@ -2495,7 +2500,7 @@ space, a breakdown folded behind a chevron each time the popover opens, the
 account's plan limits under the account's name, each a name, when it resets, what is
 left and a thin bar, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). The footer's rows (that action,
-**Compact session** and **Turn details**) are one group under one rule: 28px
+**Compact session…**, which asks before it does anything, and **Turn details**) are one group under one rule: 28px
 ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
@@ -2541,9 +2546,10 @@ entries. Categories are listed in one fixed order (the contract's category order
 for a planned thread, a fixed part order for a provider-run window) and the
 tones are chosen against that order, so neighbours differ clearly. A category
 that is the same thing in both kinds of window (conversation and messages, MCP
-and MCP tools, Octant tools and system tools, provider framing and system
-prompt, a profile's instructions and Octant instructions, workspace context and
-attachments, what nothing accounts for) shares one tone. Neighbour contrast is
+and MCP tools, Octant tools and system tools, a profile's instructions and Octant instructions, workspace context and
+attachments, what nothing accounts for) shares one tone. The system prompt is
+teal and not the yellow of provider framing, since MCP tools in the same bar
+are orange. Neighbour contrast is
 measured, not judged by eye: every tone holds at least 5.2:1 against the popover
 in light and dark, and every neighbouring pair stays clearly apart in OKLab.
 Adjacent lightness ratios stay under 2:1, because seven hues that each clear 5:1
@@ -2999,12 +3005,13 @@ pill counts the tasks and subagents.
 
 When a Work or Code thread's agent asks to plan first, the pending request
 is a Permission card in the stack above the composer, named **Plan first**:
-the agent's sentence, then "This turn ends; the next one runs in Plan,
-read-only.", with **Keep working** first and **Switch to Plan** last. When it
+the agent's sentence, then "If you switch, the agent stops here. From your next
+message it plans and changes nothing.", with **Keep working** first and **Switch to Plan** last. When it
 asks to leave Plan, the card is named **Approve the plan**: the plan in the
 card's quiet monospace well under the sentence, keyboard-focusable and
-scrolling inside the card past 18rem so the answers stay in reach, then "This
-turn ends; the next one runs at" the level it returns to, with **Keep
+scrolling inside the card past 18rem so the answers stay in reach, then "If you
+approve, the agent stops here. It can start on the plan from your next message,
+at" the level it returns to, with **Keep
 planning** first and **Approve plan ·** that level last. The rules are in
 [Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 

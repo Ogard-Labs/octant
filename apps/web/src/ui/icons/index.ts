@@ -118,6 +118,7 @@ import {
   linkExternal16,
   listUnordered16,
   lock16,
+  log16,
   mail16,
   maximize16,
   meter16,
@@ -319,6 +320,7 @@ export const Code = /* @__PURE__ */ makeIcon("code", { 16: code16 });
 export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: codeSquare16 });
 export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: fileCode16 });
 export const ColumnsTwo = /* @__PURE__ */ makeIcon("columns-two", { 16: columnsTwo16 });
+export const CompactLog = /* @__PURE__ */ makeIcon("compact-log", { 16: log16 });
 export const Compass = /* @__PURE__ */ makeIcon("compass", { 16: compass16 });
 export const Copy = /* @__PURE__ */ makeIcon("copy", { 16: copy16 });
 export const CornerUpLeft = /* @__PURE__ */ makeIcon("corner-up-left", { 16: reply16 });

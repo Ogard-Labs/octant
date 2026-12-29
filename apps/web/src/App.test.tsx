@@ -5152,7 +5152,7 @@ describe("App", () => {
       { aggregateType: "thread.text", aggregateId: String(createdFolderlessThreadId) },
       expect.any(AbortSignal),
     );
-    expect(within(popover).getByRole("button", { name: "Compact session" })).toBeEnabled();
+    expect(within(popover).getByRole("button", { name: "Compact session…" })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "Inspect context" }));
     expect(await screen.findByRole("dialog", { name: "Context inspector" })).toBeVisible();

@@ -35,6 +35,7 @@ import { useOctantCommands } from "../palette/CommandRegistry";
 import { readPathMentionQuery, type PathMentionCandidate } from "../checkout/pathMentions";
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
+import { scrollFadeRef } from "../ui/scrollFade";
 import type { ComposerInputElement } from "./ComposerInput";
 import {
   SERVER_THREAD_UNAVAILABLE_ROW,
@@ -611,8 +612,9 @@ export function ComposerAtTypeahead(props: {
             : `${controller.listId}-${controller.active.id}`,
         "aria-label": "Models, providers, computers, skills, tools and files you can mention",
         as: "ul",
-        className: "folderless-composer__command-list",
+        className: "folderless-composer__command-list scroll-fade",
         id: controller.listId,
+        ref: scrollFadeRef,
       },
       controller.waiting
         ? createElement(

@@ -15,7 +15,15 @@
 /* The typeahead is a float (components.css paints it): the float fill, the
    large corner and the pop shadow, never a bordered card. */
 .folderless-composer__command-typeahead {
+  display: flex;
   max-height: 260px;
+  flex-direction: column;
+}
+
+/* The list scrolls, not the float round it, so the fade at an edge it runs
+   past takes the rows and never the float's own fill. */
+.folderless-composer__command-typeahead > .folderless-composer__command-list {
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -227,6 +235,7 @@
 
 /* No match: one line where the rows were, at the rows' words. */
 .command-palette__empty {
+  flex: none;
   margin: 0;
   padding: 12px 44px;
   color: var(--oct-meta);

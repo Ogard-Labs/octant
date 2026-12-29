@@ -13,12 +13,18 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
+import { scrollFadeRef } from "../ui/scrollFade";
 import { commandIcon } from "./commandIcon";
 import { keybindingActionForCommand } from "./commandKeybinding";
 import { useNeedsYou, useOctantCommands, usePaletteThreads } from "./CommandRegistry";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands } from "./needsYouCommands";
-import { messageSearchRow, openingCommands, searchableCommands } from "./paletteRows";
+import {
+  MESSAGE_SEARCH_ID,
+  messageSearchRow,
+  openingCommands,
+  searchableCommands,
+} from "./paletteRows";
 
 const RESULTS_ID = "command-palette-results";
 /** What the field finds, said by its placeholder and to assistive technology. */
@@ -129,6 +135,8 @@ export function CommandPaletteDialog(props: {
     inputRef.current?.focus();
   }
 
+  // The one row left offers to look in the messages: nothing itself matched.
+  const onlyMessages = results.length === 1 && results[0]?.id === MESSAGE_SEARCH_ID;
   const previousListRef = useRef({ query, results });
   const lastPointerPositionRef = useRef<
     { readonly x: number; readonly y: number; readonly target: EventTarget } | undefined
@@ -138,9 +146,11 @@ export function CommandPaletteDialog(props: {
       ? query.trim() === ""
         ? ""
         : NO_MATCH
-      : `${String(results.length)} ${query.trim() === "" ? "" : "matching "}${
-          results.length === 1 ? "result" : "results"
-        }.`;
+      : onlyMessages
+        ? `${NO_MATCH} ${results[0]?.title ?? ""}.`
+        : `${String(results.length)} ${query.trim() === "" ? "" : "matching "}${
+            results.length === 1 ? "result" : "results"
+          }.`;
 
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
   resetActiveIndexRef.current = listbox.setActiveIndex;
@@ -204,8 +214,9 @@ export function CommandPaletteDialog(props: {
         {statusMessage}
       </p>
       {/* The one line a search with no match draws, where the rows were;
-              outside the list, which holds options only. */}
-      {results.length === 0 ? (
+              outside the list, which holds options only. The offer to search
+              the messages stands under it. */}
+      {results.length === 0 || onlyMessages ? (
         <p className="command-palette__empty">
           {query.trim() === "" ? (
             "Type to search."
@@ -218,12 +229,14 @@ export function CommandPaletteDialog(props: {
             </>
           )}
         </p>
-      ) : (
+      ) : null}
+      {results.length === 0 ? null : (
         <OctantListbox
           activeDescendantId={active >= 0 ? optionId(active) : undefined}
           aria-label="Command results"
-          className="command-palette__results"
+          className="command-palette__results scroll-fade"
           id={RESULTS_ID}
+          ref={scrollFadeRef}
         >
           {groups.map((group) => (
             <div

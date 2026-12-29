@@ -10,6 +10,7 @@ import { File, Folder } from "../ui/icons";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
+import { scrollFadeRef } from "../ui/scrollFade";
 import {
   applyPathMention,
   rankPathMentionCandidates,
@@ -254,8 +255,9 @@ export function PathMentionTypeahead(props: {
         <OctantListbox
           aria-label="Files you can mention"
           as="ul"
-          className="thread-mention__list"
+          className="thread-mention__list scroll-fade"
           id={props.listId}
+          ref={scrollFadeRef}
         >
           {props.candidates.map((candidate, index) => (
             <li className="thread-mention__option" key={candidate.path} role="presentation">

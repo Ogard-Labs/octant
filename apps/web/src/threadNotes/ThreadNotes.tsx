@@ -19,6 +19,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -107,7 +108,8 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
   }, [threadId]);
 
   return (
-    <details
+    <OctantCollapsible
+      chevron="end"
       className="thread-recap"
       onToggle={(event) => {
         const nowOpen = event.currentTarget.open;
@@ -117,15 +119,16 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
         if (nowOpen) load();
       }}
       open={open}
-    >
-      <summary aria-describedby={`${id}-help`} aria-labelledby={`${id}-name`}>
+      summary={
         <span className="thread-info__words">
           <span id={`${id}-name`}>Recap</span>
           <span className="oct-menu-detail" id={`${id}-help`}>
             What was asked, and the latest reply.
           </span>
         </span>
-      </summary>
+      }
+      summaryProps={{ "aria-describedby": `${id}-help`, "aria-labelledby": `${id}-name` }}
+    >
       {loading && recap === undefined ? <p>Reading the thread…</p> : null}
       {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
       {recap === undefined ? null : <RecapFacts recap={recap} />}
@@ -136,7 +139,7 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
           </OctantButton>
         </div>
       )}
-    </details>
+    </OctantCollapsible>
   );
 }
 
@@ -243,11 +246,16 @@ function NotesRow(props: {
 
   const trimmed = draft.trim();
   return (
-    <details className="thread-notes">
-      <summary>
-        <span>Notes</span>
-        {notes.length === 0 ? null : <span className="thread-info__value">{notes.length}</span>}
-      </summary>
+    <OctantCollapsible
+      chevron="end"
+      className="thread-notes"
+      summary={
+        <>
+          <span>Notes</span>
+          {notes.length === 0 ? null : <span className="thread-info__value">{notes.length}</span>}
+        </>
+      }
+    >
       <p>Only you see these. A note goes to the agent only if you insert it in a message.</p>
       {notes.length === 0 ? null : (
         <ul className="thread-notes__list">
@@ -361,7 +369,7 @@ function NotesRow(props: {
           Add note
         </OctantButton>
       </div>
-    </details>
+    </OctantCollapsible>
   );
 }
 

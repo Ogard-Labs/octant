@@ -378,7 +378,12 @@ describe("CommandPalette", () => {
       "true",
     );
     await user.clear(screen.getByRole("combobox"));
-    await user.keyboard("zzzz{Enter}");
+    await user.keyboard("zzzz");
+    // Nothing was found, said above the one row that can still look further.
+    expect(screen.getByText("Nothing matches.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    await user.keyboard("{Enter}");
     expect(searchMessages).toHaveBeenCalledExactlyOnceWith("zzzz");
   });
 
