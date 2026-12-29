@@ -1339,11 +1339,11 @@ or doubles it; `--octant-focus-ring` is never the indicator.
   last 24px at the edge they continue past, and at no edge they have reached
   (`scroll-fade`, `ui/scrollFade.ts`; 2026-12-28). The sidebar's threads and
   the groups docked under them fade by a scroll timeline in the styles alone,
-  since their rows change too often to be watched (2026-12-29). A sheet fades
-  at its right edge alone, since its row numbers stand at the left. The fade
-  ends before a scrollbar that takes a strip of the box. Increased contrast and
-  forced colours draw no fade, and the prompt keeps its line there
-  ([Composer row](#composer-row)).
+  since their rows change too often to be watched (2026-12-29); there a
+  scrollbar that takes a strip fades with them, and elsewhere the fade ends
+  before it. A sheet fades at its right edge alone, since its row numbers stand
+  at the left. Increased contrast and forced colours draw no fade, and the
+  prompt keeps its line there ([Composer row](#composer-row)).
 - One scrollbar for every product scroller (`styles.css`): a thin thumb in
   `--octant-border-strong`, `--octant-divider-strong` under the pointer, no
   track, forced-colours fallback.

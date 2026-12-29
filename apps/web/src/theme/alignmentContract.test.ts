@@ -611,11 +611,19 @@ describe("the shell's edges and gaps", () => {
 
   it("fades a thread row at the edge the sidebar's list goes on past, and at no other time", () => {
     // The last row over the Working group was cut through its letters.
-    const fades = /\.project-nav__list,\s*\.sidebar-live-dock \{([^}]*)\}/.exec(
-      projectThreads,
-    )?.[1];
+    // Without scroll timelines, in forced colours and in increased contrast none is drawn.
+    const [, boxes, fades] =
+      /@supports \(animation-timeline: scroll\(\)\) \{\s*@media \(forced-colors: none\) \{\s*:where\(html:not\(\[data-octant-increased-contrast="true"\]\)\)\s*:where\(([^{]*)\) \{([^}]*)\}/.exec(
+        projectThreads,
+      ) ?? [];
     expect(fades).toContain("animation-timeline: scroll(self block), scroll(self block);");
     expect(fades).toContain("scroll-padding-block: var(--oct-space-6);");
+    // Snoozed alone in the foot scrolls its own rows, not the foot.
+    expect((boxes ?? "").split(",").map((box) => box.replaceAll(/\s+/g, " ").trim())).toEqual([
+      ".project-nav__list",
+      ".sidebar-live-dock",
+      '.sidebar-live-dock:has(> [data-shelf="snoozed"]:only-child) > .activity-nav__group > .project-threads',
+    ]);
     // At rest both fades are 0px deep, so a list that fits keeps every row whole.
     for (const edge of ["top", "bottom"]) {
       expect(projectThreads).toMatch(
@@ -626,12 +634,6 @@ describe("the shell's edges and gaps", () => {
     const narrow = shell.slice(shell.indexOf("The drawer scrolls as one column"));
     expect(rule(narrow, "  .project-nav__list")).toContain("mask-image: none;");
     expect(rule(narrow, "  .sidebar-live-dock")).toContain("mask-image: none;");
-    expect(
-      rule(
-        projectThreads,
-        'html[data-octant-increased-contrast="true"] :is(.project-nav__list, .sidebar-live-dock)',
-      ),
-    ).toContain("mask-image: none;");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {
