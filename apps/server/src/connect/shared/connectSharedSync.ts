@@ -473,6 +473,7 @@ export class SharedSync {
       run: SharedRun,
       kept: KeptShare,
     ) => SharedStop | undefined | void | Promise<SharedStop | undefined>,
+    options?: { readonly onlyIfEmpty?: true },
   ): Promise<SharedStop | undefined> {
     const computer = this.#computer;
     let stop: SharedStop | undefined;
@@ -493,7 +494,9 @@ export class SharedSync {
       }
       const { made, request } = run;
       if (request.entries.length === 0) return undefined;
-      const reply = await this.#client.add(request);
+      const reply = await this.#client.add(
+        options?.onlyIfEmpty === true ? { ...request, onlyIfEmpty: true } : request,
+      );
       if (reply.status === "done") {
         computer.wrote(share, { entries: request.entries, keys: made });
         return undefined;
@@ -570,17 +573,20 @@ export class SharedSync {
     after,
     canvasId,
     name,
+    share: chosenShare,
   }: {
     readonly canvasId: string;
     /** What this person goes by. */
     readonly name: string;
     /** The share that it goes on from. */
     readonly after?: Extract<ConnectSharedSays, { readonly kind: "open" }>["after"];
+    /** Pre-selected share ID so an interrupted `open` can be resumed deterministically. */
+    readonly share?: string;
   }): Promise<{ readonly status: "begun"; readonly share: string } | SharedStop> {
     const computer = this.#computer;
     const { own } = computer;
     if (own === undefined) return NOT_ALLOWED;
-    const share = randomBytes(16).toString("hex");
+    const share = chosenShare ?? randomBytes(16).toString("hex");
     const run = new SharedRun({ share, own, at: this.#at });
     run.open({
       cards: computer.cardsToBegin(this.#cards),

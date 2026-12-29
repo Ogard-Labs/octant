@@ -88,7 +88,7 @@ export function ConnectSharedAskerDialog(props: {
   const [problem, setProblem] = useState<string>();
   const myCard = shares.status?.card;
   const mustCompare = asker.mustCompare === true;
-  const canLetIn = !mustCompare || hasCompared;
+  const canLetIn = !mustCompare || (hasCompared && myCard !== undefined);
 
   const letIn = async () => {
     if (!canLetIn || shares.busy) return;
@@ -100,6 +100,7 @@ export function ConnectSharedAskerDialog(props: {
       may,
       hasCompared,
       expected: {
+        offer: asker.offer,
         card: asker.card,
         ...(myCard === undefined ? {} : { ownCard: myCard }),
       },

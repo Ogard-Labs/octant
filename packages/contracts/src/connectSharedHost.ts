@@ -247,6 +247,8 @@ export type ConnectSharedHostWork = typeof ConnectSharedHostWork.Type;
 /** Somebody who used an invitation of this person's, and is not let in yet. */
 export const ConnectSharedHostAsker = Schema.Struct({
   invitation: ConnectInvitationName,
+  /** The digest of the invitation offer they answered. */
+  offer: Digest,
   /** The digest of what they answered. */
   answer: Digest,
   share: ConnectSharedId,
@@ -435,9 +437,10 @@ export const ConnectSharedHostCommand = Schema.Union([
     answer: Digest,
     may: ConnectSharedRight,
     hasCompared: Schema.Boolean,
-    /** Participating cards shown to the owner when they compared 20-digit numbers. */
+    /** Offer digest and participating cards shown to the owner when they compared 20-digit numbers. */
     expected: Schema.optional(
       Schema.Struct({
+        offer: Digest,
         card: Digest,
         ownCard: Schema.optional(Digest),
       }),

@@ -821,6 +821,22 @@ describe("a file", () => {
     expect(await anna.says(successor, says.give(1, "edit", [ben.first.card]))).toBe("done");
     expect(await anna.says(share, { kind: "close", next: successor.share })).toBe("done");
   });
+
+  test("refuses onlyIfEmpty close atomically when an open invitation or guest exists", async () => {
+    const shares = open();
+    const anna = new Somebody(shares, "anna", 2);
+    const empty = await anna.begins();
+    expect(anna.invites(empty)).toBe("done");
+    const { request } = empty.run(anna.first.card, clock.now, says.close);
+    // An open invitation from another computer (without advancing book head) blocks `onlyIfEmpty` close.
+    expect(await anna.adds({ ...request, onlyIfEmpty: true })).toBe("is-in");
+    expect(theStore().shares.share(empty.share)?.overAt).toBeUndefined();
+    // Once the invitation is taken back, `onlyIfEmpty` close succeeds.
+    const [inv] = anna.state().invitations;
+    expect(word(shares.takeBack(anna.person.asking(anna.first), inv!.invitation))).toBe("done");
+    expect(await anna.adds({ ...request, onlyIfEmpty: true })).toBe("done");
+    expect(theStore().shares.share(empty.share)?.overAt).toBe(clock.now);
+  });
 });
 
 describe("a full account", () => {
@@ -1436,7 +1452,17 @@ describe("how much there may be", () => {
     expect(said[499]).toBe("too-many");
     const last = all[300] ?? share;
     expect(await anna.says(last, gives)).toBe("too-many");
+    // A successor replacement share must NOT double-credit guest quota past the 200-share limit.
+    const successor = await anna.begins({ after: share });
+    expect(await anna.says(successor, gives)).toBe("done");
+    expect(await anna.says(last, gives)).toBe("too-many");
+    // Even a successor of a share Ben was NOT in cannot let Ben exceed 200 open shares.
+    const unrelatedSuccessor = await anna.begins({ after: all[250]! });
+    expect(await anna.says(unrelatedSuccessor, gives)).toBe("too-many");
+    expect(theStore().shares.countIn(ben.accountId, anna.accountId)).toBe(200);
     expect(await anna.says(share, says.close)).toBe("done");
+    expect(await anna.says(successor, says.close)).toBe("done");
+    expect(await anna.says(unrelatedSuccessor, says.close)).toBe("done");
     expect(await anna.says(last, gives)).toBe("done");
     await anna.begins();
   });

@@ -1031,4 +1031,228 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     // Original 30-day kept work stays intact after recovery!
     expect(ben.status.work?.some((w) => w.workId === work!.workId)).toBe(true);
   });
+
+  it("reconciles removed/downgraded access when resuming begin-anew and handles lost open responses + cross-computer suspension", async () => {
+    const CARA = "cara@example.com";
+    const at = await sharingService({ emails: ["me@example.com", OTHER, CARA] });
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const cara = await SharingHost.signedIn(at, "Cara", CARA);
+    const written = await anna.has.write("Spec");
+    const canvasId = String(written.canvasId);
+    const { code: codeBen, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: codeBen, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const askBen = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: askBen.invitation,
+      answer: askBen.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    const { code: codeCara } = await gives(anna, canvasId, "edit");
+    await cara.does({ kind: "ask", pasted: codeCara, name: "Cara", hasCompared: false });
+    await anna.looks();
+    const askCara = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: askCara.invitation,
+      answer: askCara.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await annaTwo.looks();
+    await annaTwo.has.write("Spec", { canvasId });
+
+    const reviewOf = async () => {
+      const { list } = await anna.does({ kind: "list", share });
+      return [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+    };
+
+    // 1. Simulate a lost `open` response: Connect commits `open`, then client sees `unavailable`.
+    let droppedOpen = false;
+    let committedNextShare: string | undefined;
+    anna.instead.add = async (request) => {
+      const reply = await anna.service.add(request);
+      if (!droppedOpen && request.share !== share && reply.status === "done") {
+        droppedOpen = true;
+        committedNextShare = request.share;
+        return { status: "refused", kind: "unavailable" };
+      }
+      return reply;
+    };
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: await reviewOf() }),
+    ).toBe("unavailable");
+    expect(committedNextShare).toBeDefined();
+
+    // 2. Retry adopts the committed successor, transfers Ben, then fails transiently on Cara.
+    let successorAdds = 0;
+    anna.instead.add = async (request) => {
+      if (request.share === committedNextShare) {
+        successorAdds += 1;
+        // Call 1: initial version, Call 2: give Ben, Call 3: give Cara -> fail transiently!
+        if (successorAdds === 3) return { status: "refused", kind: "unavailable" };
+      }
+      return await anna.service.add(request);
+    };
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: await reviewOf() }),
+    ).toBe("unavailable");
+    delete anna.instead.add;
+
+    // 3. Second owner computer discovers the open successor and suspends parallel publishing on BOTH books!
+    await annaTwo.looks();
+    await annaTwo.has.write("Parallel edit while suspended", { canvasId });
+    await annaTwo.passes(70_000);
+    await ben.looks();
+    const benWhileSuspended = await ben.shares.pageGet({ kind: "share", share });
+    if (benWhileSuspended.outcome.kind === "ready") {
+      expect(texts(benWhileSuspended.outcome.version.definition)).toEqual({ t1: "Spec" });
+    }
+
+    // 4. Before retrying, Anna removes Ben and downgrades Cara to view on the predecessor.
+    await anna.does({ kind: "end", share, person: 1 });
+    await anna.does({ kind: "change-right", share, person: 2, may: "view" });
+    const updatedReviewed = await reviewOf();
+    expect(updatedReviewed[0]?.people).toHaveLength(1);
+    expect(updatedReviewed[0]?.people[0]?.may).toBe("view");
+
+    // 5. Resuming begin-anew revokes Ben from the successor (rotating key) and gives Cara view-only!
+    const resumed = await anna.does({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: updatedReviewed,
+    });
+    expect(resumed.begunAnew).toEqual([{ from: share, next: committedNextShare, reinvite: [] }]);
+    await ben.looks();
+    await cara.looks();
+    expect(ben.status.others.some((o) => o.share === committedNextShare)).toBe(false);
+    expect(cara.status.others.find((o) => o.share === committedNextShare)?.may).toBe("view");
+  }, 20_000);
+
+  it("defers closing when artifact is absent and local computer lacks the present key for a guest version", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Keyless Close");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    // Ben writes a version and publishes it (so a guest version stands in the share).
+    const page = await ben.shares.pageGet({ kind: "share", share });
+    if (page.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(page.outcome.version.canvasId), page.outcome.version.sequence, [
+        paragraph("t1", "Guest version annaTwo cannot decrypt yet"),
+      ]),
+    );
+    await ben.waits();
+    expect(ben.status.others[0]?.unsent).toBeUndefined();
+
+    // Strip seals when annaTwo reads the book so annaTwo gets admitted into the book
+    // (`elsewhere` - no local artifact) but lacks the present key (`hasPresentKey === false`).
+    annaTwo.instead.book = async (targetShare, after) => {
+      const reply = await annaTwo.service.book(targetShare, after);
+      if (reply.status === "ok" && reply.value.status === "ok") {
+        return { ...reply, value: { ...reply.value, seals: [] } };
+      }
+      return reply;
+    };
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+    // Because the artifact is absent on annaTwo, standing reports `elsewhere` even though
+    // annaTwo also lacks the present key for Ben's version.
+    expect(annaTwo.own(share).standing).toEqual({ kind: "elsewhere" });
+
+    // Closing from annaTwo MUST defer (`shares-wait`) instead of discarding Ben's unread version!
+    expect(await annaTwo.refusal({ kind: "stop", share })).toBe("shares-wait");
+    // Share stays open on Connect so Anna's main computer can still read/take in Ben's version!
+    await anna.looks();
+    expect(anna.status.own.some((o) => o.share === share)).toBe(true);
+  }, 15_000);
+
+  it("handles corrupt work cache files cleanly without media-changed loops", async () => {
+    const png = picture(4_000);
+    const { anna, ben, share } = await shareBetweenHosts("edit", (owner) => {
+      const pic = madePicture(owner.has, png);
+      return { shows: [pic.block] };
+    });
+
+    // Ben caches the picture locally, edits text, then his cached piece on disk is corrupted before the share ends.
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const { version } = got.outcome;
+    await ben.shares.command({ kind: "cache-media", target: { kind: "share", share } });
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(version.canvasId), version.sequence, [
+        paragraph("t1", "Ben edit beside corrupt cache"),
+        ...version.definition.blocks.filter((b) => String(b.blockId) !== "t1"),
+      ]),
+    );
+    await ben.shares.idle();
+
+    // Anna stops the share so Ben preserves kept work (with the picture copied into work shown dir).
+    await anna.does({ kind: "stop", share });
+    await ben.looks();
+    const work = ben.status.work?.find((w) => w.share === share && w.kind === "unsent");
+    expect(work).toBeDefined();
+    expect(work?.missingMedia).toBeUndefined();
+
+    // Corrupt every cached work piece file on disk (truncate to 5 bytes).
+    const { readdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const shareRoot = join(ben.has.folder, "connect-shares");
+    const accountDir = readdirSync(shareRoot)[0]!;
+    const workShownDir = join(shareRoot, accountDir, "work-shown", work!.workId);
+    for (const file of readdirSync(workShownDir)) {
+      writeFileSync(join(workShownDir, file), Buffer.from("short"));
+    }
+
+    // Status immediately sees the damaged file as missing, and partial-copy recovery matches its digest cleanly!
+    const refreshedWork = ben.status.work?.find((w) => w.workId === work!.workId);
+    expect(refreshedWork?.missingMedia).toMatchObject({
+      images: 1,
+      total: 1,
+      canFetch: false,
+    });
+    const recovered = await ben.does({
+      kind: "keep-work-without-missing-media",
+      workId: work!.workId,
+      expectedMissingDigest: refreshedWork!.missingMedia!.digest,
+    });
+    expect(recovered.copied?.title).toBe("Lighthouse");
+    expect(ben.copies).toHaveLength(1);
+    expect(texts(ben.copies[0]!.definition)).toMatchObject({ t1: "Ben edit beside corrupt cache" });
+  }, 15_000);
 });

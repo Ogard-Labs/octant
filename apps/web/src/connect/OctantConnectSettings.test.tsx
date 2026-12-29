@@ -1408,14 +1408,14 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       ]),
     );
 
-    // Local sign-out failure offers Try again and Sign out here anyway.
+    // Local sign-out dialog discloses last-computer shares even before shares are cached,
+    // and failure offers Try again and Sign out here anyway.
     await userEvent.click(screen.getByRole("button", { name: "Sign out…" }));
-    await userEvent.click(
-      within(await screen.findByRole("dialog", { name: "Sign this computer out?" })).getByRole(
-        "button",
-        { name: "Sign out" },
-      ),
+    const signOutConfirm = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+    expect(signOutConfirm).toHaveTextContent(
+      /Any shared artifact where this is your only computer will be closed or left/,
     );
+    await userEvent.click(within(signOutConfirm).getByRole("button", { name: "Sign out" }));
     const recovery = await screen.findByRole("dialog", {
       name: "Sign out without finishing shares?",
     });
@@ -1713,6 +1713,9 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(button).toHaveAttribute("data-variant", "destructive");
     await userEvent.click(button);
     const question = await screen.findByRole("dialog", { name: "Sign everything out?" });
+    expect(question).toHaveTextContent(
+      /Any artifacts you shared with other people will be closed, and you will leave artifacts others shared with you\./,
+    );
     expect(commands).toEqual([]);
     await userEvent.click(within(question).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(commands).toEqual([{ kind: "sign-out-everywhere" }]));

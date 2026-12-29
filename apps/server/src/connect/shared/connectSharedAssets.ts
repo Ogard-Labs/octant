@@ -94,6 +94,12 @@ export async function readSharedShownBytes(
     let locked =
       (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
       store.shown(share, file.digest);
+    if (
+      locked !== undefined &&
+      (locked.byteLength !== file.bytes || sharedDigestOf(locked) !== file.digest)
+    ) {
+      locked = undefined;
+    }
     if (locked === undefined) {
       if (!canFetch) return undefined;
       const reply = await client.file(share, file.digest);
@@ -363,6 +369,12 @@ export async function verifyAndCacheSharedShown(
     let locked =
       (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
       store.shown(share, file.digest);
+    if (
+      locked !== undefined &&
+      (locked.byteLength !== file.bytes || sharedDigestOf(locked) !== file.digest)
+    ) {
+      locked = undefined;
+    }
     if (locked === undefined) {
       if (!canFetch) return "missing";
       if (freeReserve > 0 && store.freeBytes() - file.bytes < freeReserve) {
@@ -386,7 +398,12 @@ export async function verifyAndCacheSharedShown(
   return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256 ? "ok" : "missing";
 }
 
-/** Whether every piece file of `shown` is already present locally with a readable vault secret. */
+/**
+ * Whether every piece of `shown` is present locally, decrypts cleanly with its
+ * vault-protected secret, and matches both piece and complete SHA-256 digests.
+ * Damaged or truncated cache files are treated as missing so recovery digests
+ * always match execution and open shares can repair them by re-fetching.
+ */
 export function isSharedShownCachedLocally(
   store: SharedStore,
   share: string,
@@ -394,11 +411,28 @@ export function isSharedShownCachedLocally(
   workId?: string,
 ): boolean {
   if (shown.secret === undefined) return false;
-  return shown.files.every(
-    (file) =>
-      (workId !== undefined && store.hasWorkShown(workId, file.digest)) ||
-      store.hasShown(share, file.digest),
-  );
+  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
+  const hash = createHash("sha256");
+  let totalBytes = 0;
+  for (let index = 0; index < shown.files.length; index += 1) {
+    const file = shown.files[index];
+    if (file === undefined) return false;
+    const locked =
+      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
+      store.shown(share, file.digest);
+    if (
+      locked === undefined ||
+      locked.byteLength !== file.bytes ||
+      sharedDigestOf(locked) !== file.digest
+    ) {
+      return false;
+    }
+    const opened = openSharedPiece(share, content, index, locked);
+    if (opened === undefined) return false;
+    hash.update(opened);
+    totalBytes += opened.byteLength;
+  }
+  return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256;
 }
 
 /** Deterministic SHA-256 digest over a set of missing shown descriptors. */

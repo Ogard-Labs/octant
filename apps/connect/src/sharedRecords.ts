@@ -570,6 +570,15 @@ export class SharedRecords {
     );
   }
 
+  /** Whether an unexpired invitation is currently open for this share. */
+  hasOpenInvitation(share: string): boolean {
+    return (
+      this.#db
+        .query("SELECT 1 FROM shared_invitations WHERE share_id = ? AND until > ? LIMIT 1")
+        .get(share, this.#clock()) !== null
+    );
+  }
+
   /** Every share that an account owns or is in, and then those that are over for it, the last first. */
   listings(accountId: string, card: string | undefined): ReadonlyArray<SharedListing> {
     type Row = BookRow &

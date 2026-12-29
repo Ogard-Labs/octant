@@ -154,6 +154,7 @@ describe("sharing an artifact", () => {
       const [asker] = anna.status.asks;
       expect(asker).toEqual({
         invitation: invited?.invitation,
+        offer: expect.any(String),
         answer: expect.any(String),
         share,
         title: "Lighthouse",
@@ -363,10 +364,38 @@ describe("sharing an artifact", () => {
       await anna.looks();
       const [asker] = anna.status.asks;
       expect(asker).toMatchObject({ address: OTHER, mustCompare: true });
-      const { answer = "", invitation = "" } = asker ?? {};
+      const { answer = "", card = "", invitation = "", offer = "" } = asker ?? {};
+      const ownCard = anna.status.card ?? "";
       const yes = { kind: "let-in", invitation, answer, may: "view" };
       expect(await anna.refusal({ ...yes, hasCompared: false } as never)).toBe("not-compared");
-      await anna.does({ ...yes, hasCompared: true } as never);
+      // Omitting `expected` or supplying a mismatched offer/card/ownCard is refused when mustCompare is true.
+      expect(await anna.refusal({ ...yes, hasCompared: true } as never)).toBe("not-compared");
+      expect(
+        await anna.refusal({
+          ...yes,
+          hasCompared: true,
+          expected: { offer: "0".repeat(64), card, ownCard },
+        } as never),
+      ).toBe("not-compared");
+      expect(
+        await anna.refusal({
+          ...yes,
+          hasCompared: true,
+          expected: { offer, card: "0".repeat(64), ownCard },
+        } as never),
+      ).toBe("not-compared");
+      expect(
+        await anna.refusal({
+          ...yes,
+          hasCompared: true,
+          expected: { offer, card },
+        } as never),
+      ).toBe("not-compared");
+      await anna.does({
+        ...yes,
+        hasCompared: true,
+        expected: { offer, card, ownCard },
+      } as never);
       expect(await bought.looks()).toBeUndefined();
       expect(bought.names(share)).toEqual(["Anna", "Ben"]);
     },

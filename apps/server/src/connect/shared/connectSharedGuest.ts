@@ -237,6 +237,8 @@ export class SharedGuest {
     { readonly until: number; readonly why: ConnectSharedHostRefusalKind }
   >();
   readonly #problems = new Map<string, ConnectSharedHostRefusalKind>();
+  /** Per-snapshot bytes already auto-pinned by `pinSmallMedia` (excludes manually opened cache). */
+  readonly #autoPinned = new Map<string, { readonly key: string; bytes: number }>();
 
   constructor(options: SharedGuestOptions) {
     this.#options = options;
@@ -349,6 +351,8 @@ export class SharedGuest {
       if (isOver) {
         this.#rests.delete(share);
         this.#problems.delete(share);
+        this.#autoPinned.delete(`${share}:draft`);
+        this.#autoPinned.delete(`${share}:sent`);
       }
     }
 
@@ -1266,8 +1270,9 @@ export class SharedGuest {
 
   /**
    * Low-priority background fetching of small declared media referenced by
-   * locally authored guest drafts/lastSent (within the 8 MB per-snapshot budget
-   * and 1 GiB free-space reserve). Never blocks editing or sending.
+   * locally authored guest drafts/lastSent (each snapshot evaluated with its
+   * own 8 MB uncached-download budget, respecting the 1 GiB free-space reserve).
+   * Already-cached media is deduplicated and never charged against the budget.
    */
   async pinSmallMedia(
     share: string,
@@ -1278,46 +1283,74 @@ export class SharedGuest {
     if (kept === undefined || kept.end !== undefined || kept.isMet !== true) return "nothing";
     const { head, trouble } = sync.there(share);
     if (trouble !== undefined || head?.stopped === true) return "nothing";
-    const shows = [...(kept.guest?.draft?.shows ?? []), ...(kept.guest?.lastSent?.shows ?? [])];
-    if (shows.length === 0) return "nothing";
 
-    const unique = new Map<string, SharedKeptShown>();
-    for (const shown of shows) {
-      const key = `${shown.sha256}/${String(shown.bytes)}`;
-      if (!unique.has(key)) unique.set(key, shown);
-    }
+    const snapshots: ReadonlyArray<{
+      readonly slot: string;
+      readonly key: string;
+      readonly shows: ReadonlyArray<SharedKeptShown>;
+    }> = [
+      ...(kept.guest?.draft === undefined
+        ? []
+        : [
+            {
+              slot: `${share}:draft`,
+              key: String(kept.guest.draft.revision),
+              shows: kept.guest.draft.shows,
+            },
+          ]),
+      ...(kept.guest?.lastSent === undefined
+        ? []
+        : [
+            {
+              slot: `${share}:sent`,
+              key: kept.guest.lastSent.entry,
+              shows: kept.guest.lastSent.shows,
+            },
+          ]),
+    ];
 
-    let alreadyCachedBytes = 0;
-    const uncached: SharedKeptShown[] = [];
-    for (const shown of unique.values()) {
-      if (isSharedShownCachedLocally(store, share, shown)) {
-        alreadyCachedBytes += shown.bytes;
-      } else {
-        uncached.push(shown);
+    for (const snapshot of snapshots) {
+      if (snapshot.shows.length === 0) continue;
+      const unique = new Map<string, SharedKeptShown>();
+      for (const shown of snapshot.shows) {
+        const key = `${shown.sha256}/${String(shown.bytes)}`;
+        if (!unique.has(key)) unique.set(key, shown);
       }
-    }
-    if (uncached.length === 0) return "nothing";
 
-    uncached.sort((one, other) => one.bytes - other.bytes);
-    let spent = alreadyCachedBytes;
-    const source: SharedAssetSource = {
-      share,
-      canFetch: true,
-      shows: new Map(shows.map((each) => [each.name, each])),
-    };
-    for (const shown of uncached) {
-      if (spent + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
-      if (!goesOn()) return "waits";
-      const outcome = await verifyAndCacheSharedShown({ client, store }, source, shown, {
-        freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
-        goesOn,
-      });
-      if (outcome === "waits") return "waits";
-      if (outcome === "ok") {
-        spent += shown.bytes;
-        return "more";
+      const uncached: SharedKeptShown[] = [];
+      for (const shown of unique.values()) {
+        if (!isSharedShownCachedLocally(store, share, shown)) {
+          uncached.push(shown);
+        }
       }
-      if (outcome === "no-room") return "nothing";
+      if (uncached.length === 0) continue;
+
+      let tracker = this.#autoPinned.get(snapshot.slot);
+      if (tracker === undefined || tracker.key !== snapshot.key) {
+        tracker = { key: snapshot.key, bytes: 0 };
+        this.#autoPinned.set(snapshot.slot, tracker);
+      }
+
+      uncached.sort((one, other) => one.bytes - other.bytes);
+      const source: SharedAssetSource = {
+        share,
+        canFetch: true,
+        shows: new Map(snapshot.shows.map((each) => [each.name, each])),
+      };
+      for (const shown of uncached) {
+        if (tracker.bytes + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
+        if (!goesOn()) return "waits";
+        const outcome = await verifyAndCacheSharedShown({ client, store }, source, shown, {
+          freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
+          goesOn,
+        });
+        if (outcome === "waits") return "waits";
+        if (outcome === "ok") {
+          tracker.bytes += shown.bytes;
+          return "more";
+        }
+        if (outcome === "no-room") return "nothing";
+      }
     }
     return "nothing";
   }
@@ -2035,6 +2068,9 @@ export class SharedGuest {
       };
     };
 
+    const carriedSequence =
+      Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
+
     if (oldGuest.draft !== undefined) {
       const { draft } = oldGuest;
       const carried = remapCarried(draft.shows, draft.base, draft.artifact);
@@ -2042,7 +2078,7 @@ export class SharedGuest {
         ...nextKept.guest,
         draft: {
           revision: 1,
-          sequence: (nextKept.book.versions.at(-1)?.place ?? 0) + 1,
+          sequence: carriedSequence,
           // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
           baseEntry: "",
           base: carried.base,
@@ -2078,7 +2114,7 @@ export class SharedGuest {
         ...nextKept.guest,
         draft: {
           revision: 1,
-          sequence: (nextKept.book.versions.at(-1)?.place ?? 0) + 1,
+          sequence: carriedSequence,
           // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
           baseEntry: "",
           base: carried.base,

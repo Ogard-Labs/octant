@@ -1124,6 +1124,8 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
   Schema.Struct({
     kind: Schema.Literal("sign-out"),
+    /** When false, refuse before closing any last-computer shares so the person can confirm first. */
+    confirmShares: Schema.optional(Schema.Boolean),
     /** Sign out locally even if closing or leaving shared artifacts could not be finished. */
     sharesAnyway: Schema.optional(Schema.Literal(true)),
   }),
@@ -1175,6 +1177,8 @@ export const ConnectHostCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("sign-out-everywhere"),
+    /** When false, refuse before closing any shares so the person can confirm first. */
+    confirmShares: Schema.optional(Schema.Boolean),
     /** Proceed even if closing or leaving every shared artifact could not be finished. */
     sharesAnyway: Schema.optional(Schema.Literal(true)),
   }),

@@ -6,6 +6,7 @@
 // The Connect sign-in hands it what only that has, as it does for the artifact
 // library. docs/design/connect-shared-artifacts.md owns the rules.
 
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type {
@@ -78,6 +79,11 @@ export type SharedLeavingOutcome =
       readonly status: "ready";
       readonly closed: number;
       readonly left: number;
+    }
+  | {
+      readonly status: "confirmation-required";
+      readonly affectedOwn: number;
+      readonly affectedOthers: number;
     }
   | {
       readonly status: "unavailable";
@@ -617,11 +623,37 @@ export class ConnectSharedService {
   }
 
   /** Whether publishing must stay paused for this share because it is closing or mid-replacement. */
-  #isPublishingSuspended(store: SharedStore, share: string): boolean {
+  #isPublishingSuspended(store: SharedStore, share: string, syncState?: ConnectShares): boolean {
     if (this.#readPendingCloses(store).some((item) => item.share === share)) return true;
-    return this.#readPendingReplacements(store).some(
-      (item) => item.fromShare === share || item.nextShare === share,
-    );
+    if (
+      this.#readPendingReplacements(store).some(
+        (item) => item.fromShare === share || item.nextShare === share,
+      )
+    ) {
+      return true;
+    }
+    // Cross-computer safety: while an open successor (`after.share === pred`) exists alongside
+    // an open predecessor, suspend background publishing on BOTH books on every owner computer
+    // until the replacement finishes and closes the predecessor.
+    const kept = store.shares.get(share);
+    const predecessor = kept?.book.after?.share;
+    if (predecessor !== undefined) {
+      const predKept = store.shares.get(predecessor);
+      if (predKept !== undefined && predKept.end === undefined) return true;
+      const predHead = syncState?.shares.find((each) => each.share === predecessor);
+      if (
+        predKept === undefined &&
+        predHead !== undefined &&
+        predHead.stopped !== true &&
+        predHead.leaving !== true
+      ) {
+        return true;
+      }
+    }
+    for (const other of store.shares.values()) {
+      if (other.end === undefined && other.book.after?.share === share) return true;
+    }
+    return false;
   }
 
   async #drainPendingCloses({ engine, opened }: Ready): Promise<void> {
@@ -760,7 +792,13 @@ export class ConnectSharedService {
    * Establishes authoritative membership before acting and reports whether
    * closures completed, could not be checked, or left unresolved shares.
    */
-  async leaving({ all = false }: { readonly all?: boolean } = {}): Promise<SharedLeavingOutcome> {
+  async leaving({
+    all = false,
+    requireConfirmation = false,
+  }: {
+    readonly all?: boolean;
+    readonly requireConfirmation?: boolean;
+  } = {}): Promise<SharedLeavingOutcome> {
     const outcome = await this.#turns.inTime("shares-busy" as const, async () => {
       const hasLocalStore = this.#open() !== undefined;
       const ready = await this.#read({ unlessJustNow: false });
@@ -788,13 +826,9 @@ export class ConnectSharedService {
           : { status: "ready" as const, closed: 0, left: 0 };
       }
 
-      let closed = 0;
-      let left = 0;
-      let remainingOwn = 0;
-      let remainingOthers = 0;
-      let firstWhy: ConnectSharedHostRefusalKind | undefined;
+      // Compute the full authoritative affected set BEFORE performing any destructive close/leave.
+      const localTargets: Array<{ readonly share: string; readonly kind: "close" | "left" }> = [];
       const handled = new Set<string>();
-
       for (const kept of computer.shares.values()) {
         if (kept.end !== undefined || kept.isMet !== true) continue;
         const person = computer.personIn(kept);
@@ -804,7 +838,35 @@ export class ConnectSharedService {
         if (!all && !isLast) continue;
         const share = kept.book.share;
         handled.add(share);
-        const kind = person === SHARED_OWNER ? "close" : "left";
+        localTargets.push({ share, kind: person === SHARED_OWNER ? "close" : "left" });
+      }
+      const remoteTargets: Array<{ readonly share: string; readonly isOwner: boolean }> = [];
+      if (all) {
+        for (const head of sync.state?.shares ?? []) {
+          if (head.stopped === true || head.leaving === true || handled.has(head.share)) continue;
+          const kept = computer.share(head.share);
+          if (kept?.end !== undefined) continue;
+          remoteTargets.push({ share: head.share, isOwner: head.person === SHARED_OWNER });
+        }
+      }
+
+      if (requireConfirmation && localTargets.length + remoteTargets.length > 0) {
+        const affectedOwn =
+          localTargets.filter((t) => t.kind === "close").length +
+          remoteTargets.filter((t) => t.isOwner).length;
+        const affectedOthers =
+          localTargets.filter((t) => t.kind === "left").length +
+          remoteTargets.filter((t) => !t.isOwner).length;
+        return { status: "confirmation-required" as const, affectedOwn, affectedOthers };
+      }
+
+      let closed = 0;
+      let left = 0;
+      let remainingOwn = 0;
+      let remainingOthers = 0;
+      let firstWhy: ConnectSharedHostRefusalKind | undefined;
+
+      for (const { kind, share } of localTargets) {
         const stop = await endShare(engine, share, kind);
         const isEnded =
           stop === undefined && (kind === "left" || computer.share(share)?.end !== undefined);
@@ -820,20 +882,15 @@ export class ConnectSharedService {
 
       // For account-wide sign-out / immediate deletion, ask Connect to stop or leave
       // open shares held solely on other computers that this computer cannot sign for.
-      if (all) {
-        for (const head of sync.state?.shares ?? []) {
-          if (head.stopped === true || head.leaving === true || handled.has(head.share)) continue;
-          const kept = computer.share(head.share);
-          if (kept?.end !== undefined) continue;
-          const stopOutcome = await engine.client.stop(head.share);
-          if (stopOutcome.status === "done") {
-            if (head.person === SHARED_OWNER) closed += 1;
-            else left += 1;
-          } else {
-            if (head.person === SHARED_OWNER) remainingOwn += 1;
-            else remainingOthers += 1;
-            firstWhy ??= refusalOf(stopOutcome);
-          }
+      for (const { isOwner, share } of remoteTargets) {
+        const stopOutcome = await engine.client.stop(share);
+        if (stopOutcome.status === "done") {
+          if (isOwner) closed += 1;
+          else left += 1;
+        } else {
+          if (isOwner) remainingOwn += 1;
+          else remainingOthers += 1;
+          firstWhy ??= refusalOf(stopOutcome);
         }
       }
 
@@ -905,7 +962,7 @@ export class ConnectSharedService {
   #isToTend({ engine, opened }: Ready, { book, end, home }: KeptShare): boolean {
     if (home === undefined) return false;
     const { share } = book;
-    if (this.#isPublishingSuspended(opened.store, share)) return false;
+    if (this.#isPublishingSuspended(opened.store, share, engine.sync.state)) return false;
     return (
       end === undefined || opened.looks.get(share)?.isOver !== true || engine.home.isWaiting(share)
     );
@@ -959,7 +1016,7 @@ export class ConnectSharedService {
       ({ book, end, home }) =>
         home?.canvasId === canvasId &&
         end === undefined &&
-        !this.#isPublishingSuspended(opened.store, book.share),
+        !this.#isPublishingSuspended(opened.store, book.share, opened.engine?.sync.state),
     );
     if (shares.length === 0) return;
     if (!isMadeHere(version)) {
@@ -1546,15 +1603,33 @@ export class ConnectSharedService {
       }
 
       const targetPeople = expected.people.map(({ may, person }) => ({ person, may }));
+      // First check whether Connect already has an open successor for `oldShare` (for example,
+      // from an interrupted `open` whose response was lost, or started on another computer).
+      const discoveredNext = [...computer.shares.values()].find(
+        (candidate) =>
+          candidate.end === undefined &&
+          candidate.isMet === true &&
+          computer.isOwnersIn(candidate) &&
+          candidate.book.after?.share === oldShare,
+      );
       let replacement = this.#readPendingReplacements(opened.store).find(
         (each) => each.fromShare === oldShare,
       );
-      if (replacement !== undefined) {
+      if (discoveredNext !== undefined) {
+        replacement = {
+          fromShare: oldShare,
+          nextShare: discoveredNext.book.share,
+          canvasId,
+          targetPeople,
+          settled: [],
+          reinvite: [],
+        };
+        this.#upsertPendingReplacement(opened.store, replacement);
+      } else if (replacement !== undefined) {
         const existingNext = computer.share(replacement.nextShare);
         if (
-          existingNext === undefined ||
-          existingNext.end !== undefined ||
-          !computer.isOwnersIn(existingNext)
+          existingNext !== undefined &&
+          (existingNext.end !== undefined || !computer.isOwnersIn(existingNext))
         ) {
           this.#removePendingReplacement(opened.store, oldShare);
           replacement = undefined;
@@ -1562,17 +1637,12 @@ export class ConnectSharedService {
       }
 
       if (replacement === undefined) {
-        const ownerName =
-          people.who(kept, SHARED_OWNER).name ?? opened.store.kept.read<string>(NAME) ?? "Owner";
-        const begun = await sync.begin({
-          canvasId,
-          name: ownerName,
-          after: { share: oldShare, place: kept.book.place, entry: kept.book.last },
-        });
-        if (begun.status !== "begun") return refusalOf(begun);
+        // Persist the deterministic successor ID BEFORE sending `open` so a dropped response
+        // can resume cleanly without generating a conflicting second successor.
+        const plannedShare = randomBytes(16).toString("hex");
         replacement = {
           fromShare: oldShare,
-          nextShare: begun.share,
+          nextShare: plannedShare,
           canvasId,
           targetPeople,
           settled: [],
@@ -1580,17 +1650,28 @@ export class ConnectSharedService {
         };
         this.#upsertPendingReplacement(opened.store, replacement);
       } else {
-        const allowed = new Set(targetPeople.map((each) => each.person));
         replacement = {
           ...replacement,
           targetPeople,
-          settled: replacement.settled.filter((person) => allowed.has(person)),
-          reinvite: replacement.reinvite.filter((entry) => allowed.has(entry.person)),
+          settled: [],
+          reinvite: [],
         };
         this.#upsertPendingReplacement(opened.store, replacement);
       }
 
       const nextShare = replacement.nextShare as Share;
+      if (computer.share(nextShare) === undefined) {
+        const ownerName =
+          people.who(kept, SHARED_OWNER).name ?? opened.store.kept.read<string>(NAME) ?? "Owner";
+        const begun = await sync.begin({
+          share: nextShare,
+          canvasId,
+          name: ownerName,
+          after: { share: oldShare, place: kept.book.place, entry: kept.book.last },
+        });
+        if (begun.status !== "begun") return refusalOf(begun);
+      }
+
       if (computer.share(nextShare)?.home === undefined) {
         computer.setHome(nextShare, { canvasId });
       }
@@ -1617,9 +1698,64 @@ export class ConnectSharedService {
         }
       }
 
+      // Reconcile actual successor membership and rights against the reviewed snapshot before
+      // transferring remaining guests, so anyone removed or downgraded since an interruption
+      // never retains revoked access on the successor.
+      const reviewedTargets = expected.people.map((entry) => ({
+        person: entry.person,
+        may: entry.may,
+        cards: new Set(entry.cards),
+      }));
+      const matchTarget = (cards: ReadonlyArray<string>) =>
+        reviewedTargets.find((target) => cards.some((card) => target.cards.has(card)));
+      const nextBeforeReconcile = computer.share(nextShare);
+      if (nextBeforeReconcile !== undefined) {
+        for (
+          let nextPerson = 1;
+          nextPerson < nextBeforeReconcile.book.people.length;
+          nextPerson += 1
+        ) {
+          const member = nextBeforeReconcile.book.people[nextPerson];
+          if (member === undefined || !member.isIn) continue;
+          const matched = matchTarget(member.cards);
+          if (matched === undefined) {
+            const revokeStop = await sync.say(nextShare, (run) => {
+              if (run.book.people[nextPerson]?.isIn !== true) return;
+              run.say({ kind: "end", person: nextPerson });
+              run.key();
+            });
+            if (revokeStop !== undefined) return refusalOf(revokeStop);
+          } else if (member.may !== matched.may) {
+            const rightStop = await sync.say(nextShare, (run) => {
+              if (run.book.people[nextPerson]?.isIn !== true) return;
+              if (run.book.people[nextPerson]?.may === matched.may) return;
+              run.say({ kind: "right", person: nextPerson, may: matched.may });
+            });
+            if (rightStop !== undefined) return refusalOf(rightStop);
+          }
+        }
+      }
+
+      // Derive already-transferred targets directly from the reconciled successor book.
+      const settled = new Set<number>();
+      const reconciledNext = computer.share(nextShare);
+      if (reconciledNext !== undefined) {
+        for (let nextPerson = 1; nextPerson < reconciledNext.book.people.length; nextPerson += 1) {
+          const member = reconciledNext.book.people[nextPerson];
+          if (member === undefined || !member.isIn) continue;
+          const matched = matchTarget(member.cards);
+          if (matched !== undefined && member.may === matched.may) {
+            settled.add(matched.person);
+          }
+        }
+      }
+
       // Give the new share to every reviewed guest still pending; only `not-met` / `no-card` means reinvite.
-      const settled = new Set(replacement.settled);
-      const reinvite = [...replacement.reinvite];
+      const reinvite: Array<{
+        readonly person: number;
+        readonly name?: string | undefined;
+        readonly address?: string | undefined;
+      }> = [];
       for (const { may, person } of replacement.targetPeople) {
         if (settled.has(person)) continue;
         const stop = await people.give(nextShare, { share: oldShare, person }, may);
@@ -1839,6 +1975,17 @@ async function endShare(
         if (onlyIfIdleEmpty && took.kind === "not-taken") {
           return { status: "refused", kind: "unavailable" };
         }
+        // `home.take()` can return `elsewhere` or `stays` before checking whether the
+        // present key is available. Never sign `close` if a standing guest version cannot
+        // be decrypted/fetched and preserved first.
+        const initialStanding = computer.standing(kept).standing;
+        if (
+          hasGuestVersions &&
+          !computer.hasPresentKey(kept) &&
+          initialStanding.kind !== "stands"
+        ) {
+          return { status: "not-taken", why: "key-due" };
+        }
         // Fetch the standing version if needed before preserving it for 30 days.
         if (isThere && computer.hasPresentKey(kept)) {
           for (;;) {
@@ -1856,10 +2003,18 @@ async function endShare(
         if (standing?.kind === "later" && hasGuestVersions) {
           return { status: "trouble", trouble: "later" };
         }
+        if (standing?.kind === "waits" && hasGuestVersions) {
+          return { status: "refused", kind: "unavailable" };
+        }
         if (standing?.kind === "stands") {
           if (took.kind !== "behind" || standing.text.at.person !== SHARED_OWNER) {
             guest.saveCloseUnkept(share);
           }
+        } else if (
+          hasGuestVersions &&
+          (refreshed === undefined || !computer.hasPresentKey(refreshed))
+        ) {
+          return { status: "not-taken", why: "key-due" };
         } else if (took.kind === "not-taken" && hasGuestVersions) {
           return { status: "refused", kind: "unavailable" };
         }
@@ -1883,27 +2038,34 @@ async function endShare(
 
     if (isThere && isIn && trouble === undefined && (kind === "close" || head?.held !== true)) {
       let aborted: "not-empty" | "new-version" | undefined;
-      const stop = await sync.say(share, (run, currentKept) => {
-        if (onlyIfIdleEmpty) {
-          const hasGuests = SharedPeople.count(currentKept) > 0;
-          const hasInvites = invitations.made.some((inv) => inv.share === share);
-          if (hasGuests || hasInvites) {
-            aborted = "not-empty";
+      const stop = await sync.say(
+        share,
+        (run, currentKept) => {
+          if (onlyIfIdleEmpty) {
+            const hasGuests = SharedPeople.count(currentKept) > 0;
+            const hasInvites = invitations.made.some((inv) => inv.share === share);
+            if (hasGuests || hasInvites) {
+              aborted = "not-empty";
+              return undefined;
+            }
+          }
+          if (
+            kind === "close" &&
+            computer.isOwnersIn(currentKept) &&
+            currentKept.book.versions.at(-1)?.entry !== verifiedVersionEntry
+          ) {
+            aborted = "new-version";
             return undefined;
           }
-        }
-        if (
-          kind === "close" &&
-          computer.isOwnersIn(currentKept) &&
-          currentKept.book.versions.at(-1)?.entry !== verifiedVersionEntry
-        ) {
-          aborted = "new-version";
+          says(run);
           return undefined;
-        }
-        says(run);
-        return undefined;
-      });
+        },
+        onlyIfIdleEmpty ? { onlyIfEmpty: true } : undefined,
+      );
       if (aborted === "not-empty") return undefined;
+      if (onlyIfIdleEmpty && stop?.status === "not-taken" && stop.why === "is-in") {
+        return undefined;
+      }
       if (aborted === "new-version") continue;
       return stop;
     }

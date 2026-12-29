@@ -33,6 +33,7 @@ import { connectSharesOf } from "./useConnectShares";
 const SHARE_ID = "a".repeat(32) as ConnectSharedId;
 const NEXT_SHARE_ID = "b".repeat(32) as ConnectSharedId;
 const INVITATION_ID = "c".repeat(32) as ConnectInvitationName;
+const OFFER_DIGEST = "e".repeat(64);
 const ANSWER_DIGEST = "d".repeat(64);
 const ANNA_CARD = "1".repeat(64);
 const BEN_CARD = "2".repeat(64);
@@ -257,6 +258,7 @@ describe("Connect shared artifacts UI", () => {
         asks: [
           {
             invitation: INVITATION_ID,
+            offer: OFFER_DIGEST,
             answer: ANSWER_DIGEST,
             share: SHARE_ID,
             title: "Quarterly Plan",
@@ -338,7 +340,7 @@ describe("Connect shared artifacts UI", () => {
         answer: ANSWER_DIGEST,
         may: "edit",
         hasCompared: true,
-        expected: { card: BEN_CARD, ownCard: ANNA_CARD },
+        expected: { offer: OFFER_DIGEST, card: BEN_CARD, ownCard: ANNA_CARD },
       }),
     );
 
@@ -1511,6 +1513,167 @@ describe("Connect shared artifacts UI", () => {
     expect(commands).toContainEqual({
       kind: "keep-work-without-missing-media",
       workId: "work-missing-1",
+      expectedMissingDigest: MISSING_DIGEST,
+    });
+  });
+
+  it("loads the exact preserved work metadata when Keep a copy hits media-missing after revocation", async () => {
+    let currentMay: "edit" | "view" = "edit";
+    const MISSING_DIGEST = "f".repeat(64);
+    const statusFor = (may: "edit" | "view"): ConnectSharedHostStatus =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may,
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    const commands: ConnectSharedHostCommand[] = [];
+    const pageGetTargets: ConnectSharedPageTarget[] = [];
+    let currentStatus = statusFor("edit");
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string, body?: unknown) => {
+        if (kind === "connect-shares") return { status: 200, body: currentStatus };
+        if (kind === "connect-shares-page-get") {
+          const target = body as ConnectSharedPageTarget;
+          pageGetTargets.push(target);
+          if (target.kind === "work" && target.workId === "work-revoked-missing") {
+            return {
+              status: 200,
+              body: {
+                outcome: {
+                  kind: "ready",
+                  version: sampleVersion("Quarterly Plan", "- [x] Preserved edit"),
+                },
+                meta: {
+                  share: SHARE_ID,
+                  workId: "work-revoked-missing",
+                  workKind: "unsent",
+                  may: "view",
+                  standing: { kind: "in-step" },
+                  from: { name: "Anna", address: "anna@example.org" },
+                  title: "Quarterly Plan",
+                  keptUntil: decodeUtcTimestamp("2027-01-28T12:00:00.000Z"),
+                  missingMedia: {
+                    images: 0,
+                    videos: 1,
+                    fonts: 0,
+                    total: 1,
+                    digest: MISSING_DIGEST,
+                    canFetch: false,
+                  },
+                  passedOver: [],
+                },
+              },
+            };
+          }
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: sampleVersion("Quarterly Plan", "- [ ] Preserved edit"),
+              },
+              meta: {
+                share: SHARE_ID,
+                may: currentMay,
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                title: "Quarterly Plan",
+                passedOver: [],
+              },
+            },
+          };
+        }
+        if (kind === "connect-shares-page-edit") {
+          return {
+            status: 200,
+            body: {
+              result: {
+                kind: "accepted",
+                canvasId: CANVAS_ID,
+                versionId: VERSION_2,
+                sequence: 2,
+              },
+              shares: currentStatus,
+              workId: "work-revoked-missing",
+            },
+          };
+        }
+        if (kind === "connect-shares-command") {
+          const command = body as ConnectSharedHostCommand;
+          commands.push(command);
+          if (command.kind === "keep-copy") {
+            return {
+              status: 200,
+              body: { status: "refused", kind: "media-missing", shares: currentStatus },
+            };
+          }
+          if (command.kind === "keep-work-without-missing-media") {
+            return {
+              status: 200,
+              body: {
+                status: "ok",
+                shares: currentStatus,
+                copied: {
+                  canvasId: COPIED_CANVAS_ID,
+                  threadId: COPIED_THREAD_ID,
+                  title: "Quarterly Plan",
+                },
+              },
+            };
+          }
+          return { status: 200, body: { status: "ok", shares: currentStatus } };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    const onOpenCopied = vi.fn();
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        onOpenCopied={onOpenCopied}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    currentMay = "view";
+    currentStatus = statusFor("view");
+    await connectSharesOf(hub).refresh();
+
+    expect(
+      await screen.findByText(
+        "Editing access ended. Your unsaved edits were saved to this computer for 30 days.",
+      ),
+    ).toBeVisible();
+
+    // Clicking Keep a copy hits media-missing, fetches the exact work target, and opens the partial recovery dialog!
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: /Keep a copy of “Quarterly Plan”\?/i,
+    });
+    expect(pageGetTargets).toContainEqual({ kind: "work", workId: "work-revoked-missing" });
+    expect(dialog).toHaveTextContent(/1 video is missing/i);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Keep a copy without missing media" }),
+    );
+    await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
+    expect(commands).toContainEqual({
+      kind: "keep-work-without-missing-media",
+      workId: "work-revoked-missing",
       expectedMissingDigest: MISSING_DIGEST,
     });
   });

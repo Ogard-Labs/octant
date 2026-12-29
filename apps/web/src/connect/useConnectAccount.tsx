@@ -766,7 +766,7 @@ export function useConnectAccount(props: {
             disabled={connect.busy || account === undefined}
             onClick={ask({
               title: "Sign everything out?",
-              body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
+              body: "Every computer and device, this one included, is signed out and must be accepted again. Any artifacts you shared with other people will be closed, and you will leave artifacts others shared with you. What you only paired with a code stays paired.",
               confirm: "Sign out everywhere",
               act: () => signOutEverywhere(),
             })}

@@ -57,6 +57,8 @@ export interface SharedOther {
 
 /** Somebody who used an invitation of this person's. */
 export interface SharedAsker extends SharedOther {
+  /** The digest of the invitation offer they answered. */
+  readonly offer: string;
   /** The digest of their answer. */
   readonly answer: string;
   readonly at: string;
@@ -263,6 +265,7 @@ export class SharedInvitations {
     readonly hasCompared: boolean;
     readonly expected?:
       | {
+          readonly offer: string;
           readonly card: string;
           readonly ownCard?: string | undefined;
         }
@@ -276,14 +279,24 @@ export class SharedInvitations {
     if (asker === undefined || asker.isNo) return NO_ANSWER;
     const { own } = this.#computer;
     if (own === undefined) return NOT_ALLOWED;
-    if (
-      expected !== undefined &&
-      (expected.card !== asker.card ||
-        (expected.ownCard !== undefined && expected.ownCard !== own.name))
-    ) {
-      return NOT_COMPARED;
+    const expectedMatches =
+      expected === undefined
+        ? true
+        : expected.offer === asker.offer &&
+          expected.card === asker.card &&
+          (expected.ownCard === undefined || expected.ownCard === own.name);
+    if (!expectedMatches) return NOT_COMPARED;
+    if (asker.mustCompare) {
+      if (
+        !hasCompared ||
+        expected === undefined ||
+        expected.offer !== asker.offer ||
+        expected.card !== asker.card ||
+        expected.ownCard !== own.name
+      ) {
+        return NOT_COMPARED;
+      }
     }
-    if (asker.mustCompare && !hasCompared) return NOT_COMPARED;
     const { share } = head;
     const right = may ?? opened.offer.says.may;
     const { address, card, is, name } = asker;
@@ -408,6 +421,7 @@ export class SharedInvitations {
       return [
         {
           address,
+          offer: offer.digest,
           answer: sharedDigestOf(answer),
           at,
           card,

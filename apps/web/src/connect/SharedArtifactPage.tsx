@@ -154,6 +154,10 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const [confirmLeave, setConfirmLeave] = useState<"one" | "all">();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmPartialCopy, setConfirmPartialCopy] = useState(false);
+  const [recoveryWorkMeta, setRecoveryWorkMeta] = useState<{
+    readonly workId: string;
+    readonly meta: ConnectSharedPageMeta;
+  }>();
   const partialTitleId = useId();
   const partialDescId = useId();
   const [actionMessage, setActionMessage] = useState<string>();
@@ -244,6 +248,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setSelectedVersionId(props.target.kind === "share" ? props.target.versionId : undefined);
     updateHeadSequence(undefined);
     setPreservedWork(undefined);
+    setRecoveryWorkMeta(undefined);
     preserveInFlightRef.current = null;
   }, [targetIdentity, setPreservedWork, updateHeadSequence]);
 
@@ -862,6 +867,39 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     }
   };
 
+  const activeRecoveryWorkId =
+    props.target.kind === "work"
+      ? props.target.workId
+      : isCurrentVersion
+        ? (preservedWorkIdRef.current ?? preservedWorkId)
+        : undefined;
+  const recoveryMissingMedia =
+    activeTarget.kind === "work"
+      ? meta?.missingMedia
+      : activeRecoveryWorkId !== undefined && recoveryWorkMeta?.workId === activeRecoveryWorkId
+        ? recoveryWorkMeta.meta.missingMedia
+        : meta?.missingMedia;
+  const recoveryKeptUntil =
+    activeTarget.kind === "work"
+      ? meta?.keptUntil
+      : activeRecoveryWorkId !== undefined && recoveryWorkMeta?.workId === activeRecoveryWorkId
+        ? recoveryWorkMeta.meta.keptUntil
+        : meta?.keptUntil;
+
+  const refreshRecoveryWorkMeta = async (workId: string): Promise<boolean> => {
+    if (shares === undefined) return false;
+    if (activeTarget.kind === "work") {
+      await loadPage(shares, activeTarget, true);
+      return true;
+    }
+    const answer = await shares.pageGet({ kind: "work", workId });
+    if (answer.meta !== undefined) {
+      setRecoveryWorkMeta({ workId, meta: answer.meta });
+      return answer.meta.missingMedia !== undefined;
+    }
+    return false;
+  };
+
   const keepCopy = async () => {
     if (shares === undefined || shares.busy) return;
     setActionError(undefined);
@@ -876,8 +914,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       savedWorkId === undefined ? activeTarget : { kind: "work", workId: savedWorkId };
     if (
       copyFrom.kind === "work" &&
-      meta?.missingMedia !== undefined &&
-      !meta.missingMedia.canFetch
+      recoveryMissingMedia !== undefined &&
+      !recoveryMissingMedia.canFetch
     ) {
       setConfirmPartialCopy(true);
       return;
@@ -885,9 +923,11 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const outcome = await shares.run({ kind: "keep-copy", from: copyFrom });
     if (outcome.refused !== undefined) {
       if (outcome.kind === "media-missing" && copyFrom.kind === "work") {
-        await loadPage(shares, activeTarget, true);
-        setConfirmPartialCopy(true);
-        return;
+        const hasMissing = await refreshRecoveryWorkMeta(copyFrom.workId);
+        if (hasMissing) {
+          setConfirmPartialCopy(true);
+          return;
+        }
       }
       setActionError(outcome.refused);
       return;
@@ -900,11 +940,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
 
   const keepCopyWithoutMissingMedia = async () => {
     if (shares === undefined || shares.busy) return;
-    const workId =
-      props.target.kind === "work"
-        ? props.target.workId
-        : (preservedWorkIdRef.current ?? preservedWorkId);
-    const missing = meta?.missingMedia;
+    const workId = activeRecoveryWorkId;
+    const missing = recoveryMissingMedia;
     if (workId === undefined || missing === undefined) return;
     setActionError(undefined);
     setActionMessage(undefined);
@@ -915,7 +952,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     });
     if (outcome.refused !== undefined) {
       if (outcome.kind === "media-changed") {
-        await loadPage(shares, activeTarget, true);
+        await refreshRecoveryWorkMeta(workId);
       }
       setActionError(outcome.refused);
       return;
@@ -923,7 +960,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setConfirmPartialCopy(false);
     if (outcome.copied !== undefined) {
       setActionMessage(
-        `Kept “${outcome.copied.title}” with placeholders for missing media. Your saved work stays on this computer${meta?.keptUntil === undefined ? "" : ` until ${connectDay(meta.keptUntil, now)}`}.`,
+        `Kept “${outcome.copied.title}” with placeholders for missing media. Your saved work stays on this computer${recoveryKeptUntil === undefined ? "" : ` until ${connectDay(recoveryKeptUntil, now)}`}.`,
       );
       props.onOpenCopied?.(outcome.copied);
     }
@@ -1367,7 +1404,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       </OctantDialogPresence>
 
       <OctantDialogPresence>
-        {!confirmPartialCopy || meta?.missingMedia === undefined ? null : (
+        {!confirmPartialCopy || recoveryMissingMedia === undefined ? null : (
           <OctantDialog
             className="connect-shared__dialog"
             describedBy={partialDescId}
@@ -1377,10 +1414,10 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             open
           >
             <OctantDialogHeader
-              description={`This computer has your edits, but ${connectSharedMissingMediaWords(meta.missingMedia)} ${meta.missingMedia.total === 1 ? "is missing" : "are missing"}. You can keep a copy with placeholders for those files.${
-                meta.keptUntil === undefined
+              description={`This computer has your edits, but ${connectSharedMissingMediaWords(recoveryMissingMedia)} ${recoveryMissingMedia.total === 1 ? "is missing" : "are missing"}. You can keep a copy with placeholders for those files.${
+                recoveryKeptUntil === undefined
                   ? ""
-                  : ` Your saved work stays here until ${connectDay(meta.keptUntil, now)}.`
+                  : ` Your saved work stays here until ${connectDay(recoveryKeptUntil, now)}.`
               }`}
               descriptionId={partialDescId}
               onClose={() => setConfirmPartialCopy(false)}
@@ -1396,7 +1433,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
               >
                 Cancel
               </OctantButton>
-              {meta.missingMedia.canFetch ? (
+              {recoveryMissingMedia.canFetch ? (
                 <OctantButton
                   disabled={shares?.busy === true}
                   onClick={() => {

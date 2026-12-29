@@ -165,7 +165,7 @@ export class SharedAdding {
    */
   async add(
     asker: () => SharedAsker | undefined,
-    { entries, seals, share }: ConnectSharedAddRequest,
+    { entries, onlyIfEmpty, seals, share }: ConnectSharedAddRequest,
   ): Promise<{ readonly status: "done"; readonly told: ReadonlySet<string> } | Refused | NotTaken> {
     const { shares } = this.#on.store;
     const asks = asker();
@@ -178,7 +178,7 @@ export class SharedAdding {
     const told = new Set(shares.accountsIn(share));
     const run = new Run(
       { ...this.#on, cards: this.#cards, keys: this.#keys },
-      { asker: asks, share, seals, there },
+      { asker: asks, onlyIfEmpty: onlyIfEmpty === true, share, seals, there },
     );
     let gone: ReadonlyArray<string>;
     try {
@@ -248,6 +248,7 @@ class Run {
   readonly #on: Counting;
   readonly #asker: SharedAsker;
   readonly #share: string;
+  readonly #onlyIfEmpty: boolean;
   readonly #there: ReadonlyMap<string, string>;
   /** Those that no entry asked for yet, by the number of their key and the card. */
   readonly #seals: Map<string, ConnectSharedSeal>;
@@ -261,6 +262,7 @@ class Run {
     on: Counting,
     given: {
       readonly asker: SharedAsker;
+      readonly onlyIfEmpty: boolean;
       readonly share: string;
       readonly seals: ReadonlyArray<ConnectSharedSeal>;
       readonly there: ReadonlyMap<string, string>;
@@ -268,6 +270,7 @@ class Run {
   ) {
     this.#on = on;
     this.#asker = given.asker;
+    this.#onlyIfEmpty = given.onlyIfEmpty;
     this.#share = given.share;
     this.#there = given.there;
     this.#seals = new Map(given.seals.map((seal) => [sealAt(seal.key, seal.card), seal]));
@@ -407,8 +410,15 @@ class Run {
         return {};
       case "version":
         return { files: this.#filesOf(says) };
-      case "close":
+      case "close": {
+        if (this.#onlyIfEmpty) {
+          const hasGuests = before?.people.slice(1).some((entry) => entry.isIn) === true;
+          if (hasGuests || this.#on.store.shares.hasOpenInvitation(this.#share)) {
+            throw no("is-in");
+          }
+        }
         return {};
+      }
     }
   }
 
@@ -482,19 +492,8 @@ class Run {
       throw no("people");
     }
     this.#guests.add(given);
-    const heldShare = shares.share(this.#share);
-    const from = heldShare?.after === undefined ? undefined : shares.share(heldShare.after);
-    const takesGuestPlace =
-      from !== undefined &&
-      from.overAt === undefined &&
-      from.ownerId === accountId &&
-      shares.personOf(from.share, given)?.outAt === undefined
-        ? 1
-        : 0;
-    if (
-      shares.countIn(given) - takesGuestPlace >= MOST.in ||
-      shares.countIn(given, accountId) - takesGuestPlace >= MOST.toOne
-    ) {
+    // `countIn` already uses `OPEN`, which excludes any predecessor that has an open successor.
+    if (shares.countIn(given) >= MOST.in || shares.countIn(given, accountId) >= MOST.toOne) {
       throw no("too-many");
     }
   }

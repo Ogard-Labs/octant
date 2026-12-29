@@ -766,7 +766,7 @@ export class ConnectHostService {
         await this.#dropPending();
         return undefined;
       case "sign-out":
-        return await this.#signOut(command.sharesAnyway === true);
+        return await this.#signOut(command.sharesAnyway === true, command.confirmShares === false);
       default:
     }
     // A local opt-out also works after the service ended this sign-in.
@@ -879,7 +879,11 @@ export class ConnectHostService {
       case "sign-out-everywhere": {
         if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
         if (this.#options.shares?.leaving !== undefined) {
-          const leftShares = await this.#options.shares.leaving({ all: true });
+          const leftShares = await this.#options.shares.leaving({
+            all: true,
+            requireConfirmation: command.confirmShares === false,
+          });
+          if (leftShares.status === "confirmation-required") return "shares-last";
           if (command.sharesAnyway !== true && leftShares.status !== "ready") {
             return leftShares.status === "incomplete" ? "shares-incomplete" : "shares-unchecked";
           }
@@ -1288,12 +1292,16 @@ export class ConnectHostService {
     return refusal;
   }
 
-  async #signOut(sharesAnyway = false): Promise<Refusal> {
+  async #signOut(sharesAnyway = false, requireSharesConfirmation = false): Promise<Refusal> {
     const { signedIn } = this.#state;
     if (signedIn === undefined) return "no-sign-in";
     // Check and close last-computer shares before forgetting local credentials unless forced.
     if (signedIn.ended !== true && !sharesAnyway && this.#options.shares?.leaving !== undefined) {
-      const leftShares = await this.#options.shares.leaving({ all: false });
+      const leftShares = await this.#options.shares.leaving({
+        all: false,
+        requireConfirmation: requireSharesConfirmation,
+      });
+      if (leftShares.status === "confirmation-required") return "shares-last";
       if (leftShares.status !== "ready") {
         return leftShares.status === "incomplete" ? "shares-incomplete" : "shares-unchecked";
       }
