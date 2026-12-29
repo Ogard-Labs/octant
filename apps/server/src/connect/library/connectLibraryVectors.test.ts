@@ -19,7 +19,9 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { MAX_ARTIFACT_BUNDLE_BYTES } from "@octant/contracts/artifact-mirror";
 import {
+  CONNECT_LIBRARY_MAX_ENCLOSED_BYTES,
   CONNECT_LIBRARY_MAX_FILE_BYTES,
+  CONNECT_LIBRARY_PIECE_BYTES,
   decodeConnectLibraryLockedText,
   encodeConnectLibraryLockedText,
   type ConnectLibraryLockedText,
@@ -199,8 +201,9 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
   });
 
   it("hold in each locked file one signed text, filled up with zeros to a fixed step", () => {
-    expect(vectors.lockedFiles.map(({ bytes }) => bytes)).toEqual([4096, 20 * 1024]);
-    for (const { bytes, digest, locked, number, row, text } of vectors.lockedFiles) {
+    const sizes = [4096, 20 * 1024, 4096, 6 * 1024];
+    expect(vectors.lockedFiles.map(({ bytes }) => bytes)).toEqual(sizes);
+    for (const { bytes, data = "", digest, locked, number, row, text } of vectors.lockedFiles) {
       const file = Buffer.from(locked, "base64");
       expect(file.byteLength).toBe(bytes);
       expect(file.subarray(0, 8).toString("ascii")).toBe("octlib/1");
@@ -210,14 +213,32 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
       const key = derive(Buffer.from(lockKey, "hex"), place, 32, file.subarray(40, 72));
       const plain = opened(key, Buffer.alloc(12), file.subarray(72), place);
       const end = 4 + plain.readUInt32BE(0);
-      expect(inflateRawSync(plain.subarray(4, end)).toString("utf8")).toBe(text);
-      expect(digestOf(text)).toBe(digest);
+      const whole = Buffer.concat([Buffer.from(text, "utf8"), Buffer.from(data, "base64")]);
+      expect(inflateRawSync(plain.subarray(4, end)).equals(whole)).toBe(true);
+      const at = JSON.parse(text) as Parameters<typeof digestIn>[0];
+      expect(digestIn(at, sha256(whole).toString("hex"))).toBe(digest);
       const signature = plain.subarray(end, end + 64).toString("base64");
       expect(isSigned(north.writing.publicKey, `octant/library-file/v1|${digest}`, signature)).toBe(
         true,
       );
       expect(plain.subarray(end + 64).every((byte) => byte === 0)).toBe(true);
     }
+  });
+});
+
+describe.each(builds)("what a version shows in the examples that are %s", (_which, vectors) => {
+  it("is named with its digest and its size, and follows the text of the file after that", () => {
+    const [, , list, piece] = vectors.lockedFiles;
+    const { shows } = JSON.parse(list?.text ?? "") as {
+      shows: { canvasId: string; things: ReadonlyArray<{ sha256: string; bytes: number }> };
+    };
+    const said = JSON.parse(piece?.text ?? "") as { previous: string; piece: object };
+    const data = Buffer.from(piece?.data ?? "", "base64");
+    const { bytes, sha256: digest } = shows.things[0] ?? {};
+    expect(data.byteLength).toBe(bytes);
+    expect(sha256(data).toString("hex")).toBe(digest);
+    expect(said.piece).toEqual({ canvasId: shows.canvasId, sha256: digest, bytes, from: 0 });
+    expect(said.previous).toBe(list?.digest);
   });
 });
 
@@ -266,7 +287,7 @@ describe.each(builds)("this build, with the examples that are %s", (_which, vect
   });
 
   it("opens each locked file", () => {
-    for (const { digest, locked, number, row, text } of vectors.lockedFiles) {
+    for (const { data, digest, locked, number, row, text } of vectors.lockedFiles) {
       const read = openLibraryFile(
         Buffer.from(locked, "base64"),
         { row, number },
@@ -274,6 +295,8 @@ describe.each(builds)("this build, with the examples that are %s", (_which, vect
       );
       expect(read).toMatchObject({ kind: "good", file: { number, digest } });
       expect(read.kind === "good" && read.text).toEqual(decodeConnectLibraryLockedText(text));
+      const follows = read.kind === "good" ? read.signed.data : undefined;
+      expect(follows && Buffer.from(follows).toString("base64")).toBe(data);
       const { gone } = JSON.parse(text) as {
         gone?: { files: ReadonlyArray<Parameters<typeof digestIn>[0] & { text: string }> };
       };
@@ -403,4 +426,51 @@ describe("what this build makes", () => {
     });
     // Packing several artifacts of the largest size takes seconds on a busy computer.
   }, 30_000);
+
+  it("locks a full piece of a video to 4 MB, which leaves room for all that it says beside it", () => {
+    const { row, writes } = makeLibraryRowKeys();
+    const lockKey = libraryLockKeyOf(sha256("piece"));
+    const digest = sha256("of all of it").toString("hex");
+    const all = CONNECT_LIBRARY_MAX_ENCLOSED_BYTES;
+    // It had read as many other rows as one may name.
+    const seen = Array.from({ length: 1_000 }, (_, at) => ({
+      row: `${at.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`,
+      number: 1_000_000,
+      digest,
+    }));
+    const lockedWith = (rows: typeof seen) => {
+      const text = decodeConnectLibraryLockedText(
+        `${JSON.stringify(
+          {
+            format: "octant.library-enclosure/1",
+            row,
+            number: 200_000,
+            previous: lockKey.id,
+            list: { id: LIBRARY_FIRST, entries: 2_000, last: LIBRARY_FIRST },
+            seen: rows,
+            piece: {
+              canvasId: "3f0c2d5e-8a41-4b7c-9d26-51e7a8b0c4f2",
+              sha256: digest,
+              bytes: all,
+              from: all - (all % CONNECT_LIBRARY_PIECE_BYTES) - CONNECT_LIBRARY_PIECE_BYTES,
+            },
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      const data = randomBytes(CONNECT_LIBRARY_PIECE_BYTES);
+      const file = lockLibraryFile({ text, data, lockKey, writes });
+      const given = {
+        lockKeys: new Map([[lockKey.id, lockKey]]),
+        writingKey: writes.publicKey,
+      };
+      const read = openLibraryFile(file?.bytes ?? Buffer.alloc(0), { row, number: 200_000 }, given);
+      const follows = read.kind === "good" ? read.signed.data : undefined;
+      expect(data.equals(follows ?? new Uint8Array())).toBe(true);
+      return file?.bytes.byteLength;
+    };
+    expect(lockedWith(seen.slice(0, 40))).toBe(4 * 1024 * 1024);
+    expect(lockedWith(seen)).toBeLessThanOrEqual(CONNECT_LIBRARY_MAX_FILE_BYTES);
+  });
 });

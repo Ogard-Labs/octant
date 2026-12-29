@@ -5,6 +5,7 @@ import type {
   CanvasId,
 } from "@octant/contracts/canvas";
 import { useEffect } from "react";
+import { anyOnItsWay, askUntilHere } from "./askUntilHere";
 import { announceCanvasLookFaces, canvasLookDeclaredFamily } from "./canvasLookFonts";
 
 /** Each window's added faces, by face, kept so another window can be given them. */
@@ -71,9 +72,10 @@ function digest(data: string): string {
 
 /**
  * Asks the host for the faces a Canvas version's look declares and adds them
- * to the window, so its typed blocks draw in them. A look that declares none,
- * or a host without the route, adds nothing, and each stack falls back to the
- * faces after them.
+ * to the window, so its typed blocks draw in them, also those that come later
+ * from the person's other computer. A look that declares none, or a host
+ * without the route, adds nothing, and each stack falls back to the faces
+ * after them.
  */
 export function useCanvasLookFaces(
   client: Pick<CanvasClient, "lookFonts"> | undefined,
@@ -85,16 +87,13 @@ export function useCanvasLookFaces(
   const lookFonts = client?.lookFonts;
   useEffect(() => {
     if (!declared || lookFonts === undefined || versionId === undefined) return;
-    let current = true;
-    lookFonts({ canvasId, versionId })
-      .then((outcome) => {
-        if (current && outcome.kind === "ready") {
-          installCanvasLookDeclaredFaces(outcome.resolvedFonts);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
+    return askUntilHere({
+      ask: async () => {
+        const outcome = await lookFonts({ canvasId, versionId });
+        return outcome.kind === "ready" ? outcome.resolvedFonts : undefined;
+      },
+      isOnItsWay: anyOnItsWay,
+      told: (faces) => installCanvasLookDeclaredFaces(faces),
+    });
   }, [canvasId, declared, lookFonts, versionId]);
 }

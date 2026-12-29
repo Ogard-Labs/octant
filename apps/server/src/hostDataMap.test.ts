@@ -59,6 +59,13 @@ describe("composeHostDataMap", () => {
       path: `${dataDirectory}/octant.sqlite3`,
     });
     expect(decoded.host.projections).toEqual(decoded.host.journal);
+    // Kept for artifacts that Octant Connect holds, and erased with their thread.
+    expect(decoded.host.artifacts.slice(1).map(({ location }) => location)).toEqual(
+      ["artifact-enclosures", "remote/connect-library"].map((relative) => ({
+        kind: "known",
+        path: `${dataDirectory}/${relative}`,
+      })),
+    );
     expect(decoded.host.caches).toContainEqual({
       name: "Local provider usage history",
       location: { kind: "known", path: `${dataDirectory}/local-usage-cache.sqlite3` },

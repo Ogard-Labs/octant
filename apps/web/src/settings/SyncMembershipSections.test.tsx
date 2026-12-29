@@ -724,7 +724,11 @@ describe("Settings › Computers & devices › Sync off the host", () => {
           thisComputer: "none",
           members: [],
           status,
-          connect: { standing: "sending", waiting: 3 },
+          connect: {
+            standing: "sending",
+            waiting: 3,
+            space: { bytes: 82 * 1024 ** 2, mostBytes: 100 * 1024 ** 2 },
+          },
         }),
       }),
     };
@@ -734,6 +738,7 @@ describe("Settings › Computers & devices › Sync off the host", () => {
     expect(await screen.findByText("Octant Connect")).toBeVisible();
     expect(screen.getByText("Sending")).toBeVisible();
     expect(screen.getByText(/^Sending 3 changes\. Change this in the Octant app/)).toBeVisible();
+    expect(screen.getByText("82.0 MB of 100.0 MB")).toBeVisible();
     expect(screen.queryByText("Last publish")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });

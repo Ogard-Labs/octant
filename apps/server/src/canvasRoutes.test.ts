@@ -1782,6 +1782,7 @@ describe("canvas routes", () => {
     expect(resolveDesignFonts).toHaveBeenCalledWith(
       { fonts },
       expect.objectContaining({ mode: "chat", projectId, threadId }),
+      { canvasId, versionId },
     );
     // A request that names more than the version is refused.
     expect((await ask(`${query}&blockId=cover`)).status).toBe(400);

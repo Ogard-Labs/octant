@@ -111,8 +111,11 @@ export const ReplicaParentVersion = Schema.Struct({
 });
 export type ReplicaParentVersion = typeof ReplicaParentVersion.Type;
 
+/** How many versions one version can be made from, or one deletion can be of. */
+export const REPLICA_MAX_PARENTS = 16;
+
 export const ReplicaParents = Schema.Array(ReplicaParentVersion).check(
-  Schema.isMaxLength(16),
+  Schema.isMaxLength(REPLICA_MAX_PARENTS),
   Schema.makeFilter(
     (parents) => new Set(parents.map((parent) => String(parent.versionId))).size === parents.length,
   ),

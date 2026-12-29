@@ -451,6 +451,7 @@ describe("createCanvasPreviewService", () => {
     expect(resolveDesignFonts).toHaveBeenCalledWith(
       { fonts },
       expect.objectContaining({ projectId: context.projectId }),
+      { canvasId, versionId: "version-1" },
     );
     expect(renderer.render).toHaveBeenCalledWith(expect.objectContaining({ lookFonts: [face] }));
   });

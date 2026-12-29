@@ -216,6 +216,24 @@ describe("createCanvasClient", () => {
     );
   });
 
+  it("passes on that a video is still to come from another computer", async () => {
+    const unavailable = {
+      kind: "unavailable",
+      canvasId: String(canvasId),
+      reason: "This video is not here yet.",
+    };
+    const versionId = "22222222-2222-4222-8222-222222222222";
+    for (const said of [{ onItsWay: true }, {}]) {
+      const client = createCanvasClient({
+        baseUrl: "http://127.0.0.1:3000",
+        fetch: async () => Response.json({ ...unavailable, ...said }),
+        windowCapability: "capability",
+      });
+      const asked = await client.videoTicket?.({ canvasId, versionId, blockId: "clip" });
+      expect(asked).toEqual({ kind: "unavailable", reason: unavailable.reason, ...said });
+    }
+  });
+
   it("sends marks to the host and retries without it on 400 only for the newest version", async () => {
     const versionId = "22222222-2222-4222-8222-222222222222";
     const ready = {

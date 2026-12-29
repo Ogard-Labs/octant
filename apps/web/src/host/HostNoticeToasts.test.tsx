@@ -27,6 +27,7 @@ function stack(
         changeRevision={changeRevision}
         host={{ status: async () => await Promise.reject(new Error("offline")) }}
         onOpenConnect={() => undefined}
+        onOpenConnectRoom={() => undefined}
         onOpenHost={() => undefined}
         onOpenThread={() => undefined}
         onReview={onReview}

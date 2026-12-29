@@ -134,8 +134,12 @@ const NEUTRAL_SWATCHES: ReadonlyArray<{ readonly label: string; readonly color: 
   { label: "Accent", color: getDefaultToken("accent", "light") },
 ];
 
-function describeUnavailableFontReason(reason: CanvasDesignAssetUnavailableReason): string {
+type UnavailableFontReason = CanvasDesignAssetUnavailableReason | "on-its-way";
+
+function describeUnavailableFontReason(reason: UnavailableFontReason): string {
   switch (reason) {
+    case "on-its-way":
+      return "not here yet from your other computer";
     case "missing":
       return "file not found in this Project";
     case "refused":
@@ -254,14 +258,14 @@ export function DesignInspectorPanel({
 
   const unavailableFontsByFamily = useMemo(() => {
     const resolvedFamilies = new Set<string>();
-    const unavailable = new Map<string, CanvasDesignAssetUnavailableReason>();
+    const unavailable = new Map<string, UnavailableFontReason>();
     for (const face of resolvedFonts ?? []) {
       const lower = face.family.toLowerCase();
       if (face.status === "resolved") {
         resolvedFamilies.add(lower);
         unavailable.delete(lower);
       } else if (!resolvedFamilies.has(lower) && !unavailable.has(lower)) {
-        unavailable.set(lower, face.reason);
+        unavailable.set(lower, face.onItsWay === true ? "on-its-way" : face.reason);
       }
     }
     return { resolvedFamilies, unavailable };
@@ -1005,7 +1009,9 @@ export function DesignInspectorPanel({
                     : { title: describeUnavailableFontReason(unavailableReason) })}
                 >
                   <span>
-                    {unavailableReason === undefined ? font.family : `${font.family} (unavailable)`}
+                    {unavailableReason === undefined
+                      ? font.family
+                      : `${font.family} (${unavailableReason === "on-its-way" ? "not here yet" : "unavailable"})`}
                   </span>
                   {onRemoveDesignFont === undefined ? null : (
                     <OctantButton

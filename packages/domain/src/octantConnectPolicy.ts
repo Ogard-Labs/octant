@@ -438,37 +438,69 @@ export function decideConnectProviderSignIn(input: {
 
 export const CONNECT_SHARE_PASS_LIFETIME_MS = 5 * 60 * 1000;
 
+/** What an account's links may be. The share service is told nothing else about whose one is. */
+export interface ConnectShareLimits {
+  /** The same for each link of one account. */
+  readonly mark: string;
+  /** How many of them may be live at once, and how long each may last. Infinity is no limit. */
+  readonly mostLinks: number;
+  readonly mostDays: number;
+}
+
 export interface ConnectSharePassFacts {
   readonly shareId: string;
   readonly expiresAt: number;
+  /** Absent in a pass from a service that set none. */
+  readonly limits?: ConnectShareLimits;
 }
 
-/** The text the pass's key signs: one link, one service, one end time. */
+/** The text that makes an account's mark, signed with the pass's key. */
+export const connectShareMarkPayload = (accountId: string): string =>
+  `octant/connect-share-mark/v1|${accountId}`;
+
+const limitText = (most: number): string => (Number.isFinite(most) ? String(most) : "none");
+const readLimit = (text: string): number => (text === "none" ? Infinity : Number(text));
+
+function sharePassParts({ expiresAt, limits, shareId }: ConnectSharePassFacts) {
+  const link = [shareId, String(expiresAt)];
+  if (limits === undefined) return { version: "v1", facts: link };
+  const { mark, mostDays, mostLinks } = limits;
+  return { version: "v2", facts: [...link, mark, limitText(mostLinks), limitText(mostDays)] };
+}
+
+/** The text the pass's key signs: one link, one service, one end time, and what the link may be. */
 export function connectSharePassPayload(
   input: ConnectSharePassFacts & { readonly shareOrigin: string },
 ): string {
-  return [
-    "octant/connect-share-pass/v1",
-    input.shareOrigin,
-    input.shareId,
-    String(input.expiresAt),
-  ].join("|");
+  const { facts, version } = sharePassParts(input);
+  return [`octant/connect-share-pass/${version}`, input.shareOrigin, ...facts].join("|");
 }
 
-export function formatConnectSharePass(facts: ConnectSharePassFacts, signature: string): string {
-  return `v1.${facts.shareId}.${String(facts.expiresAt)}.${signature}`;
+export function formatConnectSharePass(pass: ConnectSharePassFacts, signature: string): string {
+  const { facts, version } = sharePassParts(pass);
+  return [version, ...facts, signature].join(".");
 }
+
+const PASS_LINK = "([A-Za-z0-9_-]{22})\\.([1-9][0-9]{0,15})";
+const PASS_KEYED = "([A-Za-z0-9_-]{43})";
+const PASS_LIMIT = "([1-9][0-9]{0,5}|none)";
+const SHARE_PASS_V1 = new RegExp(`^v1\\.${PASS_LINK}\\.${PASS_KEYED}$`);
+const SHARE_PASS_V2 = new RegExp(
+  `^v2\\.${PASS_LINK}\\.${PASS_KEYED}\\.${PASS_LIMIT}\\.${PASS_LIMIT}\\.${PASS_KEYED}$`,
+);
 
 /** Names its link itself, so the share service can check it before it reads a page in. */
 export function parseConnectSharePass(
   text: string | null | undefined,
 ): (ConnectSharePassFacts & { readonly signature: string }) | undefined {
-  const parts = /^v1\.([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{43})$/.exec(
-    text ?? "",
-  );
-  const [, shareId, expiresAt, signature] = parts ?? [];
+  const read = SHARE_PASS_V2.exec(text ?? "") ?? SHARE_PASS_V1.exec(text ?? "") ?? [];
+  const [, shareId, expiresAt, ...rest] = read;
+  const signature = rest.at(-1);
   if (shareId === undefined || expiresAt === undefined || signature === undefined) return undefined;
-  return { shareId, expiresAt: Number(expiresAt), signature };
+  const link = { shareId, expiresAt: Number(expiresAt), signature };
+  const [mark, links, days] = rest;
+  if (mark === undefined || links === undefined || days === undefined) return link;
+  return { ...link, limits: { mark, mostLinks: readLimit(links), mostDays: readLimit(days) } };
 }
 
 /** A pass that ended, or that claims to last longer than one does, opens nothing. */

@@ -1654,6 +1654,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "connect thread-settings off | use-here | use-connect" },
   { octant: "connect library [--json] | on [--send new|everything] | off" },
+  { octant: "connect library room [--json] | delete-artifact <id>" },
   { octant: "connect library code | use-code | go-on | delete | stop-deletion" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },

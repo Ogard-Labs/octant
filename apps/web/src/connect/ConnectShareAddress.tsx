@@ -1,6 +1,7 @@
-import { connectAddressName } from "@octant/client-runtime/connect-words";
+import { connectAddressName, connectLinksWords } from "@octant/client-runtime/connect-words";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasPublicLinkSettings } from "@octant/contracts/canvas-public-share";
+import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { useEffect, useState } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsState } from "../settings/primitives";
@@ -15,6 +16,8 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 export function ConnectShareAddress(props: {
   readonly client: Pick<CanvasClient, "publicLinkSettings" | "setPublicLinkSettings"> | undefined;
   readonly shareAddress: string;
+  /** What the account's links may be there. */
+  readonly links: NonNullable<ConnectHostStatus["signedIn"]>["links"];
   readonly focused: boolean;
 }) {
   const read = props.client?.publicLinkSettings;
@@ -60,16 +63,16 @@ export function ConnectShareAddress(props: {
       setBusy(false);
     }
   };
+  const where = inUse
+    ? `Links you publish go to ${nameOf(props.shareAddress)}.`
+    : settings.serviceUrl === ""
+      ? `Publish artifact links to ${nameOf(props.shareAddress)}, which runs beside Octant Connect.`
+      : `Publish artifact links to ${nameOf(props.shareAddress)} instead of ${nameOf(settings.serviceUrl)}.`;
+  const limits = connectLinksWords(props.links);
   return (
     <>
       <SettingRow
-        description={
-          inUse
-            ? `Links you publish go to ${nameOf(props.shareAddress)}.`
-            : settings.serviceUrl === ""
-              ? `Publish artifact links to ${nameOf(props.shareAddress)}, which runs beside Octant Connect.`
-              : `Publish artifact links to ${nameOf(props.shareAddress)} instead of ${nameOf(settings.serviceUrl)}.`
-        }
+        description={limits === undefined ? where : `${where} ${limits}`}
         focused={props.focused}
         label="Public links"
         more="Links already published stay where they are. Turn public links on or off under Public links."

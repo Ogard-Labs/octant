@@ -105,6 +105,15 @@ describe("WhiteboardBlock", () => {
     expect(drawnOrder).toEqual(["screen", "connector", "start"]);
   });
 
+  it("says of a picture that is still to come from another computer that it is not here yet", async () => {
+    const { sketch, board } = picturedBoard();
+    const resolve: DesignAssetRuntime["resolve"] = async () => [
+      { assetId: "image" as never, status: "unavailable", reason: "missing", onItsWay: true },
+    ];
+    render(<WhiteboardBlock assetRuntime={{ resolve }} block={board} images={[sketch]} />);
+    expect(await screen.findByText("Image not here yet")).toBeInTheDocument();
+  });
+
   it("frames a picture it cannot draw as unavailable, and offers only to take it off the board", async () => {
     const user = userEvent.setup();
     const { onUpdateBlock, runtime } = editing();

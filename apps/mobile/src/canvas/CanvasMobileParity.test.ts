@@ -167,6 +167,14 @@ function byTestId(id: string): HTMLElement {
   return node;
 }
 
+/** The choices of how long the link on the card lasts, as the phone shows them. */
+function offeredDays(): ReadonlyArray<string> {
+  const before = "mobile-canvas-public-link-expiry-";
+  return [...document.querySelectorAll(`[data-testid^="${before}"]`)].map((node) =>
+    String(node.getAttribute("data-testid")).slice(before.length),
+  );
+}
+
 async function press(id: string) {
   await act(async () => {
     byTestId(id).click();
@@ -888,6 +896,12 @@ describe("mobile Canvas detail parity", () => {
     let currentVersion = sampleVersion(1);
     let tags: ReadonlyArray<string> = ["release"];
     let networkAllowed = false;
+    let mostLinkDays: number | undefined;
+    let published: Record<string, unknown> = {
+      kind: "refused",
+      code: "refused",
+      message: "Your computers have 5 public links together.",
+    };
     let shares: Array<Record<string, unknown>> = [
       {
         publicShareId: shareId,
@@ -971,6 +985,7 @@ describe("mobile Canvas detail parity", () => {
         if (path === "/api/canvas/export-prepare") {
           return Response.json({
             kind: "approval",
+            ...(mostLinkDays === undefined ? {} : { mostLinkDays }),
             card: {
               schemaVersion: 1,
               kind: "canvas-export-approval",
@@ -986,6 +1001,7 @@ describe("mobile Canvas detail parity", () => {
               payloadDigest: `sha256:${"a".repeat(64)}`,
               byteLength: 28,
               expiresAt: "2026-11-24T12:10:00.000Z",
+              destinationNote: "It counts as one of your 5 public links.",
               destinationLinkTerms: {
                 defaultExpiryDays: 7,
                 allowsPassword: true,
@@ -994,6 +1010,9 @@ describe("mobile Canvas detail parity", () => {
           });
         }
         if (path === "/api/canvas/export-decide") {
+          if (parsed?.decision === "denied") {
+            return Response.json({ kind: "denied", message: "Nothing was published." });
+          }
           return Response.json({
             kind: "exported",
             record: {
@@ -1008,10 +1027,7 @@ describe("mobile Canvas detail parity", () => {
               format: "share-document",
               payloadDigest: `sha256:${"a".repeat(64)}`,
               approvalId,
-              outcome: {
-                kind: "receipt",
-                receipt: { kind: "link", href: "https://share.example.test/s/new" },
-              },
+              outcome: published,
             },
           });
         }
@@ -1083,14 +1099,39 @@ describe("mobile Canvas detail parity", () => {
     expect(review.textContent).toContain("Version " + currentVersion.sequence);
     expect(review.textContent).toContain("https://share.example.test");
     expect(review.textContent).toContain("Anyone with the link can view");
+    expect(review.textContent).toContain("It counts as one of your 5 public links.");
     expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(false);
     await press("mobile-canvas-review-content");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain(
       '{"title":"Release overview"}',
     );
     await press("mobile-canvas-close-full");
+    expect(offeredDays()).toEqual(["1", "7", "30", "90", "365", "never"]);
+    await press("mobile-canvas-public-link-deny");
+    // The same card where the account's links may last 30 days at most.
+    mostLinkDays = 30;
+    await press("mobile-canvas-public-link-create");
+    expect(offeredDays()).toEqual(["1", "7", "30"]);
+    const notice = () => byTestId("mobile-canvas-public-link-notice").textContent;
     await press("mobile-canvas-public-link-approve");
-    expect(calls.some((call) => call.path === "/api/canvas/export-decide")).toBe(true);
+    expect(notice()).toBe("Your computers have 5 public links together.");
+    published = {
+      kind: "receipt",
+      receipt: { kind: "link", href: "https://share.example.test/s/new" },
+    };
+    await press("mobile-canvas-public-link-create");
+    await press("mobile-canvas-public-link-approve");
+    expect(notice()).toBe("Published https://share.example.test/s/new");
+    for (const [expiresAt, ends] of [
+      ["2027-01-27T10:00:00.000Z", "Expires 2027-01-27"],
+      [null, "Never expires"],
+    ] as const) {
+      const href = "https://share.example.test/s/new";
+      published = { kind: "receipt", receipt: { kind: "link", href, expiresAt } };
+      await press("mobile-canvas-public-link-create");
+      await press("mobile-canvas-public-link-approve");
+      expect(notice()).toBe(`Published ${href} · ${ends}`);
+    }
 
     await press(`mobile-canvas-public-link-revoke-${shareId}`);
     await press(`mobile-canvas-public-link-revoke-confirm-${shareId}`);

@@ -3,11 +3,17 @@
 // what it writes in its own row. It asks the service for nothing. Every rule
 // is the domain's; docs/design/connect-artifact-library.md owns them.
 
-import type {
-  ConnectLibraryKeyFile,
-  ConnectLibraryListPoint,
-  ConnectLibraryLockedText,
-  ConnectLibraryStatement,
+import {
+  CONNECT_LIBRARY_ENCLOSURE_FORMAT,
+  CONNECT_LIBRARY_FILE_FORMAT,
+  decodeConnectLibraryLockedText,
+  type ConnectLibraryKeyFile,
+  type ConnectLibraryListPoint,
+  type ConnectLibraryLockedText,
+  type ConnectLibraryNote,
+  type ConnectLibraryPiece,
+  type ConnectLibraryShows,
+  type ConnectLibraryStatement,
 } from "@octant/contracts/connect-library";
 import {
   encodeConnectLibraryOverText,
@@ -15,6 +21,7 @@ import {
   type ConnectLibraryOverText,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import type { LibraryFileId, LibraryPiece } from "@octant/domain/connect-library-enclosures";
 import {
   LIBRARY_FIRST,
   libraryOverText,
@@ -27,6 +34,7 @@ import {
 } from "@octant/domain/connect-library-recovery";
 import {
   LIBRARY_NOTHING,
+  libraryExtentBefore,
   libraryExtentOf,
   libraryListOf,
   libraryListPoint,
@@ -61,13 +69,16 @@ import {
 import { publicKeyFingerprint, verifySignature } from "../../hub/hubCrypto";
 import { connectCircleCrypto } from "../connectCircleKeeper";
 import {
+  isLibraryTextOf,
   libraryLockedFileOf,
   libraryLockKeyOf as lockKeyIdOf,
+  libraryTextDigest,
   lockLibraryFile,
   lockSignedLibraryText,
   openLibraryFile,
   readLibraryKeyFile,
   writeLibraryKeyFile,
+  type LibrarySignedText,
 } from "./connectLibraryFiles";
 import {
   libraryDigestOf,
@@ -81,15 +92,16 @@ import {
   type LibraryReader,
   type LibraryRowKeys,
 } from "./connectLibraryKeys";
-import type { KeptLibraryFile, LibraryAbout, LibraryStore } from "./connectLibraryStore";
+import type { KeptLibraryFile, KeptLockedFile, LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
 
 type LibraryEntry = Extract<ConnectLibraryLockedText, { readonly entry: unknown }>["entry"];
 type Ends = ReadonlyArray<LibraryExtent & { readonly row: string }>;
-interface Place {
+export interface LibraryPlace {
   readonly row: string;
   readonly number: number;
 }
+type Place = LibraryPlace;
 
 /** Who opens a ring here: one of this computer's own rows, or a recovery code, by name. */
 type Readers = ReadonlyArray<
@@ -124,19 +136,65 @@ export interface LibraryOutgoing extends Place {
   readonly bytes: Uint8Array;
 }
 
+/** Where the bytes of pictures, videos and fonts are, apart from the files that they came in. */
+export interface LibraryPieces {
+  /** Keeps what a file has of one. Whatever cannot be kept is not here, and is asked for again. */
+  readonly keep: (file: LibraryFileId, piece: LibraryPiece, data: Uint8Array) => void;
+  /** As that row had it, or nothing where it is not here any more. */
+  readonly read: (row: string, piece: LibraryPiece) => Uint8Array | undefined;
+  /** Whether that file should come once more. */
+  readonly lacks: (file: LibraryFileId, piece: LibraryPiece) => boolean;
+  /** Whether a version that is here shows it. */
+  readonly isShown: (canvasId: string, sha256: string) => boolean;
+}
+
+/** What artifact sync has here, by what its journal says. */
+export interface LibrarySynced {
+  /** Whether it is done with a change, also one that the person deleted here for good since. */
+  readonly isDoneWith: (file: LibraryFilePoint) => boolean;
+  readonly hasVersion: (canvasId: string, versionId: string) => boolean;
+}
+
+/** What goes into its row beside changes: what a version shows, or a piece of that. */
+export type LibraryEnclosing =
+  | { readonly shows: ConnectLibraryShows }
+  | { readonly piece: ConnectLibraryPiece; readonly data: Uint8Array };
+
+/** One file of the library, by its place and what it is. */
+export interface LibraryFilePoint extends Place {
+  readonly digest: string;
+}
+/** One that is deleted for good, with what a note says of it. */
+export type LibraryGoneFile = LibraryFilePoint & {
+  readonly previous: string;
+  readonly text: string;
+};
+
+/** Where it was written, or why that has to wait. */
+type Wrote = { readonly number: number } | "list" | "key-file" | "too-large";
+
 export interface LibraryComputerOptions {
   readonly store: LibraryStore;
   readonly vault: LibraryVault;
+  readonly pieces: LibraryPieces;
+  readonly synced: LibrarySynced;
   /** The host identity, which the signed list holds. */
   readonly identity: { readonly publicKey: string; readonly sign: (text: string) => string };
 }
 
 /** Nobody writes so many in a row, so a plan that never comes to rest is a fault here. */
 const KEY_FILES_AT_ONCE = 4;
+/** How much of what waited for its key is opened before anything else gets its turn. */
+const OPENED_AT_ONCE_BYTES = 8 * 1024 * 1024;
+
+/** Lets whatever else waits on this computer go first. */
+export const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class LibraryComputer {
   readonly #store: LibraryStore;
   readonly #vault: LibraryVault;
+  readonly #pieces: LibraryPieces;
+  readonly #synced: LibrarySynced;
   readonly #identity: LibraryComputerOptions["identity"];
   readonly #circles = new Map<string, ConnectCircle>();
   readonly #lists = new Map<string, LibraryList>();
@@ -157,9 +215,11 @@ export class LibraryComputer {
   readonly #rowMemo = new Map<string, LibraryRow | undefined>();
   #standing: LibraryStanding | undefined;
 
-  private constructor({ identity, store, vault }: LibraryComputerOptions) {
+  private constructor({ identity, pieces, store, synced, vault }: LibraryComputerOptions) {
     this.#store = store;
     this.#vault = vault;
+    this.#pieces = pieces;
+    this.#synced = synced;
     this.#identity = identity;
     this.#goesBy = store.read(NAMES.goesBy);
     this.#row = store.read(NAMES.row);
@@ -305,8 +365,12 @@ export class LibraryComputer {
     const { kept, signed } = read;
     if (had !== undefined && had.kind !== "shut") {
       const isSame = kept.kind !== "shut" && kept.file.digest === had.file.digest;
-      if (isSame) this.#store.setSent(row, number, true);
-      if (isSame) return "kept";
+      if (isSame) {
+        this.#store.setSent(row, number, true);
+        this.#putBack(place, had, read);
+        this.#keepPiece(place, had, signed);
+        return "kept";
+      }
       if (row === this.row) return "other";
       if (kept.kind === "shut" || this.#counts(row, had.file)) return "nothing";
     } else if (row === this.row) {
@@ -316,28 +380,95 @@ export class LibraryComputer {
       ...(signed === undefined ? {} : { signed }),
       ...(kept.kind === "shut" && kept.why === "no-key" ? { locked: bytes } : {}),
     });
+    this.#keepPiece(place, kept, signed);
     return "kept";
   }
 
-  /** Opens what was there without its key and has it now. */
-  openMore(): void {
+  /** What was signed in a file that lost it here and is wanted again. */
+  #putBack(
+    place: Place,
+    had: KeptLibraryFile,
+    { kept, signed }: { readonly kept: KeptLibraryFile; readonly signed?: LibrarySignedText },
+  ): void {
+    if (had.kind !== "locked" || had.forgotten !== true || !this.#wants(place, had)) return;
+    if (kept.kind !== "locked" || signed === undefined) return;
+    const { queueId } = had;
+    const as = { ...kept, ...(queueId === undefined ? {} : { queueId }) };
+    this.#put(place, as, { signed, isWanted: true });
+  }
+
+  #keepPiece(
+    place: Place,
+    kept: KeptLibraryFile,
+    signed: Pick<LibrarySignedText, "data"> | undefined,
+  ): void {
+    if (kept.kind !== "locked" || kept.encloses?.kind !== "piece") return;
+    if (signed?.data !== undefined && this.#wants(place, kept)) {
+      const file = { row: place.row, digest: kept.file.digest };
+      this.#pieces.keep(file, kept.encloses, signed.data);
+    }
+  }
+
+  /**
+   * Whether what a file holds is to be here. That of an artifact which a person
+   * deleted here for good is not, unless sync has that version again, or never
+   * heard of the change. A piece is once a version that is here shows it.
+   */
+  #wants(place: Place, kept: KeptLockedFile): boolean {
+    const { about, encloses, forgotten } = kept;
+    if (forgotten !== true) return true;
+    if (encloses?.kind === "piece") {
+      return this.#pieces.isShown(encloses.canvasId, encloses.sha256);
+    }
+    const { canvasId = "", versionId } = about ?? encloses ?? {};
+    const isHere = versionId !== undefined && this.#synced.hasVersion(canvasId, versionId);
+    return isHere || this.isUnheard(place, kept);
+  }
+
+  /**
+   * Whether it is a change that was forgotten here and that sync has no word
+   * of: its journal is an older one that was put back, since all that is
+   * forgotten is written down there first. An Octant from before did not do
+   * that, and let go of the digest of the text as well.
+   */
+  isUnheard({ number, row }: Place, kept: KeptLockedFile): boolean {
+    const { about, file, forgotten, textDigest } = kept;
+    const isChange = about !== undefined && forgotten === true && textDigest !== undefined;
+    return isChange && !this.#synced.isDoneWith({ row, number, digest: file.digest });
+  }
+
+  /** Opens what was there without its key and has it now, so much at a time. */
+  async openMore(): Promise<void> {
+    const tried = new Set<KeptLibraryFile>();
+    while (this.#store.together(() => this.#openSome(tried))) await turnOver();
+    if (tried.size > 0) this.#store.shrink();
+  }
+
+  /** Says whether there may be more of them. */
+  #openSome(tried: Set<KeptLibraryFile>): boolean {
     this.#standOrNothing();
+    let opened = 0;
     for (const [row, files] of this.#store.rows) {
       for (const [number, kept] of files) {
-        if (kept.kind !== "shut" || !this.#lockKeys.has(kept.lockKey ?? "")) continue;
-        const bytes = kept.why === "no-key" ? this.#store.locked(row, number) : undefined;
-        if (bytes !== undefined) this.take({ row, number }, "locked", bytes);
+        if (kept.kind !== "shut" || kept.why !== "no-key" || tried.has(kept)) continue;
+        const hasKey = this.#lockKeys.has(kept.lockKey ?? "");
+        const bytes = hasKey ? this.#store.locked(row, number) : undefined;
+        if (bytes === undefined) continue;
+        tried.add(kept);
+        this.take({ row, number }, "locked", bytes);
+        opened += bytes.byteLength;
+        if (opened >= OPENED_AT_ONCE_BYTES) return true;
       }
     }
+    // What was opened may have had another key in it.
+    return opened > 0;
   }
 
   #readFile(
     place: Place,
     kind: "keys" | "locked",
     bytes: Uint8Array,
-  ):
-    | { readonly kept: KeptLibraryFile; readonly signed?: { text: string; signature: string } }
-    | undefined {
+  ): { readonly kept: KeptLibraryFile; readonly signed?: LibrarySignedText } | undefined {
     if (kind === "keys") {
       let stored: unknown;
       try {
@@ -372,7 +503,8 @@ export class LibraryComputer {
         file: opened.file,
         lockKey: lockKey ?? "",
         sent: true,
-        ...aboutOf(opened.text),
+        size: bytes.byteLength,
+        ...toldOf(opened.text, opened.signed),
       },
       signed: opened.signed,
     };
@@ -750,21 +882,6 @@ export class LibraryComputer {
     }
   }
 
-  /**
-   * The person deleted these artifacts here for good, so what they said goes.
-   * That the files were there stays, and so do the other computers' own copies.
-   */
-  forgetArtifacts(canvasIds: ReadonlySet<string>): void {
-    this.#store.together(() => {
-      for (const [row, files] of this.#store.rows) {
-        for (const [number, kept] of files) {
-          const isOne = kept.kind === "locked" && canvasIds.has(kept.about?.canvasId ?? "");
-          if (isOne) this.#store.forgetText(row, number);
-        }
-      }
-    });
-  }
-
   // What is not here.
 
   /**
@@ -788,6 +905,40 @@ export class LibraryComputer {
     return found;
   }
 
+  /**
+   * The places in each row of files that are here without what they hold, which
+   * is to be here: changes that sync never heard of and waits for, and the
+   * rest, such as the bytes of a piece. One that somebody deleted for good does
+   * not come again.
+   */
+  lost(): {
+    readonly changes: ReadonlyMap<string, ReadonlyArray<LibraryGap>>;
+    readonly others: ReadonlyMap<string, ReadonlyArray<LibraryGap>>;
+  } {
+    const standing = this.stand();
+    const isDeleted = libraryDeleted(standing);
+    const changes = new Map<string, LibraryGap[]>();
+    const others = new Map<string, LibraryGap[]>();
+    for (const [row, { counts }] of standing.rows) {
+      for (const file of counts) {
+        const place = { row, number: file.number };
+        const kept = this.#store.file(row, file.number);
+        if (kept?.kind !== "locked" || !kept.sent || isDeleted(row, file)) continue;
+        if (!this.#wants(place, kept) || !this.#lacks(place, kept)) continue;
+        const lost = this.isUnheard(place, kept) ? changes : others;
+        const gaps = lost.get(row) ?? [];
+        lost.set(row, gaps);
+        gaps.push({ from: file.number, to: file.number });
+      }
+    }
+    return { changes, others };
+  }
+
+  #lacks({ row }: Place, { encloses, file, forgotten }: KeptLockedFile): boolean {
+    if (encloses?.kind !== "piece") return forgotten === true;
+    return this.#pieces.lacks({ row, digest: file.digest }, encloses);
+  }
+
   // The computers whose word it goes on without the rest of the list for.
 
   waitsFor(): "list" | "key-file" | undefined {
@@ -803,15 +954,132 @@ export class LibraryComputer {
     this.#store.write(NAMES.goesOn, named);
   }
 
-  /**
-   * Signs one change into its row, or answers why it has to wait. What was
-   * signed is kept before anybody sees it, so there is never another for that place.
-   */
+  /** Signs one change into its row. */
   write(input: {
     readonly queueId: string;
     readonly displayName: string;
     readonly build: (origin: LibraryEntry["origin"]) => LibraryEntry;
-  }): { readonly number: number } | "list" | "key-file" | "too-large" {
+  }): Wrote {
+    const { build, displayName, queueId } = input;
+    return this.#add({
+      queueId,
+      says: ({ number, publicKey, row }) => {
+        const origin = { instanceId: row, sequence: number, publicKey, displayName };
+        const entry = build(origin as LibraryEntry["origin"]);
+        return {
+          format: CONNECT_LIBRARY_FILE_FORMAT,
+          entry: withoutStopped(entry, this.stand()),
+        };
+      },
+    });
+  }
+
+  /**
+   * Signs what a version shows into its row, or a piece of that, which is kept
+   * here already. `unread` where the disk gives back something else by now:
+   * its row could not go on past a place that it cannot send.
+   */
+  enclose(what: LibraryEnclosing): Wrote | "unread" {
+    const { data, ...says } = "data" in what ? what : { ...what, data: undefined };
+    const wrote = this.#add({
+      data,
+      says: () => ({ format: CONNECT_LIBRARY_ENCLOSURE_FORMAT, ...says }),
+    });
+    if (typeof wrote === "string" || data === undefined) return wrote;
+    const place = { row: this.row ?? "", number: wrote.number };
+    const kept = this.#store.file(place.row, place.number);
+    if (kept?.kind !== "locked" || this.#signed(place, kept) === undefined) {
+      this.takeBack(place);
+      return "unread";
+    }
+    // Its own row is compared with what is here as every other is.
+    this.#keepPiece(place, kept, { data });
+    return wrote;
+  }
+
+  /**
+   * Signs a note into its row that these files of an artifact are deleted for
+   * good. A place that has another file by now is left out, and the answer is
+   * `nothing` when that leaves none.
+   */
+  writeNote({
+    artifact,
+    files,
+    queueId,
+  }: {
+    readonly queueId: string;
+    readonly artifact: ConnectLibraryNote["artifact"];
+    readonly files: ReadonlyArray<LibraryGoneFile>;
+  }): Wrote | "nothing" {
+    const named = files.flatMap(({ digest, ...file }) =>
+      this.heldAt({ ...file, digest }) === undefined ? [] : [file],
+    );
+    if (named.length === 0) return "nothing";
+    const gone = { artifact, files: named };
+    return this.#add({ queueId, says: () => ({ format: CONNECT_LIBRARY_FILE_FORMAT, gone }) });
+  }
+
+  /** That very file, where it is the one that is held at its place. */
+  heldAt({ digest, number, row }: LibraryFilePoint): KeptLockedFile | undefined {
+    const kept = this.#store.file(row, number);
+    return kept?.kind === "locked" && kept.file.digest === digest ? kept : undefined;
+  }
+
+  /** The digest of the text of that very file, as the service handed it out. */
+  textDigestIn({ digest, number, row }: LibraryFilePoint, bytes: Uint8Array): string | undefined {
+    const { kept, signed } = this.#readFile({ row, number }, "locked", bytes) ?? {};
+    if (kept?.kind !== "locked" || kept.file.digest !== digest || signed === undefined) {
+      return undefined;
+    }
+    return kept.textDigest ?? libraryTextDigest(signed.text);
+  }
+
+  /** The notes that count, each with the files that it says are deleted for good. */
+  notes(): ReadonlyArray<
+    Place & { readonly gone: ReadonlyArray<LibraryFilePoint>; readonly isOwn: boolean }
+  > {
+    const own = this.own?.member;
+    const members = new Map(this.#rows().map(({ member, row }) => [row, member]));
+    return [...this.stand().rows].flatMap(([row, { counts }]) =>
+      counts.flatMap(({ holds, number }) => {
+        if (holds.kind !== "note") return [];
+        return [{ row, number, gone: holds.gone, isOwn: members.get(row) === own }];
+      }),
+    );
+  }
+
+  /** What a note says, for a computer that says it once more. */
+  noteAt({ number, row }: Place):
+    | {
+        readonly artifact: ConnectLibraryNote["artifact"];
+        readonly files: ReadonlyArray<LibraryGoneFile>;
+      }
+    | undefined {
+    const kept = this.#store.file(row, number);
+    const signed = this.#store.signed(row, number);
+    if (kept?.kind !== "locked" || kept.file.holds.kind !== "note") return undefined;
+    const text = signed === undefined ? undefined : decodeConnectLibraryLockedText(signed.text);
+    if (text === undefined || !("gone" in text)) return undefined;
+    // Each file's digest is worked out from what the note says of it, in the same order.
+    const digests = kept.file.holds.gone.map(({ digest }) => digest);
+    const files = text.gone.files.flatMap((file, at) => {
+      const digest = digests[at];
+      return digest === undefined ? [] : [{ ...file, digest }];
+    });
+    return { artifact: text.gone.artifact, files };
+  }
+
+  /**
+   * Signs a file into its row, or answers why it has to wait. What was signed
+   * is kept before anybody sees it, so there is never another for that place.
+   */
+  #add(input: {
+    readonly says: (place: Place & { readonly publicKey: string }) => object;
+    /** What follows the text of a piece. */
+    readonly data?: Uint8Array | undefined;
+    readonly queueId?: string;
+  }): Wrote {
+    const { data, queueId, says } = input;
     const row = this.row ?? "";
     const keys = this.#rowKeys.get(row);
     const held = this.held();
@@ -822,38 +1090,28 @@ export class LibraryComputer {
     const last = this.#ownFiles().at(-1);
     if (lockKey === undefined || last === undefined) return "key-file";
     const number = last.number + 1;
-    const standing = this.stand();
-    const entry = withoutStopped(
-      input.build({
-        instanceId: row,
-        sequence: number,
-        publicKey: keys.writes.publicKey,
-        displayName: input.displayName,
-      } as LibraryEntry["origin"]),
-      standing,
-    );
     const text = {
-      format: "octant.library-file/1",
       row,
       number,
       previous: last.digest,
       list: this.#point(),
-      seen: librarySeenOf({ held, standing, row }),
-      entry,
+      seen: librarySeenOf({ held, standing: this.stand(), row }),
+      ...says({ row, number, publicKey: keys.writes.publicKey }),
     } as ConnectLibraryLockedText;
-    const locked = lockLibraryFile({ text, lockKey, writes: keys.writes });
+    const locked = lockLibraryFile({ text, data, lockKey, writes: keys.writes });
     if (locked === undefined) return "too-large";
     this.#put(
       { row, number },
       {
         kind: "locked",
-        file: libraryLockedFileOf(locked.text).file,
+        file: libraryLockedFileOf(locked).file,
         lockKey: lockKey.id,
         sent: false,
-        queueId: input.queueId,
-        ...aboutOf(text),
+        size: locked.bytes.byteLength,
+        ...(queueId === undefined ? {} : { queueId }),
+        ...toldOf(text, locked),
       },
-      { signed: { text: locked.text, signature: locked.signature } },
+      { signed: locked },
     );
     return { number };
   }
@@ -888,7 +1146,7 @@ export class LibraryComputer {
       const { stored } = kept;
       return { row, number, kind: "keys", bytes: Buffer.from(JSON.stringify(stored), "utf8") };
     }
-    const signed = this.#store.signed(row, number);
+    const signed = this.#signed({ row, number }, kept);
     const now = row === this.row && !kept.sent ? this.#newest()?.keys.lockKey : undefined;
     const lockKey = this.#lockKeys.get(now ?? kept.lockKey);
     if (signed === undefined || lockKey === undefined) return undefined;
@@ -899,19 +1157,54 @@ export class LibraryComputer {
     return { row, number, kind: kept.file.holds.kind === "note" ? "note" : "change", bytes };
   }
 
+  /** All that was signed at a place, with the bytes that follow it, as far as it is here. */
+  #signed({ number, row }: Place, kept: KeptLockedFile): LibrarySignedText | undefined {
+    const signed = this.#store.signed(row, number);
+    if (signed === undefined || kept.encloses?.kind !== "piece") return signed;
+    const data = this.#pieces.read(row, kept.encloses);
+    if (data === undefined) return undefined;
+    // It lay on the disk apart from the text, and only what was signed may go out as that.
+    const isWhole = isLibraryTextOf({ row, ...kept.file }, libraryTextDigest(signed.text, data));
+    return isWhole ? { ...signed, data } : undefined;
+  }
+
   setSent({ number, row }: Place, sent: boolean): void {
     this.#store.setSent(row, number, sent);
   }
 
   /**
+   * One of its own that another computer says is deleted had got there, also
+   * where the answer to that was lost: nobody else could name it by its digest
+   * before. The service itself says of the place only that a file was deleted
+   * there, and not which. Its own notes in this row wait behind such a file.
+   */
+  learnWhatArrived(): void {
+    const waiting = this.waiting();
+    if (waiting.length === 0) return;
+    const gone = this.notes().flatMap((note) => (note.row === this.row ? [] : note.gone));
+    for (const { number, row } of waiting) {
+      const kept = this.#store.file(row, number);
+      const digest = kept === undefined || kept.kind === "shut" ? undefined : kept.file.digest;
+      const isNamed = gone.some(
+        (file) => file.digest === digest && file.row === row && file.number === number,
+      );
+      if (isNamed) this.setSent({ row, number }, true);
+    }
+  }
+
+  /**
    * Takes back what it signed at that place and after it, which the service
    * said for certain that it does not have. What was asked for is written again.
+   * Nobody ever had any of it, so this computer had not come so far either: it
+   * would wait for it, if its row ends before that.
    */
   takeBack({ number, row }: Place): void {
     const after = [...(this.#store.rows.get(row) ?? [])].filter(([each]) => each >= number);
     if (row !== this.row || after.some(([, kept]) => kept.kind === "shut" || kept.sent)) return;
     this.#store.together(() => {
       for (const [each] of after) this.#store.forget(row, each);
+      this.#read = new Map(this.#read).set(row, libraryExtentBefore(this.extent(row), number));
+      this.#store.write(NAMES.read, [...this.#read]);
     });
     this.#rowMemo.delete(row);
     this.#standing = undefined;
@@ -975,12 +1268,13 @@ export class LibraryComputer {
    * Reads the library as the code opens it. Answers which computers the person
    * has to be asked about, or nothing for a code that no file was made with.
    */
-  readWithCode(
+  async readWithCode(
     code: LibraryCodeKeys,
     hadAfterwards: ReadonlySet<string>,
-  ):
+  ): Promise<
     | { readonly asks: ReadonlyArray<LibraryQuestion>; readonly standing: LibraryStanding }
-    | undefined {
+    | undefined
+  > {
     const signs = code.signs.publicKey;
     for (;;) {
       const lists = [...this.#lists.values()];
@@ -988,7 +1282,7 @@ export class LibraryComputer {
       if (found === undefined) return undefined;
       const reader = [`code/${signs}`, () => ({ code })] as const;
       if (!this.#takeKeys(found.standing, [...this.#readers(), reader], () => true)) return found;
-      this.openMore();
+      await this.openMore();
     }
   }
 
@@ -1055,9 +1349,18 @@ const pointOf = ({ digest, number }: { readonly digest: string; readonly number:
   number,
 });
 
-/** What an open file is about. A note is about files, and stands for itself. */
-function aboutOf(text: ConnectLibraryLockedText): { readonly about?: LibraryAbout } {
-  if (!("entry" in text)) return {};
+/** What an open file holds, for whoever does not open it again. A note stands for itself. */
+function toldOf(
+  text: ConnectLibraryLockedText,
+  signed: LibrarySignedText,
+): Pick<KeptLockedFile, "about" | "encloses" | "textDigest"> {
+  if ("gone" in text) return {};
+  if ("shows" in text) return { encloses: { kind: "shows", ...text.shows } };
+  if ("piece" in text) {
+    // The bytes that are part of its digest are not kept with it.
+    const textDigest = libraryTextDigest(signed.text, signed.data);
+    return { encloses: { kind: "piece", ...text.piece }, textDigest };
+  }
   const { entry } = text;
   return {
     about: {

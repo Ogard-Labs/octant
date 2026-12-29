@@ -77,6 +77,8 @@ export interface CanvasPublicShareServiceDependencies {
    * public link stays refused (revoking an existing link remains permitted).
    */
   readonly planMode?: (canvasId: CanvasId) => boolean;
+  /** How many days a link may last at that service; undefined without a limit. */
+  readonly mostDays?: (serviceUrl: string) => number | undefined;
 }
 
 /** What a publish produced, for the export destination to report. */
@@ -99,6 +101,7 @@ interface HeldShare {
 export interface CanvasPublicShareReview {
   readonly settings: CanvasPublicLinkSettings;
   readonly update: Pick<HeldShare, "record" | "version"> | undefined;
+  readonly mostDays?: number;
 }
 
 interface PendingRevocation {
@@ -231,9 +234,11 @@ export class CanvasPublicShareService {
   /** Capture the exact link revision and service the card will describe. */
   reviewFor(canvasId: CanvasId): CanvasPublicShareReview {
     const active = this.#activeHeld(canvasId);
+    const mostDays = this.#dependencies.mostDays?.(this.#settings.serviceUrl);
     return {
       settings: this.#settings,
       update: active === undefined ? undefined : { record: active.record, version: active.version },
+      ...(mostDays === undefined ? {} : { mostDays }),
     };
   }
 
@@ -948,6 +953,14 @@ function serviceRefusal(
       kind: "refused",
       code: "unavailable",
       message: "The share service could not be reached.",
+    };
+  }
+  if (outcome.mostLinks !== undefined) {
+    const links = `${String(outcome.mostLinks)} public link${outcome.mostLinks === 1 ? "" : "s"}`;
+    return {
+      kind: "refused",
+      code: "refused",
+      message: `Your computers have ${links} together, which is as many as your account may have at once. Revoke one first.`,
     };
   }
   if (outcome.code === "too-large") {

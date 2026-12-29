@@ -404,6 +404,8 @@ export const CanvasExportReceipt = Schema.Union([
      * one. A gist's URL and id are one receipt, not two.
      */
     remoteId: Schema.optional(exportRemoteId),
+    /** When the link ends, or `null` for never, where the destination says so. */
+    expiresAt: Schema.optional(Schema.NullOr(UtcTimestamp)),
   }),
   Schema.Struct({
     kind: Schema.Literal("path"),
@@ -750,6 +752,12 @@ export const CanvasExportPrepareResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("approval"),
     card: CanvasExportApprovalCard,
+    /**
+     * The most days a link may last there, so a window offers no more. It is
+     * beside the card, since a window from before refuses a card with anything
+     * in it that it does not know. The card's own note says the same.
+     */
+    mostLinkDays: Schema.optional(PositiveInt),
   }),
   CanvasExportRefusal,
 ]);

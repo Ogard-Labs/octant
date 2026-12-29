@@ -31,6 +31,7 @@ import {
   decideConnectThreadSettingsStep,
   connectServerCode,
   connectSharePassIsTimely,
+  connectSharePassPayload,
   connectSignInMay,
   decideConnectProfileStep,
   decideConnectProviderSignIn,
@@ -282,10 +283,35 @@ describe("a share pass", () => {
       ...facts,
       signature,
     });
+    expect(connectSharePassPayload({ ...facts, shareOrigin: "https://share.example.com" })).toBe(
+      `octant/connect-share-pass/v1|https://share.example.com|${facts.shareId}|300000`,
+    );
     expect(parseConnectSharePass(`v1.300000.${signature}`)).toBeUndefined();
     expect(connectSharePassIsTimely(300_000, 0)).toBe(true);
     expect(connectSharePassIsTimely(300_000, 300_000)).toBe(false);
     expect(connectSharePassIsTimely(300_001, 0)).toBe(false);
+  });
+
+  it("says what the account's links may be, and signs that too", () => {
+    const [shareId, mark, signature] = ["s".repeat(22), "m".repeat(43), "h".repeat(43)];
+    const limits = { mark, mostLinks: 5, mostDays: Infinity };
+    const facts = { shareId, expiresAt: 300_000, limits };
+    const pass = formatConnectSharePass(facts, signature);
+    expect(pass).toBe(`v2.${shareId}.300000.${mark}.5.none.${signature}`);
+    expect(parseConnectSharePass(pass)).toEqual({ ...facts, signature });
+    expect(connectSharePassPayload({ ...facts, shareOrigin: "https://share.example.com" })).toBe(
+      `octant/connect-share-pass/v2|https://share.example.com|${shareId}|300000|${mark}|5|none`,
+    );
+    for (const wrong of [
+      pass.replace("v2", "v1"),
+      pass.replace(".5.none", ""),
+      pass.replace(".5.", ".0."),
+      pass.replace(".5.", ".-5."),
+      pass.replace("none", "never"),
+      `${pass}.`,
+    ]) {
+      expect(parseConnectSharePass(wrong)).toBeUndefined();
+    }
   });
 });
 

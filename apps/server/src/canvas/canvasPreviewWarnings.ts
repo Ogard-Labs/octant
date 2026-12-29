@@ -102,7 +102,9 @@ export type CanvasPreviewWarning =
   | {
       /**
        * A declared image the host could not draw, so the frames that name it
-       * show a placeholder. Names the frames and the id, never the bytes.
+       * show a placeholder. Names the frames and the id, never the bytes. One
+       * still on its way from another computer is left out: nothing is wrong
+       * with it.
        * `frameIds` is every frame that names the asset; a reference in the
        * shared stylesheet reaches every frame.
        */
@@ -812,7 +814,7 @@ function designAssetWarnings(
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
     const outcome = resolved?.find((entry) => String(entry.assetId) === id);
-    if (outcome?.status === "resolved") continue;
+    if (outcome?.status === "resolved" || outcome?.onItsWay === true) continue;
     const reference = `${CANVAS_DESIGN_ASSET_SCHEME}${id}`;
     const named = (markup: string | undefined) =>
       markup !== undefined && namesAsset(markup, reference);
@@ -844,7 +846,7 @@ function generatedImageWarnings(
   const outcome = input.designAssets
     ?.get(String(block.blockId))
     ?.find((entry) => String(entry.assetId) === id);
-  if (outcome?.status === "resolved") return [];
+  if (outcome?.status === "resolved" || outcome?.onItsWay === true) return [];
   return [
     {
       kind: "design-asset-unavailable",

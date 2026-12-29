@@ -1603,7 +1603,10 @@ describe("Octant Connect on Settings › Computers & devices", () => {
   it("offers its share service without turning public links on or replacing one unasked", async () => {
     const { hub } = connectHub({
       status: connectStatus({
-        signedIn: signedInAs({ shareAddress: "https://share.octant.example.com" as never }),
+        signedIn: signedInAs({
+          shareAddress: "https://share.octant.example.com" as never,
+          links: { most: 5, mostDays: 30 } as never,
+        }),
       }),
       account: () => account,
     });
@@ -1632,6 +1635,11 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       }),
     );
     expect(await screen.findByText("In use")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Links you publish go to share.octant.example.com. Your account may have 5 at once, each for 30 days at most.",
+      ),
+    ).toBeVisible();
   });
 
   it("keeps the choices in reach when a sign-in ended, from the same address", async () => {

@@ -10,6 +10,7 @@ import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { publicLinkEnds } from "./publicLinkEnds";
 
 export interface CanvasPublicLinksSectionProps {
   readonly canvasId: CanvasId;
@@ -170,11 +171,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
               <span className="canvas-share__row-status">
                 <span>{STATUS_LABEL[share.status]}</span>
                 <span>·</span>
-                <span>
-                  {share.expiresAt === null
-                    ? "Never expires"
-                    : `Expires ${formatMoment(share.expiresAt)}`}
-                </span>
+                <span>{publicLinkEnds(share.expiresAt)}</span>
                 {share.passwordProtected ? (
                   <OctantBadge variant="outline">Password</OctantBadge>
                 ) : null}
@@ -255,9 +252,4 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       </OctantDialogPresence>
     </section>
   );
-}
-
-function formatMoment(value: string): string {
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : value;
 }

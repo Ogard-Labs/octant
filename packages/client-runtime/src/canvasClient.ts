@@ -125,7 +125,12 @@ export type CanvasDesignRunStart =
 /** Where a Canvas video block's ranged clip streams from, or why it is unavailable. */
 export type CanvasVideoTicketStart =
   | { readonly kind: "ready"; readonly url: string; readonly expiresAt: string }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | {
+      readonly kind: "unavailable";
+      readonly reason: string;
+      /** It is still to come from the person's other computer. */
+      readonly onItsWay?: true;
+    };
 
 /** One opt-in host-proxied raster tile for a Canvas `map` block. */
 export type CanvasMapTileOutcome =
@@ -582,6 +587,9 @@ export function createCanvasClient(
               outcome.kind === "unavailable"
                 ? outcome.reason
                 : "This video is unavailable in this workspace.",
+            ...(outcome.kind === "unavailable" && outcome.onItsWay === true
+              ? { onItsWay: true }
+              : {}),
           };
     },
     async runConnectorApp(input) {

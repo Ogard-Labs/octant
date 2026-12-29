@@ -33,7 +33,7 @@ import type {
   CanvasVersionId,
 } from "@octant/contracts/canvas";
 import type { HostId } from "@octant/contracts/host";
-import type { UtcTimestamp } from "@octant/contracts";
+import type { ThreadId, UtcTimestamp } from "@octant/contracts";
 import {
   decideReplicaArtifactBinding,
   mergeReplicaArtifactBlocks,
@@ -43,7 +43,12 @@ import {
   type ReplicaBindingThread,
 } from "@octant/domain/replica-entry-policy";
 import { renderArtifactThumbnail } from "../canvas/artifactRender";
-import type { ReplicaArtifactState, ReplicaSyncedArtifact } from "./replicaArtifactProjection";
+import {
+  replicaVersionsBefore,
+  replicaVersionsBeforeHere,
+  type ReplicaArtifactState,
+  type ReplicaSyncedArtifact,
+} from "./replicaArtifactProjection";
 import {
   replicaArtifactsWithQueued,
   replicaDeletionShown,
@@ -589,7 +594,7 @@ export class SyncedArtifactService {
     if (chosen === undefined) {
       return refused("unknown-version", "That is not one of the two versions.");
     }
-    return this.#resolve(state, chosen, state.standing.candidates);
+    return this.#resolve(state, chosen, [chosen.versionId, ...state.standing.candidates]);
   }
 
   async #restore(canvasId: CanvasId): Promise<ArtifactSyncedResult> {
@@ -603,11 +608,14 @@ export class SyncedArtifactService {
     ) {
       return refused("not-deleted", "It has not been deleted.");
     }
-    const parents = state.artifact.tombstones.flatMap((deletion) =>
-      deletion.parentVersionIds.map(String),
-    );
-    const current = state.local?.currentVersion;
-    if (current !== undefined) {
+    // What was deleted last first, since an entry may not have room for all of them. Then what
+    // came before that, by which a computer knows it that was away for the rest.
+    const parents = state.artifact.tombstones
+      .toReversed()
+      .flatMap((deletion) => deletion.parentVersionIds.map(String));
+    if (state.local !== undefined) {
+      const { currentVersion: current, versions } = state.local;
+      const earlier = replicaVersionsBeforeHere(this.#ports.artifacts(), canvasId, versions);
       return this.#resolve(
         state,
         {
@@ -616,7 +624,7 @@ export class SyncedArtifactService {
           computerName: this.#localName(),
           thisComputer: true,
         },
-        [...parents, String(current.versionId)],
+        [String(current.versionId), ...parents, ...earlier],
         true,
       );
     }
@@ -624,15 +632,17 @@ export class SyncedArtifactService {
     if (deletion === undefined) {
       return refused("not-found", "Nothing synced is known for this artifact here.");
     }
+    const versionId = String(deletion.bundle.octant.versionId);
+    const earlier = replicaVersionsBefore(this.#ports.artifacts(), canvasId, versionId);
     return this.#resolve(
       state,
       {
-        versionId: String(deletion.bundle.octant.versionId),
+        versionId,
         definition: deletion.bundle.definition,
         computerName: deletion.writtenBy.displayName,
         thisComputer: false,
       },
-      parents,
+      [versionId, ...parents, ...earlier],
       true,
     );
   }
@@ -640,7 +650,8 @@ export class SyncedArtifactService {
   /**
    * Publish `chosen`'s content as a new version whose parents are `parents`.
    * Open here, it is the thread's next version, committed through the Canvas
-   * authority; not open here, it goes straight to the store.
+   * authority; not open here, it goes straight to the store, as made in no
+   * thread that there is.
    */
   async #resolve(
     state: Standing,
@@ -696,9 +707,13 @@ export class SyncedArtifactService {
     if (header === undefined) {
       return refused("not-found", "Nothing synced is known for this artifact here.");
     }
+    const { definition } = chosen;
+    // The one that it is made from may name a thread here, and this one never was in that. A file
+    // of that thread's Project may have become another since.
+    const threadId = this.#ports.uuid() as ThreadId;
     const bundle: ArtifactBundle = {
       octant: { ...header, versionId, sequence: sequence + 1, createdAt: now },
-      definition: chosen.definition,
+      definition: { ...definition, provenance: { ...definition.provenance, threadId } },
     };
     if (restoring) this.#ports.sync.restorePublication(canvasId, versionId);
     const outcome = await this.#ports.sync.publishVersion({ canvasId, bundle, parents });

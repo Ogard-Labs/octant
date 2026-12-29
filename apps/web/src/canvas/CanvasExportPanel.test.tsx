@@ -1807,8 +1807,9 @@ describe("CanvasExportPanel", () => {
         },
       ],
     });
-    const linkCard = (terms: Record<string, unknown>) =>
+    const linkCard = (terms: Record<string, unknown>, beside: Record<string, unknown> = {}) =>
       decodeCanvasExportPrepareResult({
+        ...beside,
         kind: "approval" as const,
         card: {
           schemaVersion: 1 as const,
@@ -1880,6 +1881,41 @@ describe("CanvasExportPanel", () => {
           link: { expiry: { kind: "days", days: 7 }, password: "correct horse" },
         }),
       );
+    });
+
+    it("offers no more days than the account's links may last, and not that one never expires", async () => {
+      const user = userEvent.setup();
+      const optionsOf = async (beside: Record<string, unknown>) => {
+        const { unmount } = render(
+          <CanvasExportPanel
+            offers={linkOffers()}
+            onDecide={vi.fn()}
+            onPrepare={vi.fn(async () =>
+              linkCard({ defaultExpiryDays: 30, allowsPassword: true }, beside),
+            )}
+          />,
+        );
+        await user.click(screen.getByRole("button", { name: "Review export" }));
+        await user.click(await screen.findByRole("combobox", { name: "Link expires" }));
+        const options = await screen.findAllByRole("option");
+        const said = options.map((option) => option.textContent);
+        unmount();
+        return said;
+      };
+      expect(await optionsOf({ mostLinkDays: 60 })).toEqual([
+        "1 day",
+        "7 days",
+        "30 days",
+        "60 days",
+      ]);
+      expect(await optionsOf({})).toEqual([
+        "1 day",
+        "7 days",
+        "30 days",
+        "90 days",
+        "365 days",
+        "Never expires",
+      ]);
     });
 
     it("sends the destination's default expiry and no password when the person changes nothing", async () => {

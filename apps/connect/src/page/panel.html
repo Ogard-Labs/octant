@@ -212,39 +212,49 @@
                 <ul id="blocked" class="rows"></ul>
               </details>
             </section>
-            <section class="card" aria-labelledby="sign-up-title">
-              <h2 id="sign-up-title">Sign-up</h2>
-              <form id="sign-up">
-                <fieldset>
-                  <legend>Who may sign up</legend>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="closed" />
-                    <span>Closed<small>Only addresses you add may sign in.</small></span>
-                  </label>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="waiting" />
-                    <span
-                      >Waiting list<small>New addresses wait until you let them in.</small></span
-                    >
-                  </label>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="open" />
-                    <span>Open<small>Anyone with an email address may sign in.</small></span>
-                  </label>
-                </fieldset>
-                <div class="numbers">
-                  <label>
-                    New people a day
-                    <input id="per-day" type="number" min="1" max="100000" required />
-                  </label>
-                  <label>
-                    People in all
-                    <input id="most-people" type="number" min="1" max="100000" required />
-                  </label>
-                </div>
-                <button type="submit">Save</button>
-              </form>
-            </section>
+            <div class="stack">
+              <section class="card" aria-labelledby="sign-up-title">
+                <h2 id="sign-up-title">Sign-up</h2>
+                <form id="sign-up">
+                  <fieldset>
+                    <legend>Who may sign up</legend>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="closed" />
+                      <span>Closed<small>Only addresses you add may sign in.</small></span>
+                    </label>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="waiting" />
+                      <span
+                        >Waiting list<small>New addresses wait until you let them in.</small></span
+                      >
+                    </label>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="open" />
+                      <span>Open<small>Anyone with an email address may sign in.</small></span>
+                    </label>
+                  </fieldset>
+                  <div class="numbers">
+                    <label>
+                      New people a day
+                      <input id="per-day" type="number" min="1" max="100000" required />
+                    </label>
+                    <label>
+                      People in all
+                      <input id="most-people" type="number" min="1" max="100000" required />
+                    </label>
+                  </div>
+                  <button type="submit">Save</button>
+                </form>
+              </section>
+              <section class="card" aria-labelledby="standard-title">
+                <h2 id="standard-title">What each account may have</h2>
+                <p class="quiet">
+                  This holds for everybody without numbers of their own. Nothing is deleted when you
+                  lower one.
+                </p>
+                <form id="standard" class="allowance"></form>
+              </section>
+            </div>
           </div>
         </section>
 

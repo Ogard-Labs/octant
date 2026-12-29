@@ -1,3 +1,4 @@
+import { connectLibraryRoomWords } from "@octant/client-runtime/connect-library-words";
 import { connectAskedAgo } from "@octant/client-runtime/connect-words";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { useContext, useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import {
   useConnectHost,
   type ConnectHost,
 } from "./useConnectHost";
+import { useConnectLibrary } from "./useConnectLibrary";
 
 /** Signed out, only a sign-in from the command line changes anything. */
 const SIGNED_OUT_REFRESH_MS = 60_000;
@@ -24,8 +26,10 @@ const COMPUTERS_REFRESH_MS = 60_000;
 
 /**
  * Octant Connect in a desktop window, whatever page is open: it asks whether a
- * new phone or computer is the person's own, and keeps their computers in the
- * window. Rules: docs/design/octant-connect.md, "Accept once".
+ * new phone or computer is the person's own, keeps their computers in the
+ * window, and says when little room is left for their artifacts. Rules:
+ * docs/design/octant-connect.md, "Accept once", and
+ * docs/design/connect-allowances.md, "When a number is reached".
  */
 export default function ConnectInWindow(props: {
   readonly hub: HubAdministrationBridge;
@@ -33,6 +37,8 @@ export default function ConnectInWindow(props: {
   readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
   /** Opens Settings › Computers & devices where this computer waits to be accepted. */
   readonly onOpenSettings: () => void;
+  /** Opens what takes up the room there, under Sync. */
+  readonly onOpenRoom: () => void;
 }) {
   const { addComputerThroughConnect, hub, stack } = props;
   const store = connectHostOf(hub);
@@ -72,14 +78,59 @@ export default function ConnectInWindow(props: {
     return signedOut ? undefined : scheduleVisibleInterval(sync, COMPUTERS_REFRESH_MS);
   }, [addComputerThroughConnect, changed, signedOut, stack, store]);
 
-  return connect.pageOpen ? null : (
-    <ConnectQuestions
-      connect={connect}
-      listPutAway={listPutAway}
-      onOpenSettings={props.onOpenSettings}
-      onPutAway={(key) => setPutAway((all) => new Set(all).add(key))}
-      onPutListAway={setListPutAway}
-      putAway={putAway}
+  return (
+    <>
+      {connect.pageOpen ? null : (
+        <ConnectQuestions
+          connect={connect}
+          listPutAway={listPutAway}
+          onOpenSettings={props.onOpenSettings}
+          onPutAway={(key) => setPutAway((all) => new Set(all).add(key))}
+          onPutListAway={setListPutAway}
+          putAway={putAway}
+        />
+      )}
+      {signedOut ? null : <ConnectRoomNotice hub={hub} onOpen={props.onOpenRoom} />}
+    </>
+  );
+}
+
+/**
+ * Said once when little room is left on Octant Connect, and once when none is.
+ * This computer remembers that it was said, so no other window says it again.
+ */
+function ConnectRoomNotice(props: {
+  readonly hub: HubAdministrationBridge;
+  readonly onOpen: () => void;
+}) {
+  const library = useConnectLibrary(props.hub, { for: "notice" });
+  const space = library?.status?.space;
+  const level = space?.level;
+  // It goes at once when it is put away, whether or not this computer has answered.
+  const [isPutAway, setIsPutAway] = useState(false);
+  useEffect(() => setIsPutAway(false), [level]);
+  if (library === undefined || space === undefined || level === undefined) return null;
+  const said = connectLibraryRoomWords(space);
+  if (said === undefined || space.isSaid === true || isPutAway) return null;
+  const putItAway = () => {
+    setIsPutAway(true);
+    void library.run({ kind: "room-said", level });
+  };
+  return (
+    <OctantToast
+      action={{
+        label: "What takes room",
+        onSelect: () => {
+          putItAway();
+          props.onOpen();
+        },
+      }}
+      detail={said.detail}
+      key={level}
+      lasting
+      onDismiss={putItAway}
+      title={said.title}
+      tone="warning"
     />
   );
 }

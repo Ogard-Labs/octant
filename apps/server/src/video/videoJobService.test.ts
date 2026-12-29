@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -338,6 +339,38 @@ describe("video jobs", () => {
     await vi.waitFor(() => expect(service.getById(queued.id)?.providerCopy).toBe("removed"));
     expect(calls.forget).toBe(1);
     expect(spend.settle).toHaveBeenCalledOnce();
+  });
+
+  it("tells of a clip once it is finished, and where it lies until its thread is deleted", async () => {
+    const { service, clips } = harness({ polls: [{ status: "running" }] });
+    const files: Array<ReturnType<VideoJobService["clipFile"]>> = [];
+    service.onCompleted(() => {
+      files.push(...service.listByScope(scopeId).map((job) => service.clipFile(job)));
+    });
+    const queued = await enqueue(service);
+    expect(service.clipFile(queued)).toBeUndefined();
+    const done = await service.whenTerminal(queued.id);
+    if (done?.clip === undefined) throw new Error("There is no clip.");
+    const { hash, size } = done.clip;
+    const path = clips.pathOf(scopeId, done.clip.clipId);
+    expect(files).toEqual([{ path, sha256: hash, bytes: size }]);
+    expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(hash);
+  });
+
+  it("tells nobody of a clip that failed", async () => {
+    const { service } = harness({
+      polls: [
+        {
+          status: "failed",
+          providerFailure: { category: "protocol", message: "No clip." },
+        },
+      ],
+    });
+    const told = vi.fn();
+    service.onCompleted(told);
+    const queued = await enqueue(service);
+    expect((await service.whenTerminal(queued.id))?.status).toBe("failed");
+    expect(told).not.toHaveBeenCalled();
   });
 
   it.each([

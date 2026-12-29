@@ -935,6 +935,7 @@ function eraseReplicaArtifactCopies(
         `SELECT global_sequence FROM event_journal
          WHERE stream = ? AND (
            (event_name IN (?, ?, ?, ?) AND json_extract(payload_json, '$.artifact.canvasId') = ?)
+           OR (event_name = ? AND json_extract(payload_json, '$.canvasId') = ?)
            OR (event_name IN (?, ?, ?, ?) AND json_extract(payload_json, '$.backfillId') IN (
              SELECT json_extract(payload_json, '$.backfillId') FROM event_journal
              WHERE event_name = ? AND json_extract(payload_json, '$.canvasId') = ?
@@ -947,6 +948,8 @@ function eraseReplicaArtifactCopies(
         REPLICA_ARTIFACT_EVENT_NAMES.commentQueued,
         REPLICA_ARTIFACT_EVENT_NAMES.choiceAnswerQueued,
         REPLICA_ARTIFACT_EVENT_NAMES.backfillQueued,
+        canvasId,
+        REPLICA_ARTIFACT_EVENT_NAMES.withdrawn,
         canvasId,
         REPLICA_ARTIFACT_EVENT_NAMES.backfillStarted,
         REPLICA_ARTIFACT_EVENT_NAMES.backfillStopped,

@@ -56,6 +56,7 @@ import {
   canvasPlainReading,
   type CanvasDocumentProse,
 } from "@octant/domain/canvas-document-policy";
+import { canvasExportLinkExpiryChoices } from "@octant/domain/canvas-export-link-policy";
 import { CanvasLookPalette, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -115,7 +116,6 @@ export interface CanvasDetailViewProps {
   readonly onTitle?: ((canvasId: string, title: string) => void) | undefined;
 }
 
-const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
 const NEVER_EXPIRES = "never";
 
 const SHARE_STATUS_LABEL: Readonly<Record<CanvasPublicShareRecord["status"], string>> = {
@@ -125,10 +125,13 @@ const SHARE_STATUS_LABEL: Readonly<Record<CanvasPublicShareRecord["status"], str
   revoked: t("Revoked"),
 };
 
-function expiryChoices(defaultDays: number): ReadonlyArray<number> {
-  return LINK_EXPIRY_DAYS.includes(defaultDays)
-    ? LINK_EXPIRY_DAYS
-    : [...LINK_EXPIRY_DAYS, defaultDays].sort((a, b) => a - b);
+function expiryValues(defaultDays: number, mostDays: number | undefined): ReadonlyArray<string> {
+  const { days, never } = canvasExportLinkExpiryChoices({ defaultDays, mostDays });
+  return [...days.map(String), ...(never ? [NEVER_EXPIRES] : [])];
+}
+
+function publicLinkEnds(expiresAt: string | null): string {
+  return expiresAt === null ? t("Never expires") : t`Expires ${expiresAt.slice(0, 10)}`;
 }
 
 function expiryLabel(days: number): string {
@@ -205,6 +208,8 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
   const [publicLinkBusy, setPublicLinkBusy] = useState(false);
   const [publicLinkNotice, setPublicLinkNotice] = useState<string>();
   const [approvalCard, setApprovalCard] = useState<CanvasExportApprovalCard>();
+  /** The most days the card's link may last, where there is a limit. */
+  const [mostLinkDays, setMostLinkDays] = useState<number>();
   const [linkExpiry, setLinkExpiry] = useState("7");
   const [linkPassword, setLinkPassword] = useState("");
   const [confirmingRevokeId, setConfirmingRevokeId] = useState<string>();
@@ -482,6 +487,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
           return;
         }
         setApprovalCard(result.card);
+        setMostLinkDays(result.mostLinkDays);
         setLinkExpiry(String(result.card.destinationLinkTerms?.defaultExpiryDays ?? 7));
         setLinkPassword("");
       } else {
@@ -538,19 +544,24 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
       setLinkPassword("");
       if (result.kind === "exported") {
         const outcome = result.record.outcome;
-        const receiptLocation =
-          outcome.kind === "receipt"
-            ? outcome.receipt.kind === "link"
-              ? outcome.receipt.href
-              : outcome.receipt.kind === "path"
-                ? outcome.receipt.path
-                : outcome.receipt.remoteId
-            : undefined;
-        setPublicLinkNotice(
-          receiptLocation === undefined
-            ? t("Public link published.")
-            : t`Published ${receiptLocation}`,
-        );
+        if (outcome.kind === "receipt") {
+          const { receipt } = outcome;
+          const receiptLocation =
+            receipt.kind === "link"
+              ? receipt.href
+              : receipt.kind === "path"
+                ? receipt.path
+                : receipt.remoteId;
+          const expiresAt = receipt.kind === "link" ? receipt.expiresAt : undefined;
+          setPublicLinkNotice(
+            [
+              t`Published ${receiptLocation}`,
+              ...(expiresAt === undefined ? [] : [publicLinkEnds(expiresAt)]),
+            ].join(" · "),
+          );
+        } else {
+          setPublicLinkNotice(outcome.message);
+        }
         await loadShares();
       } else if (result.kind === "unrecorded") {
         setPublicLinkNotice(result.message);
@@ -937,9 +948,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                           <Text style={[styles.meta, { color: colors.textSecondary }]}>
                             {[
                               SHARE_STATUS_LABEL[share.status],
-                              share.expiresAt === null
-                                ? t("Never expires")
-                                : t`Expires ${share.expiresAt.slice(0, 10)}`,
+                              publicLinkEnds(share.expiresAt),
                               share.passwordProtected ? t("Password") : undefined,
                             ]
                               .filter((part) => part !== undefined)
@@ -1029,72 +1038,39 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                       {approvalCard.destinationLinkTerms === undefined ? null : (
                         <>
                           <View style={styles.tagRow}>
-                            {expiryChoices(approvalCard.destinationLinkTerms.defaultExpiryDays).map(
-                              (days) => {
-                                const value = String(days);
-                                const selected = linkExpiry === value;
-                                return (
-                                  <Pressable
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected }}
-                                    key={value}
-                                    onPress={() => setLinkExpiry(value)}
+                            {expiryValues(
+                              approvalCard.destinationLinkTerms.defaultExpiryDays,
+                              mostLinkDays,
+                            ).map((value) => {
+                              const selected = linkExpiry === value;
+                              return (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected }}
+                                  key={value}
+                                  onPress={() => setLinkExpiry(value)}
+                                  style={[
+                                    styles.tagPill,
+                                    {
+                                      borderColor: selected ? colors.accent : colors.hairlineStrong,
+                                      backgroundColor: selected ? colors.selection : "transparent",
+                                    },
+                                  ]}
+                                  testID={`mobile-canvas-public-link-expiry-${value}`}
+                                >
+                                  <Text
                                     style={[
-                                      styles.tagPill,
-                                      {
-                                        borderColor: selected
-                                          ? colors.accent
-                                          : colors.hairlineStrong,
-                                        backgroundColor: selected
-                                          ? colors.selection
-                                          : "transparent",
-                                      },
+                                      styles.tagText,
+                                      { color: selected ? colors.accent : colors.textPrimary },
                                     ]}
-                                    testID={`mobile-canvas-public-link-expiry-${value}`}
                                   >
-                                    <Text
-                                      style={[
-                                        styles.tagText,
-                                        { color: selected ? colors.accent : colors.textPrimary },
-                                      ]}
-                                    >
-                                      {expiryLabel(days)}
-                                    </Text>
-                                  </Pressable>
-                                );
-                              },
-                            )}
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityState={{ selected: linkExpiry === NEVER_EXPIRES }}
-                              onPress={() => setLinkExpiry(NEVER_EXPIRES)}
-                              style={[
-                                styles.tagPill,
-                                {
-                                  borderColor:
-                                    linkExpiry === NEVER_EXPIRES
-                                      ? colors.accent
-                                      : colors.hairlineStrong,
-                                  backgroundColor:
-                                    linkExpiry === NEVER_EXPIRES ? colors.selection : "transparent",
-                                },
-                              ]}
-                              testID="mobile-canvas-public-link-expiry-never"
-                            >
-                              <Text
-                                style={[
-                                  styles.tagText,
-                                  {
-                                    color:
-                                      linkExpiry === NEVER_EXPIRES
-                                        ? colors.accent
-                                        : colors.textPrimary,
-                                  },
-                                ]}
-                              >
-                                {t("Never")}
-                              </Text>
-                            </Pressable>
+                                    {value === NEVER_EXPIRES
+                                      ? t("Never")
+                                      : expiryLabel(Number(value))}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
                           </View>
                           {approvalCard.destinationLinkTerms.allowsPassword ? (
                             <TextInput

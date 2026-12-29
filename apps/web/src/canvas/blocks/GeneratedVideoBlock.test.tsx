@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
@@ -42,6 +42,27 @@ describe("a video block that plays a generated clip", () => {
     expect(player).not.toHaveAttribute("autoplay");
     expect(screen.getByText("Checkout prototype walkthrough")).toBeInTheDocument();
     expect(ticket).toHaveBeenCalledWith("demo-clip");
+  });
+
+  it("plays the clip once it has come from the person's other computer", async () => {
+    vi.useFakeTimers();
+    try {
+      const url = "http://127.0.0.1:43123/api/video/clip?ticket=abc";
+      const ticket = vi
+        .fn<CanvasVideoRuntime["ticket"]>()
+        .mockResolvedValueOnce({ kind: "unavailable", reason: "Not here yet.", onItsWay: true })
+        .mockResolvedValue({ kind: "ready", url, expiresAt: "2026-11-28T16:00:00.000Z" });
+      drawWith({ ticket });
+      await act(async () => {});
+      expect(screen.getByText("Video not here yet")).toBeInTheDocument();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      expect(screen.getByLabelText("Product walkthrough clip")).toHaveAttribute("src", url);
+      // A clip that plays is never swapped for a new address.
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_600_000)));
+      expect(ticket).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("degrades to Video unavailable when the clip ticket is refused or no runtime exists", async () => {

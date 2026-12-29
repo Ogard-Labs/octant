@@ -3,9 +3,15 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAdmin } from "./adminCli.ts";
+import { GB, MB } from "./allowances.ts";
 import { authenticatorCode } from "./authenticator.ts";
 import { readConnectConfig } from "./config.ts";
-import { type PasskeyChange, TestAuthenticator } from "./connect.test-support.ts";
+import {
+  type PasskeyChange,
+  registration,
+  TestAuthenticator,
+  testKey,
+} from "./connect.test-support.ts";
 import type { Mail } from "./mail.ts";
 import { type ConnectService, startConnectService } from "./server.ts";
 import { ConnectStore } from "./store.ts";
@@ -546,6 +552,80 @@ describe("the panel", () => {
     expect((await act({ act: "restore", email: ME })).kind).toBe("invalid");
   });
 
+  test("gives everybody and one account their numbers, and writes down what changed", async () => {
+    const { act, cookie, state } = await opened();
+    const people = async () => (await call("/panel/people", { headers: cookie })).body.people;
+    const number = (name: string, most: string, lastDay = "") => ({ number: name, most, lastDay });
+    const set = (numbers: ReadonlyArray<object>, email?: string) =>
+      act({ act: "allowance", numbers, ...(email === undefined ? {} : { email }) });
+    expect((await state()).standard).toEqual({ room: "1 GB", links: "100", "link-days": "none" });
+    // Of what is sent only what is new is a change.
+    const standard = [number("room", "100mb"), number("links", "100"), number("link-days", "30")];
+    expect((await set(standard)).status).toBe("ok");
+    expect((await set(standard)).kind).toBe("not-found");
+    expect((await state()).standard).toEqual({ room: "100 MB", links: "100", "link-days": "30" });
+
+    // Nobody has numbers before they have an account.
+    expect((await set([number("room", "5")], ME)).kind).toBe("not-found");
+    expect(await people()).toMatchObject([{ email: ME, hasAccount: false, numbers: {} }]);
+    const store = new ConnectStore(folder, () => now);
+    const by = "email" as const;
+    store.signIn({ email: ME, registration: registration(testKey(), "computer"), by });
+    store.close();
+    const own = [
+      number("room", "25 GB", "2027-12-31"),
+      number("links", "none"),
+      number("link-days", ""),
+    ];
+    expect((await set(own, ME)).status).toBe("ok");
+    expect(await people()).toMatchObject([
+      {
+        email: ME,
+        mostBytes: 25 * GB,
+        numbers: { room: { most: "25 GB", lastDay: "2027-12-31" }, links: { most: "none" } },
+      },
+    ]);
+    // One that says the same as it did stays the same to the last byte, also with another day.
+    const beside = new ConnectStore(folder, () => now);
+    const [accountId, uneven] = [beside.accountId(ME) ?? "", 1_572_864_001];
+    beside.allowances.setOwn(accountId, "room", { most: uneven, lastDay: undefined });
+    const shown = (await people())[0].numbers.room.most;
+    expect((await set([number("room", shown)], ME)).kind).toBe("not-found");
+    expect((await set([number("room", shown, "2027-12-31")], ME)).status).toBe("ok");
+    expect(beside.allowances.own(accountId).get("room")?.most).toBe(uneven);
+    beside.close();
+    expect((await set([number("room", "none", "2027-12-31")], ME)).status).toBe("ok");
+    expect((await people())[0].mostBytes).toBeUndefined();
+    expect((await set([number("room", "")], ME)).status).toBe("ok");
+    expect(await people()).toMatchObject([
+      { mostBytes: 100 * MB, numbers: { links: { most: "none" } } },
+    ]);
+    expect((await state()).log.map(({ about, what }: any) => `${what} ${about}`)).toEqual([
+      `allowance ${ME}: room standard`,
+      `allowance ${ME}: room none until 2027-12-31`,
+      `allowance ${ME}: room 1.465 GB until 2027-12-31`,
+      `allowance ${ME}: room 25 GB until 2027-12-31, links none`,
+      "allowance everybody: room 100 MB, link-days 30",
+    ]);
+
+    // One that cannot be read keeps the others from being changed too.
+    for (const [email, ...numbers] of [
+      [ME, number("links", "7"), number("room", "much")],
+      [ME, number("links", "7"), number("room", "5", "2026-12-25")],
+      [ME, number("links", "7"), number("room", "5", "2027-02-30")],
+      [ME, number("links", "7"), number("room", "", "2027-12-31")],
+      [undefined, number("links", "7"), number("room", "")],
+      [undefined, number("links", "7"), number("room", "5", "2027-12-31")],
+      [undefined, number("links", "7"), number("people", "5")],
+      [undefined],
+    ] as const) {
+      expect((await set(numbers, email)).kind).toBe("invalid");
+    }
+    expect((await set([number("room", "5")], "nobody@example.com")).kind).toBe("not-found");
+    expect((await state()).standard.links).toBe("100");
+    expect((await people())[0].numbers).toEqual({ links: { most: "none" } });
+  });
+
   test("says that a passkey's name is taken", async () => {
     const { cookie } = await openedWithPasskey();
     expect((await add(new TestAuthenticator(panel), cookie)).body.kind).toBe("name-taken");
@@ -595,7 +675,7 @@ describe("the panel", () => {
     expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
     expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
     expect(seen.server.disk.total).toBeGreaterThan(0);
-    expect(seen.library).toEqual({ takes: false, used: 0, total: 10_000_000_000 });
+    expect(seen.library).toEqual({ takes: false, used: 0, total: 10 * GB });
     expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });
 });

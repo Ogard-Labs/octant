@@ -288,6 +288,20 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[data-setting-id="sync-connect"] [role="switch"]',
     waitFor: ".octant-dialog__popup",
   },
+  // Little room left there: what takes it, the question before one artifact is
+  // deleted, and the notice that leads to the list.
+  {
+    id: "settings-sync-connect-room",
+    narrow: true,
+    open: '[data-setting-id="sync-connect-space"] button',
+    waitFor: ".connect-room__list button",
+  },
+  {
+    id: "settings-sync-connect-room-delete",
+    open: ".connect-room__list button",
+    waitFor: ".octant-confirmation",
+  },
+  { id: "octant-connect-room", waitFor: ".toast" },
   { id: "settings-usage" },
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },

@@ -4,6 +4,7 @@ import {
   connectCodeWords,
   connectJoinCodeFrom,
   connectJoinCodeProblem,
+  connectLinksWords,
   connectRefusalWords,
 } from "@octant/client-runtime/connect-words";
 import {
@@ -63,6 +64,10 @@ export function resolveConnectCliCommand(
   const [action, target, ...rest] = positional;
   const only = (...allowed: readonly string[]): boolean =>
     Object.keys(flags).every((flag) => allowed.includes(flag));
+  if (action === "library") {
+    const library = resolveConnectLibraryCliCommand(target, flags, rest);
+    return library === undefined ? undefined : { action, library };
+  }
   if (rest.length !== 0) return undefined;
   switch (action) {
     case "sign-in": {
@@ -109,10 +114,6 @@ export function resolveConnectCliCommand(
       if (target === undefined) return { action };
       const code = connectJoinCodeFrom(target);
       return code === undefined ? undefined : { action, code };
-    }
-    case "library": {
-      const library = resolveConnectLibraryCliCommand(target, flags);
-      return library === undefined ? undefined : { action, library };
     }
     case "decline":
     case "put-back":
@@ -599,6 +600,8 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
           : `on, but remote access is ${remoteAccess}, so nothing comes through`
     }`,
   );
+  const links = connectLinksWords(signedIn.links);
+  if (links !== undefined) lines.push(`Public links      ${links}`);
   const sync = status.threadSettings;
   if (sync !== undefined) {
     lines.push(`Thread settings   ${sync.kind === "in-step" ? "on" : sync.kind}`);

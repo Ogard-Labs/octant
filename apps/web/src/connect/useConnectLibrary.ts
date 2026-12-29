@@ -13,7 +13,9 @@ import type { HubAdministrationBridge } from "../shell/hostBridge";
 
 type Done = Extract<ConnectLibraryHostAnswer, { readonly status: "ok" }>;
 
-export interface ConnectLibraryOutcome extends Partial<Pick<Done, "count" | "code" | "asks">> {
+export interface ConnectLibraryOutcome extends Partial<
+  Pick<Done, "count" | "code" | "asks" | "room" | "deletion">
+> {
   /** Why it was refused, in words. Absent once done. */
   readonly refused?: string;
   /** Which refusal it was. Absent too when this computer did not answer at all. */
@@ -40,6 +42,8 @@ const NOT_DONE = "Octant could not do that right now. Try again.";
 export const CONNECT_LIBRARY_REFRESH_MS = 5_000;
 /** While it reads or sends, a person follows how far it has come. */
 const CONNECT_LIBRARY_MOVING_MS = 1_500;
+/** Whatever page is open, for what a person has to hear of it at some time. */
+export const CONNECT_LIBRARY_NOTICE_MS = 60_000;
 
 type Send = HubAdministrationBridge["hubAdministrationRequest"];
 
@@ -108,12 +112,14 @@ export class ConnectLibraryStore {
         const { kind } = answer;
         return { status: library, kind, refused: connectLibraryRefusalWords(kind) };
       }
-      const { asks, code, count } = answer;
+      const { asks, code, count, deletion, room } = answer;
       return {
         status: library,
         ...(count === undefined ? {} : { count }),
         ...(code === undefined ? {} : { code }),
         ...(asks === undefined ? {} : { asks }),
+        ...(room === undefined ? {} : { room }),
+        ...(deletion === undefined ? {} : { deletion }),
       };
     } catch {
       return { refused: NOT_DONE };
@@ -135,18 +141,25 @@ function connectLibraryOf(hub: HubAdministrationBridge): ConnectLibraryStore {
 
 const NOTHING = { subscribe: () => () => {}, current: () => undefined };
 
-/** Undefined for a window that is not on the computer itself, which may change nothing. */
+/**
+ * Undefined for a window that is not on the computer itself, which may change
+ * nothing. It is read often `for` a page that shows it, and now and then for a
+ * notice.
+ */
 export function useConnectLibrary(
   hub: HubAdministrationBridge | undefined,
+  { for: reader = "page" }: { readonly for?: "page" | "notice" } = {},
 ): ConnectLibrary | undefined {
   const store = hub === undefined ? undefined : connectLibraryOf(hub);
   const { current, subscribe } = store ?? NOTHING;
   const library = useSyncExternalStore<ConnectLibrary | undefined>(subscribe, current);
   const standing = library?.status?.standing;
   const everyMs =
-    standing === "reading" || standing === "sending"
-      ? CONNECT_LIBRARY_MOVING_MS
-      : CONNECT_LIBRARY_REFRESH_MS;
+    reader === "notice"
+      ? CONNECT_LIBRARY_NOTICE_MS
+      : standing === "reading" || standing === "sending"
+        ? CONNECT_LIBRARY_MOVING_MS
+        : CONNECT_LIBRARY_REFRESH_MS;
   useEffect(() => {
     if (store === undefined) return;
     return scheduleVisibleInterval(() => void store.refresh(), everyMs, { runImmediately: true });

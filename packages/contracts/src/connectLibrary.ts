@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { CanvasId, CanvasVersionId } from "./canvasIdentity";
 import { ConnectPublicKey, ConnectSignature } from "./octantConnect";
 import {
   encodeReplicaEntry,
@@ -18,6 +19,8 @@ import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 export const CONNECT_LIBRARY_KEY_FILE_FORMAT = "octant.library-key-file/1" as const;
 export const CONNECT_LIBRARY_FILE_FORMAT = "octant.library-file/1" as const;
+/** What a version shows and its own text only names: pictures, videos and fonts. */
+export const CONNECT_LIBRARY_ENCLOSURE_FORMAT = "octant.library-enclosure/1" as const;
 
 /** The whole of a locked file as it is stored: room for the largest artifact a host publishes. */
 export const CONNECT_LIBRARY_MAX_FILE_BYTES = 7 * 1024 * 1024;
@@ -26,6 +29,12 @@ export const CONNECT_LIBRARY_MAX_TEXT_BYTES = 16 * 1024 * 1024;
 export const CONNECT_LIBRARY_MAX_KEY_FILE_BYTES = 1024 * 1024;
 /** How many files one note may name as gone. */
 export const CONNECT_LIBRARY_MAX_GONE = 10_000;
+/** How many things one list names. A version that shows more has further lists. */
+export const CONNECT_LIBRARY_MAX_SHOWN = 4_000;
+/** The largest thing that is sent along: the largest clip that Octant keeps. */
+export const CONNECT_LIBRARY_MAX_ENCLOSED_BYTES = 1024 * 1024 * 1024;
+/** As much of it as goes in one file, which is then 4 MB when it is locked. */
+export const CONNECT_LIBRARY_PIECE_BYTES = 4 * 1024 * 1024 - 16 * 1024;
 /**
  * The most that a key file says of each thing. A key file that has all of them
  * is still no larger than one may be, so whoever writes one leaves out what
@@ -203,10 +212,59 @@ const lockedFileHead = {
   seen: Schema.Array(ConnectLibraryFilePoint).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.rows)),
 } as const;
 
+const EnclosedBytes = PositiveInt.check(
+  Schema.isLessThanOrEqualTo(CONNECT_LIBRARY_MAX_ENCLOSED_BYTES),
+);
+
 /**
- * What a locked file says once it is open: one change to an artifact, or a
- * note. It holds no membership record: the signed list and the key files say
- * who is in.
+ * What one version of an artifact shows, by the name that its text gives each
+ * thing, and which bytes that is. It is the word of the computer that sent the
+ * version.
+ */
+export const ConnectLibraryShows = Schema.Struct({
+  canvasId: CanvasId,
+  versionId: CanvasVersionId,
+  things: Schema.Array(
+    Schema.Struct({
+      name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(1_200)),
+      sha256: Digest,
+      bytes: EnclosedBytes,
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(CONNECT_LIBRARY_MAX_SHOWN)),
+});
+export type ConnectLibraryShows = typeof ConnectLibraryShows.Type;
+
+/** Some of the bytes of one thing that an artifact shows. They follow the text as they are. */
+export const ConnectLibraryPiece = Schema.Struct({
+  canvasId: CanvasId,
+  /** Of all of it, and how long all of it is. */
+  sha256: Digest,
+  bytes: EnclosedBytes,
+  /** Where in it this one begins. Each is as long as one may be, but for the last. */
+  from: WholeNumber,
+}).check(
+  Schema.makeFilter(({ bytes, from }) => from < bytes && from % CONNECT_LIBRARY_PIECE_BYTES === 0, {
+    message: "A piece begins at a whole number of pieces, before the end.",
+  }),
+);
+export type ConnectLibraryPiece = typeof ConnectLibraryPiece.Type;
+
+/** How many bytes follow a piece's text. */
+export const connectLibraryPieceLength = ({
+  bytes,
+  from,
+}: Pick<ConnectLibraryPiece, "bytes" | "from">): number =>
+  Math.min(CONNECT_LIBRARY_PIECE_BYTES, bytes - from);
+
+const enclosureHead = {
+  ...lockedFileHead,
+  format: Schema.Literal(CONNECT_LIBRARY_ENCLOSURE_FORMAT),
+} as const;
+
+/**
+ * What a locked file says once it is open: one change to an artifact, a note,
+ * what a version shows, or a piece of one of those things. It holds no
+ * membership record: the signed list and the key files say who is in.
  */
 export const ConnectLibraryLockedText = Schema.Union([
   Schema.Struct({
@@ -214,6 +272,8 @@ export const ConnectLibraryLockedText = Schema.Union([
     entry: Schema.Union([ReplicaArtifactEntry, ReplicaCommentEntry, ReplicaChoiceAnswerEntry]),
   }),
   Schema.Struct({ ...lockedFileHead, gone: ConnectLibraryNote }),
+  Schema.Struct({ ...enclosureHead, shows: ConnectLibraryShows }),
+  Schema.Struct({ ...enclosureHead, piece: ConnectLibraryPiece }),
 ]);
 export type ConnectLibraryLockedText = typeof ConnectLibraryLockedText.Type;
 
@@ -256,7 +316,7 @@ export function encodeConnectLibraryLockedText(file: ConnectLibraryLockedText): 
   return canonical(entry === undefined ? placed : { ...placed, entry });
 }
 
-/** Throws unless the text is one change or a note, and is written the one way there is. */
+/** Throws unless the text says one of those things, and is written the one way there is. */
 export function decodeConnectLibraryLockedText(text: string): ConnectLibraryLockedText {
   const file = decodeLockedText(JSON.parse(text));
   if (encodeConnectLibraryLockedText(file) !== text) {
