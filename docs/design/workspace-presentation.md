@@ -472,12 +472,17 @@ Projects", with **Open Archive**, which opens Account › Archive where archived
 threads are listed.
 
 **Coordinators filter.** The filter applies to all sources in the desktop
-sidebar and its inline search. It shows coordinators and their already visible
-workers, respecting each Project’s **Show workers** choice. The Project
-conversation stays outside the list. Clear the checkbox or choose **Reset
-filters**, even with no matches. The window remembers the preference across
-reloads. The open page, Home, the board, full search, Needs you, Inbox and
-creation actions are independent. See [Coordinators](workspace.md#coordinators).
+sidebar and its inline search. Independent **Project conversations** and
+**Named coordinators** toggles control whether permanent Project conversations
+and named coordinators appear across Projects, Activity, and Groups, while
+**Only coordinators** narrows the list to visible coordinators and their
+already visible workers, respecting each worker's destination Project **Show
+workers** choice. Turning on **Only coordinators** while both parent toggles
+are off restores both, and any empty filtered state explains that nothing was
+deleted with **Clear filters** or **Reset filters**. The window remembers the
+preferences across reloads. Pin to rail, active panes, open drafts, Home, the
+board, full search, Needs you, Inbox and creation actions remain independent.
+See [Coordinators](workspace.md#coordinators).
 
 **The default row** in the list gives every thread three lines: where it belongs
 and how it stands, what it is, then where it runs and what it carries (maintainer
@@ -764,7 +769,11 @@ chevron, then its mark and its name in the strong ink at the strong weight, sinc
 the name heads the rows under it (maintainer decision, 2026-12-26). A thread's
 words start under the Project's mark, 28px in, and that one step says whose
 thread it is; no rule is drawn beside it. Only the words step in: every row's fill sits the same
-distance from both edges of the sidebar. Projects stand 8px apart. In Code, a Project whose threads run
+distance from both edges of the sidebar. An owner row follows the same rule. Its fold control
+stands in the chevron's column, over the row's own inset, and is not painted when there is
+nothing to fold. Its worker counts follow its title, so its age and menu stay in the column
+every other row's stand in, and its listed workers take one more step of indent on their
+content. Projects stand 8px apart. In Code, a Project whose threads run
 in two or more checkouts nests them under one heading per checkout, primary
 checkouts first: a branch glyph, the branch in a small mono chip, and a quiet
 "Primary checkout" or "Worktree" label. The heading is inert text, not a

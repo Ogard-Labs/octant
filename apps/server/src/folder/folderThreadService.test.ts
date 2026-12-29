@@ -17,7 +17,10 @@ import {
   type BrowserModelBinding,
 } from "../browser/browserAppManagedTools";
 import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
-import { hydrateFolderThreadProjectionFromJournal } from "./folderThreadProjection";
+import {
+  hydrateFolderProjectConversationsFromJournal,
+  hydrateFolderThreadProjectionFromJournal,
+} from "./folderThreadProjection";
 import type { BrowserRuntimePort } from "../browser/browserRuntimePort";
 import type { ToolActionAuthority, ToolActionRequest } from "@octant/contracts";
 import {
@@ -6301,6 +6304,122 @@ describe(THREAD_COMMAND.folder.openProjectConversation, () => {
           message: "This conversation belongs to the Project and follows its lifecycle.",
         },
       });
+    } finally {
+      connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("pins and unpins a permanent Work Project conversation across journal replay while still refusing lifecycle mutations", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-work-project-conv-pin-"));
+    const connection = openSqlite(join(directory, "events.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      let sequence = 400;
+      const fixture = serviceFixture({
+        threads: [],
+        uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      });
+      fixture.persistence.journal.append.mockImplementation((input) => {
+        journal.append(input);
+      });
+      fixture.persistence.journal.transaction.mockImplementation(function (this: unknown, body) {
+        if (this !== fixture.persistence.journal) throw new TypeError("Detached journal call.");
+        return journal.transaction(body);
+      });
+      Object.assign(fixture.persistence.journal, {
+        replayAggregate: (query: Parameters<Journal["replayAggregate"]>[0]) =>
+          journal.replayAggregate(query),
+      });
+
+      const opened = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.openProjectConversation,
+        projectId: ids.project,
+        model: { providerInstanceId: ids.provider, modelId: "model-a" as never },
+      });
+      if (!("kind" in opened) || opened.kind !== "work-project-conversation-opened") {
+        throw new Error("expected work-project-conversation-opened");
+      }
+      const conversationId = opened.thread.id;
+
+      // Pin succeeds and persists through full journal replay into a fresh projection.
+      const pinned = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.pin,
+        threadId: conversationId,
+        expectedVersion: opened.thread.version,
+        pinned: true,
+      });
+      expect(pinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, pinned: true, version: 2 },
+      });
+
+      const replayIntoFreshProjection = () => {
+        const recovered = new FolderThreadProjection();
+        const replay = ({ afterSequence, limit }: { afterSequence: number; limit: number }) =>
+          journal.replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit }));
+        hydrateFolderThreadProjectionFromJournal({ replay, projection: recovered });
+        hydrateFolderProjectConversationsFromJournal({ replay, projection: recovered });
+        return recovered;
+      };
+
+      const afterPinReplay = replayIntoFreshProjection();
+      expect(afterPinReplay.projectConversationId(ids.project)).toBe(conversationId);
+      expect(afterPinReplay.read(conversationId)).toMatchObject({
+        id: conversationId,
+        pinned: true,
+        version: 2,
+      });
+
+      // Unpin succeeds and clears the pin across journal replay.
+      const unpinned = await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.pin,
+        threadId: conversationId,
+        expectedVersion: 2,
+        pinned: false,
+      });
+      expect(unpinned).toMatchObject({
+        kind: "thread-updated",
+        thread: { id: conversationId, version: 3 },
+      });
+      if (!("thread" in unpinned)) throw new Error("expected thread-updated");
+      expect("pinned" in unpinned.thread).toBe(false);
+
+      const afterUnpinReplay = replayIntoFreshProjection();
+      expect(afterUnpinReplay.projectConversationId(ids.project)).toBe(conversationId);
+      const replayedThread = afterUnpinReplay.read(conversationId);
+      expect(replayedThread?.version).toBe(3);
+      expect(replayedThread !== undefined && "pinned" in replayedThread).toBe(false);
+
+      // Archive, settle, confirmCompletion, snooze, rename and move stay refused.
+      for (const command of [
+        { kind: THREAD_COMMAND.folder.changeLifecycle, lifecycle: "archived" },
+        { kind: THREAD_COMMAND.folder.complete },
+        { kind: THREAD_COMMAND.folder.confirmCompletion, deliveryTarget: opened.thread.title },
+        { kind: THREAD_COMMAND.folder.snooze, until: "2027-01-01T00:00:00.000Z" },
+        { kind: THREAD_COMMAND.folder.rename, title: "Renamed" },
+        { kind: THREAD_COMMAND.folder.move, projectId: ids.project },
+      ]) {
+        await expect(
+          fixture.service.execute(ids.window, {
+            ...command,
+            threadId: conversationId,
+            expectedVersion: 3,
+          } as never),
+        ).rejects.toMatchObject({
+          failure: {
+            category: "invalid",
+            message: "This conversation belongs to the Project and follows its lifecycle.",
+          },
+        });
+      }
     } finally {
       connection.close();
       rmSync(directory, { recursive: true, force: true });

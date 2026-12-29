@@ -70,6 +70,7 @@ import { SidebarThreadTabsContext } from "../shell/sidebarThreadTabs";
 import { useSidebarRowLayout, useSidebarRowProperties } from "../shell/sidebarRowProperties";
 import { sidebarRowLayoutHasField } from "@octant/domain";
 import {
+  coordinatorOwnerKey,
   groupCoordinatorThreads,
   groupThreadsByCheckout,
   nestFollowUpThreads,
@@ -703,6 +704,18 @@ export interface ProjectThreadRowsProps {
    * one step in, so a thread it started takes another.
    */
   readonly indents?: ((thread: ThreadNavigationItem) => boolean) | undefined;
+  /** Compact scope label for multi-Project coordinator rows. */
+  readonly scopeForCoordinator?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+  /** An owner's worker counts, drawn in its row beside the title. */
+  readonly workerCountsFor?: ((thread: ThreadNavigationItem) => ReactNode) | undefined;
+  /** Destination Project name for workers folded under an owner in another Project or Across Projects. */
+  readonly destinationProjectNameForThread?:
+    | ((thread: ThreadNavigationItem) => string | undefined)
+    | undefined;
+  /** Shows a worker's owning coordinator on the row when its parent is not drawn above it. */
+  readonly showWorkerOwner?: boolean;
+  /** Opens a Project's permanent conversation from a read-only shortcut row without creating threads on render. */
+  readonly onOpenProjectConversationShortcut?: ((projectId: string) => void) | undefined;
   /** Whether a thread dropped on a row makes a group of the two. */
   readonly takesDrops?: boolean;
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
@@ -760,7 +773,13 @@ interface ProjectThreadRowProps {
   readonly onCancelRename: () => void;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: SelectSidebarThread;
+  readonly onOpenProjectConversationShortcut?: ((projectId: string) => void) | undefined;
   readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
+  readonly coordinatorScope?: string;
+  readonly destinationProjectName?: string;
+  readonly showWorkerOwner?: boolean;
+  /** An owner's worker counts, drawn beside its title. */
+  readonly workerCounts?: ReactNode;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   /** A thread dropped on this one makes a group of the two. */
@@ -769,8 +788,14 @@ interface ProjectThreadRowProps {
 }
 
 const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowProps) {
+  const isShortcut = props.thread.projectConversationShortcut === true;
+  const isProjectConversation = props.thread.projectConversation === true;
+  const isNamedCoordinator = props.thread.coordinator === true && !isProjectConversation;
+  const isWorker =
+    props.thread.coordinatorThreadId !== undefined && !isProjectConversation && !isNamedCoordinator;
+  const displayTitle = isProjectConversation ? "Project conversation" : props.thread.title;
   const dragTargets = useContext(SidebarThreadDragContext);
-  const drag = props.thread.toolsOff === true ? null : dragTargets;
+  const drag = props.thread.toolsOff === true || isShortcut ? null : dragTargets;
   const tabs = useContext(SidebarThreadTabsContext);
   const followUpParent = useContext(FollowUpLineageContext).get(props.thread.threadId);
   const nestedUnderParent =
@@ -804,10 +829,24 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     />
   ) : undefined;
   const onSelect = useCallback(() => {
+    if (isShortcut) {
+      if (props.thread.projectId !== undefined) {
+        props.onOpenProjectConversationShortcut?.(props.thread.projectId);
+      }
+      return;
+    }
     if (drag?.consumeThreadClickSuppression(rowId) === true) return;
     tabs?.openAsPreview(props.thread.threadId);
     selectThreadFromRow(props.thread, props.onSelectThread);
-  }, [drag, props.onSelectThread, props.thread, rowId, tabs]);
+  }, [
+    drag,
+    isShortcut,
+    props.onOpenProjectConversationShortcut,
+    props.onSelectThread,
+    props.thread,
+    rowId,
+    tabs,
+  ]);
   const onRename = useCallback(
     (title: string) => {
       props.onCancelRename();
@@ -826,6 +865,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(props.thread.projectId === undefined ? {} : { projectId: props.thread.projectId }),
         ...(props.thread.pinned === true ? { pinned: true } : {}),
         ...(props.thread.shelf === undefined ? {} : { shelf: props.thread.shelf }),
+        ...(props.thread.projectConversation === true ? { pinOnly: true } : {}),
       });
     },
     [drag, props.thread, rowId],
@@ -919,12 +959,25 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       })
     : NO_THREAD_ROW_STATE;
   const rowTime = threadRowTime(rowState.state, rowAge, showsTimeAndStatus);
+  const workerOwnerName =
+    props.showWorkerOwner === true && isWorker ? props.thread.coordinatorTitle : undefined;
   const row = (
     <OctantButton
       aria-current={props.activeThreadId === rowKey ? "page" : undefined}
       aria-label={sidebarThreadRowLabel({
-        title: props.thread.title,
-        ...(rowProject === undefined ? {} : { projectName: rowProject }),
+        title: displayTitle,
+        ...(isProjectConversation && projectName !== undefined
+          ? { projectName }
+          : rowProject === undefined
+            ? {}
+            : { projectName: rowProject }),
+        ...(props.coordinatorScope === undefined
+          ? {}
+          : { coordinatorScope: props.coordinatorScope }),
+        ...(props.destinationProjectName === undefined
+          ? {}
+          : { destinationProjectName: props.destinationProjectName }),
+        ...(workerOwnerName === undefined ? {} : { coordinatorName: workerOwnerName }),
         ...(showsEnvironment ? { environment: environment.label } : {}),
         ...(rowCheckout === undefined ? {} : { branch: rowCheckout.label }),
         ...(rowPullRequest === undefined ? {} : { pullRequest: rowPullRequest, morePullRequests }),
@@ -949,11 +1002,13 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       }
       data-nested-task={nestedUnderParent ? "true" : undefined}
       data-pinned={props.thread.pinned === true ? "true" : undefined}
+      data-project-conversation={isProjectConversation ? "true" : undefined}
+      data-project-conversation-shortcut={isShortcut ? props.thread.projectId : undefined}
       data-shelf={props.thread.shelf}
-      data-thread-id={props.thread.threadId}
-      data-thread-mode={props.thread.mode}
+      data-thread-id={isShortcut ? undefined : props.thread.threadId}
+      data-thread-mode={isShortcut ? undefined : props.thread.mode}
       data-sidebar-row-drop={
-        props.takesDrop === true
+        !isShortcut && props.takesDrop === true
           ? `thread:${props.thread.mode}:${props.thread.threadId}`
           : undefined
       }
@@ -961,16 +1016,18 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         props.thread.unread === undefined ? undefined : props.thread.unread ? "true" : "false"
       }
       onClick={onSelect}
-      onDoubleClick={() => tabs?.keep(props.thread.threadId)}
-      {...threadRowFileDrop(
-        () => {
-          tabs?.openAsPreview(props.thread.threadId);
-          selectThreadFromRow(props.thread, props.onSelectThread);
-        },
-        drag === null
-          ? undefined
-          : (files) => drag.offerFiles(props.thread.threadId, files, props.thread.mode),
-      )}
+      onDoubleClick={isShortcut ? undefined : () => tabs?.keep(props.thread.threadId)}
+      {...(isShortcut
+        ? {}
+        : threadRowFileDrop(
+            () => {
+              tabs?.openAsPreview(props.thread.threadId);
+              selectThreadFromRow(props.thread, props.onSelectThread);
+            },
+            drag === null
+              ? undefined
+              : (files) => drag.offerFiles(props.thread.threadId, files, props.thread.mode),
+          ))}
       {...(drag === null
         ? {}
         : {
@@ -991,7 +1048,21 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(showsEnvironment ? { environment } : {})}
         {...(rowTime === undefined ? {} : { age: rowTime })}
         {...(rowCheckout === undefined ? {} : { checkout: rowCheckout })}
-        {...(props.thread.coordinator === true ? { coordinator: true } : {})}
+        {...(isProjectConversation ? { projectConversation: true } : {})}
+        {...(isNamedCoordinator ? { coordinator: true } : {})}
+        {...(isWorker ? { isWorker: true } : {})}
+        {...(props.coordinatorScope === undefined
+          ? {}
+          : { coordinatorScope: props.coordinatorScope })}
+        {...(props.destinationProjectName === undefined
+          ? {}
+          : {
+              destinationProjectName: props.destinationProjectName,
+              ...(props.thread.projectId === undefined
+                ? {}
+                : { destinationProjectId: String(props.thread.projectId) }),
+            })}
+        {...(workerOwnerName === undefined ? {} : { coordinatorName: workerOwnerName })}
         {...(props.thread.coordinatorTitle === undefined
           ? {}
           : { workerOf: props.thread.coordinatorTitle })}
@@ -1004,13 +1075,16 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...workingLine}
         {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
+        {...(props.workerCounts === undefined ? {} : { workerCounts: props.workerCounts })}
         threadId={props.thread.threadId}
-        title={props.thread.title}
+        title={displayTitle}
       />
     </OctantButton>
   );
   const threadInView = props.activeThreadId === rowKey;
-  const wrappedRow = (
+  const wrappedRow = isShortcut ? (
+    row
+  ) : (
     <ThreadRowInfoPopup
       actions={props.actions}
       {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
@@ -1121,30 +1195,48 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
       </div>
     );
   };
-  const threadRow = (thread: ThreadNavigationItem) => (
-    <ProjectThreadRow
-      actions={mergeThreadRowActions(thread, actions)}
-      {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
-      {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
-      isRenaming={
-        renameable && thread.toolsOff !== true && projectThreadRowKey(thread) === renamingRowKey
-      }
-      onCancelRename={onCancelRename}
-      {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
-      onSelectThread={props.onSelectThread}
-      lineageThreads={props.lineageThreads ?? props.threads}
-      {...(props.hideCheckoutFact === true ? { hideCheckoutFact: true } : {})}
-      {...(props.projectNameForThread === undefined
-        ? {}
-        : { projectNameForThread: props.projectNameForThread })}
-      key={projectThreadRowKey(thread)}
-      {...(similar.has(thread.title) ? { similarTitle: true } : {})}
-      {...(props.takesDrops === true && thread.mode !== undefined && thread.toolsOff !== true
-        ? { takesDrop: true }
-        : {})}
-      thread={thread}
-    />
-  );
+  const threadRow = (thread: ThreadNavigationItem) => {
+    const scope = props.scopeForCoordinator?.(thread);
+    const destination = props.destinationProjectNameForThread?.(thread);
+    const workerCounts = props.workerCountsFor?.(thread);
+    return (
+      <ProjectThreadRow
+        actions={mergeThreadRowActions(thread, actions)}
+        {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
+        {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
+        isRenaming={
+          renameable &&
+          thread.toolsOff !== true &&
+          thread.projectConversation !== true &&
+          projectThreadRowKey(thread) === renamingRowKey
+        }
+        onCancelRename={onCancelRename}
+        {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
+        onSelectThread={props.onSelectThread}
+        {...(props.onOpenProjectConversationShortcut === undefined
+          ? {}
+          : { onOpenProjectConversationShortcut: props.onOpenProjectConversationShortcut })}
+        lineageThreads={props.lineageThreads ?? props.threads}
+        {...(props.hideCheckoutFact === true ? { hideCheckoutFact: true } : {})}
+        {...(props.projectNameForThread === undefined
+          ? {}
+          : { projectNameForThread: props.projectNameForThread })}
+        {...(scope === undefined ? {} : { coordinatorScope: scope })}
+        {...(destination === undefined ? {} : { destinationProjectName: destination })}
+        {...(workerCounts === undefined || workerCounts === null ? {} : { workerCounts })}
+        {...(props.showWorkerOwner === true ? { showWorkerOwner: true } : {})}
+        key={projectThreadRowKey(thread)}
+        {...(similar.has(thread.title) ? { similarTitle: true } : {})}
+        {...(props.takesDrops === true &&
+        thread.mode !== undefined &&
+        thread.toolsOff !== true &&
+        thread.projectConversation !== true
+          ? { takesDrop: true }
+          : {})}
+        thread={thread}
+      />
+    );
+  };
 
   // Keeping the active thread visible can leave nothing to fold in either direction.
   const fold =
@@ -1514,8 +1606,11 @@ export interface ProjectThreadListProps {
   readonly label?: string;
   readonly onRetry?: () => void;
   readonly onSelectThread: SelectSidebarThread;
+  readonly onOpenProjectConversationShortcut?: ((projectId: string) => void) | undefined;
   /** Resolves the Project name for the thread; used only by the hover info card. */
   readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
+  /** Resolves an authorized destination Project name for cross-Project workers; omits unknown/unauthorized IDs. */
+  readonly destinationProjectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   readonly status?: ProjectThreadListStatus;
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }
@@ -1567,6 +1662,7 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
         : { projectNameForThread: props.projectNameForThread })}
       {...(props.collapsedLimit === undefined ? {} : { collapsedLimit: props.collapsedLimit })}
       {...(grouped ? { hideCheckoutFact: true, lineageThreads: props.threads } : {})}
+      showWorkerOwner
       threads={threads}
     />
   );
@@ -1594,9 +1690,15 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
             {...(props.onRenameThread === undefined
               ? {}
               : { onRenameThread: props.onRenameThread })}
+            {...(props.onOpenProjectConversationShortcut === undefined
+              ? {}
+              : { onOpenProjectConversationShortcut: props.onOpenProjectConversationShortcut })}
             {...(props.projectNameForThread === undefined
               ? {}
               : { projectNameForThread: props.projectNameForThread })}
+            {...(props.destinationProjectNameForThread === undefined
+              ? {}
+              : { destinationProjectNameForThread: props.destinationProjectNameForThread })}
             groups={coordinatorSplit.coordinators}
             expandThreads={nesting.expand}
             lineageThreads={props.threads}
@@ -1622,18 +1724,24 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
 }
 
 /**
- * A Project's coordinators, above its other threads. Each coordinator row has a
- * fold button that shows or hides its open workers beneath it; folded, the row
- * says how many of them are working and how many need input, so folding never
- * hides a request. The window remembers each fold for the session.
+ * Coordinators and permanent Project conversations above a Project's ordinary
+ * threads (or inside Across Projects). Kept compact with no extra visible
+ * sub-heading inside each Project. Each coordinator with workers has a fold
+ * button that shows or hides its open workers beneath it; folded or unlisted,
+ * the row carries Working and Needs you counts without duplicating totals.
  */
-function CoordinatorThreadSection(props: {
+export function CoordinatorThreadSection(props: {
   readonly actions?: ThreadListActions;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: SelectSidebarThread;
+  readonly onOpenProjectConversationShortcut?: ((projectId: string) => void) | undefined;
   readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
+  readonly destinationProjectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
+  readonly scopeForCoordinator?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+  readonly inAcrossProjects?: boolean;
+  readonly sectionLabel?: string;
   readonly groups: ReadonlyArray<CoordinatorThreadGroup>;
   /** Re-attaches each listed thread's nested follow-up children, depth first. */
   readonly expandThreads: (
@@ -1652,80 +1760,125 @@ function CoordinatorThreadSection(props: {
   }
   const rows = (
     threads: ReadonlyArray<ThreadNavigationItem>,
-    indents?: (thread: ThreadNavigationItem) => boolean,
+    options?: {
+      readonly indents?: ((thread: ThreadNavigationItem) => boolean) | undefined;
+      readonly destinationFor?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+      readonly scopeFor?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+      readonly countsFor?: ((thread: ThreadNavigationItem) => ReactNode) | undefined;
+    },
   ) => (
     <ProjectThreadRows
       {...(props.actions === undefined ? {} : { actions: props.actions })}
       {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
-      indents={indents}
+      indents={options?.indents}
       {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
       {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
+      {...(props.onOpenProjectConversationShortcut === undefined
+        ? {}
+        : { onOpenProjectConversationShortcut: props.onOpenProjectConversationShortcut })}
       {...(props.projectNameForThread === undefined
         ? {}
         : { projectNameForThread: props.projectNameForThread })}
+      {...(options?.scopeFor === undefined ? {} : { scopeForCoordinator: options.scopeFor })}
+      {...(options?.countsFor === undefined ? {} : { workerCountsFor: options.countsFor })}
+      {...(options?.destinationFor === undefined
+        ? {}
+        : { destinationProjectNameForThread: options.destinationFor })}
       lineageThreads={props.lineageThreads}
       onSelectThread={props.onSelectThread}
       threads={threads}
     />
   );
   return (
-    <div aria-label="Coordinators" className="project-coordinators" role="group">
-      <div aria-hidden="true" className="project-coordinators__heading">
-        Coordinators
-      </div>
+    <div
+      aria-label={props.sectionLabel ?? "Coordinators"}
+      className="project-coordinators"
+      role="group"
+    >
       {props.groups.map((group) => {
         const coordinatorId = group.coordinator.threadId;
-        const open = !folded.has(coordinatorId);
-        const listId = `${workersId}-${coordinatorId}`;
+        const coordinatorKey = sidebarThreadKey(group.coordinator.mode, coordinatorId);
+        const isShortcut = group.coordinator.projectConversationShortcut === true;
+        const coordinatorLabel =
+          group.coordinator.projectConversation === true
+            ? "Project conversation"
+            : group.coordinator.title;
+        const open = !folded.has(coordinatorKey);
+        const listId = `${workersId}-${coordinatorKey}`;
         const hasWorkers = group.workers.length > 0;
         // The coordinator's own follow-up children sit between its row and
         // its counted workers; a worker's children ride inside the worker
         // rows. Neither is a managed worker, so the counts stay workers-only.
-        const childRows = props.expandThreads([group.coordinator]).slice(1);
-        const workerRows = props.expandThreads(group.workers);
+        const childRows = isShortcut ? [] : props.expandThreads([group.coordinator]).slice(1);
+        const workerRows = isShortcut ? [] : props.expandThreads(group.workers);
         const hasRows = hasWorkers || childRows.length > 0;
         // Workers the Show workers setting leaves out of the list: the row
         // keeps saying how many are working and how many need you, always.
         const hidden = group.coordinator.hiddenWorkers;
+        const destinationForWorker = (worker: ThreadNavigationItem): string | undefined => {
+          if (coordinatorOwnerKey(worker) !== coordinatorKey) return undefined;
+          if (
+            worker.projectId !== undefined &&
+            (props.inAcrossProjects === true ||
+              (group.coordinator.projectId !== undefined &&
+                worker.projectId !== group.coordinator.projectId))
+          ) {
+            return props.destinationProjectNameForThread !== undefined
+              ? props.destinationProjectNameForThread(worker)
+              : props.projectNameForThread?.(worker);
+          }
+          return undefined;
+        };
         return (
-          <div
-            className="project-coordinator"
-            key={group.coordinator.navigationId ?? coordinatorId}
-          >
+          <div className="project-coordinator" key={projectThreadRowKey(group.coordinator)}>
             <div className="project-coordinator__row" data-open={open ? "true" : "false"}>
-              <OctantIconButton
-                aria-controls={open && hasRows ? listId : undefined}
-                aria-expanded={open}
-                className="project-coordinator__fold window-no-drag"
-                disabled={!hasRows}
-                label={
-                  hasRows
-                    ? hasWorkers
-                      ? `${open ? "Hide" : "Show"} workers of ${group.coordinator.title}`
-                      : `${open ? "Hide" : "Show"} threads of ${group.coordinator.title}`
-                    : hidden !== undefined
-                      ? `Workers of ${group.coordinator.title} are in its thread`
-                      : `${group.coordinator.title} has no open workers`
-                }
-                onClick={() => toggle(coordinatorId)}
-                type="button"
-                variant="bare"
-              >
-                <ChevronRight aria-hidden="true" size={12} />
-              </OctantIconButton>
-              <div className="project-coordinator__thread">{rows([group.coordinator])}</div>
-              {open && hidden === undefined ? null : (
-                <CoordinatorWorkerCounts
-                  coordinatorTitle={group.coordinator.title}
-                  {...(hidden === undefined ? {} : { hidden })}
-                  workers={group.workers}
-                />
+              {isShortcut && !hasRows ? (
+                <span aria-hidden="true" className="project-coordinator__fold" />
+              ) : (
+                <OctantIconButton
+                  aria-controls={open && hasRows ? listId : undefined}
+                  aria-expanded={open}
+                  className="project-coordinator__fold window-no-drag"
+                  disabled={!hasRows}
+                  label={
+                    hasRows
+                      ? hasWorkers
+                        ? `${open ? "Hide" : "Show"} workers of ${coordinatorLabel}`
+                        : `${open ? "Hide" : "Show"} threads of ${coordinatorLabel}`
+                      : hidden !== undefined
+                        ? `Workers of ${coordinatorLabel} are in its thread`
+                        : `${coordinatorLabel} has no open workers`
+                  }
+                  onClick={() => toggle(coordinatorKey)}
+                  type="button"
+                  variant="bare"
+                >
+                  <ChevronRight aria-hidden="true" size={12} />
+                </OctantIconButton>
               )}
+              <div className="project-coordinator__thread">
+                {rows([group.coordinator], {
+                  scopeFor: props.scopeForCoordinator,
+                  // In the row, beside the title, so the row's time and menu
+                  // stay in the column every other row's stand in.
+                  countsFor: () =>
+                    open && hidden === undefined ? undefined : (
+                      <CoordinatorWorkerCounts
+                        coordinatorTitle={coordinatorLabel}
+                        {...(hidden === undefined ? {} : { hidden })}
+                        workers={open ? [] : group.workers}
+                      />
+                    ),
+                })}
+              </div>
             </div>
             {open && hasRows ? (
               <div className="project-coordinator__workers" id={listId}>
                 {rows(childRows)}
-                {rows(workerRows, (thread) => !group.workers.includes(thread))}
+                {rows(workerRows, {
+                  indents: (thread) => !group.workers.includes(thread),
+                  destinationFor: destinationForWorker,
+                })}
               </div>
             ) : null}
           </div>

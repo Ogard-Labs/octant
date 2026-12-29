@@ -1595,9 +1595,10 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   color: var(--oct-fg);
 }
 
-/* A Project's coordinators sit above its other threads under a quiet heading,
-   the checkout heading's type. Each coordinator row leads with its fold
-   control; its workers take one step of inset on their content beneath it,
+/* A Project's owner rows, its Project conversation and its coordinators, sit
+   above its other threads. An owner's words start where every other thread's
+   do. Its fold control stands in the chevron's column, over the row's own
+   inset, and its workers take one step of inset on their content beneath it,
    so every row's fill still starts and ends at the same edges. */
 .project-coordinators {
   display: grid;
@@ -1616,18 +1617,25 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 }
 
 .project-coordinator__row {
+  position: relative;
   display: flex;
   min-width: 0;
   align-items: center;
 }
 
 .project-coordinator__fold {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--project-row-mark);
+  margin-block: auto;
   padding: 0;
   color: var(--oct-meta);
+}
+
+.project-coordinator__thread .sidebar-navigation__thread {
+  padding-inline-start: var(--project-row-mark);
 }
 
 .project-coordinator__fold svg {
@@ -1638,8 +1646,12 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   transform: rotate(90deg);
 }
 
+/* With nothing to fold the control is not painted. It keeps its name, which
+   says why, and a press where it would stand opens the row like the rest of
+   it. */
 .project-coordinator__fold:disabled {
-  opacity: var(--oct-disabled-opacity);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .project-coordinator__thread {
@@ -1669,8 +1681,8 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   color: var(--oct-meta);
 }
 
-.project-coordinator__workers .sidebar-navigation__thread {
-  padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-space-5));
+.project-coordinator .project-coordinator__workers .sidebar-navigation__thread {
+  padding-inline-start: calc(var(--project-row-mark) + var(--oct-space-5));
 }
 
 @media (prefers-reduced-motion: reduce) {

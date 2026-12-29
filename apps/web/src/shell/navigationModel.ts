@@ -308,20 +308,60 @@ export interface ThreadNavigationItem {
   /** Code and Work: the lasting conversation owned by its Project. */
   readonly projectConversation?: boolean;
   /**
+   * Whether a permanent Project conversation has recorded activity, reports,
+   * workers, or an explicit pin. False keeps untouched conversations out of
+   * Activity while still allowing the Projects view shortcut.
+   */
+  readonly projectConversationUsed?: boolean;
+  /**
+   * True only for a read-only Projects-view shortcut row synthesized when an
+   * eligible Project has no created permanent conversation thread yet.
+   * Rendering it never creates a thread and it never takes ownership of workers.
+   */
+  readonly projectConversationShortcut?: true;
+  /**
+   * Recorded Project IDs in a named coordinator's scope when it spans multiple
+   * Projects (or includes extra approved folders inside one Project).
+   */
+  readonly coordinatorScopeProjectIds?: ReadonlyArray<string>;
+  /**
+   * Optional extra approved folder names in a named coordinator's scope.
+   * Extra folders within one Project keep the coordinator in that Project.
+   */
+  readonly coordinatorScopeFolders?: ReadonlyArray<string>;
+  /**
    * Code only: the coordinator is its Project's designated planner, whose
    * role follows the designation rather than Make coordinator.
    */
   readonly planner?: boolean;
   /** Code and Work: the coordinator that started this worker. */
   readonly coordinatorThreadId?: string;
+  /**
+   * Optional mode of the owning coordinator when a worker is coordinated across
+   * modes. Defaults to this thread's own `mode` so raw IDs in different modes
+   * never collide across combined lists.
+   */
+  readonly coordinatorMode?: ThreadRoute;
   /** The worker's coordinator's title, when that coordinator is still listed. */
   readonly coordinatorTitle?: string;
   /**
-   * Code only, on a coordinator: how many of its workers the list leaves out
-   * (the Show workers setting is off for the sidebar) and how they stand, so
-   * the row still says "N working · N needs you" and no request is hidden.
+   * Internal sidebar hint for an unlisted attention worker: names the Project
+   * whose `hiddenProjectWorkers` bucket counted this worker (permanent Project
+   * conversation owner), or `null` when owned by a named coordinator that is
+   * not tallied in `hiddenProjectWorkers`.
+   */
+  readonly hiddenWorkerOwnerProjectId?: string | null;
+  /**
+   * On a coordinator: how many of its workers the sidebar leaves out (Show
+   * workers is off for the worker's destination Project) and how they stand,
+   * so the row still says "N working · N needs you" and no request is hidden.
    */
   readonly hiddenWorkers?: { readonly working: number; readonly attention: number };
+  /**
+   * On a coordinator: total active non-settled worker counts across both listed
+   * and hidden workers, counted once per worker for flat Activity summaries.
+   */
+  readonly workerCounts?: { readonly working: number; readonly attention: number };
   /** Host-derived concise progress line on a coordinator or Project conversation. */
   readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Code and Work: the model the thread runs, by id; a worker's row shows it. */

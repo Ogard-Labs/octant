@@ -1577,7 +1577,7 @@ html[data-octant-density="compact"]
 .shell[data-thread-provider-icons="false"]
   :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
     :has(.sidebar-navigation__thread-title)
-  ):has(> .sidebar-navigation__thread-provider:last-child) {
+  ):has(> .sidebar-navigation__thread-provider:not([data-role-mark="true"]):last-child) {
   min-block-size: 0;
   padding-inline-end: 0;
 }
@@ -2094,6 +2094,12 @@ html[data-octant-density="compact"]
    eight letters, and what the thread carries leaves the line from its end. */
 .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
   grid-template-columns: minmax(8ch, max-content);
+
+  /* A glyph before the name keeps its own column here too, or it would stand
+     in the name's column and the name would start eight letters after it. */
+  &:has(> :not(.sidebar-navigation__thread-project-label)) {
+    grid-template-columns: auto minmax(8ch, max-content);
+  }
 
   &[data-floor="none"] {
     grid-template-columns: max-content;

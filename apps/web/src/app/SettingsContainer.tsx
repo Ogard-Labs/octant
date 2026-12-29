@@ -328,7 +328,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     if (navigation === undefined) return undefined;
     const listed =
       activeMode === THREAD_ROUTE.checkout
-        ? navigation.checkoutSidebarThreads
+        ? navigation.checkoutSidebarThreads.filter((thread) => thread.projectConversation !== true)
         : activeMode === THREAD_ROUTE.folder
           ? navigation.folderProjectThreads
           : navigation.markedFolderlessThreadNavigation;

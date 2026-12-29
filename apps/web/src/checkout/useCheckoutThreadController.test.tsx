@@ -14,7 +14,7 @@ import {
   decodeUtcTimestamp,
   type CodeOperationCommand,
 } from "@octant/contracts";
-import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type {
   CheckoutThreadBootstrap,
   CheckoutThreadCommand,
@@ -5441,6 +5441,31 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unreadProjectReports).toBeUndefined());
   });
 
+  it("counts a Project conversation as used once a turn ran, not when its checkout was only read", async () => {
+    const snapshot = bootstrap(1, 8);
+    const activity = snapshot.activity[0];
+    if (activity === undefined) throw new Error("Expected a Code activity row");
+    const usedWith = async (row: typeof activity) => {
+      const client = fakeClient({
+        bootstrap: async () => ({
+          ...snapshot,
+          projectConversationIds: [ids.thread],
+          activity: [row],
+        }),
+      });
+      const { result, unmount } = renderHook(() => useCheckoutThreadController({ client }));
+      await waitFor(() => expect(result.current.navigation[0]?.projectConversation).toBe(true));
+      const used = result.current.navigation[0]?.projectConversationUsed;
+      unmount();
+      return used;
+    };
+    // Opening the conversation reads its checkout, which moves the sequence.
+    expect(await usedWith(activity)).toBe(false);
+    expect(await usedWith({ ...activity, lastTurnAt: "2026-07-24T09:00:00.000Z" as never })).toBe(
+      true,
+    );
+  });
+
   it("keeps background activity unread until the active thread's own evidence renders", async () => {
     // The navigation refresh reports activity for every thread, including the
     // one on screen whose snapshot has not arrived yet. A read cursor only
@@ -7708,6 +7733,48 @@ describe("useCheckoutThreadController moveThread choices", () => {
     rerender({ activeThreadId: ids.thread });
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
     expect(result.current.pendingDraft).toBe("keep my draft");
+  });
+
+  it("preserves explicit cross-mode coordinatorMode and defaults same-mode Code workers to code", async () => {
+    const ownerId = decodeThreadId("00000000-0000-4000-8000-000000000901");
+    const crossModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000902");
+    const sameModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000903");
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [
+          {
+            ...thread(1),
+            id: crossModeWorkerId,
+            title: "Work-owned Code worker",
+            coordinatorThreadId: ownerId,
+            coordinatorMode: "work" as const,
+          },
+          {
+            ...thread(1),
+            id: sameModeWorkerId,
+            title: "Code-owned Code worker",
+            coordinatorThreadId: ownerId,
+          },
+        ],
+      })),
+    });
+
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    expect(
+      result.current.navigation.find((row) => row.threadId === crossModeWorkerId),
+    ).toMatchObject({
+      coordinatorThreadId: ownerId,
+      coordinatorMode: "work",
+    });
+    expect(
+      result.current.navigation.find((row) => row.threadId === sameModeWorkerId),
+    ).toMatchObject({
+      coordinatorThreadId: ownerId,
+      coordinatorMode: "code",
+    });
   });
 });
 

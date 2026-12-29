@@ -422,6 +422,7 @@ export const MessageSquare = /* @__PURE__ */ makeIcon("message-square", {
 });
 export const MessageSquarePlus = /* @__PURE__ */ makeIcon("message-square-plus", { 16: chatAdd16 });
 export const MessagesSquare = /* @__PURE__ */ makeIcon("messages-square", {
+  12: commentDiscussion16,
   16: commentDiscussion16,
 });
 export const Mic = /* @__PURE__ */ makeIcon("mic", { 16: mic16 });
