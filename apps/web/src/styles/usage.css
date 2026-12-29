@@ -437,6 +437,11 @@
     display: block;
   }
 
+  /* The column names are not drawn here, and the section's own line stands above the first row. */
+  .usage-thread-metrics tbody tr:first-child {
+    border-top: 0;
+  }
+
   .usage-thread-metrics tbody .usage-thread-metrics__summary {
     display: flex;
     flex-wrap: wrap;
@@ -464,7 +469,7 @@
   }
 
   .usage-thread-metrics__summary .usage-thread-metrics__reading {
-    flex: 0 0 calc(100% / 3);
+    flex: 0 0 max(25%, 7.5rem);
     min-width: 0;
     padding: var(--oct-space-2) var(--oct-space-1) 0 0;
     white-space: normal;

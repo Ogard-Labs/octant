@@ -2285,7 +2285,19 @@ html[data-octant-density="compact"]
     );
   }
 
-  /* A worded action stands over a quiet line: Snooze's 24px and "✓ Settle". */
+  /* A worded action stands over a quiet line: Snooze's 24px and "✓ Settle".
+     The state and the time under it leave whole, where the fade left a sliver
+     of a wide state's mark standing before the actions. */
+  .sidebar-navigation__thread-row:has([data-over="quiet-line"]):is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    .sidebar-navigation__thread-end {
+    opacity: 0;
+  }
+
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions[data-over="quiet-line"]) {
     --thread-actions-room: calc(38px + 5.5 * var(--oct-type-meta));
   }

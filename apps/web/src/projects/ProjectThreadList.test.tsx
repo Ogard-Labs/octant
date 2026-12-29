@@ -1342,6 +1342,22 @@ describe("ProjectThreadRows", () => {
     );
   });
 
+  it("says once in the info card what a thread waits on the person for", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[{ ...thread, activity: "attention", awaitingKind: "user-input" }]}
+      />,
+    );
+
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+    const live = (await findThreadDetails()).querySelector(
+      '.thread-row-info-card__fact[data-live="attention"]',
+    );
+    expect(live).toHaveTextContent(/^Needs you: input$/);
+  });
+
   it("names the thread's model in the info card as the composer names it, after its provider's glyph", async () => {
     const user = userEvent.setup();
     render(

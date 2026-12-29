@@ -379,7 +379,9 @@
   margin-block: var(--oct-space-2);
 }
 
+/* Snooze stands 4px lower than an answer, so it centres on the answers beside it. */
 .inbox-card .pending-request__defer {
+  align-self: center;
   padding-top: 0;
 }
 

@@ -339,8 +339,10 @@
   gap: var(--oct-space-1);
 }
 
+/* The suggestion is the row's title; the thread it came from is named above it. */
 .decisions-view__origin > .decision-thread {
   flex: 1;
+  font-weight: var(--oct-weight-regular);
 }
 
 .decisions-view__context {

@@ -1592,7 +1592,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   overflow: hidden;
 }
 
-.code-diff-pane__trail > .review-status-chip {
+.code-diff-pane__trail > .review-status-chip,
+.review-status-chip__words {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
