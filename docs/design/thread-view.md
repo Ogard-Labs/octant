@@ -586,6 +586,22 @@ folded as at Low, and at Answers only a turn's whole task list is drawn open
 (Failures only keeps task lists as at Low), so a search reaches all of a turn
 and nothing hidden is lost.
 
+In a named coordinator or permanent Project conversation, the quiet levels
+(**Answers only** and **Failures only**) also fold consecutive routine worker
+wakes, acknowledgements, repeated progress, and successful routine worker
+delivery receipts behind a compact expandable activity summary in place (showing
+a live running count while work continues and expanding automatically when Find
+is open, without editing history, changing edit/rewind boundaries, or waking an
+agent). Ordinary threads keep their existing presentation. User messages,
+replies intended for the person, material plan changes, deliverables, outcomes,
+failures, refused receipts, safety decisions, credentials, and questions stay
+visible. When a user-initiated coordinator turn ends with no visible reply and
+no pending work, a status notice explains what happened and how to follow up
+without silently restarting a stopped or interrupted turn. A routine background
+worker exchange alone creates no unread conversation, badge, push notification,
+or sound, while failures, escalations, and pending decisions still alert through
+the existing policy.
+
 - **Low** (default): "Thinking stays folded, and a finished turn's tool calls
   fold behind one line." Thinking starts shut. During a turn, consecutive
   completed reads, searches and folder listings can share a disclosure. A

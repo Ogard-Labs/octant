@@ -1142,6 +1142,19 @@ reaches the person through the coordinator they are already talking to.
   above the composer shows one request at a time with a choice between them;
   the thread view shows every one as its own row. A finished turn's decision
   stays in Needs you and the worker, since it is not the worker waiting.
+- **On the phone.** A coordinator's waiting-worker bar presents one waiting
+  worker's eligible approvals, questions, and person-addressed escalations at a
+  time with position controls (`1 of N`, Previous/Next) and **Open worker**,
+  reusing the existing mobile approval and question cards against the original
+  worker request and device identity so the coordinator agent never participates
+  in human approvals. Host, worker, request revision, pairing, and permissions
+  are rechecked at answer time; offline, read-only, and protected credential or
+  sign-in requests block inline mutation and direct the person to reconnect or
+  open the originating worker safely without exposing secrets.
+- **Host-derived progress line.** A coordinator's concise, timestamped progress
+  line in the sidebar, Navigator, and mobile is derived solely from host and
+  turn facts for human visibility and is never placed in the host's trusted
+  coordinator roster.
 
 ## Seeing workers' subagents
 

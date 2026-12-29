@@ -892,8 +892,18 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   never what it may do or who sees its requests.
 - **Sidebar.** A Code Project with coordinators shows a **Coordinators**
   section at the top of its Project tree, above its other threads. Each
-  coordinator row has the coordinator mark in place of the thread icon. With
-  Show workers off for the sidebar (the default) the row is alone: its workers
+  coordinator row has the coordinator mark in place of the thread icon. Visible
+  named coordinators and visible permanent Project conversations also carry a
+  concise, timestamped progress line derived strictly from existing turns and
+  host facts (what changed, what is happening next, or what is blocked), with
+  no model work on sidebar open, scroll, or refresh. When a Project's permanent
+  conversation is collapsed or not listed separately, its Project row shows the
+  permitted progress line alongside hidden worker counts without repeating it
+  on two rows; ordinary threads keep their existing presentation. Live counts,
+  failures, outstanding requests, checks, and completion remain under host
+  control so newer contradicting events retire stale summaries, and display
+  masking/viewer access rules apply across desktop, Navigator, and mobile.
+  With Show workers off for the sidebar (the default) the row is alone: its workers
   are listed neither under it nor among the Project's other threads, and the
   row always reports how many of them are working and how many need input,
   through the [sidebar status policy](#sidebar-thread-status), so a hidden
@@ -904,8 +914,23 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   among the Project's other threads; finished workers follow the ordinary
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
-  coordinating, archived, settled) stays an ordinary row. The Project's
-  designated board survey coordinator is listed among its coordinators.
+  coordinating, archived, settled, or hidden by sidebar filters while worker
+  listing is on) stays listed once with its owner context under its destination
+  Project in Projects or in Activity. The Project's designated board survey
+  coordinator is listed among its coordinators.
+- **Sidebar visibility filters.** The sidebar filter menu offers independent
+  **Project conversations** and **Named coordinators** checkboxes (both shown
+  by default and persisted across reloads and view changes), alongside **Only
+  coordinators**, an inline **Show workers in sidebar** shortcut reflecting
+  Settings › Orchestration › Coordinators › Show workers without touching the
+  board choice, and **Reset filters**. Enabling Only coordinators when both
+  parent toggles are off restores both so filters do not silently conflict.
+  Hiding either parent applies consistently across Projects, Activity, and
+  Groups, removes empty coordinator sections, never opts the person into
+  unlisted worker rows, never deletes, unpins, settles, or stops work, and
+  keeps Pin to rail, active panes, open drafts, search, Needs you, and Inbox
+  independent. An empty filtered list explains that nothing was deleted and
+  offers **Clear filters**.
 - **List.** Coordinators are listed under **Pinned**, with the status
   headings on or off. Workers
   are left out unless Show workers lists them in the sidebar, and then keep
@@ -996,7 +1021,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   on by default, and two checkboxes, **In the sidebar** and **On the board**;
   once Use Settings is turned off the
   Project's choice wins over Settings, and turning it on again removes the
-  Project's entry. It is a view preference stored with the other Code settings
+  Project's entry. The same worker visibility preference and per-Project
+  destination overrides apply consistently across Code and Work. It is a view
+  preference stored with the other Code settings
   (`coordinatorWorkerListing`, with per-Project overrides in
   `coordinatorWorkerListingByProject`). It carries no authority: it never
   changes what a worker may do or who sees its requests, and only a person,
