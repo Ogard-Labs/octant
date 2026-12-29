@@ -3447,14 +3447,15 @@ words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
 segmented control, and its groups (the filter, the list or its empty line, what
 is held back, the comment box) stand 12px apart. Opened on one part, the drawer
 has no line of its own naming that part, since each comment does, and so does the
-line in place of an empty list ("No open comments on Board · Report.")
-(2026-12-29). The box alone would not do: a person can choose another part under
-**On**, and the list stays on the part the drawer was opened on. Under the list
-one line says how many comments the filter finds on other parts ("3 comments on
-other parts") with **Show all**, and is absent when there are none. When the part
-has left the artifact the line says "The part you opened is no longer on the
-artifact." instead and always offers **Show all**; the comment box waits for it,
-unless the person had already chosen another part.
+line in place of an empty list, which the name ends ("No open comments on Board ·
+Report.", "No comments yet on We ship on Friday.") (2026-12-29). The box alone
+would not do: a person can choose another part under **On**, and the list stays
+on the part the drawer was opened on. Under the list one line says how many
+comments the filter finds on other parts ("3 comments on other parts") with
+**Show all**, and is absent when there are none. When the part has left the
+artifact the line says "The part you opened is no longer on the artifact."
+instead and always offers **Show all**; the comment box waits for it, unless the
+person had already chosen another part.
 
 A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what

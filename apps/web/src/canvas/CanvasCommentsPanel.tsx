@@ -417,12 +417,15 @@ function heldBackLabel(count: number): string | undefined {
   return count === 1 ? "1 comment on another part" : `${String(count)} comments on other parts`;
 }
 
-/** The line in place of an empty list, naming the part a drawer opened on one part lists. */
+/**
+ * The line in place of an empty list, naming the part a drawer opened on one
+ * part lists. The name stands last: a text is named by its opening words, which
+ * may bring their own stop.
+ */
 function emptyLabel(filter: CommentFilter, part: string | undefined): string {
-  const on = part === undefined ? "" : ` on ${part}`;
-  if (filter === "all") return `No comments${on} yet.`;
-  // A text is named by its opening words, which may bring their own stop.
-  return `No ${filter} comments${on}${/[.!?…]$/u.test(on) ? "" : "."}`;
+  const none = filter === "all" ? "No comments yet" : `No ${filter} comments`;
+  if (part === undefined) return `${none}.`;
+  return `${none} on ${part}${/[.!?…]$/u.test(part) ? "" : "."}`;
 }
 
 /** A choice's anchor when it is a named part another comment can stand beside. */

@@ -258,9 +258,50 @@ describe("CanvasCommentsPanel", () => {
     expect(screen.getByText("No resolved comments on Q3 Overview.")).toBeInTheDocument();
     expect(screen.queryByText("1 comment on another part")).toBeNull();
     await user.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getByText("No comments on Q3 Overview yet.")).toBeInTheDocument();
+    expect(screen.getByText("No comments yet on Q3 Overview.")).toBeInTheDocument();
     expect(screen.getByText("1 comment on another part")).toBeInTheDocument();
   });
+
+  it.each([
+    ["We ship on Friday.", "We ship on Friday."],
+    ["What did we learn?", "What did we learn?"],
+    [
+      "The quarter closed with a strong result in every region we sell to.",
+      "The quarter closed with a strong result in every…",
+    ],
+    ["Next steps", "Next steps."],
+  ])(
+    "ends the line of an empty list with the part's name, for a text that says %s",
+    async (words, end) => {
+      const user = userEvent.setup();
+      render(
+        <CanvasCommentsPanel
+          author={author}
+          canvasId={canvasId}
+          definition={{
+            ...canvasFixture,
+            blocks: [
+              {
+                kind: "rich-text",
+                schemaVersion: canvasFixture.schemaVersion,
+                blockId: "text-1" as never,
+                text: words,
+              },
+              ...canvasFixture.blocks,
+            ],
+          }}
+          focusedBlockId="text-1"
+          load={async () => ready([existing])}
+          send={vi.fn()}
+        />,
+      );
+      expect(await screen.findByText(`No open comments on ${end}`)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Resolved" }));
+      expect(screen.getByText(`No resolved comments on ${end}`)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "All" }));
+      expect(screen.getByText(`No comments yet on ${end}`)).toBeInTheDocument();
+    },
+  );
 
   it("keeps saying which part its list is about when a comment goes to another", async () => {
     const user = userEvent.setup();
