@@ -1969,6 +1969,41 @@ describe("ZenSurface", () => {
     expect(onRemoveElement).toHaveBeenCalledWith(elementId);
   });
 
+  it("keeps each card's place in the page as one is raised, so the press that raises it counts", () => {
+    const onUpdateElement = vi.fn<(next: ZenElementPayload) => void>();
+    const behind = {
+      ...deskNote("1", "Behind"),
+      geometry: { x: 40, y: 40, width: 300, height: 200 },
+    };
+    const front = {
+      ...deskNote("2", "Front"),
+      geometry: { x: 140, y: 90, width: 300, height: 200 },
+    };
+    const surface = (elements: ZenElementPayload[]) => (
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onUpdateElement={onUpdateElement}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace(elements)}
+      />
+    );
+    const { rerender } = render(surface([behind, front]));
+
+    act(() => screen.getByRole("group", { name: "Behind" }).focus());
+    const raised = onUpdateElement.mock.lastCall?.[0];
+    if (raised === undefined) throw new Error("The card was not raised.");
+    rerender(surface([raised, front]));
+
+    const cards = [...document.querySelectorAll<HTMLElement>(".zen-el")];
+    expect(cards.map((card) => [card.getAttribute("aria-label"), card.style.zIndex])).toEqual([
+      ["Behind", "3"],
+      ["Front", "2"],
+    ]);
+  });
+
   it("keeps the resized geometry visible until the host mutation settles", async () => {
     let settle!: () => void;
     const pending = new Promise<void>((resolve) => {

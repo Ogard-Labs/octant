@@ -502,6 +502,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
     wallInsets,
   ]);
   const laidOut = desk.elements;
+  // The page holds the cards in the space's own order, and z-index alone says
+  // which lies over which. A card that moved in the page as a press raised it
+  // lost that press.
+  const drawnCards = useMemo(() => {
+    const cards = new Map(laidOut.map((element) => [String(element.elementId), element]));
+    return props.space.elements.flatMap((element) => cards.get(String(element.elementId)) ?? []);
+  }, [laidOut, props.space.elements]);
   const holdDesk = useCallback(
     (held: ZenHeldDesk | undefined) =>
       setHeldDesks((desks) => {
@@ -1153,7 +1160,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
         </div>
       ) : null}
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
-        {laidOut.map((element) => {
+        {drawnCards.map((element) => {
           const threadCard = element.kind === "thread" ? resolveThreadCard(element) : undefined;
           // The thread's own last move, as its sidebar row ages it.
           const threadAt =
