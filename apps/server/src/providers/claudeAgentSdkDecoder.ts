@@ -105,6 +105,20 @@ export function runtimeErrorReason(error: unknown): string | undefined {
   return undefined;
 }
 
+const CHECK_FAILURE_REASON =
+  /^Claude [a-z -]+ failed: (the Claude runtime (?:exited with code \d{1,3}|binary was not found|could not be started)|Claude is (?:not signed in on this computer|rate limited)|the connection to Claude failed)\.$/;
+
+/**
+ * Why an account's check did not finish, for the account's own state. Only a
+ * reason `runtimeErrorReason` words is repeated; anything else says that much.
+ */
+export function claudeCheckFailureSentence(failure: ProviderFailure): string {
+  const reason = CHECK_FAILURE_REASON.exec(failure.message)?.[1];
+  return reason === undefined
+    ? "Claude Code did not answer the last check. Check it again, and open Claude Code in a terminal if it keeps failing."
+    : `The last check failed because ${reason}. Check it again.`;
+}
+
 export function sanitizeFailure(error: unknown, operation: string): ProviderFailure {
   if (error instanceof ClaudePortError) return error.failure;
   const reason = runtimeErrorReason(error);

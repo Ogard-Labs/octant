@@ -2843,9 +2843,11 @@ function guidance(
       <p className="provider-card__guidance">
         {driverKind === "openai-compatible" ||
         driverKind === "anthropic-compatible" ||
-        driverKind === "azure-foundry"
+        driverKind === "azure-foundry" ||
+        driverKind === "claude"
           ? // An endpoint that answered but could not list models says why in
-            // its message (the ChatGPT plan route, for one); the generic line
+            // its message (the ChatGPT plan route, for one), and so does a
+            // Claude Code check that did not finish; the generic line
             // would leave the person guessing what to fix.
             (message ??
             "The provider remains usable with degraded discovery or streaming. Review capabilities before use.")

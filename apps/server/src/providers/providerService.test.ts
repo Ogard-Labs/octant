@@ -5518,6 +5518,31 @@ describe("ProviderService", () => {
     });
   });
 
+  it.each([
+    [
+      "Claude initialization failed: the connection to Claude failed.",
+      "The last check failed because the connection to Claude failed. Check it again.",
+    ],
+    [
+      "Claude initialization failed: /Users/person/private said no.",
+      "Claude Code did not answer the last check. Check it again, and open Claude Code in a terminal if it keeps failing.",
+    ],
+  ])("says why a Claude account reads degraded, in Octant's own words", async (message, shown) => {
+    const fixture = serviceFixture({
+      instances: [claudeProvider()],
+      probe: async () => {
+        throw { category: "provider-failed", message };
+      },
+    });
+
+    await expect(fixture.service.probe(windowId, instanceId)).rejects.toBeDefined();
+
+    expect(fixture.runtime.observedState(instanceId)).toMatchObject({
+      readiness: "degraded",
+      message: shown,
+    });
+  });
+
   it("records an Ollama endpoint answering HTTP 503 as unavailable rather than degraded", async () => {
     const fixture = serviceFixture({ instances: [ollamaProvider()] });
     const service = new ProviderService({
