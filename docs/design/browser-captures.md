@@ -237,11 +237,14 @@ A thread's Browser captures are a plain list of rows under a sentence-case
 section label (`oct-section-label`, "Browser captures"), not a card group: each
 row is a hairline-ringed object with a 72 x 48 picture, the page title in the
 medium weight, and the origin as mono meta, and the whole row is one `bare`
-button that opens the full picture. It uses the neutral hairline and surface
-tokens only, adds no colour, and draws no fill on hover or when open. A
-recording's picture is its poster, with a play mark in its lower
-left corner (the mark alone on the plain picture surface when it has none): the icon set's play glyph and the length ("2.5 s") in
-extra-small tabular figures on a chip of the card surface with a hairline ring,
+button that opens the full picture. The small picture has the same one-pixel
+neutral edge as the opened one, with or without a picture in it, because a page
+in the card's own colour otherwise had no edge at all (2026-12-29). The row uses
+the neutral hairline and surface tokens only, adds no colour, and draws no fill
+on hover or when open. A recording's picture is its poster, with a play mark in
+its lower left corner (the mark alone on the plain picture surface when it has
+none): the icon set's play glyph and the length ("2.5 s") in extra-small tabular
+figures on a chip of the card surface with a hairline ring,
 so it reads by shape and word, never by colour. The chip is solid under Glass
 too (2026-12-28): it lies on a page's own colours, which showed through it. It moves only once opened, where a
 ghost **Stop**/**Play** sits before the caption; reduced motion opens it on

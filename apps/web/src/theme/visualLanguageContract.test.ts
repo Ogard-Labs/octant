@@ -2881,6 +2881,17 @@ describe("shared recipes against the global stylesheets", () => {
     expect(chip).toMatch(/color:\s*var\(--oct-fg\);/);
   });
 
+  it("gives a capture's small picture the edge its larger one has", () => {
+    // A page in the card's own colour otherwise has no edge at all.
+    const css = readFileSync(join(webRoot, "browser/browser-captures.css"), "utf8");
+    const rule = (name: string) => new RegExp(`\\n\\.${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    const edge = /border:\s*1px solid var\(--octant-border\);/;
+    expect(rule("browser-capture-view__image")).toMatch(edge);
+    expect(rule("browser-capture__thumb")).toMatch(edge);
+    // The edge stands inside the 72 x 48 the row keeps for it.
+    expect(rule("browser-capture__thumb")).toMatch(/box-sizing:\s*border-box;/);
+  });
+
   it("draws every in-page card with shared depth, edge and corner settings", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
