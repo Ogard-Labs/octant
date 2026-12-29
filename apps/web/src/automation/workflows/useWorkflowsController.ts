@@ -13,6 +13,7 @@ import type {
   ScriptedWorkflowRouteRunSummary,
 } from "@octant/contracts/scripted-workflow-routes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scheduleVisibleTimeout } from "../../polling/documentVisibility";
 import type {
   WorkflowCommandOutcome,
   WorkflowFoundRun,
@@ -439,15 +440,7 @@ function useListReader<V, T>(input: {
 function usePollAfterRead(active: boolean, ms: number, reread: () => void, settled: number): void {
   useEffect(() => {
     if (!active) return undefined;
-    let id: ReturnType<typeof setTimeout> | undefined;
-    const wait = () => {
-      id = setTimeout(() => {
-        if (document.visibilityState === "visible") reread();
-        else wait();
-      }, ms);
-    };
-    wait();
-    return () => clearTimeout(id);
+    return scheduleVisibleTimeout(reread, ms);
   }, [active, ms, reread, settled]);
 }
 

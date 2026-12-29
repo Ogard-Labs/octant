@@ -163,8 +163,8 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     const { actions } = latest.current;
     void afterDraftKept(actions.resetNewTaskDraft(fill.mode), () => {
       actions.closeWorkspaceReaders();
-      actions.setDraftError(undefined);
-      actions.setDraftPendingMessage(undefined);
+      actions.setDraftError(undefined, fill.mode);
+      actions.setDraftPendingMessage(undefined, fill.mode);
       actions.aimDraftAtThisComputer();
       // Written to the mode's own draft, not handed to whichever draft is
       // open: a folderless draft still on screen took a Work link's prompt.

@@ -13,13 +13,13 @@ import type {
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { readableActivitySequence } from "@octant/domain/thread-read-policy";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import { readThrough } from "../threads/readCursorStore";
-import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
+import type { ThreadReadSync } from "../threads/threadReadSync";
+import { useThreadListRefresh } from "../threads/useThreadListRefresh";
+import { useThreadReadState } from "../threads/useThreadReadState";
 import type { FolderThreadReadCursorStore } from "./folderThreadReadCursors";
 
 export type FolderThreadNavigationStatus = "loading" | "ready" | "unavailable";
@@ -171,10 +171,6 @@ export interface UseFolderThreadNavigationOptions {
   readonly watchedThreadId?: string | undefined;
 }
 
-const NO_CURSORS: ReadonlyMap<string, number> = new Map();
-const NO_MARKED: ReadonlySet<string> = new Set();
-const subscribeNothing = () => () => undefined;
-
 export function useFolderThreadNavigation(
   client: Pick<FolderThreadClient, "bootstrap" | "navigation">,
   options: UseFolderThreadNavigationOptions = {},
@@ -185,22 +181,39 @@ export function useFolderThreadNavigation(
   const [errorMessage, setErrorMessage] = useState<string>();
   const mounted = useRef(true);
   const bootstrapped = useRef(false);
-  const requestGeneration = useRef(0);
   const clientRef = useRef(client);
   clientRef.current = client;
+
+  const listRefresh = useThreadListRefresh({
+    enabled: bootstrap !== undefined,
+    // Compared by the navigation reader function so inline wrapper objects do
+    // not restart timers while real client replacements abort and invalidate.
+    client: client.navigation,
+    intervalMs: navigationRefreshMs,
+    changeRevision: options.changeRevision,
+    invalidateOnHide: true,
+    read: () => clientRef.current.navigation(),
+    onSuccess: (next, { token }) => {
+      if (!mounted.current || !listRefresh.accept(token, { requireLatest: true })) return;
+      setBootstrap((current) =>
+        current !== undefined && samePollingData(current, next) ? current : next,
+      );
+    },
+  });
+
   const refresh = useCallback(async () => {
-    const request = ++requestGeneration.current;
+    const token = listRefresh.nextToken();
     if (!bootstrapped.current) setStatus("loading");
     setErrorMessage(undefined);
     try {
       const next = await clientRef.current.bootstrap();
-      if (!mounted.current || request !== requestGeneration.current) return false;
+      if (!mounted.current || !listRefresh.accept(token, { requireLatest: true })) return false;
       bootstrapped.current = true;
       setBootstrap(next);
       setStatus("ready");
       return true;
     } catch (error) {
-      if (!mounted.current || request !== requestGeneration.current) return false;
+      if (!mounted.current || !listRefresh.accept(token, { requireLatest: true })) return false;
       setStatus("unavailable");
       setErrorMessage(
         error instanceof Error && error.message.trim() !== ""
@@ -209,16 +222,16 @@ export function useFolderThreadNavigation(
       );
       return false;
     }
-  }, []);
+  }, [listRefresh]);
 
   useEffect(() => {
     mounted.current = true;
     void refresh();
     return () => {
       mounted.current = false;
-      requestGeneration.current += 1;
+      listRefresh.commitExternal();
     };
-  }, [refresh]);
+  }, [listRefresh, refresh]);
 
   // A host restart replaces the window's credential and the shell rebuilds its
   // clients with it. The first read may already have been refused with the old
@@ -235,98 +248,7 @@ export function useFolderThreadNavigation(
     if (!bootstrapped.current) void refresh();
   }, [client.bootstrap, refresh]);
 
-  // Only the thread in view streams, so the list is re-read from projections
-  // on a timer to keep titles, lifecycle, and executing state current for
-  // threads nobody is watching. Full bootstrap validates Project roots and
-  // must not run in this background path.
-  useEffect(() => {
-    if (bootstrap === undefined || navigationRefreshMs <= 0) return;
-    let cancelled = false;
-    let inFlight = false;
-    const refreshNavigation = async () => {
-      if (!documentIsVisible() || inFlight) return;
-      inFlight = true;
-      const request = ++requestGeneration.current;
-      try {
-        const next = await clientRef.current.navigation();
-        if (
-          cancelled ||
-          !mounted.current ||
-          !documentIsVisible() ||
-          request !== requestGeneration.current
-        ) {
-          return;
-        }
-        setBootstrap((current) =>
-          current !== undefined && samePollingData(current, next) ? current : next,
-        );
-      } catch {
-        // A refresh that fails leaves the last list on screen.
-      } finally {
-        inFlight = false;
-      }
-    };
-    const stop = scheduleVisibleInterval(
-      () => void refreshNavigation(),
-      Math.max(10, navigationRefreshMs),
-    );
-    const invalidateHiddenRequest = () => {
-      if (!documentIsVisible()) requestGeneration.current += 1;
-    };
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", invalidateHiddenRequest);
-    }
-    return () => {
-      cancelled = true;
-      requestGeneration.current += 1;
-      stop();
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", invalidateHiddenRequest);
-      }
-    };
-  }, [bootstrap !== undefined, navigationRefreshMs]);
-
-  useEffect(() => {
-    if (
-      options.changeRevision === undefined ||
-      options.changeRevision <= 0 ||
-      !bootstrapped.current
-    )
-      return;
-    let cancelled = false;
-    const request = ++requestGeneration.current;
-    void clientRef.current
-      .navigation()
-      .then((next) => {
-        if (!cancelled && mounted.current && request === requestGeneration.current) {
-          setBootstrap((current) =>
-            current !== undefined && samePollingData(current, next) ? current : next,
-          );
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      if (request === requestGeneration.current) requestGeneration.current += 1;
-    };
-  }, [options.changeRevision]);
-
   const readStore = options.readCursorStore;
-  const readCursors = useSyncExternalStore(
-    readStore?.subscribe ?? subscribeNothing,
-    readStore?.getSnapshot ?? (() => NO_CURSORS),
-    readStore?.getSnapshot ?? (() => NO_CURSORS),
-  );
-  const readBaseline = useSyncExternalStore(
-    readStore?.subscribe ?? subscribeNothing,
-    readStore?.getBaseline ?? (() => 0),
-    readStore?.getBaseline ?? (() => 0),
-  );
-  const markedUnread = useSyncExternalStore(
-    readStore?.subscribe ?? subscribeNothing,
-    readStore?.getMarkedUnread ?? (() => NO_MARKED),
-    readStore?.getMarkedUnread ?? (() => NO_MARKED),
-  );
   // Each thread's last turn position as the host reports it. A navigation
   // read carries it on the runtime rows; the first bootstrap also lists it.
   const positions = useMemo(() => {
@@ -340,33 +262,24 @@ export function useFolderThreadNavigation(
   }, [bootstrap]);
   // How far the host says its person has read each thread, from the activity
   // entries and the runtime rows, which carry it.
-  const hostRead = useMemo(() => {
+  const hostReadRows = useMemo(() => {
     const rows = [
       ...(bootstrap !== undefined && "activity" in bootstrap ? (bootstrap.activity ?? []) : []),
       ...(bootstrap?.runtime ?? []),
     ];
-    return hostReadStates(
-      rows.map((row) => ({
-        threadId: String(row.threadId),
-        readThrough: row.readThrough,
-        markedUnread: row.markedUnread,
-      })),
-    );
+    return rows.map((row) => ({
+      threadId: String(row.threadId),
+      readThrough: row.readThrough,
+      markedUnread: row.markedUnread,
+    }));
   }, [bootstrap]);
-  const readSync = options.readSync;
-  useEffect(() => {
-    if (readSync === undefined || positions.size === 0) return;
-    readSync.observe(hostRead.size > 0);
-  }, [hostRead, positions, readSync]);
-  // A Mark unread on the host, from this person's other windows or devices,
-  // is cleared by the next read of the thread here, even when this window had
-  // already sent that position: reopening the thread posts it again.
-  useEffect(() => {
-    if (readStore === undefined) return;
-    for (const [threadId, state] of hostRead) {
-      if (state.markedUnread) readStore.hostMarkedUnread(threadId);
-    }
-  }, [hostRead, readStore]);
+  const readState = useThreadReadState({
+    mode: THREAD_ROUTE.folder,
+    readCursorStore: readStore,
+    readSync: options.readSync,
+    hostRows: hostReadRows,
+    hasObservedRows: positions.size > 0,
+  });
   // A first look at this host starts with nothing to review, not its whole
   // past. The store ignores this once the host has a baseline. A host that
   // listed its activity and had none starts at zero, so its first turn after
@@ -388,23 +301,7 @@ export function useFolderThreadNavigation(
     }
     readStore.markDeferred(watchedThreadId, watchedPosition);
   }, [readStore, watchedPosition, watchedThreadId]);
-  const unreadAt = useMemo(
-    () =>
-      readStore === undefined
-        ? undefined
-        : (id: string, lastSequence: number) => {
-            const state = readStateOf({
-              threadId: id,
-              localReadThrough: readThrough(readBaseline, readCursors, id),
-              localMarkedUnread: markedUnread.has(id),
-              host: hostRead,
-              pendingMarkedUnread: readSync?.pendingMarkedUnread(THREAD_ROUTE.folder, id) === true,
-              readSinceHostMark: readSync?.readSinceHostMark(THREAD_ROUTE.folder, id) === true,
-            });
-            return state.markedUnread || lastSequence > state.readSequence;
-          },
-    [hostRead, markedUnread, readBaseline, readCursors, readStore, readSync],
-  );
+  const unreadAt = readStore === undefined ? undefined : readState.isUnread;
   const navigation = useMemo(
     () =>
       buildFolderThreadNavigation(

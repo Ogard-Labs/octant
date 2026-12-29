@@ -56,6 +56,11 @@ export interface StagedWorkImage {
   readonly previewUrl: string;
 }
 
+export interface CapturedFolderImage {
+  readonly id: string;
+  readonly file: File;
+}
+
 export interface FolderComposerImages {
   readonly staged: ReadonlyArray<StagedWorkImage>;
   readonly message: string | undefined;
@@ -67,15 +72,24 @@ export interface FolderComposerImages {
   readonly remove: (id: string) => void;
   readonly takeForSend: () => ReadonlyArray<File>;
   /**
-   * The wait until every attached picture has been scaled down, or undefined
-   * when none is being scaled. A send waits for it before taking the files,
-   * so it sends what fits and later finds the same files to consume.
+   * Capture the staged attachment membership at submission start so files
+   * added while preparing (e.g. compaction or image scaling) stay staged.
    */
-  readonly whenScaled: () => Promise<void> | undefined;
-  readonly filesForSend: () => ReadonlyArray<File>;
+  readonly captureForSend: () => ReadonlyArray<CapturedFolderImage>;
+  /**
+   * The wait until every attached picture (or only the captured ones) has been
+   * scaled down, or undefined when none is being scaled. A send waits for it
+   * before taking the files, so it sends what fits and later finds the same
+   * files to consume.
+   */
+  readonly whenScaled: (captured?: ReadonlyArray<CapturedFolderImage>) => Promise<void> | undefined;
+  readonly filesForSend: (captured?: ReadonlyArray<CapturedFolderImage>) => ReadonlyArray<File>;
   readonly clearAfterAccepted: () => void;
   readonly replaceDraftFiles: (files: ReadonlyArray<File>) => void;
-  readonly consume: (files: ReadonlyArray<File>) => void;
+  readonly consume: (
+    files: ReadonlyArray<File>,
+    captured?: ReadonlyArray<CapturedFolderImage>,
+  ) => void;
   readonly consumePaste: (clipboard: DataTransfer | null) => boolean;
 }
 
@@ -312,38 +326,79 @@ export function useFolderComposerImages(): FolderComposerImages {
     [apply, forget],
   );
 
-  const whenScaled = useCallback((): Promise<void> | undefined => {
-    // This composer's own scalings, and any other composer's of a file shown here.
-    const pending = (): ReadonlyArray<Promise<void>> => [
-      ...fitting.current.values(),
-      ...current.current.flatMap((entry) => {
-        const scaling = scalingFiles.get(entry.file);
-        return scaling === undefined ? [] : [scaling];
-      }),
-    ];
-    if (pending().length === 0) return undefined;
-    // A picture attached while waiting is waited for too, and each only once.
-    const waited = new Set<Promise<void>>();
-    const drain = async (): Promise<void> => {
-      for (;;) {
-        const open = pending().filter((scaling) => !waited.has(scaling));
-        if (open.length === 0) return;
-        for (const scaling of open) waited.add(scaling);
-        await Promise.allSettled(open);
-      }
-    };
-    return drain();
-  }, []);
+  const captureForSend = useCallback(
+    (): ReadonlyArray<CapturedFolderImage> => current.current.map(({ id, file }) => ({ id, file })),
+    [],
+  );
+
+  const whenScaled = useCallback(
+    (captured?: ReadonlyArray<CapturedFolderImage>): Promise<void> | undefined => {
+      // This composer's own scalings, and any other composer's of a file shown here.
+      const pending = (): ReadonlyArray<Promise<void>> => {
+        if (captured !== undefined) {
+          const list: Promise<void>[] = [];
+          for (const entry of captured) {
+            const own = fitting.current.get(entry.id);
+            if (own !== undefined) list.push(own);
+            const shared = scalingFiles.get(entry.file);
+            if (shared !== undefined && shared !== own) list.push(shared);
+          }
+          return list;
+        }
+        return [
+          ...fitting.current.values(),
+          ...current.current.flatMap((entry) => {
+            const scaling = scalingFiles.get(entry.file);
+            return scaling === undefined ? [] : [scaling];
+          }),
+        ];
+      };
+      if (pending().length === 0) return undefined;
+      // A picture attached while waiting is waited for too (unless scoped to
+      // captured entries), and each only once.
+      const waited = new Set<Promise<void>>();
+      const drain = async (): Promise<void> => {
+        for (;;) {
+          const open = pending().filter((scaling) => !waited.has(scaling));
+          if (open.length === 0) return;
+          for (const scaling of open) waited.add(scaling);
+          await Promise.allSettled(open);
+        }
+      };
+      return drain();
+    },
+    [],
+  );
 
   // A chip may still hold an original another composer has since scaled or
   // refused, until the draft's new files reach this one; what is sent is what
   // the verdict left.
-  const filesForSend = useCallback((): ReadonlyArray<File> => {
-    return current.current.flatMap((entry) => {
-      const settled = scaledAs.get(entry.file);
-      return settled === "refused" ? [] : [settled ?? entry.file];
-    });
-  }, []);
+  const filesForSend = useCallback(
+    (captured?: ReadonlyArray<CapturedFolderImage>): ReadonlyArray<File> => {
+      if (captured === undefined) {
+        return current.current.flatMap((entry) => {
+          const settled = scaledAs.get(entry.file);
+          return settled === "refused" ? [] : [settled ?? entry.file];
+        });
+      }
+      return captured.flatMap((entry) => {
+        const settledOriginal = scaledAs.get(entry.file);
+        if (settledOriginal === "refused") return [];
+        const liveById = current.current.find((candidate) => candidate.id === entry.id);
+        if (liveById !== undefined) {
+          const settledLive = scaledAs.get(liveById.file);
+          return settledLive === "refused" ? [] : [settledLive ?? liveById.file];
+        }
+        const resolved = settledOriginal ?? entry.file;
+        return current.current.some(
+          (candidate) => candidate.file === resolved || candidate.file === entry.file,
+        )
+          ? [resolved]
+          : [];
+      });
+    },
+    [],
+  );
 
   const clearAfterAccepted = useCallback(() => {
     apply((list) => {
@@ -396,13 +451,17 @@ export function useFolderComposerImages(): FolderComposerImages {
     refuse: setMessage,
     remove,
     takeForSend,
+    captureForSend,
     whenScaled,
     filesForSend,
     clearAfterAccepted,
     replaceDraftFiles,
-    consume: (files) =>
+    consume: (files, captured) => {
+      const capturedIds =
+        captured === undefined ? undefined : new Set(captured.map((entry) => entry.id));
       apply((list) =>
         list.filter((entry) => {
+          if (capturedIds !== undefined && !capturedIds.has(entry.id)) return true;
           const settled = scaledAs.get(entry.file);
           const sent =
             files.includes(entry.file) ||
@@ -411,7 +470,8 @@ export function useFolderComposerImages(): FolderComposerImages {
           forget(entry.previewUrl);
           return false;
         }),
-      ),
+      );
+    },
     consumePaste,
   };
 }

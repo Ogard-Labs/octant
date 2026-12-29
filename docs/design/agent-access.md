@@ -521,6 +521,69 @@ incomplete, never as nothing waiting. It never returns file
 contents, diffs, terminal output, credentials, or other threads. `list_waiting`
 lists only rows on threads in scope. `list_threads` lists only threads in scope.
 
+### Structured tool results, error categories, and thread paging
+
+- **Shared schemas and envelopes.** Local stdio (`octant agent mcp`) and the
+  private HTTP endpoint (`POST /api/agent-access/mcp`, including through the
+  signed bridge) advertise JSON Schema `outputSchema` on every tool and return
+  `structuredContent` alongside readable text in `content[0].text`, retaining
+  existing protocol envelopes (`resultType: "complete"` on MCP `2026-07-28`,
+  standard JSON-RPC result on earlier revisions). On failure (`isError: true`),
+  `content[0].text` carries the human-readable refusal and `structuredContent`
+  carries `{ error: { category, message, threadId? } }` using a closed set of
+  stable categories (`invalid-argument`, `forbidden`, `not-found`,
+  `rate-limited`, `unconfirmed`, `unavailable`, `failed`).
+- **Applicable inputs only.** Under an agent grant, `tools/list` omits
+  unsupported options from tool schemas: `start_work` omits `addProject` from
+  its `inputSchema` and `addedProject` from its `outputSchema`, narrows
+  `access` to the levels the grant allows, and narrows `mode` to `"auto"` plus
+  the grant's modes. Local stdio without a grant preserves existing local-only
+  options (`addProject`, `add_project`).
+- **Bounded continuation on `list_threads`.** `list_threads` reads existing
+  mode summary endpoints (`/api/code/navigation`, `/api/work/threads/bootstrap`,
+  and paged `/api/chat/navigation?reads=pages`, following continuation pages so
+  older active Chats past the first page are never dropped) without loading
+  per-thread transcripts, filters rows against the caller's current grant before
+  paging, and orders ties deterministically by `updatedAt` descending, `mode`
+  ascending, and `threadId` ascending. When more eligible threads remain past
+  `limit` (1–100, default 20), it returns an HMAC-authenticated opaque
+  `nextCursor` bound to the caller identity and normalized query; tampered,
+  expired, cross-caller, or mismatched-query cursors fail with
+  `invalid-argument`, and every page rechecks current Project, mode, and thread
+  grants. Each row includes its current `status` (`running`,
+  `waiting-for-answer` only when the summary proves an
+  external-caller-answerable question, `waiting-for-person` for approvals and
+  waits where the summary cannot prove external answerability — including
+  Work/Code waits and Chat waits whose summary does not distinguish protected
+  secret or person-only questions from ordinary questions, leaving detailed
+  `read_thread` to classify ordinary Chat questions as `waiting-for-answer` and
+  protected ones as `waiting-for-person` — `idle`, or `unknown` when the summary
+  lacks runtime state) and, for local stdio and loopback callers whose thread id
+  is a canonical UUID, a safe local deep link `openInOctant`
+  (`octant://<mode>/thread/<uuid>`) with no query parameters, credentials,
+  prompt text, or approval authority. If any applicable mode summary or
+  continuation page fails to load, `list_threads` fails with a categorized error
+  rather than returning a partial page with a skipping cursor.
+
+### Local read-only client flow
+
+A small local status client or dashboard can use a read-only grant
+(`list_projects`, `list_threads`, `list_waiting`, `read_thread`,
+`threads: "project"`) joined over the loopback signed bridge
+(`octant agent mcp --connection <file> --local`) without holding any write,
+Project-binding, or approval authority:
+
+1. Page through active work with `list_threads` (following `nextCursor`) to
+   display each thread's `status` and its `openInOctant` link.
+2. Subscribe or poll `thread.input_required` / `thread.milestones` via
+   `events/poll` or `events/stream` and persist the returned cursor so the
+   client resumes cleanly after disconnect without missing milestones.
+3. When a thread enters `waiting-for-person` or emits `thread.input_required`,
+   direct the person to open `openInOctant` (`octant://<mode>/thread/<uuid>`)
+   so approvals and decisions stay with the person in Octant.
+4. Revoking the grant immediately ends both tool calls and event polling
+   (`401 unauthorized`).
+
 ### Approvals, questions, and outside content
 
 - Approvals and decisions go to Needs you on every device, labeled

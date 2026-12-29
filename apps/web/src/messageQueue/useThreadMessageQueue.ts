@@ -63,6 +63,129 @@ interface PendingCommand {
   readonly draft?: QueueDraft;
   readonly recoveredRevision?: number;
 }
+interface ReceiptSettlement {
+  readonly ack: QueueAcknowledgment;
+  readonly receipt: QueueReceipt;
+  readonly result?: ThreadMessageQueueResult | undefined;
+  readonly notice?: string | undefined;
+  readonly keepUncertain: boolean;
+  readonly receiptRemoved: boolean;
+  readonly draftCleared: boolean;
+  readonly alreadyRefused: boolean;
+}
+interface LiveSubmitterOwner {
+  readonly onAccepted?: () => void;
+  readonly onRefused?: () => void | Promise<void>;
+  readonly onSettled: (settlement: ReceiptSettlement) => void;
+}
+
+const MAX_TRACKED_RECEIPTS = 500;
+// Coordinates receipt settlement across concurrently mounted queue consumers
+// for the same host, scope, and request identity so retries serialize rather
+// than issuing duplicate executions or duplicate/erroneous refusal cleanups.
+const inFlightSettlements = new Map<string, Promise<ReceiptSettlement>>();
+const refusalCleanupClaimed = new Set<string>();
+const settledReceipts = new Map<string, QueueAcknowledgment>();
+// Tracks mounted submitter owners by receipt identity so any consumer settling
+// a receipt releases the live owner's local claim (or runs its acceptance
+// callback) instead of invoking orphan host-side attachment discard.
+const liveSubmitters = new Map<string, LiveSubmitterOwner>();
+
+function receiptIdentity(receipt: QueueReceipt): string {
+  const { mode, threadId } = receipt.command.scope;
+  return `${encodeURIComponent(receipt.host)}:${mode}:${String(threadId)}:${String(receipt.command.requestId)}`;
+}
+
+function registerLiveSubmitter(id: string, owner: LiveSubmitterOwner): void {
+  if (liveSubmitters.size >= MAX_TRACKED_RECEIPTS && !liveSubmitters.has(id)) {
+    const oldest = liveSubmitters.keys().next().value;
+    if (oldest !== undefined) liveSubmitters.delete(oldest);
+  }
+  liveSubmitters.set(id, owner);
+}
+
+function unregisterLiveSubmitter(id: string, owner: LiveSubmitterOwner): void {
+  if (liveSubmitters.get(id) === owner) {
+    liveSubmitters.delete(id);
+  }
+}
+
+function recordRefusalCleanup(id: string): void {
+  if (refusalCleanupClaimed.size >= MAX_TRACKED_RECEIPTS && !refusalCleanupClaimed.has(id)) {
+    const oldest = refusalCleanupClaimed.values().next().value;
+    if (oldest !== undefined) refusalCleanupClaimed.delete(oldest);
+  }
+  refusalCleanupClaimed.add(id);
+}
+
+function recordSettledReceipt(id: string, ack: QueueAcknowledgment): void {
+  if (settledReceipts.size >= MAX_TRACKED_RECEIPTS && !settledReceipts.has(id)) {
+    const oldest = settledReceipts.keys().next().value;
+    if (oldest !== undefined) settledReceipts.delete(oldest);
+  }
+  settledReceipts.set(id, ack);
+}
+
+async function runRefusalCleanupOnce(
+  id: string,
+  callback: (() => void | Promise<void>) | undefined,
+): Promise<void> {
+  if (callback === undefined || refusalCleanupClaimed.has(id)) return;
+  recordRefusalCleanup(id);
+  await callback();
+}
+
+function notifyAccepted(id: string, fallbackAccepted: (() => void) | undefined): void {
+  const liveOwner = liveSubmitters.get(id);
+  if (liveOwner !== undefined) {
+    liveOwner.onAccepted?.();
+    return;
+  }
+  fallbackAccepted?.();
+}
+
+async function settleRefusal(
+  id: string,
+  fallbackOnRefused: (() => void | Promise<void>) | undefined,
+): Promise<void> {
+  const liveOwner = liveSubmitters.get(id);
+  if (liveOwner !== undefined) {
+    if (liveOwner.onRefused !== undefined) {
+      await runRefusalCleanupOnce(id, liveOwner.onRefused);
+    } else {
+      recordRefusalCleanup(id);
+    }
+    return;
+  }
+  await runRefusalCleanupOnce(id, fallbackOnRefused);
+}
+
+function settlementNotice(
+  command: ThreadMessageQueueCommand,
+  result: ThreadMessageQueueResult | undefined,
+): string | undefined {
+  if (result?.status === "refused") {
+    return (
+      result.message ??
+      `This computer refused this queue change: ${result.reason.replaceAll("-", " ")}.`
+    );
+  }
+  if (result?.status === "conflict") {
+    return "The queue changed in another window. Review it and try again; your draft is kept.";
+  }
+  if (
+    result?.status === "applied" &&
+    command.kind === "enqueue" &&
+    command.timing === "next-turn" &&
+    result.snapshot.items.some(
+      (item) =>
+        String(item.messageId) === String(command.messageId) && item.waitsForNextTurn !== true,
+    )
+  ) {
+    return "This computer cannot keep a message for the next turn, so this one may steer the running turn.";
+  }
+  return undefined;
+}
 export interface ThreadMessageQueue {
   readonly client?: ThreadMessageQueueClient | undefined;
   readonly snapshot: ThreadMessageQueueSnapshot | undefined;
@@ -125,6 +248,7 @@ export function useThreadMessageQueue(options: {
   active.current = scope;
   const working = useRef(false);
   const pending = useRef<PendingCommand | undefined>(undefined);
+  const ownedReceipts = useRef(new Map<string, LiveSubmitterOwner>());
   const apply = useCallback(
     (next: ThreadMessageQueueSnapshot) => {
       if (
@@ -152,6 +276,14 @@ export function useThreadMessageQueue(options: {
     }
     const first = stored.receipts[0];
     if (first === undefined) {
+      if (pending.current !== undefined) {
+        const staleId = receiptIdentity(pending.current.receipt);
+        const owner = ownedReceipts.current.get(staleId);
+        if (owner !== undefined) {
+          ownedReceipts.current.delete(staleId);
+          unregisterLiveSubmitter(staleId, owner);
+        }
+      }
       pending.current = undefined;
       setUncertain(false);
       return;
@@ -164,11 +296,15 @@ export function useThreadMessageQueue(options: {
         ...(live.current.draft === undefined
           ? {}
           : { recoveredRevision: live.current.draft.revision }),
-        onRefused: async () => {
-          if (settled) return;
-          settled = true;
-          await onRefused?.(first.command);
-        },
+        ...(onRefused === undefined
+          ? {}
+          : {
+              onRefused: async () => {
+                if (settled) return;
+                settled = true;
+                await onRefused(first.command);
+              },
+            }),
       };
     }
     setUncertain(true);
@@ -201,6 +337,21 @@ export function useThreadMessageQueue(options: {
     setBusy(false);
     setUncertain(false);
     setMessage(undefined);
+    return () => {
+      for (const [id, owner] of ownedReceipts.current) {
+        unregisterLiveSubmitter(id, owner);
+      }
+      ownedReceipts.current.clear();
+      if (active.current === scope) active.current = undefined;
+    };
+  }, [scope]);
+  useEffect(() => {
+    if (client === undefined) {
+      current.current = undefined;
+      setSnapshot(undefined);
+      setAvailable(false);
+      return;
+    }
     // Visibility recovery belongs to useVisibleRefresh; focus and storage
     // stay here because they are queue-specific wake sources.
     const reconnect = () => {
@@ -211,9 +362,8 @@ export function useThreadMessageQueue(options: {
     return () => {
       window.removeEventListener("focus", reconnect);
       window.removeEventListener("storage", reconnect);
-      if (active.current === scope) active.current = undefined;
     };
-  }, [refresh, scope]);
+  }, [client, refresh]);
   const queueRevision = useThreadActivityRevision("threadMessageQueue");
   const refreshWithSignal = useCallback(async (signal: AbortSignal) => refresh(signal), [refresh]);
   useVisibleRefresh(
@@ -231,13 +381,77 @@ export function useThreadMessageQueue(options: {
       working.current = true;
       setBusy(true);
       let receipt = request.receipt;
-      const keepUncertain = (notice: string) => {
+      const keepUncertain = (notice: string, updated: QueueReceipt = receipt) => {
         if (active.current !== scope) return;
-        pending.current = { ...request, receipt };
+        pending.current = { ...request, receipt: updated };
         setUncertain(true);
         setMessage(notice);
       };
+      const maybeClearRecoveredDraft = async (settled: QueueReceipt): Promise<boolean> => {
+        if (
+          active.current !== scope ||
+          request.accepted !== undefined ||
+          settled.draftDigest === undefined ||
+          settled.draftChanged
+        ) {
+          return false;
+        }
+        const draft = live.current.draft;
+        if (
+          draft !== undefined &&
+          draft.revision === request.recoveredRevision &&
+          (await queueDraftDigest(draft.text)) === settled.draftDigest &&
+          active.current === scope &&
+          live.current.draft?.revision === draft.revision &&
+          live.current.draft.text === draft.text
+        ) {
+          draft.clear();
+          return true;
+        }
+        return false;
+      };
       try {
+        if (!fresh) {
+          const id = receiptIdentity(receipt);
+          const shared = inFlightSettlements.get(id);
+          if (shared !== undefined) {
+            const settlement = await shared;
+            if (settlement.keepUncertain) {
+              if (settlement.notice !== undefined) {
+                keepUncertain(settlement.notice, settlement.receipt);
+              }
+              return settlement.ack;
+            }
+            if (settlement.ack === "accepted") {
+              notifyAccepted(id, request.accepted);
+              if (active.current !== scope) return "accepted";
+              if (!settlement.draftCleared) {
+                await maybeClearRecoveredDraft(settlement.receipt);
+              }
+              if (!settlement.receiptRemoved) {
+                if (!removeQueueReceipt(settlement.receipt)) {
+                  keepUncertain(
+                    "This queue receipt could not be removed. Check queue before submitting another message.",
+                    settlement.receipt,
+                  );
+                  return "unknown";
+                }
+                recordSettledReceipt(id, "accepted");
+                liveSubmitters.get(id)?.onSettled({ ...settlement, receiptRemoved: true });
+              }
+            } else if (settlement.ack === "refused" && !settlement.alreadyRefused) {
+              await settleRefusal(id, request.onRefused);
+            }
+            if (active.current !== scope) return settlement.ack;
+            pending.current = undefined;
+            setUncertain(false);
+            if (settlement.result !== undefined && settlement.result.status !== "refused") {
+              apply(settlement.result.snapshot);
+            }
+            setMessage(settlement.notice);
+            return settlement.ack;
+          }
+        }
         const stored = readQueueReceipts(host, scope);
         if (stored.status === "unavailable" || (fresh && stored.receipts.length > 0)) {
           keepUncertain(
@@ -272,119 +486,268 @@ export function useThreadMessageQueue(options: {
             );
             return "refused";
           }
+          if (active.current === scope) {
+            const ownerId = receiptIdentity(receipt);
+            const submittedRequestId = receipt.command.requestId;
+            const owner: LiveSubmitterOwner = {
+              ...(request.accepted === undefined ? {} : { onAccepted: request.accepted }),
+              ...(request.onRefused === undefined ? {} : { onRefused: request.onRefused }),
+              onSettled: (settlement) => {
+                ownedReceipts.current.delete(ownerId);
+                unregisterLiveSubmitter(ownerId, owner);
+                if (active.current !== scope) return;
+                if (pending.current?.receipt.command.requestId === submittedRequestId) {
+                  pending.current = undefined;
+                  setUncertain(false);
+                }
+                if (settlement.result !== undefined && settlement.result.status !== "refused") {
+                  apply(settlement.result.snapshot);
+                }
+                setMessage(settlement.notice);
+              },
+            };
+            const previous = ownedReceipts.current.get(ownerId);
+            if (previous !== undefined) unregisterLiveSubmitter(ownerId, previous);
+            ownedReceipts.current.set(ownerId, owner);
+            registerLiveSubmitter(ownerId, owner);
+          }
         } else {
+          const id = receiptIdentity(receipt);
           const existing = stored.receipts.find(
             (entry) => entry.command.requestId === receipt.command.requestId,
           );
           if (existing === undefined) {
-            await request.onRefused?.();
+            // Another consumer or window already settled and removed this
+            // receipt; a missing receipt is never proof of refusal.
+            const knownOutcome = settledReceipts.get(id);
+            if (knownOutcome === "accepted") notifyAccepted(id, request.accepted);
+            liveSubmitters.get(id)?.onSettled({
+              ack: knownOutcome ?? "unknown",
+              receipt,
+              keepUncertain: false,
+              receiptRemoved: true,
+              draftCleared: false,
+              alreadyRefused: true,
+            });
             if (active.current === scope) {
               pending.current = undefined;
               setUncertain(false);
+              setMessage(undefined);
+              try {
+                const latestSnapshot = await client.read(scope);
+                if (active.current === scope) apply(latestSnapshot);
+              } catch {
+                // Best-effort refresh after another consumer settled the receipt.
+              }
             }
-            return "refused";
+            return knownOutcome ?? "unknown";
           }
           receipt = existing;
         }
-        let result: ThreadMessageQueueResult | undefined;
-        if (!receipt.accepted && !receipt.refused) {
-          try {
-            result = await client.execute(receipt.command);
-          } catch {
-            keepUncertain(
-              "This computer has not confirmed this change. Check again before adding another message; your draft is kept.",
-            );
-            return "unknown";
-          }
-          if (
-            !fresh &&
-            result.status === "refused" &&
-            ![
-              "invalid-payload",
-              "queue-full",
-              "not-editable",
-              "invalid-order",
-              "artifact-command",
-            ].includes(result.reason)
-          ) {
-            keepUncertain(
-              "This computer cannot confirm the earlier submission with current access. Its receipt is kept; restore access and check again.",
-            );
-            return "unknown";
-          }
-        }
-        const accepted =
-          receipt.accepted === true ||
-          result?.status === "applied" ||
-          result?.status === "duplicate";
-        // Re-read edits made during the request before writing its settlement.
-        const latest = readQueueReceipts(host, scope);
-        if (latest.status === "unavailable") {
-          keepUncertain(
-            "This computer answered, but recovery storage is unavailable. Check queue before submitting again.",
-          );
-          return "unknown";
-        }
-        const retained = latest.receipts.find(
-          (entry) => entry.command.requestId === receipt.command.requestId,
-        );
-        if (retained !== undefined) receipt = retained;
-        receipt = { ...receipt, ...(accepted ? { accepted: true } : { refused: true }) };
-        if (retained !== undefined && !saveQueueReceipt(receipt)) {
-          keepUncertain(
-            "This computer answered, but its receipt could not be settled safely. Check queue again.",
-          );
-          return "unknown";
-        }
-        if (accepted) {
-          request.accepted?.();
-          if (active.current !== scope) return "accepted";
-          if (
-            request.accepted === undefined &&
-            receipt.draftDigest !== undefined &&
-            !receipt.draftChanged
-          ) {
-            const draft = live.current.draft;
+        const id = receiptIdentity(receipt);
+        const initialReceipt = receipt;
+        const settle = async (): Promise<ReceiptSettlement> => {
+          let currentReceipt = initialReceipt;
+          const alreadyRefused = currentReceipt.refused === true || refusalCleanupClaimed.has(id);
+          let result: ThreadMessageQueueResult | undefined;
+          if (!currentReceipt.accepted && !currentReceipt.refused) {
+            try {
+              result = await client.execute(currentReceipt.command);
+            } catch {
+              const notice =
+                "This computer has not confirmed this change. Check again before adding another message; your draft is kept.";
+              keepUncertain(notice, currentReceipt);
+              return {
+                ack: "unknown",
+                receipt: currentReceipt,
+                notice,
+                keepUncertain: true,
+                receiptRemoved: false,
+                draftCleared: false,
+                alreadyRefused,
+              };
+            }
             if (
-              draft !== undefined &&
-              draft.revision === request.recoveredRevision &&
-              (await queueDraftDigest(draft.text)) === receipt.draftDigest &&
-              active.current === scope &&
-              live.current.draft?.revision === draft.revision &&
-              live.current.draft.text === draft.text
-            )
-              draft.clear();
+              !fresh &&
+              result.status === "refused" &&
+              ![
+                "invalid-payload",
+                "queue-full",
+                "not-editable",
+                "invalid-order",
+                "artifact-command",
+              ].includes(result.reason)
+            ) {
+              const notice =
+                "This computer cannot confirm the earlier submission with current access. Its receipt is kept; restore access and check again.";
+              keepUncertain(notice, currentReceipt);
+              return {
+                ack: "unknown",
+                receipt: currentReceipt,
+                result,
+                notice,
+                keepUncertain: true,
+                receiptRemoved: false,
+                draftCleared: false,
+                alreadyRefused,
+              };
+            }
           }
-        } else await request.onRefused?.();
-        if (!removeQueueReceipt(receipt)) {
-          keepUncertain(
-            "This queue receipt could not be removed. Check queue before submitting another message.",
+          const executedAccepted =
+            currentReceipt.accepted === true ||
+            result?.status === "applied" ||
+            result?.status === "duplicate";
+          // Re-read edits made during the request before writing its settlement.
+          const latest = readQueueReceipts(host, scope);
+          if (latest.status === "unavailable") {
+            const notice =
+              "This computer answered, but recovery storage is unavailable. Check queue before submitting again.";
+            keepUncertain(notice, currentReceipt);
+            return {
+              ack: "unknown",
+              receipt: currentReceipt,
+              result,
+              notice,
+              keepUncertain: true,
+              receiptRemoved: false,
+              draftCleared: false,
+              alreadyRefused,
+            };
+          }
+          const retained = latest.receipts.find(
+            (entry) => entry.command.requestId === currentReceipt.command.requestId,
           );
-          return "unknown";
+          if (retained === undefined) {
+            // The receipt was already removed while this request was in flight.
+            // Never invoke refusal cleanup without ownership of the receipt.
+            const notice = settlementNotice(currentReceipt.command, result);
+            if (executedAccepted) {
+              recordSettledReceipt(id, "accepted");
+              notifyAccepted(id, request.accepted);
+              const acceptedSettlement: ReceiptSettlement = {
+                ack: "accepted",
+                receipt: currentReceipt,
+                result,
+                notice,
+                keepUncertain: false,
+                receiptRemoved: true,
+                draftCleared: false,
+                alreadyRefused,
+              };
+              liveSubmitters.get(id)?.onSettled(acceptedSettlement);
+              if (active.current === scope) {
+                pending.current = undefined;
+                setUncertain(false);
+                if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+                setMessage(notice);
+              }
+              return acceptedSettlement;
+            }
+            const knownOutcome = settledReceipts.get(id);
+            if (knownOutcome === "accepted") notifyAccepted(id, request.accepted);
+            const missingSettlement: ReceiptSettlement = {
+              ack: knownOutcome ?? "unknown",
+              receipt: currentReceipt,
+              result,
+              notice: knownOutcome === "accepted" ? undefined : notice,
+              keepUncertain: false,
+              receiptRemoved: true,
+              draftCleared: false,
+              alreadyRefused: true,
+            };
+            liveSubmitters.get(id)?.onSettled(missingSettlement);
+            if (active.current === scope) {
+              pending.current = undefined;
+              setUncertain(false);
+              if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+              setMessage(knownOutcome === "accepted" ? undefined : notice);
+            }
+            return missingSettlement;
+          }
+          const accepted = executedAccepted || retained.accepted === true;
+          const refusalAlreadyHandled =
+            alreadyRefused || retained.refused === true || refusalCleanupClaimed.has(id);
+          currentReceipt = { ...retained, ...(accepted ? { accepted: true } : { refused: true }) };
+          if (!saveQueueReceipt(currentReceipt)) {
+            const notice =
+              "This computer answered, but its receipt could not be settled safely. Check queue again.";
+            keepUncertain(notice, currentReceipt);
+            return {
+              ack: "unknown",
+              receipt: currentReceipt,
+              result,
+              notice,
+              keepUncertain: true,
+              receiptRemoved: false,
+              draftCleared: false,
+              alreadyRefused: refusalAlreadyHandled,
+            };
+          }
+          const notice = settlementNotice(currentReceipt.command, result);
+          let draftCleared = false;
+          if (accepted) {
+            notifyAccepted(id, request.accepted);
+            if (active.current !== scope) {
+              return {
+                ack: "accepted",
+                receipt: currentReceipt,
+                result,
+                notice,
+                keepUncertain: false,
+                receiptRemoved: false,
+                draftCleared: false,
+                alreadyRefused: refusalAlreadyHandled,
+              };
+            }
+            draftCleared = await maybeClearRecoveredDraft(currentReceipt);
+          } else if (!refusalAlreadyHandled) {
+            await settleRefusal(id, request.onRefused);
+          }
+          if (!removeQueueReceipt(currentReceipt)) {
+            const removeNotice =
+              "This queue receipt could not be removed. Check queue before submitting another message.";
+            keepUncertain(removeNotice, currentReceipt);
+            return {
+              ack: "unknown",
+              receipt: currentReceipt,
+              result,
+              notice: removeNotice,
+              keepUncertain: true,
+              receiptRemoved: false,
+              draftCleared,
+              alreadyRefused: true,
+            };
+          }
+          recordSettledReceipt(id, accepted ? "accepted" : "refused");
+          const settled: ReceiptSettlement = {
+            ack: accepted ? "accepted" : "refused",
+            receipt: currentReceipt,
+            result,
+            notice,
+            keepUncertain: false,
+            receiptRemoved: true,
+            draftCleared,
+            alreadyRefused: refusalAlreadyHandled || !accepted,
+          };
+          liveSubmitters.get(id)?.onSettled(settled);
+          if (active.current === scope) {
+            pending.current = undefined;
+            setUncertain(false);
+            if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+            setMessage(notice);
+          }
+          return settled;
+        };
+        const settlementPromise = settle();
+        inFlightSettlements.set(id, settlementPromise);
+        try {
+          const settlement = await settlementPromise;
+          return settlement.ack;
+        } finally {
+          if (inFlightSettlements.get(id) === settlementPromise) {
+            inFlightSettlements.delete(id);
+          }
         }
-        if (active.current !== scope) return accepted ? "accepted" : "refused";
-        pending.current = undefined;
-        setUncertain(false);
-        if (result !== undefined && result.status !== "refused") apply(result.snapshot);
-        const command = receipt.command;
-        setMessage(
-          result?.status === "refused"
-            ? (result.message ??
-                `This computer refused this queue change: ${result.reason.replaceAll("-", " ")}.`)
-            : result?.status === "conflict"
-              ? "The queue changed in another window. Review it and try again; your draft is kept."
-              : result?.status === "applied" &&
-                  command.kind === "enqueue" &&
-                  command.timing === "next-turn" &&
-                  result.snapshot.items.some(
-                    (item) =>
-                      String(item.messageId) === String(command.messageId) &&
-                      item.waitsForNextTurn !== true,
-                  )
-                ? "This computer cannot keep a message for the next turn, so this one may steer the running turn."
-                : undefined,
-        );
-        return accepted ? "accepted" : "refused";
       } finally {
         if (active.current === scope) {
           working.current = false;

@@ -8,6 +8,7 @@ import {
   createAgentThread,
   openAgentThreadById,
   attachAgentThread,
+  pendingQuestionOf,
 } from "./agentThread";
 import { changeAgentThreadModel, listAgentModels } from "./agentHost";
 import { statusLineFrom, transcriptFrom } from "./agentTuiModel";
@@ -922,7 +923,11 @@ describe("a text thread in the terminal's window", () => {
         title: "No fallback",
         model: "API/loopback-model",
       }),
-    ).toEqual({ kind: "refused", message: "The selected account is unavailable." });
+    ).toEqual({
+      kind: "refused",
+      category: "failed",
+      message: "The selected account is unavailable.",
+    });
     expect(fake.shell).toEqual([]);
   });
 
@@ -1327,6 +1332,7 @@ describe("Checkout threads in the terminal", () => {
     };
     expect(await agentThreadPort(session, "code", threadId).send("Fix it")).toEqual({
       kind: "refused",
+      category: "unconfirmed",
       message: "Octant stopped answering. The turn may have started.",
     });
   });
@@ -1823,8 +1829,42 @@ describe("coding provider selection from the terminal", () => {
       refuse = true;
       expect(await changeAgentThreadModel(session, thread, choice)).toEqual({
         kind: "refused",
+        category: "failed",
         message: "A turn is running.",
       });
     },
   );
+
+  it("preserves secret: true when reading a waiting Chat question", () => {
+    const baseView = (secret?: true) =>
+      ({
+        turns: [
+          {
+            attempts: [
+              {
+                outcome: "waiting",
+                pendingQuestion: {
+                  requestId: "req-1",
+                  prompt: secret === true ? "Paste API key" : "Continue?",
+                  options: [],
+                  ...(secret === true ? { secret: true } : {}),
+                },
+              },
+            ],
+          },
+        ],
+      }) as never;
+
+    expect(pendingQuestionOf(baseView(true))).toEqual({
+      id: "req-1",
+      prompt: "Paste API key",
+      options: [],
+      secret: true,
+    });
+    expect(pendingQuestionOf(baseView())).toEqual({
+      id: "req-1",
+      prompt: "Continue?",
+      options: [],
+    });
+  });
 });

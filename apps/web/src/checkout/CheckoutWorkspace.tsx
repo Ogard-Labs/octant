@@ -150,6 +150,16 @@ import { ImageGenerationAction } from "../image/ImageGenerationAction";
 import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import {
+  canClearFollowUpDraft,
+  canSubmitFollowUpState,
+  createRecoveredRefusalCleanup,
+  followUpOriginKey,
+  followUpSendAriaLabel,
+  resolveFollowUpSubmission,
+  shouldQueueFollowUp,
+  type FollowUpRouteInput,
+} from "../messageQueue/followUpPolicy";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
@@ -328,7 +338,7 @@ import {
   promptWithReadableResultSources,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuoteMark";
-import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
@@ -867,6 +877,8 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const activeThreadKeyRef = useRef(String(props.threadId));
   activeThreadKeyRef.current = String(props.threadId);
+  const activeOriginRef = useRef(followUpOriginKey(props.hostId, String(props.threadId)));
+  activeOriginRef.current = followUpOriginKey(props.hostId, String(props.threadId));
   const [providerChanging, setProviderChanging] = useState(false);
   const [deliveryChanging, setDeliveryChanging] = useState(false);
   const [confirmArtifacts, setConfirmArtifacts] = useState(false);
@@ -1023,6 +1035,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // turn names ids, so the host sends the provider bytes it accepted itself.
   const attachments = useCheckoutAttachments({
     client: props.attachmentClient ?? UNAVAILABLE_ATTACHMENT_CLIENT,
+    hostId: props.hostId,
     threadId: props.attachmentClient === undefined ? undefined : props.threadId,
   });
   const { serverUrl, windowCapability, codeSessionClient } = props;
@@ -1066,14 +1079,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         props.controller.setPendingDraft?.("");
       },
     },
-    onRecoveredRefused: async (command) => {
-      if (command.kind !== "enqueue" || command.payload.mode !== THREAD_ROUTE.checkout) return;
-      await Promise.allSettled(
-        (command.payload.attachmentIds ?? []).map((attachmentId) =>
-          props.attachmentClient?.discardAttachment(props.threadId, attachmentId),
-        ),
-      );
-    },
+    onRecoveredRefused: createRecoveredRefusalCleanup({
+      mode: THREAD_ROUTE.checkout,
+      discardAttachment: (threadId, attachmentId) =>
+        props.attachmentClient?.discardAttachment(threadId, attachmentId),
+    }),
     threadId: String(props.threadId),
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
@@ -1567,12 +1577,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const waitingState =
     openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
   const heldOn = busy ? openAsk : undefined;
-  const queueFollowUp =
-    busy ||
-    compactionSend === "queues" ||
-    (messageQueue.snapshot?.items.length ?? 0) > 0 ||
-    messageQueue.snapshot?.paused === true ||
-    messageQueue.snapshot?.holdReason !== undefined;
+  const followUpRoute: FollowUpRouteInput = {
+    activeTurn: busy,
+    compactionSend,
+    queue: messageQueue,
+    turnSendPreference,
+  };
+  const queueFollowUp = shouldQueueFollowUp(followUpRoute);
   const providerTurnOperationId = props.controller.latestProviderTurnOperationId;
 
   // A waiting turn tells its error in its own status row. A terminal turn is
@@ -1682,13 +1693,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     !archived &&
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
-    compactionSend !== "holds" &&
     !attachments.busy &&
     !atMenu.resolving &&
     !queuePreparing &&
-    !messageQueue.busy &&
-    !messageQueue.uncertain &&
-    (!queueFollowUp || messageQueue.available);
+    canSubmitFollowUpState(followUpRoute);
   // The account must allow Claude artifacts for the thread to choose them; a
   // thread that already chose them can always go back to Canvas.
   const artifactsChoosable =
@@ -2148,6 +2156,25 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (!canSend || queuePreparingRef.current) return false;
     if (!pathMentions.selectedPaths.length && atMenu.reviewMove()) return false;
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
+    // Capture attachment membership and mentions before async preparation
+    // (artifact command handling, result-source expansion, or return
+    // compaction) so files added mid-preparation stay staged for the next send.
+    const captured = attachments.claimForQueue();
+    const fileMentionPaths = [...pathMentions.selectedPaths];
+    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
+      receipt.selection === undefined ? [] : [receipt.selection],
+    );
+    let claimedOwned = true;
+    const releaseCaptured = () => {
+      if (!claimedOwned) return;
+      claimedOwned = false;
+      attachments.releaseQueueClaim(captured);
+    };
+    const acceptCaptured = () => {
+      if (!claimedOwned) return;
+      claimedOwned = false;
+      attachments.acceptQueueClaim(captured);
+    };
     // `/deck` and its kin open the thread's artifact, or become a plain
     // request, before anything else reads the draft.
     // A bare command empties the composer at once, and its draft comes back
@@ -2156,57 +2183,71 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     const revisionNow = () =>
       props.controller.readDraftRevision?.(holdOrigin) ?? draftRevisionRef.current;
     let cleared: number | undefined;
-    const step = await artifactStep(draft, {
-      clear: () => {
-        draftRevisionRef.current += 1;
-        setDraft("");
-        props.controller.setPendingDraft?.("");
-        cleared = revisionNow();
-      },
-      restore: () => {
-        if (revisionNow() !== cleared) return;
-        draftRevisionRef.current += 1;
-        setDraft(draft);
-        props.controller.setPendingDraft?.(draft);
-      },
-    });
-    if (step.kind === "opened") return true;
-    if (step.kind === "refused") {
-      setSendNotice(step.message);
+    let step: Awaited<ReturnType<typeof artifactStep>>;
+    let written: string;
+    let retireStashRecovery: (() => void) | undefined;
+    let onQuoteSend: ReturnType<typeof observeResultQuoteSend>;
+    let outgoing: string;
+    const originThreadKey = String(props.threadId);
+    const originKey = followUpOriginKey(props.hostId, originThreadKey);
+    let plan: Awaited<ReturnType<typeof resolveFollowUpSubmission>>;
+    try {
+      step = await artifactStep(draft, {
+        clear: () => {
+          draftRevisionRef.current += 1;
+          setDraft("");
+          props.controller.setPendingDraft?.("");
+          cleared = revisionNow();
+        },
+        restore: () => {
+          if (revisionNow() !== cleared) return;
+          draftRevisionRef.current += 1;
+          setDraft(draft);
+          props.controller.setPendingDraft?.(draft);
+        },
+      });
+      if (step.kind === "opened") {
+        releaseCaptured();
+        return true;
+      }
+      if (step.kind === "refused") {
+        releaseCaptured();
+        setSendNotice(step.message);
+        return false;
+      }
+      written = step.text;
+      retireStashRecovery = stashSubmission.current?.();
+      onQuoteSend = observeResultQuoteSend(typedScope, written);
+      outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
+        ? await promptWithReadableResultSources(written)
+        : written;
+      setSendNotice(undefined);
+      setImageSaveMessage(undefined);
+      // "Compact first" on a thread whose cache has expired: the message waits
+      // in the queue, which the host holds until the compaction ends.
+      plan = await resolveFollowUpSubmission(followUpRoute, {
+        opposite,
+        preflightCompaction: async () =>
+          (await returnCompaction.beforeSend(messageQueue.available)) === "compacting",
+      });
+    } catch (error) {
+      releaseCaptured();
+      throw error;
+    }
+    if (plan.kind === "blocked") {
+      releaseCaptured();
       return false;
     }
-    const written = step.text;
-    const retireStashRecovery = stashSubmission.current?.();
-    const onQuoteSend = observeResultQuoteSend(typedScope, written);
-    const outgoing = written.includes(LEGACY_RESULT_REFERENCE_MARK)
-      ? await promptWithReadableResultSources(written)
-      : written;
-    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
-      receipt.selection === undefined ? [] : [receipt.selection],
-    );
-    setSendNotice(undefined);
-    setImageSaveMessage(undefined);
-    const originThreadKey = String(props.threadId);
-    // "Compact first" on a thread whose cache has expired: the message waits
-    // in the queue, which the host holds until the compaction ends.
-    const compactFirst =
-      !queueFollowUp &&
-      (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
-    if (queueFollowUp || compactFirst) {
+    if (plan.kind === "enqueue") {
       let accepted = false;
       queuePreparingRef.current = true;
       setQueuePreparing(true);
-      const captured = attachments.claimForQueue();
-      const fileMentionPaths = [...pathMentions.selectedPaths];
       try {
         const threadMentionIds = await threadMentions.resolveForSend();
-        if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
-          attachments.releaseQueueClaim(captured);
+        if (!mountedRef.current || activeOriginRef.current !== originKey) {
+          releaseCaptured();
           return false;
         }
-        // The choice is for messages sent while a turn runs; one queued on an
-        // idle thread behind a paused or held queue keeps its default.
-        const timing = busy ? messageTiming(turnSendPreference, opposite) : undefined;
         const computerUseDestination = desktopDestination.selectionForSend;
         await messageQueue.enqueue(
           {
@@ -2227,12 +2268,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           () => {
             accepted = true;
             retireStashRecovery?.();
-            attachments.acceptQueueClaim(captured);
+            acceptCaptured();
             continuation.reset();
-            if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) return;
             if (
-              (props.controller.readDraftRevision?.(originThreadKey) ??
-                draftRevisionRef.current) === draftRevision
+              canClearFollowUpDraft({
+                mounted: mountedRef.current,
+                currentOrigin: activeOriginRef.current,
+                sentOrigin: originKey,
+                currentRevision:
+                  props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current,
+                sentRevision: draftRevision,
+              })
             ) {
               setDraft("");
               props.controller.setPendingDraft?.("");
@@ -2241,12 +2287,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               extensionDraft.clear();
             }
           },
-          () => attachments.releaseQueueClaim(captured),
+          () => releaseCaptured(),
           { text: written, revision: draftRevision },
-          timing,
+          plan.timing,
         );
       } catch {
-        attachments.releaseQueueClaim(captured);
+        releaseCaptured();
         setSendNotice("This message could not be queued. Your draft is kept.");
       } finally {
         queuePreparingRef.current = false;
@@ -2256,47 +2302,64 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     }
     // The chips stay until the host accepts the turn: a refused or dropped send
     // must leave the message retryable with the same images, not just its text.
-    const threadMentionIds = await threadMentions.resolveForSend();
-    const fileMentionPaths = pathMentions.selectedPaths;
-    const sendArguments: Parameters<typeof props.controller.sendFollowUp> = [
-      outgoing.trim(),
-      threadMentionIds,
-      attachments.peekForSend(),
-      fileMentionPaths,
-      thread.executionPolicy,
-    ];
-    if (extensionSelections.length > 0) sendArguments[7] = extensionSelections;
-    if (sideChatReturns.length > 0) sendArguments[8] = sideChatReturns;
-    if (props.controller.draftRevision !== undefined)
-      sendArguments[9] = props.controller.draftRevision;
-    if (reviewFindingReferences.length > 0) sendArguments[10] = reviewFindingReferences;
-    if (toolCatalogHandoff) sendArguments[11] = true;
-    if (continuation.policy === "text-only") sendArguments[12] = continuation.policy;
-    if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
-    const computerUseDestination = desktopDestination.selectionForSend;
-    if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
-    const sent = await props.controller.sendFollowUp(...sendArguments);
-    if (sent) {
-      retireStashRecovery?.();
-      continuation.reset();
-      attachments.takeForSend();
-      // Only the draft that was sent is cleared: typing during the awaited send
-      // bumps the revision, and that newer draft stays. The host keeps the
-      // draft per thread and hands it back whenever the composer re-syncs, so
-      // the sent message came back into the box until the stored copy was
-      // cleared as well.
-      if (
-        (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
-        draftRevision
-      ) {
-        setDraft("");
-        props.controller.setPendingDraft?.("");
-        threadMentions.clear();
-        pathMentions.clear();
-        extensionDraft.clear();
+    let sent = false;
+    try {
+      const threadMentionIds = await threadMentions.resolveForSend();
+      if (!mountedRef.current || activeOriginRef.current !== originKey) {
+        releaseCaptured();
+        return false;
       }
+      const sendArguments: Parameters<typeof props.controller.sendFollowUp> = [
+        outgoing.trim(),
+        threadMentionIds,
+        captured.map((entry) => entry.reference),
+        fileMentionPaths,
+        thread.executionPolicy,
+      ];
+      if (extensionSelections.length > 0) sendArguments[7] = extensionSelections;
+      if (sideChatReturns.length > 0) sendArguments[8] = sideChatReturns;
+      if (props.controller.draftRevision !== undefined)
+        sendArguments[9] = props.controller.draftRevision;
+      if (reviewFindingReferences.length > 0) sendArguments[10] = reviewFindingReferences;
+      if (toolCatalogHandoff) sendArguments[11] = true;
+      if (continuation.policy === "text-only") sendArguments[12] = continuation.policy;
+      if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
+      const computerUseDestination = desktopDestination.selectionForSend;
+      if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
+      sent = (await props.controller.sendFollowUp(...sendArguments)) === true;
+      if (sent) {
+        retireStashRecovery?.();
+        continuation.reset();
+        acceptCaptured();
+        // Only the draft that was sent is cleared: typing during the awaited send
+        // bumps the revision, and that newer draft stays. The host keeps the
+        // draft per thread and hands it back whenever the composer re-syncs, so
+        // the sent message came back into the box until the stored copy was
+        // cleared as well.
+        if (
+          canClearFollowUpDraft({
+            mounted: mountedRef.current,
+            currentOrigin: activeOriginRef.current,
+            sentOrigin: originKey,
+            currentRevision:
+              props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current,
+            sentRevision: draftRevision,
+          })
+        ) {
+          setDraft("");
+          props.controller.setPendingDraft?.("");
+          threadMentions.clear();
+          pathMentions.clear();
+          extensionDraft.clear();
+        }
+      } else {
+        releaseCaptured();
+      }
+    } catch (error) {
+      releaseCaptured();
+      throw error;
     }
-    return sent === true;
+    return sent;
   }
   /**
    * Attach dropped, pasted or chosen files. Any file may be attached; an
@@ -4786,13 +4849,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 kind: "send-or-stop",
                 sending: busy,
                 send: {
-                  ariaLabel: !queueFollowUp
-                    ? "Send follow-up"
-                    : !busy
-                      ? "Queue message"
-                      : turnSendPreference === "queue"
-                        ? "Queue for the next turn"
-                        : "Send into the running turn",
+                  ariaLabel: followUpSendAriaLabel(followUpRoute),
                   disabled: !canSend,
                   empty: trimmed.length === 0,
                   ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),

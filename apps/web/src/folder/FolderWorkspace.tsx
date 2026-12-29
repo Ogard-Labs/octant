@@ -156,6 +156,16 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import {
+  canClearFollowUpDraft,
+  canSubmitFollowUpState,
+  createRecoveredRefusalCleanup,
+  followUpOriginKey,
+  followUpSendAriaLabel,
+  resolveFollowUpSubmission,
+  shouldQueueFollowUp,
+  type FollowUpRouteInput,
+} from "../messageQueue/followUpPolicy";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import {
@@ -235,6 +245,7 @@ import { PathMentionTypeahead } from "../checkout/CodePathMentionPicker";
 import {
   selectedModelReadsImages,
   useFolderComposerImages,
+  type CapturedFolderImage,
 } from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
@@ -296,7 +307,7 @@ import {
   promptWithReadableResultSources,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuoteMark";
-import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
+import { useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import {
   ActiveThreadSecrets,
@@ -1453,8 +1464,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     { mode: THREAD_ROUTE.folder, threadId: props.threadId, projectId: thread?.projectId ?? null },
     typedScope,
   );
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const currentThreadKeyRef = useRef(String(props.threadId));
   currentThreadKeyRef.current = String(props.threadId);
+  const currentOriginRef = useRef(followUpOriginKey(props.hostId, String(props.threadId)));
+  currentOriginRef.current = followUpOriginKey(props.hostId, String(props.threadId));
   const desktopDestination = useThreadDesktopDestination({
     client: props.desktopPaneClient,
     threadId: String(props.threadId),
@@ -1646,14 +1666,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       revision: composerDraft.revisionFor(String(props.threadId)),
       clear: composerDraft.clear,
     },
-    onRecoveredRefused: async (command) => {
-      if (command.kind !== "enqueue" || command.payload.mode !== THREAD_ROUTE.folder) return;
-      await Promise.allSettled(
-        (command.payload.attachmentIds ?? []).map((attachmentId) =>
-          props.turnClient?.discardAttachment(props.threadId, attachmentId),
-        ),
-      );
-    },
+    onRecoveredRefused: createRecoveredRefusalCleanup({
+      mode: THREAD_ROUTE.folder,
+      discardAttachment: (threadId, attachmentId) =>
+        props.turnClient?.discardAttachment(threadId, attachmentId),
+    }),
     threadId: String(props.threadId),
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
@@ -1823,12 +1840,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // A compaction a person asked for holds Send; one a rule started takes the
   // message into the queue, which sends it when the compaction ends.
   const compactionSend = useComposerCompactionSend();
-  const queueFollowUp =
-    turnRunning ||
-    compactionSend === "queues" ||
-    (messageQueue.snapshot?.items.length ?? 0) > 0 ||
-    messageQueue.snapshot?.paused === true ||
-    messageQueue.snapshot?.holdReason !== undefined;
+  const followUpRoute: FollowUpRouteInput = {
+    activeTurn: turnRunning,
+    compactionSend,
+    queue: messageQueue,
+    turnSendPreference,
+  };
+  const queueFollowUp = shouldQueueFollowUp(followUpRoute);
   const preparingQueue = useRef(false);
   const runningTurn = turns.at(-1);
   const stoppableTurn =
@@ -2209,13 +2227,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const canSubmit =
     !archived &&
     trimmed.length > 0 &&
-    compactionSend !== "holds" &&
     !creating &&
     !atMenu.resolving &&
     !completionLocked &&
-    !messageQueue.busy &&
-    !messageQueue.uncertain &&
-    (!queueFollowUp || messageQueue.available) &&
+    canSubmitFollowUpState(followUpRoute) &&
     projectId !== undefined &&
     (props.turnClient !== undefined || props.mutationClient !== undefined);
   // Without a turn client there is no read to wait for.
@@ -2968,7 +2983,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       enqueue = false,
       toolCatalogHandoff = false,
       timing?: "next-turn",
-      atSend?: { readonly text: string; readonly revision: number },
+      atSend?: {
+        readonly text: string;
+        readonly revision: number;
+        readonly images?: ReadonlyArray<CapturedFolderImage>;
+        readonly fileMentionPaths?: ReadonlyArray<string>;
+      },
     ): Promise<boolean> => {
       if (
         thread !== undefined &&
@@ -3000,6 +3020,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         return false;
       }
       const sideChatReturns = composerDraft.sideChatReturns;
+      // Capture attachment membership before awaiting result-source lookup or
+      // image scaling so files added mid-preparation stay staged for later.
+      const capturedImages = atSend?.images ?? images.captureForSend();
+      const capturedFileMentionPaths = atSend?.fileMentionPaths ?? [...fileMentions.selectedPaths];
       const draft = atSend?.text ?? composerDraft.text;
       const resultQuotes = resultQuotePlaces(typedScope, draft);
       const promptText = draft.includes(LEGACY_RESULT_REFERENCE_MARK)
@@ -3008,16 +3032,21 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       if (promptText.length === 0) return false;
       const retireStashRecovery = stashSubmission.current?.();
       const sendingThreadId = String(thread.id);
+      const sendingOrigin = followUpOriginKey(props.hostId, sendingThreadId);
+      const targetThreadId = props.threadId;
       const draftRevision = atSend?.revision ?? composerDraft.revisionFor(String(props.threadId));
       const attachmentIds: FolderAttachmentId[] = [];
+      const turnClient = props.turnClient;
+      let discarded = false;
       const discardUploadedAttachments = async (): Promise<void> => {
+        if (discarded) return;
+        discarded = true;
         await Promise.allSettled(
           attachmentIds.map((attachmentId) =>
-            props.turnClient?.discardAttachment(props.threadId, attachmentId),
+            turnClient.discardAttachment(targetThreadId, attachmentId),
           ),
         );
       };
-      const turnClient = props.turnClient;
       const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
@@ -3031,16 +3060,16 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         });
       }
       try {
-        if (String(props.threadId) !== sendingThreadId) return false;
-        await images.whenScaled();
-        const staged = images.filesForSend();
-        const fileMentionPaths = [...fileMentions.selectedPaths];
+        if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return false;
+        await images.whenScaled(capturedImages);
+        const staged = images.filesForSend(capturedImages);
+        const fileMentionPaths = [...capturedFileMentionPaths];
         const threadMentionIds = await threadMentions.resolveForSend();
         const uploadResults = await Promise.allSettled(
           staged.map(async (file) => {
             const attachmentId = decodeFolderAttachmentId(globalThis.crypto.randomUUID());
             await turnClient.putAttachment({
-              threadId: props.threadId,
+              threadId: targetThreadId,
               attachmentId,
               displayName: file.name.trim() === "" ? "Pasted image" : file.name,
               mediaType: decodeFolderAttachmentMediaType(attachmentMediaType(file)),
@@ -3064,11 +3093,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         if (hasUploadError) {
           throw firstUploadError;
         }
+        if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) {
+          await discardUploadedAttachments();
+          return false;
+        }
         if (enqueue) {
-          if (currentThreadKeyRef.current !== sendingThreadId) {
-            await discardUploadedAttachments();
-            return false;
-          }
           const result = await messageQueue.enqueue(
             {
               mode: THREAD_ROUTE.folder,
@@ -3090,9 +3119,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               rememberSentResultQuotes(typedScope, `${messageId}:0`, draft, resultQuotes);
               retireStashRecovery?.();
               continuation.reset();
-              if (currentThreadKeyRef.current !== sendingThreadId) return;
-              images.consume(staged);
-              if (composerDraft.revisionFor(sendingThreadId) === draftRevision) {
+              if (!mountedRef.current || currentOriginRef.current !== sendingOrigin) return;
+              images.consume(staged, capturedImages);
+              if (
+                canClearFollowUpDraft({
+                  mounted: mountedRef.current,
+                  currentOrigin: currentOriginRef.current,
+                  sentOrigin: sendingOrigin,
+                  currentRevision: composerDraft.revisionFor(sendingThreadId),
+                  sentRevision: draftRevision,
+                })
+              ) {
                 composerDraft.clear();
                 threadMentions.clear();
                 fileMentions.clear();
@@ -3116,7 +3153,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             ? {}
             : { computerUseDestination: desktopDestination.selectionForSend }),
           requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
-          threadId: props.threadId,
+          threadId: targetThreadId,
           turnId: pendingTurnId,
           prompt: promptText,
           ...typedClaimFor(typedScope, promptText),
@@ -3139,41 +3176,53 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         });
         if (started.kind !== "accepted") {
           await discardUploadedAttachments();
-          setErrorMessage("The turn could not be started.");
+          if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+            setErrorMessage("The turn could not be started.");
+          }
           return false;
         }
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
         retireStashRecovery?.();
-        {
-          continuation.reset();
-          images.consume(staged);
-          threadMentions.clear();
-          fileMentions.clear();
+        continuation.reset();
+        if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+          images.consume(staged, capturedImages);
           // Do not clear text typed while this send was resolving, even when it
           // happens to be identical to the text this send carried.
-          if (composerDraft.revisionFor(String(props.threadId)) === draftRevision) {
+          if (
+            canClearFollowUpDraft({
+              mounted: mountedRef.current,
+              currentOrigin: currentOriginRef.current,
+              sentOrigin: sendingOrigin,
+              currentRevision: composerDraft.revisionFor(sendingThreadId),
+              sentRevision: draftRevision,
+            })
+          ) {
             composerDraft.clear();
+            threadMentions.clear();
+            fileMentions.clear();
             extensionDraft.clear();
           }
+          setTurns((current) =>
+            current.some((turn) => String(turn.requestId) === String(started.turn.requestId))
+              ? current
+              : [...current, started.turn],
+          );
+          textareaRef.current?.focus();
         }
-        setTurns((current) =>
-          current.some((turn) => String(turn.requestId) === String(started.turn.requestId))
-            ? current
-            : [...current, started.turn],
-        );
-        textareaRef.current?.focus();
         return true;
       } catch (error) {
         await discardUploadedAttachments();
-        setToolCatalogHandoffRequired(
-          error instanceof FolderTurnClientFailure && error.category === "tools-changed",
-        );
-        setErrorMessage(
-          error instanceof FolderTurnClientFailure
-            ? error.message
-            : "The turn could not be started.",
-          answeredTurn(error, pendingTurnId),
-        );
+        if (mountedRef.current && currentOriginRef.current === sendingOrigin) {
+          setToolCatalogHandoffRequired(
+            error instanceof FolderTurnClientFailure && error.category === "tools-changed",
+          );
+          setErrorMessage(
+            error instanceof FolderTurnClientFailure
+              ? error.message
+              : "The turn could not be started.",
+            answeredTurn(error, pendingTurnId),
+          );
+        }
         return false;
       } finally {
         setPendingUserTurn((current) =>
@@ -3211,6 +3260,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       // thread's artifact, or become a plain request, first.
       const threadKey = String(props.threadId);
       const revision = composerDraft.revisionFor(threadKey);
+      // Capture attachment membership and file mentions before async
+      // preparation (artifact step or return compaction) so files added while
+      // preparing stay staged for the next message.
+      const capturedImages = images.captureForSend();
+      const capturedFileMentionPaths = [...fileMentions.selectedPaths];
       // A bare command empties the composer at once, and its draft comes
       // back when the thread's artifacts cannot be read.
       const held = composerDraft.readFor(threadKey);
@@ -3230,24 +3284,28 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         setErrorMessage(step.message);
         return false;
       }
-      const atSend = { text: step.text, revision };
+      const atSend = {
+        text: step.text,
+        revision,
+        images: capturedImages,
+        fileMentionPaths: capturedFileMentionPaths,
+      };
       // "Compact first" on a thread whose cache has expired: the message waits
       // in the queue, which the host holds until the compaction ends.
-      const compactFirst =
-        !queueFollowUp &&
-        props.turnClient !== undefined &&
-        (await returnCompaction.beforeSend(messageQueue.available)) === "compacting";
-      if (queueFollowUp || compactFirst) {
+      const plan = await resolveFollowUpSubmission(followUpRoute, {
+        opposite,
+        ...(props.turnClient === undefined
+          ? {}
+          : {
+              preflightCompaction: async () =>
+                (await returnCompaction.beforeSend(messageQueue.available)) === "compacting",
+            }),
+      });
+      if (plan.kind === "blocked") return false;
+      if (plan.kind === "enqueue") {
         preparingQueue.current = true;
         try {
-          // The choice is for messages sent while a turn runs; one queued on
-          // an idle thread behind a paused or held queue keeps its default.
-          return await sendFolderTurn(
-            true,
-            false,
-            turnRunning ? messageTiming(turnSendPreference, opposite) : undefined,
-            atSend,
-          );
+          return await sendFolderTurn(true, false, plan.timing, atSend);
         } finally {
           preparingQueue.current = false;
         }
@@ -3292,7 +3350,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [
       artifactStep,
       atMenu,
-      fileMentions.selectedPaths.length,
+      fileMentions.selectedPaths,
+      images,
       extensionDraft,
       canSubmit,
       composerDraft,
@@ -3301,9 +3360,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       props.threadId,
       props.turnClient,
       sendFolderTurn,
-      queueFollowUp,
+      compactionSend,
       returnCompaction,
-      messageQueue.available,
+      messageQueue,
       trimmed,
       turnRunning,
       turnSendPreference,
@@ -5213,15 +5272,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 kind: "send-or-stop",
                 sending: turnRunning,
                 send: {
-                  ariaLabel: queueFollowUp
-                    ? !turnRunning
-                      ? "Queue message"
-                      : turnSendPreference === "queue"
-                        ? "Queue for the next turn"
-                        : "Send into the running turn"
-                    : props.turnClient === undefined && !turnRunning
-                      ? "Create artifact"
-                      : "Send follow-up",
+                  ariaLabel: followUpSendAriaLabel(followUpRoute, {
+                    directLabel:
+                      props.turnClient === undefined && !turnRunning
+                        ? "Create artifact"
+                        : "Send follow-up",
+                  }),
                   disabled: !canSubmit,
                   empty: trimmed.length === 0,
                   ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),

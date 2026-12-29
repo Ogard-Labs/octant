@@ -10,6 +10,9 @@ import {
   automationRunThreadTarget,
   automationTriggerSummary,
   buildAutomationDraft,
+  formatCoordinatorPlaybookChoiceLabel,
+  resolveAutomationPlaybookTarget,
+  type AutomationCoordinatorOption,
   type AutomationDraftFormInput,
 } from "./automationCenterModel";
 import {
@@ -428,6 +431,159 @@ describe("buildAutomationDraft", () => {
     if (result.kind !== "invalid") return;
     expect(result.issues).toContain(
       "Choose matching settings for the same computer, Project and thread.",
+    );
+  });
+
+  it("resolves a linked same-thread Code routine strictly by host, Project and origin thread IDs without name fallback", () => {
+    const projectA = "10000000-0000-4000-8000-000000000001";
+    const projectB = "10000000-0000-4000-8000-000000000002";
+    const coordA: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "aaaaaaaa-0000-4000-8000-000000000001",
+      title: "Release lead",
+    };
+    const coordB: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectB,
+      projectName: "Octant",
+      threadId: "bbbbbbbb-0000-4000-8000-000000000002",
+      title: "Release lead",
+    };
+    const coordinators = [coordA, coordB];
+
+    // Identically named Projects and coordinators resolve strictly by ID tuple.
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectB,
+          targetPolicy: "same-thread",
+          originThreadId: coordB.threadId,
+        },
+        coordinators,
+      ),
+    ).toEqual(coordB);
+
+    // Missing origin, mismatched Project, mismatched host, new-thread, or non-Code never fall back.
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: undefined,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordB.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "remote-host",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "new-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "work",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+
+    // Disambiguation appends short ID only when Project + title collide.
+    expect(formatCoordinatorPlaybookChoiceLabel(coordA, coordinators)).toBe(
+      "Octant · Release lead (aaaaaaaa)",
+    );
+    expect(formatCoordinatorPlaybookChoiceLabel(coordB, coordinators)).toBe(
+      "Octant · Release lead (bbbbbbbb)",
+    );
+    expect(formatCoordinatorPlaybookChoiceLabel(coordA, [coordA])).toBe("Octant · Release lead");
+
+    // Colliding 8-char thread ID prefixes escalate to a longer distinguishing suffix.
+    const collidingPrefixA: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000001",
+      title: "Release lead",
+    };
+    const collidingPrefixB: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000002",
+      title: "Release lead",
+    };
+    const prefixPair = [collidingPrefixA, collidingPrefixB];
+    const labelA = formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, prefixPair);
+    const labelB = formatCoordinatorPlaybookChoiceLabel(collidingPrefixB, prefixPair);
+    expect(labelA).toBe("Octant · Release lead (10000000…00000001)");
+    expect(labelB).toBe("Octant · Release lead (10000000…00000002)");
+    expect(labelA).not.toBe(labelB);
+
+    // Colliding first and last 8 chars escalate to the full thread ID.
+    const collidingAffixA: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-1111-4000-8000-000000000001",
+    };
+    const collidingAffixB: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-2222-4000-8000-000000000001",
+    };
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixA, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-1111-4000-8000-000000000001)");
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixB, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-2222-4000-8000-000000000001)");
+
+    // Even identical thread IDs across different Projects or hosts remain distinct.
+    const sameThreadDifferentProject: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      projectId: projectB,
+    };
+    const sameThreadPair = [collidingPrefixA, sameThreadDifferentProject];
+    expect(formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, sameThreadPair)).not.toBe(
+      formatCoordinatorPlaybookChoiceLabel(sameThreadDifferentProject, sameThreadPair),
     );
   });
 });

@@ -1,7 +1,7 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../checkout/XtermTerminalAdapter";
@@ -325,5 +325,56 @@ describe("StartQuickTools", () => {
       expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start", projectId })),
     );
     expect(await screen.findByRole("complementary", { name: "Project terminal" })).toBeVisible();
+  });
+
+  it("suspends running-shell polling while hidden and avoids multiplying timers across hide and show cycles", async () => {
+    vi.useFakeTimers();
+    const setVisibility = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      const execute = vi.fn(async () => ({
+        kind: "project-shells-running" as const,
+        shells: [],
+      }));
+      const view = renderTools(execute);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      act(() => setVisibility("hidden"));
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(setIntervalSpy).not.toHaveBeenCalled();
+
+      await act(async () => {
+        setVisibility("visible");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(1);
+
+      await act(async () => {
+        setVisibility("hidden");
+        setVisibility("visible");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(execute).toHaveBeenCalledTimes(3);
+      expect(vi.getTimerCount()).toBe(1);
+
+      setIntervalSpy.mockRestore();
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      setVisibility("visible");
+      vi.useRealTimers();
+    }
   });
 });
