@@ -142,13 +142,13 @@ export class UserAddedMcpServerStore {
     if (values.some((value) => value.linked !== undefined && !value.secret)) {
       throw new UserAddedMcpServerError(
         "invalid",
-        "Only a value marked secret can come from a secret store.",
+        "Only a value marked secret can come from a password manager.",
       );
     }
     if (values.some((value) => value.linked !== undefined) && this.#linkedSecrets === undefined) {
       throw new UserAddedMcpServerError(
         "unavailable",
-        "This host cannot link a secret store. Link one in Settings, or enter the value instead.",
+        "This computer cannot link a password manager. Enter the value instead.",
       );
     }
     if (values.some((value) => value.secret) && this.#secrets === undefined) {
@@ -181,7 +181,7 @@ export class UserAddedMcpServerStore {
           if (value.value.length > 0) {
             throw new UserAddedMcpServerError(
               "invalid",
-              `${value.name} comes from a secret store, so it takes no value here.`,
+              `${value.name} comes from a password manager, so it takes no value here.`,
             );
           }
           const secretId = this.#uuid();
@@ -189,7 +189,7 @@ export class UserAddedMcpServerStore {
           if (pointed === undefined || pointed.status !== "pointed") {
             throw new UserAddedMcpServerError(
               "invalid",
-              pointed?.message ?? `${value.name} could not be linked to the secret store.`,
+              pointed?.message ?? `${value.name} could not be linked to the password manager.`,
             );
           }
           storedSecretIds.push(secretId);

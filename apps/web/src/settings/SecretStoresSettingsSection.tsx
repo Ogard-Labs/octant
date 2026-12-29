@@ -63,10 +63,10 @@ function StoreNotReady(props: {
 
 export const SECRET_STORE_CHECK_TEXT: Readonly<Record<SecretStoreCheckOutcome, string>> = {
   found: "Found. Octant can read this item.",
-  locked: "The store is locked. Unlock it, then check again.",
+  locked: "The password manager is locked. Unlock it, then check again.",
   missing: "No item with that reference was found.",
-  unavailable: "Octant could not reach the store.",
-  "not-linked": "Link the store first.",
+  unavailable: "Octant could not reach the password manager.",
+  "not-linked": "Link the password manager first.",
   "invalid-reference": "That is not a valid item reference.",
 };
 
@@ -224,7 +224,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
   const problemLine =
     problem === undefined || view === undefined ? null : (
       <SettingsState kind="error">
-        {display.enabled ? "The secret store request failed." : problem}
+        {display.enabled ? "The password manager request failed." : problem}
       </SettingsState>
     );
 

@@ -115,7 +115,7 @@ export const GITHUB_REPOSITORY_PERMISSION_NOTICE =
  * entry and guide already say, so a step never invents a vendor screen.
  */
 const REGISTERED_APP_FINISH_STEPS: readonly string[] = [
-  "Paste the app's client ID into Client setup. If the app has a client secret, link its 1Password item there; link a secret store in Settings first.",
+  "Paste the app's client ID into Client setup. If the app has a client secret, link its 1Password item there; link a password manager in Settings first.",
   "Save client setup, then press Sign in and approve access in your browser.",
 ];
 

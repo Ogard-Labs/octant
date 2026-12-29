@@ -303,7 +303,7 @@ the attempt can be finished that way.
   & Extensions still lists the server.
 - A server whose app registration is missing is named too, and Client setup opens
   from the popover. Registering an app is not a sign-in: a client secret is chosen
-  from a linked secret store in Settings on the host, and the form says so.
+  from a linked password manager in Settings on the host, and the form says so.
 - It is announced politely, not as an alert, because it waits on no running work.
 
 ## Reply actions

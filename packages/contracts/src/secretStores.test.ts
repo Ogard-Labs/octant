@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { decodeSecretStoresCommand, decodeSecretStoresResult } from "./secretStores";
+import {
+  decodeSecretStoresCommand,
+  decodeSecretStoresResult,
+  SECRET_STORE_REFUSAL_MESSAGES,
+} from "./secretStores";
 const selected = {
   store: "onepassword",
   reference: "op://Private/Cloud account/credential",
   serviceAccountEmail: "commands@example.iam.gserviceaccount.com",
   scopes: ["https://www.googleapis.com/auth/cloud-platform.read-only"],
 };
+it("calls what a person links a password manager, and names no part inside Octant", () => {
+  expect(
+    Object.values(SECRET_STORE_REFUSAL_MESSAGES).filter((message) =>
+      /secret store|broker/i.test(message),
+    ),
+  ).toEqual([]);
+  expect(SECRET_STORE_REFUSAL_MESSAGES["not-linked"]).toBe(
+    "That password manager is not linked. Link it in Settings first.",
+  );
+});
+
 describe("explicit Google command-line account consent", () => {
   it("accepts only confirmed public account/scopes references, never signing or token material", () => {
     expect(

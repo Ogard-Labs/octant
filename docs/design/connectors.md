@@ -1053,7 +1053,7 @@ An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then
 Octant's part (the callback address, the client ID, an optional client secret
-linked from a secret store, Save, Sign in). The steps never name a vendor
+linked from a password manager, Save, Sign in). The steps never name a vendor
 screen the catalog cannot vouch for; the guide link stays the authority for
 those.
 

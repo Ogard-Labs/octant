@@ -2381,8 +2381,12 @@ Cancel gave no reason. Standing open, the form was a second page-sized heading i
 card with eight full-width fields under rows that put their controls at the
 edge, on a page most people visit to link a store.
 
+The page keeps its name, and every sentence about what a person links, there and
+elsewhere, says password manager; the computer's own store for secrets is
+another thing (2026-12-29).
+
 A provider's key from a store lives on the provider's own card, under **Key from
-a secret store**, beside the API keys. It appears only when a store is linked or
+a password manager**, beside the API keys. It appears only when a store is linked or
 the provider already points at an item, so a card never carries a section most
 people do not use. It shows the item reference in code type with Check, Change
 item, and Remove, or one reference field with Use this item. No control on

@@ -1131,7 +1131,7 @@ async function readStoredApiKeys(
 }
 
 const LINKED_REFERENCE_MESSAGE =
-  "This provider's key comes from a linked secret store. Remove the link in Settings first.";
+  "This provider's key comes from a linked password manager. Remove the link in Settings first.";
 
 async function holdsLinkedReference(
   store: CredentialStore,

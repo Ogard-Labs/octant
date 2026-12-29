@@ -123,7 +123,7 @@ export function ProviderComputerPicker(props: ProviderComputerPickerProps) {
         more={
           props.subject === "thread rules" || props.subject === "compaction settings"
             ? "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."
-            : "Each computer keeps its own sign-ins, API keys, and linked secret stores."
+            : "Each computer keeps its own sign-ins, API keys, and linked password managers."
         }
         {...(props.focused === true ? { focused: true } : {})}
         label="Computer"

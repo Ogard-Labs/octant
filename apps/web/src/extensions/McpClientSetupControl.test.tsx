@@ -355,7 +355,7 @@ describe("MCP application identity setup", () => {
     await user.click(screen.getByRole("button", { name: "Client secret (POST)" }));
     expect(screen.getByLabelText("Client secret item reference")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save client setup" })).toBeDisabled();
-    expect(screen.getByText(/Link a secret store in Settings to choose/)).toBeInTheDocument();
+    expect(screen.getByText(/Link a password manager in Settings to choose/)).toBeInTheDocument();
   });
 
   it("says where a client secret is chosen when no store can be read here, rather than that none is linked", async () => {
@@ -369,7 +369,7 @@ describe("MCP application identity setup", () => {
         "A client secret is chosen in Settings › MCP & Connectors on that computer's own window.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Link a secret store/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Link a password manager/)).not.toBeInTheDocument();
   });
 
   it("uses a linked item address without exposing a broker id or a raw-secret input", async () => {

@@ -240,7 +240,7 @@ function McpClientSetupDialog(
     ? "This server does not offer that client authentication."
     : needsSecret && !canLinkSecret
       ? linkFirst === undefined
-        ? "Link a secret store first."
+        ? "Link a password manager first."
         : "Choose the client secret on that computer."
       : undefined;
   return (
@@ -479,7 +479,7 @@ function McpClientSetupDialog(
                   : canLinkSecret
                     ? "An item in your linked 1Password store. Octant checks it on this computer and keeps only a reference."
                     : (linkFirst ??
-                      "Link a secret store in Settings to choose a client secret. This form never takes the secret value.")}
+                      "Link a password manager in Settings to choose a client secret. This form never takes the secret value.")}
               </span>
               {missing === "secret" && needsSecret && reference.trim().length === 0 ? (
                 <OctantFieldError>Enter the client secret's item reference.</OctantFieldError>

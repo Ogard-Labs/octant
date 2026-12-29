@@ -50,7 +50,7 @@ const FAILURE_NOTES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
     "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery environment.",
   "refused-by-strict": "Strict does not allow that secret's lifetime. Ask for it again.",
   revoked: "The person ended that secret. Do not ask again unless they say so.",
-  locked: "The person's secret store is locked. Say so and wait for them to unlock it.",
+  locked: "The person's password manager is locked. Say so and wait for them to unlock it.",
 };
 
 /**

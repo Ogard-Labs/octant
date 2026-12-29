@@ -484,7 +484,7 @@ async function resolveCredentialReadiness(
       return {
         state: "absent",
         detail:
-          "`secret-tool` is missing, so Octant cannot store secrets in the Linux Secret Service (no plaintext fallback). Install `libsecret-tools` and `gnome-keyring` (or use a linked secret store).",
+          "`secret-tool` is missing, so Octant cannot store secrets in the Linux Secret Service (no plaintext fallback). Install `libsecret-tools` and `gnome-keyring` (or use a linked password manager).",
       };
     }
     return {

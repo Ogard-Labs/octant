@@ -248,7 +248,7 @@ describe("SecretStoresSettingsSection", () => {
           : decodeSecretStoresResult({
               kind: "secret-stores-refused",
               reason: "item-missing",
-              message: "No item with that reference was found in the secret store.",
+              message: "No item with that reference was found in the password manager.",
             }),
     );
     const user = userEvent.setup();
@@ -259,7 +259,7 @@ describe("SecretStoresSettingsSection", () => {
     await user.click(screen.getByRole("button", { name: "Use these items" }));
 
     expect(
-      await screen.findByText("No item with that reference was found in the secret store."),
+      await screen.findByText("No item with that reference was found in the password manager."),
     ).toBeInTheDocument();
   });
 
@@ -332,7 +332,7 @@ describe("SecretStoresSettingsSection", () => {
         ? decodeSecretStoresResult({
             kind: "secret-stores-refused",
             reason: "store-locked",
-            message: "The secret store is locked. Unlock it, then try again.",
+            message: "The password manager is locked. Unlock it, then try again.",
           })
         : viewOf(false),
     );
@@ -340,7 +340,7 @@ describe("SecretStoresSettingsSection", () => {
     await user.click(await screen.findByRole("button", { name: "Link 1Password" }));
     expect(commands).toEqual([{ kind: "link-store", store: "onepassword" }]);
     expect(
-      await screen.findByText("The secret store is locked. Unlock it, then try again."),
+      await screen.findByText("The password manager is locked. Unlock it, then try again."),
     ).toBeVisible();
   });
 
@@ -378,7 +378,7 @@ describe("SecretStoresSettingsSection", () => {
     outcome = "locked";
     await user.click(screen.getByRole("button", { name: "Check" }));
     expect(
-      await screen.findByText("The store is locked. Unlock it, then check again."),
+      await screen.findByText("The password manager is locked. Unlock it, then check again."),
     ).toBeVisible();
   });
 });
@@ -468,7 +468,7 @@ describe("ProviderLinkedKeyEditor", () => {
     const { client } = fakeClient(viewOf(false), () => reference(null));
     renderEditor(client);
     await waitFor(() => expect(client.read).toHaveBeenCalled());
-    expect(screen.queryByText("Key from a secret store")).not.toBeInTheDocument();
+    expect(screen.queryByText("Key from a password manager")).not.toBeInTheDocument();
   });
 
   it("points the key at an item, then shows the address and offers to change or remove it", async () => {
@@ -482,8 +482,11 @@ describe("ProviderLinkedKeyEditor", () => {
       return reference(current);
     });
     const onChanged = renderEditor(client);
+    expect(
+      await screen.findByRole("heading", { name: "Key from a password manager" }),
+    ).toBeVisible();
     await user.type(
-      await screen.findByRole("textbox", { name: "Item reference in 1Password" }),
+      screen.getByRole("textbox", { name: "Item reference in 1Password" }),
       REFERENCE,
     );
     await user.click(screen.getByRole("button", { name: "Use this item" }));
@@ -508,7 +511,7 @@ describe("ProviderLinkedKeyEditor", () => {
         ? decodeSecretStoresResult({
             kind: "secret-stores-refused",
             reason: "item-missing",
-            message: "No item with that reference was found in the secret store.",
+            message: "No item with that reference was found in the password manager.",
           })
         : reference(null),
     );
@@ -519,7 +522,7 @@ describe("ProviderLinkedKeyEditor", () => {
     );
     await user.click(screen.getByRole("button", { name: "Use this item" }));
     expect(
-      await screen.findByText("No item with that reference was found in the secret store."),
+      await screen.findByText("No item with that reference was found in the password manager."),
     ).toBeVisible();
   });
 });
