@@ -317,6 +317,11 @@
 .diagnostics-dashboard__panel--outcomes .ser-3 {
   --oct-ser: var(--oct-danger);
 }
+/* Still waiting is neither, so it takes the hue a thread that needs you has:
+   in the palette's fourth colour it read as a second shade of failed. */
+.diagnostics-dashboard__panel--outcomes .ser-4 {
+  --oct-ser: var(--octant-warning-text);
+}
 
 /* The share that failed or stopped is one quiet series: in the palette's
    first hue it read as an amber warning beside the outcomes it sums. */
