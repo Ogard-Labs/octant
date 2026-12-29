@@ -1365,12 +1365,6 @@ export async function captureRenderedSwitchesWithChromium(options?: {
       () => typeof (window as unknown as { __switchTo?: unknown }).__switchTo === "function",
     );
     const attempts: VisibleThreadSwitchAttempt[] = [];
-    // Include one superseded attempt so rejection accounting is verified alongside completed switches.
-    attempts.push({
-      requestedThreadId: "thread-superseded",
-      requestedAtMs: 0,
-      superseded: true,
-    });
     const targets = ["thread-b", "thread-a"] as const;
     for (let round = 0; round < rounds; round += 1) {
       for (const target of targets) {
