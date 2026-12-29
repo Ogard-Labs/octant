@@ -489,10 +489,17 @@ strictly
 What stays fatal is what guards authority or the transport:
 
 - A Claude Code launch that reports another working directory, permission
-  mode, MCP server or tool than it was given, or a second initialization; a
-  status naming another permission mode; a `tool_use` for a tool the session
-  was not offered; and a write Plan disabled that the runtime reports as
-  succeeded.
+  mode, MCP server or tool than it was given; a status naming another
+  permission mode; a `tool_use` for a tool the session was not offered; and a
+  write Plan disabled that the runtime reports as succeeded.
+- A running Claude Code session that announces itself again as something else.
+  The runtime repeats its announcement in a session that goes on: after a
+  steer, a finished background command or a move to Plan. The session goes on
+  while the announcement names the same session, version and model, the access
+  the host last gave it, and no tool or connection beyond what it was granted.
+  Its folder is judged as [every tool call is](runtime-claude.md): a folder the
+  session holds, or outside Strict in Work and Code any other, where each call
+  still asks. Anything wider, or another identity, ends the session.
 - A malformed approval or question request. It is never answered allow.
 - Transport corruption: malformed JSON framing or an oversize line.
 

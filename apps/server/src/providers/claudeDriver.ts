@@ -74,7 +74,12 @@ import {
   validateFolderlessTurnInput,
 } from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Fiber, Option, PubSub, Scope, Stream } from "effect";
-import { claudeOffersTool, isSanitizedFailure, permissionMode } from "./claudeAgentSdkDecoder";
+import {
+  CLAUDE_SESSION_CHANGED_MESSAGE,
+  claudeOffersTool,
+  isSanitizedFailure,
+  permissionMode,
+} from "./claudeAgentSdkDecoder";
 
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import { claudeAuthorityInputDigest, waitForClaudeAuthorityValue } from "./claudeAuthority";
@@ -1915,6 +1920,8 @@ interface SessionState {
    * switch was allowed, so calls in them are judged as the Project's are.
    */
   readonly worktrees: Set<string>;
+  /** Whether the runtime may stand in a folder, by the rule every tool call passes. */
+  readonly mayWorkIn: (folder: string) => boolean;
   /** The tool uses the gate has seen, oldest first; settled ones are forgotten past a bound. */
   readonly observedToolUseIds: Set<string>;
   readonly settledToolUseIds: Set<string>;
@@ -4117,6 +4124,23 @@ function makeConnection(
         }
         return;
       }
+      // Claude announces itself again in a session that goes on: after a
+      // steer, a task that wakes it, or a change of level. The decoder has
+      // held its tools, connections, model and access to what was granted;
+      // the rest of its identity is held here.
+      if (message.kind === "initialized") {
+        if (
+          message.sessionId !== state.claudeSessionId ||
+          message.runtimeVersion !== state.expectedRuntimeVersion ||
+          !state.mayWorkIn(message.projectRoot)
+        ) {
+          terminal(state, {
+            kind: "failed",
+            failure: failure("protocol", CLAUDE_SESSION_CHANGED_MESSAGE),
+          });
+        }
+        return;
+      }
       const pendingCompaction = state.compaction;
       if (pendingCompaction !== undefined) {
         // `/compact` is answered by a boundary marking the cut and a status
@@ -5257,6 +5281,23 @@ function makeConnection(
           if (decision.behavior === "allow") holdAllowed(pending.keptByPerson === true);
           return decision;
         };
+        // The session's working directory is normally the Project root, a
+        // folder of the Project's a `cd` moved the session into, or a
+        // worktree it holds. Outside Strict, in Work and Code, Claude may
+        // work elsewhere as it does on its own (maintainer decision,
+        // 2026-11-25): refusing here left every call after a `cd` out of
+        // the Project refused for the rest of the session. Full access
+        // allows it as it allows any path; below it the first call asks and
+        // an allow the person keeps adds the directory to what the session
+        // holds; one that covers a single call leaves the next asking. Plan,
+        // Strict, Chat and a Full access thread that keeps its sandbox
+        // still refuse.
+        const refusesWorkingDirectory = (activeState: SessionState, folder: string): boolean =>
+          !sessionHolds(activeState, folder) &&
+          (strict ||
+            sandboxedFullAccess ||
+            (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
+            claudeGateLevel(activeState, input.executionPolicy) === "plan");
         const gatePreToolUse: ClaudeOpenQueryInput["preToolUse"] = async (request) => {
           const activeState = callbackState;
           const deny = (message: string) =>
@@ -5272,25 +5313,8 @@ function makeConnection(
           ) {
             return deny("Claude tool request is outside the Project.");
           }
-          // The session's working directory is normally the Project root, a
-          // folder of the Project's a `cd` moved the session into, or a
-          // worktree it holds. Outside Strict, in Work and Code, Claude may
-          // work elsewhere as it does on its own (maintainer decision,
-          // 2026-11-25): refusing here left every call after a `cd` out of
-          // the Project refused for the rest of the session. Full access
-          // allows it as it allows any path; below it the first call asks and
-          // an allow the person keeps adds the directory to what the session
-          // holds; one that covers a single call leaves the next asking. Plan,
-          // Strict, Chat and a Full access thread that keeps its sandbox
-          // still refuse.
           const outsideWorkingDirectory = !sessionHolds(activeState, request.projectRoot);
-          if (
-            outsideWorkingDirectory &&
-            (strict ||
-              sandboxedFullAccess ||
-              (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
-              claudeGateLevel(activeState, input.executionPolicy) === "plan")
-          ) {
+          if (refusesWorkingDirectory(activeState, request.projectRoot)) {
             return deny("Claude tool request is outside the Project.");
           }
           if (!admitToolUse(activeState, request.toolUseId)) {
@@ -5927,6 +5951,7 @@ function makeConnection(
                 : {}),
               ...(effort === undefined ? {} : { effort }),
               executionPolicy: input.executionPolicy,
+              ...(mode === undefined ? {} : { mode }),
               ...(sandboxedFullAccess ? { fullAccessSandbox: true } : {}),
               ...(input.strict === undefined ? {} : { strict: input.strict }),
               ...(options.sandboxPolicy === undefined
@@ -6009,6 +6034,8 @@ function makeConnection(
           artifactCalls: new Map(),
           subagentMessages: new Map(),
           worktrees: new Set(),
+          mayWorkIn: (folder) =>
+            callbackState !== undefined && !refusesWorkingDirectory(callbackState, folder),
           observedToolUseIds: new Set(),
           settledToolUseIds: new Set(),
           taskList,

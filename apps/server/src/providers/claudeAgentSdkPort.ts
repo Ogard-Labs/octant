@@ -1,6 +1,7 @@
 import { OCTANT_ASK_USER_TOOL } from "@octant/contracts/providers";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import { providerHoldsLevelWithoutSandbox } from "@octant/domain/guardrail-policy";
 import type {
   Options as ClaudeSdkOptions,
   McpSdkServerConfigWithInstance,
@@ -16,6 +17,7 @@ import type {
   ProviderToolDefinition,
   ThreadPublishedSnapshot,
 } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { withClaudeAccountDirectory } from "./claudeAccountDirectory";
 import type { ManagedToolAnswer } from "./managedMcpTools";
 import { Effect, Stream, type Scope } from "effect";
@@ -259,6 +261,8 @@ export interface ClaudeOpenQueryInput {
   /** Agent SDK `effort` for the session; absent means the SDK default. */
   readonly effort?: ClaudeEffortLevel;
   readonly executionPolicy: ProviderExecutionPolicy;
+  /** The kind of thread the session serves; absent, a launch below Full access needs a sandbox. */
+  readonly mode?: ThreadRoute;
   readonly fullAccessSandbox?: boolean;
   readonly strict?: boolean;
   readonly sandboxPolicy?: SandboxPolicySelection;
@@ -1448,7 +1452,17 @@ function hasValidSandbox(input: ClaudeOpenQueryInput, platform: NodeJS.Platform)
       (input.ownPermissions === true &&
         input.strict !== true &&
         input.sandboxPolicy === undefined &&
-        !sandboxedFullAccess)
+        !sandboxedFullAccess) ||
+      // The one rule the driver decides by, so the two cannot disagree.
+      (input.mode !== undefined &&
+        providerHoldsLevelWithoutSandbox({
+          mode: input.mode,
+          executionPolicy: input.executionPolicy,
+          strict: input.strict,
+          fullAccessSandbox: sandboxedFullAccess,
+          sandboxPolicySelected: input.sandboxPolicy !== undefined,
+          purpose: "session",
+        }))
     ) {
       return input.sandbox === undefined;
     }
@@ -2261,6 +2275,13 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
             // message is therefore validated inside the stream, and the
             // session id is announced from the first message that names one.
             let phase: ClaudeDecodePhase = { kind: "initializing", acceptedModels };
+            // What the runtime may report as its mode: the launch mode, and
+            // the one the host moves the session to inside a turn.
+            let permissionModes: ReadonlyArray<ClaudePermissionMode> = [expectedMode];
+            const holdPermissionModes = (modes: ReadonlyArray<ClaudePermissionMode>) => {
+              permissionModes = modes;
+              if (phase.kind === "active") phase = { ...phase, permissionModes };
+            };
             let hasInterruptReceipt = false;
             let announcedSessionId: string | undefined;
             const sessionAnnounced = deferredPromise<string>();
@@ -2324,7 +2345,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 }
                 initializedSessionId = decoded.sessionId;
                 hasInterruptReceipt = decoded.capabilities.includes("interrupt_receipt_v1");
-                phase = { kind: "active", sessionId: decoded.sessionId };
+                phase = {
+                  kind: "active",
+                  sessionId: decoded.sessionId,
+                  acceptedModels,
+                  permissionModes,
+                };
                 announce(decoded.sessionId);
                 // Each held note already named the session announced here;
                 // pre-init notifications are filtered against the validated
@@ -2722,6 +2748,10 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                   if (sessionQuery === undefined) {
                     throw failure("unavailable", "Claude connection is closing.");
                   }
+                  // The runtime may report the new mode before it answers, and
+                  // the old one until it does.
+                  const before = permissionModes;
+                  holdPermissionModes([...new Set([...before, mode])]);
                   const response = await sessionQuery.setPermissionMode(mode);
                   // SDK 0.3.341 can answer with the effective mode now in
                   // effect, which may differ from what was requested. Older
@@ -2738,6 +2768,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                       `Claude kept permission mode ${effectiveMode} instead of ${mode}.`,
                     );
                   }
+                  holdPermissionModes([mode]);
                 }, "permission update"),
               supportedModels: () =>
                 request(

@@ -9747,6 +9747,7 @@ describe("Claude background work", () => {
     options: {
       readonly executionPolicy?: "approval-gated" | "full-access";
       readonly runtimeTurnsPerTurn?: () => number;
+      readonly strict?: boolean;
     } = {},
   ) {
     const f = harness(
@@ -9762,6 +9763,7 @@ describe("Claude background work", () => {
         sessionId,
         modelId,
         executionPolicy: options.executionPolicy ?? "approval-gated",
+        strict: options.strict ?? false,
       }),
     );
     const seen: ProviderRuntimeEvent[] = [];
@@ -10218,6 +10220,57 @@ describe("Claude background work", () => {
     expect(seen.at(-1)).toMatchObject({ kind: "completed" });
     expect(query.close).toHaveBeenCalled();
     await acquired.close();
+  });
+
+  it("goes on when Claude announces itself again after a wake or a steer", async () => {
+    const { acquired, query, seen, collected } = await startTurn();
+    await query.emit(initialized(sdk));
+    await query.emit(backgroundStarted);
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await query.emit(backgroundEnded);
+    // The announcement comes before the runtime says it is running.
+    await query.emit(initialized(sdk));
+    await query.emit(state("running"));
+    await query.emit(text("The tests passed."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await collected;
+
+    expect(seen.filter((event) => event.kind === "runtime-turn-started")).toHaveLength(1);
+    expect(seen.at(-1)).toMatchObject({ kind: "completed" });
+    await acquired.close();
+  });
+
+  it.each([
+    ["another session", initialized("another-session")],
+    ["another version", initialized(sdk, projectRoot, modelId, "2.1.300")],
+  ])("ends the session when a later announcement names %s", async (_what, announcement) => {
+    const { acquired, query, seen, collected } = await startTurn();
+    await query.emit(announcement);
+    await collected;
+    expect(seen.at(-1)).toMatchObject({
+      kind: "failed",
+      failure: { category: "protocol", message: expect.stringContaining("Octant stopped it") },
+    });
+    await acquired.close();
+  });
+
+  it("accepts a later announcement from another folder only where the gate would let Claude work there", async () => {
+    const outside = initialized(sdk, "/somewhere/else");
+    const working = await startTurn({ executionPolicy: "full-access" });
+    await working.query.emit(outside);
+    await working.query.emit(completed(sdk));
+    await working.query.emit(state("idle"));
+    await working.collected;
+    expect(working.seen.at(-1)).toMatchObject({ kind: "completed" });
+    await working.acquired.close();
+
+    const strict = await startTurn({ strict: true });
+    await strict.query.emit(outside);
+    await strict.collected;
+    expect(strict.seen.at(-1)).toMatchObject({ kind: "failed" });
+    await strict.acquired.close();
   });
 
   it("counts no runtime turns at Full access", async () => {

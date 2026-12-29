@@ -461,7 +461,8 @@ Claude's own permissions that would read no person's settings, so the rule
 fails closed at both ends. Such a launch in Work or Code outside Plan carries
 no sandbox settings either (maintainer decision, 2026-11-21; built,
 `claudeOctantConfiguresSandbox` on the shared
-`providerHoldsLevelWithoutSandbox`): as on Windows, Claude's own permission
+`providerHoldsLevelWithoutSandbox`, which the SDK port reads for the same
+launch, so a launch that owes a sandbox and carries none is refused): as on Windows, Claude's own permission
 mode and the gate hold the level, and the gate keeps every per-call rule (the
 secret guard's protected paths, the folders the session holds, its own ask
 for a command, a publish, a workflow start or a level change). Chat, Plan, a

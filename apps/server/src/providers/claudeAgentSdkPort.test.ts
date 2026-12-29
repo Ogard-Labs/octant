@@ -15,6 +15,7 @@ import {
   type ClaudeAgentSdkBridge,
   type ClaudeAgentSdkQueryInvocation,
   type ClaudeAgentSdkQueryLike,
+  type ClaudeOpenQueryInput,
   type ClaudeToolRequest,
 } from "./claudeAgentSdkPort";
 import type { ClaudeRuntimeConfinement } from "./claudeProcess";
@@ -2918,20 +2919,63 @@ describe("Claude Agent SDK port", () => {
     },
   );
 
-  test("protocol-fails a duplicate system/init after initialization", async () => {
-    const failed = await failureOf(
+  test("goes on when a running session announces itself again, and stops one that widened", async () => {
+    const drain = (later: Record<string, unknown>) =>
       Effect.scoped(
         Effect.gen(function* () {
-          const harness = makeHarness([safeRuntimeInitialization, safeRuntimeInitialization]);
+          const harness = makeHarness([
+            safeRuntimeInitialization,
+            { ...safeRuntimeInitialization, ...later },
+          ]);
           const query = yield* harness.port.openQuery(openInput);
           return yield* Stream.runDrain(query.messages);
         }),
-      ),
-    );
-    expect(failed).toEqual({
+      );
+    await expect(Effect.runPromise(drain({}))).resolves.toBeUndefined();
+    expect(await failureOf(drain({ permissionMode: "bypassPermissions" }))).toEqual({
       category: "protocol",
-      message: "Claude returned an unsupported runtime message.",
+      message: expect.stringContaining("Octant stopped it"),
     });
+  });
+
+  test("holds a later announcement to the mode the host moved the session to", async () => {
+    const drain = (permissionMode: string) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = makeHarness([
+            safeRuntimeInitialization,
+            { ...safeRuntimeInitialization, permissionMode },
+          ]);
+          const query = yield* harness.port.openQuery(openInput);
+          yield* query.setPermissionMode("plan");
+          return yield* Stream.runDrain(query.messages);
+        }),
+      );
+    await expect(Effect.runPromise(drain("plan"))).resolves.toBeUndefined();
+    expect(await failureOf(drain("default"))).toMatchObject({ category: "protocol" });
+  });
+
+  test("opens a Work or Code session outside Strict without a sandbox, and no other", async () => {
+    const { sandbox: _sandbox, ...withoutSandbox } = openInput;
+    const open = (changes: Partial<ClaudeOpenQueryInput>) =>
+      Effect.scoped(
+        Effect.map(
+          makeHarness().port.openQuery({ ...withoutSandbox, ...changes }),
+          () => "opened" as const,
+        ),
+      );
+    for (const mode of ["code", "work"] as const)
+      expect(await Effect.runPromise(open({ mode, strict: false }))).toBe("opened");
+    for (const refused of [
+      { mode: "code", strict: true },
+      { mode: "code" },
+      { mode: "chat", strict: false },
+      { strict: false },
+    ] as const)
+      expect(await failureOf(open(refused))).toMatchObject({
+        category: "invalid-configuration",
+        message: "Claude sandbox configuration is invalid.",
+      });
   });
 
   test.each([
