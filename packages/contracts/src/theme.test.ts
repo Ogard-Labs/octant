@@ -671,6 +671,38 @@ describe("application background contracts", () => {
     ).toThrow();
   });
 
+  it("keeps each ground a person has left with its own print, and reads a row saved without any", () => {
+    const backgroundId = "00000000-0000-4000-8000-000000000b01";
+    const print = { effect: "pixelate", effectCell: 6, effectTones: 5, motion: "wave" };
+    const remembered = {
+      builtin: { presetId: "nordic-fjord-aurora", print },
+      photo: { backgroundId, print },
+      pixels: { backgroundId, print },
+      characters: { print },
+      flowing: { print },
+    };
+    const event = decodeThemeSettingsUpdated({
+      settings: { ...validSettings, appBackground: { kind: "flowing", remembered } },
+      version: 3,
+      updatedAt: "2026-09-06T10:00:00.000Z",
+    });
+    expect(event.settings.appBackground).toEqual({ kind: "flowing", remembered, ...tuning });
+    // A photo from before the effects names none, and stays the dithered photo it was.
+    expect(
+      decodeAppBackground({ kind: "none", remembered: { photo: { backgroundId, print: {} } } }),
+    ).toMatchObject({
+      remembered: { photo: { backgroundId, print: { effectCell: 3, effectTones: 8 } } },
+    });
+    for (const wrong of [
+      { photo: { print } },
+      { builtin: { presetId: "not-a-preset", print } },
+      { flowing: { print, backgroundId } },
+      { theme: { print } },
+    ]) {
+      expect(() => decodeAppBackground({ kind: "flowing", remembered: wrong })).toThrow();
+    }
+  });
+
   it("replays settings written before the application background existed as the plain page", () => {
     expect(decodeThemeSettings(validSettings).appBackground).toEqual({ kind: "none", ...tuning });
     // A fresh install opens on the Ridges pixel ground on welcome screens.

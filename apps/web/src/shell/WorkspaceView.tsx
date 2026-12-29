@@ -244,7 +244,7 @@ import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-
 import { useWorkResearchController } from "../folder/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
+import { isScratchProject, projectNamesWithNoProject } from "../projects/scratchProject";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { ThreadWithFolderGrant, SideChatSidecar } from "@octant/contracts";
 import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
@@ -1177,30 +1177,29 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       />
     );
   const contextProjectId = props.workspace.contextByMode[props.mode].projectId ?? undefined;
-  const contextProject = props.projects.find(
-    (project) => String(project.id) === String(contextProjectId) && !isScratchProject(project),
+  // A thread started without a Project says so in its header as it does in the
+  // sidebar, never the name of the folder Octant made for it.
+  const projectNamesById = useMemo(
+    () => projectNamesWithNoProject(props.projects),
+    [props.projects],
   );
-  const projectNamesById = useMemo(() => listedProjectNames(props.projects), [props.projects]);
+  const contextProjectName = projectNamesById.get(String(contextProjectId));
   // Test doubles hand the view a controller with no navigation at all; the
   // header then simply shows no facts rather than refusing to render.
   const checkoutThreadNavigation = props.checkoutThreadController.navigation ?? [];
   const paneFactsByThreadId = useMemo(() => {
     const facts = new Map<string, PaneFacts>();
     for (const item of checkoutThreadNavigation) {
-      const project = props.projects.find(
-        (candidate) => String(candidate.id) === String(item.projectId),
-      );
       const summary = item.pullRequestSummaries?.items[0];
-      const projectName = project?.name;
+      const projectName = projectNamesById.get(String(item.projectId));
       if (summary === undefined && projectName === undefined) continue;
       facts.set(String(item.threadId), {
         ...(summary === undefined ? {} : { pullRequest: summary }),
-        ...(projectName === undefined ? {} : { projectName }),
-        ...(project === undefined ? {} : { projectId: String(project.id) }),
+        ...(projectName === undefined ? {} : { projectName, projectId: String(item.projectId) }),
       });
     }
     return facts;
-  }, [checkoutThreadNavigation, props.projects]);
+  }, [checkoutThreadNavigation, projectNamesById]);
 
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
@@ -1261,11 +1260,11 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                       onCloseContentTab: (paneId: PaneId, tabId: WorkspaceTab["id"]) =>
                         void closeContentTab(paneId, tabId),
                     })}
-                {...(contextProject === undefined
+                {...(contextProjectName === undefined
                   ? {}
                   : {
-                      contextLabel: contextProject.name,
-                      contextProjectId: String(contextProject.id),
+                      contextLabel: contextProjectName,
+                      contextProjectId: String(contextProjectId),
                     })}
                 projectNamesById={projectNamesById}
                 {...(props.environmentNames === undefined
@@ -3878,6 +3877,12 @@ function renderNonCodeTab(
                     {...(props.onNewThreadInProject === undefined || project.lifecycle !== "active"
                       ? {}
                       : { onNewThread: () => props.onNewThreadInProject?.(project.id) })}
+                    {...(props.onOpenOrchestrationSettings === undefined
+                      ? {}
+                      : { onOpenModelRoles: props.onOpenOrchestrationSettings })}
+                    {...(props.nativeHarnessClient === undefined
+                      ? {}
+                      : { projectRolesClient: props.nativeHarnessClient })}
                     {...(project.connectedRepository === undefined
                       ? {}
                       : {

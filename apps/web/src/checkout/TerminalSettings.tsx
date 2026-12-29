@@ -34,7 +34,8 @@ export function TerminalSettings(props: {
         <SettingRow
           atDefault={preferences.scrollbackLines === DEFAULT_TERMINAL_SCROLLBACK_LINES}
           defaultValue={`${DEFAULT_TERMINAL_SCROLLBACK_LINES.toLocaleString("en-US")} lines`}
-          description="10,000 lines take about 10 MB per terminal, more when it is wide."
+          description="How many lines each terminal keeps for scrolling back and searching."
+          more="10,000 lines take about 10 MB of memory for each terminal, more when it is wide."
           focused={props.focusedSetting === settingId("terminal-scrollback")}
           label="Terminal scrollback"
           scope="app"
@@ -55,7 +56,7 @@ export function TerminalSettings(props: {
         <SettingRow
           atDefault={preferences.confirmStopWhileBusy}
           defaultValue="On"
-          description="Asks before Stop, Close or Restart ends a running program, and names it."
+          description="Asks you before Stop, Close or Restart ends a running program."
           focused={props.focusedSetting === settingId("terminal-confirm-stop")}
           label="Ask before stopping a busy terminal"
           scope="app"

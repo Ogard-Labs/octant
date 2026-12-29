@@ -52,10 +52,11 @@ export interface CredentialLaunchPosture {
 /**
  * Whether a launch of this driver kind and posture reads the person's
  * telemetry and self-update switches, as each driver decides it; they close
- * wherever this refuses. Strict never does. Claude Code and the ACP agents
- * also close them for a thread that keeps or chose a sandbox (`claudeDriver`
- * closes its own channels there; `acpProcess` sets `environmentStrict`), an
- * ACP agent only at Full access, where its driver passes the kept sandbox on.
+ * wherever this refuses. Strict never does. Claude Code, Codex and the ACP
+ * agents also close them for a thread that keeps or chose a sandbox
+ * (`claudeDriver` and `codexDriver` close their own channels there;
+ * `acpProcess` sets `environmentStrict`), an ACP agent only at Full access,
+ * where its driver passes the kept sandbox on.
  */
 export function providerSwitchesApply(
   driverKind: string,

@@ -1,8 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import type { ZenAssistantSnapshot, ZenElementPayload, ZenSpace } from "@octant/contracts/zen";
 import {
@@ -20,7 +21,10 @@ import {
   navigatorSnapshot,
 } from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+import { PendingRequests } from "../transcript/PendingRequests";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
+import type { ZenHeldDesks } from "./zenGeometry";
 
 // The assistant panel shows Navigator's conversation as a text thread. The
 // thread workspace and its stream are stood in for, so a test decides when a
@@ -130,6 +134,19 @@ function makeSpace(
     research: null,
     createdAt: "2026-07-26T12:00:00.000Z" as ZenSpace["createdAt"],
     updatedAt: "2026-07-26T12:00:00.000Z" as ZenSpace["updatedAt"],
+  };
+}
+
+function deskNote(suffix: string, title: string) {
+  return {
+    elementId: `00000000-0000-4000-8000-00000000093${suffix}` as ZenElementId,
+    kind: "notes" as const,
+    widgetVersion: 0 as AggregateVersion,
+    content: title,
+    zIndex: Number(suffix),
+    minimized: false,
+    locked: false,
+    title,
   };
 }
 
@@ -1533,6 +1550,304 @@ describe("ZenSurface", () => {
     }
   });
 
+  describe("in a window smaller than the one the desk was arranged in", () => {
+    const wide = [
+      { ...deskNote("1", "Left"), geometry: { x: 40, y: 80, width: 600, height: 400 } },
+      { ...deskNote("2", "Right"), geometry: { x: 660, y: 80, width: 600, height: 400 } },
+    ];
+    /** Two of these are too small to squeeze into the small window, so it tiles them. */
+    const small = [
+      { ...deskNote("1", "Left"), geometry: { x: 40, y: 80, width: 220, height: 160 } },
+      { ...deskNote("2", "Right"), geometry: { x: 1040, y: 80, width: 220, height: 160 } },
+    ];
+
+    /** The desk over a host that takes every card it is sent. */
+    function StoredDesk(props: {
+      readonly cards: ZenElementPayload[];
+      readonly onStore: (element: ZenElementPayload) => void;
+      readonly heldDesks?: { current: ZenHeldDesks };
+    }) {
+      const [cards, setCards] = useState(props.cards);
+      return (
+        <ZenSurface
+          barCollapsed={false}
+          onExit={() => undefined}
+          onHideBar={() => undefined}
+          onUpdateElement={(element) => {
+            props.onStore(element);
+            setCards((current) =>
+              current.map((card) => (card.elementId === element.elementId ? element : card)),
+            );
+          }}
+          onUpdateViewport={() => undefined}
+          onExpandBar={() => undefined}
+          space={makeSpace(cards)}
+          {...(props.heldDesks === undefined ? {} : { heldDesks: props.heldDesks })}
+        />
+      );
+    }
+    const cardNamed = (name: string) => screen.getByRole("group", { name });
+    const drawn = (name: string) => {
+      const { left, top, width, height } = cardNamed(name).style;
+      const [x, y, w, h] = [left, top, width, height].map((length) => Number.parseFloat(length));
+      return { x: x ?? 0, y: y ?? 0, width: w ?? 0, height: h ?? 0 };
+    };
+    const rightEdge = (name: string) => drawn(name).x + drawn(name).width;
+    const titleBar = (name: string) => {
+      const header = cardNamed(name).querySelector<HTMLElement>(".zen-el-head");
+      if (header === null) throw new Error("Zen element header was not rendered.");
+      return header;
+    };
+    const drag = (handle: HTMLElement, dx: number, dy: number) => {
+      fireEvent.pointerDown(handle, { clientX: 700, clientY: 90 });
+      fireEvent.pointerMove(handle, { clientX: 700 + dx, clientY: 90 + dy });
+      fireEvent.pointerUp(handle, { clientX: 700 + dx, clientY: 90 + dy });
+    };
+    let restore = () => undefined as void;
+    const windowOf = (width: number, height: number) => {
+      restore();
+      restore = withSurfaceSize(width, height);
+      act(() => void window.dispatchEvent(new Event("resize")));
+    };
+    afterEach(() => {
+      restore();
+      restore = () => undefined;
+    });
+
+    it("shows the cards inside it, and as they were left once it is wide again", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
+      expect(rightEdge("Left")).toBeLessThan(drawn("Right").x);
+      // A press brings a card forward and says nothing about its place.
+      drag(titleBar("Left"), 0, 0);
+      expect(onStore.mock.calls).toEqual([[{ ...wide[0], zIndex: 3 }]]);
+
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(wide[1]?.geometry);
+      expect(drawn("Left")).toEqual(wide[0]?.geometry);
+    });
+
+    it("moves its cards in the same step as the window changes size", () => {
+      windowOf(1400, 800);
+      render(<StoredDesk cards={wide} onStore={() => undefined} />);
+      expect(rightEdge("Right")).toBeGreaterThan(1000);
+      restore();
+      restore = withSurfaceSize(1000, 800);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+        // Read here, before `act` draws whatever was left for later.
+        expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
+      });
+    });
+
+    it.each([
+      ["moves", titleBar],
+      ["sizes", (name: string) => resizeHandle(cardNamed(name))],
+    ])("%s nothing when a press slips by less than four pixels", (_act, handle) => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      const before = drawn("Right");
+      drag(handle("Right"), 1, 0);
+      drag(handle("Right"), -2, 3);
+      expect(onStore).not.toHaveBeenCalled();
+      expect(drawn("Right")).toEqual(before);
+      drag(handle("Right"), -4, 0);
+      expect(onStore).toHaveBeenCalledOnce();
+    });
+
+    it("moves the card alone, and by the same share where the window is wide again", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const locked = [{ ...deskNote("1", "Left"), ...wide[0], locked: true }, ...wide.slice(1)];
+      render(<StoredDesk cards={locked as ZenElementPayload[]} onStore={onStore} />);
+      const [left, right] = [drawn("Left"), drawn("Right")];
+
+      // The outermost card moves in, which leaves the arrangement narrower.
+      drag(titleBar("Right"), -100, 200);
+      expect(onStore).toHaveBeenCalledOnce();
+      const share = (1000 - 16) / 1260;
+      const x = 660 - Math.round(100 / share);
+      expect(onStore.mock.calls[0]?.[0]).toEqual({
+        ...wide[1],
+        geometry: { x, y: 280, width: 600, height: 400 },
+      });
+      expect(drawn("Left")).toEqual(left);
+      expect(Math.abs(drawn("Right").x - (right.x - 100))).toBeLessThanOrEqual(1);
+      expect(drawn("Right")).toMatchObject({ y: 280, width: right.width, height: right.height });
+
+      windowOf(1400, 800);
+      expect(drawn("Left")).toEqual(wide[0]?.geometry);
+      expect(drawn("Right")).toEqual({ x, y: 280, width: 600, height: 400 });
+    });
+
+    it("keeps a card inside the arrangement's edges, and its size to what can be stored", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      drag(titleBar("Left"), 4000, 4000);
+      expect(onStore.mock.lastCall?.[0].geometry).toEqual({
+        x: 660,
+        y: 400,
+        width: 600,
+        height: 400,
+      });
+      expect(rightEdge("Left")).toBeLessThanOrEqual(1000);
+
+      drag(resizeHandle(cardNamed("Right")), -4000, -4000);
+      const { width, height } = onStore.mock.lastCall?.[0].geometry ?? {};
+      expect(height).toBe(100);
+      expect(width).toBe(Math.ceil(200 / ((1000 - 16) / 1260)));
+      expect(drawn("Right").width).toBeGreaterThanOrEqual(200);
+    });
+
+    it("follows the arrow keys by the same share", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      const [left, right] = [drawn("Left"), drawn("Right")];
+      act(() => cardNamed("Right").focus());
+      const step = Math.round(16 / ((1000 - 16) / 1260));
+
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft" });
+      expect(onStore.mock.lastCall?.[0].geometry).toEqual({ ...wide[1]?.geometry, x: 660 - step });
+      expect(Math.abs(drawn("Right").x - (right.x - 16))).toBeLessThanOrEqual(1);
+
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft", altKey: true });
+      expect(onStore.mock.lastCall?.[0].geometry).toMatchObject({
+        x: 660 - step,
+        width: 600 - step,
+      });
+      expect(onStore).toHaveBeenCalledTimes(2);
+      expect(drawn("Left")).toEqual(left);
+    });
+
+    it("keeps a card where it is put on a tiled desk, for this window and until it is resized", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const heldDesks = { current: new Map() as ZenHeldDesks };
+      const { unmount } = render(
+        <StoredDesk cards={small} heldDesks={heldDesks} onStore={onStore} />,
+      );
+      const [left, right] = [drawn("Left"), drawn("Right")];
+      expect(right.width).toBeGreaterThan(220);
+
+      drag(titleBar("Right"), -40, 100);
+      drag(resizeHandle(cardNamed("Right")), -30, -260);
+      act(() => cardNamed("Right").focus());
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowUp" });
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft", altKey: true });
+      expect(drawn("Right")).toEqual({
+        x: right.x - 40,
+        y: right.y + 100 - 16,
+        width: right.width - 30 - 16,
+        height: right.height - 260,
+      });
+      expect(drawn("Left")).toEqual(left);
+      // Nothing is stored, and leaving Zen and coming back loses nothing.
+      expect(onStore).not.toHaveBeenCalled();
+      const kept = drawn("Right");
+      unmount();
+      render(<StoredDesk cards={small} heldDesks={heldDesks} onStore={onStore} />);
+      expect(drawn("Right")).toEqual(kept);
+
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(small[1]?.geometry);
+      windowOf(1000, 800);
+      expect(drawn("Right")).toEqual(right);
+      expect(onStore).not.toHaveBeenCalled();
+    });
+
+    it("stores no more than that the card came forward when one behind is moved on a tiled desk", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={small} onStore={onStore} />);
+      const before = drawn("Left");
+      drag(titleBar("Left"), 30, 0);
+      expect(onStore.mock.calls).toEqual([[{ ...small[0], zIndex: 3 }]]);
+      expect(drawn("Left")).toEqual({ ...before, x: before.x + 30 });
+    });
+
+    it("writes the desk down for this window when it is tidied", async () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={small} onStore={onStore} />);
+      const right = drawn("Right");
+      drag(titleBar("Right"), -40, 100);
+      fireEvent.click(screen.getByRole("button", { name: "Tidy windows" }));
+      await waitFor(() => expect(onStore).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(drawn("Right")).toEqual(right));
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(right);
+    });
+
+    it.each([
+      { count: 9, across: 3, window: [1280, 800], shown: 197, tidied: 197 },
+      { count: 5, across: 5, window: [1024, 768], shown: 288, tidied: 288 },
+      // Squeezed and not tiled, the cards stand up under the spaces bar, which Tidy leaves its room.
+      { count: 5, across: 3, window: [1024, 768], shown: 309, tidied: 288 },
+    ])(
+      "tidies $count conversations, $across across, in a $window window from $shown to $tidied high",
+      async ({ count, across, window: [width = 0, height = 0], shown, tidied }) => {
+        windowOf(width, height);
+        const onStore = vi.fn();
+        const conversation = (index: number): ZenElementPayload => ({
+          elementId: `00000000-0000-4000-8000-00000000094${String(index)}` as ZenElementId,
+          kind: "thread",
+          sourceContext: {
+            hostId: "local-host",
+            mode: "chat",
+            projectId: null,
+            threadKind: "chat",
+            threadId: `00000000-0000-4000-8000-00000000095${String(index)}`,
+          } as never,
+          geometry: {
+            x: 40 + (index % across) * 720,
+            y: 80 + Math.floor(index / across) * 520,
+            width: 700,
+            height: 500,
+          },
+          zIndex: index + 1,
+          minimized: false,
+          locked: false,
+        });
+        const cards = Array.from({ length: count }, (_, index) => conversation(index));
+        render(<StoredDesk cards={cards} onStore={onStore} />);
+        const heights = () =>
+          screen
+            .getAllByRole("group", { name: "Thread" })
+            .map((card) => Number.parseFloat(card.style.height));
+        expect(heights()).toEqual(cards.map(() => shown));
+        fireEvent.click(screen.getByRole("button", { name: "Tidy windows" }));
+        await waitFor(() => expect(onStore).toHaveBeenCalledTimes(count));
+        expect(heights()).toEqual(cards.map(() => tidied));
+      },
+    );
+
+    it("opens a folded card inside the arrangement without moving another", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const folded = [
+        wide[0],
+        {
+          ...deskNote("2", "Right"),
+          minimized: true,
+          geometry: { x: 660, y: 740, width: 600, height: 400 },
+        },
+      ] as ZenElementPayload[];
+      render(<StoredDesk cards={folded} onStore={onStore} />);
+      const left = drawn("Left");
+      fireEvent.click(screen.getByRole("button", { name: "Restore Right" }));
+      expect(onStore.mock.lastCall?.[0]).toMatchObject({
+        minimized: false,
+        geometry: { x: 660, y: 400, width: 600, height: 400 },
+      });
+      expect(drawn("Left")).toEqual(left);
+    });
+  });
+
   it("leaves an arranged desk alone when every window is within reach", async () => {
     const restore = withSurfaceSize(1200, 800);
     try {
@@ -1665,6 +1980,41 @@ describe("ZenSurface", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Move me" }));
     expect(onRemoveElement).toHaveBeenCalledWith(elementId);
+  });
+
+  it("keeps each card's place in the page as one is raised, so the press that raises it counts", () => {
+    const onUpdateElement = vi.fn<(next: ZenElementPayload) => void>();
+    const behind = {
+      ...deskNote("1", "Behind"),
+      geometry: { x: 40, y: 40, width: 300, height: 200 },
+    };
+    const front = {
+      ...deskNote("2", "Front"),
+      geometry: { x: 140, y: 90, width: 300, height: 200 },
+    };
+    const surface = (elements: ZenElementPayload[]) => (
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onUpdateElement={onUpdateElement}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace(elements)}
+      />
+    );
+    const { rerender } = render(surface([behind, front]));
+
+    act(() => screen.getByRole("group", { name: "Behind" }).focus());
+    const raised = onUpdateElement.mock.lastCall?.[0];
+    if (raised === undefined) throw new Error("The card was not raised.");
+    rerender(surface([raised, front]));
+
+    const cards = [...document.querySelectorAll<HTMLElement>(".zen-el")];
+    expect(cards.map((card) => [card.getAttribute("aria-label"), card.style.zIndex])).toEqual([
+      ["Behind", "3"],
+      ["Front", "2"],
+    ]);
   });
 
   it("keeps the resized geometry visible until the host mutation settles", async () => {
@@ -1805,6 +2155,47 @@ describe("ZenSurface", () => {
       expect.objectContaining({ elementId, minimized: true }),
     );
   });
+
+  it.each([600, 840])(
+    "opens a card folded at y %d as high as it was, after the arrow keys make it wider",
+    (y) => {
+      const restore = withSurfaceSize(1440, 900);
+      try {
+        const onUpdateElement = vi.fn();
+        const surface = (card: ZenElementPayload) => (
+          <ZenSurface
+            barCollapsed={false}
+            onExit={() => undefined}
+            onHideBar={() => undefined}
+            onUpdateElement={onUpdateElement}
+            onUpdateViewport={() => undefined}
+            onExpandBar={() => undefined}
+            space={makeSpace([card])}
+          />
+        );
+        const place = { x: 100, y, width: 500, height: 480 };
+        const folded = { ...deskNote("1", "Folded"), minimized: true, geometry: place };
+        const { rerender } = render(surface(folded));
+        const press = (key: string) =>
+          fireEvent.keyDown(screen.getByRole("group", { name: "Folded" }), { key, altKey: true });
+        press("ArrowRight");
+        const wider = { ...folded, geometry: { ...place, width: 516 } };
+        expect(onUpdateElement.mock.calls).toEqual([[wider]]);
+
+        rerender(surface(wider));
+        // Its height is not in view, so the keys that change it do nothing.
+        press("ArrowUp");
+        press("ArrowDown");
+        expect(onUpdateElement).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole("button", { name: "Restore Folded" }));
+        expect(onUpdateElement.mock.lastCall).toEqual([
+          { ...wider, minimized: false, geometry: { ...wider.geometry, y: 420 } },
+        ]);
+      } finally {
+        restore();
+      }
+    },
+  );
 
   it("keeps minimized elements recoverable in the spatial surface", () => {
     const space = makeSpace([
@@ -2263,6 +2654,171 @@ describe("ZenSurface live thread cards", () => {
     expect(resizeHandle(card)).toHaveStyle({ zIndex: "4" });
   });
 
+  describe("where a thread waits for an answer", () => {
+    /** How high the request is, the one thing in a card that takes any height here. */
+    let takes = 0;
+    /** Who hears that a box changed size; jsdom changes none by itself. */
+    const told = new Set<() => void>();
+
+    beforeEach(() => {
+      takes = 0;
+      told.clear();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          readonly #tell: () => void;
+          constructor(tell: () => void) {
+            this.#tell = tell;
+          }
+          observe() {
+            told.add(this.#tell);
+          }
+          unobserve() {}
+          disconnect() {
+            told.delete(this.#tell);
+          }
+        },
+      );
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(760);
+      // A thread has what its card has under its title bar, and the desk 800.
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (!this.classList.contains("zen-thread-element__surface")) return 800;
+        const card = this.closest<HTMLElement>(".zen-el");
+        return Number.parseFloat(card?.style.height ?? "0") - 42;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.dataset["shows"]?.split(" ").includes("card") === true ? takes : 0;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const threads = [1, 2].map((suffix) => ({
+      ...threadElement(suffix, "code"),
+      geometry: { x: 508 * suffix, y: 72, width: 492, height: 480 },
+    }));
+    const notes = ["3", "4", "5", "6"].map((suffix, index) => ({
+      ...deskNote(suffix, `Note ${suffix}`),
+      geometry: { x: 400 * index, y: 568, width: 380, height: 236 },
+    }));
+    const onOpenThread = vi.fn();
+    const desk = (asks: boolean, context?: ReactNode) => (
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenThread={onOpenThread}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        renderLiveThread={({ entry }) => ({
+          status: "streaming",
+          surface: (
+            <PendingRequests>
+              {asks && entry.title === "Thread 1" ? (
+                <OctantApprovalCard
+                  actions={<AskAnswer tone="proceed">Allow once</AskAnswer>}
+                  context={context}
+                  label="Permission"
+                  summary="Run the migration?"
+                />
+              ) : null}
+            </PendingRequests>
+          ),
+        })}
+        space={makeSpace([...threads, ...notes])}
+        threadEntries={threads.map(catalogEntry)}
+      />
+    );
+    const heights = () =>
+      ["Thread 1", "Thread 2", "Note 3", "Note 4", "Note 5", "Note 6"].map((name) =>
+        Number.parseFloat(screen.getByRole("group", { name }).style.height),
+      );
+    /** The page is laid out until nothing in it changes size. */
+    const settle = async () => {
+      for (let pass = 0; pass < 3; pass += 1)
+        await act(async () => {
+          for (const tell of told) tell();
+        });
+    };
+
+    it("makes its card high enough to answer in, and keeps it so once it is answered", async () => {
+      const { rerender } = render(desk(false));
+      expect(heights()).toEqual([284, 284, 154, 154, 154, 154]);
+      takes = 290;
+      rerender(desk(true));
+      await settle();
+      // The notes give what they can spare, and all of the request is drawn.
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
+      const surface = screen
+        .getByRole("group", { name: "Permission" })
+        .closest<HTMLElement>(".zen-thread-element__surface");
+      expect(surface?.dataset["shows"]).toMatch(/^card/);
+      rerender(desk(false));
+      await settle();
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
+    });
+
+    it("keeps what it was given while another card was dragged, once that is dropped", async () => {
+      const { rerender } = render(desk(false));
+      const title = screen.getByRole("group", { name: "Note 6" }).querySelector(".zen-el-head");
+      if (title === null) throw new Error("The note has no title bar.");
+      fireEvent.pointerDown(title, { clientX: 700, clientY: 700 });
+      fireEvent.pointerMove(title, { clientX: 690, clientY: 690 });
+      takes = 290;
+      rerender(desk(true));
+      await settle();
+      expect(heights().slice(0, 5)).toEqual([348, 348, 122, 122, 122]);
+      fireEvent.pointerUp(title, { clientX: 690, clientY: 690 });
+      await settle();
+      // The card in the person's hand is as high as when they took it.
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 154]);
+    });
+
+    it("comes to rest where a long command just has no room, and stands as its line", async () => {
+      // The command is cut only while it is drawn, and Show all under it takes 24px.
+      const folded = "[data-shows~='line']";
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.tagName === "CODE" && this.closest(folded) === null ? 900 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.dataset["shows"]?.split(" ").includes("card") !== true) return 0;
+        return this.querySelector(".approval-row__well-toggle") === null ? 340 : 364;
+      });
+      render(desk(true, <AskWell label="The call it asks about" text="bun run migrate" />));
+      await settle();
+      const rest = heights();
+      await settle();
+      expect(heights()).toEqual(rest);
+      expect(rest).toEqual([284, 284, 154, 154, 154, 154]);
+    });
+
+    it("opens that thread from the one line of a request no card can hold", async () => {
+      takes = 600;
+      render(desk(true));
+      await settle();
+      expect(heights()).toEqual([284, 284, 154, 154, 154, 154]);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Permission. Run the migration? Open thread" }),
+      );
+      expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          title: "Thread 1",
+          threadId: threads[0]?.sourceContext.threadId,
+        }),
+      );
+    });
+  });
+
   it("streams each card's own thread and holds the rest at the live-card budget", () => {
     const elements = [1, 2, 3, 4].map((suffix) => threadElement(suffix));
     render(
@@ -2288,6 +2844,62 @@ describe("ZenSurface live thread cards", () => {
     expect(screen.getByText("Live Thread 2")).toBeInTheDocument();
     expect(screen.queryByText("Live Thread 1")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/Paused while other cards are streaming/i);
+  });
+
+  it("says which folded and paused cards have a thread that waits, and lets a live one say it", () => {
+    const elements = [1, 2, 3, 4, 5, 6].map((suffix) => ({
+      ...threadElement(suffix),
+      minimized: suffix === 2 || suffix === 3,
+    }));
+    const threadOf = (index: number) => String(elements[index]?.sourceContext.threadId);
+    const onOpenThread = vi.fn();
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenThread={onOpenThread}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        renderLiveThread={({ activity, entry }) =>
+          activity.activity === "frozen"
+            ? { status: "paused", reason: activity.reason }
+            : { status: "streaming", surface: <p>{`Live ${entry.title}`}</p> }
+        }
+        space={makeSpace(elements)}
+        threadEntries={elements.map(catalogEntry)}
+        waitingThreadAsks={
+          new Map([
+            [threadOf(0), "approval"],
+            [threadOf(1), "user-input"],
+            [threadOf(3), "approval"],
+          ])
+        }
+      />,
+    );
+    const head = (name: string) =>
+      screen.getByRole("group", { name }).querySelector<HTMLElement>(".zen-el-state");
+
+    // Paused, and folded: the state's word in its own tone, where the model stood.
+    expect(head("Thread 1")).toHaveTextContent(/^Needs you\d+\w+ ago$/);
+    expect(head("Thread 1")).toHaveAttribute("title", "Needs you: permission");
+    expect(head("Thread 2")).toHaveTextContent(/^Needs you\d+\w+ ago$/);
+    expect(head("Thread 2")).toHaveAttribute("title", "Needs you: input");
+    for (const word of screen.getAllByText("Needs you"))
+      expect(word.closest(".state-word")).toHaveAttribute("data-tone", "held");
+    expect(screen.getAllByText("Needs you")).toHaveLength(2);
+    // Folded with nothing to answer, and live with a request it draws itself.
+    expect(head("Thread 3")).toHaveTextContent(/^Model Local/);
+    expect(screen.getByText("Live Thread 4")).toBeInTheDocument();
+    expect(head("Thread 4")).toHaveTextContent(/^Model Local/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "This thread is waiting for your answer. Open thread" }),
+    );
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ threadId: threadOf(0) }),
+    );
   });
 
   it("keeps a card on its metadata reading when the window hosts no live surface for it", () => {

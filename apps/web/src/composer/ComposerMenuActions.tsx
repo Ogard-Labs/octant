@@ -38,6 +38,7 @@ export function ComposerMenuActionProvider(props: {
         existing !== undefined &&
         existing.label === action.label &&
         existing.disabled === action.disabled &&
+        existing.showing === action.showing &&
         existing.choices === action.choices &&
         existing.onSelect === action.onSelect
       ) {
@@ -78,6 +79,7 @@ export function useRegisterComposerMenuAction(
   const label = action?.label;
   const disabled = action?.disabled;
   const about = action?.about;
+  const showing = action?.showing;
   const destructive = action?.destructive;
   const icon = useRef(action?.icon);
   icon.current = action?.icon;
@@ -107,12 +109,13 @@ export function useRegisterComposerMenuAction(
             about,
             ...(destructive === undefined ? {} : { destructive }),
             ...(disabled === undefined ? {} : { disabled }),
+            ...(showing === undefined ? {} : { showing }),
             ...(choices === undefined ? {} : { choices }),
             ...(icon.current === undefined ? {} : { icon: icon.current }),
             onSelect: stable,
           },
     );
-  }, [register, key, label, about, destructive, disabled, choices, stable]);
+  }, [register, key, label, about, destructive, disabled, showing, choices, stable]);
   // Withdrawn only with its control: taken out and put back on each change, a
   // row went last in the menu as soon as the person wrote something.
   useEffect(

@@ -324,13 +324,15 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         />
       </SettingRow>
       <SettingRow
-        label="Default research backend"
+        description="Where research looks things up."
+        label="Search used for research"
+        more="Provider-native uses the provider's own web search."
         scope="host"
         focused={props.focusedSetting === "text-research-backend"}
         settingId="text-research-backend"
       >
         <OctantSelectField
-          aria-label="Default research backend"
+          aria-label="Search used for research"
           className="settings-view__select window-no-drag"
           disabled={busy}
           onValueChange={(value) => {
@@ -397,7 +399,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         </SettingRow>
       </div>
       <SettingRow
-        description="After a crash, quit or restart, unless the conversation’s own menu turns it off."
+        description="Picks up an interrupted reply after a crash, quit or restart."
+        more="You can turn it off for one conversation in its own menu."
         label="Continue text conversations after restart"
         scope="mode"
         focused={props.focusedSetting === "text-restart-continuation"}

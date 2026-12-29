@@ -114,7 +114,7 @@ export function decideCoordinatorRole(input: {
   if (input.coordinatorsInProject >= limit) {
     return {
       status: "refused",
-      message: `A Project may have at most ${String(limit)} coordinators, the number set in Settings.`,
+      message: `A Project may have at most ${limit === 1 ? "1 coordinator" : `${String(limit)} coordinators`}, the number set in Settings.`,
     };
   }
   return { status: "allowed" };

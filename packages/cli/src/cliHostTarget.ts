@@ -1,5 +1,6 @@
 import { isAbsolute, join, resolve } from "node:path";
 import {
+  DESKTOP_DATA_CHOICE_FILE,
   decodeDesktopDataChoice,
   desktopWindowStorageDirectory,
   nightlyOwnHostPlatform,
@@ -54,20 +55,20 @@ export function resolveCliHostTarget(
   if (location.env.OCTANT_DATA_DIR !== undefined && location.env.OCTANT_DATA_DIR !== "")
     return { kind: "octant-host", environment: location.env };
   const readChoice = location.readDataChoice ?? readStoredDesktopDataChoice;
+  const storage = desktopWindowStorageDirectory(identity, "", desktopAppDataDirectory(location));
   let choice: DesktopDataChoice;
   try {
-    choice = readChoice(
-      desktopWindowStorageDirectory(identity, "", desktopAppDataDirectory(location)),
-      location.platform,
-    );
+    choice = readChoice(storage, location.platform);
   } catch {
     choice = decodeDesktopDataChoice(undefined, location.platform);
   }
   if (choice !== "test-data") return { kind: "octant-host", environment: location.env };
+  // Settings shows the choice only where Nightly can run a host of its own, so
+  // here the stored choice itself is what there is to change.
   if (!nightlyOwnHostPlatform(location.platform))
     return {
       kind: "refused",
-      message: `${identity.productName}'s own data is available on macOS and Linux only. Set Data to Octant's data in ${identity.productName}'s Settings to use ${identity.commandName} with Octant.`,
+      message: `${identity.productName}'s own data is available on macOS and Linux only. To use ${identity.commandName} with Octant, delete ${join(storage, DESKTOP_DATA_CHOICE_FILE)}.`,
     };
   const role = resolveDesktopHostRole(identity, choice, location);
   if (role.kind !== "test-host") return { kind: "octant-host", environment: location.env };

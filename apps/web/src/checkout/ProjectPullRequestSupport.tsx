@@ -404,8 +404,9 @@ export function autoFixCopy(
   forge?: CodeProjectPullRequestForge,
 ): string {
   const thread = threadTitle === undefined ? "the linked thread" : `“${threadTitle}”`;
+  const tries = attempts === 1 ? "1 try" : `${attempts} tries`;
   if (state.status === "off") {
-    return `Off. Turn on to let ${thread} fix failed checks, review comments, and merge conflicts, up to ${attempts} tries each.`;
+    return `Off. Turn on to let ${thread} fix failed checks, review comments, and merge conflicts, up to ${tries} each.`;
   }
   if (state.status === "stopped") {
     if (state.reason === "ready")
@@ -415,7 +416,7 @@ export function autoFixCopy(
     if (state.reason === "feedback-limit")
       return "The watch reached its feedback turn limit. Review the new feedback before restarting.";
     if (state.reason === "attempt-limit") {
-      return `Stopped after ${attempts} tries on the same failure. Look at the thread, then turn it on again.`;
+      return `Stopped after ${tries} on the same failure. Look at the thread, then turn it on again.`;
     }
     const noun = forge === "gitlab" ? "merge request" : "pull request";
     if (state.reason === "merged") return `Stopped: the ${noun} merged.`;
@@ -548,24 +549,27 @@ export function checksSummary(
   if (checks.length === 0) return { text: "No checks", state: "unknown" };
   const countedTotal = options?.checkCounts?.total;
   const truncated = options?.truncated === true || (countedTotal ?? 0) > checks.length;
+  const total = Math.max(checks.length, countedTotal ?? 0);
+  // Every check that was read is one of the total. More than were read is a
+  // plus on the total, or on the count when it is all of what was read.
+  const counted = (count: number, word: string): string => {
+    const allRead = truncated && count === checks.length;
+    if (total === count) {
+      return allRead
+        ? `${String(count)}+ checks ${word}`
+        : `${String(count)} ${count === 1 ? "check" : "checks"} ${word}`;
+    }
+    const totalUnknown = truncated && total === checks.length;
+    return `${String(count)}${allRead ? "+" : ""} of ${String(total)}${totalUnknown ? "+" : ""} checks ${word}`;
+  };
   const failing = checks.filter((check) => check.state === "failure").length;
-  if (failing > 0) {
-    const label = truncated && failing === checks.length ? `${String(failing)}+` : String(failing);
-    return { text: `${label} failing`, state: "failure" };
-  }
+  if (failing > 0) return { text: counted(failing, "failing"), state: "failure" };
   const running = checks.filter((check) => check.state === "pending").length;
-  if (running > 0) {
-    const passed = checks.filter((check) => check.state === "success").length;
-    const denominator =
-      countedTotal !== undefined ? Math.max(running + passed, countedTotal) : checks.length;
-    const label = truncated && running === checks.length ? `${String(running)}+` : String(running);
-    return { text: `${label} of ${String(denominator)} running`, state: "pending" };
-  }
+  if (running > 0) return { text: counted(running, "running"), state: "pending" };
   // GitHub's own rollup counts neutral and skipped checks as passed.
   if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
     return { text: "All checks passed", state: "success" };
   }
-  const total = Math.max(checks.length, countedTotal ?? 0);
   return {
     text:
       truncated && (countedTotal ?? 0) <= checks.length

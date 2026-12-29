@@ -43,7 +43,9 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
           if (masked) {
             await probe.getByText("Costs hidden", { exact: true }).waitFor();
             expect(await probe.textContent()).not.toContain("$");
-            expect(await probe.innerHTML()).not.toMatch(/\$20\.90|\$11\.80|\$9\.10|Cost source/);
+            expect(await probe.innerHTML()).not.toMatch(
+              /\$20\.90|\$11\.80|\$9\.10|Cost source|costs unknown/,
+            );
             expect(await probe.locator('[aria-label^="Cost by provider"]').count()).toBe(0);
             await page.getByText(/Costs are in USD/).waitFor({ state: "detached" });
           } else {

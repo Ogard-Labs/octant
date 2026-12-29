@@ -39,7 +39,7 @@ const KEEP_AWAKE_OPTIONS: ReadonlyArray<{
 ];
 
 function keepAwakeStatusLine(status: KeepAwakeStatus | undefined): string {
-  if (status === undefined) return "Checking sleep-prevention status…";
+  if (status === undefined) return "Checking whether the computer is kept awake…";
   if (status.state === "active") return status.summary;
   if (status.state === "unavailable") {
     return "This computer did not let Octant prevent sleep.";
@@ -191,16 +191,16 @@ export function HostResourceSettings({
     {
       key: "maxCommands",
       label: "Concurrent commands",
-      description: "Maximum managed command groups across all Projects.",
-      more: "The shared worker budget may allow fewer.",
+      description: "How many commands Octant itself runs at once, across every Project.",
+      more: "Total test workers may allow fewer. Commands that Claude Code, Codex and other providers run themselves, and those in a terminal, are not counted. On Windows, neither are commands from Octant's own agent.",
       min: 1,
       max: 16,
     },
     {
       key: "maxWorkers",
       label: "Total test workers",
-      description: "Shared worker budget for managed commands.",
-      more: "Supported Vitest versions inherit their allocation. Claude and Codex inherit conservative test-worker defaults at launch. Native CLI delegation, arbitrary child processes and tools launched outside Octant are not hard-limited by these controls, and test-worker settings only apply to supported runners that preserve the launch environment.",
+      description: "How many test workers run at once, shared by all those commands.",
+      more: "Vitest and CMake keep to it in commands Octant runs. Claude Code and Codex are told a share of it when they start. Other test tools, terminals and programs started outside Octant are not held to it. On Windows, neither are commands from Octant's own agent.",
       min: 1,
       max: 16,
     },
@@ -218,7 +218,7 @@ export function HostResourceSettings({
       key: "memoryReservePercent",
       label: "Memory reserve",
       description: "Keeps this share of available RAM free, at least 1 GiB.",
-      more: "It applies where available RAM is measured. On macOS, kernel memory pressure controls admission and this share bounds the hardware estimate.",
+      more: "It applies while Automatic limits is on, where available RAM is measured. On a Mac this share of all memory is set aside, and new work waits while macOS says that memory is low.",
       min: 10,
       max: 50,
     },
@@ -247,7 +247,11 @@ export function HostResourceSettings({
       >
         <SettingRow
           label="Automatic limits"
-          description="Follows CPU load and free memory; off, your limits apply as set."
+          description={
+            paused
+              ? "New work is paused, and Resume starts it again with Automatic limits on."
+              : "Starts less work while the computer is busy; off, your limits apply as set."
+          }
           scope="host"
           settingId="resource-limits"
           focused={focusedSetting === "resource-limits"}
@@ -288,8 +292,8 @@ export function HostResourceSettings({
           label="Apply limits"
           description={
             draftDirty
-              ? "Not saved yet. A saved change applies to the next launch."
-              : "A saved change applies to the next launch."
+              ? "Not saved yet. Limits apply to work that starts after you save."
+              : "Limits apply to work that starts after you save them."
           }
           scope="host"
           settingId="resource-save"
@@ -346,12 +350,12 @@ export function HostResourceSettings({
           label="Keep the computer awake while agents work"
           description={
             keepAwakeLine === undefined ? (
-              "Prevents idle system sleep while agents work."
+              "The screen can still turn off."
             ) : (
               <span role="status">{keepAwakeLine}</span>
             )
           }
-          more="It prevents idle system sleep while turns, child runs, workers, or an automation due within 5 minutes are active. Display sleep is not prevented."
+          more={`Work means running threads and agents, and an automation that starts within 5 minutes.${keepAwakeLine === undefined ? "" : " The screen can still turn off."}`}
           scope="host"
           settingId="resource-keepAwake"
           focused={focusedSetting === "resource-keepAwake"}
@@ -406,9 +410,9 @@ export function HostResourceSettings({
                 more: (
                   <>
                     <p>
-                      Last reading: up to {snapshot.commands} command groups, {snapshot.workers}{" "}
-                      total test workers and {snapshot.agents} agents. {snapshot.activeCommands}{" "}
-                      commands running; {snapshot.queuedCommands} waiting.
+                      Last reading: up to {snapshot.commands} commands, {snapshot.workers} total
+                      test workers and {snapshot.agents} agents. {snapshot.activeCommands} commands
+                      running; {snapshot.queuedCommands} waiting.
                     </p>
                     <p>{REASONS[snapshot.reason]}</p>
                   </>

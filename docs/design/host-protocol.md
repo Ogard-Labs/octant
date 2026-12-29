@@ -137,6 +137,13 @@
   refuses, or whose kind the client does not know, shows no card and takes no
   answer, and the thread's other offers are still asked. Versions are not
   negotiated per field.
+- **A window newer than its host still saves.** Nightly can work on the data of
+  an older Octant. When that host refuses the theme or the shell settings as
+  invalid, and they carry a field added since (what a background was left with,
+  `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`), the
+  window sends them once more without it. Once that is saved it leaves the field
+  out until it is loaded again. A theme refused both times goes back to the
+  saved one, so a refused choice never stops the next (2026-12-28).
 
 ## Question and questionnaire contracts
 

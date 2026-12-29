@@ -67,14 +67,14 @@ export const githubReadDefinition = {
 } as const;
 
 /**
- * The same tool on a turn that may update its thread's linked issues: a
- * comment, and close as completed, on a linked issue of this repository only.
+ * The same tool on a turn that may write issues: create one, comment on one or
+ * close it as completed, in this repository only, linked to the thread or not.
  */
 export const githubUpdateDefinition = {
   ...githubReadDefinition,
   description: githubReadDefinition.description.replace(
     "and it changes nothing on GitHub.",
-    "and supports issue management: create files an issue (and links it), link/unlink/linked manage thread-linked issues, comment posts on an issue, and close closes one as completed. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings cover linked updates.",
+    "and supports issue management: create files an issue (and links it), link/unlink/linked manage thread-linked issues, comment posts on an issue, and close closes one as completed. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings permit issue updates.",
   ),
   inputSchema: {
     ...githubReadDefinition.inputSchema,
@@ -106,7 +106,7 @@ export const githubUpdateDefinition = {
 } as const;
 
 const GITHUB_UPDATE_HELP =
-  "create takes title and optional body, labels, and assignees to file a new GitHub issue in this repository and automatically link it to this thread. link and unlink take number to attach or detach a repository issue on this thread; linked lists issues linked to this thread (Plan-safe). comment takes number and body (up to 4 KB; credential-shaped text is redacted) and posts under the person's GitHub name. close takes number and closes the issue as completed. Plan refuses writes; below Full access writes ask the person (Project settings may skip asks on linked issues).";
+  "create takes title and optional body, labels, and assignees to file a new GitHub issue in this repository and automatically link it to this thread. link and unlink take number to attach or detach a repository issue on this thread; linked lists issues linked to this thread (Plan-safe). comment takes number and body (up to 4 KB; credential-shaped text is redacted) and posts under the person's GitHub name. close takes number and closes the issue as completed. Plan refuses writes and Full access never asks. Below it a write asks the person unless the Project lets agents create and update issues; under Strict a new or unlinked issue still asks, and so does every write once this thread has read outside content.";
 
 const GITHUB_READ_HELP = [
   "Every operation reads this Project's delivery repository; none takes a repository, host, or endpoint.",
@@ -126,9 +126,9 @@ interface CatalogueReadPort {
 }
 
 /**
- * The host's port for an agent's write to one of its thread's linked issues:
- * the links, and one call that decides, asks and writes. Present on a turn
- * whose agent may update them.
+ * The host's port for an agent's write to an issue: the thread's links, and
+ * one call that decides, asks and writes. Present on a turn whose agent may
+ * write issues.
  */
 export interface GithubIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
@@ -175,7 +175,7 @@ export interface GithubReadToolContext {
   readonly windowId: WindowId;
   readonly thread: ThreadWithCheckout;
   readonly readThread: (windowId: WindowId, threadId: ThreadId) => ThreadWithCheckout | undefined;
-  /** Present on a turn whose agent may update its thread's linked issues. */
+  /** Present on a turn whose agent may create and update issues. */
   readonly issueUpdates?: GithubIssueUpdatePort;
   /** Who reads the answer and takes its mark, when that is not the thread: a child run. */
   readonly readerId?: string;

@@ -45,9 +45,11 @@ describe("the Inbox's finished threads", () => {
     expect(screen.queryByText(/waiting on you/)).toBeNull();
     // The heading names the group and why its threads are there, as the Board's lane does.
     expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
+    // Needs you has no mark, so no heading of the page has one and their names start together.
+    expect(document.querySelector(".page-section__head > .status-mark")).toBeNull();
     expect(within(list).getByText("Not settled yet")).toBeVisible();
     // The heading says it once; the rows under it do not repeat it.
-    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(0);
+    expect(list.querySelectorAll('.page-list .status-mark[data-tone="positive"]')).toHaveLength(0);
   });
 
   it("says on a finished row what the thread made, and nothing where the host has no fresh count", async () => {

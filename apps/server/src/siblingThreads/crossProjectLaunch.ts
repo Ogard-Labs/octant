@@ -529,8 +529,7 @@ export function createCrossProjectLaunchHost(
       if (pair.status === "unnamed" && def === undefined) {
         return {
           status: "refused",
-          message:
-            "No default model is saved for this Project in Settings. Specify providerInstanceId and modelId.",
+          message: `No default model for ${project.type === THREAD_ROUTE.checkout ? "general" : "folder"} threads is chosen in Settings › Threads. Specify providerInstanceId and modelId.`,
         };
       }
       let modelOptionValues: ProviderModelOptionValues | undefined;

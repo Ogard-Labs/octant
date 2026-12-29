@@ -403,7 +403,9 @@ describe("the figures in a thread's Thread info panel", () => {
 
     const panel = container.querySelector(".thread-info__panel") as HTMLElement;
     const block = within(panel).getByTestId("thread-stats-block");
-    expect(panel.firstElementChild).toBe(block);
+    // Under the panel's title the figures lead.
+    expect(panel.children[0]).toHaveTextContent("Thread info");
+    expect(panel.children[1]).toBe(block);
     expect(within(block).getByText("92%")).toBeInTheDocument();
     // Under the composer there is the one row, and no line of figures.
     expect(container.querySelectorAll('[data-testid="thread-stats-block"]')).toHaveLength(1);

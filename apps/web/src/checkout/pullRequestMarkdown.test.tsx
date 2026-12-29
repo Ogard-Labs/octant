@@ -8,6 +8,7 @@ import {
   cleanPullRequestMarkdownProse,
   detectReviewFindingCallout,
   extractPullRequestImages,
+  firstPlainLine,
   parsePullRequestMarkdown,
 } from "./pullRequestMarkdown";
 
@@ -71,6 +72,17 @@ describe("pull request markdown formatting", () => {
       tone: "neutral",
     });
     expect(detectReviewFindingCallout("Looks great overall, ship it!")).toBeUndefined();
+  });
+
+  it("previews a folded comment by its words, whatever a link's or a picture's address holds", () => {
+    expect(
+      firstPlainLine(
+        "![The page](https://x.test/Foo_(bar).png) as in [the docs](app/(auth)/a.md).",
+      ),
+    ).toBe("The page as in the docs.");
+    expect(firstPlainLine("![](https://x.test/Foo_(bar).png)\nIt **works** now.")).toBe(
+      "It works now.",
+    );
   });
 
   it("keeps remote screenshots un-fetched at rest and opens a keyboard-navigable lightbox on click", async () => {

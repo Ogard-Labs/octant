@@ -340,7 +340,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "event-sources" && request.method === "GET") {
         if (!principalActsAsHostPerson(context.principal))
           return failureResponse(
-            "Configure event sources from a window on this host or a device you paired there.",
+            "Configure event sources from a window on this computer or a device you paired at Full access.",
             403,
             origin,
           );
@@ -381,7 +381,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "finish-wait-targets" && request.method === "GET") {
         if (!canArmFinishWaitPrincipal(context.principal)) {
           return failureResponse(
-            "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+            "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
             403,
             origin,
           );
@@ -613,7 +613,7 @@ async function handleWebhookDeliveries(
 ): Promise<Response> {
   if (!principalActsAsHostPerson(context.principal))
     return failureResponse(
-      "Open webhook deliveries from a window on this host or a device you paired there.",
+      "Open webhook deliveries from a window on this computer or a device you paired at Full access.",
       403,
       origin,
     );
@@ -852,7 +852,7 @@ async function handleCommand(
     return jsonResponse(
       commandFailure(
         "unauthorized",
-        "Change a file automation's activity history from an Octant window on this host or a device you paired there.",
+        "Change a file automation's activity history from an Octant window on this computer or a device you paired at Full access.",
       ),
       200,
       origin,
@@ -911,7 +911,9 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure an event automation from a window on this host or a device you paired there.",
+          command.kind === "update-automation" && command.rearmEvents === true
+            ? "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access."
+            : "Configure an event automation from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -954,14 +956,7 @@ async function handleCommand(
       ) !== undefined ||
       !current()
     )
-      return jsonResponse(
-        commandFailure(
-          "blocked",
-          "The selected event source is unavailable or changed. Check its connection and filters. Source changes require explicit re-arm.",
-        ),
-        200,
-        origin,
-      );
+      return jsonResponse(commandFailure("blocked", eventSourceRefusal(checked)), 200, origin);
     command = { ...checked, definition: eventPreparation.definition };
   }
   if (command.kind === "rearm-file-automation") {
@@ -972,7 +967,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Re-arm this file automation from an Octant window on this host or a device you paired there.",
+          "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1011,7 +1006,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "stale-version",
-            "The input review or its authority changed. Refresh it before re-arming.",
+            "This review is out of date. Refresh, look at the files again, then turn the automation on.",
           ),
           200,
           origin,
@@ -1039,7 +1034,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure a file automation from an Octant window on this host or a device you paired there.",
+          "Configure a file automation from an Octant window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1128,7 +1123,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1240,7 +1235,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "unauthorized",
-            "Only a local window or a device paired at Full access can update a thread-finished wait.",
+            "Only you can change a wait for another thread, from a window on this computer or a device you paired at Full access.",
           ),
           200,
           origin,
@@ -1257,7 +1252,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1407,7 +1402,7 @@ async function handleProposalDecision(
           return refuse(
             armed.kind === "automation-command-failed"
               ? armed
-              : commandFailure("invalid", "The finish wait was not armed."),
+              : commandFailure("invalid", "The wait could not be set up. Try again."),
           );
         }
         claimed.settle({ status: "confirmed", automationId: armed.automation.id });
@@ -1884,7 +1879,7 @@ async function armThreadFinishFollowUp(
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
       "unauthorized",
-      "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+      "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
     );
   }
   const armedAt = new Date(nowMs).toISOString() as UtcTimestamp;
@@ -1973,7 +1968,7 @@ async function armRoutineFinishWait(
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
       "unauthorized",
-      "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+      "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
     );
   }
   if (dependencies.historyAvailable?.() === false) {
@@ -2190,7 +2185,7 @@ function turnPrincipalCurrent(
 function armerChanged(): AutomationCommandFailure {
   return commandFailure(
     "unauthorized",
-    "The window or paired device authority changed while arming this wait.",
+    "Your access from this window or device changed while the wait was being set up. Try again.",
   );
 }
 
@@ -2631,6 +2626,24 @@ function routineCommandRunsAboveDeviceGrant(
       runsIn(placed.draft, placed.threadId ?? current?.originThreadId),
     ),
   );
+}
+
+/**
+ * What helps when the host cannot take a command's event source. An edit keeps
+ * the source and, except for a webhook's, the filters the automation began on.
+ */
+function eventSourceRefusal(
+  command: Extract<AutomationCommand, { readonly kind: "create-automation" | "update-automation" }>,
+): string {
+  if (command.kind === "update-automation" && command.rearmEvents === true)
+    return "Octant could not check this source. Finish and review the threads it has started, check its connection, then turn the automation on again.";
+  const unusable = "Octant could not use this event source. Check its connection and filters.";
+  if (command.kind === "create-automation") return unusable;
+  const { trigger } = command.definition;
+  return trigger.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+    ? `${unusable} To watch another source, make a new automation.`
+    : `${unusable} To watch another source or use other filters, make a new automation.`;
 }
 
 function commandFailure(

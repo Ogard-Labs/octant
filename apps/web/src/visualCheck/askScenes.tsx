@@ -3,6 +3,7 @@ import type {
   AgentRunClient,
   AgentRunParentSummaryResponse,
 } from "@octant/client-runtime/agent-run-client";
+import type { AutomationClient } from "@octant/client-runtime/automation-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import {
   decodeAgentRunConversationResponse,
@@ -12,6 +13,7 @@ import {
   decodeNativeHarnessQuestion,
   decodeNativeHarnessSessionView,
   decodeProjectMemoryProposal,
+  decodeRoutineFinishWaitProposal,
   type AgentRunConversationResponse,
   type NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -20,6 +22,7 @@ import type { ThreadSecretRequestCard } from "@octant/contracts/thread-secrets";
 import type { ReactNode } from "react";
 import type { ChildRunInteractionsClient } from "../agents/ChildRunRequests";
 import { SubagentThread } from "../agents/SubagentThread";
+import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { CredentialRequestCard } from "../credentials/CredentialRequestCard";
 import { ThreadSecretCard } from "../credentials/ThreadSecretCard";
 import { ThreadHarnessApproval } from "../harness/ThreadHarnessApproval";
@@ -89,6 +92,9 @@ const STAGING_SIGN_IN: ThreadSecretRequestCard = {
 
 /** The scene's window takes no answer; a card that sent one would say so. */
 const answerSecret = async () => ({ status: "not-taken" as const });
+
+/** The sign-in with one masked field, for a scene of a thread somewhere else. */
+export const signInAsk = <ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />;
 
 /** A one-use token for a service Octant calls on the thread's behalf. */
 const TRACKER_TOKEN: CredentialRequest = {
@@ -427,6 +433,29 @@ function HelperThread(props: { readonly answered: boolean }) {
   );
 }
 
+/** An agent's proposal to go on here once another thread has finished its turn. */
+const WAIT_PROPOSAL = decodeRoutineFinishWaitProposal({
+  kind: "routine-finish-wait-proposal",
+  proposalId: "00000000-0000-4000-8000-000000000c01",
+  threadId: THREAD_ID,
+  mode: "code",
+  projectId: "00000000-0000-4000-8000-000000000901",
+  displayName: "Continue once the build is fixed",
+  action: "same-thread",
+  taskPrompt: "The build is fixed. Rebase this branch and run the checks again.",
+  targetThreadId: "7f3a1c20-0000-4000-8000-000000000c02",
+  targetMode: "code",
+  targetProjectId: "00000000-0000-4000-8000-000000000901",
+  condition: "turn-finished",
+  expiresAt: "2026-08-25T09:00:00.000Z",
+  requestedAt: "2026-08-18T08:59:00.000Z",
+});
+
+const waitProposals: Pick<AutomationClient, "decideProposal" | "listProposals"> = {
+  listProposals: async () => [WAIT_PROPOSAL],
+  decideProposal: async () => Promise.reject(new Error(REFUSED)),
+};
+
 interface AskRenderer {
   readonly id: string;
   readonly render: () => ReactNode;
@@ -478,6 +507,14 @@ export function askRenderers(
       id: "token-card",
       render: () =>
         thread(<CredentialRequestCard answer={async () => false} card={TRACKER_TOKEN} />),
+    },
+    {
+      id: "thread-wait-card",
+      render: () =>
+        thread(
+          <RoutineProposalPrompt client={waitProposals} threadId={THREAD_ID} turnActive={false} />,
+        ),
+      settled: drawn(".thread-pending-requests [data-ask-kind='proposal']"),
     },
     {
       // The pane supplies the lead's approval to the stack, as WorkspaceView does.

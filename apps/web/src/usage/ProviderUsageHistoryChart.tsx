@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import type { LocalUsageHistoryResponse } from "@octant/contracts";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import type { LocalUsageHistoryDay, LocalUsageHistoryResponse } from "@octant/contracts";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   axisValue,
-  historyProviderColor,
   historyProviderName,
+  historySeries,
+  historySeriesHue,
+  HISTORY_SERIES_ORDER,
   dollars,
   formatDay,
   type HistoryMetric,
   type HistoryCostBasis,
+  type HistorySeries,
 } from "./usageHistoryPresentation";
 import {
   usageCalendarDays as calendarDays,
@@ -19,6 +22,67 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 const PLOT_START = 64;
 const PLOT_TOP = 36;
 const BASELINE = 204;
+const MAX_BAR = 34;
+/** The page's ground between two parts of a day's bar. */
+const BAR_GAP = 2;
+/** How far the open end of a bar reaches over what is known of the day. */
+const OPEN_END = 9;
+const OPEN_WORDS = "Some costs unknown";
+const barRound = (width: number) => Math.min(4, width / 4);
+
+/** A part's own hue, for the stylesheet to draw as the theme's style asks. */
+function seriesStyle(part: HistorySeries): CSSProperties {
+  return { "--usage-series-hue": historySeriesHue(part) } as CSSProperties;
+}
+
+/** The dot that names a part of the chart, in the colour and the texture it is drawn in. */
+export function HistorySwatch(props: { readonly part: HistorySeries }) {
+  return (
+    <span
+      className="provider-history__swatch"
+      data-series={props.part}
+      style={seriesStyle(props.part)}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * The end of a bar whose day has a cost nobody can give: the dashed outline of
+ * one more part, with no bottom edge. It says there is more, not how much.
+ */
+function OpenEnd(props: {
+  readonly left: number;
+  readonly bottom: number;
+  readonly width: number;
+}) {
+  const { left, bottom, width } = props;
+  const round = Math.max(0, barRound(width) - 0.5);
+  const side = OPEN_END - 0.5 - round;
+  const across = width - 1 - 2 * round;
+  const length = 2 * side + across + Math.PI * round;
+  return (
+    <path
+      className="provider-history__open-end"
+      d={`M${left + 0.5} ${bottom}v${-side}a${round} ${round} 0 0 1 ${round} ${-round}h${across}a${round} ${round} 0 0 1 ${round} ${round}v${side}`}
+      // An odd number of pieces, so the dashes start and end alike on both sides.
+      pathLength={2 * Math.round(length / 5) + 1}
+    />
+  );
+}
+
+/**
+ * What stands for a cost the chosen source has no figure for. One that the
+ * other source has is not unknown, so it says which kind it is.
+ */
+function missingCost(cost: LocalUsageHistoryDay["cost"], basis: HistoryCostBasis): string {
+  const estimate = basis === "apiEstimateUsd";
+  return (estimate ? cost.providerRecordedUsd : cost.apiEstimateUsd) === undefined
+    ? "Unavailable"
+    : estimate
+      ? "Recorded cost only"
+      : "Estimate only";
+}
 
 /** The day table carries the same readings for people who cannot use the chart. */
 export function ProviderUsageHistoryChart(props: {
@@ -28,6 +92,8 @@ export function ProviderUsageHistoryChart(props: {
   readonly loading: boolean;
 }) {
   const display = useSettingsDisplay();
+  // useId yields characters a url(#…) reference cannot carry.
+  const hatchId = `usage-hatch-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const chart = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(700);
   /** The day being read, by pointer or keyboard. */
@@ -62,30 +128,60 @@ export function ProviderUsageHistoryChart(props: {
   const reported = new Set(rows.map((row) => row.day));
   const firstReport = days.find((day) => reported.has(day));
   const lastReport = days.findLast((day) => reported.has(day));
-  const valueOf = (row: (typeof rows)[number]) =>
+  const valueOf = (row: LocalUsageHistoryDay) =>
     props.metric === "tokens" ? row.totals.totalTokens : row.cost[props.basis];
-  const series = (props.data?.providers ?? []).map((provider, index) => {
+  const series = (props.data?.providers ?? []).map((provider) => {
     const own = new Map(
       rows.filter((row) => row.providerKey === provider.key).map((row) => [row.day, row]),
     );
     return {
       key: provider.key,
       name: display.label(historyProviderName(provider.key, provider.label)),
-      index,
-      // No record and a record with no price both leave a gap. Only the latter
+      part: historySeries(provider.key),
+      // No record and a record with no figure both leave a gap. Only the latter
       // has a report for this provider when the person inspects the day.
-      values: days.map((day) => {
-        const row = own.get(day);
-        return row === undefined ? null : valueOf(row);
-      }),
+      reports: days.map((day) => own.get(day)),
     };
   });
-  const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
-  const ticks = roundTicks(Math.max(0, ...known));
+  const known = series.some((row) =>
+    row.reports.some((report) => report !== undefined && valueOf(report) !== undefined),
+  );
+  /** Each day's bar from the baseline up; undefined where nobody reported. */
+  const bars = days.map((_day, index) => {
+    const reports = series.flatMap(({ part, reports }) => {
+      const report = reports[index];
+      return report === undefined
+        ? []
+        : [{ part, value: valueOf(report), unpriced: report.cost.unpricedRecordCount }];
+    });
+    return reports.length === 0
+      ? undefined
+      : {
+          parts: HISTORY_SERIES_ORDER.map((part) => ({
+            part,
+            value: reports.reduce(
+              (sum, each) => (each.part === part ? sum + (each.value ?? 0) : sum),
+              0,
+            ),
+          })).filter(({ value }) => value > 0),
+          // A request without a price leaves the day's sum short, also where its
+          // provider has a figure for the others.
+          open: props.metric === "cost" && reports.some(({ unpriced }) => unpriced > 0),
+          zero: reports.every(({ value }) => value === 0),
+        };
+  });
+  const others = series.filter((row) => row.part === "other");
+  const ticks = roundTicks(
+    Math.max(
+      0,
+      ...bars.map((day) => (day?.parts ?? []).reduce((sum, { value }) => sum + value, 0)),
+    ),
+  );
   const top = ticks[ticks.length - 1] ?? 1;
   const gaps = missingRuns(days, reported);
   const band = (plotEnd - PLOT_START) / Math.max(days.length, 1);
-  const pointSize = Math.min(8, Math.max(2, band * 0.85));
+  // Whole pixels, so a narrow bar and the ground beside it stay sharp.
+  const bar = Math.max(1, Math.round(Math.min(MAX_BAR, band * 0.7)));
   const x = (index: number) => PLOT_START + (index + 0.5) * band;
   const y = (value: number) => BASELINE - (value / top) * (BASELINE - PLOT_TOP);
   const label = (value: number) =>
@@ -93,12 +189,14 @@ export function ProviderUsageHistoryChart(props: {
   const readings = (index: number) =>
     !reported.has(days[index] ?? "")
       ? "No report"
-      : series
-          .map((row) => {
-            const value = row.values[index];
-            return `${row.name} ${value === null ? "No report" : value === undefined ? "Unavailable" : label(value)}`;
-          })
-          .join(" · ");
+      : [
+          ...series.map((row) => {
+            const report = row.reports[index];
+            const value = report === undefined ? undefined : valueOf(report);
+            return `${row.name} ${report === undefined ? "No report" : value === undefined ? missingCost(report.cost, props.basis) : label(value)}`;
+          }),
+          ...(bars[index]?.open === true ? [OPEN_WORDS] : []),
+        ].join(" · ");
   const readIndex = reading === undefined ? -1 : days.indexOf(reading);
   const stopDay = stop !== undefined && days.includes(stop) ? stop : lastReport;
   const moveTo = (event: KeyboardEvent<SVGRectElement>, index: number) => {
@@ -136,11 +234,24 @@ export function ProviderUsageHistoryChart(props: {
               : `${reported.size} days reported · ${formatDay(firstReport)} – ${formatDay(lastReport)}`}
           </span>
         )}
-        {known.length > 0 && days.length > reported.size ? (
+        {known && days.length > reported.size ? (
           <span className="provider-history__missing">No report</span>
         ) : null}
+        {known && bars.some((day) => day?.open === true) ? (
+          <span className="provider-history__open">
+            <svg width={12} height={OPEN_END} aria-hidden="true">
+              <OpenEnd left={0} bottom={OPEN_END} width={12} />
+            </svg>
+            {OPEN_WORDS}
+          </span>
+        ) : null}
+        {others.length < 2 ? null : (
+          <span>
+            <HistorySwatch part="other" /> Other: {others.map((row) => row.name).join(", ")}
+          </span>
+        )}
       </figcaption>
-      {known.length === 0 ? (
+      {!known ? (
         <div className="provider-history__chart-empty">
           {props.data === undefined
             ? props.loading
@@ -163,6 +274,24 @@ export function ProviderUsageHistoryChart(props: {
             role="group"
             aria-label={`${props.metric === "tokens" ? "Token usage" : "Cost"} by provider and day. Arrow keys move between days.`}
           >
+            <defs>
+              {HISTORY_SERIES_ORDER.filter((part) => series.some((row) => row.part === part)).map(
+                (part) => (
+                  <pattern
+                    key={part}
+                    id={`${hatchId}-${part}`}
+                    className="provider-history__hatch"
+                    data-series={part}
+                    style={seriesStyle(part)}
+                    patternUnits="userSpaceOnUse"
+                    width={4}
+                    height={4}
+                  >
+                    <path d="M-1 1l2-2M0 4l4-4M3 5l2-2" />
+                  </pattern>
+                ),
+              )}
+            </defs>
             {ticks.map((tick) => (
               <g key={tick}>
                 <line
@@ -195,37 +324,70 @@ export function ProviderUsageHistoryChart(props: {
                 y2={BASELINE}
               />
             ))}
-            {series.map((row) => (
-              <g
-                key={row.key}
-                className="provider-history__series"
-                data-series={row.index % 6}
-                style={seriesStyle(row.key)}
-                aria-hidden="true"
-              >
-                {row.values.map((value, index) =>
-                  typeof value === "number" ? (
-                    <rect
-                      key={days[index]}
-                      className="provider-history__point"
-                      x={x(index) - pointSize / 2}
-                      y={y(value) - pointSize / 2}
-                      width={pointSize}
-                      height={pointSize}
-                    />
-                  ) : null,
-                )}
-              </g>
-            ))}
             {readIndex < 0 ? null : (
-              <line
-                className="provider-history__guide"
-                x1={x(readIndex)}
-                x2={x(readIndex)}
-                y1={PLOT_TOP}
-                y2={BASELINE}
+              <rect
+                className="provider-history__reading"
+                x={PLOT_START + readIndex * band}
+                y={PLOT_TOP}
+                width={band}
+                height={BASELINE - PLOT_TOP}
               />
             )}
+            {bars.map((day, index) => {
+              if (day === undefined) return null;
+              const left = Math.round(x(index) - bar / 2);
+              const segments = stackSegments(day.parts, top);
+              const summit = segments[segments.length - 1]?.y;
+              return (
+                <g
+                  key={days[index]}
+                  className="provider-history__bar"
+                  data-quiet={(readIndex >= 0 && readIndex !== index) || undefined}
+                  aria-hidden="true"
+                >
+                  <g
+                    className="provider-history__parts"
+                    style={
+                      { "--usage-bar-round": `${day.open ? 0 : barRound(bar)}px` } as CSSProperties
+                    }
+                  >
+                    {segments.map((segment) => (
+                      <rect
+                        key={segment.part}
+                        className="provider-history__segment"
+                        data-series={segment.part}
+                        style={
+                          {
+                            ...seriesStyle(segment.part),
+                            "--usage-series-hatch": `url(#${hatchId}-${segment.part})`,
+                          } as CSSProperties
+                        }
+                        x={left}
+                        y={segment.y}
+                        width={bar}
+                        height={segment.height}
+                      />
+                    ))}
+                    {day.zero && !day.open ? (
+                      <rect
+                        className="provider-history__zero"
+                        x={left}
+                        y={BASELINE - 2}
+                        width={bar}
+                        height={2}
+                      />
+                    ) : null}
+                  </g>
+                  {day.open ? (
+                    <OpenEnd
+                      left={left}
+                      bottom={summit === undefined ? BASELINE : summit - BAR_GAP}
+                      width={bar}
+                    />
+                  ) : null}
+                </g>
+              );
+            })}
             <g onPointerLeave={() => setReading(undefined)}>
               {days.map((day, index) => (
                 <rect
@@ -296,7 +458,12 @@ export function ProviderUsageHistoryChart(props: {
                       </td>
                       <td>{row.totals.totalTokens.toLocaleString("en")}</td>
                       {display.enabled ? null : (
-                        <td>{cost === undefined ? "Unavailable" : dollars(cost)}</td>
+                        <td>
+                          {cost === undefined ? missingCost(row.cost, props.basis) : dollars(cost)}
+                          {row.cost.unpricedRecordCount > 0 && row.cost.pricedRecordCount > 0 ? (
+                            <small>{OPEN_WORDS}</small>
+                          ) : null}
+                        </td>
                       )}
                     </tr>
                   );
@@ -325,7 +492,33 @@ function missingRuns(
   return runs;
 }
 
-function seriesStyle(providerKey: string): CSSProperties | undefined {
-  const color = historyProviderColor(providerKey);
-  return color === undefined ? undefined : ({ "--usage-provider-color": color } as CSSProperties);
+/**
+ * Where each part of a day's bar stands, from the baseline up. The ground
+ * between two parts is cut from the upper one, or from the one under it when
+ * the upper is too thin to give it, so the bar keeps its own height.
+ */
+function stackSegments(
+  parts: ReadonlyArray<{ readonly part: HistorySeries; readonly value: number }>,
+  top: number,
+): ReadonlyArray<{ readonly part: HistorySeries; readonly y: number; readonly height: number }> {
+  const segments: Array<{ part: HistorySeries; y: number; height: number }> = [];
+  let sum = 0;
+  let below = BASELINE;
+  for (const { part, value } of parts) {
+    sum += value;
+    // A part that was reported is never thinner than a line.
+    const y = Math.min(below - 1, Math.round(BASELINE - (sum / top) * (BASELINE - PLOT_TOP)));
+    const segment = { part, y, height: below - y };
+    const under = segments[segments.length - 1];
+    if (under !== undefined) {
+      if (segment.height > BAR_GAP) segment.height -= BAR_GAP;
+      else if (under.height > BAR_GAP) {
+        under.y += BAR_GAP;
+        under.height -= BAR_GAP;
+      }
+    }
+    segments.push(segment);
+    below = y;
+  }
+  return segments;
 }

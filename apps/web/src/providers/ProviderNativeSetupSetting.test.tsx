@@ -32,6 +32,10 @@ describe("A provider's own memory", () => {
     const toggle = screen.getByRole("switch", { name: "Use Codex work’s own memory" });
     expect(toggle).toBeChecked();
     expect(rowOf(toggle)).toHaveTextContent(/On by default/);
+    // Outside Strict Codex writes its memory after every turn, a text conversation's too.
+    expect(rowOf(toggle)?.querySelector(".setrow-hint")).toHaveTextContent(
+      "Lets Codex keep its own memory from this account’s threads and text conversations.",
+    );
     expect(rowOf(toggle)).toHaveTextContent(
       /Under Strict, memory stays off in text conversations and with Plan access because it writes in the background/,
     );

@@ -39,6 +39,14 @@ export interface PendingRequestFreshness {
   readonly feedRevision: number;
   readonly settings: unknown;
   readonly workspace: unknown;
+  /**
+   * The threads on the Zen desk in front, which this window answers for too. A
+   * change reads the list again and clears nothing, because an answer half
+   * written in the Inbox stands in a row that clearing would take away. What
+   * the window no longer reaches stays until that read lands, and the host
+   * checks each answer.
+   */
+  readonly desk?: unknown;
 }
 
 export type PendingRequestRead =
@@ -101,7 +109,7 @@ export function usePendingRequests(
   const explicitRefreshRef = useRef(false);
   const queue = useRef<ReadQueue | undefined>(undefined);
   const observed = useRef<{ run: string; modes: Set<WaitingAsk["mode"]> } | undefined>(undefined);
-  const { feedRevision, settings, workspace } = freshness;
+  const { desk, feedRevision, settings, workspace } = freshness;
   const scopeSettings = decisionScope === undefined ? undefined : settings;
   const scopeWorkspace = decisionScope === undefined ? undefined : workspace;
   useEffect(() => {
@@ -188,7 +196,7 @@ export function usePendingRequests(
   }, [client, decisionScope, scopeSettings, scopeWorkspace]);
   useEffect(() => {
     queue.current?.request();
-  }, [client, decisionScope, feedRevision, nudge, settings, workspace]);
+  }, [client, decisionScope, desk, feedRevision, nudge, settings, workspace]);
   const refresh = useCallback(() => {
     explicitRefreshRef.current = true;
     setNudge((current) => current + 1);

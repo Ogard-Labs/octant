@@ -6,10 +6,12 @@ import {
   decodeNativeHarnessRoutingSettings,
   decodeNativeHarnessSlotCandidate,
   decodeProviderObservedState,
+  decodePullRequestReviewProjectView,
   LOCAL_HOST_ID,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type NativeHarnessRoutingSettings,
   type ProviderInstance,
+  type PullRequestReviewProjectView,
 } from "@octant/contracts";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -22,12 +24,13 @@ import {
   modelRoleProviderOptions,
   nativeHarnessReadinessById,
 } from "../harness/modelRoleOptions";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import type { ProviderController } from "../providers/useProviderController";
 import { EXAMPLE_REVIEW_FLOWS } from "../reviewFlows/reviewFlowEdits";
 import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
 import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
 import { SettingsView } from "../shell/SettingsView";
-import { USAGE_LIMIT_ACCOUNTS, VISUAL_NOW } from "./fixtures";
+import { pullRequestReviewClient, USAGE_LIMIT_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
 
@@ -218,14 +221,14 @@ async function reviewFlowsInView(): Promise<void> {
   document.querySelector(".review-flows")?.scrollIntoView(options);
 }
 
-function ReviewFlowsScene() {
+function ReviewFlowsScene(props: { readonly rolesClient?: NativeHarnessClient }) {
   return (
     <SettingsView
       agentRunSettingsClient={agentRunSettingsClient}
       checkoutThreadController={checkoutThreadController}
       initialDeepLink={{ section: "orchestration" }}
       nativeBoundsAvailable
-      nativeHarnessClient={nativeHarnessClient}
+      nativeHarnessClient={props.rolesClient ?? nativeHarnessClient}
       onResetLayout={noop}
       onResetNativeBounds={noop}
       onSearchChange={noop}
@@ -236,6 +239,24 @@ function ReviewFlowsScene() {
       settings={defaultShellSettings()}
       sidebarVibrancySupported
     />
+  );
+}
+
+/** What a window reads of the roles on a new computer, where none is chosen. */
+const NO_ROLES = {
+  perThread: false,
+  settings: "thread-model",
+  rolesSetUp: false,
+  builderSetUp: false,
+} as const;
+
+/** The same page there: Automatic worker review asks for a Builder first. */
+function CoordinatorsScene() {
+  const none = { ...modelRoles(), configuration: { slots: [], jobSlots: [] } };
+  return (
+    <AgentsModelSettingsContext value={NO_ROLES}>
+      <ReviewFlowsScene rolesClient={{ ...nativeHarnessClient, routing: async () => none }} />
+    </AgentsModelSettingsContext>
   );
 }
 
@@ -397,15 +418,71 @@ async function projectMemoryInView(): Promise<void> {
   await drawn(".project-overview__memory .memory-row")();
 }
 
-async function projectModelsInView(): Promise<void> {
+/** Opens one of the rows on the page's Settings tab. */
+async function projectPageRow(label: string): Promise<void> {
   await projectPageTab("Settings");
-  const row = 'button[aria-label="Manage Models"]';
+  const row = `button[aria-label="Manage ${label}"]`;
   await drawn(row)();
   const toggle = document.querySelector<HTMLElement>(row);
   // The scene settles twice under StrictMode, and a second press would shut it.
   if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+}
+
+async function projectModelsInView(): Promise<void> {
+  await projectPageRow("Models");
   await drawn(".project-model-roles__choice")();
   document.querySelector(".project-model-roles")?.scrollIntoView({ block: "start" });
+}
+
+/** The workers' part of the Project's row, down to the review that waits on a Builder. */
+async function projectWorkersInView(): Promise<void> {
+  await projectPageRow("Coordinator and workers");
+  await drawn('[aria-label="Automatic worker review"] .code-project-planner__controls > button')();
+}
+
+async function projectReviewerInView(): Promise<void> {
+  await projectPageRow("Pull request reviewer");
+  await drawn(".pr-reviewer-settings .callout")();
+  document.querySelector(".pr-reviewer-settings")?.scrollIntoView({ block: "center" });
+}
+
+/** What the host answers for a Project whose pull requests live on GitLab, beside what is saved. */
+function reviewerOnGitlab(saved?: PullRequestReviewProjectView) {
+  return {
+    ...pullRequestReviewClient(),
+    queryProject: () =>
+      Promise.reject(
+        Object.assign(new Error("The reviewer does not run on GitLab merge requests yet."), {
+          reason: "unsupported",
+          saved,
+        }),
+      ),
+  };
+}
+
+const REVIEWER_ON_GITLAB = reviewerOnGitlab();
+
+/** The same Project, whose reviewer was turned on before it moved there. */
+const REVIEWER_LEFT_ON_GITLAB = reviewerOnGitlab(
+  decodePullRequestReviewProjectView({
+    settings: {
+      projectId: PROJECT,
+      enabled: true,
+      route: { providerInstanceId: USAGE_LIMIT_ACCOUNTS[2]?.id, modelId: "gpt-5" },
+      postSummaryComment: true,
+      version: 1,
+    },
+    offeredReviewers: [],
+  }),
+);
+
+/** The Project page on a computer with no model roles. */
+function ProjectWorkersScene() {
+  return (
+    <AgentsModelSettingsContext value={NO_ROLES}>
+      <ProjectPageScene />
+    </AgentsModelSettingsContext>
+  );
 }
 
 /** A Project's page over the same providers, for its Models. */
@@ -429,6 +506,13 @@ export const REVIEW_FLOWS_RENDERERS = [
     id: "settings-review-flows",
     render: () => <ReviewFlowsScene />,
     settled: reviewFlowsInView,
+  },
+  {
+    id: "settings-coordinators",
+    render: () => <CoordinatorsScene />,
+    settled: drawn(
+      '[data-setting-id="code-coordinator-auto-review"] .setrow-control .row > button',
+    ),
   },
   {
     id: "coordinator-model-routing",
@@ -459,5 +543,20 @@ export const REVIEW_FLOWS_RENDERERS = [
     id: "project-page-memory",
     render: () => <ProjectModelsScene />,
     settled: projectMemoryInView,
+  },
+  {
+    id: "project-page-workers",
+    render: () => <ProjectWorkersScene />,
+    settled: projectWorkersInView,
+  },
+  {
+    id: "project-page-reviewer-gitlab",
+    render: () => <ProjectPageScene pullRequestReviewClient={REVIEWER_ON_GITLAB} />,
+    settled: projectReviewerInView,
+  },
+  {
+    id: "project-page-reviewer-gitlab-on",
+    render: () => <ProjectPageScene pullRequestReviewClient={REVIEWER_LEFT_ON_GITLAB} />,
+    settled: projectReviewerInView,
   },
 ];

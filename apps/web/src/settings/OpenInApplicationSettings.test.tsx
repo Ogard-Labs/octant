@@ -34,6 +34,13 @@ describe("OpenInApplicationSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(["finder", "vscode"]);
   });
 
+  it("says where to choose the apps when this window cannot list them", () => {
+    render(<OpenInApplicationSettings applications={["vscode"]} onChange={vi.fn()} />);
+
+    expect(screen.getByText(/You choose these apps in the Octant app on a Mac\./)).toBeVisible();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
   it("steps the arrows over a saved app that is not detected here", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

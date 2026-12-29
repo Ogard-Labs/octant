@@ -220,6 +220,21 @@ describe("importing a theme file whose photos this computer lacks", () => {
     expect(result.settings.appBackground).not.toHaveProperty("previous");
   });
 
+  it("writes a ground into a theme file without the grounds left before it", () => {
+    const written = file({
+      appBackground: {
+        kind: "flowing",
+        motion: "still",
+        remembered: { photo: { backgroundId: PHOTO, print: { effect: "dither" } } },
+      },
+    });
+    expect(JSON.stringify(written)).not.toContain(PHOTO);
+    const result = importThemeSettings(written, { photoIds: new Set() });
+    expect(result.missing).toEqual([]);
+    expect(result.settings.appBackground).toMatchObject({ kind: "flowing", motion: "still" });
+    expect(result.settings.appBackground).not.toHaveProperty("remembered");
+  });
+
   it("drops a missing Picture photo and keeps the Pixels ground", () => {
     const result = importThemeSettings(
       file({ appBackground: { kind: "pixels", scene: "picture", backgroundId: PHOTO } }),

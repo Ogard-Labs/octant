@@ -42,7 +42,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { type ConfirmQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantFieldError } from "../ui/base/OctantField";
+import { OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { formatBytes } from "../ui/formatBytes";
@@ -124,7 +124,7 @@ type BackupState =
 
 const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceMode"], string>> = {
   desktop: "Desktop app",
-  foreground: "Foreground run",
+  foreground: "octant server run",
   web: "Web session",
   service: "Managed service",
 };
@@ -637,10 +637,10 @@ export function HostDataSettingsSection({
                   </OctantFieldError>
                 )
               }
+              label={<OctantFieldLabel htmlFor={backupLabelId}>Name (optional)</OctantFieldLabel>}
               onAdd={() => void runBackup()}
             >
               <OctantInput
-                aria-label="Backup label"
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
@@ -649,7 +649,7 @@ export function HostDataSettingsSection({
                 id={backupLabelId}
                 maxLength={32}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                // The placeholder shows the form a label takes; a word that is
+                // The placeholder shows the form a name takes; a word that is
                 // not one is no misspelling to underline.
                 placeholder="before-upgrade"
                 spellCheck={false}

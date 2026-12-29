@@ -11,10 +11,12 @@ import {
 import {
   columnFloor,
   columnShare,
+  hasHeadingOver,
   isDarkPage,
   readContentColumns,
   readSidebarColumns,
-  readStageStart,
+  stageOver,
+  watchScreenOver,
 } from "./appBackdropColumn";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { createScene, type SceneKind, type SceneSample } from "./appBackdropScenes";
@@ -322,6 +324,7 @@ export function runMovingPrint(
   let scene: ReturnType<typeof createScene> | undefined;
   let shares = new Float32Array(0);
   let sceneRows = 0;
+  let lead = 0;
   let ripples: ReadonlyArray<Ripple> = [];
   let waves: CellWave[] = [];
   let blockColumns = 1;
@@ -338,6 +341,7 @@ export function runMovingPrint(
   const sample: SceneSample = { ink: 0, glow: 0 };
   const toned: Toned = { accent: false, alpha: 0 };
   const ridges = source.scene === "ridges";
+  const stage = stageOver(canvas);
 
   // The ink and accent only move when the theme rewrites the root element,
   // which the observer below reports, so they are read then, not per frame.
@@ -373,10 +377,18 @@ export function runMovingPrint(
     const rect = canvas.getBoundingClientRect();
     const nextColumns = Math.max(1, Math.ceil(rect.width / cell));
     const nextRows = Math.max(1, Math.ceil(rect.height / cell));
-    const stageStart = readStageStart(canvas);
+    const stageStart = stage?.getBoundingClientRect().left;
     const contentColumn = readContentColumns(canvas, nextColumns * cell);
     const sidebarColumn = readSidebarColumns(canvas);
     const innerHeight = window.innerHeight;
+
+    // A ground that runs under the sidebar is composed for the start screen's
+    // own stage, which begins where the sidebar ends. The picture then stands
+    // still under Home and a sidebar that opens; only its calm follows the words.
+    if (nextColumns !== columns || nextRows !== rows) {
+      lead =
+        stageStart === undefined ? 0 : Math.max(0, Math.round((stageStart - rect.left) / cell));
+    }
 
     canvasWidth = rect.width;
     canvasHeight = rect.height;
@@ -403,14 +415,10 @@ export function runMovingPrint(
     // and its calm are measured against the window, not the page.
     const visibleHeight = Math.min(rows * cell, innerHeight || rows * cell);
     sceneRows = Math.max(1, Math.min(rows, Math.ceil(visibleHeight / cell)));
-    // A ground that runs under the sidebar is composed for the start screen's
-    // own stage, which begins where the sidebar ends.
-    const lead =
-      stageStart === undefined ? 0 : Math.max(0, Math.round((stageStart - rect.left) / cell));
     scene =
       source.scene === undefined
         ? undefined
-        : createScene(source.scene, columns, sceneRows, source.seed, lead);
+        : createScene(source.scene, columns, sceneRows, source.seed, lead, hasHeadingOver(canvas));
     // A scene is calmed behind the start screen's content column, across its
     // full height; a colour picture keeps every cell.
     shares = new Float32Array(columns);
@@ -615,6 +623,7 @@ export function runMovingPrint(
   const observer =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
   observer?.observe(canvas);
+  if (stage !== null) observer?.observe(stage);
   const screenObserver =
     typeof IntersectionObserver === "undefined"
       ? undefined
@@ -627,13 +636,17 @@ export function runMovingPrint(
         });
   screenObserver?.observe(canvas);
   const stopPixelRatio = watchDisplayPixelRatio(scheduleRefit);
+  const stopScreenOver = watchScreenOver(canvas, refit);
   // The ink and accent are copied into pixels, so a theme switch redraws.
   const themeObserver =
     typeof MutationObserver === "undefined"
       ? undefined
       : new MutationObserver(() => {
           if (!begun || stopped) return;
+          const wasDark = isDarkPage(ink);
           if (!readTheme()) return;
+          // A flip between a dark and a pale page changes how far the column calms.
+          if (isDarkPage(ink) !== wasDark) fit();
           draw(performance.now());
         });
   themeObserver?.observe(document.documentElement, {
@@ -653,6 +666,7 @@ export function runMovingPrint(
     observer?.disconnect();
     screenObserver?.disconnect();
     stopPixelRatio();
+    stopScreenOver();
     themeObserver?.disconnect();
     delete canvas.dataset["ready"];
   };

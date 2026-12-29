@@ -12,7 +12,7 @@ import type {
   ThreadSecretLifetime,
   ThreadSecretRequestCard,
 } from "@octant/contracts/thread-secrets";
-import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
+import { secretAnswerCover, type SecretAnswerCover } from "@octant/domain/secret-guard-policy";
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
@@ -114,6 +114,8 @@ function SecretCard(
   const [shown, setShown] = useState<Readonly<Record<string, boolean>>>({});
   const [lifetime, setLifetime] = useState(card.defaultLifetime);
   const [sending, setSending] = useState(false);
+  // What was known of the answers sent, whose fields stand empty until the card leaves.
+  const [sent, setSent] = useState<ReadonlyArray<SecretAnswerCover>>();
   const inFlight = useRef(false);
   const [note, setNote] = useState<string>();
   const busy = sending || card.state === "saving";
@@ -122,20 +124,20 @@ function SecretCard(
   const complete = card.fields.every(
     ({ name }) => remembered[name] !== undefined || (values[name] ?? "").trim() !== "",
   );
-  const tooPlain = card.fields.some(({ name, secret }) => {
-    const value = values[name] ?? "";
-    return (
-      secret &&
-      remembered[name] === undefined &&
-      value.trim() !== "" &&
-      !isHoldableSecretValue(value)
-    );
-  });
+  const hidden =
+    sent ??
+    card.fields
+      .filter(({ secret }) => secret)
+      .map(({ name, label }) =>
+        // Nothing can be seen of a remembered value.
+        secretAnswerCover(label, remembered[name] === undefined ? (values[name] ?? "") : undefined),
+      );
 
   const send = async (answer: ThreadSecretAnswer) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSending(true);
+    setSent(hidden);
     setNote(undefined);
     try {
       const deliver = () => answerMobileThreadSecretCard({ transport, threadId, answer });
@@ -226,7 +228,10 @@ function SecretCard(
                 <Choice
                   disabled={busy}
                   label={t("Enter it")}
-                  onPress={() => setRemembered((now) => without(now, field.name))}
+                  onPress={() => {
+                    setSent(undefined);
+                    setRemembered((now) => without(now, field.name));
+                  }}
                   selected={chosen === undefined}
                 />
                 {offered.map((entry) => (
@@ -235,6 +240,7 @@ function SecretCard(
                     key={entry.id}
                     label={t`Remembered ${entry.name}`}
                     onPress={() => {
+                      setSent(undefined);
                       setValues((now) => without(now, field.name));
                       setRemembered((now) => ({ ...now, [field.name]: entry.id }));
                     }}
@@ -254,6 +260,7 @@ function SecretCard(
                   maxLength={4096}
                   onChangeText={(value) => {
                     setNote(undefined);
+                    setSent(undefined);
                     setValues((now) => ({ ...now, [field.name]: value }));
                   }}
                   placeholder={field.placeholder}
@@ -289,11 +296,6 @@ function SecretCard(
           {t("An account password unlocks that whole computer, not only what the agent asked for.")}
         </Text>
       ) : null}
-      {tooPlain ? (
-        <Text style={caption}>
-          {t("Too short to hide if a command prints it. A longer value is hidden.")}
-        </Text>
-      ) : null}
       <Text style={caption}>{t("Keep for")}</Text>
       <View accessibilityRole="radiogroup" style={styles.choices}>
         {card.lifetimes.map((value) => (
@@ -306,15 +308,7 @@ function SecretCard(
           />
         ))}
       </View>
-      <Text style={caption}>
-        {card.delivery === "handle"
-          ? t("Kept out of messages. Only an Octant tool can use it.")
-          : card.delivery === "environment"
-            ? t(
-                "Kept out of messages. Octant passes it only as a variable to commands in this thread, with no file on disk.",
-              )
-            : t("Kept out of messages. Commands in this thread can read it while it lasts.")}
-      </Text>
+      <Text style={caption}>{privacyNote(card, hidden)}</Text>
       <ApprovalDecisionButtons
         allowDisabled={!complete}
         allowLabel={t("Save securely")}
@@ -358,6 +352,28 @@ function Choice(props: {
       </Text>
     </Pressable>
   );
+}
+
+/**
+ * What the card can promise to keep out of messages, then who can use it. A
+ * field that shows what is typed is promised nothing: if a command prints it,
+ * the thread shows it. Nor is a hidden answer the host may not hide, and the
+ * warning for one too short to hide takes the promise's place.
+ */
+function privacyNote(card: Card, hidden: ReadonlyArray<SecretAnswerCover>): string {
+  const use =
+    card.delivery === "handle"
+      ? t("Only an Octant tool can use it.")
+      : card.delivery === "environment"
+        ? t("Octant passes it only as a variable to commands in this thread, with no file on disk.")
+        : t("Commands in this thread can read it while it lasts.");
+  if (hidden.includes("too-short")) return `${t("Too short to hide.")} ${use}`;
+  if (hidden.length === 0 || hidden.includes("unknown")) return use;
+  const kept =
+    hidden.length === card.fields.length
+      ? t("Kept out of messages.")
+      : t("Hidden fields are kept out of messages.");
+  return `${kept} ${use}`;
 }
 
 /** The names a card's fields were saved under carry the request's, unless it has one unnamed value. */

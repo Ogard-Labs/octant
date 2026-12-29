@@ -212,9 +212,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Execution profile", "Work default");
     await chooseLabeledOption("Authority profile", "Ask first Work");
     // The effective authority is summarized as named text, never a token dump.
-    expect(
-      screen.getByText("Ask first · filesystem, shell, git, tools · this session only"),
-    ).toBeVisible();
+    expect(screen.getByText("Ask first · filesystem, shell, git, tools")).toBeVisible();
 
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
@@ -301,7 +299,7 @@ describe("AutomationDefinitionEditor creation", () => {
       "first scan only sets a baseline",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Stops after 8 runs until you review and re-arm it",
+      "Stops after 8 runs until you review it and turn it on again",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
       "cannot tell which program wrote a file",

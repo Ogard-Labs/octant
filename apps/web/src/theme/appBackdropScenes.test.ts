@@ -178,6 +178,23 @@ describe("the built-in pixel scenes", () => {
     }
   });
 
+  it("keeps the ridges' sky whole where no heading stands in the middle", () => {
+    const glow = (heading: boolean): number => {
+      const scene = createScene("ridges", 120, 70, SCENE_SEED, 0, heading);
+      scene.frame(0);
+      const sample: SceneSample = { ink: 0, glow: 0 };
+      let total = 0;
+      for (let row = 26; row < 37; row += 1) {
+        for (let column = 42; column < 84; column += 1) {
+          scene.read(column, row, sample);
+          total += sample.glow;
+        }
+      }
+      return total;
+    };
+    expect(glow(false)).toBeGreaterThan(glow(true));
+  });
+
   it("draws each ridge's crest two or three cells thick and a dark dither under it that fades downward", () => {
     const columns = 160;
     const rows = 240;

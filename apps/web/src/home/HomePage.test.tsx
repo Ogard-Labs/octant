@@ -116,15 +116,28 @@ describe("the Home page", () => {
     );
     expect(sectionOrder()).toEqual([]);
     const quiet = container.querySelector<HTMLElement>(".home-columns[data-quiet]");
-    expect(within(quiet!).getByText("Nothing here yet")).toBeVisible();
+    expect(within(quiet!).getByText("Nothing new right now")).toBeVisible();
     expect(
       within(quiet!).getByText(
-        "Threads that need you, work or finish are listed here, from every Project.",
+        "Threads that need you, work or finish show here, from every Project.",
       ),
     ).toBeVisible();
     // Nothing is announced at zero, and no step is asked for on an empty day.
     expect(pageHeader()).not.toHaveTextContent(/\b0\b|\bNo threads?\b/);
     expect(container.querySelector(".home-note")).toBeNull();
+  });
+
+  it.each([
+    { sidebar: "open", listedInSidebar: true },
+    { sidebar: "closed", listedInSidebar: false },
+  ])("says the same to everyone with the sidebar $sidebar", async ({ listedInSidebar }) => {
+    renderHome({
+      sources: homeSources({
+        recentWork: { ...homeSources().recentWork, listedInSidebar },
+      }),
+    });
+    expect(await screen.findByText("Nothing new right now")).toBeVisible();
+    expect(screen.queryByText("Nothing here yet")).toBeNull();
   });
 
   it("puts what works first, then the day's and week's numbers and the limits beside it, in their period", async () => {
@@ -342,7 +355,9 @@ describe("arranging Home", () => {
     expect(sectionOrder()).toEqual(["recent-work", "new-issues", "activity"]);
     for (const name of ["Recent work", "New issues"]) {
       expect(screen.getByRole("button", { name: `Arrange ${name}` })).toBeVisible();
-      expect(screen.getByRole("button", { name: `Hide ${name}` })).toBeVisible();
+      const hide = screen.getByRole("button", { name: `Hide ${name}` });
+      // The section is shown, so its eye is open; a crossed-out one says hidden.
+      expect(hide.querySelector(".octant-icon-eye")).not.toBeNull();
     }
 
     await user.click(screen.getByRole("button", { name: "Done" }));

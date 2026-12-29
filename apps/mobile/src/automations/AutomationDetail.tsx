@@ -396,7 +396,7 @@ export function AutomationDetail(props: {
                     waitId: finishWait.waitId,
                     runNowRequestId: mobileId(),
                   },
-                  DONE.waitStarted,
+                  DONE.runRequested,
                 )
               }
             />

@@ -332,7 +332,8 @@ describe("WorkOverview", () => {
 
     const composer = screen.getByRole("region", { name: "Project quick start" });
     expect(within(composer).getByText("Quarterly planning")).toBeVisible();
-    expect(within(composer).getByText("Confined to this Project")).toBeVisible();
+    // The thread's access decides where it may go, so the start promises nothing.
+    expect(within(composer).queryByText(/confined/i)).not.toBeInTheDocument();
     expect(within(composer).getByRole("button", { name: "Provider and model" })).toHaveTextContent(
       "Model One",
     );

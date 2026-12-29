@@ -83,7 +83,10 @@ single-click continuation, and preservation of the composer draft.
 ## Thread info
 
 In an existing thread, choose **+ → Thread info** in the composer to open the
-panel above the message. It shows the active thread’s
+panel above the message, titled **Thread info**. The plus that opened it looks
+pressed while it is open, and **Continue elsewhere** and **Recap** say in a
+second line what they do, since their names alone did not (2026-12-28). It shows
+the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
 **Turn details** opens the per-turn readings. The panel shares the other
 composer menus’ edge, corner and
@@ -497,7 +500,10 @@ the same label and rule, their titles on the label's edge, closed by a
 hairline. Settings
 rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
-control at the right, with switches in neutral ink. A row that opens a panel is
+control at the right, with switches in neutral ink. The description holds for
+every value the row can have: beside a switch it says what on does, never what
+agents do as if it were on, and it names the access levels the switch does not
+decide (2026-12-28). A row that opens a panel is
 one button across the column (a heading around it, named "Manage" and the row's
 label), with a chevron at its end and the hover wash a rounded band 12px wider
 than the column on each side, and it keeps
@@ -660,9 +666,8 @@ search field, by title or Project name, beside its Project filter. Search
 narrows the rows read so far, and while older ones remain the empty line says
 so ("None of the archived threads shown so far match the search.") with
 **Show older** under it. With nothing archived the page says what brings a
-thread here and what takes it back ("Threads you archive are kept here, and
-so are settled threads once the time set in Settings has passed. Restore
-brings one back."). It has no button: nothing is done from an empty archive.
+thread here and what takes it back ("Threads you archive, or leave settled past
+the time set in Settings, stay here until you restore them."). It has no button: nothing is done from an empty archive.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
 **Working** (followed by the threads waiting on pull requests), **Snoozed** and
@@ -1675,7 +1680,7 @@ runs from the original settlement. A person's own Settle follows the ordinary
 window even while a routine targets the thread.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
-(Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
+(Settings › Threads › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
 the master switch is on. A new store starts at 7 days
 (`DEFAULT_SETTLE_AFTER_INACTIVE_DAYS`); a store saved before the rule has no
 such field and stays off until the person picks a window. The host decides once,
@@ -1741,7 +1746,8 @@ with `outcome` `closed`; absent means merged), so Un-settle sticks for that pull
 request as it does for a merge. When a replacement pull request opens later,
 there can be a gap in which the old one qualifies. **Keep threads that have
 an open pull request** holds the inactivity rule while a thread owns an open
-pull request. A person may still settle it explicitly.
+pull request, and says so: a merge of another of its pull requests still settles
+it under its own rule (2026-12-28). A person may still settle it explicitly.
 
 **Never settle automatically** (row menu, command palette and the phone's row
 menu; maintainer request, 2026-12-13) is a per-thread choice, stored on the
@@ -2034,22 +2040,23 @@ a placeholder, never as another file.
 
 In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
 **Document** offers the connected accounts, each with its service and access on
-one line and the account and its route under them. Choosing one opens its files
-or primary mailbox, and a folder's row ends in an arrow. A search stays with that account and folder. Mail is plain
-text, attachments open read-only and a linked attachment requires separate
-Files access. The reader can open a Google paragraph, cell range or slide shape
-and edit that selection where allowed. **Save** applies one change to the
-original. On conflict, show the current selection beside the proposed change
-when access still permits. **Save a copy…** requires a name and an authorized
-destination that supports the displayed format. **Check result** checks an
-unconfirmed operation without sending it again. Every field keeps a visible
-label, an unavailable **Create copy** or **Create document** names what it
-waits for, and a pane with nothing to list says so in its middle: an empty
-folder or mailbox, a search with no match and its **Clear search**, or a
-listing that could not be loaded. While account names are hidden, each
-account is numbered and its own name is revealed on the line under it.
-Changing the active pane, binding or grant retires the previous view. Cloud
-documents stay out of Canvas, artifacts and replicas.
+one line and the account and whose sign-in reaches it ("Your Google sign-in")
+under them. Choosing one opens its files or primary mailbox, and a folder's row
+ends in an arrow. A search stays with that account and folder. Mail is plain
+text, attachments open read-only and a linked attachment requires separate Files
+access. The reader can open a Google paragraph, cell range or slide shape and
+edit that selection where allowed. **Save** applies one change to the original.
+On conflict, show the current selection beside the proposed change when access
+still permits. **Save a copy…** requires a name and an authorized destination
+that supports the displayed format. **Check result** checks an unconfirmed
+operation without sending it again. Every field keeps a visible label, an
+unavailable **Create copy** or **Create document** names what it waits for, and
+a pane with nothing to list says so in its middle: an empty folder or mailbox, a
+search with no match and its **Clear search**, or a listing that could not be
+loaded. While account names are hidden, each account is numbered and its own
+name is revealed on the line under it. Changing the active pane, binding or
+grant retires the previous view. Cloud documents stay out of Canvas, artifacts
+and replicas.
 
 A Google Doc or Slides file opens as its own text, to read: every paragraph in
 order with its title, headings and list marks, or each slide's texts under the
@@ -2091,10 +2098,14 @@ rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
 
-The range's address, that it is read only and that formulas are not calculated
+The range's address, what the table is for and that formulas are not calculated
 stand on one line over the table, which runs from edge to edge of the pane.
-A range edited as text keeps its columns: the mono face, one set of tab stops
-and no wrapping.
+Where the range can be edited the line says "This table is for reading. Edit it
+as text below."; "Read only." is for an account that cannot write, since it
+contradicted the "Read and write" over it (2026-12-28). A range as text, edited
+or read, keeps its columns: the mono face, one set of tab stops and no
+wrapping. A table or text that runs past the right edge fades there while there
+is more to the right.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table
@@ -2350,8 +2361,10 @@ it runs on another host) and the pull-request chip. With content tabs open the
 mark leads the tabs as before. The Project keeps its width (capped at a fixed character count,
 not a share of the header) and the title truncates first (it shrinks much
 faster, down to a floor of about 24 characters; a mark or chip the handle would
-then cut is not drawn); without a
-Project the breadcrumb is the title alone. A pane that shows a Project's own
+then cut is not drawn); a
+thread started with no Project in a folder of its own has the folder and **No Project** in
+that place, as in the sidebar, never the name of the folder made for it
+(2026-12-28), and any other thread without a Project has its title alone. A pane that shows a Project's own
 page, or a Code Project's conversation, is named by the Project alone: the
 mark and the name in the same place, then on a Code Project the Conversation
 and Overview switch where the title would be. In a narrow header the Project's name
@@ -2729,6 +2742,24 @@ dialog after a retryable failure. Leaving the file or thread or losing edit
 access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
+
+A proposal is only ever saved to the version of the file it was written in. Once
+the file has changed, or a save could not be confirmed, no save follows. The
+dialog says so first, above the words it compares, and the preview behind it
+reads the file again. **Copy change** stands in **Save**'s place and takes the
+proposal to the clipboard, so the person chooses the place again and pastes it
+there. When the clipboard refuses, the proposal is selected to be copied by hand.
+With nothing typed the dialog only asks for the place again (2026-12-28: the
+person was told to copy the text, cancel and refresh by hand; said last, under
+three boxes of text, beside a Save that could never work, it read as an ordinary
+edit).
+
+Octant never carries a proposal over to the new version, however alike the two
+read. What names a place can stand anywhere: a column heading, a label, the
+picture over a comment, or a total under the rows. Some of it is not in the text
+the window gets, such as pictures, charts and grouped shapes. Nobody would see a
+save land in another row or on another slide, and choosing the place again costs
+a few clicks.
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
@@ -3436,7 +3467,10 @@ measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
 to answer and finished threads listed, the line under the title says "Nothing needs
 you" and the page opens on Finished: a heading with a 0 over an empty part came first
-(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+(maintainer decision, 2026-12-27). When only other computers ask, their rows stand
+right under Needs you, each naming its computer; the **Other computers** heading
+divides the list only when this computer asks too (2026-12-28; Needs you had a count
+over an empty part before). A count of 0 is not drawn on a tab. With neither it
 is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
 **Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
@@ -3499,7 +3533,8 @@ group heading. The title opens the thread.
   question. It counts in the waiting count and under All and Decide, and never
   under Urgent or Stuck. Answering reads the list again, and the row leaves
   once the run takes the answer.
-- An empty Needs you with no finished thread offers Start a thread. An empty filter offers Show all.
+- An empty Needs you with no finished thread offers Start a thread, and with no other source stands
+  without its heading. An empty filter offers Show all.
   Plan usage stays on its existing surfaces outside the Inbox.
 - <a id="inbox-finished"></a>**Finished.** The threads the Board lists under
   [Finished](workspace-presentation.md#board), from the Board's own read, so the
@@ -3788,7 +3823,10 @@ Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
 to Refresh, and GitLab has no background cadence. The folder Octant makes for a
 thread started with no Project is not a Project the person chose, so without a
-remote it is left out of the page and of every count on it. Where no listed Project has a
+GitHub or GitLab remote, or while its remotes cannot be read, it is left out of
+the page and of every count on it; with one it stands there as **No Project**
+(2026-12-28). With no checkout Project at all the page's one button is **Add
+Project**, which opens the same dialog as on Projects. Where no listed Project has a
 remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button
@@ -4014,7 +4052,11 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says “No threads yet” once and draws no lane. A ready, unfiltered Board offers **New thread** when the window can
+An empty Board says “No open threads” once, in the page's one empty box, and draws
+no lane. Its sentence says what the Board lists, since the sidebar beside it may
+list settled threads and text conversations: “Each one shows here until you settle
+it, and text conversations stay in the sidebar.” (2026-12-28).
+A ready, unfiltered Board offers **New thread** when the window can
 open the usual draft. It sends nothing. A filtered Board offers **Clear
 filters** instead. Clearing the filters returns focus to **Search threads**.
 **Filter** opens a bar under the toolbar
@@ -4196,13 +4238,15 @@ repository, `owner/repo#12`, or a Linear identifier such as `ENG-12`, which
 the host resolves through the Linear plugin). The row opens a lazily loaded
 dialog that lists the links with **Unlink**. Links are journaled as
 `thread.issue-linked@1` and `thread.issue-unlinked@1` on their own
-`thread-linked-issues` aggregate; only a person may change them, at a window
-on the host or on a device they paired (a device only the hub introduced is
-refused, since a link decides what the host's tracker accounts may write).
+`thread-linked-issues` aggregate. A person changes them at a window on the
+host or on a device they paired (a device only the hub introduced is refused,
+since a link decides what the host's tracker accounts may write), and the
+thread's agent through its issue tools, held by **Agents may create and update
+issues** below.
 A change refreshes the Code navigation, so an open dialog shows it at once.
 
-Each Code Project's Pull requests settings menu has two switches, both off by
-default and set only by the host's own person. Project Overview shows them
+Each checkout Project's Pull requests settings menu has two switches, the first off
+by default and the second on, set only by the host's own person. Project Overview shows them
 too, for a Project the Pull requests menu does not list (one working on
 Linear issues with no GitHub repository):
 
@@ -4239,18 +4283,20 @@ Linear issues with no GitHub repository):
   team's own states are always used), and a **Reconnect** button beside the
   switch when the Linear connection may only read (the refused write's
   follow-up line names the remedy instead).
-- **Agents may update linked issues.** The agent's `set-state` and `comment`
-  operations ([agent tools](agent-tools.md)) skip the ask below Full access on
-  a thread that has read no outside content under Strict, as Agents may
-  comment on pull requests does for pull requests. It is on until turned off
-  (maintainer decision, 2026-12-07). A comment that still asks must fit the
+- **Agents may create and update issues.** The agent's writes to GitHub and
+  Linear issues (`create`, `set-state`, `close`, `comment`, `link` and
+  `unlink`, [agent tools](agent-tools.md)) skip the ask below Full access,
+  linked to the thread or not. Under Strict a new issue and one that is not
+  linked still ask, and so does every write once the thread has read outside
+  content. It is on until turned off (maintainer decision, 2026-12-07). Until
+  2026-12-28 the switch was named for linked issues alone, which said less
+  than it covers. A comment that still asks must fit the
   approval, which shows it whole (about 1.9 KB); otherwise it is refused
   before the ask with `comment-too-long-to-approve`. Without an ask a comment
   may be 4 KB: it posts under the person's name with nobody reading it first,
   so it is bounded as the tool's own input is, and a longer report belongs in
   the pull request. Only a window on the host or a device the person paired
-  may allow an ask, and an allowed write is refused if the person unlinked
-  the issue while the ask waited. The Linear plugin's two write operations
+  may allow an ask. The Linear plugin's two write operations
   are the host's alone: the integration route refuses them from every
   client, so no window or device reaches an issue past these checks.
 
@@ -4758,7 +4804,9 @@ the first load (maintainer decision, 2026-12-20).
 The same check keeps the full automation contract off the first load. Browser
 grants and thread receipts read the routine id, name limit and scheduled
 triggers from `automationSchedule.ts`. The command, run and event schemas load
-with the clients and views that use them.
+with the clients and views that use them. It also keeps off what holds a
+background clear of a quiet Home's words (`home/homeGround.ts` and its
+stylesheet): Home's outline shares only the page's columns (2026-12-28).
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
@@ -5167,10 +5215,11 @@ without titles. A host warning names the problem at the top of the menu
 and offers Provider Settings for a provider problem or redacted diagnostics
 otherwise. Local host keeps status, browser access, applicable lifecycle
 controls and diagnostics. Quit Octant retains active-work confirmation.
-The status line and diagnostics describe the cause ("A provider needs setup (Settings › Providers)", "A provider
+The status line and diagnostics describe the cause ("A provider needs setup", "A provider
 stopped during a task", "The host did not answer"), from a category the host's
 health answer carries; that answer is unauthenticated, so it never names a
-provider. A provider whose check is still running raises nothing.
+provider. The diagnostics, which have no button, also name the page for a
+provider that needs setup, Settings › Providers & Models (2026-12-28). A provider whose check is still running raises nothing.
 
 The roster comes from the host, not from open windows, so it stays current with
 every window closed. The shell registers its own local-window authority for the
@@ -6121,7 +6170,7 @@ only, with no telemetry and no copy kept by the shell.
   files are on the server.
 
   _What opens it._ A file or folder link opens in the person's editor: the
-  first one installed in Settings › Open in applications, passing over a
+  first one installed in Settings › Editor & terminal › Open in applications, passing over a
   terminal app or the file manager listed before it, so a person whose first
   choice is a terminal app still gets their editor and never a refusal. A
   link never opens in a terminal app, because a terminal app handed an

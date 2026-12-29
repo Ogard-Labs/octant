@@ -33,6 +33,7 @@ export type StylesheetRule =
   | "undefined-token"
   | "spring-scope"
   | "float-blur"
+  | "backdrop-prefix"
   | "dialog-width";
 
 export interface StylesheetFinding {
@@ -474,7 +475,11 @@ const FLOAT_RADIUS = /^var\(\s*--oct-radius-lg\s*\)$/;
 // page, and none in the desktop window, whose renderer draws no backdrop
 // filter. A plain blur written on a float left the thread's sharp text showing
 // through it in the transparent desktop window.
-const BACKDROP_PROPERTY = /^(?:-webkit-)?backdrop-filter$/;
+const BACKDROP_PROPERTY = "backdrop-filter";
+// The build writes the prefix itself. Written by hand beside the standard name
+// it made the build drop the standard one, and Chromium and Firefox read only
+// that: menus stood see-through over sharp text wherever the app was built.
+const BACKDROP_PREFIXED = "-webkit-backdrop-filter";
 // Every surface that takes the float fill, the list the float recipe in
 // components.css names, not only the menus that share the large corner.
 const FLOAT_BLUR_SUBJECT =
@@ -764,9 +769,12 @@ export function findStylesheetFindings(
       ) {
         push("radius-token", `${property} ${value} on a floating surface is not --oct-radius-lg`);
       }
+      if (name === BACKDROP_PREFIXED) {
+        push("backdrop-prefix", `write backdrop-filter alone: the build adds ${property}`);
+      }
       if (
         !isToken &&
-        BACKDROP_PROPERTY.test(name) &&
+        name === BACKDROP_PROPERTY &&
         !FLOAT_BLUR.test(value.trim()) &&
         isFloatSubject(resolvedSelector(headers), FLOAT_BLUR_SUBJECT)
       ) {
@@ -915,6 +923,7 @@ export function countFindings(
     "undefined-token": {},
     "spring-scope": {},
     "float-blur": {},
+    "backdrop-prefix": {},
     "dialog-width": {},
   };
   for (const finding of findings) {
@@ -956,6 +965,7 @@ export function compareWithBaseline(
     "undefined-token",
     "spring-scope",
     "float-blur",
+    "backdrop-prefix",
     "dialog-width",
   ] as const) {
     for (const file of Object.keys(counts[rule]).sort()) {

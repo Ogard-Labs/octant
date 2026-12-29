@@ -50,6 +50,8 @@ export interface OctantPopoverProps {
    * and the keyboard. The trigger then shows no native tooltip under the card.
    */
   readonly openOnHover?: boolean;
+  /** The popup's own element, for a part inside it that places something by the popup's edges. */
+  readonly popupRef?: RefObject<HTMLDivElement | null>;
   /** The control that opened the popup, when it was not the trigger: focus goes back to it. */
   readonly returnFocus?: RefObject<HTMLElement | null> | undefined;
   /**
@@ -96,7 +98,8 @@ export interface OctantPopoverProps {
 /** Product-facing popover adapter over the owned shadcn/Base UI recipe. */
 export function OctantPopover(props: OctantPopoverProps) {
   const { onOpenChange } = props;
-  const popup = useRef<HTMLDivElement>(null);
+  const ownPopup = useRef<HTMLDivElement>(null);
+  const popup = props.popupRef ?? ownPopup;
   // Base UI's Popover calls this with a second, internal event-details
   // argument; a stable wrapper keeps the adapter's `(open: boolean) => void`
   // contract honest without giving Base UI a new function identity on every

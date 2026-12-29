@@ -622,7 +622,10 @@ keeps the last column and is drawn under the pointer, for the keyboard and while
 the row is open. The state word stays in the row's accessible name and in text only
 a screen reader reads.
 
-A tool's name is the tool's own display name. The host's internal kinds, which
+A tool's name is the tool's own display name. Octant's own tools read as plain
+words in the app's terms (2026-12-28): `octant_threads` is "Threads" and
+`octant_canvas` is "Artifact". A provider's tool Octant does not know keeps the
+name its provider gave it. The host's internal kinds, which
 are kebab-case ("provider-tool"), read as words ("Provider tool"), and an
 `mcp__server__tool` name reads "tool (server)". Thinking says "Thought for 12s"
 when the turn recorded how long reasoning ran ("Thought briefly" under a
@@ -1213,9 +1216,12 @@ a GitLab merge request are not available yet. Nothing was sent." before any
 read of who wrote the thread's code, and a note sends nothing (a later layer).
 The Guide answers "The Guide does not run on GitLab merge requests yet." and
 the reviewer settings "The reviewer does not run on GitLab merge requests
-yet."; neither falls back to GitHub, and neither reads or sends the merge
-request anywhere. The `#` mention catalog and pull-request chips remain
-GitHub-only even when the thread has a linked GitLab merge request.
+yet.", for one merge request, for a thread and for the Project. The Project's
+switches show what is saved: one that is off is disabled, and one that was on
+before the Project moved to GitLab can be turned off (2026-12-28). Neither
+falls back to GitHub, and neither reads or sends the merge request anywhere.
+The `#` mention catalog and pull-request chips remain GitHub-only even when the
+thread has a linked GitLab merge request.
 
 **The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most
@@ -1246,7 +1252,10 @@ are drawn as this line.
   words (maintainer decision, 2026-12-25; on the phone the words still go
   first). A name cut there is whole in the tooltip and the button's name. The
   mark, what the host answered, the glyph and the chevron never give way, at any
-  width and at any Reply detail. More actions stands after the line.
+  width and at any Reply detail. More actions stands after the line. The first
+  words leave out the message's Markdown marks and keep what only looks like
+  one, such as `snake_case` or 2 * 3 (2026-12-28); opened, the message is
+  whole.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
@@ -1304,7 +1313,9 @@ are drawn as this line.
 - **What this thread's agent sent** to another thread stands at the left edge
   of its turn, one line for each message: "Sent to <title>", how it begins, and
   what the host answered: "Delivered", "Left for its next turn", "Sent", or
-  "Refused" with the reason under a name that begins "Not sent to". It comes
+  "Refused" with the reason under a name that begins "Not sent to". A thread
+  this window cannot name is "another thread" in both: why it cannot be opened is
+  not known here, and the reason says it when the host does (2026-12-28). It comes
   from the receipt on the tool step. It does not fold into the turn's finished
   steps and shows at every Reply detail.
 - **What reads the person's own prompts leaves these out.** ArrowUp does not
@@ -2161,7 +2172,11 @@ wide, so the bar stands clear inside it: the arc is what is left of the window
 that stops work first, in the provider's hue, and a spent window is an empty
 ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
 An account that reports no window (an API key) has no ring, because an empty
-ring would claim a limit nobody reported. The tooltip adds a line per window
+ring would claim a limit nobody reported. The rail's tooltips open on its outer
+side, away from the list, and above or below the picker, up to its width, where the
+window has no room there: over the list one hid the names of two models. Only a
+tooltip too tall for either place stands over the picker (2026-12-28).
+The tooltip adds a line per window
 as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
 the item is described by those lines too, so the share left is never the arc
 alone. Choosing between two accounts of one provider, or two providers, then
@@ -2296,6 +2311,12 @@ the agents this thread starts run on. Its menu offers:
 - **Model roles**, offered once a model role is set up, and still listed on a
   thread that already chose it;
 - **Choose a model…**.
+
+Each has one line under it (2026-12-28), because the first two run the agents on
+the same model while Settings says the thread's model: Use Settings "Changes when you
+change the choice in Settings.", The thread's model "Stays this way, whatever
+Settings says.", Model roles "Picks the model for each kind of work.", and Choose
+a model… "Runs every agent on one model you pick."
 
 A choice saves at once on the thread's own record and shows on the row without
 snapping back while it saves. **Choose a model…** saves nothing by itself. It
@@ -2879,7 +2900,7 @@ aligned columns:
   otherwise one **Stop tasks** (or **Stop** when only one task runs) stops the
   kept session and its tasks together.
 - **Pull requests:** **Open** and **Stop**. A pull request's second line names
-  its repository, its wakes used of its limit and, for a watch, when it ends; a
+  its repository, its turns used of its limit and, for a watch, when it ends; a
   paused one says how it resumes ("Open the pull request to resume") or what
   holds it ("GitHub is disconnected", or "Octant can’t reach this pull
   request").
@@ -3044,12 +3065,22 @@ which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
-commands with no file on disk), and the **Keep for** picker; at its end
+commands with no file on disk), and the **Keep for** picker. The line says first
+what is kept out of messages, and only of an answer the host will hide if a command
+prints it (2026-12-28): a **Token**, **Password**, **Key** or **Secret** as the hidden
+field's label says, or **Secrets** for several beside a shown one. Several that are
+all hidden are a **Sign-in** with a password among them, else **What you enter**. It
+promises nothing for a field that shows what is typed, for a one-time code or a PIN,
+or for an answer from 1Password or a remembered one, which the card cannot see.
+While a typed value is too short to hide, **Token too short to hide** takes the
+promise's place, about as long, so that typing does not move the card. A one-time code
+or a PIN has no promise to replace, so there the warning adds a line. At its end the foot holds
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
-picker shows only where there is a choice: a value, a 1Password item or a
-remembered secret of the same name. A 1Password source takes a typed `op://`
+picker shows only where there is a choice, and its choices say where the answer
+comes from: **Enter here**, **1Password** or **Remembered**, a secret of the same
+name. A 1Password source takes a typed `op://`
 address or the item picker at the input's trailing edge, which goes from vault to
 item to field with a filter and Back, and a checkbox to read the item again at
 each use. Choosing another source keeps nothing of the one before. A field the
@@ -3062,15 +3093,17 @@ exactly as typed, stays in the card alone, and leaves the input as it is sent; i
 comes back only when the host says it took nothing. A pasted value of several lines
 is kept exactly and shown as their number, with a control to clear it; one longer
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
-says so, and nothing is sent twice. A value too short to hide, if a command prints
-it, says so before it is sent. A refusal stays on the open card with what to do.
+says so, and nothing is sent twice. A refusal stays on the open card with what to do.
 An answered or closed card leaves the stack, and one quiet line with its title
 and **Saved securely**, **Declined** or **Closed** stays at the end of the
 conversation until its turn ends. A message sent now on the thread closes a
 waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
-and offers no 1Password. A paired browser, and the desktop app viewing another
+and offers no 1Password. Its line names no kind: **Kept out of messages** when every field
+is hidden, **Hidden fields are kept out of messages** beside a shown one, neither when
+none is hidden or one of the hidden is promised nothing, and **Too short to hide**
+while a typed one is (2026-12-28). A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
 that acts as its person, with no 1Password source and no item picker: a
 1Password value is copied in the device's own 1Password and pasted into the card.
@@ -3397,8 +3430,9 @@ and the transcript says the reply was cut short instead of showing it whole.
   per turn** (`toolStepsPerTurn`, 1 to 4,096, default 64) for a turn below
   Full access, and **Tool steps kept per turn at Full access**
   (`fullAccessToolStepsPerTurn`, 0 to 4,096, default 0). At Full access 0 is
-  off: every call is kept, and the spend ceiling is what bounds the turn; a
-  person may set a number there too. The level read is the level the turn
+  off: every call is kept; a person may set a number there too. A used-up
+  [spend ceiling](provider-usage.md#spend-ceilings-and-accounting) refuses the
+  next turn and does not stop a running one (2026-12-28). The level read is the level the turn
   runs at, so a Work turn a caller's ceiling holds below a Full access
   thread's level keeps the lower level's limit. Chat has no Full access. The
   host reads the setting when a turn starts. Spend ceilings and every other
@@ -3412,8 +3446,8 @@ and the transcript says the reply was cut short instead of showing it whole.
   access at 0, the default there) gives none. The budget stops a Work or
   Code turn only under Strict (maintainer decision, 2026-11-25): outside
   Strict the turn keeps running past it and nothing is journaled for it. A
-  Chat turn still stops at it. The spend ceiling, the stalled-turn limit, the streamed-output budget
-  and Stop still bound it. Code reads the same two numbers by the level its
+  Chat turn still stops at it. The stalled-turn limit, the streamed-output budget
+  and Stop still bound it; a used-up spend ceiling only refuses the next turn. Code reads the same two numbers by the level its
   turn runs at. No ceiling ends a turn the person did not choose to bound.
   Memory stays bounded without the count: the answered-request ids a runner
   keeps to refuse a repeat, and the tool names Code carries to a call's

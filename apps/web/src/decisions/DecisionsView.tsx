@@ -164,13 +164,20 @@ export function DecisionsView(props: ThreadDecisionsProps) {
 export function PairedDecisionCards({
   paired,
   now,
+  alone = false,
 }: {
   readonly paired: PairedDecisions;
   readonly now: number;
+  /**
+   * Nothing on this computer waits, so the rows are the list itself and stand
+   * right under its heading. A heading of their own left the first with a
+   * count and nothing under it. Each row names its computer either way.
+   */
+  readonly alone?: boolean;
 }) {
   const { retry } = paired;
-  return (
-    <PageSection label="Other computers">
+  const rows = (
+    <>
       <ul className="page-list">
         {paired.failures?.map(({ hostId, computer }) => (
           <li key={hostId}>
@@ -259,7 +266,14 @@ export function PairedDecisionCards({
           </OctantCard>
         );
       })}
-    </PageSection>
+    </>
+  );
+  return alone ? (
+    <section aria-label="Other computers" className="page-section">
+      {rows}
+    </section>
+  ) : (
+    <PageSection label="Other computers">{rows}</PageSection>
   );
 }
 
@@ -404,13 +418,15 @@ export function DecisionRequestCard(
         {...(request.kind === "decision"
           ? {
               decisionActions: (sending: boolean) => (
-                <SourceActions
-                  decisions={decisions}
-                  source={request}
-                  onOpenSource={props.onOpenSource}
-                  busy={sending}
-                  change={change}
-                />
+                <div className="decision-end">
+                  <SourceActions
+                    decisions={decisions}
+                    source={request}
+                    onOpenSource={props.onOpenSource}
+                    busy={sending}
+                    change={change}
+                  />
+                </div>
               ),
             }
           : {})}
@@ -449,9 +465,7 @@ function SourceActions(
   return (
     <>
       <OctantButton
-        aria-label="View original"
-        title="View original"
-        className={suggestion ? undefined : "decision-tool decision-source"}
+        className={suggestion ? undefined : "decision-tool"}
         disabled={busy}
         size="sm"
         variant="ghost"

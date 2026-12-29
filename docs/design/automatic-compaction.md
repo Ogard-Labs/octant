@@ -15,10 +15,11 @@ DESIGN.md owns the Settings controls.
 ## Claude prompt cache
 
 A Claude Code thread's prompt cache gets two settings, both on Settings →
-Compaction under **When a thread goes quiet**. **Claude threads after the
-cache expires** chooses what happens once
+Compaction under **When a thread goes quiet**. **Compact Claude threads after
+a break** chooses what happens once
 the cache has probably expired: **When you return** (the default), **Before
-the cache expires**, or **Never** (`claudeQuietCompaction`). **Claude threads
+it costs more**, or **Never** (`claudeQuietCompaction`). The page says what a
+break costs and never names the cache in a row's sentence (2026-12-28). **Claude threads
 between scheduled runs** is off by default (`claudeScheduleCompaction`); until
 2026-12-14 it was **Compact Claude threads** under Providers & Models → Claude
 Code. Each can differ per Claude Code account
@@ -29,7 +30,7 @@ runtime.
 
 An older record keeps its meaning: with no `claudeQuietCompaction`, the
 earlier **Before cache expiry** switch (`claudeCacheCompaction` on) reads as
-**Before the cache expires**, and anything else as **When you return**
+**Before it costs more**, and anything else as **When you return**
 (`resolveClaudeQuietCompaction`). Picking a choice writes
 `claudeQuietCompaction`, which wins over the switch.
 
@@ -68,7 +69,7 @@ it runs; a turn that reports no cache use forgets it.
     41.2K freed".
   - Paired phones show no compaction state, so the offer is in the host's
     windows only.
-- **Before the cache expires** uses the quiet-thread sweep. It acts in the
+- **Before it costs more** uses the quiet-thread sweep. It acts in the
   final two minutes before the deadline, whether or not the person comes
   back. A sleeping computer that misses the window leaves the thread alone. An
   independently configured idle rule still applies.
@@ -101,7 +102,7 @@ instance id: the runtime share, the share for threads Octant keeps, the quiet
 minutes, the usage-limit share, Background compaction, and on a Claude Code
 account the two cache rules. A rule an account leaves out, an account with no
 entry, and a record from before the field existed all read as "Use default";
-an own `null` is that account's "Never" (or "Runtime decides"). Every rule
+an own `null` is that account's "Never" (or "Provider decides"). Every rule
 applies per account because each already acts on one account's session: the
 share and the switch handed at a session start, the cache and quiet spell of
 the account that ran the last turn, and the account windows of the thread's
@@ -481,7 +482,7 @@ since its handoff carries the source's turns, which the summary never read.
 
 - **Settings** (`packages/contracts/src/shell.ts`): `autoCompactOctantWindowPercent`
   (`AutoCompactWindowPercent | null`, default 85) and
-  `autoCompactRuntimeWindowPercent` (default `null`, "Runtime decides").
+  `autoCompactRuntimeWindowPercent` (default `null`, "Provider decides").
   `AutoCompactWindowPercent` is an integer from 50 to 95. Settings →
   Compaction offers Off, then 50, 60, 70, 75, 80, 85, 90 and 95.
 - **Cause** (`packages/contracts/src/context.ts`): `ContextCompactionCause`, for
@@ -642,7 +643,7 @@ cannot be read hands a switch the raw selection, as before.
   compaction on (FR-4), the summary is prepared beside the steps once a request
   passes 65% of the point and swapped in at a later step boundary, so no step
   waits for it; a step that reaches the point first summarizes as above.
-- **Settings**: under **Compact runtime threads**, the runtimes' own settings,
+- **Settings**: under **Compact threads on a provider's agent**, the runtimes' own settings,
   through the existing route that lists other tools' servers (local-window only
   today) (`kind: "compaction-defaults"`). Claude Code is read per enabled
   account, from the folder that account's launch uses (an added, API-key or

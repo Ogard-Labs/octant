@@ -177,12 +177,20 @@ describe("ThreadComposer", () => {
     ).toEqual(["Access: Ask first"]);
     expect(screen.getByText("Saved commands")).not.toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: /^Add attachment/ }));
+    const plus = screen.getByRole("button", { name: /^Add attachment/ });
+    expect(plus).not.toHaveClass("composer-plus--showing");
+    await user.click(plus);
     expect(await screen.findByRole("menuitem", { name: "Propose plan" })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Thread info" }));
 
     expect(screen.getByRole("region", { name: "Thread info" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Thread info" })).toBeVisible();
     expect(screen.getByText("Saved commands")).toBeVisible();
+    // The plus that opened the panel looks pressed until the panel closes.
+    expect(plus).toHaveClass("composer-plus--showing");
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("Saved commands")).not.toBeVisible();
+    expect(plus).not.toHaveClass("composer-plus--showing");
   });
 
   it("keeps send disabled while there is nothing to send, and enabled once there is", () => {

@@ -1,5 +1,5 @@
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
-import { memo, useEffect, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useSyncExternalStore } from "react";
 import { lazyOr } from "../lib/lazyOr";
 import {
   closeGuidedTour,
@@ -30,6 +30,12 @@ export interface GuidedTourProps {
    * the automatic first-run offer without blocking an explicit "Take the tour".
    */
   readonly offerBlocked?: boolean;
+  /**
+   * Given while Settings is what blocks. Take the tour stands in the account
+   * menu beside Settings, so choosing it there leaves Settings first: the tour
+   * points at controls Settings covers.
+   */
+  readonly onLeaveSettings?: () => void;
 }
 
 /** How often a tour that is owed checks whether the window has gone quiet. */
@@ -80,10 +86,18 @@ export const GuidedTour = memo(function GuidedTour(props: GuidedTourProps) {
     };
   }, [blocked, offerBlocked, open, owed]);
 
-  // A surface that covers the window takes it over the tour.
+  // A surface that covers the window takes it over the tour. A tour the person
+  // started with Settings already open is the other way round: Settings goes.
+  const wasOpen = useRef(false);
+  const leaveSettings = useRef(props.onLeaveSettings);
+  leaveSettings.current = props.onLeaveSettings;
   useEffect(() => {
-    if (open && blocked) closeGuidedTour();
+    const starting = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!open || !blocked) return;
+    if (starting && leaveSettings.current !== undefined) leaveSettings.current();
+    else closeGuidedTour();
   }, [blocked, open]);
 
-  return open ? <GuidedTourSurface /> : null;
+  return open && !blocked ? <GuidedTourSurface /> : null;
 });

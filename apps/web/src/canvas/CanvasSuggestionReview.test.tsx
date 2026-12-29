@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import type { CanvasSuggestionView } from "@octant/contracts/canvas-suggestion";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasSuggestionNotice, CanvasSuggestionReview } from "./CanvasSuggestionReview";
@@ -268,6 +270,57 @@ describe("canvas suggestion review", () => {
     );
     await user.click(screen.getByRole("button", { name: "Accept all" }));
     expect(onDecide).toHaveBeenLastCalledWith({ kind: "all" }, "accepted");
+  });
+
+  it("says how many changes lie below the list, also when the cut falls between two", () => {
+    // The list's own rules, with a colour jsdom can read in place of the token.
+    const rules = readFileSync(resolve(process.cwd(), "src/styles/canvas.css"), "utf8").match(
+      /\n\.canvas-suggestion-review__body[^{]*\{[^}]*\}/gu,
+    );
+    const sheet = document.createElement("style");
+    sheet.textContent = (rules ?? []).join("").replace("var(--oct-hairline)", "rgb(1, 2, 3)");
+    document.head.append(sheet);
+    try {
+      const { container } = render(
+        <CanvasSuggestionReview
+          base={base}
+          busy={false}
+          onClose={() => undefined}
+          onDecide={() => undefined}
+          suggestion={view()}
+        />,
+      );
+      const list = container.querySelector(".canvas-suggestion-review__body") as HTMLElement;
+      const line = () => getComputedStyle(list).borderBottomColor;
+      // jsdom lays nothing out: five changes of 100px, 12px apart, in a list of `height`.
+      const show = (height: number, scrollTop: number) => {
+        Object.defineProperties(list, {
+          clientHeight: { configurable: true, value: height },
+          scrollHeight: { configurable: true, value: 548 },
+          scrollTop: { configurable: true, value: scrollTop },
+        });
+        vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, height));
+        list.querySelectorAll(".canvas-suggestion-review__head").forEach((row, index) => {
+          const top = index * 112 - scrollTop;
+          vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 500, 30));
+        });
+        fireEvent.scroll(list);
+      };
+
+      show(440, 0);
+      expect(screen.getByText("1 more change below")).not.toHaveClass("invisible");
+      expect(line()).toBe("rgb(1, 2, 3)");
+      show(330, 0);
+      expect(screen.getByText("2 more changes below")).not.toHaveClass("invisible");
+
+      // At the end the words and the line are gone, and their room is kept.
+      show(440, 108);
+      expect(screen.getByText("1 more change below")).toHaveClass("invisible");
+      expect(line()).not.toBe("rgb(1, 2, 3)");
+      expect(getComputedStyle(list).borderBottomWidth).toBe("1px");
+    } finally {
+      sheet.remove();
+    }
   });
 
   it("offers only Reject all when the Canvas moved on from the suggestion's head", async () => {

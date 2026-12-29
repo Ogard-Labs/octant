@@ -227,7 +227,7 @@ export class CodePlannerService {
         throw new CodePlannerServiceError(
           decodeCheckoutThreadFailure({
             category: "invalid",
-            message: "The Project conversation cannot be designated for board surveys.",
+            message: "The Project conversation cannot survey the board.",
           }),
         );
       const candidate = this.#persistence.readThreadWithCheckout(command.threadId);
@@ -1090,7 +1090,7 @@ function designationChanged(): CodePlannerCommandOutcome {
   return {
     status: "refused",
     reason: "designation-changed",
-    message: "The board survey designation changed. Reload and try again.",
+    message: "The thread that surveys the board was changed. Reload and try again.",
   };
 }
 

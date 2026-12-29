@@ -2065,6 +2065,10 @@ describe("routines a thread's agent can see and ask about", () => {
     const outcome = await routinesCall(h.routines(), { operation: "help" });
     expect(outcome.isError).toBe(false);
     expect(JSON.stringify(outcome.result)).toMatch(/report-result/);
+    // Changing what starts a paused routine turns nothing on.
+    expect(JSON.stringify(outcome.result)).toMatch(
+      /its source starts over .* A paused routine stays paused until it is resumed\./,
+    );
     expect(await listed(h.handler)).toEqual([]);
   });
 

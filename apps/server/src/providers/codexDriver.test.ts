@@ -16,6 +16,10 @@ import {
   type ProviderRuntimeEvent,
   type ProviderToolDefinition,
 } from "@octant/contracts";
+import {
+  decodeSandboxPolicySelection,
+  type SandboxPolicySelection,
+} from "@octant/contracts/sandbox-policy";
 import { Cause, Effect, Exit, Fiber, Scope, Stream } from "effect";
 import {
   PROVIDER_CONTEXT_RESTATED,
@@ -1141,6 +1145,70 @@ describe("Codex driver probe and runtime lifecycle", () => {
     expect(args(2)).toContain(override);
     await open(secondSessionId, { telemetry: false });
     expect(f.authorities()).toHaveLength(3);
+  });
+
+  it("keeps Codex's analytics off in a thread that uses Octant's sandbox, whatever the person's telemetry switch says", async () => {
+    const f = fixture();
+    const driver = makeCodexDriver(f.options());
+    const open = (thread: {
+      readonly fullAccessSandbox?: true;
+      readonly sandboxPolicy?: SandboxPolicySelection;
+    }) =>
+      Effect.runPromise(
+        Effect.scoped(
+          driver
+            .acquire({
+              instanceId,
+              projectRoot,
+              ...(thread.sandboxPolicy === undefined
+                ? {}
+                : { sandboxPolicy: thread.sandboxPolicy }),
+            })
+            .pipe(
+              Effect.flatMap((connection) =>
+                connection.start({
+                  sessionId,
+                  modelId: "gpt-5.4" as never,
+                  executionPolicy: "full-access",
+                  strict: false,
+                  ...(thread.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
+                  ownChannels: { telemetry: true, selfUpdate: false },
+                }),
+              ),
+            ),
+        ),
+      );
+    await open({});
+    expect(f.authorities().at(-1)).toMatchObject({ kind: "thread", ownTelemetry: true });
+    // The sandbox a Full access thread kept.
+    await open({ fullAccessSandbox: true });
+    expect(f.authorities()).toHaveLength(2);
+    expect(f.authorities().at(-1)).toMatchObject({ kind: "thread", fullAccessSandbox: true });
+    expect(f.authorities().at(-1)).not.toHaveProperty("ownTelemetry");
+    // A sandbox chosen with its own folders and network, saved without Strict.
+    await open({
+      sandboxPolicy: decodeSandboxPolicySelection({
+        policy: {
+          schemaVersion: 1,
+          revision: 1,
+          filesystem: { readOnlyRoots: [], readWriteRoots: [], protectedPaths: [] },
+          network: "deny",
+          credentials: "existing-policy",
+          hostServices: "existing-policy",
+        },
+        context: {
+          root: projectRoot,
+          hostId: "host",
+          projectId: "20000000-0000-4000-8000-000000000001",
+          checkoutId: "checkout",
+          sessionId: "epoch:session",
+          provider: "codex",
+        },
+      }),
+    });
+    expect(f.authorities()).toHaveLength(3);
+    expect(f.authorities().at(-1)).toHaveProperty("sandboxPolicy");
+    expect(f.authorities().at(-1)).not.toHaveProperty("ownTelemetry");
   });
 
   it("shares one process per root and posture, separates postures and instances, and idles for 30 seconds", async () => {

@@ -302,6 +302,21 @@ export function routineEventFieldNote(
     : undefined;
 }
 
+/**
+ * What a run can open at the source it watches, so that it starts the next run
+ * itself. Only pull and merge requests have a switch that holds them.
+ */
+export function routineEventOwnItem(
+  source: AutomationEventSourceChoice | undefined,
+  values: Readonly<Record<string, string>>,
+): "issue" | "pull-request" | "merge-request" | undefined {
+  const has = (id: string) => source?.fields.some((field) => field.id === id) === true;
+  if (has("hold-own-merge-requests")) return "merge-request";
+  if (!has("hold-own-pull-requests")) return undefined;
+  const kind = values.kind?.trim();
+  return kind === "pull-requests" ? "pull-request" : kind === "issues" ? "issue" : undefined;
+}
+
 /** How many events may wait before review when the person sets no number: unknown until the choices load. */
 export function routineWaitingEventsPlaceholder(
   source: AutomationEventSourceChoice | undefined,

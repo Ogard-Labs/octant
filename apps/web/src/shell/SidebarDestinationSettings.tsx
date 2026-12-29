@@ -27,6 +27,8 @@ export interface SidebarDestinationSettingsProps {
   readonly customization: SidebarDestinationCustomization;
   /** Whether the sidebar has a More row; without one, its rows wait in the account menu. */
   readonly moreEnabled: boolean;
+  /** Why the sidebar does not draw a destination yet, said on its row. */
+  readonly waitOf?: (id: SidebarDestinationId) => string | undefined;
   readonly onChange: (next: SidebarDestinationCustomization) => void;
 }
 
@@ -142,6 +144,8 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                   const { id, label } = destination;
                   const before = rows[index - 1];
                   const after = rows[index + 1];
+                  // Hidden, it is not drawn whatever it waits for.
+                  const wait = zone === "hidden" ? undefined : props.waitOf?.(id);
                   return (
                     <li
                       data-destination={id}
@@ -167,6 +171,9 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                         <GripVertical size={16} />
                       </span>
                       <span className="sidebar-destinations__name">{label}</span>
+                      {wait === undefined ? null : (
+                        <span className="sidebar-destinations__wait">{wait}</span>
+                      )}
                       <span className="sidebar-destinations__move">
                         <IconButton
                           disabled={before === undefined}

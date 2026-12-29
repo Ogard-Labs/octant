@@ -22,6 +22,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
+import { MARKDOWN_TARGET } from "@octant/domain/markdown-words";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { canvasBlockLabel } from "./canvasBlockLabel";
@@ -128,6 +129,7 @@ export interface AnchorChoice {
 }
 
 const OPENING_LENGTH = 48;
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]${MARKDOWN_TARGET}`, "gu");
 
 /**
  * A text's first words, as a comment on it names it: a document has many texts
@@ -138,7 +140,7 @@ function openingWords(text: string): string | undefined {
   for (const raw of text.split("\n")) {
     const line = raw
       .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/u, "")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+      .replace(LINK, "$1")
       .replace(/[*_`~]/gu, "")
       .replace(/\s+/gu, " ")
       .trim();

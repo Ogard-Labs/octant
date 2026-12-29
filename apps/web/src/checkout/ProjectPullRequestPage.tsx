@@ -357,7 +357,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               </>
             }
             triggerClassName="pr-detail__checks-trigger"
-            triggerLabel={`Checks: ${summary.text}`}
+            triggerLabel={summary.text}
           />
         )}
         {stale("checks") ? staleTag("checks") : null}
@@ -741,7 +741,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   <section aria-label="Checks">
                     {tab === "summary" ? checkSummary : <h3>Checks</h3>}
                     {showCheckList ? (
-                      <ul className="pr-detail__list">
+                      <ul
+                        className="pr-detail__list"
+                        // Under the line that counts them, each is one of those.
+                        data-under-summary={tab === "summary" || undefined}
+                      >
                         {shownChecks.map((check, index) => (
                           <li key={`${check.name}-${index}`}>
                             <CheckIcon state={check.state} />
@@ -757,6 +761,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         variant="link"
                         size="sm"
                         className="pr-detail__link"
+                        data-under-summary={tab === "summary" || undefined}
                         onClick={() => setAllChecks((all) => !all)}
                         type="button"
                       >

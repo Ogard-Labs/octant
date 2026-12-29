@@ -327,7 +327,7 @@ export function EnvironmentFinishWaitPicker(props: {
           <span>
             {condition === "done"
               ? "That thread is already settled. Wait for it to settle again, or act now."
-              : "That thread already finished its last turn. Arming waits for its next finished turn, or you can act now."}
+              : "That thread already finished its last turn. Wait for its next one to finish, or act now."}
           </span>
           {action === "run-routine" &&
           selectedRoutine !== undefined &&
