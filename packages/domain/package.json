@@ -148,6 +148,7 @@
     "./readable-model-id": "./src/readableModelId.ts",
     "./usage-history-presentation": "./src/usageHistoryPresentation.ts",
     "./short-age": "./src/shortAge.ts",
+    "./thread-title-policy": "./src/threadTitlePolicy.ts",
     "./thread-background-summary": "./src/threadBackgroundSummary.ts",
     "./keyring-advice": "./src/keyringAdvice.ts",
     "./model-context-window": "./src/modelContextWindow.ts",
