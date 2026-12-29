@@ -319,9 +319,9 @@ brings it to their own devices over a private network.
   nothing does, it says that everything is running. It has the look of octant.sh
   and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
-  an account out, deletes one, and sets the sign-up rules and [how much each account
-  may keep and share](connect-allowances.md#who-sets-it). The commands on the
-  server do the same. It reads no profile, prints no code that signs in, and
+  an account out, deletes one, and sets the sign-up rules, [the
+  plans](connect-allowances.md#plans) and which of them each account has. The commands on
+  the server do the same. It reads no profile, prints no code that signs in, and
   cannot restore a backup.
 - **Whose it is:** one email address, the first one of the setup unless another is
   set. It is no account, and an account opens nothing here. The page asks for no
@@ -1174,7 +1174,7 @@ decide.
 | How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
 | Of each lock screen card, in the notification process: a digest of its name, its Apple channel, the app and Apple environment                        | Eight hours and ten minutes after it started, or until Apple takes the deletion                   |
 | A digest of each phone's push token and each card's name, to count its limits, in memory                                                             | An hour, or a restart                                                                             |
-| What one account may have where that differs from the standard, and the last day of it                                                               | It is taken back, or the account removed                                                          |
+| The plan of one account, the numbers it has of its own, and the last day of each                                                                     | It is taken back, or the account removed                                                          |
 | Published links, in the share service, each with the mark of its account and the last day it may get                                                 | Expiry or revocation                                                                              |
 | Each file of an [artifact library](connect-artifact-library.md), locked, with its place, size and time, and what key files say in the open           | It is dropped, its row deleted, or the account removed                                            |
 | That a file was dropped                                                                                                                              | Its row is deleted, or the account removed                                                        |

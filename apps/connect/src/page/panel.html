@@ -188,7 +188,13 @@
           </section>
           <div class="pair wide-first">
             <section class="card" aria-labelledby="may-title">
-              <h2 id="may-title">Who may sign in</h2>
+              <div class="head">
+                <h2 id="may-title">Who may sign in</h2>
+                <label id="by-plan" hidden>
+                  <span class="unseen">Which plan to show</span>
+                  <select id="plan-shown"></select>
+                </label>
+              </div>
               <form id="add">
                 <label>
                   <span class="unseen">Find or add an email address</span>
@@ -246,13 +252,15 @@
                   <button type="submit">Save</button>
                 </form>
               </section>
-              <section class="card" aria-labelledby="standard-title">
-                <h2 id="standard-title">What each account may have</h2>
+              <section class="card" aria-labelledby="plans-title">
+                <h2 id="plans-title">Plans</h2>
                 <p class="quiet">
-                  This holds for everybody without numbers of their own. Nothing is deleted when you
-                  lower one.
+                  What an account may keep and share. The first one is for everybody you give no
+                  other. Nothing is deleted when you lower a number.
                 </p>
-                <form id="standard" class="allowance"></form>
+                <ul id="plans" class="rows"></ul>
+                <button id="plan-add" type="button">Add a plan</button>
+                <form id="plan-new" class="allowance" aria-label="A new plan" hidden></form>
               </section>
             </div>
           </div>

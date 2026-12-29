@@ -218,31 +218,44 @@ do](../../docs/design/connect-artifact-library.md).
 ## What each account may keep and share
 
 An account may keep 1 GB of artifacts and have 100 public links at once, and a link may
-last as long as its person chooses. You can change that for everybody, and for one
-account by itself:
+last as long as its person chooses. That is the standard, which holds for everybody you give
+no other plan. A plan is a name you make up, with what it gives:
 
 ```sh
-connect allowance                                  # what holds for everybody
-connect allowance room 100MB                       # for everybody without a number of their own
+connect allowance room 100MB                       # the standard
 connect allowance links 5
 connect allowance link-days 30
+connect plan rename standard Free                  # what the standard is called
+connect plan add Plus                              # a plan of your own
+connect plan Plus room 25GB
+connect plan Plus links 100
+connect plan someone@example.com Plus --until 2027-12-31
+connect plan someone@example.com standard          # take it back
+connect plan                                       # the plans, and how many have each
+```
+
+`none` sets no limit. A number that a plan leaves out is the standard's. One account can also
+have numbers of its own, which go before its plan's:
+
+```sh
 connect allowance someone@example.com              # what one account may have, and how much it uses
-connect allowance someone@example.com room 25GB --until 2027-12-31
+connect allowance someone@example.com room 40GB --until 2027-12-31
 connect allowance someone@example.com room standard   # take its own number back
 ```
 
-`none` sets no limit. The [panel](#the-panel) does the same. Octant works alike whatever the
+The [panel](#the-panel) does the same, under **People**. Octant works alike whatever the
 numbers are, and a lower one deletes nothing. When an account has no room left, new versions
 wait on the computer that made them. Its person is told before that, and can delete artifacts
-from your service to make room.
+from your service to make room. Octant shows people the numbers and not what you called the
+plan.
 
 Links are counted by a mark that is made with the key Connect and the share service have in
 common. Keep that key: with a new one the links there are count for nobody, and they end on
 the day they had.
 
-One video can take hundreds of megabytes. If you run this for many people, set little room for
-everybody and more for those who need it, and keep `library-all` at what your disk can hold. The
-allowances may add up to more than that. [All the
+One video can take hundreds of megabytes. If you run this for many people, give the standard
+little room and a plan with more to those who need it, and keep `library-all` at what your disk
+can hold. The allowances may add up to more than that. [All the
 rules](../../docs/design/connect-allowances.md).
 
 ## The panel

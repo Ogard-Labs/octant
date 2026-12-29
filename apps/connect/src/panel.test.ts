@@ -552,32 +552,154 @@ describe("the panel", () => {
     expect((await act({ act: "restore", email: ME })).kind).toBe("invalid");
   });
 
-  test("gives everybody and one account their numbers, and writes down what changed", async () => {
+  /** Signs somebody in, which makes the account. */
+  const withAccount = (...emails: ReadonlyArray<string>) => {
+    const store = new ConnectStore(folder, () => now);
+    for (const email of emails) {
+      store.addAddress(email);
+      store.signIn({ email, registration: registration(testKey(), "computer"), by: "email" });
+    }
+    store.close();
+  };
+  const logOf = async (state: () => Promise<any>) =>
+    (await state()).log.map(({ about, what }: any) => `${what} ${about}`);
+
+  test("makes plans, gives them to people, and writes down what changed", async () => {
+    const { act, cookie, state } = await opened();
+    const find = async (more = "") =>
+      (await call(`/panel/people?${more}`, { headers: cookie })).body.people;
+    const number = (name: string, most: string) => ({ number: name, most });
+    const free = { room: "1 GB", links: "100", "link-days": "none" };
+    expect((await state()).plans).toEqual([
+      { plan: "standard", name: "Standard", accounts: 0, numbers: free },
+    ]);
+
+    // Of what is sent only what is new is a change.
+    const standard = {
+      act: "change-plan",
+      plan: "standard",
+      name: "Free",
+      numbers: [number("room", "100mb"), number("links", "100"), number("link-days", "30")],
+    };
+    expect((await act(standard)).status).toBe("ok");
+    expect((await act(standard)).kind).toBe("not-found");
+    expect((await act({ act: "add-plan", name: " Plus ", numbers: [] })).status).toBe("ok");
+    withAccount(ME, "ben@example.org");
+    const plus = (await state()).plans[1];
+    expect((await state()).plans).toEqual([
+      {
+        plan: "standard",
+        name: "Free",
+        accounts: 2,
+        numbers: { room: "100 MB", links: "100", "link-days": "30" },
+      },
+      { plan: plus.plan, name: "Plus", accounts: 0, numbers: {} },
+    ]);
+    const change = (name: string, ...numbers: ReadonlyArray<object>) =>
+      act({ act: "change-plan", plan: plus.plan, name, numbers });
+    expect((await change("Plus", number("room", "25"), number("links", "none"))).status).toBe("ok");
+    const give = (plan: string, lastDay = "", email = "ben@example.org") =>
+      act({ act: "plan", email, plan, lastDay });
+    expect((await give(plus.plan, "2027-12-31")).status).toBe("ok");
+    expect((await give(plus.plan, "2027-12-31")).kind).toBe("not-found");
+    expect(await find("find=ben")).toMatchObject([
+      { mostBytes: 25 * GB, plan: { plan: plus.plan, lastDay: "2027-12-31" }, numbers: {} },
+    ]);
+    // Who has which, where somebody who has not signed in has none.
+    admin("add", "new@example.com");
+    const whose = async (plan: string) =>
+      (await find(`plan=${plan}`)).map(({ email }: { email: string }) => email);
+    expect(await whose(plus.plan)).toEqual(["ben@example.org"]);
+    expect(await whose("standard")).toEqual([ME]);
+    expect(await whose("nothing")).toEqual([]);
+    expect((await find()).length).toBe(3);
+
+    // The standard takes it back, and what the plan gave goes with it.
+    expect((await give("standard")).status).toBe("ok");
+    expect(await find("find=ben")).toMatchObject([
+      { mostBytes: 100 * MB, plan: { plan: "standard" } },
+    ]);
+    expect((await give(plus.plan)).status).toBe("ok");
+    expect((await change("Pro", number("links", ""))).status).toBe("ok");
+    expect((await state()).plans[1]).toMatchObject({ name: "Pro", accounts: 1 });
+    expect((await state()).plans[1].numbers).toEqual({ room: "25 GB" });
+    expect((await act({ act: "remove-plan", plan: plus.plan })).status).toBe("ok");
+    expect((await act({ act: "remove-plan", plan: plus.plan })).kind).toBe("not-found");
+    expect(await find("find=ben")).toMatchObject([
+      { mostBytes: 100 * MB, plan: { plan: "standard" } },
+    ]);
+    expect(await logOf(state)).toEqual([
+      "remove-plan Pro, which 1 had",
+      "change-plan Plus, now Pro: links standard",
+      "plan ben@example.org: Plus",
+      "plan ben@example.org: Free",
+      "plan ben@example.org: Plus until 2027-12-31",
+      "change-plan Plus: room 25 GB, links none",
+      "add-plan Plus",
+      "change-plan Standard, now Free: room 100 MB, link-days 30",
+    ]);
+  });
+
+  test("changes no plan and gives none when something about it cannot be", async () => {
+    const { act, cookie, state } = await opened();
+    withAccount(ME);
+    const number = (name: string, most: string) => ({ number: name, most });
+    await act({ act: "add-plan", name: "Plus", numbers: [number("links", "7")] });
+    const [, { plan }] = (await state()).plans;
+    const before = (await state()).plans;
+    const add = { act: "add-plan", name: "Team", numbers: [] };
+    const change = { act: "change-plan", plan, name: "Plus", numbers: [] };
+    const free = { act: "change-plan", plan: "standard", name: "Standard", numbers: [] };
+    const give = { act: "plan", email: ME, plan, lastDay: "" };
+    for (const [value, kind] of [
+      [{ ...add, name: "  " }, "invalid"],
+      [{ ...add, name: "ben@example.org" }, "invalid"],
+      [{ ...add, name: "Remove" }, "invalid"],
+      [{ ...add, name: "a".repeat(41) }, "invalid"],
+      [{ ...add, name: "PLUS" }, "plan-name-taken"],
+      [{ ...add, name: "standard" }, "plan-name-taken"],
+      [{ ...add, numbers: [number("room", "much")] }, "invalid"],
+      [{ ...change, name: "Standard" }, "plan-name-taken"],
+      [{ ...change, numbers: [number("links", "8"), number("room", "0")] }, "invalid"],
+      [{ ...change, numbers: [number("people", "8")] }, "invalid"],
+      [{ ...change, plan: "nothing" }, "not-found"],
+      [change, "not-found"],
+      [{ ...free, numbers: [number("links", "8"), number("room", "")] }, "invalid"],
+      [{ act: "remove-plan", plan: "standard" }, "invalid"],
+      [{ act: "remove-plan", plan: "nothing" }, "not-found"],
+      [{ ...give, email: "nobody@example.com" }, "not-found"],
+      [{ ...give, plan: "nothing" }, "not-found"],
+      [{ ...give, lastDay: "2026-12-25" }, "invalid"],
+      [{ ...give, lastDay: "2027-02-30" }, "invalid"],
+      [{ ...give, plan: "standard", lastDay: "2027-12-31" }, "invalid"],
+      [{ ...give, plan: "standard" }, "not-found"],
+    ] as const) {
+      expect([value, (await act(value)).kind]).toEqual([value, kind]);
+    }
+    expect((await state()).plans).toEqual(before);
+    const [me] = (await call("/panel/people", { headers: cookie })).body.people;
+    expect(me.plan).toEqual({ plan: "standard" });
+    expect((await state()).log.length).toBe(1);
+  });
+
+  test("gives one account numbers of its own, and writes down what changed", async () => {
     const { act, cookie, state } = await opened();
     const people = async () => (await call("/panel/people", { headers: cookie })).body.people;
     const number = (name: string, most: string, lastDay = "") => ({ number: name, most, lastDay });
-    const set = (numbers: ReadonlyArray<object>, email?: string) =>
-      act({ act: "allowance", numbers, ...(email === undefined ? {} : { email }) });
-    expect((await state()).standard).toEqual({ room: "1 GB", links: "100", "link-days": "none" });
-    // Of what is sent only what is new is a change.
-    const standard = [number("room", "100mb"), number("links", "100"), number("link-days", "30")];
-    expect((await set(standard)).status).toBe("ok");
-    expect((await set(standard)).kind).toBe("not-found");
-    expect((await state()).standard).toEqual({ room: "100 MB", links: "100", "link-days": "30" });
+    const set = (numbers: ReadonlyArray<object>, email = ME) =>
+      act({ act: "allowance", numbers, email });
+    admin("allowance", "room", "100MB");
 
     // Nobody has numbers before they have an account.
-    expect((await set([number("room", "5")], ME)).kind).toBe("not-found");
+    expect((await set([number("room", "5")])).kind).toBe("not-found");
     expect(await people()).toMatchObject([{ email: ME, hasAccount: false, numbers: {} }]);
-    const store = new ConnectStore(folder, () => now);
-    const by = "email" as const;
-    store.signIn({ email: ME, registration: registration(testKey(), "computer"), by });
-    store.close();
+    withAccount(ME);
     const own = [
       number("room", "25 GB", "2027-12-31"),
       number("links", "none"),
       number("link-days", ""),
     ];
-    expect((await set(own, ME)).status).toBe("ok");
+    expect((await set(own)).status).toBe("ok");
     expect(await people()).toMatchObject([
       {
         email: ME,
@@ -590,39 +712,36 @@ describe("the panel", () => {
     const [accountId, uneven] = [beside.accountId(ME) ?? "", 1_572_864_001];
     beside.allowances.setOwn(accountId, "room", { most: uneven, lastDay: undefined });
     const shown = (await people())[0].numbers.room.most;
-    expect((await set([number("room", shown)], ME)).kind).toBe("not-found");
-    expect((await set([number("room", shown, "2027-12-31")], ME)).status).toBe("ok");
+    expect((await set([number("room", shown)])).kind).toBe("not-found");
+    expect((await set([number("room", shown, "2027-12-31")])).status).toBe("ok");
     expect(beside.allowances.own(accountId).get("room")?.most).toBe(uneven);
     beside.close();
-    expect((await set([number("room", "none", "2027-12-31")], ME)).status).toBe("ok");
+    expect((await set([number("room", "none", "2027-12-31")])).status).toBe("ok");
     expect((await people())[0].mostBytes).toBeUndefined();
-    expect((await set([number("room", "")], ME)).status).toBe("ok");
+    expect((await set([number("room", "")])).status).toBe("ok");
     expect(await people()).toMatchObject([
       { mostBytes: 100 * MB, numbers: { links: { most: "none" } } },
     ]);
-    expect((await state()).log.map(({ about, what }: any) => `${what} ${about}`)).toEqual([
-      `allowance ${ME}: room standard`,
+    expect(await logOf(state)).toEqual([
+      `allowance ${ME}: room by the plan`,
       `allowance ${ME}: room none until 2027-12-31`,
       `allowance ${ME}: room 1.465 GB until 2027-12-31`,
       `allowance ${ME}: room 25 GB until 2027-12-31, links none`,
-      "allowance everybody: room 100 MB, link-days 30",
     ]);
 
     // One that cannot be read keeps the others from being changed too.
-    for (const [email, ...numbers] of [
-      [ME, number("links", "7"), number("room", "much")],
-      [ME, number("links", "7"), number("room", "5", "2026-12-25")],
-      [ME, number("links", "7"), number("room", "5", "2027-02-30")],
-      [ME, number("links", "7"), number("room", "", "2027-12-31")],
-      [undefined, number("links", "7"), number("room", "")],
-      [undefined, number("links", "7"), number("room", "5", "2027-12-31")],
-      [undefined, number("links", "7"), number("people", "5")],
-      [undefined],
-    ] as const) {
-      expect((await set(numbers, email)).kind).toBe("invalid");
+    for (const numbers of [
+      [number("links", "7"), number("room", "much")],
+      [number("links", "7"), number("room", "5", "2026-12-25")],
+      [number("links", "7"), number("room", "5", "2027-02-30")],
+      [number("links", "7"), number("room", "", "2027-12-31")],
+      [number("links", "7"), number("people", "5")],
+      [],
+    ]) {
+      expect((await set(numbers)).kind).toBe("invalid");
     }
+    expect((await act({ act: "allowance", numbers: [number("room", "5")] })).kind).toBe("invalid");
     expect((await set([number("room", "5")], "nobody@example.com")).kind).toBe("not-found");
-    expect((await state()).standard.links).toBe("100");
     expect((await people())[0].numbers).toEqual({ links: { most: "none" } });
   });
 

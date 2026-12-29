@@ -14,6 +14,7 @@ const WORDS = {
   "not-found": "That was done already, or changed meanwhile.",
   "not-signed-in": "You were signed out. Open the panel again.",
   "name-taken": "Another passkey has that name. Choose another.",
+  "plan-name-taken": "Another plan has that name. Choose another.",
   "passkeys-full": "The panel has ten passkeys, which is as many as it takes. Remove one first.",
   invalid: "Something there is not right. Check it and try again.",
   unanswered: "The panel did not answer. Check your connection, then try again.",
@@ -28,7 +29,11 @@ const DONE = {
   "sign-out": "Signed out",
   "delete-account": "Deleted the account of",
   "sign-up": "Changed sign-up to",
-  allowance: "Changed the allowance of",
+  "add-plan": "Added the plan",
+  "change-plan": "Changed the plan",
+  "remove-plan": "Removed the plan",
+  plan: "Changed the plan of",
+  allowance: "Changed the numbers of",
   "add-passkey": "Added the passkey",
   "remove-passkey": "Removed the passkey",
   "add-authenticator": "Added the authenticator app",
@@ -67,6 +72,11 @@ const SURE = {
     "Every app and computer of this account has to sign in again.",
     "Sign out",
   ],
+  "remove-plan": [
+    "Remove this plan?",
+    () => `Whoever has it gets ${plans[0].name} instead. Nothing of theirs is deleted.`,
+    "Remove",
+  ],
   "remove-passkey": [
     "Remove this passkey?",
     "It opens this panel no more, and whoever has it open with it is signed out.",
@@ -95,6 +105,12 @@ const say = (text, stays = false) => {
   if (isOpen() && !stays) leaves = setTimeout(() => say(""), TOAST_MS);
 };
 const day = (time) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
+/** A last day is one in UTC, wherever it is read. */
+const until = (lastDay) => {
+  if (lastDay === undefined) return "";
+  const says = { dateStyle: "medium", timeZone: "UTC" };
+  return ` until ${new Date(`${lastDay}T00:00:00Z`).toLocaleDateString(undefined, says)}`;
+};
 const clock = (time) => new Date(time).toLocaleTimeString(undefined, { timeStyle: "short" });
 const when = (time) => `${day(time)}, ${clock(time)}`;
 const many = (number, one, more = `${one}s`) =>
@@ -232,7 +248,8 @@ const refused = (answer, words) => {
 function sure(asks, about) {
   const words = SURE[asks];
   if (words === undefined) return Promise.resolve(true);
-  const [title, text, yes] = words;
+  const [title, says, yes] = words;
+  const text = typeof says === "function" ? says() : says;
   at("sure-title").textContent = title;
   at("sure-text").textContent = about === "" ? text : `${about}: ${text}`;
   at("sure-yes").textContent = yes;
@@ -243,12 +260,13 @@ function sure(asks, about) {
     dialog.onclose = () => resolve(dialog.returnValue === "yes");
   });
 }
-async function act(value, about, asks = value.act) {
-  if (!(await sure(asks, about))) return false;
+async function act(value, about, asks = value.act, askedAbout = about) {
+  if (!(await sure(asks, askedAbout))) return false;
   const answer = await send("/panel/act", value);
   const did = !refused(answer);
   if (did) say(`${`${DONE[value.act]} ${about}`.trim()}.`);
-  await showAll();
+  // What was typed and cannot be read stays there to be put right.
+  if (answer.kind !== "invalid" && answer.kind !== "plan-name-taken") await showAll();
   return did;
 }
 const actOn = (words, name, email) => button(words, () => act({ act: name, email }, email), email);
@@ -460,63 +478,186 @@ function showSignUp({ mode, mostPeople, perDay }) {
   at("most-people").value = mostPeople;
 }
 
-/** What an account has a number for, by the word the server knows it by. */
+/** What an account has a number for, by the word the server knows it by, and how a list says it. */
 const NUMBERS = {
-  room: "Room for artifacts",
-  links: "Public links at once",
-  "link-days": "Days a link may last",
+  room: ["Room for artifacts", (most) => most, "Any room"],
+  links: [
+    "Public links at once",
+    (most) => `${most} ${most === "1" ? "link" : "links"}`,
+    "any number of links",
+  ],
+  "link-days": [
+    "Days a link may last",
+    (most) => `${most} ${most === "1" ? "day" : "days"} each`,
+    "for any time",
+  ],
 };
+const sayNumbers = (numbers) =>
+  Object.entries(NUMBERS)
+    .map(([number, [, says, none]]) => (numbers[number] === "none" ? none : says(numbers[number])))
+    .join(", ");
 const field = (name, words, defaultValue, more = {}) => {
   const input = make("input");
   Object.assign(input, { autocomplete: "off", maxLength: 20, name, defaultValue, ...more });
   return make("label", words, input);
 };
-/** One account's numbers, or the standard when it is of nobody. Those that are empty go by the standard. */
-function fillAllowance(form, standard, person) {
-  const isOwn = person !== undefined;
-  const fields = Object.entries(NUMBERS).flatMap(([number, words]) => {
-    const own = person?.numbers[number];
-    if (!isOwn) return [field(number, words, standard[number], { required: true })];
-    return [
-      field(number, words, own?.most ?? "", { placeholder: `${standard[number]}, the standard` }),
-      field(`${number}-day`, "Last day", own?.lastDay ?? "", { type: "date" }),
-    ];
-  });
-  const says = isOwn
-    ? "Leave a number empty for the standard, or type none for no limit. Without a last day it holds until you change it."
-    : "Room is an amount such as 100 MB or 5 GB. Type none for no limit.";
-  const box = boxed("numbers", ...fields);
+const isNew = ({ defaultValue, value }) => value !== defaultValue;
+/** The fields, what there is to say about them, and Save with what else can be done. */
+function fillForm(form, fields, says, save, ...acts) {
   const quiet = make("p", says);
   quiet.className = "quiet";
-  const save = make("button", "Save");
-  save.type = "submit";
-  form.replaceChildren(box, quiet, save);
+  const saves = make("button", "Save");
+  saves.type = "submit";
+  form.replaceChildren(boxed("numbers", ...fields), quiet, boxed("acts", saves, ...acts));
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const inputs = (number) =>
-      [number, `${number}-day`].map((name) => form.elements.namedItem(name)).filter(Boolean);
-    // The others stay as they are on the server, where they may be new since this was drawn.
-    const numbers = Object.keys(NUMBERS).flatMap((number) => {
-      const [most, lastDay] = inputs(number);
-      const isNew = inputs(number).some(({ defaultValue, value }) => value !== defaultValue);
-      return isNew ? [{ number, most: most.value, lastDay: lastDay?.value ?? "" }] : [];
-    });
-    const { email } = person ?? {};
-    const about = email ?? "everybody";
-    if (form.id === "standard") changing = false;
-    if (numbers.length === 0) return say("Nothing was changed.");
-    await act({ act: "allowance", numbers, ...(isOwn ? { email } : {}) }, about);
+    await save((name) => form.elements.namedItem(name));
   };
 }
-let changing = false;
-let standard = {};
-function showStandard(held) {
-  standard = held;
-  if (!changing) fillAllowance(at("standard"), held);
+
+/** The plans there are. The first is the standard, which everybody has who was given no other. */
+let plans = [];
+const planOf = (id) => plans.find(({ plan }) => plan === id) ?? plans[0];
+const numbersOf = ({ numbers }) => ({ ...plans[0].numbers, ...numbers });
+/** What a plan is called and gives. A new one has neither yet, and goes by the standard. */
+function fillPlan(form, held, ...acts) {
+  const isStandard = held !== undefined && held.plan === plans[0].plan;
+  const fields = Object.entries(NUMBERS).map(([number, [words]]) => {
+    const most = held?.numbers[number] ?? "";
+    if (isStandard) return field(number, words, most, { required: true });
+    const placeholder = `${plans[0].numbers[number]}, as ${plans[0].name}`;
+    return field(number, words, most, { placeholder });
+  });
+  const name = { maxLength: 40, required: true };
+  fillForm(
+    form,
+    [field("plan-name", "Name", held?.name ?? "", name), ...fields],
+    `Room is an amount such as 100 MB or 5 GB. Type none for no limit.${isStandard ? "" : ` Leave a number empty to go by ${plans[0].name}.`}`,
+    async (input) => {
+      const name = input("plan-name").value.trim();
+      const numbers = Object.keys(NUMBERS)
+        .filter((number) => isNew(input(number)))
+        .map((number) => ({ number, most: input(number).value }));
+      if (held === undefined) {
+        if (await act({ act: "add-plan", name, numbers }, name)) showNewPlan(false);
+        return;
+      }
+      if (numbers.length === 0 && !isNew(input("plan-name"))) return say("Nothing was changed.");
+      await act({ act: "change-plan", plan: held.plan, name, numbers }, name);
+    },
+    ...acts,
+  );
 }
-at("standard").oninput = () => {
-  changing = true;
-};
+function showNewPlan(isShown) {
+  at("plan-new").hidden = !isShown;
+  at("plan-add").hidden = isShown;
+  if (!isShown) return at("plan-new").replaceChildren();
+  fillPlan(
+    at("plan-new"),
+    undefined,
+    button("Cancel", () => showNewPlan(false)),
+  );
+  at("plan-new").elements.namedItem("plan-name").focus();
+}
+at("plan-add").onclick = () => showNewPlan(true);
+
+/** A line whose choices are on the lines under it, once somebody asks for them. */
+function changeable(line, about, ...choices) {
+  const show = (isShown) => {
+    for (const choice of choices) choice.hidden = !isShown;
+    change.setAttribute("aria-expanded", String(isShown));
+  };
+  const change = button("Change", () => show(choices[0].hidden), about);
+  change.className = "plain";
+  show(false);
+  line.append(change, ...choices);
+  return line;
+}
+/** Somebody is about to change something in this list, and keeps what they look at. */
+const isBusy = (id) => at(id).querySelector('[aria-expanded="true"]') !== null;
+
+function showPlans(held, isNews) {
+  plans = held;
+  const shown = at("plan-shown").value;
+  at("plan-shown").replaceChildren(
+    new Option("Every plan", ""),
+    ...plans.map(({ name, plan }) => new Option(name, plan)),
+  );
+  at("plan-shown").value = plans.some(({ plan }) => plan === shown) ? shown : "";
+  at("by-plan").hidden = plans.length === 1;
+  if (isNews && isBusy("plans")) return;
+  at("plans").replaceChildren(
+    ...plans.map((held, index) => {
+      const { accounts, name, plan } = held;
+      const form = make("form");
+      form.className = "allowance";
+      form.setAttribute("aria-label", `What ${name} gives`);
+      const remove = button(
+        "Remove",
+        () =>
+          act(
+            { act: "remove-plan", plan },
+            name,
+            "remove-plan",
+            `${name}, which ${accounts === 0 ? "nobody has" : `${many(accounts, "account")} ${accounts === 1 ? "has" : "have"}`}`,
+          ),
+        name,
+      );
+      remove.className = "danger";
+      fillPlan(form, held, ...(index === 0 ? [] : [remove]));
+      const says = `${sayNumbers(numbersOf(held))} · ${many(accounts, "account")}`;
+      return changeable(row(name, says), name, form);
+    }),
+  );
+}
+/** Which plan somebody has, and through which day. */
+function fillPlanOf(form, { email, plan: held }) {
+  const chosen = make("select", ...plans.map(({ name, plan }) => new Option(name, plan)));
+  chosen.name = "plan";
+  chosen.value = planOf(held.plan).plan;
+  const isStandard = () => chosen.value === plans[0].plan;
+  const lastDay = field("last-day", "Last day", held.lastDay ?? "", { type: "date" });
+  const allow = () => {
+    lastDay.lastChild.disabled = isStandard();
+  };
+  chosen.onchange = allow;
+  allow();
+  fillForm(
+    form,
+    [make("label", "Plan", chosen), lastDay],
+    `Without a last day it holds until you change it. After one comes ${plans[0].name}.`,
+    async (input) => {
+      const day = isStandard() ? "" : input("last-day").value;
+      if (chosen.value === held.plan && day === (held.lastDay ?? "")) {
+        return say("Nothing was changed.");
+      }
+      await act({ act: "plan", email, plan: chosen.value, lastDay: day }, email);
+    },
+  );
+}
+/** What one account has instead of what its plan gives. Those that are empty go by the plan. */
+function fillOwn(form, { email, numbers: own, plan }) {
+  const { name } = planOf(plan.plan);
+  const given = numbersOf(planOf(plan.plan));
+  const inputs = Object.entries(NUMBERS).flatMap(([number, [words]]) => [
+    field(number, words, own[number]?.most ?? "", { placeholder: `${given[number]}, by ${name}` }),
+    field(`${number}-day`, "Last day", own[number]?.lastDay ?? "", { type: "date" }),
+  ]);
+  fillForm(
+    form,
+    inputs,
+    `Leave a number empty to go by ${name}, or type none for no limit. Without a last day it holds until you change it.`,
+    async (input) => {
+      // The others stay as they are on the server, where they may be new since this was drawn.
+      const numbers = Object.keys(NUMBERS)
+        .map((number) => [number, input(number), input(`${number}-day`)])
+        .filter(([, ...inputs]) => inputs.some(isNew))
+        .map(([number, most, lastDay]) => ({ number, most: most.value, lastDay: lastDay.value }));
+      if (numbers.length === 0) return say("Nothing was changed.");
+      await act({ act: "allowance", email, numbers }, email);
+    },
+  );
+}
 
 const lastUsed = (time) => (time === undefined ? "Not used yet" : `Last used ${when(time)}`);
 function showKeys({ authenticator, passkeys }) {
@@ -566,7 +707,7 @@ function showKeys({ authenticator, passkeys }) {
   at("app-add").hidden = authenticator !== undefined || !at("app").hidden;
 }
 
-function showState(state) {
+function showState(state, isNews) {
   if (!isOpen()) {
     at("ask").hidden = true;
     document.body.setAttribute("data-open", "");
@@ -580,7 +721,7 @@ function showState(state) {
   showDay(state.day);
   showKeys(state);
   showSignUp(state.signUp);
-  showStandard(state.standard);
+  showPlans(state.plans, isNews);
   const mayCome = {
     closed: "Sign-up is closed, so only addresses you add may sign in.",
     waiting: "New addresses wait here until you let them in.",
@@ -647,21 +788,27 @@ function showState(state) {
 let looksFor = 0;
 async function showPeople(isNews = false) {
   const asked = (looksFor += 1);
-  const find = encodeURIComponent(at("email").value.trim());
-  const answer = await get(`/panel/people?find=${find}`, isNews);
+  const asks = new URLSearchParams({
+    find: at("email").value.trim(),
+    plan: at("plan-shown").value,
+  });
+  const answer = await get(`/panel/people?${asks}`, isNews);
   // A later question was asked meanwhile, and its answer is the one to show.
   if (asked !== looksFor || refused(answer)) return;
   at("more").hidden = !answer.more;
-  // Somebody is about to change one there, and keeps what they look at.
-  if (isNews && at("found").querySelector('[aria-expanded="true"]') !== null) return;
+  if (isNews && isBusy("found")) return;
   fill(
     "found",
     answer.people.map((person) => {
       const { addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp } = person;
-      const { libraryBytes, mostBytes, numbers } = person;
+      const { libraryBytes, mostBytes, numbers, plan } = person;
       const most = mostBytes === undefined ? "" : ` of ${roomSize(mostBytes)}`;
       const hasRoom = libraryBytes > 0 || numbers.room !== undefined;
+      const hasOwn = Object.keys(numbers).length > 0;
       const parts = [
+        hasAccount && (plans.length > 1 || hasOwn)
+          ? `${planOf(plan.plan).name}${until(plan.lastDay)}${hasOwn ? " with other numbers" : ""}`
+          : "",
         `${signedUp ? "Signed up" : "Added"} ${day(addedAt)}`,
         connected
           ? "Connected now"
@@ -677,27 +824,27 @@ async function showPeople(isNews = false) {
         actOn("Block", "block", email),
         hasAccount && actOn("Delete account", "delete-account", email),
       ];
-      const choices = [make("div", ...acts.filter(Boolean))];
-      choices[0].className = "acts";
+      const choices = [boxed("acts", ...acts.filter(Boolean))];
       if (hasAccount) {
-        const allowance = make("form");
-        allowance.className = "allowance";
-        allowance.setAttribute("aria-label", `What ${email} may have`);
-        fillAllowance(allowance, standard, person);
-        choices.push(allowance);
+        const [ofPlan, ofOwn] = [make("form"), make("form")];
+        for (const form of [ofPlan, ofOwn]) form.className = "allowance";
+        ofPlan.setAttribute("aria-label", `The plan of ${email}`);
+        ofOwn.setAttribute("aria-label", `Numbers that ${email} has instead`);
+        fillPlanOf(ofPlan, person);
+        fillOwn(ofOwn, person);
+        const own = make("details", make("summary", "Other numbers for this account"), ofOwn);
+        own.className = "own";
+        own.open = hasOwn;
+        choices.push(ofPlan, own);
       }
-      const show = (isShown) => {
-        for (const choice of choices) choice.hidden = !isShown;
-        change.setAttribute("aria-expanded", String(isShown));
-      };
-      const change = button("Change", () => show(choices[0].hidden), email);
-      change.className = "plain";
-      show(false);
       const line = led(face(email, connected), row(email, parts.filter(Boolean).join(" · ")));
-      line.append(change, ...choices);
-      return line;
+      return changeable(line, email, ...choices);
     }),
-    at("email").value === "" ? "Nobody may sign in." : "Nobody here has that in their address.",
+    at("email").value !== ""
+      ? "Nobody here has that in their address."
+      : at("plan-shown").value === ""
+        ? "Nobody may sign in."
+        : "Nobody has that plan.",
   );
 }
 
@@ -724,7 +871,7 @@ async function showAll(isNews = false) {
   clearTimeout(news);
   const state = await get("/panel/state", isNews);
   if (refused(state)) return;
-  showState(state);
+  showState(state, isNews);
   await showPeople(isNews);
   clearTimeout(news);
   news = setTimeout(() => {
@@ -854,6 +1001,7 @@ at("sign-up").onsubmit = async (event) => {
   );
 };
 at("email").oninput = () => void showPeople();
+at("plan-shown").onchange = () => void showPeople();
 at("add").onsubmit = async (event) => {
   event.preventDefault();
   const email = at("email").value.trim();

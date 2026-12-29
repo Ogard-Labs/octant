@@ -4,11 +4,15 @@ import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts
 import {
   ALLOWANCE_NUMBERS,
   type AllowanceNumber,
+  type Allowances,
   GB,
   MB,
   type OwnNumber,
+  type Plan,
   readDay,
   readMost,
+  readPlanName,
+  STANDARD_PLAN,
   typeMost,
 } from "./allowances.ts";
 import { ConnectStore } from "./store.ts";
@@ -35,12 +39,21 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect library <on|off>          take new versions, or not; what is there stays
   octant-connect library-all <GB>          how much all accounts may keep together
 
+  octant-connect plan                      the plans, what each gives and how many have it
+  octant-connect plan add <plan>           a new one, which gives what the standard does so far
+  octant-connect plan <plan> <what> <most> what it gives; standard takes a number back
+  octant-connect plan rename <plan> <name>
+  octant-connect plan remove <plan>        take it away; whoever has it gets the standard
+  octant-connect plan <email> <plan> [--until <day>]
+                                           give one account a plan; standard takes it back
+
   octant-connect allowance                 how much each account may keep and share
-  octant-connect allowance <what> <most>   change that for everybody without numbers of their own
+  octant-connect allowance <what> <most>   change that for everybody without another plan
   octant-connect allowance <email>         what one account may have, and how much it uses
   octant-connect allowance <email> <what> <most> [--until <day>]
                                            a number of its own; standard takes it back
 
+    <plan>  its name, in quotes when it has a space; standard is what everybody else has
     <what>  room (of artifacts), links (public ones at once) or link-days (how long one may last)
     <most>  a number, none for no limit, and for room an amount such as 100MB or 5GB
     <day>   the last day it holds, such as 2027-12-31
@@ -120,21 +133,83 @@ function numbersNow(lines: ReadonlyArray<readonly [AllowanceNumber, number, stri
 
 function standardNow({ allowances }: ConnectStore): string {
   const standard = allowances.standard();
-  return `What each account may have, unless it has numbers of its own:\n${numbersNow(
+  return `What each account may have, unless it has a plan or numbers of its own:\n${numbersNow(
     ALLOWANCE_NUMBERS.map((number) => [number, standard[number]]),
   )}`;
 }
 
+const until = (lastDay: string | undefined, before = ""): string =>
+  lastDay === undefined ? "" : `${before} until ${lastDay}`;
+
 function ownNow(email: string, accountId: string, { allowances, library }: ConnectStore): string {
   const own = allowances.own(accountId);
   const standard = allowances.standard();
+  const held = allowances.heldPlan(accountId);
+  const plan = held === undefined ? undefined : allowances.plan(held.planId);
+  const has = plan === undefined ? "" : `, by ${plan.name}${until(held?.lastDay)}`;
   return `${email} uses ${size(library.space(accountId).bytes)}, and may have:\n${numbersNow(
     ALLOWANCE_NUMBERS.map((number) => {
       const its = own.get(number);
-      if (its === undefined) return [number, standard[number], ", the standard"];
-      return [number, its.most, its.lastDay === undefined ? "" : `, until ${its.lastDay}`];
+      if (its !== undefined) return [number, its.most, until(its.lastDay, ",")];
+      const most = plan?.numbers[number];
+      return most === undefined
+        ? [number, standard[number], ", the standard"]
+        : [number, most, has];
     }),
   )}`;
+}
+
+/** Each plan with what it gives, and how many have it. */
+function plansNow({ allowances }: ConnectStore): string {
+  const standard = allowances.standard();
+  const having = allowances.accountsByPlan();
+  return allowances
+    .plans()
+    .map(({ name, numbers, planId }) => {
+      const whose = planId === STANDARD_PLAN ? ", for everybody without another plan" : "";
+      return `${name}${whose}: ${count(having.get(planId) ?? 0, "account")}\n${numbersNow(
+        ALLOWANCE_NUMBERS.map((number) => {
+          const most = numbers[number];
+          return most === undefined ? [number, standard[number], ", the standard"] : [number, most];
+        }),
+      )}`;
+    })
+    .join("\n\n");
+}
+
+const NUMBER_IS = {
+  room: "That is an amount such as 100MB or 5GB, or none for no limit.",
+  links: "That is a whole number such as 100, or none for no limit.",
+  "link-days": "That is a whole number such as 100, or none for no limit.",
+} as const satisfies Readonly<Record<AllowanceNumber, string>>;
+
+/** The account of an address that was typed, or what to say when it has none. */
+function accountOf(
+  typed: string,
+  store: ConnectStore,
+): { readonly email: string; readonly accountId: string } | AdminAnswer {
+  const email = addressKey(typed);
+  if (email === undefined) return failed("That is not an email address.", 2);
+  const accountId = store.accountId(email);
+  if (accountId !== undefined) return { email, accountId };
+  return failed(
+    store.isListed(email)
+      ? `${email} has not signed in yet, so there is no account to give anything to.`
+      : `${email} has no account.`,
+  );
+}
+
+/** The last day that was typed after --until, or what is wrong with it. */
+function lastDayOf(
+  words: ReadonlyArray<string>,
+  allowances: Allowances,
+): { readonly lastDay: string | undefined } | AdminAnswer {
+  const [flag, typed, ...more] = words;
+  if (flag === undefined) return { lastDay: undefined };
+  if (flag !== "--until" || typed === undefined || more.length > 0) return failed(USAGE, 2);
+  const lastDay = readDay(typed);
+  if (lastDay === undefined) return failed("That is a day such as 2027-12-31.", 2);
+  return allowances.isOver(lastDay) ? failed("That day has gone by.", 2) : { lastDay };
 }
 
 /** How much accounts may keep and share, which takes more words than the other commands. */
@@ -142,65 +217,126 @@ function allowance(words: ReadonlyArray<string>, store: ConnectStore): AdminAnsw
   const { allowances } = store;
   const [first] = words;
   if (first === undefined) return done(standardNow(store));
-  const isOne = first.includes("@");
-  const email = isOne ? addressKey(first) : undefined;
-  if (isOne && email === undefined) return failed("That is not an email address.", 2);
-  const accountId = email === undefined ? undefined : store.accountId(email);
-  if (email !== undefined && accountId === undefined) {
-    return failed(
-      store.isListed(email)
-        ? `${email} has not signed in yet, so there is no account to give numbers to.`
-        : `${email} has no account.`,
-    );
-  }
+  const one = first.includes("@") ? accountOf(first, store) : undefined;
+  if (one !== undefined && "code" in one) return one;
   const now = () =>
-    done(
-      email === undefined || accountId === undefined
-        ? standardNow(store)
-        : ownNow(email, accountId, store),
-    );
-  const [what, typed, until, day, ...more] = isOne ? words.slice(1) : words;
+    done(one === undefined ? standardNow(store) : ownNow(one.email, one.accountId, store));
+  const [what, typed, ...rest] = one === undefined ? words : words.slice(1);
   if (what === undefined) return now();
   const number = ALLOWANCE_NUMBERS.find((each) => each === what);
-  const isAsked = until === undefined || (until === "--until" && day !== undefined);
-  if (number === undefined || typed === undefined || !isAsked || more.length > 0) {
-    return failed(USAGE, 2);
+  if (number === undefined || typed === undefined) return failed(USAGE, 2);
+  const day = lastDayOf(rest, allowances);
+  const isStandard = typed === "standard";
+  if (isStandard && one === undefined) return failed("The standard is the number you set here.", 2);
+  if ("code" in day) return day;
+  if (day.lastDay !== undefined && (isStandard || one === undefined)) {
+    return failed("The standard has no last day.", 2);
   }
-  if (typed === "standard") {
-    if (accountId === undefined) return failed("The standard is the number you set here.", 2);
-    if (until !== undefined) return failed("The standard has no last day.", 2);
-    allowances.setOwn(accountId, number, undefined);
+  if (isStandard) {
+    if (one !== undefined) allowances.setOwn(one.accountId, number, undefined);
     return now();
   }
   const most = readMost(number, typed);
-  if (most === undefined) {
-    return failed(
-      number === "room"
-        ? "That is an amount such as 100MB or 5GB, or none for no limit."
-        : "That is a whole number such as 100, or none for no limit.",
-      2,
+  if (most === undefined) return failed(NUMBER_IS[number], 2);
+  if (one === undefined) allowances.setStandard({ [number]: most });
+  else {
+    const own: OwnNumber = { most, lastDay: day.lastDay };
+    allowances.setOwn(one.accountId, number, own);
+  }
+  return now();
+}
+
+const NAME_IS =
+  "A plan's name has 1 to 40 characters and no @, and is not add, remove, rename or standard.";
+
+/** The plan that was named, or which there are. */
+function planCalled(name: string, { allowances }: ConnectStore): Plan | AdminAnswer {
+  const names = allowances.plans().map((plan) => plan.name);
+  return (
+    allowances.planNamed(name) ??
+    failed(
+      `There is no plan called ${name}. There ${names.length === 1 ? "is" : "are"} ${names.join(", ")}.`,
+    )
+  );
+}
+
+/** The plans, what each gives, and who has which. */
+function plan(words: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
+  const { allowances } = store;
+  const [first, second, third, ...rest] = words;
+  if (first === undefined) return done(plansNow(store));
+  if (first.includes("@")) {
+    const one = accountOf(first, store);
+    if ("code" in one) return one;
+    const { accountId, email } = one;
+    if (second !== undefined) {
+      const chosen = planCalled(second, store);
+      if ("code" in chosen) return chosen;
+      const day = lastDayOf(words.slice(2), allowances);
+      if ("code" in day) return day;
+      const { planId } = chosen;
+      if (planId === STANDARD_PLAN && day.lastDay !== undefined) {
+        return failed("The standard has no last day.", 2);
+      }
+      allowances.givePlan(accountId, { planId, lastDay: day.lastDay });
+    }
+    const held = allowances.heldPlan(accountId);
+    const { name } = allowances.plan(held?.planId ?? STANDARD_PLAN) ?? { name: "" };
+    return done(`${email} has ${name}${until(held?.lastDay)}.\n${ownNow(email, accountId, store)}`);
+  }
+  if (second === undefined || rest.length > 0) return failed(USAGE, 2);
+  if (first === "add" || first === "rename") {
+    const typed = first === "add" ? second : third;
+    if (typed === undefined || (first === "add" && third !== undefined)) return failed(USAGE, 2);
+    const name = readPlanName(typed);
+    if (name === undefined) return failed(NAME_IS, 2);
+    const taken = failed(`There is a plan called ${name} already.`);
+    if (first === "add") {
+      return allowances.makePlan(name) === undefined ? taken : done(plansNow(store));
+    }
+    const chosen = planCalled(second, store);
+    if ("code" in chosen) return chosen;
+    return allowances.changePlan(chosen.planId, { name }) === "name-taken"
+      ? taken
+      : done(plansNow(store));
+  }
+  if (first === "remove") {
+    if (third !== undefined) return failed(USAGE, 2);
+    const chosen = planCalled(second, store);
+    if ("code" in chosen) return chosen;
+    if (chosen.planId === STANDARD_PLAN) {
+      return failed(`${chosen.name} is what everybody else has, and stays.`, 2);
+    }
+    const had = allowances.removePlan(chosen.planId) ?? [];
+    const whose = [...store.emailsOf(had).values()].sort();
+    return done(
+      `Removed ${chosen.name}. ${
+        whose.length === 0
+          ? "Nobody had it."
+          : `${count(whose.length, "account goes", "accounts go")} by the standard now:\n${whose.join("\n")}`
+      }`,
     );
   }
-  if (accountId === undefined) {
-    if (until !== undefined) return failed("The standard has no last day.", 2);
-    allowances.setStandard({ [number]: most });
-    return now();
+  if (third === undefined) return failed(USAGE, 2);
+  const chosen = planCalled(first, store);
+  if ("code" in chosen) return chosen;
+  const number = ALLOWANCE_NUMBERS.find((each) => each === second);
+  if (number === undefined) return failed(USAGE, 2);
+  const isStandard = third === "standard";
+  if (isStandard && chosen.planId === STANDARD_PLAN) {
+    return failed("The standard is the number you set here.", 2);
   }
-  const lastDay = day === undefined ? undefined : readDay(day);
-  if (day !== undefined && lastDay === undefined) {
-    return failed("That is a day such as 2027-12-31.", 2);
-  }
-  if (lastDay !== undefined && allowances.isOver(lastDay))
-    return failed("That day has gone by.", 2);
-  const own: OwnNumber = { most, lastDay };
-  allowances.setOwn(accountId, number, own);
-  return now();
+  const most = isStandard ? undefined : readMost(number, third);
+  if (most === undefined && !isStandard) return failed(NUMBER_IS[number], 2);
+  allowances.changePlan(chosen.planId, { numbers: new Map([[number, most]]) });
+  return done(plansNow(store));
 }
 
 /** Runs one command against the service's own data, beside the running service. */
 export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
   const [command, argument, ...rest] = args;
   if (command === "allowance") return allowance(args.slice(1), store);
+  if (command === "plan") return plan(args.slice(1), store);
   if (command === undefined || rest.length > 0) return failed(USAGE, 2);
   if (command === "people" && argument === undefined) {
     const people = store.addresses();
@@ -266,7 +402,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
       return failed("The backup could not be written. The file must not exist yet.");
     }
     return done(
-      `Wrote ${argument}. It holds email addresses, computer names, profiles, thread settings and how much single accounts may have, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
+      `Wrote ${argument}. It holds email addresses, computer names, profiles, thread settings, and the plans and numbers of single accounts, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
     );
   }
   if (command === "restore") {

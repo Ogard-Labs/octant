@@ -22,7 +22,7 @@ import {
 } from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
-import { ALLOWANCE_TABLES, Allowances } from "./allowances.ts";
+import { ALLOWANCE_TABLES, Allowances, dayOf, STANDARD_PLAN } from "./allowances.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import { LibraryDisk } from "./libraryDisk.ts";
 import { LIBRARY_ACCOUNTS, LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
@@ -407,8 +407,11 @@ export class ConnectStore {
     })();
   }
 
-  /** The addresses with what whoever runs this needs to answer for them, the last used first. */
-  people(find: string, most: number): ReadonlyArray<ListedPerson> {
+  /**
+   * The addresses with what whoever runs this needs to answer for them, the
+   * last used first. With a plan it is those whose account has that one today.
+   */
+  people(find: string, most: number, planId?: string): ReadonlyArray<ListedPerson> {
     return this.#db
       .query<
         {
@@ -419,7 +422,7 @@ export class ConnectStore {
           apps: number;
           last_used_at: number | null;
         },
-        [string, number]
+        [string, number, string | null, string, string]
       >(
         `SELECT listed_addresses.email, listed_addresses.added_at,
            signed_up.email IS NOT NULL AS signed_up, accounts.account_id,
@@ -428,12 +431,15 @@ export class ConnectStore {
          LEFT JOIN signed_up ON signed_up.email = listed_addresses.email
          LEFT JOIN accounts ON accounts.email = listed_addresses.email
          LEFT JOIN entries ON entries.account_id = accounts.account_id
-         WHERE instr(listed_addresses.email, ?) > 0
+         LEFT JOIN account_plans ON account_plans.account_id = accounts.account_id
+           AND (account_plans.last_day IS NULL OR account_plans.last_day >= ?4)
+         WHERE instr(listed_addresses.email, ?1) > 0 AND (?3 IS NULL OR (
+           accounts.account_id IS NOT NULL AND coalesce(account_plans.plan_id, ?5) = ?3))
          GROUP BY listed_addresses.email
          ORDER BY last_used_at IS NULL, last_used_at DESC, listed_addresses.email
-         LIMIT ?`,
+         LIMIT ?2`,
       )
-      .all(find, most)
+      .all(find, most, planId ?? null, dayOf(this.#clock()), STANDARD_PLAN)
       .map((row) => ({
         email: row.email,
         addedAt: row.added_at,
@@ -1163,6 +1169,10 @@ export class ConnectStore {
           `CREATE TEMP TABLE kept_allowances AS SELECT email, number, most, last_day
            FROM main.allowances JOIN main.accounts USING (account_id)`,
         );
+        this.#db.exec(
+          `CREATE TEMP TABLE kept_plans AS SELECT email, plan_id, last_day
+           FROM main.account_plans JOIN main.accounts USING (account_id)`,
+        );
         const library = this.library.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
@@ -1176,8 +1186,8 @@ export class ConnectStore {
         );
         this.#db.exec("INSERT OR IGNORE INTO main.accounts SELECT * FROM kept_accounts");
         this.#db.exec("DROP TABLE kept_accounts");
-        // Whoever had an account here keeps the numbers it had, also when it had none, and also
-        // when it is another account of the same address that comes back.
+        // Whoever had an account here keeps the plan and the numbers it had, also when it had
+        // none, and also when it is another account of the same address that comes back.
         this.#db.exec(
           `INSERT INTO main.allowances (account_id, number, most, last_day)
            SELECT account_id, number, most, last_day
@@ -1191,8 +1201,35 @@ export class ConnectStore {
              WHERE email NOT IN (SELECT email FROM here)`,
           );
         }
-        this.#db.exec("DROP TABLE kept_allowances");
-        this.#db.exec("DROP TABLE here");
+        this.#db.exec(
+          `INSERT INTO main.account_plans (account_id, plan_id, last_day)
+           SELECT account_id, plan_id, last_day FROM main.accounts JOIN kept_plans USING (email)`,
+        );
+        if (tables.has("account_plans") && tables.has("plans")) {
+          const back = this.#db
+            .query<
+              {
+                readonly account_id: string;
+                readonly planId: string;
+                readonly name: string;
+                readonly numbers: string;
+                readonly lastDay: string | null;
+              },
+              []
+            >(
+              `SELECT account_id, plan_id AS planId, name, numbers, last_day AS lastDay
+               FROM backup.account_plans JOIN backup.plans USING (plan_id)
+                 JOIN main.accounts USING (account_id)
+               WHERE email NOT IN (SELECT email FROM here)`,
+            )
+            .all();
+          for (const { account_id: accountId, ...had } of back) {
+            this.allowances.bringPlan(accountId, had);
+          }
+        }
+        for (const table of ["kept_allowances", "kept_plans", "here"]) {
+          this.#db.exec(`DROP TABLE ${table}`);
+        }
         // A block here stands, and one from the backup joins it. Neither is let back in.
         if (tables.has("blocked_addresses")) {
           this.#db.exec(

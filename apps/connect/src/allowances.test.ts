@@ -11,6 +11,8 @@ import {
   MB,
   readDay,
   readMost,
+  readPlanName,
+  STANDARD_PLAN,
   typeMost,
 } from "./allowances.ts";
 import { registration, testKey } from "./connect.test-support.ts";
@@ -73,6 +75,23 @@ describe("a number as it is typed", () => {
     if (most === undefined) return;
     expect(typeMost(number, most)).toBe(again);
     expect(readMost(number, again)).toBe(most);
+  });
+
+  test("a plan's name is what somebody can read, and no address or word of the command", () => {
+    expect(readPlanName("  Plus   for teams ")).toBe("Plus for teams");
+    expect(readPlanName("e\u0301")).toBe("\u00e9");
+    expect(readPlanName("a".repeat(40))).toBe("a".repeat(40));
+    for (const typed of [
+      "",
+      " ",
+      "a".repeat(41),
+      "ben@example.org",
+      "Add",
+      "a\u202eb",
+      "a\u0000",
+    ]) {
+      expect(readPlanName(typed)).toBeUndefined();
+    }
   });
 
   test("a day is one of the calendar", () => {
@@ -177,13 +196,116 @@ describe("what an account may have", () => {
     const held = open();
     const me = account(held, ME);
     held.allowances.setOwn(me, "links", { most: 3, lastDay: undefined });
+    const plus = held.allowances.makePlan("Plus", new Map([["room", 25 * GB]]))?.planId ?? "";
+    held.allowances.givePlan(me, { planId: plus, lastDay: undefined });
     const copy = join(folder, "copy.sqlite");
     held.backup(copy);
     const db = new Database(copy);
-    db.exec("DROP TABLE allowances");
+    for (const table of ["allowances", "account_plans", "plans"]) db.exec(`DROP TABLE ${table}`);
     db.close();
     expect(held.restore(copy).status).toBe("restored");
-    expect(held.allowances.of(me).links).toBe(3);
+    expect(held.allowances.of(me)).toEqual({ ...STANDARD, room: 25 * GB, links: 3 });
+  });
+});
+
+describe("a plan", () => {
+  const plan = (held: ConnectStore, name: string, numbers: Partial<Allowance>) => {
+    const change = new Map(Object.entries(numbers) as Array<[AllowanceNumber, number]>);
+    const made = held.allowances.makePlan(name, change);
+    if (made === undefined) throw new Error("There is one already.");
+    return made.planId;
+  };
+
+  test("gives its numbers through its last day, and what it leaves out is the standard's", () => {
+    const held = open();
+    const [me, ben] = [account(held, ME), account(held, BEN)];
+    const plus = plan(held, "Plus", { room: 25 * GB, "link-days": 365 });
+    held.allowances.givePlan(ben, { planId: plus, lastDay: "2026-12-29" });
+    expect(held.allowances.of(ben)).toEqual({ room: 25 * GB, links: 100, "link-days": 365 });
+    expect(held.allowances.of(me)).toEqual(STANDARD);
+    held.allowances.setStandard({ links: 5, "link-days": 30 });
+    expect(held.allowances.of(ben)).toEqual({ room: 25 * GB, links: 5, "link-days": 365 });
+    // Its own number goes before the plan's, also when it is lower.
+    held.allowances.setOwn(ben, "room", { most: GB, lastDay: "2026-12-28" });
+    expect(held.allowances.of(ben).room).toBe(GB);
+    held.allowances.changePlan(plus, { numbers: new Map([["links", Infinity]]) });
+    expect(held.allowances.of(ben).links).toBe(Infinity);
+    expect([...held.allowances.accountsByPlan()]).toEqual([
+      [STANDARD_PLAN, 1],
+      [plus, 1],
+    ]);
+    now = Date.parse("2026-12-29T23:59:59.999Z");
+    expect(held.allowances.of(ben).room).toBe(25 * GB);
+    now += 1;
+    expect(held.allowances.of(ben)).toEqual({ room: GB, links: 5, "link-days": 30 });
+    expect(held.allowances.heldPlan(ben)).toBeUndefined();
+    expect([...held.allowances.accountsByPlan()]).toEqual([[STANDARD_PLAN, 2]]);
+    expect(held.allowances.removePlan(plus)).toEqual([]);
+  });
+
+  test("is on disk, and goes with the account, and gives the standard once it is removed", () => {
+    const held = open();
+    const [me, ben] = [account(held, ME), account(held, BEN)];
+    const plus = plan(held, "Plus", { room: 25 * GB });
+    for (const accountId of [me, ben]) {
+      held.allowances.givePlan(accountId, { planId: plus, lastDay: undefined });
+    }
+    held.close();
+    const again = open();
+    expect(again.allowances.of(me).room).toBe(25 * GB);
+    again.deleteAccount(BEN);
+    expect(again.allowances.accountsByPlan().get(plus)).toBe(1);
+    expect(again.allowances.of(account(again, BEN))).toEqual(STANDARD);
+    expect(again.allowances.removePlan(plus)).toEqual([me]);
+    expect(again.allowances.removePlan(plus)).toBeUndefined();
+    expect(again.allowances.of(me)).toEqual(STANDARD);
+    expect(again.allowances.plans().map(({ name }) => name)).toEqual(["Standard"]);
+  });
+
+  test("comes back with a backup, except where the account was given another since", () => {
+    const held = open();
+    const [me, ben] = [account(held, ME), account(held, BEN)];
+    const [plus, team] = [plan(held, "Plus", { room: 25 * GB }), plan(held, "Team", { links: 9 })];
+    held.allowances.givePlan(me, { planId: plus, lastDay: undefined });
+    held.allowances.givePlan(ben, { planId: plus, lastDay: "2027-12-31" });
+    const copy = join(folder, "copy.sqlite");
+    held.backup(copy);
+    held.allowances.givePlan(me, { planId: team, lastDay: undefined });
+    held.allowances.changePlan(plus, { numbers: new Map([["room", 50 * GB]]) });
+    held.deleteAccount(BEN);
+    expect(held.restore(copy).status).toBe("restored");
+    expect(held.allowances.heldPlan(me)).toEqual({ planId: team, lastDay: undefined });
+    // What the plan is here holds, and not what it was in the backup.
+    expect(held.allowances.heldPlan(ben)).toEqual({ planId: plus, lastDay: "2027-12-31" });
+    expect(held.allowances.of(ben).room).toBe(50 * GB);
+    // One that was taken back stays so.
+    held.allowances.givePlan(me, { planId: STANDARD_PLAN, lastDay: undefined });
+    expect(held.restore(copy).status).toBe("restored");
+    expect(held.allowances.heldPlan(me)).toBeUndefined();
+  });
+
+  test("comes to a new server with who had it, and goes by the one of that name there", () => {
+    const held = open();
+    const [me, ben] = [account(held, ME), account(held, BEN)];
+    const [plus, team] = [plan(held, "Plus", { room: 25 * GB }), plan(held, "Team", { links: 9 })];
+    plan(held, "Nobody's", { links: 7 });
+    held.allowances.givePlan(me, { planId: plus, lastDay: undefined });
+    held.allowances.givePlan(ben, { planId: team, lastDay: "2027-12-31" });
+    const copy = join(folder, "copy.sqlite");
+    held.backup(copy);
+    const fresh = new ConnectStore(join(folder, "new"), () => now);
+    try {
+      fresh.allowances.changePlan(STANDARD_PLAN, { name: "Free" });
+      const here = plan(fresh, "PLUS", { room: 30 * GB });
+      expect(fresh.restore(copy).status).toBe("restored");
+      expect(fresh.allowances.plans().map(({ name }) => name)).toEqual(["Free", "PLUS", "Team"]);
+      expect(fresh.allowances.heldPlan(me)).toEqual({ planId: here, lastDay: undefined });
+      expect(fresh.allowances.of(me).room).toBe(30 * GB);
+      expect(fresh.allowances.heldPlan(ben)).toEqual({ planId: team, lastDay: "2027-12-31" });
+      expect(fresh.allowances.of(ben).links).toBe(9);
+    } finally {
+      fresh.close();
+    }
   });
 });
 
@@ -192,7 +314,7 @@ describe("octant-connect allowance", () => {
     const held = open();
     expect(admin(held, "allowance").message).toBe(
       [
-        "What each account may have, unless it has numbers of its own:",
+        "What each account may have, unless it has a plan or numbers of its own:",
         "room       1 GB",
         "links      100",
         "link-days  no limit",
@@ -262,5 +384,95 @@ describe("octant-connect allowance", () => {
     }
     expect(held.allowances.standard()).toEqual(STANDARD);
     expect(held.allowances.own(ben).size).toBe(0);
+  });
+});
+
+describe("octant-connect plan", () => {
+  test("makes, changes, renames and removes one", () => {
+    const held = open();
+    const [me] = [account(held, ME), account(held, BEN)];
+    expect(admin(held, "plan add Plus").code).toBe(0);
+    admin(held, "plan Plus room 25GB");
+    admin(held, "plan rename standard Free");
+    expect(admin(held, "plan Free links 5")).toEqual({
+      code: 0,
+      message: [
+        "Free, for everybody without another plan: 2 accounts",
+        "room       1 GB",
+        "links      5",
+        "link-days  no limit",
+        "",
+        "Plus: 0 accounts",
+        "room       25 GB",
+        "links      5, the standard",
+        "link-days  no limit, the standard",
+      ].join("\n"),
+    });
+    expect(held.allowances.standard().links).toBe(5);
+    expect(admin(held, `plan ${ME} plus --until 2027-12-31`).message).toBe(
+      [
+        `${ME} has Plus until 2027-12-31.`,
+        `${ME} uses 0 MB, and may have:`,
+        "room       25 GB, by Plus until 2027-12-31",
+        "links      5, the standard",
+        "link-days  no limit, the standard",
+      ].join("\n"),
+    );
+    admin(held, `allowance ${ME} room 30`);
+    expect(admin(held, `plan ${ME}`).message).toContain("room       30 GB\n");
+    expect(admin(held, "plan Plus room standard").message).toContain(
+      "room       1 GB, the standard",
+    );
+    expect(admin(held, "plan remove Plus").message).toBe(
+      `Removed Plus. 1 account goes by the standard now:\n${ME}`,
+    );
+    expect(admin(held, `plan ${ME}`).message).toContain(`${ME} has Free.`);
+    admin(held, "plan add Plus");
+    admin(held, `plan ${ME} Plus`);
+    expect(admin(held, `plan ${ME} standard`).message).toContain(`${ME} has Free.`);
+    expect(admin(held, "plan remove plus").message).toBe("Removed Plus. Nobody had it.");
+    expect(held.allowances.heldPlan(me)).toBeUndefined();
+  });
+
+  test("changes nothing when it cannot be read or is about nothing", () => {
+    const held = open();
+    const me = account(held, ME);
+    held.addAddress(BEN);
+    admin(held, "plan add Plus");
+    const before = admin(held, "plan").message;
+    for (const [words, code, says] of [
+      ["plan Plus", 2, "Octant Connect, on the server"],
+      ["plan Plus room", 2, "Octant Connect, on the server"],
+      ["plan Plus people 5", 2, "Octant Connect, on the server"],
+      ["plan Plus room 5 --until 2027-12-31", 2, "Octant Connect, on the server"],
+      ["plan Plus room much", 2, "an amount such as 100MB"],
+      ["plan Plus links 0", 2, "a whole number"],
+      ["plan standard room standard", 2, "the number you set here"],
+      ["plan Plsu room 5", 1, "There is no plan called Plsu. There are Standard, Plus."],
+      ["plan add", 2, "Octant Connect, on the server"],
+      ["plan add Big plan", 2, "Octant Connect, on the server"],
+      ["plan add rename", 2, "is not add, remove, rename or standard"],
+      ["plan add standard", 1, "There is a plan called standard already"],
+      ["plan add PLUS", 1, "There is a plan called PLUS already"],
+      ["plan rename Plus", 2, "Octant Connect, on the server"],
+      ["plan rename Plus Standard", 1, "There is a plan called Standard already"],
+      ["plan rename Plsu Pro", 1, "There is no plan called Plsu"],
+      ["plan remove standard", 2, "is what everybody else has"],
+      ["plan remove Plsu", 1, "There is no plan called Plsu"],
+      ["plan remove Plus now", 2, "Octant Connect, on the server"],
+      [`plan ${ME} Plsu`, 1, "There is no plan called Plsu"],
+      [`plan ${ME} standard --until 2027-12-31`, 2, "no last day"],
+      [`plan ${ME} Plus --until 2026-12-27`, 2, "has gone by"],
+      [`plan ${ME} Plus --until soon`, 2, "a day such as"],
+      [`plan ${ME} Plus 2027-12-31`, 2, "Octant Connect, on the server"],
+      [`plan ${BEN} Plus`, 1, "has not signed in yet"],
+      ["plan nobody@example.com", 1, "has no account"],
+    ] as const) {
+      const said = admin(held, words);
+      expect([words, said.code]).toEqual([words, code]);
+      expect(said.message).toContain(says);
+    }
+    expect(admin(held, "plan").message).toBe(before);
+    expect(held.allowances.heldPlan(me)).toBeUndefined();
   });
 });

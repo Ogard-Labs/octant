@@ -1,8 +1,8 @@
 # Connect allowances
 
 This topic specification owns how much one account may keep and share on an
-[Octant Connect](octant-connect.md): the numbers, who sets them, what counts, what happens
-when they are reached, and how a person makes room or leaves.
+[Octant Connect](octant-connect.md): the numbers, the plans that hold them, who sets them,
+what counts, what happens when they are reached, and how a person makes room or leaves.
 
 [Connect artifact library](connect-artifact-library.md) owns the files that take the
 room, [Connect shared artifacts](connect-shared-artifacts.md) owns sharing with people, and
@@ -27,12 +27,13 @@ can share with. A service may, and where it does not, there is no such number.
 | Days for a link | The longest a new public link may last                             | No limit         |
 
 - **Nothing else differs between accounts.** An allowance turns no feature on or off, and
-  Octant shows and does the same whatever it is. An app never learns why an account has the
-  numbers it has.
-- **The standard** holds for every account without numbers of its own. Changing it changes
-  all of those.
+  Octant shows and does the same whatever it is. An app is told the numbers. It never learns
+  why an account has them, and not the name of its plan either.
+- **The standard** holds for every account without a [plan](#plans) or numbers of its own.
+  Changing it changes all of those.
 - **Numbers of its own** can be given to one account, each by itself, with a last day where
-  that is wanted. It holds through that day, in UTC. After it the standard holds again.
+  that is wanted. It holds through that day, in UTC. After it the account's plan holds again,
+  or the standard. One of these goes before the plan's, also when it is lower.
 - **Any of them can be set to no limit.** What the service has in all still holds: 10 GB for
   every account together to begin with. The allowances may add up to more than that. The
   [panel](octant-connect.md#the-panel) says when four fifths of it is used.
@@ -47,15 +48,46 @@ _Rationale, on the service and not in the app:_ whoever runs a Connect pays for 
 the number is theirs to set. What a person may do with their own artifacts on their own
 computers is not.
 
+## Plans
+
+A plan is a name with a set of numbers, made up by whoever runs the service, such as Free and
+Plus. It is given to one account at a time, by hand.
+
+- **The standard is the first of them.** It is what everybody has who was given no other. It
+  can be called something else, and cannot be removed. A new service has no more than that one.
+- **A number that a plan leaves out** is the standard's, today and after the standard is
+  changed.
+- **One account has one plan**, with a last day where that is wanted. It holds through that
+  day, in UTC, and the standard after it.
+- **Changing a plan** changes what everybody has who is on it, at once.
+- **Removing one** gives those who had it the standard. The panel says how many that is before
+  it does so, and the command says who they were.
+- **A name** is 1 to 40 characters without an `@`, and no two are alike, whichever case they
+  are written in. A few words that the command uses cannot be names.
+- **No price and no payment.** Octant and Connect know neither. If Ogard Labs sells room on its
+  own service one day, that is a program of its own beside Connect that gives plans and nothing
+  else. It is not part of this page, and its failure takes no plan away.
+
+_Rationale (maintainer decision, 2026-12-29):_ whoever runs a service for others chooses a
+person's plan in the panel. It is one thing with a name there, and what it gives is changed in
+one place for everybody who has it.
+
 ## Who sets it
 
-Whoever runs the service. In the [panel](octant-connect.md#the-panel), **What each account may
-have** is the standard, and **Change** under a person's name is what that one may have. On the
-server:
+Whoever runs the service. In the [panel](octant-connect.md#the-panel), **Plans** holds the
+standard and the others, and **Change** under a person's name chooses that one's plan and, where
+they need it, numbers of their own. On the server:
 
 ```sh
+octant-connect plan                                         # the plans, and how many have each
+octant-connect plan add Plus                                # a new one, the same as the standard so far
+octant-connect plan Plus room 25GB                          # what it gives
+octant-connect plan rename standard Free
+octant-connect plan ben@example.org Plus --until 2027-12-31
+octant-connect plan ben@example.org standard                # take it back
+octant-connect plan remove Plus
 octant-connect allowance                                    # the standard
-octant-connect allowance room 5GB                           # for everybody without a number of their own
+octant-connect allowance room 5GB                           # for everybody without a plan or a number of their own
 octant-connect allowance ben@example.org                    # what one account may have, and how much it uses
 octant-connect allowance ben@example.org room 25GB --until 2027-12-31
 octant-connect allowance ben@example.org links standard     # take its own number back
@@ -65,18 +97,16 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
   `5GB`, and a number alone is gigabytes. The others are whole numbers. `none` sets no limit.
   The standard has no last day.
 - `library-each` goes on working and sets the same number as `allowance room`.
-- An address that has not signed in yet has no account to give numbers to.
+- An address that has not signed in yet has no account to give a plan or numbers to.
 - The panel writes down each change, as it does [the others](octant-connect.md#the-panel). It
   changes only what was typed there, so what was set on the server meanwhile stays.
-- **A restored backup** brings the numbers of the accounts that come back by it. An address that
-  has an account here keeps the numbers it has here, also when it has none, and also when the
-  backup's is an earlier account of the same address. The standard is a rule of the service
-  itself, as who may sign up is, and is set again on a new server.
+- **A restored backup** brings the plan and the numbers of the accounts that come back by it. An
+  address that has an account here keeps what it has here, also when that is nothing, and also
+  when the backup's is an earlier account of the same address. A plan that somebody comes back
+  with comes too, unless it is here or another here has its name. That one then holds. The
+  standard is a rule of the service itself, as who may sign up is, and is set again on a new
+  server.
 - The person's computers learn of it at their next look, and say so in Settings.
-- **Nothing in Octant or in a self-hosted service names a plan, a price or a payment.** If
-  Ogard Labs sells room on its own service one day, that is a program of its own beside
-  Connect that sets these numbers and nothing else. It is not part of this page, and its
-  failure changes no number.
 
 ## What counts
 
@@ -223,12 +253,14 @@ be able to end their account.
   drops some of its versions and keeps the rest needs a form of its own.
 - **Choosing which Projects are synced**, and **moving to another service**. Each needs a
   design of its own, and neither changes what an allowance is.
-- **Plans, prices and payment.**
+- **Prices and payment.**
 
 ## Verification
 
 - Each number at its limit, one past it, lowered below what is used, without a limit, and on
   the day after its last. Two computers that take the last place at once get it once.
+- A plan given, changed, ended by its last day, taken back and removed, each beside a number of
+  the account's own, and the same after a backup is put back on this server and on a new one.
 - A full account reads, ends a share, takes a computer off, makes a recovery code, deletes an
   artifact and leaves.
 - An app is given the numbers and what is used, and no word of why.
