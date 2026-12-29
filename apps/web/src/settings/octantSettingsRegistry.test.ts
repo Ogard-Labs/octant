@@ -611,7 +611,7 @@ describe("octantSettingsRegistry", () => {
       "workflow-script-seconds",
       "tooling-command-confirm",
     ]);
-    expect(section("secret-stores")?.label).toBe("Secret stores");
+    expect(section("secret-stores")?.label).toBe("Password manager");
     expect(section("secret-stores")?.scope).toBe("host");
     expect(ids("secret-stores")).toEqual([
       "secret-store-link",

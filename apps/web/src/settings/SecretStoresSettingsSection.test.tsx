@@ -326,7 +326,7 @@ describe("SecretStoresSettingsSection", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByRole("textbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Link 1Password" }));
-    expect(await screen.findByRole("heading", { name: "Linked secret stores" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Linked password manager" })).toBeVisible();
     expect(screen.queryByText("Use the password manager you already have")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Item reference" })).toBeVisible();
   });
@@ -354,7 +354,7 @@ describe("SecretStoresSettingsSection", () => {
     vi.mocked(client.read).mockRejectedValueOnce(new Error("offline"));
     render(<SecretStoresSettingsSection client={client} />);
     expect(
-      await screen.findByText("Secret stores could not be read from this computer."),
+      await screen.findByText("Octant could not read the password manager link on this computer."),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "Link 1Password" })).toBeVisible();

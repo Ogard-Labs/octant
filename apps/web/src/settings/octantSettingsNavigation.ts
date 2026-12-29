@@ -30,7 +30,7 @@ export const octantSettingsNavigation = {
   "computer-use": { id: "computer-use", label: "Computer use", scope: "host" },
   permissions: { id: "permissions", label: "Permissions", scope: "host" },
   limits: { id: "limits", label: "Limits", scope: "host" },
-  "secret-stores": { id: "secret-stores", label: "Secret stores", scope: "host" },
+  "secret-stores": { id: "secret-stores", label: "Password manager", scope: "host" },
   memory: { id: "memory", label: "Memory", scope: "host" },
   "remote-access": { id: "remote-access", label: "Computers & devices", scope: "host" },
   host: { id: "host", label: "This computer", scope: "host" },

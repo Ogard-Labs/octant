@@ -180,7 +180,7 @@ the search results it had as a page of the list:
 | Code & worktrees    | Worktrees · Editor & terminal                                             |
 | Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex       |
 | Browser & apps      | Browser · Computer use                                                    |
-| Permissions         | Permissions · Secret stores                                               |
+| Permissions         | Permissions · Password manager                                            |
 | This computer       | This computer · Data & storage · Diagnostics                              |
 
 The list was thirty rows under seven labels, longer than most windows and
@@ -2115,7 +2115,7 @@ denial card say that agents can do whatever that service can do, also outside
 the Project, rather than claiming that it can affect only Project files. Credential-command
 approval shows the effective Strict boundary, including at Full access, while
 the existing fixed recipient/account/reference review and one-use consent stay
-in Secret stores.
+in Password manager.
 
 Running protection and requested changes are distinct. **Changes pending** means
 the old admitted policy remains in effect; stop the turn and start a new run to
@@ -2361,16 +2361,17 @@ CLI in a Code thread's terminal names the origin and the thread and says a
 program in the terminal asked, not the thread's agent
 ([Terminal Browser grant](terminal-browser-grant.md#the-window)).
 
-## Secret stores
+## Password manager
 
-Settings › Secret stores sits with Permissions under Safety and is
+Settings › Password manager sits with Permissions under Safety and is
 host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
 a host with no keychain Octant can use, the group says that this computer cannot
 link a password manager and where 1Password can be linked, and offers no button; it
 uses the page's own word, password manager, since secret store, keychain and keyring
-read as three names for one thing (2026-12-29).
+read as three names for one thing (2026-12-29). The page itself is **Password
+manager** for the same reason.
 A store that is locked, not installed or out of reach says so on a line of its
 own under the group, with the warning or error mark and **Retry**, never at the
 end of the sentence on what linking gives. The line under the page's title names
@@ -2381,7 +2382,7 @@ empty sections they had nothing to act on; one that was set up before
 the store was unlinked, and a secret a thread already has, stay on the page to be
 taken away. A link to any part of the page lands on that group.
 
-Once a store is linked, **Linked secret stores** is a plain row per
+Once a store is linked, **Linked password manager** is a plain row per
 tool: the tool's name, one line saying whether it is linked and ready, and one
 button, Link or Unlink. A store that is not ready has the same line with
 **Retry** under its row. Unlink waits for a confirmation that says which providers stop getting

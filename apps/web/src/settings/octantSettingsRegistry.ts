@@ -2359,7 +2359,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("secret-store-link"),
-          label: "Linked secret stores",
+          label: "Linked password manager",
           scope: "host",
           needs: "desktop-app",
           keywords:

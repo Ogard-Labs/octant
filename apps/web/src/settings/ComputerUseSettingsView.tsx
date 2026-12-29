@@ -271,7 +271,7 @@ export function ComputerUseSettingsView(props: {
           >
             {rememberedApps.length === 0 ? (
               <SettingsEmptyRow>
-                None yet. “Remember for this Project” on a Computer use approval under Strict adds
+                None yet. Under Strict, “Remember for this Project” on a Computer use approval adds
                 one.
               </SettingsEmptyRow>
             ) : (
@@ -329,8 +329,8 @@ export function ComputerUseSettingsView(props: {
           >
             {rememberedDesktopFiles.length === 0 ? (
               <SettingsEmptyRow>
-                None yet. “Remember for this Project” adds one when an agent sends a file into a
-                disposable desktop on this computer under Strict below Full access.
+                None yet. Under Strict, “Remember for this Project” adds one when you approve
+                sending a file to a desktop.
               </SettingsEmptyRow>
             ) : (
               <div className="setgroup">

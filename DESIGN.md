@@ -4654,7 +4654,7 @@ at 760 wide with no picture taken, and the approval card is measured above a
 transcript many windows long at 1440, 1000 and 760 wide and in a 600px tall
 window. The first three were found by eye on 2026-12-17 on screens whose pictures all
 passed: Permissions scrolled about 2,000px sideways, the permission card was
-squeezed to its heading, and the Secret stores groups' text sat on their
+squeezed to its heading, and the Password manager groups' text sat on their
 borders.
 
 **A visible change.** A picture that differs from the base fails the pull request

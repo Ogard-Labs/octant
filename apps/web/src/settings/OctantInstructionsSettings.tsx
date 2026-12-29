@@ -48,7 +48,7 @@ export const INSTRUCTIONS_READ_ONLY_NOTE =
   "Only you can change these, from a window on this computer or a device you paired.";
 
 export const INSTRUCTIONS_SECRET_WARNING =
-  "This looks like it holds a key or password. Everything here is sent to the model with every turn; keep secrets in Secret stores instead.";
+  "This looks like it holds a key or password. Everything here is sent to the model with every turn; keep secrets in a password manager instead.";
 
 const numberFormat = new Intl.NumberFormat("en-US");
 

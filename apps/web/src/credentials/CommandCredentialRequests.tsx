@@ -141,7 +141,7 @@ export function CommandCredentialRequests(props: {
         yourself each time, and the command is asked about like any other. None can run at Plan.
       </p>
       {view?.bindings.length === 0 ? (
-        <p>None saved yet. Add one in Settings → Secret stores.</p>
+        <p>None saved yet. Add one in Settings → Password manager.</p>
       ) : null}
       {view?.bindings.map((binding) => (
         <div className="credential-request-result" key={binding.bindingId}>
