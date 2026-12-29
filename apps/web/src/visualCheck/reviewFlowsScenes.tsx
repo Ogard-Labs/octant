@@ -369,6 +369,24 @@ function RemoteReviewFlowsScene() {
   );
 }
 
+/** Settings › Threads on a computer that answers, whose Access rows no other scene draws. */
+function ThreadAccessScene() {
+  return (
+    <SettingsView
+      checkoutThreadController={checkoutThreadController}
+      initialDeepLink={{ section: "threads" }}
+      nativeBoundsAvailable
+      onResetLayout={noop}
+      onResetNativeBounds={noop}
+      onSearchChange={noop}
+      onSettingsChange={noop}
+      search=""
+      settings={defaultShellSettings()}
+      sidebarVibrancySupported
+    />
+  );
+}
+
 /** Providers & Models with one model endpoint, which is what the Advisor waits for. */
 function AdvisorScene() {
   const controller = providerController();
@@ -513,6 +531,11 @@ export const REVIEW_FLOWS_RENDERERS = [
     settled: drawn(
       '[data-setting-id="code-coordinator-auto-review"] .setrow-control .row > button',
     ),
+  },
+  {
+    id: "settings-threads-access",
+    render: () => <ThreadAccessScene />,
+    settled: drawn('[data-setting-id="checkout-default-access"]'),
   },
   {
     id: "coordinator-model-routing",

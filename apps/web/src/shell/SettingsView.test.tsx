@@ -4453,7 +4453,7 @@ describe("every Settings row at rest", () => {
         for (const sentence of drawn.map((part) => part?.textContent?.trim() ?? "")) {
           if (sentence !== "") read += 1;
           if (LONG_ROW_SENTENCES.has(id)) continue;
-          const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);
+          const twoSentences = /[.!?]\s+[“"A-Z(]/.test(sentence);
           if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
             long.push(`${page} › ${id}: ${sentence}`);
           }
@@ -4493,7 +4493,7 @@ describe("every Settings row at rest", () => {
         const id = /settingId="([^"]+)"/.exec(row[1] ?? "")?.[1] ?? file;
         read += 1;
         if (LONG_ROW_SENTENCES.has(id)) continue;
-        if (/[.!?]\s+[A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
+        if (/[.!?]\s+[“"A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
           long.push(`${file} › ${id}: ${sentence}`);
         }
       }

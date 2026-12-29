@@ -42,7 +42,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
-import { useFullAccessWarning } from "./FullAccessWarning";
+import { FULL_ACCESS_REDACTION, useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
 import { CodeToolchainsSettings } from "./CodeToolchainsSettings";
@@ -264,6 +264,18 @@ const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
   label: option.label,
 }));
+
+/** What the chosen level does, said in the row itself. */
+const DEFAULT_ACCESS_NOTES: Readonly<Record<PermissionMode, string>> = {
+  auto: "A reviewer approves actions for you, and you decide when it cannot.",
+  "ask-first": "You approve each command and file change.",
+  "accept-edits": "Agents change files in the thread's folder, and you approve each command.",
+  plan: "Agents only read and propose a plan, and change nothing until you approve it.",
+  "full-access": "Agents change any file and run any command without asking, with no sandbox.",
+};
+/** Strict, or the earlier choice that kept Full access's sandbox, keeps one. */
+const FULL_ACCESS_UNDER_STRICT_NOTE =
+  "Agents change files and run commands without asking, inside a sandbox.";
 
 function permissionModeOfSettings(settings: CheckoutSettings): PermissionMode {
   return permissionModeOf({
@@ -884,7 +896,18 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="With Auto, recommended, a reviewer approves actions and you are asked when none can."
+            description={
+              permissionMode === "full-access" && strictPreference !== false
+                ? FULL_ACCESS_UNDER_STRICT_NOTE
+                : DEFAULT_ACCESS_NOTES[permissionMode]
+            }
+            more={
+              permissionMode !== "full-access"
+                ? "Auto is recommended. Where no reviewer can run, a thread on Auto asks you, as Ask first does. Auto reviewer, below, chooses who reviews."
+                : strictPreference === false
+                  ? `Agents can also read protected files such as SSH and cloud keys. ${FULL_ACCESS_REDACTION}`
+                  : `Agents can still ask you about some actions, such as a command that has to leave the sandbox. ${FULL_ACCESS_REDACTION}`
+            }
             focused={props.focusedSetting === "checkout-default-access"}
             label="Default access"
             scope="mode"

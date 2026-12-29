@@ -809,6 +809,8 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // Threads with the rows a computer's own thread settings draw, Access first.
+  { id: "settings-threads-access", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

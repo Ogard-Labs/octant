@@ -89,6 +89,24 @@ describe("Suggest my next message setting", () => {
     expect(onChange).toHaveBeenLastCalledWith({ enabled: false, modes: ["code"] });
   });
 
+  it("says which threads the general row is for, and what to turn on while it is off", () => {
+    const row = (enabled: boolean) => (
+      <NextMessageSuggestionsSettings
+        focusedSetting={undefined}
+        onChange={vi.fn()}
+        value={{ enabled, modes: ["code"] }}
+      />
+    );
+    const { rerender } = render(row(true));
+    const general = () =>
+      screen.getByRole("switch", { name: "Suggest my next message in general threads" });
+    expect(general()).toHaveAccessibleDescription(
+      /Every thread except text conversations and folder threads\./,
+    );
+    rerender(row(false));
+    expect(general()).toHaveAccessibleDescription(/Turn on suggestions first\./);
+  });
+
   it("does not let a mode change while the switch is off", () => {
     render(
       <NextMessageSuggestionsSettings

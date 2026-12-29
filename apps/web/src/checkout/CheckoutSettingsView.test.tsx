@@ -283,6 +283,53 @@ describe("CheckoutSettingsView", () => {
     });
   });
 
+  it("says what the chosen default access does, in one sentence, and keeps each risk", () => {
+    const access = (stored: Record<string, unknown>) => {
+      const { unmount } = render(
+        <CheckoutSettingsView
+          part="threads"
+          onUpdate={vi.fn(async () => true)}
+          settings={{ ...settings, defaultAutoApprove: false, ...stored } as never}
+        />,
+      );
+      const row = screen.getByRole("group", { name: "Default access setting" });
+      const read = {
+        sentence:
+          document
+            .getElementById("checkout-default-access-description")
+            ?.querySelector("span")
+            ?.textContent?.trim() ?? "",
+        row: row.textContent ?? "",
+      };
+      unmount();
+      return read;
+    };
+    const auto = access({ defaultExecutionPolicy: "approval-gated", defaultAutoApprove: true });
+    const fullAccess = access({ defaultExecutionPolicy: "full-access", defaultStrict: false });
+    const strict = access({ defaultExecutionPolicy: "full-access", defaultStrict: true });
+    const sentences = [
+      auto,
+      access({ defaultExecutionPolicy: "approval-gated" }),
+      access({ defaultExecutionPolicy: "auto-accept-edits" }),
+      access({ defaultExecutionPolicy: "plan" }),
+      fullAccess,
+      strict,
+    ].map(({ sentence }) => sentence);
+    expect(sentences).toEqual([
+      "A reviewer approves actions for you, and you decide when it cannot.",
+      "You approve each command and file change.",
+      "Agents change files in the thread's folder, and you approve each command.",
+      "Agents only read and propose a plan, and change nothing until you approve it.",
+      "Agents change any file and run any command without asking, with no sandbox.",
+      "Agents change files and run commands without asking, inside a sandbox.",
+    ]);
+    // Held in a record, so the check that reads every row's source cannot see them.
+    for (const sentence of sentences) expect(sentence.length).toBeLessThanOrEqual(84);
+    expect(auto.row).toContain("Auto is recommended.");
+    expect(fullAccess.row).toContain("read protected files such as SSH and cloud keys");
+    expect(strict.row).not.toContain("no sandbox");
+  });
+
   it("warns once before this machine's first Full access default, and has no Off switch", async () => {
     const stored = new Map<string, string>();
     vi.stubGlobal("localStorage", {

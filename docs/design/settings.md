@@ -234,7 +234,9 @@ something, and a row whose control is not ready takes focus itself.
   and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
-  Access (Default access, Auto reviewer, Strict), New threads (the
+  Access (Default access, whose sentence says what the chosen level does, with
+  Strict on or off, and whose details mark says that Auto is recommended (2026-12-29);
+  Auto reviewer, Strict), New threads (the
   default model, whether a Git repository is required, Continue after restart),
   Composer, Replies (Stream replies and Reply detail, which cover every
   thread), Settled threads, then one closed fold named **Text conversations
@@ -442,9 +444,11 @@ in the **Text conversations and folder threads** fold with their other
 defaults. The switches keep their separate stored choices and start on.
 Off disables them without changing those choices. Tools off conversations never offer suggestions.
 In reply works with every provider. Prefer provider allows a supported provider to
-make an extra request on the same account. A short note on the row tells
+make an extra request on the same account. The row's one sentence tells
 the person about possible plan or API usage before they choose, even while
-Off. The selector announces this note and the row's details mark explains the extra request.
+Off. The selector announces it and the row's details mark explains the extra request.
+The general threads row says which threads it is for, every one but text conversations
+and folder threads, since nothing else on the page did (2026-12-29).
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
