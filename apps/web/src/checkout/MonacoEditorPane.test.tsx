@@ -1078,7 +1078,7 @@ describe("MonacoEditorPane", () => {
     );
     await screen.findByRole("region", { name: "Editor for src/index.ts" });
     expect(screen.getByRole("alert")).toHaveTextContent("The file could not be opened.");
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRequestRefresh).toHaveBeenCalledOnce();
   });
 

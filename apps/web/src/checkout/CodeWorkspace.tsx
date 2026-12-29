@@ -574,13 +574,11 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         />
       ) : (
         <ToolUnavailable
-          {...(props.projections?.fileOpenError === undefined ||
-          props.onRequestFileRefresh === undefined
+          {...(props.onRequestFileRefresh === undefined
             ? {}
-            : { action: { label: "Try again", onClick: props.onRequestFileRefresh } })}
+            : { action: { label: "Retry", onClick: props.onRequestFileRefresh } })}
           reason={
-            props.projections?.fileOpenError ??
-            "This file cannot be read yet. Reload the tab to try again; your layout is kept."
+            props.projections?.fileOpenError ?? "This file cannot be read yet. Your layout is kept."
           }
           title={`${props.tab.relativePath} can't be read`}
           tool="files"

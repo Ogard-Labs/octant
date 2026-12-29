@@ -871,6 +871,10 @@ function AvailableEditor(
     ? LANGUAGE_APPROVAL_TEXT
     : languageStatusText(language.state);
   const languageRetry = language.state.kind === "crashed" || language.state.kind === "timed-out";
+  // With problems to list, the list's own heading says how many, so the status
+  // line does not say it a second time above it.
+  const problemsListed = fileDiagnostics !== undefined && fileDiagnostics.length > 0;
+  const countedByList = problemsListed && language.state.kind === "ready" && !approvalAsked;
 
   // Breakpoints are this window's state for the thread, shared with the Run
   // and debug panel, which sends them at Start and while a session runs.
@@ -1255,20 +1259,9 @@ function AvailableEditor(
       ) : null}
 
       {props.openError === undefined ? null : (
-        <div className="code-editor-pane__language">
-          {/* ui-boundary-exception: compact-status */}
-          <p role="alert">{props.openError}</p>
-          {props.onRequestRefresh === undefined ? null : (
-            <OctantButton
-              onClick={props.onRequestRefresh}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Try again
-            </OctantButton>
-          )}
-        </div>
+        <OctantAlert layout="row" onRetry={props.onRequestRefresh} tone="danger">
+          <p>{props.openError}</p>
+        </OctantAlert>
       )}
 
       {message !== undefined ? (
@@ -1278,9 +1271,11 @@ function AvailableEditor(
         <p role="status">Unsaved changes</p>
       ) : null}
 
-      {languageStatus === undefined && languageNotice === undefined ? null : (
+      {(languageStatus === undefined || countedByList) && languageNotice === undefined ? null : (
         <div className="code-editor-pane__language" data-state={language.state.kind}>
-          {languageStatus === undefined ? null : <p role="status">{languageStatus}</p>}
+          {languageStatus === undefined || countedByList ? null : (
+            <p role="status">{languageStatus}</p>
+          )}
           {languageRetry ? (
             <OctantButton onClick={retryLanguage} size="sm" type="button" variant="secondary">
               Retry
@@ -1406,28 +1401,24 @@ function AvailableEditor(
               })}
         />
       )}
-      {fileDiagnostics === undefined ? null : (
+      {!problemsListed ? null : (
         <OctantCollapsible
           className="code-editor-pane__references"
-          summary={`Problems (${String(fileDiagnostics.length)})`}
+          summary={countedByList ? languageStatus : `Problems (${String(fileDiagnostics.length)})`}
         >
-          {fileDiagnostics.length === 0 ? (
-            <p>No problems reported for this file</p>
-          ) : (
-            <ul>
-              {fileDiagnostics.map((diagnostic, index) => (
-                <li key={index}>
-                  <OctantButton
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
-                  >
-                    {diagnostic.range.start.line + 1}: {diagnostic.message}
-                  </OctantButton>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul>
+            {fileDiagnostics.map((diagnostic, index) => (
+              <li key={index}>
+                <OctantButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
+                >
+                  {diagnostic.range.start.line + 1}: {diagnostic.message}
+                </OctantButton>
+              </li>
+            ))}
+          </ul>
         </OctantCollapsible>
       )}
       {breakpointNotice === undefined ? null : <p role="status">{breakpointNotice}</p>}

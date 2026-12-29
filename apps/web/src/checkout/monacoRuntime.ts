@@ -385,6 +385,10 @@ function installLanguageBridging(): void {
     monaco.typescript.javascriptDefaults,
   ]) {
     defaults.setModeConfiguration({ ...defaults.modeConfiguration, definitions: false });
+    // It cannot resolve an import or a type from another file either, so it
+    // marked correct code as wrong. Mistakes of syntax it can see; the rest
+    // is the language server's to report.
+    defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSuggestionDiagnostics: true });
   }
   monaco.languages.registerDefinitionProvider(BRIDGED_LANGUAGES, {
     provideDefinition: async (model, position, token) => {

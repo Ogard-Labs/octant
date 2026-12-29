@@ -249,6 +249,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A file's own columns keep the width their words need, so a number stands
+   near the name it belongs to in a narrow or a wide pane alike. */
+.preview-table--delimited.datatable {
+  width: auto;
+  min-width: min(100%, 24rem);
+}
+
+.preview-table--delimited :is(th, td).preview-table__number {
+  text-align: right;
+}
+
 .preview-table caption {
   padding: var(--oct-space-2) var(--oct-space-3);
   caption-side: top;

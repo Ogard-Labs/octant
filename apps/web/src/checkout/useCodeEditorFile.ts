@@ -113,7 +113,7 @@ export function useCodeEditorFile(options: {
           setOpenError(
             result.status === "failed"
               ? editorFileFailureText(result.failure.code)
-              : "Opening the file was interrupted. Try again.",
+              : "Opening the file was interrupted.",
           );
           if (scopeChanged) setFile(undefined);
           return;
@@ -162,7 +162,7 @@ export function useCodeEditorFile(options: {
  */
 function editorFileOpenError(error: unknown): string {
   if (error instanceof CheckoutThreadClientFailure) return checkoutUnreadableReason(error.message);
-  return "The file is unavailable.";
+  return "The file could not be opened.";
 }
 
 /**
@@ -184,14 +184,14 @@ function editorFileFailureText(code: string): string {
     case "escaped":
       return "That path leaves the checkout.";
     case "interrupted":
-      return "Opening the file was interrupted. Try again.";
+      return "Opening the file was interrupted.";
     case "raced":
     case "device-mismatch":
     case "identity-mismatch":
     case "digest-mismatch":
     case "stale":
     case "eof":
-      return "The file changed while it was being opened. Try again.";
+      return "The file changed while it was being opened.";
     case "malformed":
       return "This computer's answer could not be read.";
     case "oversized":
