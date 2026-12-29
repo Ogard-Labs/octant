@@ -13,6 +13,8 @@ describe("tool kinds", () => {
   it("reads the kind of work from the name a provider gave the call", () => {
     expect(toolKind("Bash")).toBe("command");
     expect(toolKind("command_execution")).toBe("command");
+    // The name every agent that speaks ACP has for a command.
+    expect(toolKind("execute")).toBe("command");
     expect(toolKind("Read")).toBe("read");
     expect(toolKind("Edit")).toBe("edit");
     expect(toolKind("apply_patch")).toBe("edit");

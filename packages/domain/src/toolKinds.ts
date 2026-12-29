@@ -23,6 +23,7 @@ export function toolKind(toolName: string): ToolKind {
     name === "bash" ||
     name === "shell" ||
     name === "exec" ||
+    name === "execute" ||
     name === "terminal" ||
     name.includes("command") ||
     name === "runcommand"
