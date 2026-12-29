@@ -73,7 +73,9 @@ describe("journal records after upgrading the thread snapshots", () => {
           )
           .all();
       const original = ids();
-      expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([151]);
+      expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual(
+        MIGRATIONS.map(({ version }) => version).filter((version) => version > 150),
+      );
       expect(ids()).toEqual(original);
       const events = db
         .prepare(
