@@ -811,6 +811,12 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
   // Threads with the rows a computer's own thread settings draw, Access first.
   { id: "settings-threads-access", measureAt: [NARROW] },
+  // Instructions as a new person meets them, with the example each empty field shows.
+  {
+    id: "settings-instructions-empty",
+    waitFor: ".octant-instructions-field textarea",
+    measureAt: [NARROW],
+  },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

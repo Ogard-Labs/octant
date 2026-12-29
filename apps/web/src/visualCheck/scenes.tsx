@@ -1509,6 +1509,34 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-instructions-empty",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "instructions" }}
+        nativeBoundsAvailable
+        octantInstructionsClient={
+          {
+            read: async () => ({
+              kind: "octant-instructions",
+              instructions: "",
+              orchestration: "",
+              version: 0,
+              orchestrationVersion: 0,
+              canChange: true,
+            }),
+          } as never
+        }
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
     id: "settings-usage-unpriced",
     render: () => (
       <SettingsView

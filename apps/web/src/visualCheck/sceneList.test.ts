@@ -93,6 +93,7 @@ it("measures a thread of a few words under Environment's card, a desk where four
     ["zen-requests", SMALL_DESKS],
     ["settings-usage-unpriced", [NARROW]],
     ["settings-threads-access", [NARROW]],
+    ["settings-instructions-empty", [NARROW]],
     ["connector-library", [NARROW]],
   ]);
 });

@@ -174,6 +174,9 @@ Settings › General, under Your identity, gains **Your instructions** and
 limit, a line saying what it is for and that a provider's own instruction files
 still apply, and Save. A Project's settings gain **Project instructions**
 beside Project memory. A window that cannot change them shows them read-only.
+An empty field the person can change shows two short example rules as its
+placeholder, since a large empty box said nothing about what a good rule is
+(2026-12-29); they are never counted, saved or sent.
 The count is the field's length as the limit counts it, and Save stays off
 until the text changed and fits. The likely-secret warning shows while the
 text matches and does not block Save: the person may mean it. A save made
