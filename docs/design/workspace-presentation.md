@@ -1660,8 +1660,10 @@ that stay is worked out for the widest name, so it does not change with the
 selection, and a tool chosen from the menu takes one slot of its own after
 them instead of the last icon's: an icon-only strip had to be hovered to tell
 Tasks, Agents and Artifacts apart, and the swapped last icon changed the strip
-under the pointer. Only where fewer than three icons would stay beside the name
-does the selected tool turn to its icon as well. An idle tab is
+under the pointer. Where no icon stays beside the name, the selected tool stands
+with the **…** menu alone; only where the name and that button do not fit
+together does it turn to its icon as well: with four tools open in a narrow
+panel, four icons stood and named nothing. An idle tab is
 transparent. The active one has a quiet fill, a hairline and a medium label.
 The close appears on selection, hover or focus without moving the label; an
 icon-only tab closes from its context menu. A tighter inset below 320px leaves

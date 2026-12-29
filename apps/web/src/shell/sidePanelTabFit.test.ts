@@ -23,17 +23,17 @@ describe("the side panel's tool tabs", () => {
     expect(fit).toEqual({ kind: "icons", named: true });
   });
 
-  it("turn the open tool to its icon as well where too few tabs would stay beside its name", () => {
-    expect(fitSidePanelTabs({ available: 180, labelWidths: FIVE_TOOLS, selectedIndex: 2 })).toEqual(
-      { kind: "icons", named: false },
+  it("keep the open tool's name beside the menu alone, and drop it only when the two do not fit", () => {
+    const fit = (available: number) =>
+      fitSidePanelTabs({ available, labelWidths: FIVE_TOOLS, selectedIndex: 2 });
+    expect(fit(220)).toEqual({ kind: "overflow", shown: 1, named: true });
+    // Four icons fit here too, and named nothing.
+    expect(fit(180)).toEqual({ kind: "overflow", shown: 0, named: true });
+    expect(fit(150)).toEqual({ kind: "overflow", shown: 2, named: false });
+    // The open tool's own short name still fits where the widest would not.
+    expect(fitSidePanelTabs({ available: 140, labelWidths: FIVE_TOOLS, selectedIndex: 3 })).toEqual(
+      { kind: "overflow", shown: 0, named: true },
     );
-  });
-
-  it("keep the open tool's name in the narrow window's sheet where the docked panel would drop it", () => {
-    const fit = (keepOpenName: boolean) =>
-      fitSidePanelTabs({ available: 220, labelWidths: FIVE_TOOLS, selectedIndex: 2, keepOpenName });
-    expect(fit(false)).toEqual({ kind: "icons", named: false });
-    expect(fit(true)).toEqual({ kind: "overflow", shown: 1, named: true });
   });
 
   it("move the tabs that still do not fit into one menu, keeping a slot for an open tool from it", () => {
