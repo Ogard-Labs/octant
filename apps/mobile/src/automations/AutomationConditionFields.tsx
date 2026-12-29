@@ -65,6 +65,7 @@ export function AutomationConditionFields(props: {
               <ConditionParts edit={edit} id={id} onChange={change} position={position} />
             )}
             <ListRow
+              accessory="none"
               icon="close-circle-outline"
               label={AUTOMATIONS_COPY.removeCondition(position)}
               onPress={() => props.onChange((previous) => removeWebhookCondition(previous, id))}
@@ -77,6 +78,7 @@ export function AutomationConditionFields(props: {
         <ListNote text={webhookConditionsFull(props.offeredIds.length, say)} />
       ) : (
         <ListRow
+          accessory="none"
           icon="add-circle-outline"
           label={AUTOMATIONS_COPY.addCondition}
           onPress={() => change(next, EMPTY_WEBHOOK_CONDITION)}
