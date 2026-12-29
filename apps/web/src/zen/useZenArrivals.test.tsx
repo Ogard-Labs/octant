@@ -237,6 +237,7 @@ const carry = (name: string, dx: number, dy: number) => {
 const drag = (name: string, dx: number, dy: number) => carry(name, dx, dy)();
 const inside = ({ x, y, width, height }: ZenGeometry) =>
   x >= 0 && y >= 0 && x + width <= size.width && y + height <= size.height;
+const aboveTheBar = ({ y, height }: ZenGeometry) => y + height <= size.height - 88;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -259,7 +260,7 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
     await addFromSheet("Notes");
     // The host's own place for a seventh card is 64,972, below the window.
     expect(notePlace(6)).toMatchObject({ x: 64, y: 972 });
-    const place = { x: 64, y: 640, width: 420, height: 260 };
+    const place = { x: 64, y: 552, width: 420, height: 260 };
     expect(drawn()).toEqual({ ...before, Notes: place });
     expect(host.placeOf(7)).toEqual(place);
     expect(host.asked.map(({ elementId }) => elementId)).toEqual([cardId(7)]);
@@ -275,12 +276,17 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
     const { Notes: _notes, ...others } = drawn();
 
     await drag("Notes", 700, -500);
-    const place = { x: 764, y: 140, width: 420, height: 260 };
+    const place = { x: 764, y: 52, width: 420, height: 260 };
     expect(host.placeOf(7)).toEqual(place);
     await drag("Thread 1", 40, 24);
     const moved = { x: 104, y: 120, width: 520, height: 480 };
     expect(host.placeOf(1)).toEqual(moved);
     expect(drawn()).toEqual({ ...others, Notes: place, "Thread 1": moved });
+
+    // The window kept the card above the Navigator bar's row. A person's own drag
+    // goes on to the window's edge.
+    await drag("Notes", 0, 900);
+    expect(host.placeOf(7)).toEqual({ ...place, y: 640 });
   });
 
   it("stands clear of the last card's corner when several come after each other", async () => {
@@ -291,17 +297,17 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
       await addFromSheet(kind);
     const places = [5, 6, 7, 8].map((last) => host.placeOf(last));
     expect(places).toMatchObject([
-      { x: 64, y: 640 },
-      { x: 516, y: 640 },
-      { x: 96, y: 608 },
-      { x: 548, y: 608 },
+      { x: 64, y: 552 },
+      { x: 516, y: 552 },
+      { x: 96, y: 520 },
+      { x: 548, y: 520 },
     ]);
   });
 
   it.each([
     [1280, 800],
     [900, 600],
-  ])("stands whole in a %d by %d window", async (width, height) => {
+  ])("stands whole above the Navigator bar's row in a %d by %d window", async (width, height) => {
     windowOf(width, height);
     const host = deskHost(conversations(1));
     await open(<DeskWindow host={host} />);
@@ -310,7 +316,10 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
     await press("Read the space again");
     for (let more = 0; more < 4; more += 1) await addFromSheet("Notes");
     expect(drawn()["Thread 1"]).toEqual(first);
-    for (const last of [2, 3, 4, 5, 6]) expect(host.placeOf(last)).toSatisfy(inside);
+    for (const last of [2, 3, 4, 5, 6]) {
+      expect(host.placeOf(last)).toSatisfy(inside);
+      expect(host.placeOf(last)).toSatisfy(aboveTheBar);
+    }
   });
 
   it("gets its place too when it is added from another window, or while Zen is closed", async () => {
@@ -321,14 +330,14 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
     const before = drawn();
     host.add(note(6, "From elsewhere", { x: 1100, y: 700, width: 420, height: 260 }));
     await press("Read the space again");
-    const elsewhere = { x: 1020, y: 640, width: 420, height: 260 };
+    const elsewhere = { x: 1020, y: 552, width: 420, height: 260 };
     expect(drawn()).toEqual({ ...before, "From elsewhere": elsewhere });
     expect(host.placeOf(6)).toEqual(elsewhere);
 
     unmount();
     host.add(note(7, "While away", notePlace(6)));
     await open(<DeskWindow heldDesks={heldDesks} host={host} />);
-    const away = { x: 64, y: 640, width: 420, height: 260 };
+    const away = { x: 64, y: 552, width: 420, height: 260 };
     expect(drawn()).toEqual({ ...before, "From elsewhere": elsewhere, "While away": away });
     expect(host.placeOf(7)).toEqual(away);
     expect(host.asked).toHaveLength(2);
@@ -342,14 +351,14 @@ describe("a card that arrives on a desk that stands whole in its window", () => 
     let answer = () => undefined as void;
     host.answers.hold = new Promise((resolve) => (answer = resolve));
     await addFromSheet("Notes");
-    expect(drawn()).toEqual({ ...before, Notes: { x: 64, y: 640, width: 420, height: 260 } });
+    expect(drawn()).toEqual({ ...before, Notes: { x: 64, y: 552, width: 420, height: 260 } });
 
     host.answers.hold = undefined;
     await act(async () => answer());
     fireEvent.keyDown(screen.getByRole("group", { name: "Notes" }), { key: "ArrowUp" });
     await answered();
-    expect(host.placeOf(7)).toMatchObject({ x: 64, y: 624 });
-    expect(drawn()).toMatchObject({ ...before, Notes: { x: 64, y: 624 } });
+    expect(host.placeOf(7)).toMatchObject({ x: 64, y: 536 });
+    expect(drawn()).toMatchObject({ ...before, Notes: { x: 64, y: 536 } });
   });
 
   it("is asked for once, and stays where the host put it when the host refuses", async () => {
@@ -414,7 +423,7 @@ describe("a desk arranged in a larger window", () => {
 
     // The large window has room for the others, and gives the new one its place.
     await resize(1440, 900);
-    const place = { x: 516, y: 640, width: 420, height: 260 };
+    const place = { x: 516, y: 552, width: 420, height: 260 };
     expect(drawn()).toEqual({ ...before, Notes: place });
     expect(host.placeOf(6)).toEqual(place);
     await press("Read the space again");

@@ -505,10 +505,12 @@ const STEP_ASIDE = 32;
 
 /**
  * The new cards on a desk that would stand past the window's edge, each at the
- * nearest place that is whole inside it. The host puts a space's next card below
- * the last ones and knows no window, and the whole desk would be squeezed or
- * tiled for that one. A card may stand over others, and steps aside, as far as
- * the window goes, from one with its corner on that very spot, which it would hide.
+ * nearest place that is whole inside it, and above the Navigator bar, which
+ * hides what stands under it, where the card is low enough. The host puts a
+ * space's next card below the last ones and knows no window, and the whole desk
+ * would be squeezed or tiled for that one. A card may stand over others, and
+ * steps aside, as far as there is room, from one with its corner on that very
+ * spot, which it would hide.
  *
  * There are none where a card the window knows stands past the edge: that desk
  * was arranged in a larger window, and is fitted to this one. A new card keeps
@@ -517,19 +519,22 @@ const STEP_ASIDE = 32;
 export function placeArrivals(
   elements: ReadonlyArray<ZenElementPayload>,
   desk: ZenSize,
+  wall: { readonly insetBottom: number },
   held: ZenHeldDesk | undefined,
 ): ReadonlyArray<ZenElementPayload> {
   if (held === undefined || desk.width <= 0 || desk.height <= 0) return [];
   const past = elements.filter((card) => !standsWhole(card, desk));
   if (past.some(({ elementId }) => held.seen.has(String(elementId)))) return [];
 
+  const above = { width: desk.width, height: desk.height - wall.insetBottom };
   const corners = elements.filter((card) => !past.includes(card)).map(({ geometry }) => geometry);
   return past.flatMap((card) => {
-    let geometry = standWithin(card, desk);
+    const room = drawnHeight(card) <= above.height ? above : desk;
+    let geometry = standWithin(card, room);
     const taken = () => corners.some(({ x, y }) => x === geometry.x && y === geometry.y);
     for (let step = 0; step < elements.length && taken(); step += 1) {
       const aside = translateGeometry(geometry, STEP_ASIDE, -STEP_ASIDE);
-      geometry = standWithin({ ...card, geometry: aside }, desk);
+      geometry = standWithin({ ...card, geometry: aside }, room);
     }
     const placed = { ...card, geometry };
     // One larger than the window has no such place, and a locked one keeps its own.

@@ -13,6 +13,7 @@ import { placeArrivals, standsWhole, type ZenHeldDesk } from "./zenGeometry";
 export function useZenArrivals(
   elements: ReadonlyArray<ZenElementPayload>,
   desk: { readonly width: number; readonly height: number },
+  wall: { readonly insetBottom: number },
   held: ZenHeldDesk | undefined,
   onStore: (element: ZenElementPayload) => void | Promise<void>,
 ): ReadonlyArray<ZenElementPayload> {
@@ -27,8 +28,11 @@ export function useZenArrivals(
     [asked, desk, elements],
   );
   const arrivals = useMemo(
-    () => placeArrivals(cards, desk, held).filter(({ elementId }) => !asked.has(String(elementId))),
-    [asked, cards, desk, held],
+    () =>
+      placeArrivals(cards, desk, wall, held).filter(
+        ({ elementId }) => !asked.has(String(elementId)),
+      ),
+    [asked, cards, desk, held, wall],
   );
   useEffect(() => {
     for (const card of arrivals) {

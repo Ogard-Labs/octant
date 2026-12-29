@@ -463,7 +463,7 @@ describe("placeArrivals", () => {
   const desk = [added(0), added(1)];
   const { held } = fitDesk(desk, WINDOW, insets);
   const placed = (...arrivals: ReadonlyArray<ZenElementPayload>) =>
-    placeArrivals([...desk, ...arrivals], WINDOW, held);
+    placeArrivals([...desk, ...arrivals], WINDOW, insets, held);
 
   it("leaves a card alone that stands whole where the host put it, and a folded one at the foot", () => {
     expect(placed(added(2))).toEqual([]);
@@ -474,7 +474,17 @@ describe("placeArrivals", () => {
   it("gives one past the edge the nearest place inside, at the size it has", () => {
     const [card, ...others] = placed(added(6));
     expect(others).toEqual([]);
-    expect(card).toEqual({ ...added(6), geometry: { x: 64, y: 640, width: 420, height: 260 } });
+    expect(card).toEqual({ ...added(6), geometry: { x: 64, y: 552, width: 420, height: 260 } });
+  });
+
+  it("stands one above the Navigator bar where it is low enough, else at the window's foot", () => {
+    const tall = (height: number) =>
+      placed(notesElement(id(7), 8, { x: 64, y: 96, width: 420, height }))[0]?.geometry;
+    expect(tall(812)).toMatchObject({ y: 0, height: 812 });
+    expect(tall(813)).toMatchObject({ y: 87, height: 813 });
+    // The bar takes less room while it is folded.
+    const folded = placeArrivals([...desk, added(6)], WINDOW, { insetBottom: 64 }, held);
+    expect(folded[0]?.geometry).toMatchObject({ x: 64, y: 576 });
   });
 
   it("puts no note's corner on another's, until a small window holds all a space can have", () => {
@@ -484,7 +494,7 @@ describe("placeArrivals", () => {
       const view = fitDesk(cards, small, insets);
       expect(view.elements).toBe(cards);
       const next = added(onDesk);
-      cards = [...cards, placeArrivals([...cards, next], small, view.held)[0] ?? next];
+      cards = [...cards, placeArrivals([...cards, next], small, insets, view.held)[0] ?? next];
     }
     expect(new Set(cards.map(({ geometry }) => `${geometry.x},${geometry.y}`)).size).toBe(20);
     for (const { geometry } of cards) {
@@ -502,12 +512,12 @@ describe("placeArrivals", () => {
 
   it("moves nothing on a desk it has not seen, nor on one a known card stands past the edge of", () => {
     const next = added(6);
-    expect(placeArrivals([...desk, next], WINDOW, undefined)).toEqual([]);
-    expect(placeArrivals([...desk, next], { width: 0, height: 0 }, held)).toEqual([]);
+    expect(placeArrivals([...desk, next], WINDOW, insets, undefined)).toEqual([]);
+    expect(placeArrivals([...desk, next], { width: 0, height: 0 }, insets, held)).toEqual([]);
     const large = [...desk, added(7)];
-    expect(placeArrivals([...large, next], WINDOW, fitDesk(large, WINDOW, insets).held)).toEqual(
-      [],
-    );
+    expect(
+      placeArrivals([...large, next], WINDOW, insets, fitDesk(large, WINDOW, insets).held),
+    ).toEqual([]);
   });
 
   it("knows a card that came past a smaller window's edge as new in a larger one", () => {
@@ -516,9 +526,9 @@ describe("placeArrivals", () => {
     const next = added(6);
     const large = fitDesk(arranged, WINDOW, insets).held;
     const squeezed = fitDesk(arranged, small, insets, large).held;
-    expect(placeArrivals([...arranged, next], small, squeezed)).toEqual([]);
+    expect(placeArrivals([...arranged, next], small, insets, squeezed)).toEqual([]);
     const withNext = fitDesk([...arranged, next], small, insets, squeezed).held;
-    const [card, ...others] = placeArrivals([...arranged, next], WINDOW, withNext);
+    const [card, ...others] = placeArrivals([...arranged, next], WINDOW, insets, withNext);
     expect(others).toEqual([]);
     expect(card?.elementId).toBe(next.elementId);
     // Its place is stored, and from then on it is one of the arrangement's.
@@ -804,7 +814,7 @@ describe("a desk its window draws again for what it holds", () => {
           drawings += 1;
           expect(drawings, at).toBeLessThan(6);
           const drawn = { cards, held, rooms };
-          const arrivals = placeArrivals(cards, window, held).filter(
+          const arrivals = placeArrivals(cards, window, insets, held).filter(
             ({ elementId }) => !asked.has(String(elementId)),
           );
           const shown = cards.map(

@@ -465,6 +465,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const cards = useZenArrivals(
     sorted,
     surfaceSize,
+    wallInsets,
     wall || arranging !== undefined ? undefined : heldDesk,
     props.onUpdateElement,
   );
