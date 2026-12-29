@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search } from "../ui/icons";
 import { describeChord } from "@octant/domain";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { isApplePlatform } from "../platform";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -24,6 +26,7 @@ import {
   messageSearchRow,
   openingCommands,
   searchableCommands,
+  withoutWaitingThreads,
 } from "./paletteRows";
 
 const RESULTS_ID = "command-palette-results";
@@ -102,7 +105,13 @@ export function CommandPaletteDialog(props: {
         ? openingCommands(waitingCommands, commands, opened.threads, opened.at)
         : [
             ...filterOctantCommands(
-              [...waitingCommands, ...searchableCommands(commands, opened.threads, opened.at)],
+              [
+                ...waitingCommands,
+                ...withoutWaitingThreads(
+                  searchableCommands(commands, opened.threads, opened.at),
+                  waitingCommands,
+                ),
+              ],
               query,
             ),
             ...messageSearchRow(commands, query),
@@ -154,15 +163,17 @@ export function CommandPaletteDialog(props: {
 
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
   resetActiveIndexRef.current = listbox.setActiveIndex;
-  // Preserve the user's highlighted command when async Needs you items prepend
-  // above it after the palette has already opened. A new search starts over on
-  // its best match, one typed before the field had the keyboard included.
+  // Preserve the command the person moved to when async Needs you items prepend
+  // above it after the palette has already opened. One still on the first row
+  // stays on the first row, so Enter runs what stands at the top. A new search
+  // starts over on its best match, one typed before the field had the keyboard
+  // included.
   useEffect(() => {
     const previous = previousListRef.current;
     previousListRef.current = { query, results };
     if (previous.results !== results && previous.query === query) {
       const previousId = activeCommandIdRef.current;
-      if (previousId !== undefined) {
+      if (previousId !== undefined && previousId !== previous.results[0]?.id) {
         const movedIndex = indexOfCommand.get(previousId);
         if (movedIndex !== undefined && movedIndex !== active) {
           resetActiveIndexRef.current(movedIndex);
@@ -284,13 +295,19 @@ export function CommandPaletteDialog(props: {
                     }}
                     selected={index === active}
                   >
-                    <span aria-hidden="true" className="command-palette__result-icon">
+                    <span
+                      aria-hidden="true"
+                      className="command-palette__result-icon"
+                      data-tone={command.asks === undefined ? undefined : "held"}
+                    >
                       {command.mark !== undefined ? (
                         <ProjectMark
                           name={command.mark.name}
                           projectId={command.mark.projectId}
                           size={16}
                         />
+                      ) : command.asks !== undefined ? (
+                        <StatusGlyph glyph={ASK_PRESENTATION[command.asks].glyph} size={16} />
                       ) : Icon === undefined ? null : (
                         <Icon size={16} />
                       )}

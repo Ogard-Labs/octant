@@ -2875,8 +2875,12 @@ on the person's own work, in four groups: **Needs you** (what waits for an
 answer), **Recent threads** (the five last worked in, each the Project's mark,
 the title, and Project, state word and age in the meta ink), **This thread**
 (the acts on the one in front) and **Go to** (places by their plain names, Pull
-requests and To-dos included). A search covers every command and every listed
-thread. Where a finger presses the rows (a coarse pointer) no key is drawn, on
+requests and To-dos included). What waits wears the sidebar's own mark, the amber
+shield for a permission and the question mark for an answer. The first row is
+the chosen one, also when the waiting rows arrive a moment after the palette
+opened; a row the person has moved to stays chosen. A search covers every
+command and every listed thread, and a thread that waits is listed once, under
+Needs you. Where a finger presses the rows (a coarse pointer) no key is drawn, on
 a row or in the footer, and each row is a control's height. A search with no match draws "Nothing matches." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
 rows were, starting at the rows' words, and the footer drops the keys that

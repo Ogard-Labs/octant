@@ -65,6 +65,8 @@ export interface OctantCommand {
   readonly detail?: string;
   /** The Project whose mark stands before the title, on a thread's or a Project's own row. */
   readonly mark?: { readonly name: string; readonly projectId?: string };
+  /** What a waiting row asks for, drawn as the mark the sidebar gives that wait. */
+  readonly asks?: "approval" | "user-input";
   /** How long ago a thread last moved, at its row's end where other rows have their keys. */
   readonly age?: string;
   readonly keywords?: ReadonlyArray<string>;

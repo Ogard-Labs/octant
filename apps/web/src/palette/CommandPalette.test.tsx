@@ -724,6 +724,64 @@ describe("CommandPalette", () => {
     });
   });
 
+  it("keeps Enter on the first row when the waiting list arrives above it, and leaves a row the person moved to", async () => {
+    const source = (requests: NeedsYouSource["requests"]): NeedsYouSource => ({
+      requests,
+      refresh: vi.fn(),
+      onOpenThread: vi.fn(),
+      onAnswerApproval: vi.fn(),
+      onAnswerDecision: vi.fn(),
+      onOpenSubagentRequest: vi.fn(),
+    });
+    const palette = (requests: NeedsYouSource["requests"]) => (
+      <OctantCommandProvider commands={hostCommands()}>
+        <NeedsYouProvider projectNames={projectNames} source={source(requests)}>
+          <CommandPalette />
+        </NeedsYouProvider>
+      </OctantCommandProvider>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(palette([]));
+    await openPalette(user);
+    expect(screen.getByRole("option", { name: /Home/ })).toHaveAttribute("aria-selected", "true");
+
+    rerender(palette([codeApproval()]));
+
+    const waiting = screen.getByRole("option", { name: /^Fix the parser/ });
+    expect(waiting).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    const inbox = screen.getByRole("option", { name: /Inbox/ });
+    expect(inbox).toHaveAttribute("aria-selected", "true");
+    rerender(palette([]));
+    expect(screen.getByRole("option", { name: /Inbox/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("lists a waiting thread once under a search, with the mark its sidebar row wears", async () => {
+    const user = userEvent.setup();
+    const waiting: OctantCommand = {
+      id: `thread:code:${pendingIds.checkoutThread}`,
+      title: "Fix the parser",
+      group: "Threads",
+      action: { kind: "run", run: vi.fn() },
+    };
+    harness([...hostCommands(), waiting], {
+      requests: [codeApproval()],
+      refresh: vi.fn(),
+      onOpenThread: vi.fn(),
+      onAnswerApproval: vi.fn(),
+      onAnswerDecision: vi.fn(),
+      onOpenSubagentRequest: vi.fn(),
+    });
+    await openPalette(user);
+    await user.keyboard("parser");
+
+    const rows = screen.getAllByRole("option", { name: /^Fix the parser/ });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.querySelector('[data-tone="held"] svg')).not.toBeNull();
+    expect(screen.queryByRole("group", { name: "Threads" })).toBeNull();
+  });
+
   it("still lists a thread's approval under Needs you when the workflow question code cannot load", async () => {
     const user = userEvent.setup();
     vi.doMock("./workflowQuestionCommands", () => {

@@ -273,6 +273,11 @@
   color: var(--oct-muted);
 }
 
+/* A row that waits wears the sidebar's mark for it, in the same amber. */
+.command-palette__result-icon[data-tone="held"] {
+  color: var(--oct-held-mark);
+}
+
 /* A described row: the name over its detail in grey, 44px as a menu's. */
 .command-palette__result:has(> * > .command-palette__result-detail) {
   min-height: var(--oct-menu-row-two-h);
