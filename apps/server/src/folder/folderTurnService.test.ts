@@ -7799,6 +7799,33 @@ describe("FolderTurnService", () => {
     }
   });
 
+  it("leaves a settled Work parent alone until a child result lands", async () => {
+    const run = workRunFor(ids.thread);
+    const onTurnRequested = vi.fn();
+    const onReportAdmitted = vi.fn();
+    const fixture = serviceFixture({
+      agentRuns: { getById: () => run },
+      onTurnRequested,
+      onReportAdmitted,
+    });
+    const offer = (authority: Record<string, unknown>) =>
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        authority: { ...startCommand().authority, ...authority },
+        delivery: { kind: "agent-result", runId: run.id },
+      });
+
+    await expect(offer({ workingDirectory: "elsewhere" })).rejects.toMatchObject({
+      failure: { category: "stale" },
+    });
+    expect(onTurnRequested).not.toHaveBeenCalled();
+
+    await expect(offer({})).resolves.toMatchObject({ kind: "accepted" });
+    expect(onTurnRequested).toHaveBeenCalledTimes(1);
+    expect(onReportAdmitted).not.toHaveBeenCalled();
+    await fixture.waitForIdle();
+  });
+
   it("refuses a window claiming a side-task report as its Work prompt", async () => {
     const { service } = serviceFixture();
     await expect(

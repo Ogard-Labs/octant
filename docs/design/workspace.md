@@ -1295,7 +1295,8 @@ cannot rank the same facts differently.
   once the named reset has passed on its clock, on the row's minute tick. A
   snoozed or settled thread says where it rests instead. A Work turn stopped
   on a limit, a stop a move released included, is therefore not reported as
-  waiting on the person unless a request or a child also waits, so it raises no
+  waiting on the person unless a request or a child the person must start also
+  waits (one that starts by itself counts as working), so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
   a side task that started a thread still reads such a child as needing the
   person.
@@ -1676,8 +1677,9 @@ finished child's result is unread. The pull request rules wait until the
 result is acknowledged.
 
 A pending report does not block settlement when the parent cannot receive it
-because a Work thread is marked Done, the mode is off or the Code worktree
-has been cleaned up. A report waiting only for the parent's turn to end
+because a Work thread is marked Done, the mode is off, the Code worktree
+has been cleaned up or a Work thread refuses the turn for a reason its running
+turn does not explain. A report waiting only for the parent's turn to end
 blocks settlement until delivery. A refused **Settle** request must be made
 again. Automatic rules check eligibility on their next pass. If the person
 continues a child after the parent settles, the child's report brings the
@@ -1695,7 +1697,9 @@ starts, so that turn does not hide the thread again. A report the thread cannot
 take yet changes neither rest, however often it is retried. A remote helper's
 result keeps the snooze the same way, in Work and Code, and waits while the
 parent is marked Done ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)).
-Managed child results are not changed by this.
+A managed child result ends the snooze and brings a settled Work thread back,
+but only when its turn is admitted. A result the thread cannot take yet leaves
+it settled, however often it is retried.
 
 One host sweep archives
 completed threads of every mode once their completion is older than the

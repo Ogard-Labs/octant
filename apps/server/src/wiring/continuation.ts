@@ -130,6 +130,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<
     AgentRunsWiring,
+    | "agentResultHolds"
     | "agentRunOrchestration"
     | "capacityScheduler"
     | "externalContentIngestionStore"
@@ -489,6 +490,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
               : undefined;
       return key === undefined ? undefined : String(key);
     };
+    // What holds a folder thread and ends by itself, so a host turn waits it out.
+    const folderThreadBusy = (threadId: ThreadId): boolean =>
+      folderTurnService.isTurnActive(threadId) ||
+      folderTurnService.isTurnStarting(threadId) ||
+      contextHarness.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: threadId }),
+      );
     // A finished subagent run owes its parent thread a journaled turn carrying
     // its result. The service watches committed appends and dispatches through
     // each mode's ordinary turn admission — the mark on that turn is what
@@ -542,6 +550,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             ).includes(THREAD_ROUTE.folder),
           readThread: (threadId) => folderThreadProjection.read(threadId),
+          busy: folderThreadBusy,
           startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
         }),
         [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
@@ -581,6 +590,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentResultDeliveryService.start();
+    deps.agentResultHolds.read = (run) => agentResultDeliveryService.heldDetail(run);
     // The turn as `wait` records it: a folder turn by its turn id, which its
     // steered records name by request id instead.
     const helperQuestionTurn = (run: AgentRun): string | undefined => {
@@ -766,6 +776,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                 persistence.readShellSettings()?.settings ?? defaultShellSettings(),
               ).includes(THREAD_ROUTE.folder),
             readThread: (threadId) => folderThreadProjection.read(threadId),
+            busy: folderThreadBusy,
             listTurns: (threadId) => folderTurnProjection.listForThread(threadId),
             startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
           }),

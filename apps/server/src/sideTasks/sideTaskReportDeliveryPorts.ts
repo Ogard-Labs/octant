@@ -21,7 +21,7 @@ import {
   type FolderTurnLookupResult,
   type FolderTurnState,
 } from "@octant/contracts";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { folderTurnAuthorityFor, staleFolderTurnDeferral } from "../folder/folderTurnAuthority";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { FolderTurnServiceError } from "../folder/folderTurnService";
@@ -138,6 +138,8 @@ export function createWorkSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  /** Whether a turn, or anything else that ends by itself, holds the thread now. */
+  readonly busy: (threadId: ThreadId) => boolean;
   readonly listTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
 }): SideTaskReportDeliveryModePort {
@@ -172,15 +174,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
           threadId: thread.id,
           turnId: decodeFolderTurnId(input.uuid()),
           prompt: sideTaskReportDeliveryPrompt(reports),
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: ".",
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          },
+          authority: folderTurnAuthorityFor(thread),
           delivery,
         });
         return result.kind === "accepted"
@@ -194,11 +188,12 @@ export function createWorkSideTaskReportDeliveryPort(input: {
             };
       } catch (error) {
         if (error instanceof FolderTurnServiceError && error.failure.category === "stale") {
-          return {
-            kind: "deferred",
-            detail: "The parent thread is mid-turn.",
-            parentRunning: true,
-          };
+          return staleFolderTurnDeferral({
+            refusal: error.failure.message,
+            offeredTo: thread,
+            now: input.readThread(thread.id),
+            busy: input.busy(thread.id),
+          });
         }
         if (input.readThread(thread.id)?.completionConfirmed === true) {
           return { kind: "deferred", detail: "The parent thread is marked Done." };

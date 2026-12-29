@@ -629,6 +629,38 @@ describe("AgentResultDeliveryService", () => {
     );
   });
 
+  it("says why a result has not reached its parent once a retry meets the same refusal", async () => {
+    const run = finishedRun();
+    const refused = { kind: "deferred" as const, detail: "The working folder changed." };
+    let answer: Awaited<ReturnType<AgentResultDeliveryModePort["dispatch"]>> = {
+      ...refused,
+      detail: "The parent thread is mid-turn.",
+      parentRunning: true,
+    };
+    const fixture = deliveryFixture({ runs: [run], chat: { dispatch: async () => answer } });
+    const retry = async () => {
+      fixture.timers.at(-1)?.fire();
+      await fixture.flush();
+    };
+    fixture.emit(settleStatusEvent(String(run.id)));
+    await fixture.flush();
+    await retry();
+    // A busy parent takes the result when its turn ends.
+    expect(fixture.service.heldDetail(run)).toBeUndefined();
+
+    answer = refused;
+    await retry();
+    expect(fixture.service.heldDetail(run)).toBeUndefined();
+    await retry();
+    expect(fixture.service.heldDetail(run)).toBe("The working folder changed.");
+
+    answer = { kind: "dispatched", runIds: [run.id] };
+    await retry();
+    const delivered = fixture.runs.get(run.id);
+    expect(delivered?.resultDelivery).toMatchObject({ outcome: "delivered" });
+    expect(fixture.service.heldDetail(delivered ?? run)).toBeUndefined();
+  });
+
   it("re-fires a deferred delivery when a compaction holding the parent thread ends", async () => {
     const run = finishedRun();
     let dispatches = 0;

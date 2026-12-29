@@ -36,7 +36,7 @@ import {
   type ThreadWithFolderGrant,
   type FolderTurnLookupResult,
 } from "@octant/contracts";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { folderTurnAuthorityFor } from "../folder/folderTurnAuthority";
 import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
@@ -735,15 +735,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
           threadId: thread.id,
           turnId: decodeFolderTurnId(input.uuid()),
           prompt,
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: ".",
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          },
+          authority: folderTurnAuthorityFor(thread),
           delivery: mark,
         });
         return result.kind === "accepted"

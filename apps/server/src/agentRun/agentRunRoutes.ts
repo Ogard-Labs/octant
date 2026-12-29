@@ -152,6 +152,8 @@ export interface AgentRunRouteDependencies {
     readonly parentThreadId: AgentRunParentThreadId;
     readonly windowId: string;
   }) => boolean | Promise<boolean>;
+  /** Why a finished run's result has not reached its parent thread, once a retry met the same refusal. */
+  readonly resultHeldBecause?: (run: AgentRun) => string | undefined;
   /**
    * The workers a coordinator thread started, or `undefined` when the thread
    * does not read as a coordinator. Absent on a host without coordinators,
@@ -280,6 +282,7 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       const observations = [...(root?.observations ?? [])];
       let observationsTruncated = root?.observationsTruncated ?? false;
       const latestSteps = new Map<AgentRunId, AgentRunLatestStep>();
+      const startsWithoutPerson = dependencies.orchestration.waitsOnItsOwn();
       for (const entry of entries) {
         const run = dependencies.persistence.getById(entry.runId);
         if (run === undefined) continue;
@@ -314,6 +317,8 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
             const results = dependencies.persistence.resultPackets(entry.runId);
             const run = dependencies.persistence.getById(entry.runId);
             const latestStep = latestSteps.get(entry.runId);
+            const heldBecause =
+              run === undefined ? undefined : dependencies.resultHeldBecause?.(run);
             return {
               ...entry,
               ...(latestStep === undefined ? {} : { latestStep }),
@@ -331,6 +336,11 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
                 dependencies.orchestration.waitsForProviderSlot(run))
                 ? { heldBeforeStart: true as const }
                 : {}),
+              // Whether anyone has to do something is the host's judgement too.
+              ...(run !== undefined && startsWithoutPerson(run)
+                ? { startsByItself: true as const }
+                : {}),
+              ...(heldBecause === undefined ? {} : { resultHeldBecause: heldBecause }),
             };
           }),
           observations: observations.slice(0, 64),

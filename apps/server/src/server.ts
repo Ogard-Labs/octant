@@ -561,6 +561,7 @@ export function startOctantServer(
       agentRunAdmission,
       agentRunChildWorktree,
       agentRunLiveConversations,
+      agentResultHolds,
       agentRunOrchestration,
       agentRunProcessSupervisor,
       agentRunRouteDependencies,
@@ -2145,6 +2146,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      agentRunOrchestration,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
@@ -2517,6 +2519,7 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const continuation = yield* wireContinuation({
+      agentResultHolds,
       helperQuestions,
       nativeHarnessQuestions,
       onHarnessQuestionAsked,

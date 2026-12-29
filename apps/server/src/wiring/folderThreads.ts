@@ -6,6 +6,7 @@ import {
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { folderTurnAuthorityFor } from "../folder/folderTurnAuthority";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
@@ -357,6 +358,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<
     AgentRunsWiring,
+    | "agentRunOrchestration"
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
@@ -552,6 +554,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     contextHarness,
     externalContentIngestionStore,
     externalLinkedWorktrees,
+    agentRunOrchestration,
     followUpCreation,
     restartContinuation,
     githubIssueContextService,
@@ -848,7 +851,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       const pendingRequest = projectId
         ? workRequestService.listPending(projectId, threadId).at(0)
         : undefined;
-      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(threadId);
+      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(
+        threadId,
+        agentRunOrchestration.waitsOnItsOwn(),
+      );
       return boardRuntimeActivityFromTurnsAndSignals({
         turns: latestTurn === undefined ? [] : [latestTurn],
         pendingRequest: pendingRequest !== undefined,
@@ -3340,15 +3346,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             threadId,
             turnId: randomUUID(),
             prompt: objective,
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: ".",
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
-            },
+            authority: folderTurnAuthorityFor(thread),
           };
         },
         uuid: randomUUID,
