@@ -397,6 +397,38 @@ describe("computer resource settings", () => {
     expect(host.policy()?.mode).toBe("paused");
   });
 
+  it("takes a double click on Pause or Resume as one press", async () => {
+    const host = computer();
+    await open(host);
+    const newWork = (name: string) => screen.findByRole("button", { name });
+    fireEvent.click(await newWork("Pause new work"), { detail: 1 });
+    // The button says Resume before the second press of the double click lands.
+    fireEvent.click(await newWork("Resume automatic limits"), { detail: 2 });
+    await act(async () => undefined);
+    expect(host.policy()?.mode).toBe("paused");
+    fireEvent.click(await newWork("Resume automatic limits"), { detail: 1 });
+    fireEvent.click(await newWork("Pause new work"), { detail: 2 });
+    await act(async () => undefined);
+    expect(host.policy()?.mode).toBe("automatic");
+    expect(host.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("pauses and resumes from the keyboard, once for each press of a key", async () => {
+    const host = computer();
+    const { user } = await open(host);
+    const button = screen.getByRole("button", { name: "Pause new work" });
+    act(() => button.focus());
+    // Enter held down presses the button again and again; only the first counts.
+    await user.keyboard("{Enter>4/}");
+    expect(await screen.findByRole("button", { name: "Resume automatic limits" })).toHaveFocus();
+    expect(host.policy()?.mode).toBe("paused");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("button", { name: "Pause new work" });
+    await user.keyboard(" ");
+    await screen.findByRole("button", { name: "Resume automatic limits" });
+    expect(host.update).toHaveBeenCalledTimes(3);
+  });
+
   it("sends quick changes in order, each on top of the one before, and keeps focus where it was", async () => {
     const host = computer();
     const answers: Array<() => void> = [];

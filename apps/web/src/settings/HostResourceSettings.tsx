@@ -493,7 +493,14 @@ export function HostResourceSettings({
           <OctantButton
             aria-label={paused ? "Resume automatic limits" : "Pause new work"}
             variant="secondary"
-            onClick={() =>
+            // One press does one thing. The label turns as soon as the answer is
+            // in, so the rest of a double click, or Enter held down, would undo
+            // it: work somebody just paused would start again.
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && event.repeat) event.preventDefault();
+            }}
+            onClick={(event) => {
+              if (event.detail > 1) return;
               void change({
                 row: "new-work",
                 apply: (saved) =>
@@ -503,8 +510,8 @@ export function HostResourceSettings({
                       : saved
                     : { ...saved, mode: "paused" },
                 failed: paused ? "Couldn't resume new work." : "Couldn't pause new work.",
-              })
-            }
+              });
+            }}
           >
             {paused ? "Resume" : "Pause"}
           </OctantButton>
