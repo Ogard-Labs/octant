@@ -4231,12 +4231,12 @@ describe("ProviderSettingsView", () => {
     const filter = screen.getByRole("textbox", { name: /Search models for .*/ });
     expect(screen.getByText("1 model · 1 shown")).toBeVisible();
     await user.type(filter, "missing model");
-    expect(screen.queryByRole("switch", { name: "Hide Model One in model pickers" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Show Model One in model pickers" })).toBeNull();
     expect(screen.getByText("No models match.")).toBeVisible();
     expect(screen.queryByText(/0 matches|· 1 shown/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(filter).toHaveValue("");
-    const hide = screen.getByRole("switch", { name: "Hide Model One in model pickers" });
+    const hide = screen.getByRole("switch", { name: "Show Model One in model pickers" });
     expect(hide).toBeChecked();
     await user.click(hide);
     expect(props.onHiddenModelsChange).toHaveBeenCalledWith([

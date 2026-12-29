@@ -837,6 +837,39 @@ describe("CheckoutSettingsView", () => {
         />,
       );
 
+    it("marks each field that stops a language server from being added, inside its form", async () => {
+      const update = vi.fn(async () => true);
+      render(
+        <CheckoutSettingsView
+          onUpdate={update}
+          part="editor"
+          readCodeToolchains={async () => inventory([])}
+          settings={settings as never}
+        />,
+      );
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: "Add language server" }));
+      const form = screen.getByRole("dialog", { name: "Add language server" });
+      await user.click(within(form).getByRole("button", { name: "Add language server" }));
+
+      expect(update).not.toHaveBeenCalled();
+      for (const [name, problem] of [
+        ["Name", "Enter a name."],
+        ["Executable path", /full path/],
+        ["Languages", /at least one language/],
+      ] as const) {
+        const field = within(form).getByRole("textbox", { name });
+        expect(field).toHaveAttribute("aria-invalid", "true");
+        expect(field).toHaveAccessibleDescription(problem);
+      }
+
+      await user.type(within(form).getByRole("textbox", { name: "Name" }), "Lua");
+      expect(within(form).getByRole("textbox", { name: "Name" })).not.toHaveAttribute(
+        "aria-invalid",
+      );
+    });
+
     it("names every missing one in one row and keeps a row for each that is here", async () => {
       open(async () =>
         inventory([...missingServers.slice(0, 3), languageServer("sourcekit", "Swift", true)]),

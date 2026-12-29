@@ -1,3 +1,4 @@
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { ChevronRight, Info } from "../ui/icons";
 import {
@@ -276,7 +277,18 @@ export interface SettingRowProps {
    * that row's label, and reads in the secondary ink while it is `inactive`.
    */
   readonly dependent?: "active" | "inactive";
+  /**
+   * What is wrong with the value in this row, or why the change made here did
+   * not save: said under the control, never at the foot of the section. Give
+   * the field `aria-invalid` and `aria-describedby={settingRowProblemId(id)}`.
+   */
+  readonly problem?: ReactNode;
   readonly children: ReactNode;
+}
+
+/** The id of the line that says what is wrong under a row's control. */
+export function settingRowProblemId(settingId: string): string {
+  return `${settingId}-problem`;
 }
 
 /**
@@ -308,6 +320,7 @@ export function SettingRow({
   defaultValue,
   atDefault = false,
   dependent,
+  problem,
   children,
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -416,6 +429,11 @@ export function SettingRow({
           </span>
         )}
         {children}
+        {problem === undefined || problem === null ? null : (
+          <OctantFieldError className="setrow-problem" id={settingRowProblemId(settingId)}>
+            {problem}
+          </OctantFieldError>
+        )}
       </div>
     </div>
   );

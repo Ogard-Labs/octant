@@ -2830,7 +2830,10 @@ function applyResult(
         (value) => value.instanceId !== result.instanceId,
       ),
     });
-  } else if (result.kind === "provider-model-updated") {
+  } else if (
+    result.kind === "provider-model-updated" ||
+    result.kind === "provider-model-tags-updated"
+  ) {
     install({
       ...current,
       catalogs: [

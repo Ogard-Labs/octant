@@ -278,7 +278,9 @@ something, and a row whose control is not ready takes focus itself.
   debug adapters that Octant did not find share one **Not found** row
   in their section, which names them and holds **Check again**, and whose details
   say where Octant looks and that one elsewhere is added by its path; those it
-  found, and every one the person added, have a row each. A row for each missing
+  found, and every one the person added, have a row each. **Add language
+  server** and **Add debug adapter** open a Settings form dialog, where each
+  missing or wrong field is marked and says what it needs. A row for each missing
   one, eight of them with nothing to press, pushed the terminal's settings a
   screen down (2026-12-29).
 - **Computers & devices** joins what were Remote access, Octant Connect and

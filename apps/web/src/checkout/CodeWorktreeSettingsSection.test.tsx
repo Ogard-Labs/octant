@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -276,7 +276,13 @@ describe("CodeWorktreeSettingsSection", () => {
     await user.type(location, "relative/worktrees");
     await user.tab();
     expect(update).not.toHaveBeenCalled();
-    expect(screen.getByText(/Use an absolute folder path/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveAccessibleDescription(
+      /Use a full path/,
+    );
+    expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     expect(screen.getByRole("textbox", { name: "Worktree location" })).toHaveValue(
       "relative/worktrees",
     );
@@ -286,7 +292,26 @@ describe("CodeWorktreeSettingsSection", () => {
     await user.type(prefix, "bad prefix/");
     await user.tab();
     expect(update).not.toHaveBeenCalled();
-    expect(screen.getByText(/cannot use that prefix/)).toBeVisible();
+    expect(prefix).toHaveAttribute("aria-invalid", "true");
+    expect(prefix).toHaveAccessibleDescription(/branch name cannot hold that/);
+    expect(
+      within(prefix.closest("[data-setting-id]") as HTMLElement).getByRole("alert"),
+    ).toBeVisible();
+
+    await user.clear(prefix);
+    await user.type(prefix, "team/");
+    expect(prefix).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("says a change did not save under the row that was changed", async () => {
+    const update = vi.fn(async (_input: CheckoutSettingsUpdate) => false);
+    render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("switch", { name: "Start from remote" }));
+
+    const row = screen.getByRole("group", { name: "Start from remote setting" });
+    expect(await within(row).findByRole("alert")).toHaveTextContent("did not save");
   });
 
   it("hides cleanup controls on an older host that omits cleanup", () => {
@@ -532,7 +557,7 @@ describe("CodeWorktreeSettingsSection", () => {
     await user.type(settledInput, "   ");
     await user.tab();
     expect(update).not.toHaveBeenCalled();
-    expect(screen.getByText("Days after settling is a whole number from 0 to 365.")).toBeVisible();
+    expect(settledInput).toHaveAccessibleDescription(/from 0 to 365/);
 
     await chooseSelectFieldOption(
       user,

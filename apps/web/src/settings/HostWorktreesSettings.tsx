@@ -271,7 +271,8 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
         </div>
         {scan.repositories.map((repo) => (
           <div className="setgroup" key={repo.path}>
-            <p className="settings-section-line archived-worktrees__mono">{repo.path}</p>
+            {/* The repository its worktrees belong to: a heading of the group. */}
+            <h3 className="host-worktrees__repo archived-worktrees__mono">{repo.path}</h3>
             {repo.worktrees.map((worktree) => (
               <SettingRow
                 description={

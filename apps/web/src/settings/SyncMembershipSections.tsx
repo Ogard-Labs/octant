@@ -271,12 +271,10 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
         >
           <div className="setgroup">
             {here.approvers.length === 0 ? (
-              <div className="sync-settings__note">
-                <SettingsState kind="empty">
-                  No computer that already syncs is in the store yet. Check the store again once
-                  your other computer has set up sync.
-                </SettingsState>
-              </div>
+              <SettingsState kind="empty">
+                No computer that already syncs is in the store yet. Check the store again once your
+                other computer has set up sync.
+              </SettingsState>
             ) : (
               here.approvers.map((approver) => (
                 <SettingRow
@@ -369,9 +367,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
         >
           <div className="setgroup">
             {view.joinRequests.length === 0 ? (
-              <div className="sync-settings__note">
-                <SettingsState kind="empty">No computer is asking to join.</SettingsState>
-              </div>
+              <SettingsState kind="empty">No computer is asking to join.</SettingsState>
             ) : (
               view.joinRequests.map((request) => (
                 <SettingRow

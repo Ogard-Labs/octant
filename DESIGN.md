@@ -3525,7 +3525,8 @@ The kit is `settings/primitives.tsx`; contents are in
   section's badge ("Experimental") follows its title, as a row's badge
   follows the row's label.
 - **Empty and held back**: an empty list or
-  state is one line (`SettingsEmptyRow`) as the first row of its own section, in
+  state is one line (`SettingsEmptyRow`) as the first row of its own section, under
+  the section's hairline like any row, in
   the secondary ink at the row label's size, with the action that changes it at
   the row's end. It is never a sentence floating under the section's note, a
   title over a hint or a box; in a fold that holds no rows it stands on the
@@ -3554,7 +3555,9 @@ The kit is `settings/primitives.tsx`; contents are in
   frame starts at the chooser's left edge. Every button in a row stands at
   28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
-  last row. A row that matters only while the row above it is on
+  last row (`SettingRow`'s `problem` sits under the control, ending on its
+  edge), and it goes as soon as the value is valid. A change a row could not
+  save is said in the same place, under the row that made it. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
   row is off, a switch of it that is on drawn as the off switch with its knob
   kept at the on side (only dimmed, it looked like an on switch in a window

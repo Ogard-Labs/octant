@@ -32,7 +32,7 @@ import {
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsSection, settingRowProblemId } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
@@ -259,6 +259,8 @@ type CheckoutSettingsSectionId =
 interface CheckoutSettingsFeedback {
   readonly section: CheckoutSettingsSectionId;
   readonly message: string;
+  /** The field the message is about, which then says it under itself. */
+  readonly field?: "executable" | "arguments";
 }
 
 const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
@@ -516,6 +518,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
+        field: "executable",
         message: "Enter the full path of the external editor, starting with /.",
       });
       return;
@@ -524,6 +527,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
+        field: "arguments",
         message: "The external editor can have at most 32 arguments.",
       });
       return;
@@ -839,8 +843,15 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
+              problem={feedback?.field === "executable" ? feedback.message : undefined}
             >
               <OctantInput
+                {...(feedback?.field === "executable"
+                  ? {
+                      "aria-describedby": settingRowProblemId("code-editor-executable"),
+                      "aria-invalid": true,
+                    }
+                  : {})}
                 aria-label="External editor executable"
                 className="settings-view__text-input"
                 id="code-editor-executable"
@@ -860,8 +871,15 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               label="External editor arguments"
               scope="app"
               settingId="code-editor-arguments"
+              problem={feedback?.field === "arguments" ? feedback.message : undefined}
             >
               <OctantTextarea
+                {...(feedback?.field === "arguments"
+                  ? {
+                      "aria-describedby": settingRowProblemId("code-editor-arguments"),
+                      "aria-invalid": true,
+                    }
+                  : {})}
                 aria-label="External editor arguments"
                 className="settings-view__text-input"
                 id="code-editor-arguments"
@@ -1031,7 +1049,11 @@ function CheckoutSettingsFeedbackSlot(props: {
   readonly feedback: CheckoutSettingsFeedback | undefined;
   readonly section: CheckoutSettingsSectionId;
 }) {
-  const message = props.feedback?.section === props.section ? props.feedback.message : undefined;
+  // A message about one field is said under that field, not here as well.
+  const message =
+    props.feedback?.section === props.section && props.feedback.field === undefined
+      ? props.feedback.message
+      : undefined;
   return (
     <div className="settings-feedback-slot" aria-live="polite">
       {message === undefined ? null : (

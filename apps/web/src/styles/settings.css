@@ -975,6 +975,29 @@
   display: none;
 }
 
+/* A row's problem stands under its control, ending on the controls' edge. The
+   row's name and sentence stay at its top beside the control, and a third
+   track takes the height the reason adds. */
+.settings-view .setrow:has(> .setrow-control > .setrow-problem) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.settings-view .setrow:has(> .setrow-control > .setrow-problem) > .setrow-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  justify-content: flex-end;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+.settings-view .setrow-control > .setrow-problem {
+  flex-basis: 100%;
+  max-width: 280px;
+  margin: 0;
+  text-align: end;
+}
+
 /* A row's small add form (`SettingsAddField`): the field at the controls'
    width, a select sized to its longest choice, and the button, on one line at
    the row's end; a refused entry says why under them. A field stacked over a
@@ -3515,15 +3538,6 @@ html[data-octant-increased-contrast="true"]
   text-align: right;
 }
 
-/* An empty list inside a card takes the card's inset like a row would. */
-.sync-settings__note {
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
-.sync-settings__note > .settings-state {
-  margin: 0;
-}
-
 .sync-settings__revoke {
   display: grid;
   gap: var(--oct-space-3);
@@ -5342,6 +5356,23 @@ html[data-octant-increased-contrast="true"]
   flex-shrink: 1;
 }
 
+/* A repository's path heads its worktrees: more room above than under, and no
+   rule between it and the first of them, so it reads as their heading and not
+   as one more row. */
+.settings-view .setgroup > .host-worktrees__repo {
+  margin: 0;
+  padding: var(--oct-space-4) var(--oct-settings-row-inset) var(--oct-space-1);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.settings-view .setgroup > .host-worktrees__repo + .setrow {
+  border-top: 0;
+  background-image: none;
+}
+
 .host-worktrees__actions {
   display: flex;
   flex-wrap: wrap;
@@ -6106,6 +6137,15 @@ html[data-octant-increased-contrast="true"]
    behind another window in dark, about 1.8:1 against the track. */
 .settings-view .octant-switch[data-slot="switch"][data-checked] {
   --oct-focus-edge-on-accent: color-mix(in srgb, var(--oct-accent-on) 62%, transparent);
+}
+
+/* An empty line that stands on its own in a section is a one-row group: it
+   keeps the group's hairline and the empty line's ink, not the quieter one of
+   a sentence a section says about itself. */
+.settings-view .settings-card-section--open > .settings-state.setempty {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-row-label);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
