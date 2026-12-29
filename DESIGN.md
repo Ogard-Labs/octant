@@ -3794,7 +3794,9 @@ it, a search field leads, a picture fills it):
   the panel's 12px inset; no centred text block; a section heading is the
   section-label role; buttons are the standard secondary or ghost recipes.
   A tool's empty state is the shared state centred across the panel: a 16px
-  mark, the title and a meta-ink sentence, with at most one button under them,
+  mark, the title and a meta-ink sentence, with at most one button under them
+  (Run and debug's state with no debugger also offers **Check again**, see
+  [Debugger](docs/design/debugger.md)),
   the title on the panel's middle line whatever header the tool draws above it,
   so moving between tools never moves the line. Why: centred in what each
   header left, the titles stood at a different height in every tool. Side
