@@ -126,6 +126,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const [canvasId, setCanvasId] = useState<CanvasId>();
   const [versionId, setVersionId] = useState<CanvasVersionId>();
   const [sequence, setSequence] = useState(1);
+  const [headSequence, setHeadSequence] = useState<number>();
   const [definition, setDefinition] = useState<CanvasDefinition>();
   const [meta, setMeta] = useState<ConnectSharedPageMeta>();
 
@@ -177,6 +178,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           setCanvasId(answer.outcome.version.canvasId);
           setVersionId(answer.outcome.version.versionId);
           setSequence(answer.outcome.version.sequence);
+          if (target.kind === "share" && target.versionId === undefined) {
+            setHeadSequence(answer.outcome.version.sequence);
+          }
           setDefinition(answer.outcome.version.definition);
         } else {
           setDefinition(undefined);
@@ -204,6 +208,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       setHistoryAuthors(answer.authors);
       if (answer.outcome.kind === "ready") {
         setHistoryEntries(answer.outcome.history.entries);
+        const latest = answer.outcome.history.entries[0];
+        if (latest !== undefined) setHeadSequence(latest.sequence);
       }
     } catch {
       // Leave existing history visible if a background refresh fails.
@@ -217,6 +223,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       : `share:${String(props.target.share)}`;
   useEffect(() => {
     setSelectedVersionId(props.target.kind === "share" ? props.target.versionId : undefined);
+    setHeadSequence(undefined);
   }, [targetIdentity]);
 
   useEffect(() => {
@@ -224,21 +231,38 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     void loadPage(shares, activeTarget);
   }, [shares?.pageGet, activeTarget, loadPage]);
 
-  // Refresh the shared page automatically when the status reports a newer change.
+  // Refresh the shared page automatically when the status reports a newer change or right change.
   const targetShareId = props.target.kind === "share" ? props.target.share : undefined;
   const liveOther =
     targetShareId === undefined
       ? undefined
       : shares?.status?.others.find((each) => each.share === targetShareId);
-  const liveChangedStamp = `${liveOther?.changedAt ?? ""}:${liveOther?.standing.kind ?? ""}:${String(liveOther?.unsent ?? false)}`;
+  const liveChangedStamp =
+    liveOther === undefined
+      ? `${targetIdentity}:none`
+      : [
+          targetIdentity,
+          liveOther.may,
+          liveOther.changedAt ?? "",
+          JSON.stringify(liveOther.standing),
+          String(liveOther.unsent ?? false),
+          liveOther.both?.versionId ?? "",
+          String(liveOther.isNearlyFull ?? false),
+        ].join("|");
   const prevLiveStampRef = useRef(liveChangedStamp);
+  const prevTargetIdentityRef = useRef(targetIdentity);
   useEffect(() => {
+    if (prevTargetIdentityRef.current !== targetIdentity) {
+      prevTargetIdentityRef.current = targetIdentity;
+      prevLiveStampRef.current = liveChangedStamp;
+      return;
+    }
     if (prevLiveStampRef.current === liveChangedStamp) return;
     prevLiveStampRef.current = liveChangedStamp;
     if (shares === undefined || targetShareId === undefined) return;
     void loadPage(shares, activeTarget, true);
     if (historyOpen) void loadHistory(shares, targetShareId);
-  }, [liveChangedStamp]);
+  }, [liveChangedStamp, targetIdentity]);
 
   useEffect(() => {
     if (shares === undefined || !historyOpen || props.target.kind !== "share") return;
@@ -246,11 +270,13 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   }, [shares?.pageHistory, historyOpen, props.target, loadHistory]);
 
   const isCurrentVersion = selectedVersionId === undefined;
+  const effectiveMay = isWork ? meta?.may : (liveOther?.may ?? meta?.may);
+  const effectiveStanding = isWork ? meta?.standing : (liveOther?.standing ?? meta?.standing);
   const canEdit =
     !isWork &&
     isCurrentVersion &&
-    meta?.may === "edit" &&
-    meta.standing.kind === "in-step" &&
+    effectiveMay === "edit" &&
+    effectiveStanding?.kind === "in-step" &&
     shares !== undefined &&
     props.target.kind === "share";
 
@@ -289,6 +315,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           const nextSeq =
             "sequence" in answer.result ? answer.result.sequence : expectedSequence + 1;
           setSequence(nextSeq);
+          setHeadSequence(nextSeq);
           setDefinition(draft);
           if ("versionId" in answer.result) setVersionId(answer.result.versionId);
           void loadPage(shares, activeTarget, true);
@@ -595,6 +622,16 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setActionError(undefined);
     setActionMessage(undefined);
     try {
+      let expectedSequence = headSequence;
+      if (expectedSequence === undefined) {
+        const currentHead = await shares.pageGet({ kind: "share", share: props.target.share });
+        if (currentHead.outcome.kind === "ready") {
+          expectedSequence = currentHead.outcome.version.sequence;
+          setHeadSequence(expectedSequence);
+        } else {
+          expectedSequence = sequence;
+        }
+      }
       const answer = await shares.pageEdit({
         share: props.target.share,
         edit: {
@@ -604,7 +641,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             canvasId,
             versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
             targetVersionId,
-            expectedSequence: sequence,
+            expectedSequence,
             scope: { kind: "whole-version" },
             acknowledgeConflicts: true,
             actor: SHARED_GUEST_ACTOR,
@@ -613,6 +650,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         },
       });
       if (answer.result.kind === "accepted") {
+        if ("sequence" in answer.result) setHeadSequence(answer.result.sequence);
         setSelectedVersionId(undefined);
         setActionMessage("Restored that version.");
         await loadPage(shares, { kind: "share", share: props.target.share });
@@ -671,7 +709,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const now = Date.now();
   const title = displayedDefinition?.title ?? meta?.title ?? "Shared artifact";
   const fromName = meta?.from.name ?? meta?.from.address ?? "Someone";
-  const standing = meta === undefined ? undefined : connectSharedStandingWords(meta.standing);
+  const standing =
+    effectiveStanding === undefined ? undefined : connectSharedStandingWords(effectiveStanding);
 
   const moreItems = isWork
     ? []
@@ -704,9 +743,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                 ? ` (${meta.from.address})`
                 : ""}
             </span>
-            {meta === undefined ? null : (
+            {effectiveMay === undefined ? null : (
               <span className="connect-shared__badge">
-                {isWork ? "Kept work" : connectSharedRightLabel(meta.may)}
+                {isWork ? "Kept work" : connectSharedRightLabel(effectiveMay)}
               </span>
             )}
             {editSession.saving ? (
@@ -803,7 +842,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                 >
                   Back to current
                 </OctantButton>
-                {meta?.may === "edit" && selectedVersionId !== undefined ? (
+                {effectiveMay === "edit" && selectedVersionId !== undefined ? (
                   <OctantButton
                     onClick={() => void restoreVersion(selectedVersionId)}
                     size="sm"
@@ -948,7 +987,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                       ) : null}
                       <span>{connectUsedAgo(String(entry.createdAt), now)}</span>
                     </span>
-                    {!isLatest && meta?.may === "edit" && author?.isUnusable !== true ? (
+                    {!isLatest && effectiveMay === "edit" && author?.isUnusable !== true ? (
                       <div>
                         <OctantButton
                           onClick={() => void restoreVersion(entry.versionId)}

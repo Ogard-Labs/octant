@@ -18,6 +18,7 @@ import type {
   ConnectSharedPageEditRequest,
   ConnectSharedPageGetAnswer,
   ConnectSharedPageHistoryAnswer,
+  ConnectSharedPageTarget,
 } from "@octant/contracts/connect-shared-host";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -27,6 +28,7 @@ import { ConnectShareArtifactDialog } from "./ConnectShareArtifactDialog";
 import { ConnectSharedInWindow } from "./ConnectSharedPrompts";
 import { ConnectSharedSection } from "./ConnectSharedSection";
 import { SharedArtifactPage } from "./SharedArtifactPage";
+import { connectSharesOf } from "./useConnectShares";
 
 const SHARE_ID = "a".repeat(32) as ConnectSharedId;
 const NEXT_SHARE_ID = "b".repeat(32) as ConnectSharedId;
@@ -41,12 +43,16 @@ const COPIED_CANVAS_ID = decodeCanvasId("44444444-4444-4444-8444-444444444444");
 const COPIED_THREAD_ID = decodeThreadId("55555555-5555-4555-8555-555555555555");
 const NOW_ISO = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
 
-function sampleVersion(title = "Quarterly Plan", text = "Hello from Anna.") {
+function sampleVersion(
+  title = "Quarterly Plan",
+  text = "Hello from Anna.",
+  options: { readonly versionId?: typeof VERSION_2; readonly sequence?: number } = {},
+) {
   return decodeCanvasVersion({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     canvasId: CANVAS_ID,
-    versionId: VERSION_2,
-    sequence: 2,
+    versionId: options.versionId ?? VERSION_2,
+    sequence: options.sequence ?? 2,
     definition: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       title,
@@ -103,13 +109,14 @@ function makeSharesHub(options: {
     command: ConnectSharedHostCommand,
     current: ConnectSharedHostStatus,
   ) => Readonly<Record<string, unknown>> | undefined;
-  readonly pageGet?: () => ConnectSharedPageGetAnswer;
+  readonly pageGet?: (target: ConnectSharedPageTarget) => ConnectSharedPageGetAnswer;
   readonly pageHistory?: () => ConnectSharedPageHistoryAnswer;
   readonly onEdit?: (request: ConnectSharedPageEditRequest) => unknown;
 }) {
   let status = options.status;
   const commands: ConnectSharedHostCommand[] = [];
   const edits: ConnectSharedPageEditRequest[] = [];
+  let pageGetCount = 0;
   const hub: HubAdministrationBridge = {
     hubAdministrationRequest: async (operation, body) => {
       switch (operation) {
@@ -138,10 +145,11 @@ function makeSharesHub(options: {
           return { status: 200, body: reply };
         }
         case "connect-shares-page-get":
+          pageGetCount += 1;
           return {
             status: 200,
             body:
-              options.pageGet?.() ??
+              options.pageGet?.(body as ConnectSharedPageTarget) ??
               ({
                 outcome: { kind: "ready", version: sampleVersion() },
                 meta: {
@@ -231,7 +239,15 @@ function makeSharesHub(options: {
       }
     },
   };
-  return { hub, commands, edits };
+  return {
+    hub,
+    commands,
+    edits,
+    getPageGetCount: () => pageGetCount,
+    setStatus: (next: ConnectSharedHostStatus) => {
+      status = next;
+    },
+  };
 }
 
 describe("Connect shared artifacts UI", () => {
@@ -597,5 +613,121 @@ describe("Connect shared artifacts UI", () => {
       }),
     );
     expect(onOpenCopied).toHaveBeenCalled();
+  });
+
+  it("uses the live head sequence when restoring a viewed historical version", async () => {
+    const { edits, hub } = makeSharesHub({
+      status: emptyStatus({ name: "Ben", card: BEN_CARD }),
+      pageGet: (target) => {
+        const viewingOld = target.kind === "share" && target.versionId === VERSION_1;
+        return {
+          outcome: {
+            kind: "ready",
+            version: viewingOld
+              ? sampleVersion("Quarterly Plan (draft)", "Earlier text.", {
+                  versionId: VERSION_1,
+                  sequence: 1,
+                })
+              : sampleVersion("Quarterly Plan", "Current text.", {
+                  versionId: VERSION_2,
+                  sequence: 2,
+                }),
+          },
+          meta: {
+            share: SHARE_ID,
+            may: "edit",
+            standing: { kind: "in-step" },
+            from: { name: "Anna", address: "anna@example.org" },
+            title: viewingOld ? "Quarterly Plan (draft)" : "Quarterly Plan",
+            passedOver: [],
+          },
+        };
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    fireEvent.click(await screen.findByRole("button", { name: /v1 · Quarterly Plan \(draft\)/ }));
+
+    const restoreViewed = await screen.findByRole("button", { name: "Restore this version" });
+    fireEvent.click(restoreViewed);
+
+    await waitFor(() => expect(edits).toHaveLength(1));
+    expect(edits[0]).toMatchObject({
+      share: SHARE_ID,
+      edit: {
+        kind: "restore",
+        command: {
+          targetVersionId: VERSION_1,
+          expectedSequence: 2,
+        },
+      },
+    });
+  });
+
+  it("refreshes page metadata and enables editing when the owner upgrades a guest's right", async () => {
+    let currentMay: "view" | "edit" = "view";
+    const statusFor = (may: "view" | "edit") =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may,
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    const { getPageGetCount, hub, setStatus } = makeSharesHub({
+      status: statusFor("view"),
+      pageGet: () => ({
+        outcome: { kind: "ready", version: sampleVersion() },
+        meta: {
+          share: SHARE_ID,
+          may: currentMay,
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          title: "Quarterly Plan",
+          passedOver: [],
+        },
+      }),
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    expect(await screen.findByText("Can view")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByText(/Only the newest 50 versions/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+
+    const loadsBeforeUpgrade = getPageGetCount();
+    currentMay = "edit";
+    setStatus(statusFor("edit"));
+    await connectSharesOf(hub).refresh();
+
+    expect(await screen.findByText("Can edit")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Restore" })).toBeVisible();
+    await waitFor(() => expect(getPageGetCount()).toBeGreaterThan(loadsBeforeUpgrade));
   });
 });
