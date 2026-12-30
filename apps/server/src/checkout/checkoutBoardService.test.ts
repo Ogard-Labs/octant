@@ -942,10 +942,10 @@ describe("boardRuntimeActivityFromWorks", () => {
         runtime: () => boardRuntimeActivityFromWorks([work("provider-turn", state, 1)]),
       });
       const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
-      expect(cardFor(view.cards, ids.ready)).toMatchObject({
-        statusReason: "interrupted",
-        blockingReason: reason,
-      });
+      const card = cardFor(view.cards, ids.ready);
+      expect(card).toMatchObject({ statusReason: "interrupted", blockingReason: reason });
+      // Only an error is a failure, so a list without the thread's own row can say so.
+      expect(card?.latestTurnFailed).toBe(state === "failed" ? true : undefined);
     }
     // A real ask beside the stopped turn still waits on the person.
     expect(
