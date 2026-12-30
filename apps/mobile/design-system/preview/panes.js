@@ -265,7 +265,7 @@ function layoutWindow() {
   const states = {
     wide: win.wide,
     narrow: !win.wide,
-    strip: win.inStrip,
+    "status-side": win.inStrip,
     android: isAndroid(),
     overlays: win.overlays,
     "list-shown": listShown,

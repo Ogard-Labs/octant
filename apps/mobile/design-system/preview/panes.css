@@ -216,8 +216,8 @@
   height: 54px;
   margin-top: var(--head);
 }
-.narrow:is(.android, .strip) .listbar,
-.narrow:is(.android, .strip) .bar {
+.narrow:is(.android, .status-side) .listbar,
+.narrow:is(.android, .status-side) .bar {
   height: 64px;
 }
 .narrow .listbar {
@@ -260,7 +260,7 @@
   display: none;
 }
 /* Held closed, iPhone Duo keeps Back in the strip under its clock. */
-.narrow.strip .has-back .back {
+.narrow.status-side .has-back .back {
   position: absolute;
   top: 82px;
   right: 26px;
@@ -269,7 +269,7 @@
   border-radius: 50%;
   background: var(--glass);
 }
-.narrow.strip .has-back .bar {
+.narrow.status-side .has-back .bar {
   padding-left: 16px;
 }
 
@@ -365,7 +365,7 @@
   pointer-events: none;
 }
 /* In Duo's strip they stand on the clock's own centre line, under it. */
-.strip .controls {
+.status-side .controls {
   right: 12px;
 }
 .controls > * {
@@ -379,7 +379,7 @@
   display: grid;
   gap: 12px;
 }
-.strip .ctl-top {
+.status-side .ctl-top {
   top: 216px;
 }
 .ctl-top .round {
@@ -475,7 +475,7 @@
   background: #000;
   transform: translateX(-50%);
 }
-.strip .statusbar {
+.status-side .statusbar {
   inset: 34px 0 auto auto;
   width: 96px;
   height: auto;
@@ -484,7 +484,7 @@
   padding: 0;
   font-size: 16px;
 }
-.strip .cell {
+.status-side .cell {
   display: none;
 }
 .homebar {
