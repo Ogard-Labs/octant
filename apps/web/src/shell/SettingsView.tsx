@@ -3388,7 +3388,7 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
           <SettingRow
             description={
               <span className="settings-font-sample settings-font-sample--transcript">
-                Replies in a thread are set this large.
+                A reply in a thread, at this size.
               </span>
             }
             focused={focusedSetting === settingId("transcript-text-size")}
