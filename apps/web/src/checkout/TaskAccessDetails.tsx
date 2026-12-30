@@ -144,7 +144,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
             }
           }}
           aria-label="Thread access details"
-          className="task-access-details__report flex max-h-[min(50vh,30rem)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain"
+          className="task-access-details__report flex min-w-0 flex-col gap-2"
         >
           <p>
             These are this computer&apos;s reported limits. Every action is checked again when it

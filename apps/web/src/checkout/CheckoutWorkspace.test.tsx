@@ -1369,7 +1369,7 @@ describe("CheckoutWorkspace", () => {
       selector: ".guardrail-level__mode",
     });
     // A closed panel has no accessible name to find it by.
-    const panel = container.querySelector<HTMLElement>(".thread-info__panel")!;
+    const panel = container.querySelector<HTMLElement>(".thread-info__rows")!;
     // Nothing about the thread floats on the page: the level, the access
     // details and continuing elsewhere are rows of the one panel.
     expect(panel).toContainElement(level);

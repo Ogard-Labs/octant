@@ -110,7 +110,8 @@ nothing. The level in force heads the access group, its name over where it came
 from ("Matches your default"). A name that does not say what it is has a short
 line under it. The access report is a list of
 facts, each name leading and its value trailing, and the menu widens to 440px
-while it is open. As a padded card of loose text links the panel read as a
+while it is open. It scrolls with the menu's other rows, never in a box of its
+own, and the menu fades at an edge its rows run past. As a padded card of loose text links the panel read as a
 piece of a web page. Its rows are, in order and each only where it applies:
 the access level in force and where it came from (Work and Code) with its
 **Access details**, **Credential commands** (Code), **Active secrets** (Work and
