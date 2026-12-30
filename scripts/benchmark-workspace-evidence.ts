@@ -144,6 +144,12 @@ export interface HostRouteSwitchSummary {
   readonly meanBytes?: number;
 }
 
+export interface RenderedChangeStreamSummary {
+  readonly opened: boolean;
+  readonly streamingNotices: number;
+  readonly streamingNavigationRefreshes: number;
+}
+
 export interface ScaleBenchmarkData {
   readonly captureArtifact?: CaptureArtifactStamp;
   readonly warmupRuns?: number;
@@ -161,6 +167,7 @@ export interface ScaleBenchmarkData {
   readonly renderedSwitches?: ReadonlyArray<
     VisibleThreadSwitchAttempt & { readonly phase: "idle" | "streaming" }
   >;
+  readonly renderedChangeStream?: RenderedChangeStreamSummary;
   readonly streamingTurns?: { readonly code: number; readonly work: number };
   readonly longestEventLoopStallMs: number;
 }
@@ -234,6 +241,7 @@ interface RenderedWorkload {
   readonly threads: number;
   readonly phase: "idle" | "streaming";
   readonly latency: SampleMetric;
+  readonly changeStream?: RenderedChangeStreamSummary;
 }
 
 export interface RenderedSwitchAggregation {
@@ -603,11 +611,28 @@ export function buildWorkspaceEvidenceReport(
         completed.map((item) => item.totalRenderedMs),
         "No completed rendered thread switches.",
       );
+      const changeStream =
+        phase === "streaming" ? input.hostSwitches?.[size]?.renderedChangeStream : undefined;
       // A partial phase can still describe its valid samples, but the report
-      // must flag any missing or rejected opens in the alternating pairs.
+      // must flag any missing or rejected opens in the alternating pairs, and
+      // any streaming capture that did not verify live change-feed delivery.
       if (latency.status === "missing" || completed.length !== store.local.runs)
         missingEvidence.push(`renderedThreadSwitches.${size}.${phase}`);
-      byWorkload.push({ threads: store.totalThreads, phase, latency });
+      if (
+        phase === "streaming" &&
+        completed.length > 0 &&
+        (!changeStream?.opened ||
+          changeStream.streamingNotices <= 0 ||
+          changeStream.streamingNavigationRefreshes <= 0)
+      ) {
+        missingEvidence.push(`renderedThreadSwitches.${size}.changeStream`);
+      }
+      byWorkload.push({
+        threads: store.totalThreads,
+        phase,
+        latency,
+        ...(changeStream === undefined ? {} : { changeStream }),
+      });
     }
   }
   if (input.renderedSwitches !== undefined) missingEvidence.push("renderedThreadSwitches.seeded");
@@ -961,6 +986,14 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
   const rendered = report.renderedThreadSwitches;
   if (rendered.status === "missing") {
     lines.push(`- Status: missing (${rendered.reason ?? "No rendered thread switches captured."})`);
+    if (rendered.rejectedCount > 0) {
+      lines.push(
+        `- Switches: ${rendered.completedCount} completed, ${rendered.rejectedCount} rejected`,
+        ...rendered.rejectedReasons.map(
+          (rejected) => `  - Rejected (${rejected.status}): ${rejected.reason}`,
+        ),
+      );
+    }
   } else {
     lines.push(
       `- Transport: \`${rendered.transport ?? "unknown"}\``,
@@ -970,10 +1003,13 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
             `- Rendered usable latency: ${formatDurationSummary(rendered.renderedLatency)}`,
             `- Separate host read latency: ${formatDurationSummary(rendered.hostReadLatency)}`,
           ]
-        : rendered.byWorkload.map(
-            ({ threads, phase, latency }) =>
-              `- ${threads} threads, ${phase}: ${formatDurationSummary(latency)}`,
-          )),
+        : rendered.byWorkload.map(({ threads, phase, latency, changeStream }) => {
+            const streamSuffix =
+              changeStream === undefined
+                ? ""
+                : ` (live feed: ${changeStream.streamingNotices} notices, ${changeStream.streamingNavigationRefreshes} navigation refreshes)`;
+            return `- ${threads} threads, ${phase}: ${formatDurationSummary(latency)}${streamSuffix}`;
+          })),
       ...rendered.rejectedReasons.map(
         (rejected) => `  - Rejected (${rejected.status}): ${rejected.reason}`,
       ),
@@ -1010,15 +1046,30 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
     lines.push(`- Status: missing (${paired.reason})`);
   } else {
     for (const profile of paired.profiles) {
-      const coveredOptionalSuffix =
-        profile.coveredOptionalReadsDuringIdle === undefined
-          ? ""
-          : ` (${profile.coveredOptionalReadsDuringIdle} optional reads)`;
+      const formatOptionalSuffix = (
+        phaseName: "visible" | "covered",
+        count: number | undefined,
+      ) => {
+        if (count === undefined) return "";
+        const phase = profile.phases?.find((entry) => entry.phase === phaseName);
+        if (phase === undefined) return ` (${count} optional reads)`;
+        const projects = phase.clients.reduce((sum, client) => sum + (client.projects ?? 0), 0);
+        const other = phase.clients.reduce((sum, client) => sum + client.optional, 0);
+        return ` (${count} optional reads: ${projects} Projects, ${other} other)`;
+      };
+      const coveredOptionalSuffix = formatOptionalSuffix(
+        "covered",
+        profile.coveredOptionalReadsDuringIdle,
+      );
+      const visibleOptionalSuffix = formatOptionalSuffix(
+        "visible",
+        profile.optionalReadsDuringIdle,
+      );
       const coveredStateLabel =
         profile.coveredFocusState === "unfocused-visible" ? " [unfocused-visible]" : "";
       lines.push(
         `- ${profile.computerCount} computer${profile.computerCount === 1 ? "" : "s"} (${profile.transport}, ${(profile.windowDurationMs / 1000).toFixed(1)} s windows):`,
-        `  - Visible idle: ${profile.visibleIdleRequests} requests, ${profile.visibleIdleBytes} bytes (${profile.optionalReadsDuringIdle} optional reads)`,
+        `  - Visible idle: ${profile.visibleIdleRequests} requests, ${profile.visibleIdleBytes} bytes${visibleOptionalSuffix}`,
         `  - Covered idle${coveredStateLabel}: ${profile.coveredIdleRequests} requests, ${profile.coveredIdleBytes} bytes${coveredOptionalSuffix}`,
         `  - Hidden idle: ${profile.hiddenIdleRequests} requests, ${profile.hiddenIdleBytes} bytes`,
         `  - Restored & reconnect: ${profile.restoredAndReconnectRequests} requests, ${profile.restoredAndReconnectBytes} bytes`,
@@ -1029,7 +1080,7 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
           `    - Sidebar refreshes: ${sample.sidebarRefreshes}, To-dos refreshes: ${sample.todoRefreshes}`,
           ...sample.clients.map(
             (client) =>
-              `    - Client ${client.client}: ${client.requests} requests, ${client.bytes} bytes (navigation ${client.navigation}, Inbox ${client.pending}, threads ${client.thread}, operation frames ${client.live}, optional ${client.optional})`,
+              `    - Client ${client.client}: ${client.requests} requests, ${client.bytes} bytes (navigation ${client.navigation}, Inbox ${client.pending}, Projects ${client.projects ?? 0}, threads ${client.thread}, operation frames ${client.live}, other optional ${client.optional})`,
           ),
         );
       }

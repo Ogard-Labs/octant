@@ -258,13 +258,18 @@ export async function withScaleHost<A>(input: {
           };
           const windowFetch: typeof fetch = Object.assign(
             async (...args: Parameters<typeof fetch>) => {
-              const request = new Request(...args);
+              const incoming =
+                args.length === 1 && args[0] instanceof Request ? args[0] : new Request(...args);
+              const url = new URL(incoming.url);
               if (
-                request.method === "POST" ||
-                new URL(request.url).pathname.startsWith("/api/shell/")
-              )
-                request.headers.set("origin", localOrigin);
-              return dispatchLocal(request);
+                !incoming.headers.has("origin") &&
+                (incoming.method === "POST" || url.pathname.startsWith("/api/shell/"))
+              ) {
+                const headers = new Headers(incoming.headers);
+                headers.set("origin", url.origin);
+                return dispatchLocal(new Request(incoming, { headers, signal: incoming.signal }));
+              }
+              return dispatchLocal(incoming);
             },
             { preconnect() {} },
           );

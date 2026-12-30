@@ -30,6 +30,7 @@ function counter(client: number) {
     bytes: 0,
     navigation: 0,
     pending: 0,
+    projects: 0,
     optional: 0,
     thread: 0,
     live: 0,
@@ -137,9 +138,11 @@ function fixtureResponse(url: URL, client: ReturnType<typeof counter>) {
       displayText: "step",
     };
   }
-  client.optional++;
-  if (url.pathname === "/api/projects/bootstrap")
+  if (url.pathname === "/api/projects/bootstrap") {
+    client.projects++;
     return { active: [], archived: [], availability: [], memory: [] };
+  }
+  client.optional++;
   return undefined;
 }
 
@@ -277,9 +280,11 @@ export async function capturePairedClientTraffic(options?: {
                 else todoRefreshes++;
                 for (const reader of readers()) {
                   const read = async () => {
-                    if (order === 1) await reader.forTodos();
-                    else if ((await reader.forSidebar()).requestStatus !== "ready")
+                    if (order === 1) {
+                      await Promise.all([reader.forTodos(), reader.listProjects()]);
+                    } else if ((await reader.forSidebar()).requestStatus !== "ready") {
                       throw new Error("Simulated Inbox could not be read");
+                    }
                   };
                   const work = read()
                     .catch((error: unknown) => {
@@ -309,9 +314,10 @@ export async function capturePairedClientTraffic(options?: {
           (sum, client) => ({
             requests: sum.requests + client.requests,
             bytes: sum.bytes + client.bytes,
+            projects: sum.projects + client.projects,
             optional: sum.optional + client.optional,
           }),
-          { requests: 0, bytes: 0, optional: 0 },
+          { requests: 0, bytes: 0, projects: 0, optional: 0 },
         );
       };
       const visible = await measure("visible", () => wait(windowDurationMs));
@@ -378,10 +384,10 @@ export async function capturePairedClientTraffic(options?: {
         phases,
         visibleIdleRequests: visible.requests,
         visibleIdleBytes: visible.bytes,
-        optionalReadsDuringIdle: visible.optional,
+        optionalReadsDuringIdle: visible.projects + visible.optional,
         coveredIdleRequests: covered.requests,
         coveredIdleBytes: covered.bytes,
-        coveredOptionalReadsDuringIdle: covered.optional,
+        coveredOptionalReadsDuringIdle: covered.projects + covered.optional,
         coveredFocusState: "unfocused-visible",
         hiddenIdleRequests: hidden.requests,
         hiddenIdleBytes: hidden.bytes,

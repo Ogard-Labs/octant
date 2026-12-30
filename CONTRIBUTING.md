@@ -138,26 +138,30 @@ pass `--report-only` with the exact capture directory as `--out`. Keep
 machine-specific outputs and disposable databases out of Git.
 
 The scale test reports local and simulated paired host reads separately. For
-the rendered series it serves the built app from the same in-process host,
-pins the two Code targets used by the host reads, skips setup and clicks
-those rows alternately in Chromium. It discards one
-warmup pair per phase and records nine pairs in each store's
-`scale-benchmark.json`. Timing starts at `thread-open-requested` and ends at
-`thread-switch-ready` after paint, when the requested pane has both a visible
-transcript and a usable composer. The idle series sends no new replies. The
-streaming series triggers a scripted burst on every open. The report rejects
-a streaming sample unless the host started the burst between the request and
-the usable pane. To include these series in the standalone scale command
-above, build `apps/web` first and set `OCTANT_SCALE_RENDERER=1`.
+the rendered series it serves the built app and the live machine-change stream
+from the same in-process host over a local loopback listener, pins the two Code
+targets used by the host reads, skips setup and clicks those rows alternately
+in Chromium. It discards one warmup pair per phase and records nine pairs in
+each store's `scale-benchmark.json`. Timing starts at `thread-open-requested`
+and ends at `thread-switch-ready` after paint, when the requested pane has both
+a visible transcript and a usable composer. The idle series sends no new
+replies. The streaming series triggers a scripted burst on every open and
+confirms that live change notices reach Chromium and trigger navigation
+refreshes. The report rejects a streaming sample unless the host started the
+burst between the request and the usable pane, and flags missing live-feed
+delivery. To include these series in the standalone scale command above, build
+`apps/web` first and set `OCTANT_SCALE_RENDERER=1`.
 
 The paired simulation runs one and three clients through the shared refresh
 scheduler and navigation readers. Each profile excludes the initial load and
 records 31 seconds each of visible, covered (visible but unfocused), hidden
 and streaming activity, plus restore, six switches and a same-session
-reconnect. The sidebar and To-dos keep their 15 and 30 second intervals.
-Request counts and response body bytes are per client. CPU and sampled RSS
-cover the whole loopback process, including its HTTP fixture. These results
-exclude network latency, signed desktop startup and sleep or wake.
+reconnect. The sidebar and To-dos keep their 15 and 30 second intervals; each
+To-dos refresh shares Code navigation with the sidebar and also reads
+`/api/projects/bootstrap`, counted separately as Projects reads. Request counts
+and response body bytes are per client. CPU and sampled RSS cover the whole
+loopback process, including its HTTP fixture. These results exclude network
+latency, signed desktop startup and sleep or wake.
 
 Readiness runs from process launch to storage reporting ready. On the last
 cached empty start or the last seeded start, `--idle` allows five seconds

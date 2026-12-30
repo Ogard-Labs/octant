@@ -162,7 +162,12 @@ it.skipIf(!enabled)(
         let burstRound = 0;
         let pairedCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
         let localCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
-        let renderedSwitches: Awaited<ReturnType<typeof measureRenderedSwitches>> | undefined;
+        let renderedSwitches:
+          | Awaited<ReturnType<typeof measureRenderedSwitches>>["attempts"]
+          | undefined;
+        let renderedChangeStream:
+          | Awaited<ReturnType<typeof measureRenderedSwitches>>["changeStream"]
+          | undefined;
         try {
           pairedCodeSwitchDuringStreaming = await switches(get, {
             beforeRound: () => streaming.burst(burstRound++),
@@ -196,19 +201,22 @@ it.skipIf(!enabled)(
               if (pinned.kind !== "thread-updated" || !pinned.thread.pinned)
                 throw new Error("Could not pin the rendered switch target");
             }
-            renderedSwitches = await measureRenderedSwitches({
+            const rendered = await measureRenderedSwitches({
               ...renderer,
               targets,
               warmupRuns: WARM_UP_RUNS,
               measuredRuns: MEASURED_RUNS,
               burst: () => streaming.burst(burstRound++),
             });
+            renderedSwitches = rendered.attempts;
+            renderedChangeStream = rendered.changeStream;
           }
         } finally {
           streaming.stop();
         }
         return {
           renderedSwitches,
+          renderedChangeStream,
           warmupRuns: WARM_UP_RUNS,
           measuredRuns: MEASURED_RUNS,
           transport: {
@@ -235,6 +243,9 @@ it.skipIf(!enabled)(
           2 * MEASURED_RUNS,
         );
       }
+      expect(report.renderedChangeStream?.opened).toBe(true);
+      expect(report.renderedChangeStream?.streamingNotices).toBeGreaterThan(0);
+      expect(report.renderedChangeStream?.streamingNavigationRefreshes).toBeGreaterThan(0);
     }
   },
 );

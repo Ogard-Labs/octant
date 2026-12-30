@@ -1,4 +1,5 @@
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
+import { nodeServe } from "../nodeServe";
 
 interface RendererTrace {
   readonly __OCTANT_PERF_MARKS?: ReadonlyArray<{
@@ -9,7 +10,7 @@ interface RendererTrace {
   }>;
 }
 
-interface RenderedSwitch {
+export interface RenderedSwitch {
   readonly phase: "idle" | "streaming";
   readonly requestedThreadId: string;
   readonly renderedThreadId: string;
@@ -19,9 +20,51 @@ interface RenderedSwitch {
   readonly composerUsableAtMs: number;
 }
 
-// Chromium renders the built app, including its real sidebar and composer. Keep
-// the fixture in process like the host reads. No network listener or provider
-// credentials are needed, and only the fixture origin is ever served.
+export interface RenderedChangeStreamEvidence {
+  readonly opened: boolean;
+  readonly streamingNotices: number;
+  readonly streamingNavigationRefreshes: number;
+}
+
+export interface RenderedSwitchMeasurement {
+  readonly attempts: readonly RenderedSwitch[];
+  readonly changeStream: RenderedChangeStreamEvidence;
+}
+
+async function measureClockOffsetMs(page: Page): Promise<number> {
+  let bestRtt = Number.POSITIVE_INFINITY;
+  let bestOffset = 0;
+  for (let probe = 0; probe < 3; probe++) {
+    const before = performance.now();
+    const pageNow = await page.evaluate(() => performance.now());
+    const after = performance.now();
+    const rtt = after - before;
+    if (rtt < bestRtt) {
+      bestRtt = rtt;
+      bestOffset = pageNow - (before + after) / 2;
+    }
+  }
+  return bestOffset;
+}
+
+async function waitWithTimeout(promise: Promise<void>, timeoutMs: number, message: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+// Chromium renders the built app, including its real sidebar, composer and
+// live machine-change stream. Serve the in-process host over a real loopback
+// listener so streaming endpoints (/api/machine/changes) and request aborts
+// behave as they do in the app, while external origins stay blocked.
 export async function measureRenderedSwitches(input: {
   readonly origin: string;
   readonly windowId: string;
@@ -31,7 +74,76 @@ export async function measureRenderedSwitches(input: {
   readonly warmupRuns: number;
   readonly measuredRuns: number;
   readonly burst: () => void;
-}): Promise<readonly RenderedSwitch[]> {
+}): Promise<RenderedSwitchMeasurement> {
+  let changeStreamOpened = false;
+  let streamingPhase = false;
+  let streamingNotices = 0;
+  let streamingNavigationRefreshes = 0;
+  const streamOpened = Promise.withResolvers<void>();
+
+  const server = await nodeServe({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) => {
+      const pathname = new URL(request.url).pathname;
+      if (
+        streamingPhase &&
+        request.method === "GET" &&
+        (pathname === "/api/code/navigation" || pathname === "/api/work/navigation")
+      ) {
+        streamingNavigationRefreshes++;
+      }
+      const response = await input.fetch(request);
+      if (pathname !== "/api/machine/changes" || !response.ok || response.body === null) {
+        return response;
+      }
+      const decoder = new TextDecoder();
+      let pendingLine = "";
+      const tapped = response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            controller.enqueue(chunk);
+            if (!changeStreamOpened) {
+              changeStreamOpened = true;
+              streamOpened.resolve();
+            }
+            pendingLine += decoder.decode(chunk, { stream: true });
+            for (;;) {
+              const newline = pendingLine.indexOf("\n");
+              if (newline === -1) break;
+              const line = pendingLine.slice(0, newline).trim();
+              pendingLine = pendingLine.slice(newline + 1);
+              if (line.length === 0 || !streamingPhase) continue;
+              try {
+                const parsed = JSON.parse(line) as {
+                  readonly kind?: string;
+                  readonly topics?: readonly string[];
+                };
+                if (
+                  parsed.kind === "snapshot-required" ||
+                  (parsed.kind === "changed" &&
+                    Array.isArray(parsed.topics) &&
+                    (parsed.topics.includes("code-navigation") ||
+                      parsed.topics.includes("work-navigation")))
+                ) {
+                  streamingNotices++;
+                }
+              } catch {
+                // Ignore incomplete fragments; the client validates frames.
+              }
+            }
+          },
+        }),
+      );
+      return new Response(tapped, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    },
+  });
+
+  const serverOrigin = server.url.origin;
   const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
   const browser = await chromium.launch({
     headless: true,
@@ -43,6 +155,10 @@ export async function measureRenderedSwitches(input: {
       viewport: { width: 1280, height: 800 },
       serviceWorkers: "block",
     });
+    await context.route(
+      (url) => url.origin !== serverOrigin,
+      (route) => route.abort(),
+    );
     const page = await context.newPage();
     page.setDefaultTimeout(45_000);
     let streamOnRequest = false;
@@ -52,29 +168,11 @@ export async function measureRenderedSwitches(input: {
         streamOnRequest &&
         line.text().startsWith("octant-perf renderer:thread-open-requested ")
       ) {
-        // Console delivery can lag behind the renderer. Record the actual host
-        // time so the report can reject bursts delivered after paint.
-        burstStarts.push(performance.timeOrigin + performance.now());
+        // Console delivery can lag behind the renderer. Record the host's
+        // monotonic clock so the report can reject bursts delivered after paint.
+        burstStarts.push(performance.now());
         input.burst();
       }
-    });
-    await context.route("**/*", async (route) => {
-      const request = route.request();
-      if (new URL(request.url()).origin !== input.origin) return route.abort();
-      const body = request.postDataBuffer();
-      const response = await input.fetch(
-        new Request(request.url(), {
-          method: request.method(),
-          headers: request.headers(),
-          ...(body === null ? {} : { body: new Uint8Array(body) }),
-        }),
-      );
-
-      await route.fulfill({
-        status: response.status,
-        headers: Object.fromEntries(response.headers),
-        body: Buffer.from(await response.arrayBuffer()),
-      });
     });
     await page.addInitScript(
       ({ windowId, capability }) => {
@@ -98,12 +196,22 @@ export async function measureRenderedSwitches(input: {
       },
       { windowId: input.windowId, capability: input.capability },
     );
-    await page.goto(input.origin);
-    const pageOrigin = await page.evaluate(() => performance.timeOrigin);
+    await page.goto(serverOrigin);
     // Setup opens over the initial pane, before either timed series starts.
     await page.getByRole("button", { name: "Skip setup", exact: true }).click({ timeout: 120_000 });
-    console.log("Initial setup dismissed. Measuring seeded Code rows.");
+    await waitWithTimeout(
+      streamOpened.promise,
+      30_000,
+      "Machine change stream did not open before rendered switches",
+    );
+    console.log(
+      "Initial setup dismissed and machine change stream open. Measuring seeded Code rows.",
+    );
     for (const phase of ["idle", "streaming"] as const) {
+      streamingPhase = phase === "streaming";
+      // Re-sync Node and Chromium monotonic clocks before each phase so drift
+      // across long setup or earlier rounds cannot skew burst timestamps.
+      const clockOffsetMs = await measureClockOffsetMs(page);
       for (let round = 0; round < input.warmupRuns + input.measuredRuns; round++) {
         for (const id of input.targets) {
           const row = page.locator(`button[data-thread-id="${id}"]`);
@@ -148,7 +256,7 @@ export async function measureRenderedSwitches(input: {
               requestedThreadId: id,
               renderedThreadId,
               requestedAtMs: timing.requestedAtMs,
-              ...(burstStart === undefined ? {} : { burstStartedAtMs: burstStart - pageOrigin }),
+              ...(burstStart === undefined ? {} : { burstStartedAtMs: burstStart + clockOffsetMs }),
               // One production mark confirms both conditions after paint.
               transcriptReadyAtMs: timing.readyAtMs,
               composerUsableAtMs: timing.readyAtMs,
@@ -156,12 +264,32 @@ export async function measureRenderedSwitches(input: {
           }
         }
       }
+      streamingPhase = false;
       console.log(
         `Captured ${input.measuredRuns * input.targets.length} ${phase} renderer switches.`,
       );
     }
-    return attempts;
+    if (!changeStreamOpened) {
+      throw new Error("Machine change stream did not open during capture");
+    }
+    if (streamingNotices === 0) {
+      throw new Error("No live machine-change notices reached Chromium during streaming switches");
+    }
+    if (streamingNavigationRefreshes === 0) {
+      throw new Error(
+        "Chromium did not refresh navigation after live machine-change notices during streaming switches",
+      );
+    }
+    return {
+      attempts,
+      changeStream: {
+        opened: changeStreamOpened,
+        streamingNotices,
+        streamingNavigationRefreshes,
+      },
+    };
   } finally {
     await browser.close();
+    await server.stop(true);
   }
 }

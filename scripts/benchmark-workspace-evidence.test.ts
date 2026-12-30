@@ -217,6 +217,11 @@ describe("workspace performance evidence aggregation", () => {
           renderedSwitches: [
             { ...attempt, phase: "streaming", burstStartedAtMs: 12, composerUsableAtMs: 200 },
           ],
+          renderedChangeStream: {
+            opened: true,
+            streamingNotices: 4,
+            streamingNavigationRefreshes: 2,
+          },
         },
       },
     });
@@ -227,15 +232,71 @@ describe("workspace performance evidence aggregation", () => {
         { threads: 120, phase: "idle", latency: { medianMs: 12 } },
         { threads: 120, phase: "streaming", latency: { status: "missing" } },
         { threads: 6000, phase: "idle", latency: { status: "missing" } },
-        { threads: 6000, phase: "streaming", latency: { medianMs: 190 } },
+        {
+          threads: 6000,
+          phase: "streaming",
+          latency: { medianMs: 190 },
+          changeStream: { opened: true, streamingNotices: 4, streamingNavigationRefreshes: 2 },
+        },
       ],
     });
     expect(report.missingEvidence).toContain("renderedThreadSwitches.small.idle");
     expect(report.missingEvidence).toContain("renderedThreadSwitches.small.streaming");
     expect(report.missingEvidence).toContain("renderedThreadSwitches.large.idle");
+    expect(report.missingEvidence).not.toContain("renderedThreadSwitches.large.changeStream");
     const text = renderWorkspaceEvidenceMarkdown(report);
     expect(text).toContain("6000 threads, streaming");
+    expect(text).toContain("live feed: 4 notices, 2 navigation refreshes");
     expect(text).not.toContain("synthetic pane DOM");
+
+    const withoutLiveFeed = buildWorkspaceEvidenceReport({
+      revision: "abc1234",
+      runtime: "bun",
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      requestedSize: "large",
+      hostSwitches: {
+        large: {
+          ...sampleScaleData(2000),
+          renderedSwitches: [
+            { ...attempt, phase: "streaming", burstStartedAtMs: 12, composerUsableAtMs: 200 },
+          ],
+          renderedChangeStream: {
+            opened: true,
+            streamingNotices: 0,
+            streamingNavigationRefreshes: 0,
+          },
+        },
+      },
+    });
+    expect(withoutLiveFeed.missingEvidence).toContain("renderedThreadSwitches.large.changeStream");
+  });
+
+  it("retains rejected counts and reasons in Markdown when every rendered switch is rejected", () => {
+    const report = buildWorkspaceEvidenceReport({
+      revision: "abc1234",
+      runtime: "bun",
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      renderedSwitches: {
+        transport: "chromium-built-app-in-process-host",
+        attempts: [
+          {
+            phase: "streaming",
+            requestedThreadId: "thread-b",
+            renderedThreadId: "thread-a",
+            requestedAtMs: 100,
+            transcriptReadyAtMs: 120,
+            composerUsableAtMs: 125,
+          },
+        ],
+      },
+    });
+    expect(report.renderedThreadSwitches.status).toBe("missing");
+    expect(report.renderedThreadSwitches.rejectedCount).toBe(1);
+    const markdown = renderWorkspaceEvidenceMarkdown(report);
+    expect(markdown).toContain("Switches: 0 completed, 1 rejected");
+    expect(markdown).toContain("Rejected (stale): Visible pane rendered thread-a, not thread-b.");
   });
 
   it("renders all sections including rounds vs switch samples, rendered switches, and paired traffic", () => {
@@ -654,6 +715,7 @@ describe("workspace performance evidence aggregation", () => {
     expect(markdown).not.toContain("over 0.0 s");
     expect(markdown).toContain("Client 3:");
     expect(markdown).toContain("To-dos refreshes:");
+    expect(markdown).toContain("Projects ");
     const [single, triple] = profiles;
     expect(single?.transport).toBe("loopback-shared-paired-refresh");
     expect(triple?.transport).toBe("loopback-shared-paired-refresh");
@@ -674,8 +736,16 @@ describe("workspace performance evidence aggregation", () => {
       expect(profile.coveredIdleRequests).toBeGreaterThan(0);
       expect(profile.hiddenIdleRequests).toBe(0);
       expect(profile.hiddenIdleBytes).toBe(0);
-      expect(profile.optionalReadsDuringIdle).toBe(0);
-      expect(profile.coveredOptionalReadsDuringIdle).toBe(0);
+      const visiblePhase = profile.phases?.find((entry) => entry.phase === "visible");
+      const coveredPhase = profile.phases?.find((entry) => entry.phase === "covered");
+      const visibleProjects =
+        visiblePhase?.clients.reduce((sum, client) => sum + client.projects, 0) ?? 0;
+      const coveredProjects =
+        coveredPhase?.clients.reduce((sum, client) => sum + client.projects, 0) ?? 0;
+      expect(visibleProjects).toBeGreaterThanOrEqual(profile.computerCount);
+      expect(coveredProjects).toBeGreaterThanOrEqual(profile.computerCount);
+      expect(profile.optionalReadsDuringIdle).toBe(visibleProjects);
+      expect(profile.coveredOptionalReadsDuringIdle).toBe(coveredProjects);
       let restoredRequests = 0;
       for (const sample of profile.phases ?? []) {
         expect(sample.clients).toHaveLength(profile.computerCount);
@@ -685,19 +755,35 @@ describe("workspace performance evidence aggregation", () => {
           expect(sample).toMatchObject({ sidebarRefreshes: 0, todoRefreshes: 0 });
         for (const client of sample.clients) {
           expect(client.requests).toBe(
-            client.navigation + client.pending + client.thread + client.live + client.optional,
+            client.navigation +
+              client.pending +
+              client.projects +
+              client.thread +
+              client.live +
+              client.optional,
           );
+          expect(client.optional).toBe(0);
           // On a busy runner another poll can fall inside a short measurement.
           // The fake-clock tests in the web app cover the exact tick counts.
           expect(client.pending).toBeLessThanOrEqual(sample.sidebarRefreshes);
+          if (sample.todoRefreshes === 0) {
+            expect(client.projects).toBe(0);
+          } else {
+            expect(client.projects).toBeGreaterThan(0);
+            expect(client.projects).toBeLessThanOrEqual(sample.todoRefreshes);
+          }
           if (sample.phase === "hidden") expect(client.requests).toBe(0);
           if (sample.phase === "restored" || sample.phase === "reconnect") {
             expect(client.pending).toBeGreaterThan(0);
             expect(client.navigation).toBe(client.pending);
+            expect(client.projects).toBe(1);
             expect(client.live).toBe(sample.phase === "reconnect" ? 1 : 0);
             restoredRequests += client.requests;
           }
-          if (sample.phase === "switching") expect(client.thread).toBe(6);
+          if (sample.phase === "switching") {
+            expect(client.thread).toBe(6);
+            expect(client.projects).toBe(0);
+          }
           if (sample.phase === "streaming") expect(client.live).toBeGreaterThan(1);
         }
       }
