@@ -916,10 +916,39 @@ export interface HubStatePort {
   readonly save: (state: HubState) => void;
 }
 
+export interface HubStateStore extends HubStatePort {
+  /** The stored state, or `unreadable` when one exists that cannot be read back exactly. */
+  readonly read: () => HubState | "unreadable";
+  /**
+   * Leaves the stored file as it is until the next start: from here on this
+   * run reads and saves only the state given, in memory.
+   */
+  readonly holdFile: (meanwhile: HubState) => void;
+}
+
 export function createHubStateStore(
   dataDirectory: string,
   nativeFile?: WindowsAuthorityStateFile,
-): HubStatePort {
+): HubStateStore {
+  const file = hubStateFile(dataDirectory, nativeFile);
+  let held: HubState | undefined;
+  return {
+    read: file.read,
+    load: () => held ?? file.load(),
+    save: (state) => {
+      if (held === undefined) file.save(state);
+      else held = state;
+    },
+    holdFile: (meanwhile) => {
+      held = meanwhile;
+    },
+  };
+}
+
+function hubStateFile(
+  dataDirectory: string,
+  nativeFile: WindowsAuthorityStateFile | undefined,
+): Omit<HubStateStore, "holdFile"> {
   const native = nativeAuthorityState(
     dataDirectory,
     nativeFile,
@@ -927,16 +956,34 @@ export function createHubStateStore(
     Schema.encodeSync(HubState),
     () => ({}),
   );
-  if (native !== undefined) return native;
+  if (native !== undefined) {
+    return {
+      ...native,
+      read: () => {
+        try {
+          return native.load();
+        } catch {
+          return "unreadable";
+        }
+      },
+    };
+  }
   const directory = join(dataDirectory, SUBDIR);
   const path = join(directory, FILE);
+  const read = (): HubState | "unreadable" => {
+    try {
+      return decodeStoredHubState(JSON.parse(readFileSync(path, "utf8")));
+    } catch (error) {
+      return error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? {}
+        : "unreadable";
+    }
+  };
   return {
+    read,
     load: () => {
-      try {
-        return decodeStoredHubState(JSON.parse(readFileSync(path, "utf8")));
-      } catch {
-        return {};
-      }
+      const state = read();
+      return state === "unreadable" ? {} : state;
     },
     save: (state) => {
       mkdirSync(directory, { recursive: true, mode: 0o700 });

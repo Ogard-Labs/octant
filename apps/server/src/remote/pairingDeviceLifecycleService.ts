@@ -43,7 +43,7 @@ import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   readDeviceAccessLevel,
   readDeviceApprovedByPerson,
-  readDeviceRegistrations,
+  readStoredDeviceRegistrations,
   readRemoteAccessPaused,
 } from "../persistence/remoteAccessProjection";
 import { canonicalDeviceKeyFacts, deviceKeyFingerprintMatches } from "./deviceKeyFacts";
@@ -753,7 +753,7 @@ export class PairingDeviceLifecycleService {
   }
 
   listDevices(): ReadonlyArray<DeviceRegistrationV1> {
-    return readDeviceRegistrations(this.#connection).map((row) =>
+    return readStoredDeviceRegistrations(this.#connection).map((row) =>
       decodeDeviceRegistrationV1({
         hostId: row.host_id,
         deviceId: row.device_id,

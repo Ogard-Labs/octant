@@ -39,6 +39,7 @@ import {
   readDeviceAccessLevel,
   readDeviceApprovedByPerson,
   readDeviceRegistrations,
+  readStoredDeviceRegistrations,
   readRemoteAccessPaused,
 } from "../persistence/remoteAccessProjection";
 import { readShellSettings } from "../persistence/shellProjection";
@@ -789,7 +790,7 @@ function assembleServices(
   // again.
   const pushTokenStore = options.pushTokenStore;
   if (pushTokenStore !== undefined) {
-    const standing = readDeviceRegistrations(options.connection).filter(
+    const standing = readStoredDeviceRegistrations(options.connection).filter(
       (device) => device.state === "active",
     );
     try {
@@ -1304,7 +1305,7 @@ function assembleServices(
     // an idle tick journals no receipt.
     sweepExpiredRegistrations: () => {
       const nowMs = Date.parse(clock());
-      const due = readDeviceRegistrations(options.connection).some(
+      const due = readStoredDeviceRegistrations(options.connection).some(
         (device) =>
           String(device.host_id) === String(identity.hostId) &&
           device.state === "active" &&

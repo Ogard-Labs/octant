@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,15 +19,22 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import {
+  readDeviceApprovedByPerson,
   readDeviceRegistration,
   readDeviceRegistrations,
+  readFullDirectDevices,
+  withholdDevices,
 } from "../persistence/remoteAccessProjection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import { backupPathFor, createStoreBackup, restoreStoreBackup } from "../persistence/storeBackup";
 import { noticesFor, readAccessActivity, readChangeNotices } from "../remote/accessActivity";
 import { canonicalDeviceKeyFacts } from "../remote/deviceKeyFacts";
 import { PairedDeviceAlerts } from "../remote/pairedDeviceAlerts";
-import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
+import {
+  createPushNotificationTokenStore,
+  pushDestinationStands,
+} from "../remote/pushNotificationTokenStore";
 import { RemoteRequestProofService } from "../remoteRequestProofService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { endLeftoverGroup } from "./groupWithdrawal";
@@ -92,9 +100,9 @@ const link = (extra: object = {}) => ({
 type Approval = "user-approved" | "connect-accepted" | "hub-introduced" | undefined;
 
 /** One computer whose files outlive a restart, with a switch that stops it at a chosen write. */
-function computer() {
-  const dataDirectory = mkdtempSync(join(tmpdir(), "octant-group-withdrawal-"));
-  directories.push(dataDirectory);
+function computer(existing?: string) {
+  const dataDirectory = existing ?? mkdtempSync(join(tmpdir(), "octant-group-withdrawal-"));
+  if (existing === undefined) directories.push(dataDirectory);
   const connection = openSqlite(join(dataDirectory, "store.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => at);
   const runtime = createPhase1RuntimeRegistries();
@@ -264,7 +272,7 @@ function computer() {
       const tokens = pushTokens();
       const deviceAlerts = alerts();
       const result = endLeftoverGroup({
-        state: { load: store.load, save: (next) => write(() => store.save(next)) },
+        state: { ...store, save: (next) => write(() => store.save(next)) },
         connection,
         journal: stoppable,
         dataDirectory,
@@ -431,13 +439,12 @@ const cases: Readonly<Record<string, (host: Computer) => void>> = {
       }),
     });
   },
-  "a hub whose state file cannot be read": (host) => {
+  "a hub whose state file is gone": (host) => {
     ownDevices(host);
     const joined = host.device("Study", "user-approved");
     host.device("Study window", "hub-introduced");
+    host.device("No record", undefined);
     host.membership("member-added", { kind: "remote-device", deviceId: joined });
-    mkdirSync(join(host.dataDirectory, "hub"), { recursive: true });
-    writeFileSync(join(host.dataDirectory, "hub", "hub-state.json"), "{ not json");
   },
 };
 
@@ -567,6 +574,131 @@ describe("ending a leftover group at start", () => {
     expect(alone.active()).toEqual(["Unknown"]);
   });
 
+  it("withdraws a device nobody is recorded as having let in after the state was emptied", () => {
+    const host = computer();
+    ownDevices(host);
+    host.device("No record", undefined);
+    host.membership("joined-hub");
+    host.membership("left-hub");
+    host.holds({});
+
+    expect(host.start().status).toBe("ended");
+
+    expectOnlyOwnAccess(host);
+    expect(host.endings().flatMap((ended) => ended.devices.map((d) => d.label))).toEqual([
+      "No record",
+    ]);
+    const length = host.journalLength();
+    expect(host.start().status).toBe("none");
+    expect(host.journalLength()).toBe(length);
+  });
+
+  it("withdraws the group's devices again when a backup from before is restored", () => {
+    const host = computer();
+    cases["a member"]?.(host);
+    host.device("No record", undefined);
+    const databasePath = join(host.dataDirectory, "store.sqlite3");
+    const backupPath = backupPathFor(databasePath, "before");
+    createStoreBackup({
+      dataDirectory: host.dataDirectory,
+      connection: host.connection,
+      backupPath,
+    });
+    expect(host.start().status).toBe("ended");
+    expectOnlyOwnAccess(host);
+    host.connection.close();
+
+    restoreStoreBackup({ dataDirectory: host.dataDirectory, databasePath, backupPath });
+    const restored = computer(host.dataDirectory);
+    expect(restored.active()).toEqual([
+      "Dropped guest",
+      "Guest phone",
+      "My phone",
+      "No record",
+      "Through Connect",
+    ]);
+
+    expect(restored.start().status).toBe("ended");
+    expect(restored.active()).toEqual(["My phone", "Through Connect"]);
+    expect(restored.openSessions()).toEqual(["My phone", "Through Connect"]);
+    expect(restored.pushed()).toEqual(["My phone", "Through Connect"]);
+    expect(restored.start().status).toBe("none");
+  });
+
+  const unreadable: Readonly<Record<string, (path: string) => () => void>> = {
+    "is cut short": (path) => {
+      const whole = readFileSync(path, "utf8");
+      writeFileSync(path, whole.slice(0, whole.length / 2));
+      return () => writeFileSync(path, whole);
+    },
+    "holds a shape this version does not know": (path) => {
+      const whole = readFileSync(path, "utf8");
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(whole), fromLater: true }));
+      return () => writeFileSync(path, whole);
+    },
+    // The superuser may open any file, so there the case would prove nothing.
+    ...(process.getuid?.() === 0
+      ? {}
+      : {
+          "may not be opened": (path: string) => {
+            chmodSync(path, 0o000);
+            return () => chmodSync(path, 0o600);
+          },
+        }),
+  };
+  for (const [what, breakFile] of Object.entries(unreadable)) {
+    it(`refuses the group's devices and keeps the state file when it ${what}`, () => {
+      const host = computer();
+      cases["a member"]?.(host);
+      host.device("No record", undefined);
+      const path = join(host.dataDirectory, "hub", "hub-state.json");
+      const repair = breakFile(path);
+      const written = statSync(path).mtimeMs;
+      const rows = readDeviceRegistrations(host.connection);
+      const length = host.journalLength();
+
+      const failed = host.start();
+
+      expect(failed).toMatchObject({ status: "failed", writes: 0 });
+      for (const row of rows)
+        expect(failed.refuses(row.device_id)).toBe(
+          row.device_label !== "My phone" && row.device_label !== "Through Connect",
+        );
+      expect(host.journalLength()).toBe(length);
+      // What this run saves meanwhile is read back, and never reaches the file.
+      host.store.save({ ...host.store.load(), relays: { deviceIds: ["phone"] } });
+      expect(host.store.load().relays).toEqual({ deviceIds: ["phone"] });
+      expect(statSync(path).mtimeMs).toBe(written);
+      host.connection.close();
+
+      repair();
+      const next = computer(host.dataDirectory);
+      expect(next.start().status).toBe("ended");
+      expectOnlyOwnAccess(next);
+      expect(next.state().webhooks?.endpoints.map((endpoint) => endpoint.label)).toEqual([
+        "Builds",
+      ]);
+    });
+
+    it(`leaves a computer that never was in a group alone when its file ${what}`, () => {
+      const host = computer();
+      ownDevices(host);
+      host.device("No record", undefined);
+      host.holds(own);
+      const path = join(host.dataDirectory, "hub", "hub-state.json");
+      breakFile(path);
+
+      const result = host.start();
+
+      expect(result).toMatchObject({ status: "none", writes: 0 });
+      for (const row of readDeviceRegistrations(host.connection))
+        expect(result.refuses(row.device_id)).toBe(false);
+      expect(host.store.load()).toEqual({});
+      host.store.save({ relays: { deviceIds: ["phone"] } });
+      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ relays: { deviceIds: ["phone"] } });
+    });
+  }
+
   it("takes back the alert of a device it withdraws and keeps the others", () => {
     const host = computer();
     const guest = host.device("Guest phone", "hub-introduced");
@@ -676,6 +808,37 @@ describe("ending a leftover group at start", () => {
     expect(standing(guest)).toBe("revoked");
     expect(ask(phone)).toBeDefined();
     expect(standing(phone)).toBe("current");
+  });
+
+  it("gives a device it could not withdraw no standing outside the gateway either", () => {
+    const host = computer();
+    const joined = host.device("Joined phone", "user-approved");
+    const phone = host.device("My phone", "user-approved");
+    host.membership("hub-role-enabled");
+    host.membership("member-added", { kind: "remote-device", deviceId: joined });
+    const { status, refuses } = host.start(1);
+    expect(status).toBe("failed");
+
+    withholdDevices(host.connection, refuses);
+
+    const pushed = (deviceId: string) =>
+      pushDestinationStands(readDeviceRegistrations(host.connection), {
+        hostId,
+        deviceId,
+        now: at,
+      });
+    expect([pushed(joined), pushed(phone)]).toEqual([false, true]);
+    expect(readFullDirectDevices(host.connection).map((row) => row.device_label)).toEqual([
+      "My phone",
+    ]);
+    expect(readDeviceRegistration(host.connection, joined)?.state).toBe("revoked");
+    expect(readDeviceApprovedByPerson(host.connection, joined)).toBe(false);
+    expect(readDeviceApprovedByPerson(host.connection, phone)).toBe(true);
+    // The journal still has it, so the next start withdraws it for good.
+    host.connection.close();
+    const next = computer(host.dataDirectory);
+    expect(next.start().status).toBe("ended");
+    expect(next.active()).toEqual(["My phone"]);
   });
 });
 

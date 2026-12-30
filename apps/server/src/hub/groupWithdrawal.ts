@@ -6,8 +6,13 @@
 //
 // Every step may be repeated. The state is dropped last, so a start that stopped
 // half way finds the same group again and finishes it. What cannot be finished
-// leaves the devices named in `refuses`, which the gateway turns away until a
+// leaves the devices named in `refuses`, which are turned away everywhere until a
 // later start succeeds. A computer that never was in a group is only read.
+//
+// The journal, not the state file, says whether this computer ever was in a
+// group: the file may be lost, and a database restored from an older backup
+// brings the group's devices back without it. A file that exists but cannot be
+// read is left as it is, and nothing is withdrawn on half the facts.
 
 import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
@@ -23,9 +28,9 @@ import { HUB_MEMBERSHIP_CHANGED } from "@octant/contracts";
 import type { StableHostId } from "@octant/contracts/remote-access";
 import type { Journal } from "../persistence/journal";
 import {
-  readDeviceApprovedByPerson,
-  readDeviceRegistrations,
   readIntroducedDeviceIds,
+  readStoredApprovalByPerson,
+  readStoredDeviceRegistrations,
   type DeviceRegistrationProjectionRow,
 } from "../persistence/remoteAccessProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -34,14 +39,14 @@ import {
   GROUP_ENDED_REASON,
   RemoteCredentialLifecycleService,
 } from "../remoteCredentialLifecycleService";
-import { holdsGroup, type HubState, type HubStatePort } from "./hubStateStore";
+import { holdsGroup, type HubState, type HubStateStore } from "./hubStateStore";
 
 const HUB_MEMBERSHIP_STREAM = "hub-membership";
 const ROSTER_KEY_FILE = join("hub", "roster-signing-key.pem");
 const MAX_RECORDED_DEVICES = 1_024;
 
 export interface GroupWithdrawalOptions {
-  readonly state: HubStatePort;
+  readonly state: HubStateStore;
   readonly connection: SqliteConnection;
   readonly journal: Journal;
   readonly dataDirectory: string;
@@ -64,15 +69,34 @@ export interface GroupWithdrawal {
 
 const NOTHING_REFUSED = () => false;
 
+/** Stands in for a state file that cannot be read: a group, so no public service opens. */
+const UNREAD_GROUP: HubState = { hub: { enabled: true, members: [], joinTickets: [] } };
+
 export function endLeftoverGroup(options: GroupWithdrawalOptions): GroupWithdrawal {
   let withdrawing: ReadonlySet<string> | undefined;
+  const state = options.state.read();
   try {
-    const state = options.state.load();
+    const wasGrouped = wasInGroup(options.connection);
+    const registrations = readStoredDeviceRegistrations(options.connection);
+    if (state === "unreadable") {
+      // No group here: the file is read as empty, as it is anywhere else.
+      if (!wasGrouped) return { status: "none", refuses: NOTHING_REFUSED };
+      options.state.holdFile(UNREAD_GROUP);
+      const refused = groupDeviceIds(options.connection, {}, registrations, true);
+      (options.warn ?? console.warn)(
+        `Octant cannot read ${join(options.dataDirectory, "hub", "hub-state.json")}, so it could not finish ending the old group of computers. The devices the group let in are refused, and changes to webhook addresses, read-only links and the public entrance last only until Octant stops. Make the file readable or move it away, then start Octant again.`,
+      );
+      return { status: "failed", refuses: (deviceId) => refused.has(deviceId) };
+    }
     const grouped = holdsGroup(state);
-    const registrations = readDeviceRegistrations(options.connection);
-    const groupDevices = groupDeviceIds(options.connection, state, registrations, grouped);
+    const groupDevices = groupDeviceIds(
+      options.connection,
+      state,
+      registrations,
+      grouped || wasGrouped,
+    );
     withdrawing = groupDevices;
-    const residue = !grouped && holdsPublicResidue(state) && wasInGroup(options.connection);
+    const residue = !grouped && holdsPublicResidue(state) && wasGrouped;
     const unnamed = withdrawnButUnnamed(options.connection, registrations);
     const active = registrations.filter(
       (row) => row.state === "active" && groupDevices.has(row.device_id),
@@ -144,6 +168,7 @@ export function endLeftoverGroup(options: GroupWithdrawalOptions): GroupWithdraw
     (options.warn ?? console.warn)(
       "Octant could not finish ending the old group of computers. The devices it let in are refused until the next start finishes it.",
     );
+    if (state === "unreadable") options.state.holdFile(UNREAD_GROUP);
     const failed = withdrawing;
     // Without even the list, no device can be told apart from one of the group's.
     return {
@@ -156,14 +181,14 @@ export function endLeftoverGroup(options: GroupWithdrawalOptions): GroupWithdraw
 /**
  * Every device that has access here only because of the group. The state names
  * the ones it still knows; the journal names the rest, so a state file that was
- * lost or could not be read hides none. A device paired directly, or accepted
- * through Octant Connect, has a registration of its own and is in neither.
+ * lost hides none. A device paired directly, or accepted through Octant
+ * Connect, has a registration of its own and is in neither.
  */
 function groupDeviceIds(
   connection: SqliteConnection,
   state: HubState,
   registrations: ReadonlyArray<DeviceRegistrationProjectionRow>,
-  grouped: boolean,
+  everGrouped: boolean,
 ): ReadonlySet<string> {
   const ids = new Set<string>([
     ...(state.hub?.members ?? []).flatMap((member) => [
@@ -176,11 +201,11 @@ function groupDeviceIds(
     ...readIntroducedDeviceIds(connection),
     ...joinedDeviceIds(connection),
   ]);
-  if (grouped) {
+  if (everGrouped) {
     // A device with no record of who let it in cannot be told from the group's.
     for (const row of registrations) {
       if (row.state !== "active" || ids.has(row.device_id)) continue;
-      if (!readDeviceApprovedByPerson(connection, row.device_id)) ids.add(row.device_id);
+      if (!readStoredApprovalByPerson(connection, row.device_id)) ids.add(row.device_id);
     }
   }
   return ids;
@@ -203,12 +228,16 @@ function joinedDeviceIds(connection: SqliteConnection): ReadonlyArray<string> {
   ).flatMap(({ deviceId }) => (typeof deviceId === "string" ? [deviceId] : []));
 }
 
+/** Whether the journal shows this computer was ever in a group, whatever is left of it. */
 function wasInGroup(connection: SqliteConnection): boolean {
   return (
+    readIntroducedDeviceIds(connection).length > 0 ||
     connection
       .prepare(
         `SELECT 1 FROM event_journal WHERE stream = ? AND event_name = ?
-         AND json_extract(payload_json, '$.change') IN ('hub-role-enabled', 'joined-hub') LIMIT 1`,
+         AND json_extract(payload_json, '$.change') IN
+           ('hub-role-enabled', 'joined-hub', 'member-added', 'roster-accepted', 'guest-admitted',
+            'stand-in-started', 'hub-promoted', 'new-hub-accepted') LIMIT 1`,
       )
       .get(HUB_MEMBERSHIP_STREAM, HUB_MEMBERSHIP_CHANGED) !== undefined
   );
@@ -301,8 +330,9 @@ function recordGroupEnded(options: GroupWithdrawalOptions, ended: GroupEnded): v
 
 /**
  * The state with the group gone. Direct links, device alerts and this
- * computer's own webhook addresses stay; its addresses answer nobody until the
- * person turns the public entrance on again, since that was the group's.
+ * computer's own webhook addresses stay. Those addresses answer nobody until
+ * the person turns the public entrance on again, since that was the group's.
+ * Its own visitor links and the devices let through the relay go with it.
  */
 function withoutGroup(state: HubState, closeEntrance: boolean): HubState {
   const {
@@ -342,8 +372,10 @@ function withoutGroup(state: HubState, closeEntrance: boolean): HubState {
 
 /**
  * The state without what an entrance served for a group: other computers'
- * addresses and links, and which devices it let through. This computer's own
- * webhook addresses stay, and are published again once its entrance is on.
+ * addresses and links, this computer's own visitor links, and which devices the
+ * relay let through. The person allowed all of it for the group's entrance, so
+ * none of it opens again by itself. This computer's own webhook addresses stay,
+ * and are published again once its entrance is on.
  */
 export function withoutPublicResidue(state: HubState): HubState {
   const {

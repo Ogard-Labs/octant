@@ -14,8 +14,8 @@ import {
 } from "./remote/deviceKeyFacts";
 import type { Journal } from "./persistence/journal";
 import {
-  readDeviceRegistration,
-  readDeviceRegistrations,
+  readStoredDeviceRegistration,
+  readStoredDeviceRegistrations,
   readHostIdentity,
   readRemoteCommandReceipt,
   type DeviceRegistrationProjectionRow,
@@ -173,7 +173,7 @@ export class RemoteCredentialLifecycleService {
         requireCanonicalDeviceKey(device.newDeviceKeyFingerprint, device.newDevicePublicKey),
       );
     }
-    const devices = readDeviceRegistrations(this.#connection)
+    const devices = readStoredDeviceRegistrations(this.#connection)
       .filter(
         (device) =>
           device.host_id === input.hostId &&
@@ -267,7 +267,7 @@ export class RemoteCredentialLifecycleService {
     readonly exceptDeviceId?: string;
   }): RemoteCredentialOperationReceipt {
     const reasonCode = input.reasonCode ?? "all-devices-revoked";
-    const devices = readDeviceRegistrations(this.#connection)
+    const devices = readStoredDeviceRegistrations(this.#connection)
       .filter(
         (device) =>
           device.host_id === input.hostId &&
@@ -307,7 +307,7 @@ export class RemoteCredentialLifecycleService {
     readonly hostId: StableHostId;
   }): RemoteCredentialOperationReceipt {
     const nowMs = Date.parse(this.#clock());
-    const devices = readDeviceRegistrations(this.#connection).filter(
+    const devices = readStoredDeviceRegistrations(this.#connection).filter(
       (device) =>
         device.host_id === input.hostId &&
         device.state === "active" &&
@@ -353,7 +353,7 @@ export class RemoteCredentialLifecycleService {
     ) {
       throw new RemoteCredentialLifecycleError("conflict", "Host identity recovery is stale.");
     }
-    const devices = readDeviceRegistrations(this.#connection).filter(
+    const devices = readStoredDeviceRegistrations(this.#connection).filter(
       (device) => device.host_id === input.hostId && device.state !== "revoked",
     );
     const receipt = this.#mutate({
@@ -460,7 +460,7 @@ export class RemoteCredentialLifecycleService {
     readonly sessionAbsoluteExpiresAt?: string;
   }): RemoteOwnDeviceMetadataV1 {
     assertUuid(input.deviceId, "device");
-    const device = readDeviceRegistration(this.#connection, input.deviceId);
+    const device = readStoredDeviceRegistration(this.#connection, input.deviceId);
     if (device === undefined || device.hostId !== input.hostId) {
       throw new RemoteCredentialLifecycleError("not-found", "Device is unavailable.");
     }
@@ -911,7 +911,7 @@ export class RemoteCredentialLifecycleService {
     readonly presentedGeneration: number;
     readonly now?: number;
   }): ReturnType<typeof evaluateCredentialUse> {
-    const device = readDeviceRegistration(this.#connection, input.deviceId);
+    const device = readStoredDeviceRegistration(this.#connection, input.deviceId);
     if (device === undefined || device.host_id !== input.hostId) {
       return { kind: "rejected", reason: "revoked" };
     }
@@ -1399,7 +1399,7 @@ export class RemoteCredentialLifecycleService {
     if (deviceId === undefined) {
       throw new RemoteCredentialLifecycleError("invalid", "A device is required.");
     }
-    const device = readDeviceRegistration(this.#connection, deviceId);
+    const device = readStoredDeviceRegistration(this.#connection, deviceId);
     if (device === undefined || device.host_id !== hostId) {
       throw new RemoteCredentialLifecycleError("not-found", "Device is unavailable.");
     }

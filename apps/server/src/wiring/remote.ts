@@ -170,7 +170,7 @@ import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
 import { personalFolderMoves } from "../environment/personalFolderMoves";
 import { personalCheckoutMoves } from "../environment/personalCheckoutMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
-import { readFullDirectDevices } from "../persistence/remoteAccessProjection";
+import { readFullDirectDevices, withholdDevices } from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
@@ -966,6 +966,9 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     now: Date.now,
   });
+  // Every check below and in the other areas asks the store, so what the
+  // withdrawal could not finish is turned away there and not only at sign-in.
+  withholdDevices(persistence.connection, groupWithdrawal.refuses);
   // A device this computer paired: every device connected here is told, and
   // every phone paired here pushed.
   const alertNewDevice = (device: PairedDevice): void => {
@@ -1364,7 +1367,7 @@ export function wireRemote(deps: RemoteDependencies) {
       (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
         deviceId: String(device.deviceId),
         fingerprint: device.deviceKeyFingerprint,
-        active: device.state === "active",
+        active: device.state === "active" && !groupWithdrawal.refuses(String(device.deviceId)),
       })),
     paused: () => readRemoteAccessPaused(persistence.connection),
     serve: (socket, facts) =>
