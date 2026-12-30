@@ -56,8 +56,16 @@ describe("a coordinator's workers across Projects", () => {
 
   it("leaves out a worker in another Project when the coordinator has no scope", () => {
     const h = harness(null);
-    expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
+    const context = h.service.contextFor(COORDINATOR);
+    expect(context).toContain(HOME_WORKER);
+    expect(context).not.toContain(AWAY_WORKER);
     expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(false);
+    h.threads.set(COORDINATOR, {
+      ...h.threads.get(COORDINATOR),
+      coordinatorScope: AWAY_SCOPE,
+    } as never);
+    expect(h.service.contextFor(COORDINATOR)).toContain(AWAY_WORKER);
+    expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(true);
   });
 
   it("tells a turn that is not the person's nothing of the scope, and keeps the news for one that is", async () => {
@@ -337,7 +345,10 @@ describe("a worker's request across Projects", () => {
 
   it("passes an open request to the person when the person stops the coordinator", async () => {
     const { h, escalate } = asking();
-    await escalate();
+    h.turns.set(COORDINATOR, { running: true, sequence: 1_000_000 } as never);
+    expect((await escalate()).result).toMatchObject({ asked: "coordinator" });
+    await h.service.sweep();
+    expect(h.service.escalationsForPerson()).toEqual([]);
     h.threads.set(COORDINATOR, checkoutThread(COORDINATOR));
     await h.service.sweep();
     expect(h.service.escalationsForPerson().map(({ worker }) => String(worker.id))).toEqual([

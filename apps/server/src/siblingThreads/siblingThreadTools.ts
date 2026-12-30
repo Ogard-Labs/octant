@@ -1379,7 +1379,7 @@ export function threadsToolDefinition(
                 },
                 workingFolderId: {
                   type: "string",
-                  description: "For start: a folder your roster lists, where the worker begins.",
+                  description: "For start: a folder your roster lists.",
                 },
                 task: {
                   type: "string",

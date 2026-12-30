@@ -1,4 +1,9 @@
-import { decodeThreadId, type CheckoutSettings, type Project } from "@octant/contracts";
+import {
+  decodeThreadId,
+  decodeWindowId,
+  type CheckoutSettings,
+  type Project,
+} from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
@@ -9,6 +14,7 @@ import {
   AWAY_REMOVED,
   AWAY_SCOPE,
   AWAY_WORKER,
+  checkoutThread,
   codeProject,
   COORDINATOR,
   ELSEWHERE,
@@ -83,12 +89,22 @@ describe("starting a worker in another Project", () => {
   });
 
   it("leaves a home start on the coordinator's own branch and window", async () => {
-    const h = harness();
+    const hostDispatchWindowId = decodeWindowId("10000000-0000-4000-8000-0000000000ff");
+    const h = harness(AWAY_SCOPE, { hostDispatchWindowId });
     expect((await start(h)).isError).toBe(false);
-    expect(creations(h)[0]).toMatchObject({
-      windowId,
-      command: { projectId: HOME, sourceBranch: "main" },
-    });
+    expect((await start(h, { projectId: AWAY })).isError).toBe(false);
+    const { proposedBaseRepository } = checkoutThread(COORDINATOR).deliveryTarget;
+    expect(creations(h)).toMatchObject([
+      {
+        windowId,
+        command: {
+          projectId: HOME,
+          sourceBranch: "main",
+          deliveryTarget: { proposedBaseRepository },
+        },
+      },
+      { windowId: hostDispatchWindowId, command: { projectId: AWAY, sourceBranch: "trunk-2" } },
+    ]);
   });
 
   it.each([

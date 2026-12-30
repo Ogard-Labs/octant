@@ -246,15 +246,12 @@ describe("taking a Project out of the scope", () => {
     });
     const { version } = h.base.threads.get(COORDINATOR) ?? {};
     const removal = { kind: "scope", places: places([]) };
-    const plan = h.coordinator().planChange({
-      coordinator: h.base.threads.get(COORDINATOR) as never,
-      change: removal as never,
-      canRead: () => true,
-    });
-    if (plan.status !== "ready") throw new Error(plan.message);
-    expect(
-      plan.preview.effects.map(({ kind, subjectId, title }) => [kind, String(subjectId), title]),
-    ).toEqual([
+    const rows = () =>
+      h.connection.prepare("SELECT count(*) AS n FROM event_journal").get() as { n: number };
+    const before = rows();
+    const { effects } = await h.preview(removal);
+    expect(rows()).toEqual(before);
+    expect(effects.map(({ kind, subjectId, title }) => [kind, String(subjectId), title])).toEqual([
       ["worker-goes-on", AWAY_WORKER, "Thread"],
       ["approval-held", work.approved, "Approved work"],
       ["start-cancelled", work.own, "Unasked work"],
@@ -347,6 +344,11 @@ describe("taking a Project out of the scope", () => {
     const h = host();
     const { approved } = await busy(h);
     await h.saveScope([]);
+    // The save itself holds the work; no sweep has run.
+    expect(held(h, approved)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("You removed this place") },
+    });
     const refused = await decide(h, "queue-planner-work-proposal", approved);
     expect(refused.status).toBe("refused");
     await h.saveScope([AWAY]);
@@ -385,32 +387,11 @@ describe("taking a Project out of the scope", () => {
     await h.coordinator().sweep();
     await h.coordinator().sweep();
     expect(held(h, next)?.status).toBe("queued");
+    expect(h.queued().find(({ assignmentId }) => assignmentId === next)?.status).toBe("queued");
     expect(creations(h)).toEqual([]);
-  });
-
-  it("records no worker for a start the removal overtakes", async () => {
-    const h = host();
-    let saving: Promise<unknown> | undefined;
-    h.base.whileCreating = () => {
-      saving = h.saveScope([]);
-    };
-    h.base.settings = { coordinatorStarting: "start-without-asking" } as CheckoutSettings;
-    const before = h.base.threads.size;
-    const answer = h.coordinator().start({
-      callerThreadId: COORDINATOR,
-      windowId,
-      fields: { operation: "start", title: "New", prompt: "New.", projectId: AWAY },
-      profileAllowsStart: true,
-    });
-    await answer;
-    await saving;
-    // The save and the record of the worker are each one step, so one of them
-    // came first. A worker on record was made before the Project left.
-    expect(h.base.threads.size - before).toBeLessThanOrEqual(1);
-    expect(scopeOf(h)?.projects).toEqual([]);
-    const after = h.base.threads.size;
+    await decide(h, "decline-planner-work-proposal", approved);
     await h.coordinator().sweep();
-    expect(h.base.threads.size).toBe(after);
+    expect(h.queued().find(({ assignmentId }) => assignmentId === next)?.status).toBe("blocked");
   });
 });
 

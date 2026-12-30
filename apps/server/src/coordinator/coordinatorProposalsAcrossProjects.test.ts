@@ -149,7 +149,19 @@ describe("a proposal for work in another Project", () => {
     const h = host();
     const outcome = await approve(h, await propose(h, { projectId: HOME }));
     expect(outcome.status).toBe("confirmed");
-    expect(creations(h)[0]).toMatchObject({ sourceBranch: "main", remoteName: "elsewhere" });
+    const { bindingRevisionId, deliveryTarget } = checkoutThread(COORDINATOR);
+    expect(creations(h)[0]).toMatchObject({
+      projectId: HOME,
+      bindingRevisionId,
+      sourceBranch: "main",
+      startFromOrigin: true,
+      remoteName: "elsewhere",
+      deliveryTarget: { ...deliveryTarget, branchIntent: "octant/fix-it" },
+    });
+    // The same request for the other Project is placed there by the host.
+    const away = "20000000-0000-4000-8000-0000000000ab";
+    expect((await approve(h, await propose(h), { threadId: away })).status).toBe("confirmed");
+    expect(creations(h)[1]).toMatchObject({ projectId: AWAY, sourceBranch: "trunk-2" });
   });
 
   /** One decision about a proposal, from a window that does not show the other Project. */
@@ -230,7 +242,7 @@ describe("a proposal for work in another Project", () => {
     }
   });
 
-  it("gives an agent, a routine and the host's own timer nothing", async () => {
+  it("gives an agent and the host's own timer nothing", async () => {
     const h = host();
     const id = await propose(h);
     h.shown.delete(AWAY);
@@ -351,28 +363,38 @@ describe("a proposal for work in another Project", () => {
   );
 
   it.each([
-    ["the person removed the Project", (h: Host) => setScope(h, AWAY_REMOVED)],
-    ["the coordinator lost its scope", (h: Host) => setScope(h, undefined)],
+    ["the person removed the Project", (h: Host) => setScope(h, AWAY_REMOVED), "scope"],
+    ["the coordinator lost its scope", (h: Host) => setScope(h, undefined), "scope"],
     [
       "the Project was archived",
       (h: Host) => h.base.projects.set(AWAY, codeProject(AWAY, { lifecycle: "archived" })),
+      "no longer active",
     ],
     [
       "the Project shut other Projects' agents out",
       (h: Host) =>
         h.base.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" })),
+      "keeps agents in other Projects out",
     ],
     [
       "a Project in scope refuses the model",
       (h: Host) => h.base.refusedModels.add(`${HOME} ${PROVIDER}:model-a`),
+      "Project 1",
     ],
-  ])("is not approved once %s, and stays undecided", async (_name, change) => {
+  ])("is not approved once %s, and stays undecided", async (_name, change, message) => {
     const h = host();
     const id = await propose(h);
     change(h);
-    expect(await approve(h, id)).toMatchObject({ status: "refused" });
+    expect(await approve(h, id)).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining(message),
+    });
     expect(creations(h)).toEqual([]);
     expect(entryOf(h, id).proposal.status).toBe("pending");
+    setScope(h, AWAY_SCOPE);
+    h.base.projects.set(AWAY, codeProject(AWAY));
+    h.base.refusedModels.clear();
+    expect((await approve(h, id)).status).toBe("confirmed");
   });
 
   it("can be decided again when the scope changed while its worker was made", async () => {
@@ -448,13 +470,18 @@ describe("a proposal for work in another Project", () => {
   });
 
   it.each([
-    ["stopped the coordinator", { coordinator: undefined, coordinatorScope: undefined }],
-    ["removed the Project", { coordinatorScope: AWAY_REMOVED }],
+    [
+      "stopped the coordinator",
+      { coordinator: undefined, coordinatorScope: undefined },
+      "stopped before the work was proposed",
+    ],
+    ["removed the Project", { coordinatorScope: AWAY_REMOVED }, "not in this coordinator's scope"],
     [
       "removed the Project and added it again",
       { coordinatorScope: { projects: [scopeEntry(AWAY, HOME)] } },
+      "removed that place from the scope before the work was proposed",
     ],
-  ])("is not made when the person %s as its checkout was read", async (_name, fields) => {
+  ])("is not made when the person %s as its checkout was read", async (_name, fields, message) => {
     let h: Host;
     const ports: Host["base"]["ports"][] = [];
     h = host(AWAY_SCOPE, {
@@ -471,7 +498,10 @@ describe("a proposal for work in another Project", () => {
       fields: { operation: "start", title: "Fix it", prompt: "Fix.", projectId: AWAY },
       profileAllowsStart: true,
     });
-    expect(answer.isError).toBe(true);
+    expect(answer).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining(message) },
+    });
     expect(h.planner().readView(windowId, AWAY).proposals).toEqual([]);
   });
 

@@ -224,8 +224,8 @@ home Project alone, as every coordinator did before scopes existed.
 
 - **The record.** One field on the coordinator's own thread record,
   `coordinatorScope`, holds the other Projects, the chosen folders and the
-  Projects a person removed. Each added Project carries an entry id that is new
-  every time it is added. A new thread's creation command may not carry the
+  Projects a person removed. Each added Project and folder carries an entry id
+  that is new every time it is added. A new thread's creation command may not carry the
   field, and an older client drops it when it reads the thread.
 - **Who changes it.** Only the host's person changes the scope. An agent, a
   routine or a peer cannot. The hard line is that only the person chooses where
@@ -240,14 +240,19 @@ home Project alone, as every coordinator did before scopes existed.
   being started. Only what is added is checked, so a Project that closed later
   never keeps the person from taking another one out.
 - **What a change reaches.** `preview-code-thread-coordinator-change` lists the
-  work a scope change or **Stop coordinating** reaches and changes nothing. A
+  work a scope change or **Stop coordinating** reaches and changes nothing. The
+  list includes a start whose worker the host is making at that moment, and a
+  listed start makes no worker once the change is saved. A
   save that reaches any work carries the digest of that list, and the host
   refuses it when the list is different by then. Stop checks the digest a client
   sends and works without one. A Project closed to reading keeps its workers'
   titles out of the list.
 - **Taking a place out.** Removing a Project stops new starts there. Its running
   workers go on and still belong to the coordinator, which may send them
-  revisions until they finish. Work a person approved that has not started goes
+  revisions until they finish. Once a worker there is Done or archived, the
+  coordinator can no longer read, send to, reopen, stop or arrange it. The
+  roster still names it while that Project's provider rule admits the
+  coordinator's model. Work a person approved that has not started goes
   back to its proposal, on hold, and so do proposals waiting for them. A start
   the coordinator queued on its own is cancelled with a reason. The thread, the
   queue and the proposals are saved in one step. Taking out a folder does the
@@ -257,9 +262,19 @@ home Project alone, as every coordinator did before scopes existed.
   once.
 - **What it grants.** Scope says where the coordinator may send work. It grants
   no access.
+- **Which turns hold it.** The scope works for a turn from a local window, from a
+  device paired at Full and for one the host itself started. A turn from a
+  device below Full, from a device that has not proved itself or from an outside
+  agent on a grant gains nothing from it. Through the scope such a turn reads,
+  messages and starts nothing in another Project. Its roster leaves those
+  workers out, and a worker's request made in one goes to the person. The hard
+  line is that only the person chooses where a coordinator's work reaches, so
+  this holds with Strict off.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
   in the home Project, in a Project in scope, and in a Project removed while the
-  worker was there. A worker moved to any other Project does not.
+  worker was there. A worker a person moved to any other Project does not, and the
+  ordinary rule between Projects decides what the two may do. Its coordinator
+  may still name it in `reviews` and `retries`.
 - **A closed Project.** Another Project is closed to the coordinator while it is
   archived, while its person keeps agents in other Projects out, and while the
   provider rule of any Project in the assignment refuses the model of the
@@ -275,7 +290,7 @@ home Project alone, as every coordinator did before scopes existed.
   the Project. A device that already reaches those Projects reads them too. The
   recorded scope is what widens the read, and it covers nothing else in the
   Project. It is a read only. Answering a worker's request or approving a
-  replacement model for it needs a window that shows its Project, so the panel
+  replacement model for it still needs a window that shows its Project, so the panel
   offers to open the worker. An agent turn gains nothing. Archiving the Project
   hides the worker's details and its graph at the next read.
 - **What it does with them.** Between two threads in different Projects the host
@@ -297,7 +312,12 @@ home Project alone, as every coordinator did before scopes existed.
   The hard line is that nothing leaves unless the person sent it or chose where
   it goes, and what one worker learns can reach another through their
   coordinator. It holds with Strict off. The host reads the rule as a worker is
-  started, at home too, and again as its thread is recorded. The role card shows
+  started, at home too, and again as its thread is recorded. Every turn of the
+  coordinator and of its workers passes the same rule before it starts, because
+  a thread's history goes to its new model with the next turn. That holds
+  whoever chose the model, and for the model a helper runs on. A change to a
+  model that one of these Projects refuses is refused at once and names that
+  Project. The role card shows
   a model that any of these Projects refuses as not allowed. A coordinator in one
   Project keeps that Project's rule alone.
 - **Where new work may go.** `start` takes a Project and a folder only from the
@@ -310,9 +330,13 @@ home Project alone, as every coordinator did before scopes existed.
   one from the caller. A review, and a branch taken from another worker, stay in
   that worker's Project, also when the call names a queued start or a proposal.
 - **Proposals elsewhere.** A proposal belongs to the Project its work goes to and
-  shows that Project's base branch and the chosen folder. Approving, editing or
-  declining it needs a window that shows that Project, and the scope does not
-  widen that. The host asks again whether the work may go there. It then takes
+  shows that Project's base branch and the chosen folder. The host's person may
+  approve, edit, decline, hold and resume a coordinator's own proposal from a
+  local window, or a device paired at Full, that reaches the coordinator's home
+  Project while the proposal's destination stands in the scope. The host then
+  sends the worker its first message. An agent turn, a restricted device and a
+  grant gain nothing from this. Any other window needs to show the destination
+  Project. The host asks again whether the work may go there. It then takes
   the base branch and remote from the Project and ignores what the approving
   client sent for them. The worker always gets a worktree of its own there. An
   approval the host refuses leaves the proposal undecided.
@@ -321,16 +345,18 @@ home Project alone, as every coordinator did before scopes existed.
   nothing starts on what happened there until the Project opens. That holds when
   a person approves the start directly too. A queued start
   whose own Project is closed waits, says why and goes out once it opens. Each
-  queued start keeps the entry id its Project had in the scope. When that entry
+  queued start keeps the entry id its Project or folder had in the scope. When that entry
   is gone, a start the coordinator queued on its own ends with a reason, and a
-  start a person approved is held for them. Only a person's act drops work a
-  person approved.
+  start a person approved is held for them. Work queued behind held work waits
+  for that proposal, and starts once the person approves it again and it
+  settles. Marking the coordinator Done puts approved work that has not started
+  on hold too. Only a person's act drops work a person approved.
 - **A last look.** The host checks the destination again just before it makes the
   worktree, and again in the step that records the worker. If the person removed
-  the Project, removed and added it again, closed it or stopped the coordinator
+  the Project or folder, removed and added it again, closed it or stopped the coordinator
   meanwhile, the host takes the worktree back and records no worker. Work a
   person approved goes back to its proposal, on hold when they stopped the
-  coordinator or took the place out. This look is for a
+  coordinator, marked it Done or took the place out. This look is for a
   coordinator with a scope, at home too. A coordinator in one Project that is
   stopped while a start is under way still gets that worker. A
   destination that fails is never swapped for another. The hard line is that
@@ -341,11 +367,12 @@ home Project alone, as every coordinator did before scopes existed.
   Approved work that had not started goes back to its proposal, on hold.
   Workers go on, and **Wake when a message arrives** stays as it is. Making the
   thread a coordinator again brings none of it back.
-- **After Stop coordinating.** A former worker in another Project and its former
-  coordinator can no longer reach each other, whatever their windows show, and
-  a request the worker left open goes to the person. The hard line is that only
-  the person chooses where a coordinator's work reaches, and stopping it takes
-  that choice back.
+- **After Stop coordinating.** What ends is the coordinator's own allowance: its
+  messages to and from workers in other Projects through the mailbox, and its
+  work there under the host. The ordinary rule for two threads in different
+  Projects then decides what a former worker and its former coordinator may do,
+  as it does once the coordinator is Done or archived. A request the worker left
+  open goes to the person.
 - **Folders.** An extra folder approved in the home Project or in a Project in
   scope can be chosen as a place where workers may begin. The worker still gets
   its own worktree. The folder is its working folder and is shared, as it is for

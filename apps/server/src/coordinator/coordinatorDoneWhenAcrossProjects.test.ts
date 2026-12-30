@@ -100,6 +100,11 @@ describe("Done when across Projects", () => {
     await h.service.sweep();
     expect(h.hostTurns.at(-1)?.prompt).toContain(`thread ${AWAY_WORKER} was not found`);
     expect(evidence(h)).toMatchObject([{ met: false }]);
+    // The same thread counts once it is the coordinator's own worker.
+    change(h, AWAY_WORKER, { coordinatorThreadId: COORDINATOR });
+    h.clock += 3_600_000;
+    await h.service.sweep();
+    expect(evidence(h)).toMatchObject([{ met: true }]);
   });
 
   it("reads a worker's pull request through the worker's Project", async () => {
@@ -163,8 +168,11 @@ describe("automatic review across Projects", () => {
       jobSlots: [],
     },
   }));
+  const propose = vi.fn(() => ({ status: "refused", message: "Not in this test." }) as const);
   const reviewing = (settings: Record<string, unknown>) => {
+    propose.mockClear();
     const h = host(AWAY_SCOPE, {
+      propose,
       autoReviewWindowId: "10000000-0000-4000-8000-000000000001" as never,
       threadEvidence: (threads) =>
         new Map(threads.map((t) => [String(t.id), { changedFiles: 2 }])) as never,
@@ -211,6 +219,11 @@ describe("automatic review across Projects", () => {
     });
     await finish(h, AWAY_WORKER);
     expect(made(h)).toEqual([]);
+    expect(propose).not.toHaveBeenCalled();
+    // The same work gets its review where neither Project asks.
+    const free = reviewing(onAway);
+    await finish(free, AWAY_WORKER);
+    expect(made(free)).toEqual([AWAY]);
   });
 
   it("starts none for a worker in a Project out of scope", async () => {
@@ -218,6 +231,11 @@ describe("automatic review across Projects", () => {
     change(h, COORDINATOR, { coordinatorScope: AWAY_REMOVED });
     await finish(h, AWAY_WORKER);
     expect(made(h)).toEqual([]);
+    expect(propose).not.toHaveBeenCalled();
+    expect(h.executed).toEqual([]);
+    const kept = reviewing(onAway);
+    await finish(kept, AWAY_WORKER);
+    expect(made(kept)).toEqual([AWAY]);
   });
 
   it("waits while the Project is closed and starts once it opens", async () => {
