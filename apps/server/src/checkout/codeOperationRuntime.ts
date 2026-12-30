@@ -425,6 +425,7 @@ import type { PlanService } from "../plan/planService";
 import {
   approveRecordedThreadPlan,
   createPlanProposalTools,
+  PROPOSE_PLAN_TOOL_NAME,
   formatProviderProposedPlan,
   isRecordedThreadPlanCurrent,
   recordProviderProposedThreadPlan,
@@ -10685,7 +10686,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#bufferDelta(active, event.category, event.text ?? " ");
       return;
     }
-    const operationEvent = normalizedOperationEvent(
+    const normalized = normalizedOperationEvent(
       event,
       active,
       this.#options.evidence,
@@ -10693,7 +10694,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       planRef,
       formattedPlan,
     );
-    if (operationEvent === undefined) return;
+    if (normalized === undefined) return;
+    const operationEvent = approvedPlanCall(active, normalized);
     // The provider's cancellation or failure that answers the shutdown's own
     // interrupt is not how the turn ended: like the outcome, it is left out,
     // so the turn reads as a crash leaves it. Journaled, it read as a
@@ -11831,6 +11833,20 @@ const RESTART_FAILURE = {
   // of its turn reads as one.
   cause: "restart",
 } as const;
+
+/**
+ * The call that proposed a plan, once the person approved it. Approving closes
+ * the session, so the call is cut off and reported as cancelled or failed, but
+ * it did what it was for.
+ */
+function approvedPlanCall(active: ActiveTurn, event: CodeOperationEvent): CodeOperationEvent {
+  return active.planApproved === true &&
+    event.kind === "tool-activity" &&
+    event.state === "failed" &&
+    event.toolName.endsWith(PROPOSE_PLAN_TOOL_NAME)
+    ? { ...event, state: "completed", summary: "The plan was approved." }
+    : event;
+}
 
 function normalizedOperationEvent(
   event: CheckoutTurnEvent,

@@ -1192,7 +1192,8 @@ ends as before.
   interrupted, since its session was closed, but it did what was asked. The
   transcript shows its sentence ("The plan was approved and the thread left
   Plan.") without a failure mark or the word Interrupted, on the desktop and the
-  phone alike.
+  phone alike. In Code the call that proposed the plan is recorded as completed,
+  "The plan was approved.", whatever the closing session reports for it.
 - _Leaving Plan always ends the turn._ A Plan session holds Plan's tool set
   and a read-only sandbox. No runtime control adds a tool or widens a
   sandbox in place, and Octant never applies inside a session a widening it

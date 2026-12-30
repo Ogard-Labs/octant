@@ -685,7 +685,8 @@ text to open.
 A running action's name and preview use the reading ink at medium weight.
 When available the preview uses the recorded argument, so a progress message
 cannot displace the command or file. A summary that is the call's raw JSON
-arguments is read for the field that names the command, file, search or page,
+arguments is read for the field that names the command, file, search, page or
+title, and a row whose arguments name none of these shows the tool's name alone,
 so the row never shows the JSON; the raw arguments stay in the opened detail.
 A command's preview is set in mono, as the command itself is. A folded group shows its count and up to
 two distinct filenames from recorded reads and edits, then a count of the
