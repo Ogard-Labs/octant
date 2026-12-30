@@ -7,7 +7,9 @@ import {
   runHostGit,
 } from "./hostGitReads";
 import { sameHostPath } from "./hostPaths";
-import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
+import type { AgentRun, CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
+import { isAgentRunActiveStatus } from "@octant/domain";
 import { worktreeAdminDirectory } from "./hostWorktreeDiscovery";
 import { importedWorktreeKey } from "./importedWorktreeRecords";
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
@@ -72,8 +74,8 @@ export interface HostWorktreeRemovalDependencies {
 
 /**
  * The folders Disk cleanup leaves to their threads and never removes: the
- * worktree each checkout thread's receipt names, and every worktree that came with
- * data imported from Octant. Once an imported thread moves to a worktree of
+ * worktree each checkout thread's receipt names, the one of each agent that
+ * works or has yet to start, and every worktree that came with data imported from Octant. Once an imported thread moves to a worktree of
  * this host's own, no thread points at Octant's folder any more, but it is
  * still Octant's live checkout.
  */
@@ -84,12 +86,19 @@ export async function octantOwnedWorktreePaths(input: {
   ) => CodeCheckoutIdentity | undefined;
   readonly receipts: Pick<ManagedWorktreeReceiptStore, "load" | "importedWorktreePaths">;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "activeMemberWorktreePaths">;
+  /** Every agent a thread started. Its worktree is made before it starts, so it looks unused. */
+  readonly readAgentRuns?: () => Iterable<Pick<AgentRun, "lifecycleStatus" | "workspaceReceipt">>;
 }): Promise<ReadonlySet<string>> {
   const owned = new Set(await input.receipts.importedWorktreePaths());
   if (input.setReceipts !== undefined) {
     for (const memberPath of await input.setReceipts.activeMemberWorktreePaths()) {
       owned.add(memberPath);
     }
+  }
+  for (const run of input.readAgentRuns?.() ?? []) {
+    const workspace = run.workspaceReceipt;
+    if (workspace.kind === THREAD_WORKSPACE.checkout && isAgentRunActiveStatus(run.lifecycleStatus))
+      owned.add(workspace.worktreeRoot);
   }
   for (const thread of input.readThreadsWithCheckout()) {
     const checkout = input.readCodeCheckout(thread.checkoutId);

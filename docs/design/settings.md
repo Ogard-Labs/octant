@@ -2254,7 +2254,8 @@ cleaned up, on this computer) only in a window that draws them. A person-paired 
 scanned ("Not scanned since Octant started" until then) and how many it found,
 with **Scan** and, when any qualify, **Remove N merged or gone…**, which asks
 once in the destructive role (ignored files go with each folder), then removes
-each and reports how many stayed because they need a look. Worktrees are
+each and says how many stayed, then names up to five of them, each with why it
+stayed. Worktrees are
 grouped under their repository's path in mono; each row is the branch (or
 "Detached HEAD"), then a line of facts (Folder is gone, Locked by Git, Merged
 or pushed, or Has commits only here; size; last used) and the folder in mono,

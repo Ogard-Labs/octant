@@ -1215,6 +1215,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readCodeCheckout: persistence.readCodeCheckout,
         receipts: managedWorktreeReceipts,
         setReceipts: managedWorktreeSetReceipts,
+        readAgentRuns: () => persistence.agentRunProjection.snapshot().values(),
       });
     const diskCleanupRoutes = createDiskCleanupRouteHandler({
       scan: (signal) =>
