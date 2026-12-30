@@ -3216,6 +3216,29 @@ describe("SettingsView", () => {
     expect(await screen.findByText("Layout reset.")).toBeVisible();
   });
 
+  it("offers Undo once the pane layout was reset, and says whether every pane came back", async () => {
+    const user = userEvent.setup();
+    const onUndoLayoutReset = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    renderSettings({ onResetLayout: vi.fn().mockResolvedValue(true), onUndoLayoutReset });
+    navigateTo("This computer");
+    const reset = screen.getByRole("button", { name: "Reset pane layout" });
+    const undo = () => screen.queryByRole("button", { name: "Undo pane layout reset" });
+
+    expect(undo()).toBeNull();
+    await user.click(reset);
+    await waitFor(() => expect(undo()).toBeVisible());
+    await user.click(undo()!);
+    expect(await screen.findByText("Your panes are back.")).toBeVisible();
+    expect(undo()).toBeNull();
+    // Undo went with its answer, so the keyboard stays in the row.
+    expect(reset).toHaveFocus();
+
+    await user.click(reset);
+    await waitFor(() => expect(undo()).toBeVisible());
+    await user.click(undo()!);
+    expect(await screen.findByText("Not every pane could be put back.")).toBeVisible();
+  });
+
   it("hides native-only controls in browser mode and shows them in native mode", () => {
     const { rerender } = renderSettings({ nativeBoundsAvailable: false });
     navigateTo("This computer");

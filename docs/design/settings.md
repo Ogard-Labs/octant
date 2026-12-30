@@ -551,9 +551,14 @@ control, and Access was the other half of the question Permissions answers, so
 the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
-with room for a setting of what Canvas mirrors. A backup is put back only while Octant is stopped, so the
-**Restore** row draws no button: it says that only the desktop app can do it, and
-that it offers to on its recovery screen when damaged data stops it from starting. What
+with room for a setting of what Canvas mirrors. A backup is put back only while
+Octant is stopped. In the desktop app that runs this computer's Octant, the
+**Restore** row has **Restart and restore…**, which asks first (the backup's
+date, that everything recorded since is lost, and how many agents would be
+stopped) and then does the whole of it
+([Host lifecycle](host-lifecycle.md#putting-a-backup-back-from-settings)). With
+no backup, in a browser or on another device, and while the background service
+runs Octant, the row has no button and says why. What
 **Create backup** and **Export my data** did is said in their own rows, under
 the button. The purge row names what the
 scope chosen above it covers ("Expired threads on this computer", the
@@ -665,7 +670,11 @@ layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
 threads, other layouts, sidebar and dock preferences. The panes are behind
 Settings, so the row answers "Layout reset." once the reset is saved, and says
-nothing if it failed.
+nothing if it failed. With that answer comes **Undo**, before **Reset**, for as
+long as the page stays open: it opens the same surfaces again in the same
+splits, sizes and order, each as an ordinary open the host checks, and answers
+"Your panes are back.", or "Not every pane could be put back." when one of them
+is gone or something else has been opened there since.
 
 The data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current

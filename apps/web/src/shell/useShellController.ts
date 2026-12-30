@@ -57,6 +57,7 @@ import {
   filesCloseTabScope,
 } from "../checkout/filesCloseGuard";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
+import { layoutReplay } from "./layoutReplay";
 import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 import {
   ShellPolicyRejected,
@@ -287,6 +288,12 @@ type WorkspaceIntent =
       readonly projectId?: ProjectId;
     }
   | { readonly kind: "reset-layout" }
+  /** One step of putting back the panes a reset replaced (see `layoutReplay`). */
+  | {
+      readonly kind: "replay-layout";
+      readonly operation: WorkspaceOperation;
+      readonly message: string;
+    }
   | {
       readonly kind: "resize-split";
       readonly ratio: SplitRatio;
@@ -335,6 +342,10 @@ export function useShellController(options: ShellControllerOptions) {
   // when this render's snapshot is already stale.
   const contentTabsRef = useRef(contentTabs);
   contentTabsRef.current = contentTabs;
+  /** The workspace and pane tabs the last pane layout reset replaced, for its Undo. */
+  const replacedLayout = useRef<
+    { readonly workspace: WindowWorkspace; readonly tabs: WorkspaceContentTabs } | undefined
+  >(undefined);
   const contentStorageKey = workspaceContentStorageKey(options.serverUrl, options.windowId);
   const contentOwner = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -1402,8 +1413,57 @@ export function useShellController(options: ShellControllerOptions) {
     await enqueueMutation({ kind: "workspace", intent: { kind: "clear-focus" } });
   }
 
-  function resetActiveLayout(): Promise<boolean> {
-    return enqueueMutation({ kind: "workspace", intent: { kind: "reset-layout" } });
+  async function resetActiveLayout(): Promise<boolean> {
+    const before = committedShell.current?.workspace;
+    const tabs = contentTabsRef.current;
+    const reset = await enqueueMutation({ kind: "workspace", intent: { kind: "reset-layout" } });
+    // A second Reset finds one start pane and leaves the first one's panes to undo.
+    if (reset && before !== undefined && !isStartPane(before.layouts[before.activeMode]))
+      replacedLayout.current = { workspace: before, tabs };
+    return reset;
+  }
+
+  /**
+   * Puts the panes the last reset replaced back, one ordinary open or split at
+   * a time. Resolves to `false` when the person has opened something in that
+   * mode since, or when the host refused one of them; what came back stays.
+   */
+  async function undoLayoutReset(): Promise<boolean> {
+    const replaced = replacedLayout.current;
+    const now = committedShell.current?.workspace;
+    replacedLayout.current = undefined;
+    if (replaced === undefined || now === undefined) return false;
+    const mode = replaced.workspace.activeMode;
+    const start = now.layouts[mode];
+    if (now.activeMode !== mode || start.kind !== "pane" || !isStartPane(start)) return false;
+    const steps = layoutReplay({
+      mode,
+      layout: replaced.workspace.layouts[mode],
+      activePaneId: replaced.workspace.activePaneIds[mode],
+      startPaneId: start.paneId,
+    });
+    for (const [index, operation] of steps.entries()) {
+      // One sentence for the whole of it: a screen reader need not hear each pane.
+      const message = index === steps.length - 1 ? "Pane layout put back." : "";
+      if (
+        !(await enqueueMutation({
+          kind: "workspace",
+          intent: { kind: "replay-layout", operation, message },
+        }))
+      )
+        return false;
+    }
+    // The files and previews opened in a pane are its tabs, kept by this window.
+    const first = firstPane(replaced.workspace.layouts[mode]).paneId;
+    setContentTabs((current) => {
+      const next = new Map(current);
+      for (const [paneId, tabs] of replaced.tabs) {
+        const target = String(paneId) === String(first) ? start.paneId : paneId;
+        if (next.has(target)) next.set(target, tabs);
+      }
+      return next;
+    });
+    return true;
   }
 
   async function resetNativeBounds(): Promise<void> {
@@ -1503,6 +1563,7 @@ export function useShellController(options: ShellControllerOptions) {
     previewSplitResize,
     replacePaneSurface,
     resetActiveLayout,
+    undoLayoutReset,
     resetNativeBounds,
     retry: () => load("retry"),
     setMode,
@@ -2032,6 +2093,8 @@ function createWorkspaceMutation(
         operation: { kind: "reset-mode", mode },
         message: "Pane layout reset.",
       };
+    case "replay-layout":
+      return { operation: intent.operation, message: intent.message };
   }
 }
 
@@ -2156,6 +2219,10 @@ function threadTargetPane(
 
 function firstPane(layout: WorkspaceLayoutNode): WorkspacePane {
   return layout.kind === "pane" ? layout : firstPane(layout.first);
+}
+
+function isStartPane(layout: WorkspaceLayoutNode): boolean {
+  return layout.kind === "pane" && layout.surface.kind === "welcome";
 }
 
 function findPane(layout: WorkspaceLayoutNode, paneId: PaneId): WorkspacePane | undefined {

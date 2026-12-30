@@ -86,6 +86,7 @@ export interface ShellSettingsSurfaceProps {
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   readonly onDeepLinkApplied: () => void;
   readonly onResetLayout: () => void | Promise<boolean>;
+  readonly onUndoLayoutReset?: () => Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | void;
@@ -204,6 +205,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.lastPage === undefined ? {} : { lastPage: props.lastPage })}
           onDeepLinkApplied={props.onDeepLinkApplied}
           onResetLayout={props.onResetLayout}
+          {...(props.onUndoLayoutReset === undefined
+            ? {}
+            : { onUndoLayoutReset: props.onUndoLayoutReset })}
           onResetNativeBounds={props.onResetNativeBounds}
           onSearchChange={props.onSearchChange}
           onSettingsChange={props.onSettingsChange}

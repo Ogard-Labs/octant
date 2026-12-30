@@ -369,6 +369,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       lastPage={controller.lastSettingsPage}
       onDeepLinkApplied={controller.clearPendingSettingsDeepLink}
       onResetLayout={controller.resetActiveLayout}
+      onUndoLayoutReset={controller.undoLayoutReset}
       onResetNativeBounds={controller.resetNativeBounds}
       onSearchChange={controller.setSettingsSearch}
       onSettingsChange={controller.updateSettings}
