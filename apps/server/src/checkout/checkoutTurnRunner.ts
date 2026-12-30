@@ -903,10 +903,12 @@ export class CheckoutTurnRunner {
                 // "not-confirmed" status used to hold every tool-using turn in
                 // "waiting" after the provider had completed, which also dropped
                 // the resume cursor so the next turn started with no memory.
+                // Of the claimed changes, only "waiting" is a check that should
+                // have answered and did not. "not-confirmed" is a folder no Git
+                // here can check, and a turn that finished there has not failed.
                 if (
                   claimsMutation(sanitizedEvent) &&
-                  normalized.reconciliation !== undefined &&
-                  normalized.reconciliation.status !== "confirmed"
+                  normalized.reconciliation?.status === "waiting"
                 ) {
                   unresolvedReconciliation = true;
                 }

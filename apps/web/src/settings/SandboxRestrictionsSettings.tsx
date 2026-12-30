@@ -358,7 +358,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 focused={props.focusedSetting === "sandbox-restrictions"}
                 label="Applies to"
                 description="Which threads these protections are for."
-                more="A thread's own choice counts first, then its Project's, then the one for General threads or Folder threads."
+                more="A thread's own choice counts first, then its Project's, then the one for General threads or Folder threads. None of them takes away a question an agent has to ask you."
               >
                 <OctantSelectField
                   aria-label="Sandbox policy scope"
@@ -380,8 +380,8 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     {snapshot.legacyStrict === true
                       ? "An earlier choice protects Full access here"
                       : `Strict is ${snapshot.strict === true ? "on" : "off"} here`}
-                    , {STRICT_SOURCE_WORDS[snapshot.strictSource ?? "default"]}. Saved protections
-                    apply only while Strict is on, and a required approval still asks.
+                    , {STRICT_SOURCE_WORDS[snapshot.strictSource ?? "default"]}. The protections
+                    below work only while Strict is on.
                   </span>
                   {snapshot.enrollmentEnabled === false ? (
                     <span>
@@ -392,8 +392,8 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   {snapshot.running ? (
                     <span>
                       {" "}
-                      Running work keeps the protections it started with. Stop the affected turn or
-                      terminal and start a new one to use a change.
+                      Work that is running keeps what it started with. Stop it and start again to
+                      use a change.
                     </span>
                   ) : null}
                 </OctantAlert>
@@ -414,24 +414,24 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   <SettingRow
                     settingId="sandbox-policy-summary"
                     scope={rowScope}
-                    label="Effective protection"
+                    label="In force now"
                     description={snapshot.summary}
                   >
                     <span className="oct-meta">
                       {snapshot.running
                         ? snapshot.activeStrict === undefined
-                          ? "Multiple running protection states"
+                          ? "Differs between running threads"
                           : snapshot.activeStrict === true
                             ? snapshot.activeLegacyStrict
-                              ? "Legacy sandbox active"
-                              : "Strict active"
-                            : "Strict off for this turn"
+                              ? "Legacy sandbox on for running work"
+                              : "Strict on for running work"
+                            : "Strict off for running work"
                         : snapshot.strict === true
                           ? snapshot.legacyStrict
                             ? "Legacy sandbox on"
                             : "Strict on"
                           : "Strict off"}
-                      {snapshot.pending === true ? " · changes pending" : ""}
+                      {snapshot.pending === true ? " · a change waits for new work" : ""}
                     </span>
                   </SettingRow>
                   <SettingRow
@@ -523,7 +523,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     description="With Strict on, what agents run cannot write outside the allowed folders."
                   >
                     <span className="oct-meta">
-                      {snapshot.strict === true ? "Strict boundary" : "Saved for Strict"}
+                      {snapshot.strict === true ? "In force" : "Off while Strict is off"}
                     </span>
                   </SettingRow>
                   <SettingRow
@@ -657,11 +657,11 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-credentials"
                     scope={rowScope}
                     label="Personal files and credentials"
-                    description="With Strict on, the files listed under Protected files stay protected."
+                    description="With Strict on, no agent can open what Protected files lists above."
                     more="Each provider still signs in its own way. A saved credential command still asks you to approve each run, and the account it uses, in Password manager."
                   >
                     <span className="oct-meta">
-                      {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}
+                      {snapshot.strict === true ? "In force" : "Off while Strict is off"}
                     </span>
                   </SettingRow>
                   {/* The limitations are reference: one fold row, closed, the
@@ -797,7 +797,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                           void change({ kind: "inherit-policy", scope: snapshot.scope })
                         }
                       >
-                        Use inherited policy
+                        Clear the choice made here
                       </OctantButton>
                       <OctantButton
                         disabled={held}
@@ -805,7 +805,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                           void change({ kind: "set-policy", scope: snapshot.scope, policy: draft })
                         }
                       >
-                        {busy ? "Saving…" : "Save sandbox restrictions"}
+                        {busy ? "Saving…" : "Save protections"}
                       </OctantButton>
                     </div>
                   </SettingRow>

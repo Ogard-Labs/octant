@@ -130,7 +130,9 @@ export interface CanvasSharePanelProps {
   readonly resolveDesignPage?: (path: string) => string;
   /** Closes the dialog the panel stands in; absent, the panel offers no Cancel. */
   readonly onClose?: () => void;
-  /** What else the dialog lists over its answers: this artifact's public links. */
+  /** Opens Export, to send a copy to somebody; absent where nothing can be exported. */
+  readonly onExport?: () => void;
+  /** What else reaches other people: this artifact's public links. */
   readonly children?: ReactNode;
   /** Mint snapshot/export ids; defaults to `crypto.randomUUID`. Injectable for tests. */
   readonly newId?: () => string;
@@ -260,7 +262,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
       if (!isCurrent()) return;
       setRun(
         result.kind === "accepted"
-          ? { kind: "done", text: "Snapshot shared." }
+          ? { kind: "done", text: "Snapshot kept." }
           : { kind: "failed", text: safeCanvasShareDenialReason(result.denialCode) },
       );
       if (result.kind === "accepted") {
@@ -343,13 +345,34 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
   return (
     <section className="canvas-share" aria-label="Artifact sharing">
       <OctantDialogHeader
-        description={`Keeps a read-only snapshot of this version on ${computer}. Nothing is uploaded, and there is no link.`}
+        description={`Give somebody a copy, or keep a snapshot on ${computer} for yourself.`}
         descriptionId="canvas-share-description"
         title="Share"
         titleId="canvas-share-title"
       />
+      {props.onExport === undefined && props.children == null ? null : (
+        <section aria-labelledby="canvas-share-others" className="canvas-share__part">
+          <h3 className="canvas-share__part-title" id="canvas-share-others">
+            For other people
+          </h3>
+          {props.children}
+          {props.onExport === undefined ? null : (
+            <div className="canvas-share__export">
+              <span className="canvas-share__note">A file or a page they can open.</span>
+              <OctantButton onClick={props.onExport} size="sm" type="button" variant="outline">
+                Export a copy…
+              </OctantButton>
+            </div>
+          )}
+        </section>
+      )}
+      <h3 className="canvas-share__part-title">For you, on {computer}</h3>
       {props.overview.sharingEnabled ? (
         <div className="canvas-share__form">
+          <p className="canvas-share__note">
+            A read-only snapshot of this version, without passwords, file paths or live sources.
+            Nothing is uploaded, and only you can open it.
+          </p>
           <div className="canvas-share__terms">
             <label className="canvas-share__field">
               <span>Name</span>
@@ -376,10 +399,6 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               />
             </label>
           </div>
-          <p className="canvas-share__note">
-            Only you, signed in on {computer}, can open it. Passwords, file paths and live sources
-            are left out.
-          </p>
           <label className="canvas-share__consent">
             <OctantCheckbox
               checked={acknowledgedSnapshot}
@@ -453,10 +472,11 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         working={working}
       />
       <AccessLog overview={props.overview} />
-      {props.children}
       <OctantDialogFooter
         reason={
-          props.overview.sharingEnabled && !consented ? "Tick the boxes to share." : undefined
+          props.overview.sharingEnabled && !consented
+            ? "Tick the boxes to keep a snapshot."
+            : undefined
         }
         reasonId="canvas-share-reason"
       >
@@ -480,7 +500,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               void share();
             }}
           >
-            Share snapshot
+            Keep snapshot
           </OctantButton>
         ) : null}
       </OctantDialogFooter>
@@ -785,13 +805,7 @@ function ShareList(props: {
   readonly onRevoke: (snapshot: CanvasShareSnapshotSummary) => void;
   readonly working: boolean;
 }) {
-  if (props.snapshots.length === 0) {
-    return (
-      <p className="canvas-share__note" data-testid="canvas-share-empty">
-        Nothing is shared from this artifact.
-      </p>
-    );
-  }
+  if (props.snapshots.length === 0) return null;
   return (
     <ul className="canvas-share__list" data-testid="canvas-share-list">
       {props.snapshots.map((snapshot) => (
@@ -804,7 +818,7 @@ function ShareList(props: {
             )}
             <span>
               {snapshot.status === "active"
-                ? `Shared until ${formatMoment(snapshot.expiresAt)}`
+                ? `Kept until ${formatMoment(snapshot.expiresAt)}`
                 : snapshot.status === "revoked"
                   ? "Revoked"
                   : "Expired"}

@@ -591,6 +591,13 @@ host that could miss the handoff evidence.
   automatic source allowance, revives an ambiguous active launch, adopts newer
   input or silently widens authority. Changed definitions require a new manual
   decision through Run now; one-shot same-thread follow-ups are not retried.
+- **Whose turn a run is.** A run the person starts or confirms acts for their
+  window when that window shows the run's Project. When it does not, as on the
+  Automations page before the Project is opened and on a paired phone, the run
+  acts for the host at its stored level, as a scheduled run does. A sign-in that
+  refuses unattended runs always acts for the person's window, so a window that
+  does not show the Project is told to open it first: that run fails before any
+  thread exists, the automation stays on, and Retry starts it again.
 - **Authority ceiling.** A definition captures an execution profile (an existing
   agent profile: provider, model, policy, permission persistence) and an
   authority snapshot whose effective authority never widens the requested one
@@ -1085,6 +1092,13 @@ host that could miss the handoff evidence.
   its turn ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
   The contract refuses the name on any other target or mode, and the host
   refuses it unless the thread coordinates and the Project keeps the playbook.
+- **After a restart.** The host forgets where every Code checkout stands when it
+  starts, until something looks at it. Before it judges a run, a file trigger or
+  an event trigger, it looks at the automation's own checkout itself, so an
+  automation whose folder is there runs on time with no window open. A folder
+  that is gone still pauses the automation with its reason. Automations that
+  share an event source keep its events unread until each has had that one look,
+  and a folder that is gone holds nothing back after it.
 - **Follow-up revalidation.** At fire time, after the routine checks above, the
   host checks the thread itself and refuses with a typed reason rather than
   adapting: `thread-unavailable` when the thread is gone, archived, or in

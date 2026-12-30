@@ -10,7 +10,7 @@ import {
   type ThreadId,
   type CodeCheckoutId,
 } from "@octant/contracts";
-import { parseUnifiedDiff, diffSourceLines } from "@octant/domain";
+import { parseUnifiedDiff, diffSourceLines, type ParsedDiffFile } from "@octant/domain";
 import { deriveCodeFileId } from "./codeFileIdentity";
 
 export interface RetainedCodeReview {
@@ -21,6 +21,28 @@ export interface RetainedCodeReview {
   readonly text: string;
 }
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * What one side of a file's comparison holds, its line numbers included:
+ * identical text at another line cannot alias this anchor.
+ */
+function comparedSideDigest(file: ParsedDiffFile, side: "original" | "modified"): string {
+  return digest(JSON.stringify({ path: file.path, side, lines: diffSourceLines(file, side) }));
+}
+
+/** Whether a file's comparison still holds exactly what a comment was written on. */
+export function comparedSideUnchanged(
+  diff: string,
+  finding: Pick<CodeReviewFinding, "path" | "fileDigest" | "anchor">,
+): boolean {
+  const file = parseUnifiedDiff(diff).find((candidate) => candidate.path === finding.path);
+  return (
+    file !== undefined &&
+    !file.binary &&
+    finding.anchor !== undefined &&
+    comparedSideDigest(file, finding.anchor.side) === finding.fileDigest
+  );
+}
 
 /** A real source line in a captured hunk, never a reconstructed Monaco row number. */
 export function retainedReviewTarget(
@@ -44,8 +66,7 @@ export function retainedReviewTarget(
   const lines = diffSourceLines(file, input.side);
   const at = lines.findIndex((line) => line.line === input.line);
   if (at < 0) return undefined;
-  // The line map is part of the identity: identical text at another line cannot alias this anchor.
-  const fileDigest = digest(JSON.stringify({ path: file.path, side: input.side, lines }));
+  const fileDigest = comparedSideDigest(file, input.side);
   const target = decodeCodeReviewTarget({
     fileId: deriveCodeFileId(input.threadId, input.checkoutId, file.path),
     path: file.path,

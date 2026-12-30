@@ -33,7 +33,7 @@ import {
   subscriptionDescriptorIdOf,
   supportsProviderCliUpdate,
 } from "@octant/domain";
-import { Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
+import { Check, ChevronDown, ChevronLeft, ChevronUp, Ellipsis, Plus } from "../ui/icons";
 import {
   useCallback,
   useContext,
@@ -1422,8 +1422,8 @@ function ProviderRow(props: ProviderRowProps) {
             <div>
               <h4 className="oct-section-label">Data handling</h4>
               <p className="oct-row-detail">
-                Mark what keeps data in the EU, or stores none of it (zero data retention, ZDR). A
-                Project can require one of the two.
+                Your own labels, none until you add them: EU for what keeps data in the EU, ZDR for
+                what stores none of it (zero data retention). A Project can require one of the two.
               </p>
             </div>
             <div className="provider-data-tags__controls">
@@ -2926,7 +2926,11 @@ function DataTagButton(props: {
       type="button"
       variant={props.selected ? "secondary" : "ghost"}
     >
-      {props.selected ? <Check aria-hidden="true" size={12} /> : null}
+      {props.selected ? (
+        <Check aria-hidden="true" size={12} />
+      ) : (
+        <Plus aria-hidden="true" size={12} />
+      )}
       {props.tag.toUpperCase()}
     </OctantButton>
   );

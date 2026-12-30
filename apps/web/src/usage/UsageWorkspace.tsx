@@ -4,7 +4,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { displayModelName } from "../providers/providerModelLabel";
-import { UsageQualityLine } from "./UsageQualityLine";
+import { UsageQualityLine, TOKEN_COUNT_WORDS } from "./UsageQualityLine";
 import { formatCacheHit } from "@octant/domain";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
@@ -15,7 +15,6 @@ import type {
   UsageDetailRow,
   UsageDimensionSource,
   UsageHostCoverage,
-  UsageQuality,
   UsageQueryFilter,
   ProviderInstance,
 } from "@octant/contracts";
@@ -81,14 +80,6 @@ const RANGE_PRESETS: ReadonlyArray<{ readonly value: RangePreset; readonly label
   { value: "90d", label: "Last 90 days" },
   { value: "all", label: "All recorded usage" },
 ];
-
-const QUALITY_WORDS: Readonly<Record<UsageQuality, string>> = {
-  exact: "Exact",
-  estimated: "Estimated",
-  reconciled: "Reconciled",
-  stale: "Stale",
-  unavailable: "Unavailable",
-};
 
 const DIMENSION_WORDS: Readonly<Record<UsageAttributionDimension, string>> = {
   provider: "Provider instance",
@@ -782,7 +773,7 @@ function DetailSection(props: {
               <th scope="col">Project</th>
               <th scope="col">Thread</th>
               <th scope="col">Kind of request</th>
-              <th scope="col">Measurement</th>
+              <th scope="col">Token count</th>
               <th scope="col">Planned input</th>
               <th scope="col">Actual input</th>
               <th scope="col">Output</th>
@@ -832,7 +823,7 @@ function DetailSection(props: {
                   })()}
                 </td>
                 <td>{usageKindLabel(row.requestShape)}</td>
-                <td>{QUALITY_WORDS[row.quality]}</td>
+                <td>{TOKEN_COUNT_WORDS[row.quality]}</td>
                 <td>{row.plannedInputTokens?.toLocaleString("en") ?? "Unavailable"}</td>
                 <td>{row.inputTokens.toLocaleString("en")}</td>
                 <td>{row.outputTokens.toLocaleString("en")}</td>

@@ -592,6 +592,17 @@
   flex: 1;
 }
 
+/* The unchanged lines between two parts, as the unified list names them. */
+.code-diff-pane__gap {
+  background: var(--oct-surface);
+}
+
+.monaco-editor .code-diff-pane__gap-label {
+  color: var(--oct-meta);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-xs);
+}
+
 @container workspace (max-width: 640px) {
   .code-diff-pane__body {
     flex-direction: column;
@@ -1352,8 +1363,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
 }
 
-/* A long branch goes on to a second line. The Branch row below ends in an
-   ellipsis, so this is where the whole name is read. */
+/* A long branch goes on to a second line. The Branch row below has one line and
+   may end in an ellipsis, so this is where the whole name is read. */
 .code-where__choice-place {
   overflow-wrap: anywhere;
   /* A button keeps its label on one line; this one may take two. */
@@ -1404,7 +1415,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-where__row-value-text {
   min-width: 0;
-  max-width: 11rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1557,20 +1567,42 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 /* The counts lead and keep their whole text; where the checks and findings
-   do not fit beside them they take a second line, words and all. */
+   do not fit beside them they take a second line, words and all. What the
+   line ends with (Commit) stays at the end of the first. */
 .code-diff-pane__status {
   display: flex;
   min-height: var(--oct-pane-header-h);
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--oct-space-3);
+  align-items: flex-start;
+  gap: var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-4);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+
+.code-diff-pane__summary {
+  display: flex;
+  min-width: 0;
+  min-height: 28px;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--oct-space-3);
+}
+
+.code-diff-pane__end {
+  display: inline-flex;
+  min-height: 28px;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+.code-diff-pane__end:empty {
+  display: none;
 }
 
 .code-diff-pane__totals {
@@ -1684,9 +1716,10 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 /* Over a narrow stack a short list says what the files' own headers say just
-   under it. It earns its place once the files no longer fit one look. */
+   under it. It earns its place once the files no longer fit one look. Side by
+   side shows one file at a time, so there the list is the way to the others. */
 @container workspace (max-width: 839px) {
-  .code-diff-pane__files:not(:has(li:nth-child(6))) {
+  .code-diff-pane__files:not(:has(li:nth-child(6))):not(:has(+ .code-diff-pane__detail)) {
     display: none;
   }
 }
@@ -1707,12 +1740,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Bars never shrink and content never covers them: the review's status row
    keeps its height whatever the pane's width or height, and the files and
    diffs below scroll inside themselves. The controls a pane bar does not host
-   end the status line (a row of their own held a lone "⋯"); they keep their
-   width while the marks before them shorten. */
-.code-diff-pane__trail > .code-diff-pane__controls {
-  flex: none;
-}
-
+   end the status line: a row of their own held a lone "⋯". */
 .git-history__toolbar {
   flex: none;
 }

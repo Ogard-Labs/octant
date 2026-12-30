@@ -53,7 +53,10 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
 
   return (
     <section aria-label="Navigator" id="settings-navigator-assistant">
-      <SettingsSection title="Navigator">
+      <SettingsSection
+        description="Navigator is the assistant you ask about all your work. It can also start threads and change settings for you."
+        title="Navigator"
+      >
         <div className="setgroup">
           <SettingRow
             atDefault={props.settings.avatar == null && props.settings.avatarColor == null}
@@ -72,7 +75,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
             />
           </SettingRow>
           <SettingRow
-            description="Navigator never picks one for you, so it stays off until you do."
+            description="The model Navigator answers with; Navigator is off until you choose one."
             focused={props.focusedSetting === settingId("default-model")}
             label="Default model"
             scope="app"

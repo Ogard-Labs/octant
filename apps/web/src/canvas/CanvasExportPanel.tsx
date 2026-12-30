@@ -68,6 +68,10 @@ export interface CanvasExportPanelProps {
   readonly folder?: CanvasExportFolderState;
   /** Called after a folder was chosen, so the offers are read again. */
   readonly onExportFolderChosen?: () => void;
+  /** The destination already chosen when the dialog opens, as from Share. */
+  readonly startTarget?: string;
+  /** Whether this host can publish links at all, so a missing Public link means it is off. */
+  readonly publicLinks?: boolean;
   /** An Update from Share may replace only this public link. */
   readonly updateLink?: string;
   /** Closes the dialog without exporting; absent, the form offers no Cancel. */
@@ -183,6 +187,7 @@ function ExportForm(props: CanvasExportPanelProps) {
   const [targetId, setTargetId] = useState<string>(
     () =>
       fixedTarget ??
+      props.startTarget ??
       targets.find((target) => target.targetId === FOLDER_TARGET && takes(target))?.targetId ??
       "",
   );
@@ -731,6 +736,14 @@ function ExportForm(props: CanvasExportPanelProps) {
                 />
               </label>
               {folderRow}
+              {props.publicLinks === true &&
+              frames === undefined &&
+              !targets.some((target) => String(target.targetId) === "public-link") ? (
+                <p className="canvas-export__note" data-testid="canvas-export-no-public-link">
+                  Public links are off. Turn them on in Settings › Computers &amp; devices › Public
+                  links.
+                </p>
+              ) : null}
               {/* The menu names every destination; under it stand only the ones
                   that cannot be used yet, each with why, said once. */}
               {held.length === 0 ? null : (

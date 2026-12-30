@@ -237,7 +237,7 @@ export function RemoteSetupChecks(props: {
               : servers === undefined && !loadFailed
                 ? "Loading registered servers…"
                 : servers !== undefined && servers.length === 0
-                  ? "Register a server under Your servers first, then check it here."
+                  ? "Add a server under Your servers first, then check it here."
                   : "The SSH alias and login user registered under Your servers."
           }
           htmlFor={`${id}-server`}

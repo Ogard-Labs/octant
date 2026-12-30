@@ -32,6 +32,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { IntegrationServiceCard, IntegrationServiceStatus } from "./IntegrationServiceCard";
 import {
   SettingRow,
+  SettingsEmptyRow,
   SettingsFactList,
   SettingsSection,
   SettingsState,
@@ -87,9 +88,12 @@ const STATE_TONES: Readonly<
  */
 const LINEAR_SIGN_IN_UNAVAILABLE =
   "Linear sign-in is not set up on this computer. Open Manage and add a personal API key to connect.";
+/** The same reason inside the opened panel, which holds the key's own field below. */
+const LINEAR_SIGN_IN_UNAVAILABLE_HERE =
+  "Linear sign-in is not set up on this computer. Add a personal API key below to connect.";
 
 function remediationText(remediation: string): string {
-  return /\bOCTANT_[A-Z0-9_]+\b/.test(remediation) ? LINEAR_SIGN_IN_UNAVAILABLE : remediation;
+  return /\bOCTANT_[A-Z0-9_]+\b/.test(remediation) ? LINEAR_SIGN_IN_UNAVAILABLE_HERE : remediation;
 }
 
 function accountIsConnected(entry: IntegrationAccountEntry): boolean {
@@ -484,14 +488,10 @@ export function LinearConnectionSettings({
               : remediationText(multi.remediation)}
           </SettingsState>
         ) : accounts.length === 0 ? (
-          <>
-            <SettingsFactList facts={[{ label: "State", value: STATE_LABELS.unauthorized }]} />
-            {multi.remediation === undefined ? (
-              <p className="settings-section-line">Connect Linear to authorize this computer.</p>
-            ) : (
-              <p className="settings-section-line">{remediationText(multi.remediation)}</p>
-            )}
-          </>
+          // The card above already says what is missing; this says only where.
+          <SettingsEmptyRow>
+            None yet. Connect one, or add a personal API key, below.
+          </SettingsEmptyRow>
         ) : (
           <div className="setgroup">
             {accounts.map((entry) => {
@@ -568,7 +568,11 @@ export function LinearConnectionSettings({
       <SettingsSection title="Connection">
         <div className="setgroup">
           <SettingRow
-            description="Connect another Linear account, or refresh what Octant sees."
+            description={
+              anyAccountStored
+                ? "Connect another Linear account, or refresh what Octant sees."
+                : "Connect a Linear account, or refresh what Octant sees."
+            }
             focused={focusedId === "linear-connection"}
             label="Connection"
             labelledBySection

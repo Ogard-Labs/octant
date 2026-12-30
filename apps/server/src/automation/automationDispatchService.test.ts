@@ -4,6 +4,7 @@ import { join, dirname } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  decodeWindowId,
   deriveAutomationOccurrenceKey,
   decodeAutomationThreadDefinition,
   decodeAutomationId,
@@ -1277,6 +1278,86 @@ describe("AutomationDispatchService", () => {
       expect.objectContaining({ scopeId: confirmedWindowId }),
     );
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
+  it.each([
+    { shows: false, unattended: true, scope: "host" },
+    { shows: true, unattended: true, scope: "window" },
+    { shows: true, unattended: false, scope: "window" },
+  ] as const)(
+    "launches a run a person started for the $scope when the window shows its Project: $shows, and unattended runs are allowed: $unattended",
+    async ({ shows, unattended, scope }) => {
+      const session = openSession();
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      const windowId = "00000000-0000-4000-8000-000000000099" as never;
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationFolderDispatchPort(),
+        capacity: alwaysAdmit(),
+        confirmedScopeShowsProject: () => shows,
+        ...(unattended
+          ? {}
+          : {
+              personalSignInRefusals: () => ({
+                refusesUnattendedRuns: "Confirm before running unattended.",
+                routineConfirmation: "prompt-human" as const,
+              }),
+            }),
+        resolveFacts: () => matchingFacts(definition),
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await dispatcher.dispatchNow(definition.id, run.id, windowId);
+
+      expect(code.launch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopeId: scope === "window" ? windowId : ROUTINE_HOST_SCOPE_ID,
+        }),
+      );
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+      session.connection.close();
+    },
+  );
+
+  it("ends a run on a sign-in that needs the person, before any thread, when the window does not show its Project", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const code = createCodePort();
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationFolderDispatchPort(),
+      capacity: alwaysAdmit(),
+      confirmedScopeShowsProject: () => false,
+      personalSignInRefusals: () => ({
+        refusesUnattendedRuns: "Confirm before running unattended.",
+        routineConfirmation: "prompt-human" as const,
+      }),
+      resolveFacts: () => matchingFacts(definition),
+      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+    });
+
+    await dispatcher.dispatchNow(
+      definition.id,
+      run.id,
+      "00000000-0000-4000-8000-000000000099" as never,
+    );
+
+    expect(code.create).not.toHaveBeenCalled();
+    expect(code.launch).not.toHaveBeenCalled();
+    expect(session.projection.getRun(run.id)).toMatchObject({
+      lifecycle: "failed",
+      failure: { message: expect.stringContaining("Open the Project in this window") },
+    });
+    // The automation stays on for its next run, and Retry is offered.
+    expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("enabled");
     session.connection.close();
   });
 
@@ -3784,6 +3865,75 @@ describe("routines on a Project on a server", () => {
     const after = session.projection.getRun(run.id);
     expect(after?.failure?.reason).toBe("binding-mismatch");
     expect(after?.failure?.message).toMatch(/server is no longer registered/);
+    session.connection.close();
+  });
+
+  it.each([
+    ["starts the run and stays on when the folder is there", true],
+    ["pauses with the reason when the folder is gone", false],
+  ] as const)(
+    "looks at a Code automation's folder before it judges the first run after a restart, and %s",
+    async (_label, folderThere) => {
+      const session = openSession();
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      // A restart leaves the checkout unknown until something looks at it.
+      let known = false;
+      const recheckBoundFolder = vi.fn(async () => {
+        known = folderThere;
+      });
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationFolderDispatchPort(),
+        capacity: alwaysAdmit(),
+        resolveFacts: () => ({ ...matchingFacts(definition), codeBindingMatches: known }),
+        recheckBoundFolder,
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await dispatcher.dispatchNow(definition.id, run.id);
+
+      expect(recheckBoundFolder).toHaveBeenCalledWith(definition.binding);
+      expect(code.launch).toHaveBeenCalledTimes(folderThere ? 1 : 0);
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe(folderThere ? "running" : "failed");
+      expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe(
+        folderThere ? "enabled" : "paused",
+      );
+      session.connection.close();
+    },
+  );
+
+  it("starts one thread when Run now and the scheduler offer the same run while the folder is looked at", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const code = createCodePort();
+    const looks: Array<() => void> = [];
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationFolderDispatchPort(),
+      capacity: alwaysAdmit(),
+      resolveFacts: () => matchingFacts(definition),
+      recheckBoundFolder: () => new Promise((resolve) => looks.push(resolve)),
+      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+    });
+
+    const both = [
+      dispatcher.dispatchNow(definition.id, run.id, decodeWindowId(nextUuid())),
+      dispatcher.dispatchNow(definition.id, run.id),
+    ];
+    await vi.waitFor(() => expect(looks).toHaveLength(2));
+    for (const seen of looks) seen();
+    await Promise.all(both);
+
+    expect(code.create).toHaveBeenCalledTimes(1);
+    expect(code.launch).toHaveBeenCalledTimes(1);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
 

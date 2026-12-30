@@ -108,15 +108,33 @@ function ThreadRows(props: {
   // A note every turn carries ("Speed was not measured…") is said once, under
   // the turns, instead of under each of them.
   const sharedNotes = props.open ? notesOfEveryTurn(props.row.turns) : [];
+  const uncounted = !props.columns.some((column) =>
+    props.row.stats.some((stat) => stat.key === column),
+  );
   return (
     <>
       <tr className="usage-thread-metrics__summary">
         <th id={headingId} scope="row">
           <UsageName id={props.row.threadId} kind={kind} />
         </th>
-        {props.columns.map((column) => {
+        {uncounted && props.columns.length > 0 ? (
+          <td className="usage-thread-metrics__uncounted" colSpan={props.columns.length}>
+            {props.row.turns.length > 0 &&
+            props.row.turns.every((turn) => turn.stopReason === "failed")
+              ? "Failed before anything was counted"
+              : "Nothing was reported"}
+          </td>
+        ) : null}
+        {(uncounted ? [] : props.columns).map((column) => {
           const stat = props.row.stats.find((candidate) => candidate.key === column);
-          if (stat === undefined) return <td key={column} />;
+          if (stat === undefined) {
+            return (
+              <td className="usage-thread-metrics__missing" key={column}>
+                <span aria-hidden="true">–</span>
+                <span className="visually-hidden">Not reported</span>
+              </td>
+            );
+          }
           return (
             <td
               key={column}

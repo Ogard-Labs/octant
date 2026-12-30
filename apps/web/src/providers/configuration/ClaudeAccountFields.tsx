@@ -11,6 +11,7 @@ import {
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { CopyButton } from "../../settings/CopyCommand";
 import { SettingRow } from "../../settings/primitives";
 import { CLAUDE_ACCOUNT_ACCENT_LABELS } from "./claudeAccountValues";
@@ -293,10 +294,11 @@ function ProviderAccountSettingsFields(props: {
           scope="host"
           settingId={`${props.settingPrefix}-auth-login`}
         >
-          <OctantInput
+          <OctantTextarea
             aria-label="Account sign-in command"
-            className="settings-view__text-input"
+            className="provider-command-field"
             readOnly
+            rows={1}
             value={signInCommand}
           />
           <CopyButton label="Copy sign-in command" text={signInCommand} />
@@ -309,10 +311,11 @@ function ProviderAccountSettingsFields(props: {
           scope="host"
           settingId={`${props.settingPrefix}-auth-status`}
         >
-          <OctantInput
+          <OctantTextarea
             aria-label="Account status command"
-            className="settings-view__text-input"
+            className="provider-command-field"
             readOnly
+            rows={1}
             value={statusCommand}
           />
           <CopyButton label="Copy sign-in check command" text={statusCommand} />

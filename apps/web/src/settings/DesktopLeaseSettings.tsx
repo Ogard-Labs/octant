@@ -133,7 +133,8 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-leases-per-thread"
           label="Desktops per thread"
-          description="How many desktops one thread may have at once; lowering it ends none."
+          description="How many desktops one thread may have open at once."
+          more="Lowering this closes none that are already open."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-per-thread"}
         >

@@ -84,6 +84,8 @@ export interface MobileThreadRuntimeFacts {
   readonly waitingSince?: string | undefined;
   /** That wait is for its coordinator, which it asked something, so it has not finished. */
   readonly waitingForCoordinator?: true | undefined;
+  /** Its own agents still work or will start by themselves, so it has not finished. */
+  readonly waitingForAgents?: true | undefined;
   /** Host-derived concise coordinator progress line; absent for ordinary threads. */
   readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
   readonly routineBackgroundOnly?: true | undefined;
@@ -203,6 +205,7 @@ export interface MobileInboxRow {
   readonly limited?: { readonly resetsAt?: string };
   readonly waitingSince?: string;
   readonly waitingForCoordinator?: true;
+  readonly waitingForAgents?: true;
   /** How far the thread's own activity has come, as its computer's journal position. */
   readonly lastSequence?: number;
   /**
@@ -320,6 +323,7 @@ function runtimeFacts(
   | "limited"
   | "waitingSince"
   | "waitingForCoordinator"
+  | "waitingForAgents"
   | "coordinatorProgress"
   | "routineBackgroundOnly"
   | "notableLastSequence"
@@ -338,6 +342,7 @@ function runtimeFacts(
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
+    ...(report.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
     ...(report.coordinatorProgress === undefined
       ? {}
       : { coordinatorProgress: report.coordinatorProgress }),

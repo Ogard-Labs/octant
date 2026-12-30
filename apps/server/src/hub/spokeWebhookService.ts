@@ -863,7 +863,7 @@ export class SpokeWebhookService {
                   ...(endpoint.scheme === "hmac-sha256"
                     ? {
                         note: {
-                          text: "The sender signs only the body, not its headers or query. Set a key below, so a captured delivery sent again starts nothing.",
+                          text: `The sender signs only the body, not its headers or query. Fill in “${WEBHOOK_KEY_LABELS[AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER]}” below, so a captured delivery sent again starts nothing.`,
                           untilFilled: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
                         },
                       }

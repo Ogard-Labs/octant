@@ -12,7 +12,7 @@ import { ProjectMark } from "../projects/ProjectMark";
 import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
-import { ArrowUp, Circle, Issue, CirclePause, Clock, Shield } from "../ui/icons";
+import { ArrowUp, Circle, Issue, Clock, Shield } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
 import { choiceIndexForKey } from "./choiceKey";
 import {
@@ -333,9 +333,13 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         >
           {headline}
         </OctantButton>
-        <span className="oct-meta pending-request__wait">
-          <CirclePause aria-hidden="true" size={12} />
-          {`Waiting ${elapsedLabel(question.requestedAt, props.now)}`}
+        <span
+          className="oct-meta pending-request__wait"
+          title={`Waiting ${elapsedLabel(question.requestedAt, props.now)}`}
+        >
+          <Clock aria-hidden="true" size={12} />
+          <span className="sr-only">Waiting </span>
+          {elapsedLabel(question.requestedAt, props.now)}
         </span>
       </div>
       {props.projectName === undefined ? null : (

@@ -566,7 +566,7 @@ describe("SettingsView provider computer switching", () => {
       );
       expect(await screen.findByRole("heading", { name: "Stalled turns" })).toBeInTheDocument();
       await user.click(screen.getByRole("combobox", { name: "Stalled-turn limit" }));
-      await user.click(await screen.findByRole("option", { name: "4 hours" }));
+      await user.click(await screen.findByRole("option", { name: "4 hr" }));
       await waitFor(() => expect(remoteSettings.stalledTurnLimitMinutes).toBe(240));
 
       await user.click(screen.getByRole("button", { name: "Threads" }));

@@ -7,8 +7,13 @@ import {
   type CanvasSpreadsheetSummary,
   type CanvasSpreadsheetTotal,
 } from "@octant/contracts/canvas";
-import { spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
-import { spreadsheetTotalLabel, type SpreadsheetCellRange } from "./canvasSpreadsheetSheetTools";
+import { isFormulaCell, spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
+import { spreadsheetFormulaReads } from "./canvasSpreadsheetFormulaHelp";
+import {
+  spreadsheetColumnIsUnnamed,
+  spreadsheetTotalLabel,
+  type SpreadsheetCellRange,
+} from "./canvasSpreadsheetSheetTools";
 
 /**
  * A sheet's summaries and its sorted or filtered view: pure readings of its
@@ -100,8 +105,169 @@ function totalOf(total: CanvasSpreadsheetTotal, values: ReadonlyArray<CanvasScal
   return total === "min" ? Math.min(...numbers) : Math.max(...numbers);
 }
 
+type SheetRows = Omit<CanvasSpreadsheetSheet, "summaries">;
+
+const isBlank = (value: CanvasScalar): boolean =>
+  value === null || (typeof value === "string" && value.trim() === "");
+
+const readCell = (sheet: SheetRows, row: number, col: number): CanvasScalar =>
+  spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
+
+/** A currency written before or after a figure: a sign, a three-letter code, or "kr". */
+const CURRENCY = /^(\p{Sc}|[A-Z]{3}|[Kk]r\.?)\s*|\s*(\p{Sc}|[A-Z]{3}|[Kk]r\.?)$/gu;
+const FIGURE_WITH_POINT = /^(?:\d+|\d{1,3}(?:([\s'\u2019,])\d{3})(?:\1\d{3})*)(?:\.\d+)?$/u;
+const FIGURE_WITH_COMMA = /^(?:\d+|\d{1,3}(?:([\s'\u2019.])\d{3})(?:\1\d{3})*)(?:,\d+)?$/u;
+/** Only a decimal comma leaves one, two, or more than three digits after the last comma. */
+const DECIMAL_COMMA = /,(?:\d{1,2}|\d{4,})\D*$|\.\d{3},\d+\D*$/u;
+
+interface WrittenFigure {
+  readonly value: number;
+  readonly currency: string | undefined;
+}
+
+/**
+ * A number a person wrote as text, such as "1 320", "1,320.50", "$990", or
+ * "(40)", or undefined when the text is anything else.
+ */
+function writtenFigure(text: string, decimalComma: boolean): WrittenFigure | undefined {
+  let currency: string | undefined;
+  let figure = text.trim();
+  const bracketed = /^\((.*)\)$/u.exec(figure)?.[1];
+  let negative = bracketed !== undefined;
+  figure = (bracketed ?? figure).replace(/^[-\u2212]\s*/u, () => {
+    negative = true;
+    return "";
+  });
+  figure = figure.replace(CURRENCY, (_match, before?: string, after?: string) => {
+    currency = (before ?? after)?.toUpperCase().replace(".", "");
+    return "";
+  });
+  figure = figure.replace(/^[-\u2212]\s*/u, () => {
+    negative = true;
+    return "";
+  });
+  // "990,-" is how a whole price is written in Norwegian.
+  figure = figure.replace(/[,.][-\u2013\u2014]$/u, "");
+  if (!(decimalComma ? FIGURE_WITH_COMMA : FIGURE_WITH_POINT).test(figure)) return undefined;
+  const plain = decimalComma
+    ? figure.replace(/[\s'\u2019.]/gu, "").replace(",", ".")
+    : figure.replace(/[\s'\u2019,]/gu, "");
+  const value = Number(plain);
+  return Number.isFinite(value) ? { value: negative ? -value : value, currency } : undefined;
+}
+
+/**
+ * How a column's cells read as numbers: a number as it is, and text as the
+ * figure it writes when every filled cell of the column writes one in at most
+ * one currency. A decimal comma anywhere in the column reads the whole column
+ * that way, so "1,320" beside "12,5" is not taken for a thousand.
+ */
+function columnFigures(
+  sheet: SheetRows,
+  rows: ReadonlyArray<number>,
+  col: number,
+): {
+  readonly numeric: boolean;
+  /** Whether at least half of the filled cells are figures, whatever the rest are. */
+  readonly mostlyFigures: boolean;
+  readonly read: (value: CanvasScalar) => CanvasScalar;
+} {
+  const filled = rows.map((row) => readCell(sheet, row, col)).filter((value) => !isBlank(value));
+  const texts = filled.filter((value) => typeof value === "string");
+  const decimalComma = texts.some((text) => DECIMAL_COMMA.test(text));
+  const figures = texts.map((text) => writtenFigure(text, decimalComma));
+  const currencies = new Set(figures.flatMap((figure) => figure?.currency ?? []));
+  const textReads = figures.every((figure) => figure !== undefined) && currencies.size <= 1;
+  const written =
+    figures.filter((figure) => figure !== undefined).length +
+    filled.filter((value) => typeof value === "number").length;
+  return {
+    mostlyFigures: written > 0 && written * 2 >= filled.length,
+    numeric: filled.length > 0 && textReads && filled.every((value) => typeof value !== "boolean"),
+    read: (value) =>
+      textReads && typeof value === "string" && !isBlank(value)
+        ? (writtenFigure(value, decimalComma)?.value ?? value)
+        : value,
+  };
+}
+
+/** One sum of references and nothing more: "=SUM(B2:B9)", "=SUBTOTAL(9,B2:B9)" or "=B4+B8". */
+const PLAIN_SUM =
+  /^=\s*(?:(?:SUM|SUBTOTAL)\([^()]*\)|\$?[A-Z]+\$?\d+(?:\s*\+\s*\$?[A-Z]+\$?\d+)+)\s*$/iu;
+
+/**
+ * Whether a row only adds up rows above it: it holds a plain sum of several
+ * cells of its own column, and no number typed in. Any other formula over
+ * earlier rows, such as a forecast, is data like the rest.
+ */
+function isOwnTotalsRow(sheet: SheetRows, row: number): boolean {
+  const cells = sheet.rows[row]?.cells ?? [];
+  if (cells.some((cell) => typeof cell === "number")) return false;
+  return cells.some((cell, col) => {
+    if (cell === null || cell === undefined || !isFormulaCell(cell)) return false;
+    if (!PLAIN_SUM.test(cell.formula)) return false;
+    let above = 0;
+    for (const range of spreadsheetFormulaReads(cell.formula)) {
+      if (range.left <= col && range.right >= col && range.bottom < row) {
+        above += range.bottom - range.top + 1;
+      }
+    }
+    return above > 1;
+  });
+}
+
+/**
+ * The rows of a sheet a summary reads, and the row that names its columns
+ * when a person typed the names into the grid.
+ *
+ * A row that holds nothing, and a row that only totals the rows above it, are
+ * left out: the first is no group and the second would count twice. The first
+ * filled row is a heading when no column has a name of its own, every cell it
+ * fills is words, and it either is frozen or stands over a column where at
+ * least half of the filled cells are figures.
+ */
+function summaryRows(sheet: SheetRows): {
+  readonly heading: number | undefined;
+  readonly rows: ReadonlyArray<number>;
+} {
+  const cols = sheet.columns.map((_column, col) => col);
+  const filled = sheet.rows
+    .map((_row, index) => index)
+    .filter((row) => cols.some((col) => !isBlank(readCell(sheet, row, col))));
+  const rows = filled.filter((row) => !isOwnTotalsRow(sheet, row));
+  const [first, ...below] = rows;
+  if (
+    first === undefined ||
+    below.length === 0 ||
+    !sheet.columns.every((column, col) => spreadsheetColumnIsUnnamed(column.label, col))
+  ) {
+    return { heading: undefined, rows };
+  }
+  const named = cols.filter((col) => !isBlank(readCell(sheet, first, col)));
+  const words = named.every((col) => {
+    const value = readCell(sheet, first, col);
+    return typeof value === "string" && !columnFigures(sheet, [first], col).mostlyFigures;
+  });
+  const overNumbers = named.some((col) => columnFigures(sheet, below, col).mostlyFigures);
+  return words && (overNumbers || first < (sheet.frozenRows ?? 0))
+    ? { heading: first, rows: below }
+    : { heading: undefined, rows };
+}
+
+/** The sheet's columns, each named by its cell in the heading row when there is one. */
+function namedColumns(
+  sheet: SheetRows,
+  heading: number | undefined,
+): ReadonlyArray<CanvasSpreadsheetColumn> {
+  if (heading === undefined) return sheet.columns;
+  return sheet.columns.map((column, col) => {
+    const name = readCell(sheet, heading, col);
+    return isBlank(name) ? column : { ...column, label: clippedLabel(String(name).trim()) };
+  });
+}
+
 function groupValue(value: CanvasScalar): CanvasScalar {
-  return value === null || value === "" ? SPREADSHEET_SUMMARY_BLANK : value;
+  return isBlank(value) ? SPREADSHEET_SUMMARY_BLANK : value;
 }
 
 /**
@@ -114,6 +280,9 @@ function groupValue(value: CanvasScalar): CanvasScalar {
  * summary reads the same on every computer and follows the order the person
  * wrote; sorting by a language's alphabet would differ between computers.
  * Cells group by what they read, so `1` and `"1"` are one group.
+ *
+ * A heading row typed into the grid names the columns rather than being a
+ * group, and rows that hold nothing or only total the rows above are not read.
  */
 export function spreadsheetSummaryTable(
   sheet: Omit<CanvasSpreadsheetSheet, "summaries">,
@@ -127,10 +296,11 @@ export function spreadsheetSummaryTable(
     col: indexOf(String(value.columnId)),
   }));
   if (groups.some((col) => col < 0) || values.some((value) => value.col < 0)) return undefined;
-  const groupColumns = groups.flatMap((col) => sheet.columns[col] ?? []);
-  const valueColumns = values.flatMap((value) => sheet.columns[value.col] ?? []);
-  const read = (row: number, col: number): CanvasScalar =>
-    spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
+  const { heading, rows: everyRow } = summaryRows(sheet);
+  const columns = namedColumns(sheet, heading);
+  const groupColumns = groups.flatMap((col) => columns[col] ?? []);
+  const valueColumns = values.flatMap((value) => columns[value.col] ?? []);
+  const figures = values.map((value) => columnFigures(sheet, everyRow, value.col));
 
   const order: string[] = [];
   const members = new Map<
@@ -140,8 +310,8 @@ export function spreadsheetSummaryTable(
   // Where each run of leading group values first appears, so a group sorts
   // by its first column's first row, then by its own first row within that.
   const firstRow = new Map<string, number>();
-  sheet.rows.forEach((_row, index) => {
-    const keys = groups.map((col) => groupValue(read(index, col)));
+  everyRow.forEach((index) => {
+    const keys = groups.map((col) => groupValue(readCell(sheet, index, col)));
     const words = keys.map((value) => String(value));
     const key = JSON.stringify(words);
     const found = members.get(key);
@@ -169,13 +339,15 @@ export function spreadsheetSummaryTable(
     return 0;
   });
   const totalsOver = (rows: ReadonlyArray<number>) =>
-    values.map((value) =>
+    values.map((value, index) =>
       totalOf(
         value.total,
-        rows.map((row) => read(row, value.col)),
+        rows.map((row) => {
+          const cell = readCell(sheet, row, value.col);
+          return figures[index]?.read(cell) ?? cell;
+        }),
       ),
     );
-  const everyRow = sheet.rows.map((_row, index) => index);
   const valueLabels = [...new Set(valueColumns.map((column) => column.label))];
   const title =
     summary.title ??
@@ -197,7 +369,12 @@ export function spreadsheetSummaryTable(
       ...groupColumns,
       ...values.map((value, index): CanvasSpreadsheetColumn => {
         const column = valueColumns[index];
-        if (column === undefined || value.total === "count") {
+        if (
+          column === undefined ||
+          value.total === "count" ||
+          // Figures typed into a text column total to a number.
+          (column.type === "text" && column.format === undefined && figures[index]?.numeric)
+        ) {
           return {
             id: `count-${String(index)}`,
             label: "",
@@ -280,8 +457,9 @@ export type SpreadsheetSelectionSummary =
  * A summary of a selected range, as **Summarize** adds it: the range's first
  * column groups the sheet's rows, and each column after it is totalled when it
  * holds numbers (declared as numbers, currency, or percentages, or with every
- * filled cell a number) and counted otherwise. A single column counts its own
- * rows. The summary reads every row of the sheet, not only the selected ones,
+ * filled cell under its heading a number or text that writes one) and counted
+ * otherwise. One cell alone stands for the whole table, every filled column of
+ * the sheet; several cells of a single column count its rows. The summary reads every row of the sheet, not only the selected ones,
  * because a summary of part of a column would quietly go stale as rows are
  * added.
  */
@@ -290,40 +468,39 @@ export function spreadsheetSelectionSummary(input: {
   readonly range: SpreadsheetCellRange;
   readonly summaryId: string;
 }): SpreadsheetSelectionSummary {
-  const { sheet, range } = input;
+  const { sheet } = input;
   if ((sheet.summaries?.length ?? 0) >= CANVAS_MAX_SPREADSHEET_SUMMARIES) {
     return {
       kind: "refused",
       reason: `A sheet holds at most ${String(CANVAS_MAX_SPREADSHEET_SUMMARIES)} summaries.`,
     };
   }
-  const group = sheet.columns[range.left];
-  if (group === undefined || sheet.rows.length === 0) {
-    return { kind: "refused", reason: "Select a column of the rows to group by." };
+  const { rows } = summaryRows(sheet);
+  const oneCell = input.range.top === input.range.bottom && input.range.left === input.range.right;
+  const filledColumns = sheet.columns.flatMap((_column, col) =>
+    rows.some((row) => !isBlank(readCell(sheet, row, col))) ? [col] : [],
+  );
+  const chosen = sheet.columns.flatMap((_column, col) =>
+    col >= input.range.left && col <= input.range.right ? [col] : [],
+  );
+  const [groupCol, ...measuredCols] = oneCell ? filledColumns : chosen;
+  const group = groupCol === undefined ? undefined : sheet.columns[groupCol];
+  if (group === undefined || rows.length === 0) {
+    return { kind: "refused", reason: "Fill in some rows first, then choose Summarize." };
   }
-  const measured = sheet.columns
-    .slice(range.left + 1, range.right + 1)
+  const measured = measuredCols
+    .filter((col) => filledColumns.includes(col))
     .slice(0, CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES);
-  const holdsNumbers = (column: CanvasSpreadsheetColumn, col: number) => {
-    if (NUMERIC_COLUMN_TYPES.has(column.type)) return true;
-    let numbers = 0;
-    for (const row of sheet.rows) {
-      const value = spreadsheetCellDisplayValue(row.cells[col]);
-      if (value === null || value === "") continue;
-      if (typeof value !== "number" || !Number.isFinite(value)) return false;
-      numbers += 1;
-    }
-    return numbers > 0;
-  };
   const values =
     measured.length === 0
       ? [{ columnId: group.id, total: "count" as const }]
-      : measured.map((column, index) => ({
-          columnId: column.id,
-          total: holdsNumbers(column, range.left + 1 + index)
-            ? ("sum" as const)
-            : ("count" as const),
-        }));
+      : measured.flatMap((col) => {
+          const column = sheet.columns[col];
+          if (column === undefined) return [];
+          const numbers =
+            NUMERIC_COLUMN_TYPES.has(column.type) || columnFigures(sheet, rows, col).numeric;
+          return [{ columnId: column.id, total: numbers ? ("sum" as const) : ("count" as const) }];
+        });
   return {
     kind: "summary",
     summary: {

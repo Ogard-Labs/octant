@@ -1708,6 +1708,18 @@ const TerminalStateResult = Schema.Union([
     state: Schema.Literals(["interrupted", "unavailable", "failed"]),
   }),
 ]);
+/**
+ * What a test run waits for before the host may start it: other apps keep the
+ * computer busy, its memory is short, new work is paused, or the commands
+ * already running fill the places there are.
+ */
+export const CodeRepositoryTestWait = Schema.Literals([
+  "computer-busy",
+  "low-memory",
+  "paused",
+  "other-commands",
+]);
+export type CodeRepositoryTestWait = typeof CodeRepositoryTestWait.Type;
 const RepositoryTestStateFields = {
   operationId: CodeOperationId,
   testRunId: CodeTestRunId,
@@ -1715,6 +1727,8 @@ const RepositoryTestStateFields = {
   concerns: Schema.Array(CodeRepositoryTestConcern).check(
     Schema.makeFilter((concerns) => new Set(concerns).size === concerns.length),
   ),
+  /** Set when the run ended before its command started: what it was still waiting for. */
+  neverStarted: Schema.optional(CodeRepositoryTestWait),
 } as const;
 const RepositoryTestResult = Schema.Union([
   Schema.Struct({
@@ -1737,12 +1751,22 @@ const RepositoryTestResult = Schema.Union([
  * the host replays it from the operation journal rather than keeping a second
  * history beside it. `result` is absent when the thread has run no test, and
  * the renderer shows "Not run" rather than inventing a remembered one.
+ *
+ * `active` is the run the host is working on now, which no journal holds yet;
+ * `waitingFor` is set while its command has not started.
  */
 export const CodeRepositoryTestStatus = Schema.Struct({
   kind: Schema.Literal("code-repository-test-status"),
   threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   result: Schema.optional(RepositoryTestResult),
+  active: Schema.optional(
+    Schema.Struct({
+      testRunId: CodeTestRunId,
+      definitionId: CodeRepositoryTestDefinition.fields.id,
+      waitingFor: Schema.optional(CodeRepositoryTestWait),
+    }),
+  ),
 });
 export type CodeRepositoryTestStatus = typeof CodeRepositoryTestStatus.Type;
 const ScaffoldResult = Schema.Struct({
@@ -3195,6 +3219,12 @@ export const CodeBoardCard = Schema.Struct({
   title: boundedNonEmptyText(512),
   status: CodeBoardStatus,
   statusReason: CodeBoardStatusReason,
+  /**
+   * The turn ended, but an agent the thread started still works, so it waits
+   * and is not finished. The reason stays one an older client knows; without
+   * this field that client files the thread as it did before.
+   */
+  waitingForAgents: Schema.optional(Schema.Literal(true)),
   outcomeKind: CodeDeliveryOutcomeKind,
   deliverySatisfaction: CheckoutThreadDeliverySatisfaction,
   providerInstanceId: ProviderInstanceId,
@@ -3211,6 +3241,11 @@ export const CodeBoardCard = Schema.Struct({
   recovery: CheckoutThreadMetadataRecovery,
   githubFreshness: CodeMetadataFreshness,
   blockingReason: Schema.optional(boundedNonEmptyText(MAX_CODE_BOARD_CARD_BLOCKING_REASON_BYTES)),
+  /**
+   * The thread rests as interrupted because its latest turn ended on an error,
+   * so a list says Failed. Absent when it was stopped, or could not go on.
+   */
+  latestTurnFailed: Schema.optional(Schema.Literal(true)),
   /**
    * Pull request updates and merges whose outcome a restart left unconfirmed
    * and that only the person can settle (`resolve-unconfirmed-step`). Absent

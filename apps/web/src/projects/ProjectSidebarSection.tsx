@@ -70,7 +70,7 @@ import {
   projectColorFromMenuValue,
   projectColorMenuValue,
 } from "./projectColorMenu";
-import { ProjectMark } from "./ProjectMark";
+import { ProjectMark, ProjectNamed } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -2074,7 +2074,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           ? null
                           : listedArchivedProjects.map((project) => (
                               <div className="project-row project-row--archived" key={project.id}>
-                                <span className="project-row__archived-name">{project.name}</span>
+                                <span className="project-row__archived-name">
+                                  <ProjectNamed name={project.name} projectId={project.id} />
+                                </span>
                                 <OctantButton
                                   aria-label={`Restore ${project.name}`}
                                   className="project-row__action window-no-drag"

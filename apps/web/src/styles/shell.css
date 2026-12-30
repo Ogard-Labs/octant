@@ -1857,11 +1857,15 @@ html[data-octant-density="compact"]
    would let them overlap the Project name at larger interface sizes. A pair
    keeps a sixteenth of the mark clear on each side (1px at 16): each wide
    letter in it (ProjectMark.tsx) takes 15% off, or "WE" ran to the edge and
-   "WM" over it. */
+   "WM" over it. From 20px up the letters grow slower than the mark, so a large
+   one has air around them. */
 .project-mark__letters {
   --project-mark-fit: calc(1 - var(--project-mark-wide, 0) * 0.15);
   display: block;
-  scale: calc(var(--project-mark-size, 16) * 0.05 * var(--project-mark-fit));
+  scale: calc(
+    min(var(--project-mark-size, 16) * 0.05, 0.4 + var(--project-mark-size, 16) * 0.025) *
+      var(--project-mark-fit)
+  );
 }
 
 /* A thread with no Project draws the folder glyph alone, never scaled: a 16px
@@ -1966,11 +1970,20 @@ html[data-octant-density="compact"]
   display: none;
 }
 
-/* The state stands apart from where the thread lives. */
-.sidebar-navigation__thread-state[data-leads="true"]:not(:last-child)::after {
-  margin-inline-start: calc(var(--oct-space-2) - var(--oct-icon-gap));
+/* The state stands apart from where the thread lives. The dot belongs to what
+   follows it, so a chip that leaves a full line takes its dot along. */
+.sidebar-navigation__thread-state[data-leads="true"] + * {
+  position: relative;
+  padding-inline-start: var(--oct-space-3);
+}
+
+.sidebar-navigation__thread-state[data-leads="true"] + *::before {
+  position: absolute;
+  inset-inline-start: 0;
   color: var(--oct-meta);
   content: "·";
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-meta);
 }
 
 /* The labelled state's mark and word; the time after them stays a time. */
@@ -2134,6 +2147,35 @@ html[data-octant-density="compact"]
     )
     .sidebar-navigation__thread-provider {
     display: none;
+  }
+}
+
+/* Type set large against the row leaves the Project's name less than its eight
+   letters. A short start of it, under an ellipsis, still tells the row's Project;
+   the badge alone did not. Larger still, the state is its mark, whose word is in
+   the row's name and tooltip, and the computer's name is cut as well. */
+@container thread-row (max-width: 14em) {
+  .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
+    &,
+    &[data-floor="none"] {
+      grid-template-columns: minmax(3ch, max-content);
+    }
+
+    &:has(> :not(.sidebar-navigation__thread-project-label)) {
+      grid-template-columns: auto minmax(3ch, max-content);
+    }
+  }
+}
+
+@container thread-row (max-width: 10em) {
+  .project-nav[data-activity-feed] {
+    & .sidebar-navigation__thread-state-word > :not(.status-mark) {
+      display: none;
+    }
+
+    & .sidebar-navigation__thread-environment > .sidebar-navigation__thread-environment-label {
+      flex-basis: 5ch;
+    }
   }
 }
 
@@ -3313,16 +3355,15 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   gap: var(--oct-space-1);
 }
 
-/* "Create from…" is one frame, 420 by 400. The tabs, the search and the list
-   stand in the same boxes before, while and after the rows arrive, and the
-   rows are the same height as the skeleton that holds their place, so nothing
-   in the popup resizes or moves while it loads or while a tab is chosen. Only
-   the list scrolls. */
+/* "Create from…" is 420 wide and at most 400 high, and a short list ends it
+   sooner. The tabs and the search stand in the same boxes before, while and
+   after the rows arrive, and the popup hangs from its top edge, so neither
+   moves while it loads or while a tab is chosen. Only the list scrolls. */
 .create-from-popup {
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100vw - 32px));
-  height: min(400px, 70vh);
+  max-height: min(400px, 70vh);
   padding: var(--oct-menu-inset);
   overflow: hidden;
 }
@@ -3550,6 +3591,13 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   margin: 0 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* The buttons beside a usage limit's sentence. */
+.folder-workspace__limit-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
 }
 
 .checkout-composer-adapter {

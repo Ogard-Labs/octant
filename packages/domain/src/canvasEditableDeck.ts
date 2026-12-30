@@ -30,7 +30,12 @@ export type CanvasEditableDeck =
       readonly title: string;
       readonly slides: ReadonlyArray<CanvasEditableSlide>;
     }
-  | { readonly kind: "unavailable"; readonly message: string };
+  | {
+      readonly kind: "unavailable";
+      readonly message: string;
+      /** The slide and the part of it that hold the file back, where a fixed copy would do. */
+      readonly blocked?: string;
+    };
 
 /** The text shown before downloading a deck or approving a folder copy. */
 export function canvasEditableSlidePreview(slide: CanvasEditableSlide): string {
@@ -127,6 +132,20 @@ function slideBody(slide: CanvasDeckSlide, block: CanvasBlock): EditableSlideBod
   return { kind: "text", lines };
 }
 
+const PART_WORDS: Partial<Record<CanvasBlock["kind"], string>> = {
+  "rich-text": "its text, which is too long or has links or formatting",
+  table: "its table, which is too large or has charts or long cells",
+  metric: "its key figure",
+  design: "its design",
+  image: "its image",
+  spreadsheet: "its sheet",
+};
+
+/** What on a slide cannot be written, in the everyday word for it. */
+function blockedPart(block: CanvasBlock): string {
+  return PART_WORDS[block.kind] ?? `its ${block.kind.replaceAll("-", " ")}`;
+}
+
 /** The sanitized preview and the writer take exactly the same active blocks from one version. */
 export function canvasEditableDeck(
   blocks: ReadonlyArray<CanvasBlock>,
@@ -150,9 +169,11 @@ export function canvasEditableDeck(
     }
     const body = slideBody(slide, block);
     if (body === undefined) {
+      const blocked = `Slide ${String(number)} cannot be made editable because of ${blockedPart(block)}.`;
       return {
         kind: "unavailable",
-        message: `Slide ${String(number)} cannot be made editable. Use Print / Save PDF for a fixed copy of this artifact.`,
+        blocked,
+        message: `${blocked} Use Print / Save PDF for a fixed copy of this artifact.`,
       };
     }
     slides.push({

@@ -4,6 +4,7 @@ import {
   type AutomationThreadDefinition,
   type AutomationFileSourceSummary,
 } from "@octant/contracts";
+import { routineFolderWords } from "@octant/domain/routine-presentation";
 import { useEffect, useId, useRef, useState } from "react";
 import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -211,7 +212,7 @@ export function AutomationFileSourceStatus(props: {
           <div>
             <dt>Folder</dt>
             <dd>
-              <code>{automation.trigger.directory}</code>
+              <InputFolder directory={automation.trigger.directory} />
             </dd>
           </div>
           <div>
@@ -258,11 +259,9 @@ export function AutomationFileSourceStatus(props: {
             <OctantDialogHeader title="Review file input" titleId={titleId} />
             <p>
               {review?.automation.displayName}:{" "}
-              <code>
-                {review?.automation.trigger.kind === "file-arrival"
-                  ? review.automation.trigger.directory
-                  : ""}
-              </code>
+              {review?.automation.trigger.kind === "file-arrival" ? (
+                <InputFolder directory={review.automation.trigger.directory} />
+              ) : null}
             </p>
             <p>
               These changes may come from outside or from the automation itself. Octant cannot tell
@@ -478,4 +477,10 @@ function AutomationFileActivityWindow(props: {
       </div>
     </PageSection>
   );
+}
+
+/** A folder is a path in the code face; the Project's own folder is said in words. */
+function InputFolder(props: { readonly directory: string }) {
+  const words = routineFolderWords(props.directory);
+  return words === props.directory ? <code>{words}</code> : words;
 }

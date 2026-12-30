@@ -963,7 +963,7 @@ function cardReason(card: CodeBoardCard): string | undefined {
   if (card.recovery.kind === "recovering" && card.status === "waiting") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
-  const reason = threadBoardReasonBesideGroup(card.statusReason);
+  const reason = threadBoardReasonBesideGroup(card.statusReason, card.waitingForAgents);
   return reason === undefined ? undefined : (card.blockingReason ?? reason);
 }
 
@@ -1179,7 +1179,10 @@ function cardDetailRows(
     value: providerLabel === undefined ? String(card.providerInstanceId) : providerLabel,
   });
   rows.push({ label: "Model", value: card.modelId });
-  rows.push({ label: "Reason", value: threadBoardStatusReasonLabel(card.statusReason) });
+  rows.push({
+    label: "Reason",
+    value: threadBoardStatusReasonLabel(card.statusReason, card.waitingForAgents),
+  });
   if (card.worktree.kind === "available" && card.worktree.head.kind === "branch") {
     rows.push({ label: "Branch", value: card.worktree.head.name });
   }

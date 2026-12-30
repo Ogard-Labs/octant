@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
 import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
+import { useDiffLineColors, type DiffLineRuns } from "./diffLineColors";
 import type { DiffHunk, DiffLine, ParsedDiffFile } from "./unifiedDiff";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown, ChevronRight } from "../ui/icons";
@@ -383,6 +384,13 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     commentLine,
   ]);
 
+  const virtualItems = virtualizer.getVirtualItems();
+  const clusters = clusterByFile(virtualItems, model.rows);
+  const lineColors = useDiffLineColors(
+    props.files,
+    virtualized ? clusters.flatMap((cluster) => props.files[cluster.fileIndex] ?? []) : props.files,
+  );
+
   if (!virtualized) {
     return (
       <div className="unified-diff" ref={container}>
@@ -412,6 +420,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             attributionLegend: props.renderAttributionLegend?.(file),
             marks:
               props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
+            lineRuns: (line) => lineColors(file, line),
             onSelectLine: props.onSelectLine,
             commentHost: props.comment?.host,
             requestedIndex,
@@ -422,10 +431,8 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     );
   }
 
-  const virtualItems = virtualizer.getVirtualItems();
   const measurements = virtualizer.measurementsCache;
   const totalSize = virtualizer.getTotalSize();
-  const clusters = clusterByFile(virtualItems, model.rows);
   const firstCluster = clusters[0];
   const lastCluster = clusters.at(-1);
   const firstRange = firstCluster === undefined ? undefined : model.ranges[firstCluster.fileIndex];
@@ -487,6 +494,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                   props.lineAttribution?.fileId === file.id
                     ? props.lineAttribution.marks
                     : undefined,
+                lineRuns: (line) => lineColors(file, line),
                 onSelectLine: props.onSelectLine,
                 commentHost: props.comment?.host,
                 requestedIndex,
@@ -546,6 +554,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               attributionLegend: props.renderAttributionLegend?.(file),
               marks:
                 props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
+              lineRuns: (line) => lineColors(file, line),
               onSelectLine: props.onSelectLine,
               commentHost: props.comment?.host,
               requestedIndex,
@@ -591,22 +600,31 @@ function replacementLines(
   return pairs;
 }
 
+interface DiffTextPart {
+  readonly text: string;
+  readonly changed: boolean;
+}
+
 // Compare whole identifiers, keeping punctuation and whitespace verbatim.
 // Only tokenize painted pairs. No edit matrix for long generated lines.
-function highlightReplacement(text: string, pairedText: string | undefined): ReactNode {
-  if (pairedText === undefined || pairedText === text) return text;
+function replacementParts(
+  text: string,
+  pairedText: string | undefined,
+): ReadonlyArray<DiffTextPart> {
+  const plain = [{ text, changed: false }];
+  if (pairedText === undefined || pairedText === text) return plain;
   const tokens = /[\p{ID_Continue}$]+|\s+|./gu;
   const here = text.match(tokens) ?? [];
   const there = pairedText.match(tokens) ?? [];
   if (here.length === there.length) {
-    const parts: ReactNode[] = [];
+    const parts: DiffTextPart[] = [];
     let cursor = 0;
     while (cursor < here.length) {
       const start = cursor;
       const same = here[start] === there[start];
       while (cursor < here.length && (here[cursor] === there[cursor]) === same) cursor++;
       const part = here.slice(start, cursor).join("");
-      parts.push(same || part === text ? part : <mark key={start}>{part}</mark>);
+      parts.push({ text: part, changed: !same && part !== text });
     }
     return parts;
   }
@@ -618,14 +636,55 @@ function highlightReplacement(text: string, pairedText: string | undefined): Rea
     end--;
     otherEnd--;
   }
-  if (start === end || (start === 0 && end === here.length)) return text;
-  return (
-    <>
-      {here.slice(0, start).join("")}
-      <mark>{here.slice(start, end).join("")}</mark>
-      {here.slice(end).join("")}
-    </>
-  );
+  if (start === end || (start === 0 && end === here.length)) return plain;
+  return [
+    { text: here.slice(0, start).join(""), changed: false },
+    { text: here.slice(start, end).join(""), changed: true },
+    { text: here.slice(end).join(""), changed: false },
+  ];
+}
+
+/** A line with its changed words marked, in the editor's colours once they are read. */
+function paintLine(
+  text: string,
+  pairedText: string | undefined,
+  runs: DiffLineRuns | undefined,
+): ReactNode {
+  const parts = replacementParts(text, pairedText);
+  // A masked line is not the text the colours were read from: it stays plain.
+  const colored =
+    runs !== undefined && runs.map((run) => run.text).join("") === text ? runs : undefined;
+  let run = 0;
+  let used = 0;
+  return parts.map((part, index) => {
+    let content: ReactNode = part.text;
+    if (colored !== undefined) {
+      const pieces: ReactNode[] = [];
+      let left = part.text.length;
+      while (left > 0) {
+        const current = colored[run];
+        if (current === undefined) break;
+        const piece = current.text.slice(used, used + left);
+        pieces.push(
+          <span className={current.className} key={pieces.length}>
+            {piece}
+          </span>,
+        );
+        left -= piece.length;
+        used += piece.length;
+        if (used === current.text.length) {
+          run++;
+          used = 0;
+        }
+      }
+      content = pieces;
+    }
+    return part.changed ? (
+      <mark key={index}>{content}</mark>
+    ) : (
+      <Fragment key={index}>{content}</Fragment>
+    );
+  });
 }
 
 function buildDiffVirtualModel(
@@ -817,6 +876,7 @@ function renderFileSection(input: {
   readonly fileMenu: ReactNode;
   readonly attributionLegend: ReactNode;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
+  readonly lineRuns: (line: DiffLine) => DiffLineRuns | undefined;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
   readonly commentHost: HTMLElement | undefined;
   readonly requestedIndex: number | undefined;
@@ -962,6 +1022,7 @@ function renderFileSection(input: {
                 commentHost: input.commentHost,
                 requestedIndex: input.requestedIndex,
                 marks: input.marks,
+                lineRuns: input.lineRuns,
                 measureRef: input.measureRef,
               }),
             )}
@@ -990,6 +1051,7 @@ function renderBodyRow(input: {
   readonly commentHost: HTMLElement | undefined;
   readonly requestedIndex: number | undefined;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
+  readonly lineRuns: (line: DiffLine) => DiffLineRuns | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
   const { row, virtualIndex, path, onSelectLine, measureRef } = input;
@@ -1110,7 +1172,7 @@ function renderBodyRow(input: {
       </td>
       <td className="unified-diff__marker">{MARKERS[line.kind]}</td>
       <td className="unified-diff__code">
-        {highlightReplacement(row.displayText, row.pairedText)}
+        {paintLine(row.displayText, row.pairedText, input.lineRuns(line))}
       </td>
     </tr>
   );

@@ -109,6 +109,7 @@ import {
   sizeCard,
   standWithin,
   tileCards,
+  tileCardsBesideBrowser,
   wholeDesk,
   type ZenDeskView,
   type ZenHeldDesk,
@@ -674,7 +675,19 @@ export function ZenSurface(props: ZenSurfaceProps) {
   /** Re-tiles every card to the room the surface has now, in the order they are read here. */
   async function tidy(): Promise<void> {
     const ordered = inReadingOrder(laidOut).map(storedElement);
-    const tiles = tileCards(ordered, surfaceSize, wallInsets, requestRooms);
+    const surface = surfaceRef.current?.getBoundingClientRect();
+    const browser = surfaceRef.current
+      ?.querySelector(".zen-research:not(.zen-research--collapsed)")
+      ?.getBoundingClientRect();
+    const tiles = tileCardsBesideBrowser(
+      ordered,
+      surfaceSize,
+      wallInsets,
+      requestRooms,
+      surface === undefined || browser === undefined || browser.width === 0
+        ? undefined
+        : { left: browser.left - surface.left, right: browser.right - surface.left },
+    );
     await arrange(
       ordered.flatMap((element, index) => {
         const tile = tiles[index];

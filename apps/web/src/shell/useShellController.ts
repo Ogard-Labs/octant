@@ -344,7 +344,9 @@ export function useShellController(options: ShellControllerOptions) {
   contentTabsRef.current = contentTabs;
   /** The workspace and pane tabs the last pane layout reset replaced, for its Undo. */
   const replacedLayout = useRef<
-    { readonly workspace: WindowWorkspace; readonly tabs: WorkspaceContentTabs } | undefined
+    | { readonly workspace: WindowWorkspace; readonly tabs: WorkspaceContentTabs }
+    | "a-start-pane"
+    | undefined
   >(undefined);
   const contentStorageKey = workspaceContentStorageKey(options.serverUrl, options.windowId);
   const contentOwner = useRef<string | undefined>(undefined);
@@ -1418,8 +1420,10 @@ export function useShellController(options: ShellControllerOptions) {
     const tabs = contentTabsRef.current;
     const reset = await enqueueMutation({ kind: "workspace", intent: { kind: "reset-layout" } });
     // A second Reset finds one start pane and leaves the first one's panes to undo.
-    if (reset && before !== undefined && !isStartPane(before.layouts[before.activeMode]))
-      replacedLayout.current = { workspace: before, tabs };
+    if (reset && before !== undefined) {
+      if (isStartPane(before.layouts[before.activeMode])) replacedLayout.current ??= "a-start-pane";
+      else replacedLayout.current = { workspace: before, tabs };
+    }
     return reset;
   }
 
@@ -1432,6 +1436,8 @@ export function useShellController(options: ShellControllerOptions) {
     const replaced = replacedLayout.current;
     const now = committedShell.current?.workspace;
     replacedLayout.current = undefined;
+    // The reset put a start pane where one stood, so the panes are as they were.
+    if (replaced === "a-start-pane") return true;
     if (replaced === undefined || now === undefined) return false;
     const mode = replaced.workspace.activeMode;
     const start = now.layouts[mode];

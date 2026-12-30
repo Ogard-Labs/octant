@@ -632,7 +632,10 @@ function ServerEditor(props: ServerEditorProps) {
           key={prefill === undefined ? "add" : `prefill:${prefill.alias}`}
           title="Add a server"
         >
-          <p className="shield-servers__note">Use a host alias from your SSH config.</p>
+          <p className="shield-servers__note">
+            A host alias is the short name your SSH config gives the server. The profile says how
+            much agents may do there.
+          </p>
           <div data-setting-id={forProject === undefined ? "shield-servers-add" : undefined}>
             {form(undefined)}
           </div>

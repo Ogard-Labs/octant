@@ -214,16 +214,16 @@
   display: flex;
   flex-direction: column;
   width: min(32rem, var(--available-width, 100vw), calc(100vw - 24px));
-  max-height: min(36rem, var(--available-height, 36rem));
+  max-height: min(42rem, var(--available-height, 42rem));
 }
 
 .bot-avatar-picker__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(4.75rem, 100%), 1fr));
   gap: var(--oct-space-1);
-  /* Five rows and the faces of a sixth: the edge falls through a face, which
-     reads as more to scroll to, and never through the foot of a name. */
-  max-height: calc(5 * (72px + var(--oct-space-1)) + 36px);
+  /* Every avatar shows where the window has the room; a lower one scrolls, and
+     the list fades at the edge it continues past. */
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -452,14 +452,11 @@
   transform: rotate(180deg);
 }
 
-/* What Manage opens belongs to the card above it: its sections stand on one
-   hairline from the card's edge, inset by a row's inset. */
+/* What Manage opens stands on the page's own edges for every service. */
 .settings-view .integration-card__details:not([hidden]) {
   display: grid;
   gap: var(--oct-space-6);
   margin-top: var(--oct-space-3);
-  padding-inline-start: var(--oct-space-4);
-  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 /* A section inside a card is a part of that service, so its label is a row

@@ -62,6 +62,8 @@
 .tool-part {
   display: grid;
   min-width: 0;
+  /* A long name ends in an ellipsis; it never makes the part wider than the pane. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
 }
 

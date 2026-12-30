@@ -138,6 +138,7 @@ describe("CodeReviewPane", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
     expect(await screen.findByText(/resolved/)).toBeVisible();
+    expect(screen.getByText("None open")).toBeVisible();
 
     rerender(
       <CodeReviewPane

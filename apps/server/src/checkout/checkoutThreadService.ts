@@ -1134,6 +1134,8 @@ export interface CheckoutThreadServiceOptions {
    * history read. Live tasks, wake-ups and other waits always contribute.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
+  /** The threads among these whose own agents still work or will start by themselves. */
+  readonly threadsWithAgentsAtWork?: (threadIds: ReadonlyArray<string>) => ReadonlySet<string>;
   readonly withNavigationSummaries?: <T>(
     read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
     activity: ReadonlyArray<CheckoutThreadActivity>,
@@ -1946,6 +1948,7 @@ export class CheckoutThreadService {
   readonly #withNavigationSummaries: NonNullable<
     CheckoutThreadServiceOptions["withNavigationSummaries"]
   >;
+  readonly #threadsWithAgentsAtWork: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -2046,6 +2049,7 @@ export class CheckoutThreadService {
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
+    this.#threadsWithAgentsAtWork = options.threadsWithAgentsAtWork;
     this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
@@ -2217,7 +2221,7 @@ export class CheckoutThreadService {
    */
   async #observeOwnCheckout(
     scopeId: WindowId,
-    thread: ThreadWithCheckout,
+    thread: Pick<ThreadWithCheckout, "projectId" | "checkoutId">,
   ): Promise<Awaited<ReturnType<CodeCheckoutObservationPort["observe"]>> | undefined> {
     let prepared;
     try {
@@ -2304,6 +2308,36 @@ export class CheckoutThreadService {
       return;
     }
     await this.#observeOwnCheckout(scopeId, thread);
+  }
+
+  /**
+   * Looks now at the one checkout an automation is bound to, before the host
+   * judges whether it still matches: a restart leaves every checkout Waiting
+   * until something looks at it, and an automation runs with no window open.
+   */
+  async recheckBoundCheckout(
+    scopeId: WindowId,
+    bound: Pick<ThreadWithCheckout, "projectId" | "checkoutId">,
+  ): Promise<void> {
+    const persisted = this.#persistence.readCodeCheckout(bound.checkoutId);
+    if (persisted === undefined || persisted.availability === "available") return;
+    const thread = this.#persistence
+      .readThreadsWithCheckout()
+      .find(
+        (candidate) =>
+          String(candidate.checkoutId) === String(bound.checkoutId) &&
+          String(candidate.projectId) === String(bound.projectId),
+      );
+    if (thread !== undefined) {
+      if (persisted.availability === "waiting")
+        await this.checkoutsForListedThreads(scopeId, [thread]);
+      else await this.recheckUnavailableCheckout(scopeId, thread.id);
+      return;
+    }
+    // A Project whose checkout no thread is on yet.
+    if (persisted.kind !== "existing-worktree") return;
+    if (!(await this.#access.canAccessProject(scopeId, bound.projectId))) return;
+    await this.#observeOwnCheckout(scopeId, bound);
   }
 
   /** Code settings alone, for a reader that needs no thread list. */
@@ -2906,6 +2940,9 @@ export class CheckoutThreadService {
       },
       activity,
     );
+    // Only a thread that waits can wait on its agents.
+    const agentsAtWork =
+      waits === undefined ? undefined : this.#threadsWithAgentsAtWork?.([...waits.keys()]);
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
     // One read of each table for the whole list: a read per row took 85 ms
@@ -2986,6 +3023,7 @@ export class CheckoutThreadService {
         row.waitingSince = waitingSince;
         if (this.#workerRequestWait?.(String(thread.id))?.on === "coordinator")
           row.waitingForCoordinator = true;
+        if (agentsAtWork?.has(String(thread.id)) === true) row.waitingForAgents = true;
       }
       if (runningTerminalCount > 0) row.runningTerminalCount = runningTerminalCount;
       if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;
@@ -8828,6 +8866,7 @@ export class CheckoutThreadService {
         readonly paths?: ReadonlyArray<string>;
         readonly submodulePaths?: ReadonlyArray<string>;
         readonly nestedRepositoryPaths?: ReadonlyArray<string>;
+        readonly workingThreadTitles?: ReadonlyArray<string>;
       },
     ): CheckoutThreadCommandResult => ({
       kind: "thread-moved-to-worktree",
@@ -8842,6 +8881,9 @@ export class CheckoutThreadService {
         ...(nested?.nestedRepositoryPaths === undefined || nested.nestedRepositoryPaths.length === 0
           ? {}
           : { nestedRepositoryPaths: nested.nestedRepositoryPaths.slice(0, 50) }),
+        ...(nested?.workingThreadTitles === undefined
+          ? {}
+          : { workingThreadTitles: nested.workingThreadTitles.slice(0, 50) }),
       },
     });
     if (command.expectedVersion !== current.version) {
@@ -8883,22 +8925,28 @@ export class CheckoutThreadService {
     // Read before the move starts and again just before it is journaled: a
     // turn a phone, a wake or a routine starts in between keeps writing to
     // the source, so its work would not be in the copy.
-    const busy = (): "turn-running" | "checkout-in-use" | undefined => {
-      if (executing(current.id)) return "turn-running";
-      return this.#persistence
+    // Another thread's turn that waits on the person writes nothing until it is
+    // answered, so it does not hold the move back.
+    const busy = (): CheckoutThreadCommandResult | undefined => {
+      if (executing(current.id)) return refused("turn-running");
+      const working = this.#persistence
         .readThreadsWithCheckout()
-        .some(
+        .filter(
           (thread) =>
             String(thread.id) !== String(current.id) &&
             thread.lifecycle === "active" &&
             String(thread.checkoutId) === String(current.checkoutId) &&
-            executing(thread.id),
-        )
-        ? "checkout-in-use"
-        : undefined;
+            this.#turnActivity(thread.id, this.#persistence.readCheckoutRuntimeWorks(thread.id))
+              .executing,
+        );
+      return working.length === 0
+        ? undefined
+        : refused("checkout-in-use", {
+            workingThreadTitles: working.map((thread) => thread.title),
+          });
     };
     const busyBefore = busy();
-    if (busyBefore !== undefined) return refused(busyBefore);
+    if (busyBefore !== undefined) return busyBefore;
     const creation = this.#managedThreadCreation;
     if (this.#forkPoints === undefined || creation === undefined) return refused("unavailable");
     const point = await this.#forkPoints.capture(windowId, current);
@@ -8968,7 +9016,7 @@ export class CheckoutThreadService {
       version: command.expectedVersion + 2,
       updatedAt: observedAt,
     });
-    let busyAtCommit: "turn-running" | "checkout-in-use" | undefined;
+    let busyAtCommit: CheckoutThreadCommandResult | undefined;
     try {
       this.#inUnit(() => {
         busyAtCommit = busy();
@@ -9009,7 +9057,7 @@ export class CheckoutThreadService {
     }
     if (busyAtCommit !== undefined) {
       await creation.cleanup({ receiptId: committed.receiptId }, signal).catch(() => undefined);
-      return refused(busyAtCommit);
+      return busyAtCommit;
     }
     // As for a rebind: every capability minted under the checkout the thread
     // left is discarded, in every window that holds one.

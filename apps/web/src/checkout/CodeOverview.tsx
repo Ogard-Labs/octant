@@ -765,7 +765,12 @@ function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | und
     case "awaiting-input":
       return { shown, counted: "needs-you" };
     case "interrupted":
-      return { shown: RUN_STATUS_PRESENTATION.interrupted };
+      return {
+        shown:
+          card.latestTurnFailed === true
+            ? RUN_STATUS_PRESENTATION.failed
+            : RUN_STATUS_PRESENTATION.interrupted,
+      };
     case "recovering":
       return { shown: { ...shown, label: "Recovering" } };
     default:

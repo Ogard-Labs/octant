@@ -200,7 +200,7 @@ describe("usage thread rows", () => {
     expect(within(table).getByText("100")).toBeInTheDocument();
   });
 
-  it("leaves missing readings blank when another thread supplies that column", () => {
+  it("marks a missing reading with a dash when another thread supplies that column", () => {
     const summary = composerFixture();
     const sparse = decodeTurnMetricsRecord({
       ...summary.turns[0],
@@ -217,6 +217,26 @@ describe("usage thread rows", () => {
     const row = screen.getByRole("row", { name: /144,000 input tokens/ });
     expect(within(row).getByText("144K")).toBeVisible();
     expect(row).not.toHaveTextContent(/Output|cache|Speed|First token|Cost|—/);
+  });
+
+  it("says a thread failed before anything was counted instead of leaving its row blank", () => {
+    const counted = composerFixture();
+    const [turn] = counted.turns;
+    if (turn === undefined) throw new Error("fixture has no turn");
+    const { usage: _usage, ...unreported } = turn;
+    const failed = decodeTurnMetricsRecord({
+      ...unreported,
+      threadId: "0b6f7ac4-4d7e-4d07-8f35-2f64d7a2e3a2",
+      stopReason: "failed",
+      metrics: { precision: "unavailable", wallMs: 1_000 },
+    });
+    render(
+      <UsageThreadMetrics
+        summary={decodeTurnMetricsSummary({ ...counted, turns: [turn, failed], turnCount: 2 })}
+      />,
+    );
+
+    expect(screen.getByRole("cell", { name: "Failed before anything was counted" })).toBeVisible();
   });
 
   it("words the turn drill-in the same way as the composer's turn detail", () => {

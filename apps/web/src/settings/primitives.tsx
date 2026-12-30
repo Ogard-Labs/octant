@@ -17,6 +17,7 @@ import type { SettingsScope } from "./registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { StatusMark } from "../ui/StatusMark";
+import "./setting-row-note.css";
 import "./settings-skeleton.css";
 
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {

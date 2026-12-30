@@ -6288,10 +6288,11 @@ describe("useCheckoutThreadController", () => {
     expect(result.current.navigation[0]?.checkWait).toBeUndefined();
   });
 
-  it("does not call a worker finished while it waits for its coordinator's answer", async () => {
+  it("does not call a thread finished while it waits for its coordinator or its own agents", async () => {
     const waiting = { waitingSince: now, waitingForCoordinator: true as const };
     for (const [facts, unread] of [
       [waiting, false],
+      [{ waitingSince: now, waitingForAgents: true as const }, false],
       [{ waitingSince: now }, true],
       [{}, true],
     ] as const) {

@@ -12,7 +12,18 @@ import {
 } from "@octant/contracts/todos";
 import type { ThreadRoute } from "@octant/contracts";
 import { ProjectMark } from "../projects/ProjectMark";
-import { Check, Ellipsis, Play, SquareCheck } from "../ui/icons";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CircleSlash,
+  Ellipsis,
+  Pencil,
+  Play,
+  SquareCheck,
+  Trash2,
+  Undo2,
+} from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { FilterMenu } from "../surface/FilterMenu";
@@ -508,13 +519,28 @@ function TodoRow(props: TodoRowProps) {
   const done = todo.state === "done";
   const id = String(todo.id);
   const menuItems = [
-    { label: "Edit", value: "edit" },
-    ...(props.onMoveUp === undefined ? [] : [{ label: "Move up", value: "up" }]),
-    ...(props.onMoveDown === undefined ? [] : [{ label: "Move down", value: "down" }]),
+    { icon: <Pencil aria-hidden="true" size={16} />, label: "Edit", value: "edit" },
+    ...(props.onMoveUp === undefined
+      ? []
+      : [{ icon: <ArrowUp aria-hidden="true" size={16} />, label: "Move up", value: "up" }]),
+    ...(props.onMoveDown === undefined
+      ? []
+      : [{ icon: <ArrowDown aria-hidden="true" size={16} />, label: "Move down", value: "down" }]),
     todo.state === "dropped"
-      ? { label: "Bring back", value: "restore" }
-      : { label: "Drop", value: "drop" },
-    { destructive: true, label: "Delete…", value: "delete" },
+      ? { icon: <Undo2 aria-hidden="true" size={16} />, label: "Bring back", value: "restore" }
+      : {
+          description: "Hidden from the list, kept under Show dropped",
+          icon: <CircleSlash aria-hidden="true" size={16} />,
+          label: "Drop",
+          value: "drop",
+        },
+    {
+      description: "Removed from every device",
+      destructive: true,
+      icon: <Trash2 aria-hidden="true" size={16} />,
+      label: "Delete…",
+      value: "delete",
+    },
   ];
   return (
     <li

@@ -13,6 +13,7 @@ import { createInMemoryExpoSecureStringStorage } from "@octant/client-runtime/ex
 import { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectNameFrom } from "@octant/domain";
+import { recordingFront } from "../hub/recordingFront.test-support";
 
 const SERVICE = fileURLToPath(new URL("../../../connect/src/", import.meta.url));
 
@@ -35,13 +36,6 @@ async function listen(server: Server): Promise<number> {
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("No free port.");
   return address.port;
-}
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  const port = await listen(server);
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }
 
 /** A mail server on loopback that keeps the codes it is handed and delivers nothing. */
@@ -77,16 +71,20 @@ export async function startConnectService(
   options: {
     readonly emails: ReadonlyArray<string>;
     readonly environment?: Readonly<Record<string, string>>;
-    /** Puts a front before the service; its port is the one the address names. */
-    readonly front?: (port: number) => Promise<number>;
+    /** The front before the service, for a test that looks at what passes it. */
+    readonly front?: (servicePort: () => number) => Promise<number>;
     /** What the address calls this computer. A browser makes no passkey for a number. */
     readonly host?: "localhost";
     readonly mail?: true;
   },
 ): Promise<ConnectServiceProcess> {
   const dataDir = mkdtempSync(join(tmpdir(), "octant-connect-host-"));
-  const port = await freePort();
-  const address = `http://${options.host ?? "127.0.0.1"}:${String((await options.front?.(port)) ?? port)}`;
+  // The front holds the address for the whole test, so nothing else can take it
+  // while the service is away. The service listens on a new free port each start.
+  let servicePort = 0;
+  const front =
+    options.front ?? (async (port: () => number) => (await recordingFront(port, cleanups)).port);
+  const address = `http://${options.host ?? "127.0.0.1"}:${String(await front(() => servicePort))}`;
   const mailed: string[] = [];
   const mail = options.mail === true ? mailServer(mailed) : undefined;
   if (mail !== undefined) cleanups.push(() => void mail.close());
@@ -97,7 +95,7 @@ export async function startConnectService(
     OCTANT_CONNECT_DATA_DIR: dataDir,
     OCTANT_CONNECT_ADDRESS: address,
     OCTANT_CONNECT_HOST: "127.0.0.1",
-    OCTANT_CONNECT_PORT: String(port),
+    OCTANT_CONNECT_PORT: "0",
     OCTANT_CONNECT_SERVER_CODES: "1",
     OCTANT_CONNECT_FIRST_EMAIL: first,
     ...(mail === undefined
@@ -121,7 +119,10 @@ export async function startConnectService(
       let said = "";
       const heard = (chunk: Buffer) => {
         said += chunk.toString();
-        if (said.includes("listening on")) resolve();
+        const listening = /listening on http:\/\/127\.0\.0\.1:(\d+)\n/.exec(said)?.[1];
+        if (listening === undefined) return;
+        servicePort = Number(listening);
+        resolve();
       };
       started.stdout.on("data", heard);
       started.stderr.on("data", heard);
@@ -131,6 +132,7 @@ export async function startConnectService(
   const stop = async () => {
     const running = child;
     child = undefined;
+    servicePort = 0;
     if (running === undefined || running.exitCode !== null) return;
     const ended = new Promise((resolve) => running.once("exit", resolve));
     running.kill("SIGTERM");

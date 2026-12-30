@@ -7,7 +7,7 @@ const none = { tasks: 0, pullRequests: [], wakeups: [], agents: 0 } as const;
 describe("What an idle thread runs or waits on", () => {
   it("leaves a single entry to say what it is", () => {
     expect(threadBackgroundSummary({ ...none, tasks: 1 })).toBe("Running");
-    expect(threadBackgroundSummary({ ...none, agents: 1 })).toBe("Waiting");
+    expect(threadBackgroundSummary({ ...none, agents: 1 })).toBe("Waiting on 1 agent");
     expect(threadBackgroundSummary({ ...none, pullRequests: [pullRequest(true)] })).toBe("Paused");
     expect(threadBackgroundSummary({ ...none, wakeups: [{ status: "missed" }] })).toBe(
       "Missed wake-up",

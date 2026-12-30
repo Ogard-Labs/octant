@@ -67,7 +67,7 @@ export interface DesignInspectorPanelProps {
 }
 
 const DISPLAY_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Not set" },
   { id: "block", label: "Block" },
   { id: "flex", label: "Flex" },
   { id: "grid", label: "Grid" },
@@ -76,7 +76,7 @@ const DISPLAY_OPTIONS: ReadonlyArray<OctantSelectOption> = [
 ];
 
 const FLEX_DIRECTION_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Not set" },
   { id: "row", label: "Row" },
   { id: "column", label: "Column" },
   { id: "row-reverse", label: "Row reverse" },
@@ -84,7 +84,7 @@ const FLEX_DIRECTION_OPTIONS: ReadonlyArray<OctantSelectOption> = [
 ];
 
 const JUSTIFY_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Not set" },
   { id: "flex-start", label: "Start" },
   { id: "center", label: "Center" },
   { id: "flex-end", label: "End" },
@@ -92,7 +92,7 @@ const JUSTIFY_OPTIONS: ReadonlyArray<OctantSelectOption> = [
 ];
 
 const ALIGN_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Not set" },
   { id: "stretch", label: "Stretch" },
   { id: "flex-start", label: "Start" },
   { id: "center", label: "Center" },
@@ -101,7 +101,7 @@ const ALIGN_OPTIONS: ReadonlyArray<OctantSelectOption> = [
 ];
 
 const TEXT_ALIGN_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Inherit" },
   { id: "left", label: "Left" },
   { id: "center", label: "Center" },
   { id: "right", label: "Right" },
@@ -112,7 +112,7 @@ const TEXT_ALIGN_OPTIONS: ReadonlyArray<OctantSelectOption> = [
 const CSS_PROP_TEXT_WRAP = ["text", "wrap"].join("-");
 
 const TEXT_WRAP_OPTIONS: ReadonlyArray<OctantSelectOption> = [
-  { id: "", label: "Default" },
+  { id: "", label: "Inherit" },
   { id: "balance", label: "Balance" },
   { id: "pretty", label: "Pretty" },
   { id: "nowrap", label: "No wrap" },
@@ -124,6 +124,44 @@ const SHADOW_PRESETS: ReadonlyArray<OctantSelectOption> = [
   { id: "0 4px 16px color-mix(in srgb, currentColor 10%, transparent)", label: "Card" },
   { id: "0 12px 32px color-mix(in srgb, currentColor 16%, transparent)", label: "Elevated" },
 ];
+
+const COLOR_NAMES: Readonly<Record<string, string>> = { fg: "Text", bg: "Page" };
+
+/** A value with each color of the app under its name: `var(--oct-surface)` reads "Surface". */
+function namedColors(value: string): string {
+  return value.replace(
+    /var\(\s*--(?:octant|oct|canvas)-([a-z0-9-]+)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/g,
+    (_match, token: string) => {
+      const words = COLOR_NAMES[token] ?? token.replaceAll("-", " ");
+      return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+    },
+  );
+}
+
+/** A color or border field: it reads as words until it is edited, and then as the CSS it holds. */
+function ColorField(props: {
+  readonly label: string;
+  readonly testId?: string;
+  readonly placeholder: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const named = namedColors(props.value);
+  return (
+    <OctantInput
+      aria-label={props.label}
+      data-testid={props.testId}
+      onBlur={() => setEditing(false)}
+      onChange={(event) => props.onChange(event.target.value)}
+      onFocus={() => setEditing(true)}
+      placeholder={props.placeholder}
+      title={named === props.value ? undefined : props.value}
+      type="text"
+      value={editing ? props.value : named}
+    />
+  );
+}
 
 const NEUTRAL_SWATCHES: ReadonlyArray<{ readonly label: string; readonly color: string }> = [
   { label: "Workspace", color: getDefaultToken("workspace", "light") },
@@ -789,11 +827,10 @@ export function DesignInspectorPanel({
             </div>
             <label className="design-studio__field">
               <span>Text color</span>
-              <OctantInput
-                aria-label="Text color"
-                onChange={(event) => applyStyle("color", event.target.value, "color")}
-                placeholder="var(--oct-fg)"
-                type="text"
+              <ColorField
+                label="Text color"
+                onChange={(value) => applyStyle("color", value, "color")}
+                placeholder="Inherit"
                 value={selectedLayer.styles.color ?? ""}
               />
             </label>
@@ -820,14 +857,11 @@ export function DesignInspectorPanel({
             <div className="design-studio__grid-2">
               <label className="design-studio__field">
                 <span>Fill</span>
-                <OctantInput
-                  aria-label="Background color"
-                  data-testid="design-inspector-fill"
-                  onChange={(event) =>
-                    applyStyle("background-color", event.target.value, "background-color")
-                  }
-                  placeholder="var(--oct-surface)"
-                  type="text"
+                <ColorField
+                  label="Background color"
+                  onChange={(value) => applyStyle("background-color", value, "background-color")}
+                  placeholder="None"
+                  testId="design-inspector-fill"
                   value={
                     selectedLayer.styles["background-color"] ??
                     selectedLayer.styles.background ??
@@ -859,11 +893,10 @@ export function DesignInspectorPanel({
               </label>
               <label className="design-studio__field">
                 <span>Border</span>
-                <OctantInput
-                  aria-label="Border"
-                  onChange={(event) => applyStyle("border", event.target.value, "border")}
-                  placeholder="1px solid var(--oct-border)"
-                  type="text"
+                <ColorField
+                  label="Border"
+                  onChange={(value) => applyStyle("border", value, "border")}
+                  placeholder="None"
                   value={selectedLayer.styles.border ?? ""}
                 />
               </label>

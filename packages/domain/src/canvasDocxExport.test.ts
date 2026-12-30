@@ -111,7 +111,26 @@ describe("buildCanvasDocx", () => {
         { schemaVersion, kind: "rich-text", blockId: "notes", text: "[^extra]: Other note." },
         { ...chart, blockId: "trend", figure: { caption: "Price <trend>" } },
         { ...chart, blockId: "other", title: "Left behind" },
-        { schemaVersion, kind: "metric", blockId: "metric", label: "Private metric", value: 2345 },
+        {
+          schemaVersion,
+          kind: "metric",
+          blockId: "metric",
+          label: "Open orders",
+          value: 2345,
+          delta: 12,
+          target: 3000,
+          caption: "Since May",
+        },
+        {
+          schemaVersion,
+          kind: "metric",
+          blockId: "share",
+          label: "Paid on time",
+          value: 0.925,
+          format: "percent",
+          delta: -0.01,
+        },
+        { schemaVersion, kind: "progress", blockId: "left", label: "Private bar", value: 0.4 },
         {
           schemaVersion,
           kind: "table",
@@ -164,6 +183,8 @@ describe("buildCanvasDocx", () => {
         "Report (https://example.org/a?x=1&b=2)",
         "[redacted]",
         "Figure 1. Price <trend>",
+        "Open orders: 2,345 · +12 · Goal 3,000 · Since May",
+        "Paid on time: 92.5% · -1%",
         "Table 1. Teams",
         "Team | Code",
         "Café | [redacted]",
@@ -186,7 +207,7 @@ describe("buildCanvasDocx", () => {
       ],
     });
     expect(preview.captionOnly).toEqual(["chart"]);
-    expect(preview.omitted).toEqual(["chart", "metric"]);
+    expect(preview.omitted).toEqual(["chart", "progress"]);
     expect(preview.discarded).toBe(2);
     const bytes = buildCanvasDocx(definition);
     expect(preview.byteLength).toBe(bytes.byteLength);
@@ -195,7 +216,7 @@ describe("buildCanvasDocx", () => {
     expect(changed.byteLength).toBe(bytes.byteLength);
     expect(preview.matches(changed)).toBe(false);
     expect(new TextDecoder().decode(bytes)).not.toMatch(
-      /Discarded|Private series|Left behind|Private metric|private\/|sk-1234567890/,
+      /Discarded|Private series|Left behind|Private bar|private\/|sk-1234567890/,
     );
   });
 

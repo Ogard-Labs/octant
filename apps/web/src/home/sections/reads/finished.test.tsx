@@ -146,8 +146,8 @@ describe("Finished since you looked", () => {
     const section = await findSection(HEADING);
     expect(texts(section)).toEqual(["StoppedOctant · Failed · 1h", "DoneOctant · 5m"]);
     expect(rows(section)[0]?.querySelector("[role='img']")).toHaveAccessibleName("Failed");
-    // The heading names the finished ones, so its number is theirs.
-    expect(within(section).getByText("1")).toBeVisible();
+    // The heading's number is of every row under it, the failed one too.
+    expect(within(section).getByText("2")).toBeVisible();
   });
 
   it("lists the threads latest first, each with its Project, what came out and its age", async () => {

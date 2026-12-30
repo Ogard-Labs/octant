@@ -42,6 +42,9 @@ function slot(card: BoardEntry["card"], combined: boolean): BoardEntry {
     projectId: card.projectId,
     status: card.status,
     statusReason: card.statusReason,
+    ...("waitingForAgents" in card && card.waitingForAgents === true
+      ? { waitingForAgents: true as const }
+      : {}),
     lastMeaningfulActivityAt: card.lastMeaningfulActivityAt,
     executing: card.executing,
     card,

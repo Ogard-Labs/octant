@@ -61,6 +61,64 @@ interface ShortcutRow {
   readonly actions: ReadonlyArray<KeybindingAction>;
 }
 
+/** The page's sections, from the whole window to the smaller parts of it. */
+const AREAS: ReadonlyArray<KeybindingArea> = [
+  "App",
+  "Threads",
+  "Composer",
+  "Files",
+  "Review",
+  "Terminal",
+];
+
+/**
+ * The order the rows are read in. The table's own order decides which of two
+ * actions keeps a shared chord, so it grows at its end and tells a reader
+ * nothing: these group what belongs together, and any other row follows.
+ */
+const READING_ORDER: ReadonlyArray<OctantKeybindingActionId> = [
+  "command-palette",
+  "home",
+  "open-navigator",
+  "new-todo",
+  "context-usage",
+  "toggle-sidebar",
+  "toggle-side-panel",
+  "zen-mode",
+  "zen-next-space",
+  "zen-previous-space",
+  "new-thread",
+  "new-coordinator",
+  "thread-search",
+  "next-waiting-thread",
+  "thread-next",
+  "thread-previous",
+  "thread-jump-1",
+  "reply-detail-cycle",
+  "thread-stop",
+  "terminal-toggle",
+  "terminal-new",
+  "terminal-close",
+  "terminal-split-right",
+  "terminal-split-down",
+  "terminal-cycle-next",
+  "terminal-cycle-previous",
+  "terminal-find",
+];
+
+/** What a part of the app is, on the first row that names it. */
+const HINTS: Readonly<Partial<Record<OctantKeybindingActionId, string>>> = {
+  "open-navigator": "Navigator is the assistant you ask about all your work.",
+  "zen-mode": "Zen shows several threads side by side on one full screen.",
+  "zen-next-space": "A Zen space is one set of threads and widgets you arranged there.",
+  "new-coordinator": "A coordinator splits a Project's work into threads and follows them.",
+};
+
+function readingPlace(row: ShortcutRow): number {
+  const place = READING_ORDER.indexOf(row.id);
+  return place === -1 ? READING_ORDER.length : place;
+}
+
 /** One row per action, with the nine numbered thread jumps drawn as one. */
 const SHORTCUT_ROWS: ReadonlyArray<ShortcutRow> = OCTANT_KEYBINDING_ACTIONS.flatMap(
   (action): ReadonlyArray<ShortcutRow> => {
@@ -77,7 +135,7 @@ const SHORTCUT_ROWS: ReadonlyArray<ShortcutRow> = OCTANT_KEYBINDING_ACTIONS.flat
       },
     ];
   },
-);
+).toSorted((left, right) => readingPlace(left) - readingPlace(right));
 
 type ShortcutFilter = "all" | "changed" | "not-set";
 
@@ -95,9 +153,12 @@ function readRow(row: ShortcutRow, controller: KeybindingController, apple: bool
     const chord = controller.keybindings.bindings.get(action.id);
     return chord === undefined ? [] : [{ action, chord }];
   });
-  const custom = chords.some(
-    ({ action, chord }) => formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp()),
-  );
+  // A cleared shortcut is the person's own choice too.
+  const custom = row.actions.some((action) => {
+    const chord = controller.keybindings.bindings.get(action.id);
+    const own = chord === undefined ? undefined : formatChord(chord);
+    return own !== defaultChordFor(action, apple, isDesktopApp());
+  });
   const first = chords[0];
   const last = chords.at(-1);
   let keys: string | undefined;
@@ -192,21 +253,12 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   // page" row keeps its links: an area with no match is hidden, not removed,
   // and following its link clears the search. Removing it emptied the row and
   // left a blank band where the links had been.
-  const groups = SHORTCUT_ROWS.reduce<
-    Array<{
-      readonly area: KeybindingArea;
-      readonly rows: Array<{ readonly row: ShortcutRow; readonly reading: ShortcutReading }>;
-    }>
-  >((result, row) => {
-    let group = result.find((candidate) => candidate.area === row.area);
-    if (group === undefined) {
-      group = { area: row.area, rows: [] };
-      result.push(group);
-    }
-    const reading = readRow(row, controller, apple);
-    if (matches(row, reading)) group.rows.push({ row, reading });
-    return result;
-  }, []);
+  const groups = AREAS.map((area) => ({
+    area,
+    rows: SHORTCUT_ROWS.filter((row) => row.area === area)
+      .map((row) => ({ row, reading: readRow(row, controller, apple) }))
+      .filter(({ row, reading }) => matches(row, reading)),
+  }));
   const nothingMatches = groups.every((group) => group.rows.length === 0);
   const jsonErrorId = useId();
 
@@ -236,6 +288,24 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
         !event.altKey &&
         !event.shiftKey
       ) {
+        setRecording(undefined);
+        setRecordError(undefined);
+        return;
+      }
+      // The delete key alone takes the shortcut away; with another key held it
+      // is a chord like any other.
+      if (
+        (event.key === "Backspace" || event.key === "Delete") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        if (THREAD_JUMP_IDS.has(actionId)) {
+          controller.bindAll(new Map(THREAD_JUMPS.map((id) => [id, ""])));
+        } else {
+          controller.bind(actionId, "");
+        }
         setRecording(undefined);
         setRecordError(undefined);
         return;
@@ -314,7 +384,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
       <div className="settings-card-section settings-card-section--open">
         <div className="setgroup">
           <SettingRow
-            description="Click a shortcut, then press the new keys."
+            description="Click a shortcut and press the new keys, or press Delete to clear it."
             focused={props.focused === true}
             label="Shortcuts"
             scope="app"
@@ -380,6 +450,9 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                     <li key={row.id}>
                       <span className="keybinding-settings__action">
                         <span>{row.label}</span>
+                        {HINTS[row.id] === undefined ? null : (
+                          <span className="setrow-hint">{HINTS[row.id]}</span>
+                        )}
                       </span>
                       <OctantButton
                         aria-label={`Change the shortcut for ${row.label}`}
@@ -397,7 +470,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                         variant={recording === row.id ? "outline" : "ghost"}
                       >
                         {recording === row.id ? (
-                          "Press the keys, or Esc to cancel"
+                          "Press the keys, Delete to clear or Esc to cancel"
                         ) : reading.keys === undefined ? (
                           <span className="keybinding-settings__unset">Not set</span>
                         ) : (

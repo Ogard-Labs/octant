@@ -184,8 +184,11 @@ const PREVIEW_FIELDS: Readonly<Record<ToolKind, ReadonlyArray<string>>> = {
   mcp: [],
   agent: ["description", "prompt"],
   artifact: ["title"],
-  other: [],
+  other: ["title"],
 };
+
+/** Raw JSON arguments, whole or cut at the journal's limit, and never a command such as `{ ls; }`. */
+const RAW_ARGUMENTS = /^\s*\{\s*["}]/;
 
 /**
  * The one argument a person reads when a call's summary is the provider's raw
@@ -224,7 +227,9 @@ export function callArgument(toolName: string, summary: string): string | undefi
 /** The mark a call carries in a row: the file's name, the command's first line, or the query. */
 export function toolPreview(kind: ToolKind, summary: string | undefined): string | undefined {
   const argument = summary === undefined ? undefined : argumentOf(kind, summary);
-  const line = (argument ?? summary)
+  // Arguments that name nothing a person reads leave the row with the tool's name.
+  const words = summary !== undefined && RAW_ARGUMENTS.test(summary) ? argument : summary;
+  const line = words
     ?.split("\n")
     .map((part) => part.trim())
     .find((part) => part.length > 0);

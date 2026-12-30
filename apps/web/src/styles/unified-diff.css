@@ -184,15 +184,9 @@
 
 .unified-diff__code {
   padding: 0 var(--oct-space-3) 0 var(--oct-space-2);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 4;
-}
-
-@container unified-diff (max-width: 519px) {
-  .unified-diff__code {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* A narrow header keeps its change, Open and Discard on one row under the

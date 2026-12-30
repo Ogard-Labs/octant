@@ -367,6 +367,11 @@
   font-family: inherit;
 }
 
+/* A tool or a cause is a name here, not a path to copy. */
+.diagnostics-dashboard__panel .canvas-block__path {
+  font-family: inherit;
+}
+
 /* In Settings' reading column a reason gives the thread beside it its share
    instead of holding 240px for a dash; a long reason still wraps. */
 .settings-view .settings-usage-stack .usage-table td.turn-diagnostics__message {

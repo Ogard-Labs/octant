@@ -16,7 +16,10 @@ export function StalledTurnSettings({
   readonly focusedSetting: string | undefined;
 }) {
   return (
-    <SettingsSection title="Stalled turns">
+    <SettingsSection
+      description="A turn is stalled when its provider has gone quiet and may never answer."
+      title="Stalled turns"
+    >
       <div className="setgroup">
         <SettingRow
           description="How long a provider may be silent in the middle of its work before you are told."
@@ -147,11 +150,7 @@ function ProviderToolCallPauseLimitSelect(props: {
   );
 }
 
-/** A turn limit's choice, read as the length it allows; both turn limits share it. */
+/** A limit's choice in the units the page's number fields use, so time reads one way there. */
 function durationChoiceLabel(minutes: number): string {
-  return minutes < 60
-    ? `${String(minutes)} minutes`
-    : minutes === 60
-      ? "1 hour"
-      : `${String(minutes / 60)} hours`;
+  return minutes < 60 ? `${String(minutes)} min` : `${String(minutes / 60)} hr`;
 }

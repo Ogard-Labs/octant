@@ -124,6 +124,7 @@ async function fixture(
     throw new Error("Could not reload the original file source journal.");
   const definition = projection.getThreadDefinition(initialDefinition.id) ?? initialDefinition;
   let allowed = true;
+  let folderBack = false;
   let monotonic = 0;
   let activity: "quiet" | "busy" | "unknown" = "quiet";
   let activityObserver: (() => Promise<"quiet" | "busy" | "unknown">) | undefined;
@@ -168,6 +169,9 @@ async function fixture(
         };
       },
     },
+    recheckBoundFolder: async () => {
+      if (folderBack) allowed = true;
+    },
     authority: () =>
       allowed
         ? {
@@ -209,6 +213,10 @@ async function fixture(
     },
     allow: () => {
       allowed = true;
+    },
+    /** The folder is there; the host has only not looked since it started. */
+    findFolderOnNextLook: () => {
+      folderBack = true;
     },
     observeActivity: (next: typeof activityObserver) => {
       activityObserver = next;
@@ -1289,6 +1297,15 @@ describe("file input reconciliation on the host routine owner", () => {
       });
     },
   );
+
+  it("keeps watching after a restart when the host has not looked at the folder yet", async () => {
+    const host = await fixture();
+    await settle(host);
+    host.revoke();
+    host.findFolderOnNextLook();
+    await settle(host);
+    expect(host.projection.getFileSource(host.definition.id)?.phase).toBe("watching");
+  });
 
   it.each([
     ["another folder", "while it is on"],

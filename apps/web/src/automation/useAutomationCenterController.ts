@@ -17,7 +17,10 @@ import {
   type AutomationClientCommand,
 } from "@octant/client-runtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { automationRunIsActive } from "@octant/domain/automation-center-model";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 
 /**
  * Server-backed state for the Automation Center. The A2 client is the only
@@ -113,11 +116,46 @@ export interface AutomationCenterController {
 
 const DEFAULT_PAGE_LIMIT = 50;
 const DEFAULT_HISTORY_PAGE_LIMIT = 20;
+/** How often an opened automation is read again while a run is going, and while none is. */
+const ACTIVE_RUN_READ_MS = 2_000;
+const QUIET_READ_MS = 15_000;
 const ACTIVE_CONFLICT_NOTICE =
   "This automation already has an active run. Wait for it to finish or cancel it first.";
 
 function failureMessage(error: unknown, fallback: string): string {
   return error instanceof AutomationClientFailure ? error.message : fallback;
+}
+
+function readyDetail(
+  response: AutomationDetailResponse,
+): Extract<AutomationDetailState, { status: "ready" }> {
+  return {
+    status: "ready",
+    automation: response.automation,
+    ...(response.fileSource === undefined ? {} : { fileSource: response.fileSource }),
+    ...(response.eventSource === undefined ? {} : { eventSource: response.eventSource }),
+    ...(response.eventSourceNotRun === undefined
+      ? {}
+      : { eventSourceNotRun: response.eventSourceNotRun }),
+    ...(response.finishWait === undefined ? {} : { finishWait: response.finishWait }),
+    runs: response.runs,
+  };
+}
+
+/** An open history with what the newest runs say now; the older pages stay as they were read. */
+function withNewestRuns(
+  history: AutomationHistoryState,
+  newest: readonly AutomationRun[],
+): AutomationHistoryState {
+  if (history.status !== "ready") return history;
+  const listed = new Set(history.runs.map((run) => String(run.id)));
+  const now = new Map(newest.map((run) => [String(run.id), run]));
+  const newestListed = history.runs[0]?.claimedAt ?? "";
+  const runs = [
+    ...newest.filter((run) => !listed.has(String(run.id)) && run.claimedAt > newestListed),
+    ...history.runs.map((run) => now.get(String(run.id)) ?? run),
+  ];
+  return samePollingData(history.runs, runs) ? history : { ...history, runs };
 }
 
 function isAbort(error: unknown): boolean {
@@ -227,17 +265,7 @@ export function useAutomationCenterController(
         if (controller.signal.aborted) return;
         if (response.automation.trigger.kind === "file-arrival")
           detailContext.current = { fileSourceReview: true };
-        setDetail({
-          status: "ready",
-          automation: response.automation,
-          ...(response.fileSource === undefined ? {} : { fileSource: response.fileSource }),
-          ...(response.eventSource === undefined ? {} : { eventSource: response.eventSource }),
-          ...(response.eventSourceNotRun === undefined
-            ? {}
-            : { eventSourceNotRun: response.eventSourceNotRun }),
-          ...(response.finishWait === undefined ? {} : { finishWait: response.finishWait }),
-          runs: response.runs,
-        });
+        setDetail(readyDetail(response));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbort(error)) return;
@@ -249,6 +277,57 @@ export function useAutomationCenterController(
       });
     return () => controller.abort();
   }, [client, selectedId, detailGeneration]);
+
+  // An opened automation follows its runs, those a schedule starts included:
+  // nothing on the page asks for a new look, so a finished run went on reading
+  // as working. A read that fails leaves the last answer standing.
+  const watching =
+    detail.status !== "ready"
+      ? undefined
+      : detail.runs.some((run) => automationRunIsActive(run.lifecycle))
+        ? "active"
+        : "quiet";
+  useEffect(() => {
+    if (selectedId === undefined || watching === undefined) return;
+    const controller = new AbortController();
+    let reading = false;
+    const read = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const response = await (detailContext.current === undefined
+          ? client.get(selectedId as AutomationId, controller.signal)
+          : client.get(selectedId as AutomationId, controller.signal, detailContext.current));
+        if (controller.signal.aborted) return;
+        const next = readyDetail(response);
+        setDetail((current) =>
+          current.status !== "ready" || samePollingData(current, next) ? current : next,
+        );
+        setHistory((current) => withNewestRuns(current, response.runs));
+      } catch {
+        // The next look says more than a notice for one missed read.
+      } finally {
+        reading = false;
+      }
+    };
+    const stop = scheduleVisibleInterval(
+      () => void read(),
+      watching === "active" ? ACTIVE_RUN_READ_MS : QUIET_READ_MS,
+    );
+    return () => {
+      stop();
+      controller.abort();
+    };
+  }, [client, selectedId, watching]);
+  // The row beside the page says when the automation runs next, which a run
+  // that starts or ends changes.
+  const watchedBefore = useRef(watching);
+  useEffect(() => {
+    const before = watchedBefore.current;
+    watchedBefore.current = watching;
+    if (before !== undefined && watching !== undefined && before !== watching)
+      setListGeneration((generation) => generation + 1);
+  }, [watching]);
 
   const fetchHistoryPage = useCallback(
     async (cursor: string | undefined) => {

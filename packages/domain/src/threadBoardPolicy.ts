@@ -18,6 +18,8 @@ export type ThreadBoardReason =
 export interface ThreadBoardDerivation {
   readonly status: ThreadBoardStatus;
   readonly reason: ThreadBoardReason;
+  /** Set when the thread waits for agents it started, whatever the reason says. */
+  readonly waitingForAgents?: true | undefined;
 }
 
 /**
@@ -95,6 +97,11 @@ export interface ThreadBoardStatusInput {
    * no decision is open.
    */
   readonly decisionPending?: boolean;
+  /**
+   * No turn runs, but an agent the thread started still works or will start by
+   * itself. Absent means none does.
+   */
+  readonly agentsWorking?: boolean;
 }
 
 /**
@@ -116,6 +123,10 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
   if (input.interrupted) {
     return { status: "waiting", reason: "interrupted" };
   }
+  // The turn ended, the work did not: its agents have not come back yet.
+  if (input.agentsWorking === true) {
+    return { status: "waiting", reason: "delivery-waiting", waitingForAgents: true };
+  }
   if (input.deliverySatisfaction === "done") {
     return { status: "done", reason: "delivery-satisfied" };
   }
@@ -127,6 +138,7 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
 
 /** The group a derivation belongs to, from the reason the host gave for it. */
 export function threadBoardGroup(derivation: ThreadBoardDerivation): ThreadBoardGroup {
+  if (derivation.waitingForAgents === true) return "waiting";
   switch (derivation.reason) {
     case "delivery-satisfied":
       return "done";

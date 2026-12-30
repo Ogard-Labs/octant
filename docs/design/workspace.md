@@ -85,29 +85,36 @@ single-click continuation, and preservation of the composer draft.
 In an existing thread, choose **+ → Thread info** in the composer to open the
 panel above the message, titled **Thread info** in the group label a menu names
 its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
-pressed while it is open and takes the focus back when Escape closes the panel, and **Continue elsewhere** and **Recap** say in a
-second line what they do, since their names alone did not (2026-12-28). It shows
+pressed while it is open and takes the focus back when Escape closes the panel. It shows
 the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
 **Turn details** opens the per-turn readings. The panel shares the other
 composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
-answer the pointer across their whole width. A row is its name leading, and at
-the trailing edge its current value in muted ink and one 16px arrow, the last thing in the row
-and the same on every row that opens something, **Continue elsewhere** too. The level in
-force heads the menu, its name over where it came from ("Matches your
-default"), and a hairline closes that group. A row that opens in place
-(**Access details**, **Credential commands**, **Active secrets**, **Provider cloud sessions**)
-turns its arrow and puts its content under it; the access report is a list of
+answer the pointer across their whole width. It is as tall as its rows while the
+pane has room above the message, and scrolls only where it has not. It takes the
+keyboard when it opens, so the next Tab reaches its first row. A row is its name
+leading, and at the trailing edge its current value in muted ink. The mark after
+that has one meaning each: an arrow to the right unfolds the row here and turns
+when it is open (**Access details**, **Credential commands**, **Active secrets**,
+**Provider cloud sessions**, **Recap**, **Notes**), an arrow down opens a menu
+(**Reply detail**, **Provider tools**, **Connectors**, **On usage limit**), and a
+name that ends in three dots opens a window and has no arrow (**Turn details…**,
+**Continue elsewhere…**). The rows stand in groups with one hairline between two
+groups: the figures, access and secrets, replies and tools, continuing elsewhere,
+the thread's agents, and its recap and notes. A group with no row to show draws
+nothing. The level in force heads the access group, its name over where it came
+from ("Matches your default"). A name that does not say what it is has a short
+line under it. The access report is a list of
 facts, each name leading and its value trailing, and the menu widens to 440px
 while it is open. As a padded card of loose text links the panel read as a
 piece of a web page. Its rows are, in order and each only where it applies:
 the access level in force and where it came from (Work and Code) with its
-**Access details**, **Reply detail**, how the thread delivers documents
-(Code), **Provider tools** (a key provider's own setup for this thread),
-**Credential commands** (Code), **Active secrets** (Work and Code, while the
-thread has one: each with its time left, its source and **Revoke**),
-**Provider cloud sessions** (Code, local
+**Access details**, **Credential commands** (Code), **Active secrets** (Work and
+Code, while the thread has one: each with its time left, its source and
+**Revoke**), **Reply detail**, how the thread delivers documents
+(Code), **Provider tools** (a key provider's own setup for this thread, with the
+choice in force), **Connectors**, **Provider cloud sessions** (Code, local
 host), **Continue elsewhere**, **On usage limit** (where the thread's provider
 has another account: **Wait for the reset** or **Hand off to** one named
 account, with an **And continue there** switch under the menu once an account
@@ -115,9 +122,9 @@ is named, which sends the stopped message once on that account (maintainer
 decision, 2026-12-13), **Move to account…** in the same menu in Work and Code,
 and a line saying what the last usage limit did and whether the thread
 continued;
-[Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
-**Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
-thread has started any, its **Agents**: a heading with how many run ("1
+[Architecture: providers](../architecture.md#providers)), where the
+thread has started any its **Agents**, and last the thread's **Recap** and the
+person's **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)). **Agents** is a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
@@ -289,7 +296,9 @@ destinations the rail does not show.
 named beside a thread or listed: its own icon, or two letters in white on a
 rounded square in its colour. The letters are the first of the name's first two
 words, or the first two of a single word. The mark is 12px on a thread row, 16px
-beside a name, 20px on the rail and in a list, and 24px on a card. A thread with
+beside a name, 20px on the rail and in a list, and 24px on a card. Up to 20px the
+letters grow with the mark; past it they grow half as fast, so a large one has air
+around them. A thread with
 no Project gets the folder glyph in the meta ink.
 
 The colour is the one a person picked. Left on **Automatic**, Octant assigns one
@@ -1100,8 +1109,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   at a local window, changes it.
 - **Workers panel.** A Code coordinator’s pane header keeps **Workers**
   visible with its count and an accessible count of workers needing a decision.
-  It opens a panel beside the transcript, or over it when the pane is narrow,
-  as it is beside an open tool. The
+  It opens a panel beside the transcript, or over it when the pane is under
+  720px, as it can be beside an open tool. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
@@ -1323,9 +1332,14 @@ time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
 person reads it. A worker that asked its coordinator and has no answer yet waits
-too, and is the exception: its turn ended without its work being done, so it
+too, and is an exception: its turn ended without its work being done, so it
 reads Waiting and never Finished
-([Worker escalation](coordinator-threads.md#worker-escalation)). `@octant/contracts`
+([Worker escalation](coordinator-threads.md#worker-escalation)). A thread whose
+own agent still works, or will start by itself (one that waits for a free place
+under the subagent limit, for example), is the other one, for the same reason:
+the host says so beside `waitingSince`, and the sidebar, the Board, Home, Agents,
+Active work, the Inbox and the phone all read Waiting until the last agent is
+back. A watch or a wake-up does not hold a thread back in this way. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the
@@ -1657,7 +1671,8 @@ how far off the time is and the time zone ("Wakes Wednesday, in 15 hours
 (GMT+1)"). Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.
 
-**Indefinitely** has no timed wake. It keeps all the early wakes above,
+**Indefinitely** has no timed wake and says "No set time" where the other
+choices show theirs. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
 `9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
 existing journals and paired clients. Check waits use the same time with
@@ -2153,7 +2168,11 @@ paragraph, cell range or slide shape and edit that selection where allowed.
 selection beside the proposed change when access still permits. **Save a copy…**
 requires a name and an authorized destination that supports the displayed
 format. **Check result** checks an unconfirmed operation without sending it
-again. Every field keeps a visible label, an unavailable **Create copy** or
+again. When a change was lost to a conflict and its words are gone, say so and
+that the field holds the original as it is now, to make the change again there.
+A Google account shows a folder, a Microsoft account a cloud and a mailbox an
+envelope. Every field keeps a visible label, an address's own beside it on one
+line, an unavailable **Create copy** or
 **Create document** names what it waits for, and a pane with nothing to list
 says so in its middle: an empty folder or mailbox, a search with no match and
 its **Clear search**, or a listing that could not be loaded. While account names
@@ -2244,7 +2263,8 @@ field once, when the selection opens. Use the [workbook
 controls](workspace-presentation.md#content-tabs) for moving, selecting and
 editing by keyboard.
 
-One line stands over the table, 12px from it: "Formats and formula results
+One line stands under the table, 12px from it, so the cells come first in a
+narrow pane: "Formats and formula results
 aren't shown." It begins with "These cells can only be read here." where the
 account can write and this file can be neither saved nor copied. The address is
 in its own field and in the table's letters and numbers, so the line leaves it
@@ -2737,7 +2757,8 @@ lists the whole bound folder, and a file opens through a host-minted target id
 and opaque reference, never a path; a forgotten or cross-Project token resolves
 to nothing. The
 tool is a file viewer: the open files (name and ×) are the tabs of its pane bar,
-where Refresh and the tree toggle are the bar's actions; under the bar a
+where Refresh, the tree toggle and File actions are the bar's actions, always in
+that order; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
@@ -2747,6 +2768,7 @@ The filter is the shared 28px field with 13px text and one Clear of its own
 file open the editor shows the mark, **No file open** and the line "Choose a
 file to open it here.", as every tool's empty state does; the sentence alone was
 the one empty state with no title.
+In every folder the folders come first and the files after them.
 An opened folder's children stand directly under it, whatever order the
 listing reached the window in (a folder opened later drew its children at the
 tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
@@ -2772,7 +2794,10 @@ one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
-own drew "package.json" three times). The editor fills its current line, with no
+own drew "package.json" three times). Long lines wrap until the person turns that
+off in Editor settings. A line over the code says that a language server is
+starting, stopped or found problems; when it found none there is no line, and
+only a screen reader is told. The editor fills its current line, with no
 edge, only while it has the keyboard; an editor just opened marked line 1. Markdown
 (`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
 inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
@@ -3484,10 +3509,14 @@ says that they cover the threads open in this window. Runs stand in three parts,
 Working, Waiting and Ended. When any row offers Acknowledge, every row keeps that
 button's place, so the columns before it line up. A run's Open thread shows while the pointer or focus is on its row and
 always on touch, in the age's place; pressing the row still opens the run's
-detail (maintainer request, 2026-11-16). The detail stands apart from the list by
+detail (maintainer request, 2026-11-16). In Graph a card carries its run's state
+as the list does, mark and word; a thread over several runs is up to two cards
+wide, so its title is whole; and a drawing narrower than the page stands in its
+middle. The detail stands apart from the list by
 a line and room, with its state and why it waits or stopped under the title, then
 its actions, a note to a running agent, and its facts. Escape closes it and puts
-focus back on the run, unless a note is being written. What an action was refused
+focus back on the run, also after a click on its words or on the page around it,
+unless a note is being written. What an action was refused
 names the run. There a live run has **Stop run…**,
 which asks first in the
 [shared confirm](../../DESIGN.md#octantconfirmdialog): "Stop “Summarize the
@@ -3496,7 +3525,8 @@ that work not yet reported is lost and that a stopped run cannot be resumed,
 and the answers are **Cancel** and **Stop run**. The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
-header; it opens a menu of Describe with Octant and Create manually, each with
+header, bright until a form is open: that form ends in a bright Save, so the
+button is outlined beside it. It opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
@@ -3524,9 +3554,10 @@ active"), and its menu ends with Reset filters while anything is on. No room is
 kept for an absent count: an empty slot left the word short of the edge the
 controls around it end on.
 The form for an automation is one column in three parts under the name and the
-task: **Where it runs** (the kind of thread, Project beside Environment, Model
-beside Access with one line that says what the chosen level means, and whether
-each run starts a thread or continues in one), **When it runs** and
+task: **Where it runs** (the kind of thread with one line that says what a run of that
+kind can work with, Project beside Environment, Model on a line of its own so
+the provider and the model both show, Access with one line that says what the
+chosen level means, and whether each run starts a thread or continues in one), **When it runs** and
 **Afterwards**. Its fields are the 28px ones, two abreast where both are short.
 The fields scroll between the form's title and its foot, which holds the
 confirmation, Cancel and Save, so Save is never below the window's edge. A Save
@@ -3539,8 +3570,14 @@ Project that has no thread in a worktree of its own cannot hold an automation
 yet, and a line under the select names it and says to start one there first.
 While the form is open on a page with no automations, the suggestions step
 aside. With an automation open beside the list, the 30-day totals take their
-own line under the search and the controls, and a calendar entry shows its time
-alone, with the name in its label.
+own line under the search and the controls, a name takes up to two lines, and a
+calendar entry shows its time alone, with the name in its label. The calendar
+draws only what is still to come: a time that has passed would read as a run
+that happened, also on days before the automation was made, and what did run
+stands in its Run history. There a run's first line ends in **Open thread**, and
+whether a notification was sent stands under it. A Webhook source's fields that
+group and skip deliveries say under them what they do and what to write. An
+input folder that is the Project's own folder reads "the Project folder".
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
@@ -3835,7 +3872,10 @@ When the person selects computers, it reads, lists and names only those
   Working, Finished, Waiting and Paused,
   newest first, and say the Board's own state: the same derivation, the same
   marks and counts, and beside a title only what its group leaves out (what it
-  asks, that it was cut off, that it is catching up). A heading with no row is
+  asks, that it was cut off, that it is catching up, that it waits for its
+  agents), on a line of its own under the title. A finished thread the Inbox
+  lists because its reply asked something stands under Needs you here too, with
+  what it asks. A heading with no row is
   not drawn. A
   heading's count stands 8px after its name, as a Home section's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row
@@ -3859,7 +3899,9 @@ When the person selects computers, it reads, lists and names only those
   asking window or device already lists there
   ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
-  read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
+  read that run; elsewhere the agents of one thread in one state are one row named
+  by that thread and counted ("3 agents for Check the board papers"), since rows
+  that all read "Agent" could not be told apart. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
   paired computer opens in that computer's Code start screen, as under "On your
   other computers"; a Work or Chat thread there cannot be shown by that screen,
@@ -4012,7 +4054,9 @@ remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button
 is **Open Projects**, where a repository is changed, and Refresh stays in the
-page's header for a remote added since. Where only some have none, a line under
+page's header for a remote added since. Under the names it says how one is added:
+"Run git remote add origin with its address in the repository, or ask an agent to,
+then refresh." Where only some have none, a line under
 the rows reads "N Projects are not on GitHub or GitLab". The copy names GitLab only
 when the host says GitLab was included; a host or an older view without it says
 GitHub alone. A GitLab Project the person has not
@@ -4217,7 +4261,7 @@ decision row; awaiting-input keeps meaning a live request on an open turn, and
 a thread with both shows the live request. A decision changes no priority and
 completes nothing. A thread with several requests shows the oldest
 the host still lists (a refused one it has dropped shows only while nothing
-newer waits) and **+N more waiting**, which opens the thread. Answers use each mode's existing command
+newer waits), how long it has waited beside a small clock, and **+N more waiting**, which opens the thread. Answers use each mode's existing command
 through the listed handle and hold no new authority. A refused answer shows one
 line on the card, and the card does not move: it changes column only when the
 host's next board read says so, and the board re-reads when the set of waiting
@@ -4348,7 +4392,7 @@ A restart fails a clone that was still queued (`restart-interrupted`) rather tha
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
 **Several local folders.** Code's Add Project dialog offers "Add several folders…" (a
-small outlined button under the dialog's sentence, or at the end of the Folder line, never in the
+small outlined button at the end of the sentence's line, or of the Folder line, never in the
 footer, whose leading edge says why the answer waits), and the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in
@@ -4593,9 +4637,10 @@ composer at its foot told a person nothing (maintainer request, 2026-12-26). Onc
 has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**. The card shows nothing when nothing
-asks and nothing works. Its counts are Active work's own, with one addition: a
-finished thread the Inbox lists because its reply asked something stands under
-**Needs you**, so the two never disagree. These are the facts the window already reads for
+asks and nothing works. Its rows and counts are Active work's own, a finished thread
+whose reply asked something under **Needs you** included, so Navigator, the
+Agents page and the Inbox never disagree. A group that has more rows than it
+shows says how many are left ("1 more in Agents") and opens them. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each asking thread on this computer also offers **Pin**, which

@@ -52,6 +52,12 @@
   margin: 0;
 }
 
+.coordinator-model-routing__note {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
 /* One role is one row of the table. A hairline parts it from the role above. */
 .coordinator-model-routing__role {
   display: grid;

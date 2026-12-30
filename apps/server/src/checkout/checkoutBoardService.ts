@@ -77,6 +77,8 @@ export interface CodeBoardRuntimeActivity {
    * the thread is settled. It never says that the work is complete.
    */
   readonly latestTurnEnded?: true;
+  /** An agent the thread started still works or will start by itself. */
+  readonly agentsWorking?: true;
 }
 
 export interface CodeBoardRuntimeSource {
@@ -511,6 +513,7 @@ function buildCard(
       activity.interrupted ||
       (activity.stoppedShort !== undefined && deliverySatisfaction !== "done"),
     decisionPending: activity.decisionPending === true,
+    agentsWorking: activity.agentsWorking === true,
     recovering: metadata.recovery.kind === "recovering",
   });
   const blockingReason =
@@ -524,6 +527,7 @@ function buildCard(
     title: entry.thread.title,
     status: derivation.status,
     statusReason: derivation.reason,
+    ...(derivation.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
     outcomeKind: metadata.outcomeKind,
     deliverySatisfaction,
     providerInstanceId: entry.thread.providerInstanceId,
@@ -536,6 +540,11 @@ function buildCard(
     recovery: metadata.recovery,
     githubFreshness: metadata.githubFreshness,
     ...(blockingReason === undefined ? {} : { blockingReason }),
+    ...(derivation.reason === "interrupted" &&
+    activity.stoppedShort !== undefined &&
+    activity.stoppedShort === turnStoppedShort("failed")
+      ? { latestTurnFailed: true as const }
+      : {}),
     ...(activity.unconfirmedPullRequestSteps === undefined
       ? {}
       : { unconfirmedPullRequestSteps: activity.unconfirmedPullRequestSteps }),

@@ -63,6 +63,11 @@
   margin-block: var(--oct-space-2) 0;
 }
 
+/* The bar steps aside while a menu is open, so no end of it sticks out behind. */
+.rich-text-editor__bar[data-menu-open] {
+  visibility: hidden;
+}
+
 @container rich-text-editor (width < 37rem) {
   .rich-text-editor__bar {
     --rich-text-bar-lines: 2;
@@ -261,6 +266,20 @@
   z-index: var(--oct-z-popup);
   min-width: calc(var(--oct-space-6) * 10);
   max-width: min(100%, calc(var(--oct-space-6) * 16));
+}
+
+/* What an entry does to the text, or adds below it: the two groups' names. */
+.rich-text-editor__menu-group {
+  padding: var(--oct-space-2) var(--oct-menu-row-inset) var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.rich-text-editor__menu-icon {
+  display: grid;
+  flex: none;
+  margin-inline-end: var(--oct-icon-gap);
+  color: var(--oct-meta);
 }
 
 .rich-text-editor__menu-label {

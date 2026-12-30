@@ -347,8 +347,9 @@ export class ConnectStore {
     this.#db = new Database(path, { create: true, strict: true });
     if (fresh) chmodSync(path, 0o600);
     this.#clock = clock;
-    this.#db.exec("PRAGMA journal_mode = WAL");
+    // First, so that every command after it waits for a process that still closes the data.
     this.#db.exec("PRAGMA busy_timeout = 5000");
+    this.#db.exec("PRAGMA journal_mode = WAL");
     this.#db.exec("PRAGMA foreign_keys = ON");
     this.#db.exec("PRAGMA secure_delete = ON");
     const version = this.#db.query<{ user_version: number }, []>("PRAGMA user_version").get();

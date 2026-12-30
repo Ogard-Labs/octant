@@ -627,7 +627,9 @@ not built). It refuses an archived or completed thread, a thread that already ow
 worktree, a plain folder, a server Project's checkout, Plan, a task working
 in another of the Project's folders (a worktree of the main folder does not
 hold it, so the task would keep editing that folder), a running turn, and
-another thread's running turn on the same checkout, and reads the last
+another thread's running turn on the same checkout, which the refusal names
+(a turn that waits for the person's answer works on nothing, so it does not
+hold the move back), and reads the last
 two again inside the journal unit that records the move, so a turn started
 during the copy refuses it. A second move of the same thread is refused
 while the first runs. It refuses too, naming the paths and which case applies, when a
@@ -1257,6 +1259,11 @@ literal file names. A directory, submodule, symlink, ignored collision or
 unmerged index cannot be silently overwritten. The host journals the exact
 selection with the undo point. Undo restores only these paths, refuses newer
 versions and preserves the staged and unstaged split.
+
+A turn that reports a file change ends as **Failed** when the host's Git should
+have answered for the checkout and did not. Where there is no Git here to ask,
+in a plain folder or a server Project's checkout, the change is recorded as not
+confirmed and the turn ends as the agent ended it.
 
 An in-place restore (`restore-git-checkpoint`, sent by both Restore files to
 this point and Undo restore) overwrites a checkout other threads may share, so

@@ -122,7 +122,12 @@ export function activeWorkRow(facts: ActiveWorkFacts): ActiveWorkRow {
 export function codeActiveWork(input: {
   readonly card: Pick<
     CodeBoardCard,
-    "threadId" | "title" | "status" | "statusReason" | "lastMeaningfulActivityAt"
+    | "threadId"
+    | "title"
+    | "status"
+    | "statusReason"
+    | "waitingForAgents"
+    | "lastMeaningfulActivityAt"
   >;
   readonly updatedAt: string;
   /** The thread's quiet-update record: a pin or an Undo of a Settle leaves the age alone. */
@@ -136,7 +141,11 @@ export function codeActiveWork(input: {
     mode: THREAD_ROUTE.checkout,
     threadId: String(card.threadId),
     title: card.title,
-    board: { status: card.status, reason: card.statusReason },
+    board: {
+      status: card.status,
+      reason: card.statusReason,
+      ...(card.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
+    },
     updatedAt: later(card.lastMeaningfulActivityAt, threadActivityTime(input)),
     coordinator: input.coordinator,
     ...(input.project === undefined ? {} : { project: input.project }),

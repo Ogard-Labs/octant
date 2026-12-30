@@ -103,6 +103,13 @@ const FIELD_MESSAGES: Partial<Record<AutomationDraftField, string>> = {
 const SERVER_FILE_TRIGGER_NOTE =
   "A file automation watches a folder on this computer, so a Project on a server offers no file trigger.";
 
+/** What each kind of thread means for a run, said where the kind is chosen. */
+const MODE_MEANING: Readonly<Record<AutomationMode, string>> = {
+  [THREAD_ROUTE.text]: "A run only writes an answer. It has no files, commands or Git.",
+  [THREAD_ROUTE.folder]: "A run works with the files in the Project's folder.",
+  [THREAD_ROUTE.checkout]: "A run works on the Project's code, in a separate worktree.",
+};
+
 export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProps) {
   const { catalog, initial } = props;
   const ids = {
@@ -478,6 +485,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
                 </OctantToggleGroupItem>
               ))}
             </OctantToggleGroup>
+            <p className="automation-editor__note">{MODE_MEANING[mode]}</p>
           </div>
 
           <div className="automation-editor__pair">
@@ -553,61 +561,61 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             </p>
           ) : null}
 
-          <div className="automation-editor__pair">
-            <div className="automation-editor__field">
-              <label htmlFor={ids.model}>Model</label>
-              <OctantSelectField
-                {...invalid(problems.model, ids.modelError)}
-                disabled={models.options.length === 0}
-                id={ids.model}
-                onValueChange={(value) => {
-                  const next = models.options.find((model) => automationModelKey(model) === value);
-                  if (next !== undefined)
-                    setPickedModel({
-                      providerInstanceId: next.providerInstanceId,
-                      modelId: next.modelId,
-                    });
-                }}
-                options={models.options.map((model) => ({
-                  id: automationModelKey(model),
-                  label: model.label,
-                }))}
-                placeholder="No model available"
-                value={models.shown === undefined ? "" : automationModelKey(models.shown)}
-              />
-              <Problem id={ids.modelError} message={problems.model} />
-            </div>
-            {mode === THREAD_ROUTE.text ? null : (
-              <div className="automation-editor__field">
-                <label htmlFor={ids.runLevel}>Access</label>
-                <OctantSelectField
-                  aria-describedby={ids.runLevelNote}
-                  id={ids.runLevel}
-                  onValueChange={(value) => setRunLevel(value as AutomationRunLevelChoice)}
-                  options={runLevelOptions}
-                  value={runLevelShown}
-                />
-              </div>
-            )}
+          <div className="automation-editor__field">
+            <label htmlFor={ids.model}>Model</label>
+            <OctantSelectField
+              {...invalid(problems.model, ids.modelError)}
+              disabled={models.options.length === 0}
+              id={ids.model}
+              onValueChange={(value) => {
+                const next = models.options.find((model) => automationModelKey(model) === value);
+                if (next !== undefined)
+                  setPickedModel({
+                    providerInstanceId: next.providerInstanceId,
+                    modelId: next.modelId,
+                  });
+              }}
+              options={models.options.map((model) => ({
+                id: automationModelKey(model),
+                label: model.label,
+              }))}
+              placeholder="No model available"
+              value={models.shown === undefined ? "" : automationModelKey(models.shown)}
+            />
+            <Problem id={ids.modelError} message={problems.model} />
           </div>
           {models.options.length === 0 ? (
             <p className="automation-editor__note" role="status">
               No model is ready for this. Turn on a provider in Settings.
             </p>
           ) : null}
-          <p className="automation-editor__note" id={ids.runLevelNote}>
-            {mode === THREAD_ROUTE.text
-              ? "Runs without access to files, commands or Git, so there is no access to choose."
-              : runLevelShown === "full-access"
-                ? "No sandbox and no questions: a run can change any file and run any command with nobody asked."
-                : runLevelShown === "thread"
-                  ? "Each run uses the access its thread has at the time, Full access too."
-                  : runLevelShown === "project"
-                    ? "Each run uses the access new threads in the Project start with."
-                    : inThread
-                      ? "Each run uses this, whatever access its thread has."
-                      : "Each run uses this, even where the Project gives less."}
-          </p>
+          {mode === THREAD_ROUTE.text ? null : (
+            <>
+              <div className="automation-editor__pair">
+                <div className="automation-editor__field">
+                  <label htmlFor={ids.runLevel}>Access</label>
+                  <OctantSelectField
+                    aria-describedby={ids.runLevelNote}
+                    id={ids.runLevel}
+                    onValueChange={(value) => setRunLevel(value as AutomationRunLevelChoice)}
+                    options={runLevelOptions}
+                    value={runLevelShown}
+                  />
+                </div>
+              </div>
+              <p className="automation-editor__note" id={ids.runLevelNote}>
+                {runLevelShown === "full-access"
+                  ? "No sandbox and no questions: a run can change any file and run any command with nobody asked."
+                  : runLevelShown === "thread"
+                    ? "Each run uses the access its thread has at the time, Full access too."
+                    : runLevelShown === "project"
+                      ? "Each run uses the access new threads in the Project start with."
+                      : inThread
+                        ? "Every run has this access, also when its thread has another."
+                        : "Every run has this access, also when the Project starts its threads with less."}
+              </p>
+            </>
+          )}
 
           <div className="automation-editor__pair">
             <div className="automation-editor__field">

@@ -88,9 +88,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     const lead = screen.getByRole("button", { name: "Choose folder…" });
     expect(lead).toBeEnabled();
     expect(lead).toHaveAttribute("data-variant", "default");
-    expect(
-      screen.getByText("Agents in this Project read and change files in this folder."),
-    ).toBeVisible();
+    expect(screen.getByText("Agents read and change files in the folder.")).toBeVisible();
 
     const name = screen.getByLabelText("Project name");
     await user.click(name);

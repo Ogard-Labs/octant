@@ -39,6 +39,8 @@ export interface AutomationFileSourcesOptions {
   readonly authority: (
     definition: AutomationDefinition,
   ) => AutomationFileSourceAuthority | undefined;
+  /** Looks at the automation's folder when the host is not sure of it, before `authority` is read. */
+  readonly recheckBoundFolder?: (binding: AutomationDefinition["binding"]) => Promise<void>;
   readonly activity: (input: {
     readonly definition: AutomationDefinition;
     readonly canonicalRoot: string;
@@ -358,6 +360,8 @@ export class AutomationFileSources {
     source: SourceObservation,
   ): Promise<void> {
     if (definition.trigger.kind !== "file-arrival") return;
+    if (this.#options.recheckBoundFolder !== undefined)
+      await this.#options.recheckBoundFolder(definition.binding).catch(() => undefined);
     const authority = this.#options.authority(definition);
     const protectedChoice = currentProtectedFilesChoice();
     const ownerCurrent = () =>

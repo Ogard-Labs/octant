@@ -31,9 +31,25 @@ describe("hostRestartNotice", () => {
       id: `restart:${at}`,
       title: "Octant restarted",
       detail:
-        "Continued 1 thread; 1 needs you. Ship the release: A push or pull request may have reached the remote before Octant stopped.",
+        "Octant went on with 1 thread. Work in 1 thread stopped and waits until you continue it. Ship the release: A push or pull request may have reached the remote before Octant stopped.",
       needsYou: true,
       open: threads[1],
+    });
+  });
+
+  it("counts a thread once, however many of its agents were held", () => {
+    const agent = {
+      mode: "work" as const,
+      threadId: "brief",
+      reason: "cannot-resume" as const,
+      detail: "The agent stopped.",
+    };
+    expect(
+      hostRestartNotice({ at, continued: [], held: [agent, agent, agent] }, threads),
+    ).toMatchObject({
+      detail:
+        "Work in 1 thread stopped and waits until you continue it. Draft the brief: The agent stopped.",
+      open: threads[3],
     });
   });
 
@@ -56,7 +72,7 @@ describe("hostRestartNotice", () => {
         },
         threads,
       ),
-    ).toMatchObject({ detail: "Continued 1 thread; 0 need you.", needsYou: false });
+    ).toMatchObject({ detail: "Octant went on with 1 thread.", needsYou: false });
   });
 
   it("says Octant was quit, not restarted, and opens the first thread waiting after a person's quit", () => {
@@ -75,7 +91,7 @@ describe("hostRestartNotice", () => {
     expect(notice).toEqual({
       id: `restart:${at}`,
       title: "Octant was quit while threads were working",
-      detail: `2 threads wait for you. Ship the release: ${detail}`,
+      detail: `Work in 2 threads stopped and waits until you continue it. Ship the release: ${detail}`,
       needsYou: true,
       open: threads[1],
     });
@@ -101,7 +117,7 @@ describe("hostRestartNotice", () => {
     );
     expect(notice).toMatchObject({
       detail:
-        "Continued 1 thread; 1 needs you. Draft the brief: Continue after restart is off in Settings, so this thread waits for you.",
+        "Octant went on with 1 thread. Work in 1 thread stopped and waits until you continue it. Draft the brief: Continue after restart is off in Settings, so this thread waits for you.",
       open: threads[3],
     });
   });

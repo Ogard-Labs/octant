@@ -914,6 +914,24 @@ ul.board-col-body {
   grid-row: 1;
 }
 
+/* A wide row says what the thread asks beside the thread, not under it. */
+@container thread-board (width >= 56rem) {
+  .code-board__list .issuerow:has(> .board-card-request) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--oct-space-6);
+  }
+
+  .code-board__list .issuerow:has(> .board-card-request) > * {
+    grid-column: 1;
+  }
+
+  .code-board__list .issuerow > .board-card-request {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: start;
+  }
+}
+
 .code-board__list .issuerow .issuerow-title,
 .code-board__list .issuerow .issuerow-meta {
   font-family: var(--oct-font-display);

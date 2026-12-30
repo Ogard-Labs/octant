@@ -221,7 +221,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     state: {
       status: "attention",
       text: "Needs you: input",
-      word: "Input",
+      word: "Needs you",
       tone: "held",
       glyph: "question",
     },
@@ -255,7 +255,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     state: {
       status: "attention",
       text: "Needs you: permission",
-      word: "Permission",
+      word: "Needs you",
       tone: "held",
       glyph: "shield",
     },

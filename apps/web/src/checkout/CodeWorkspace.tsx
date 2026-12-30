@@ -23,6 +23,7 @@ import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type {
   CodeOperationResult,
+  CodeRepositoryTestStatus,
   CodePullRequestReview,
   CodeReviewFinding,
 } from "@octant/contracts/code-operations";
@@ -137,6 +138,8 @@ export interface CodeWorkspaceProjections {
   readonly tests?: {
     readonly definitions: ReadonlyArray<CodeRepositoryTestDefinition>;
     readonly result?: TestResult;
+    /** The run the host is still on, which this panel did not have to start. */
+    readonly active?: NonNullable<CodeRepositoryTestStatus["active"]>;
   };
   /** Why the tests could not be listed, when the checkout itself could not be read. */
   readonly testsUnreadable?: { readonly reason: string; readonly onRetry: () => void };
@@ -235,6 +238,8 @@ export interface CodeWorkspaceProps {
   readonly onOpenSettings?: () => void;
   readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
+  /** Opens Settings at Computer resources, which hold a test that waits to start. */
+  readonly onOpenResourceSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
   /** Told what a hand-off from the thread's header menu wrote. */
@@ -701,6 +706,10 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
             ? {}
             : { requestApproval: props.approvals.test })}
           {...(tests.result === undefined ? {} : { result: tests.result })}
+          {...(tests.active === undefined ? {} : { active: tests.active })}
+          {...(props.onOpenResourceSettings === undefined
+            ? {}
+            : { onOpenResourceSettings: props.onOpenResourceSettings })}
           scope={scope}
         />
       );

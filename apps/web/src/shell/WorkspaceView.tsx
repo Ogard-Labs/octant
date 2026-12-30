@@ -33,6 +33,7 @@ import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
+import { checkoutInUseSentence } from "@octant/domain/worktree-move-refusal";
 import { autoReviewFor, type AutoReview } from "../checkout/autoReview";
 import { loadTerminalCloses } from "../checkout/terminalRunningPrograms";
 import { TerminalTabCloseContext } from "../checkout/terminalTabClose";
@@ -2768,6 +2769,7 @@ function renderCodeTab(
                               result.outcome.paths,
                               result.outcome.submodulePaths,
                               result.outcome.nestedRepositoryPaths,
+                              result.outcome.workingThreadTitles,
                             ),
                           };
                     },
@@ -5127,6 +5129,7 @@ export function worktreeMoveRefusalMessage(
   paths: ReadonlyArray<string> | undefined,
   submodulePaths?: ReadonlyArray<string>,
   nestedRepositoryPaths?: ReadonlyArray<string>,
+  workingThreadTitles?: ReadonlyArray<string>,
 ): string {
   switch (reason) {
     case "already-own-worktree":
@@ -5140,7 +5143,7 @@ export function worktreeMoveRefusalMessage(
     case "turn-running":
       return "Wait until the current turn finishes.";
     case "checkout-in-use":
-      return "Another thread is working in this checkout right now. Try again when it finishes.";
+      return `${checkoutInUseSentence(workingThreadTitles)} Try again when ${(workingThreadTitles?.length ?? 1) > 1 ? "they finish" : "it finishes"}.`;
     case "capture-failed":
       return "This checkout's changes could not be read, so nothing was moved.";
     case "nested-changes": {

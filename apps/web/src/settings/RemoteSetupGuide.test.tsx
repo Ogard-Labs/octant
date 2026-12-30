@@ -16,7 +16,7 @@ describe("remote setup", () => {
     expect(open).toHaveBeenLastCalledWith("control-host");
 
     await user.click(within(guide).getByRole("radio", { name: "Run a command on a server" }));
-    expect(guide).toHaveTextContent("Registration does not test a connection.");
+    expect(guide).toHaveTextContent("Adding it does not test the connection.");
     expect(guide).toHaveTextContent("Never repeat a command whose result is uncertain.");
     await user.click(
       within(guide).getByRole("button", { name: "Continue to server registration" }),

@@ -394,7 +394,8 @@ describe("editable PowerPoint downloads", () => {
     ]) {
       expect(canvasEditableDeck([source, metric, table, deck], blockId)).toMatchObject({
         kind: "unavailable",
-        message: expect.stringMatching(/Slide 1.*PDF/),
+        message: expect.stringMatching(/Slide 1 cannot be made editable because of its .*PDF/),
+        blocked: expect.stringMatching(/because of its (?:text|progress|table)/),
       });
     }
     for (const sources of [[], [deck], [intro, intro, deck], [intro, deck, deck]]) {

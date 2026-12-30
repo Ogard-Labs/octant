@@ -753,6 +753,53 @@ describe("CheckoutThreadService reads", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["with a thread on it", [thread()]],
+    ["with no thread on it", []],
+  ] as const)(
+    "finds an automation's checkout again after a restart when no window has looked, %s",
+    async (_label, threads) => {
+      const fixture = serviceFixture({
+        threads: [...threads],
+        checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+      });
+
+      await fixture.service.recheckBoundCheckout(ids.window, {
+        projectId: ids.project,
+        checkoutId: checkout.id,
+      });
+
+      expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+      expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          events: [
+            expect.objectContaining({
+              eventName: "checkout.observed@1",
+              payload: expect.objectContaining({
+                checkout: expect.objectContaining({ id: ids.checkout, availability: "available" }),
+              }),
+            }),
+          ],
+        }),
+      );
+    },
+  );
+
+  it("never calls an automation's checkout available when its folder is gone after a restart, and does not look at one it knows", async () => {
+    const gone = serviceFixture({
+      threads: [],
+      checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+    });
+    gone.checkouts.observe.mockRejectedValue(new Error("Project binding is unavailable."));
+    const bound = { projectId: ids.project, checkoutId: checkout.id };
+    await gone.service.recheckBoundCheckout(ids.window, bound);
+    expect(gone.persistence.journal.append).not.toHaveBeenCalled();
+
+    const known = serviceFixture({ threads: [thread()] });
+    await known.service.recheckBoundCheckout(ids.window, bound);
+    expect(known.checkouts.observe).not.toHaveBeenCalled();
+  });
+
   it("does not re-observe an available checkout during bootstrap", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
@@ -1224,13 +1271,20 @@ describe("CheckoutThreadService reads", () => {
           [String(waiting.id), "2026-11-25T10:00:00.000Z"],
           [String(settled.id), "2026-11-25T10:00:00.000Z"],
         ]),
+      threadsWithAgentsAtWork: (threadIds) => new Set(threadIds.map(String)),
     });
 
     const idle = await fixture.service.navigation(ids.window);
     // A pull-request wait stays live even when this thread has no issue or child history.
     expect(issuesFor.mock.calls).toHaveLength(2);
     expect(issuesFor).not.toHaveBeenCalledWith(waiting.id, waiting);
-    expect(idle.runtime[0]).toMatchObject({ waitingSince: "2026-11-25T10:00:00.000Z" });
+    expect(idle.runtime[0]).toMatchObject({
+      waitingSince: "2026-11-25T10:00:00.000Z",
+      waitingForAgents: true,
+    });
+    expect(
+      idle.runtime.find((row) => String(row.threadId) === String(settled.id)),
+    ).not.toHaveProperty("waitingForAgents");
     expect(idle.runtime[1]).not.toHaveProperty("waitingSince");
     // Settled, its watch has not read it as gone yet, but it waits on nothing.
     expect(
@@ -11375,6 +11429,7 @@ function serviceFixture(
     readonly liveTurns?: CheckoutThreadServiceOptions["liveTurns"];
     readonly awaitsHarnessApproval?: CheckoutThreadServiceOptions["awaitsHarnessApproval"];
     readonly threadsWaitingSince?: CheckoutThreadServiceOptions["threadsWaitingSince"];
+    readonly threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
@@ -11601,6 +11656,9 @@ function serviceFixture(
     ...(options.threadsWaitingSince === undefined
       ? {}
       : { threadsWaitingSince: options.threadsWaitingSince }),
+    ...(options.threadsWithAgentsAtWork === undefined
+      ? {}
+      : { threadsWithAgentsAtWork: options.threadsWithAgentsAtWork }),
     ...(options.withNavigationSummaries === undefined
       ? {}
       : { withNavigationSummaries: options.withNavigationSummaries }),

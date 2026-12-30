@@ -33,6 +33,8 @@ export function CanvasPowerPointDownloadDialog(props: {
   readonly headVersionId: string;
   readonly onClose: () => void;
   readonly onDownload: (choice: CanvasPowerPointDownload) => void;
+  /** Prints the version, or saves it as a PDF: the way out when a slide cannot be written. */
+  readonly onPrint: () => void;
 }) {
   const [{ versionId, sequence, definition, createdAt, decks }] = useState(props.source);
   const [index, setIndex] = useState(0);
@@ -47,6 +49,7 @@ export function CanvasPowerPointDownloadDialog(props: {
         : canvasEditablePptxPreview({ definition, createdAt }, selected?.blockId),
     [createdAt, definition, selected],
   );
+  const blocked = preview.kind === "unavailable" ? preview.blocked : undefined;
   const reason =
     preview.kind === "unavailable"
       ? preview.message
@@ -56,11 +59,15 @@ export function CanvasPowerPointDownloadDialog(props: {
   return (
     <OctantFormDialog
       title="Save as PowerPoint"
-      confirmDisabled={reason !== undefined}
-      confirmLabel="Download PPTX"
-      confirmReason={reason}
+      confirmDisabled={reason !== undefined && blocked === undefined}
+      confirmLabel={blocked === undefined ? "Download PPTX" : "Print / Save PDF"}
+      confirmReason={blocked === undefined ? reason : undefined}
       onCancel={props.onClose}
       onConfirm={() => {
+        if (blocked !== undefined) {
+          props.onPrint();
+          return;
+        }
         if (selected === undefined || preview.kind !== "ready") return;
         props.onDownload({
           versionId,
@@ -112,9 +119,17 @@ export function CanvasPowerPointDownloadDialog(props: {
               </CanvasDownloadNotes>
             </>
           ) : (
-            <p className="canvas-export__note" role="status">
-              Editable decks support simple text, big numbers and small tables.
-            </p>
+            <div role="status">
+              {blocked === undefined ? null : (
+                <p className="canvas-export__blocked">
+                  <strong>{blocked}</strong>
+                </p>
+              )}
+              <p className="canvas-export__note">
+                An editable PowerPoint file holds simple text, big numbers and small tables.
+                {blocked === undefined ? null : " A PDF keeps every slide as it looks here."}
+              </p>
+            </div>
           )}
         </div>
       }

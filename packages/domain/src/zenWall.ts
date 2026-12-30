@@ -52,6 +52,8 @@ export interface ZenWallOptions {
    * panel stands beside the cards instead of over the first column.
    */
   readonly insetLeft?: number;
+  /** The same at its right edge. */
+  readonly insetRight?: number;
   /**
    * The narrowest a card may be before the wall spends a column instead. A
    * thread card is a reading, and a reading needs a measure; three columns on
@@ -164,7 +166,7 @@ export function planZenWall(
   const insetBottom = options.insetBottom ?? 0;
   const insetLeft = options.insetLeft ?? 0;
 
-  const innerWidth = Math.max(0, area.width - gap * 2 - insetLeft);
+  const innerWidth = Math.max(0, area.width - gap * 2 - insetLeft - (options.insetRight ?? 0));
   const innerHeight = Math.max(0, area.height - gap * 2 - insetTop - insetBottom);
 
   const columnsAt = (width: number) => Math.floor((innerWidth + gap) / (width + gap));

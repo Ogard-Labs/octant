@@ -12,6 +12,7 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { Check, ChevronDown } from "../ui/icons";
+import { scrollFadeRef } from "../ui/scrollFade";
 
 const robot = { id: null, name: "Robot" };
 const choices = [
@@ -61,7 +62,7 @@ export function BotAvatarPicker(props: {
           <ChevronDown className="text-muted-foreground" size={12} />
         </>
       }
-      triggerClassName="settings-view__select max-w-full shrink"
+      triggerClassName="settings-view__select oct-field max-w-full shrink"
       triggerLabel={`Navigator avatar, ${selected.name}${props.avatarColor ? `, ${props.avatarColor}` : ""}`}
       triggerVariant="outline"
     >
@@ -70,10 +71,11 @@ export function BotAvatarPicker(props: {
       <OctantListbox
         activeDescendantId={open ? selectedId : undefined}
         aria-label="Navigator avatar"
-        className="bot-avatar-picker__grid"
+        className="bot-avatar-picker__grid scroll-fade"
         navigation="roving"
         onKeyDown={moveAvatarRow}
         orientation="horizontal"
+        ref={scrollFadeRef}
       >
         {choices.map(({ id, name }) => (
           <OctantListboxOption

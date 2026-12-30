@@ -35,7 +35,7 @@ import { useOctantCommands } from "../palette/CommandRegistry";
 import { readPathMentionQuery, type PathMentionCandidate } from "../checkout/pathMentions";
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
-import { scrollFadeRef } from "../ui/scrollFade";
+import { commandListRef } from "./commandListRef";
 import type { ComposerInputElement } from "./ComposerInput";
 import {
   SERVER_THREAD_UNAVAILABLE_ROW,
@@ -57,6 +57,8 @@ export interface AtMenuRow {
   readonly meta: string;
   readonly icon: AtMenuIcon;
   readonly provider?: { readonly driverKind: string; readonly name: string };
+  /** The heading this row stands first under, in the list a bare `@` opens. */
+  readonly heading?: string;
   /** Shown but not chosen; `meta` then says why. */
   readonly unavailable?: true;
   /** Runs after the `@…` token is out of the draft; never grants anything. */
@@ -193,6 +195,10 @@ export function useThreadProviderMentions(
 /** The runtime's own reference for a skill or plugin, as its own composer writes it. */
 function providerMentionReference(mention: ProviderMention): string {
   return mention.kind === "skill" ? `$${mention.name}` : `@${mention.name}`;
+}
+
+function headed(heading: string, rows: ReadonlyArray<AtMenuRow>): ReadonlyArray<AtMenuRow> {
+  return rows.map((row, index) => (index === 0 ? { ...row, heading } : row));
 }
 
 /** An application mention that is already open for the same `@` token. */
@@ -476,19 +482,28 @@ export function useComposerAtMenu(input: {
     query &&
     (paths[0]?.title.toLowerCase() === query || paths[0]?.id.toLowerCase() === `file:${query}`);
   const exactExtension = query && extensions[0]?.title.toLowerCase().replace(/^[@$]/, "") === query;
-  const rows =
+  // A bare `@` shows a few of each kind under its name, and then the rest; what
+  // is typed after it ranks one list.
+  const rows: ReadonlyArray<AtMenuRow> =
     agents.rows.length === 0
       ? [...extensions, ...paths]
-      : [
-          ...(exactPath ? paths.splice(0, 1) : []),
-          ...(exactExtension ? extensions.splice(0, 1) : []),
-          ...agents.rows.slice(0, 3),
-          ...paths.slice(0, 2),
-          ...extensions.slice(0, 2),
-          ...agents.rows.slice(3),
-          ...extensions.slice(2),
-          ...paths.slice(2),
-        ];
+      : query === ""
+        ? [
+            ...headed("Agents", agents.rows.slice(0, 3)),
+            ...headed("Files", paths.slice(0, 2)),
+            ...headed("Skills and tools", extensions.slice(0, 2)),
+            ...headed("More", [...agents.rows.slice(3), ...extensions.slice(2), ...paths.slice(2)]),
+          ]
+        : [
+            ...(exactPath ? paths.splice(0, 1) : []),
+            ...(exactExtension ? extensions.splice(0, 1) : []),
+            ...agents.rows.slice(0, 3),
+            ...paths.slice(0, 2),
+            ...extensions.slice(0, 2),
+            ...agents.rows.slice(3),
+            ...extensions.slice(2),
+            ...paths.slice(2),
+          ];
   const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
   const open = rows.length > 0 || modelPicker !== undefined || waiting;
   // A late catalog, skill or path result can move a highlighted row. Keep
@@ -614,7 +629,7 @@ export function ComposerAtTypeahead(props: {
         as: "ul",
         className: "folderless-composer__command-list scroll-fade",
         id: controller.listId,
-        ref: scrollFadeRef,
+        ref: commandListRef,
       },
       controller.waiting
         ? createElement(
@@ -623,7 +638,18 @@ export function ComposerAtTypeahead(props: {
             "Loading…",
           )
         : null,
-      ...controller.rows.map((row, index) =>
+      ...controller.rows.flatMap((row, index) => [
+        row.heading === undefined
+          ? null
+          : createElement(
+              "li",
+              {
+                "aria-hidden": true,
+                className: "folderless-composer__command-group-label",
+                key: `heading:${row.heading}`,
+              },
+              row.heading,
+            ),
         createElement(
           "li",
           { className: "folderless-composer__command-option", key: row.id, role: "presentation" },
@@ -651,7 +677,7 @@ export function ComposerAtTypeahead(props: {
             createElement("span", { className: "folderless-composer__command-meta" }, row.meta),
           ),
         ),
-      ),
+      ]),
     ),
   );
 }

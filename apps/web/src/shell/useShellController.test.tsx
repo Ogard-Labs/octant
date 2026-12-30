@@ -3249,6 +3249,22 @@ describe("useShellController", () => {
     expect(result.current.workspace!.layouts.code).toEqual(later);
   });
 
+  it("answers that the panes are back when the reset replaced nothing but a start pane", async () => {
+    const server = statefulClient();
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current.workspace!.layouts.code;
+    await act(async () => result.current.resetActiveLayout());
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undoLayoutReset();
+    });
+    expect(undone).toBe(true);
+    expect(result.current.workspace!.layouts.code).toEqual(before);
+  });
+
   it("makes a clicked pane the one the window is about without journaling no-ops", async () => {
     const server = statefulClient();
     const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");

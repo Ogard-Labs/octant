@@ -7997,6 +7997,50 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("completes a turn that changed a file in a folder without Git", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      gitObservation: { status: "unavailable" },
+      checkoutIdentity: decodeCodeCheckoutIdentity({
+        id: checkoutId,
+        repositoryId: thread().repositoryId,
+        kind: "plain-folder",
+        availability: "available",
+        head: { kind: "none" },
+        observedAt: now,
+      }),
+    });
+    const startOperation = operationId(27);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({ kind: "file-change", path: "notes.txt", change: "created" }),
+        ),
+      );
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(async () =>
+        expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({
+          kind: "operation-state",
+          state: "completed",
+        }),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("journals what changed while a turn ran, before the turn reads as settled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -12011,10 +12055,25 @@ describe("CodeOperationRuntime", () => {
       );
       expect(planService.read(String(threadId)).plan?.status).toBe("approved");
       expect(planService.read(String(threadId)).plan?.steps).toHaveLength(2);
-      await Effect.runPromise(
-        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
-      );
+      // The provider reports the call the yes cut off as failed, then ends.
+      for (const event of [
+        providerEvent({
+          kind: "tool-failure",
+          toolCallId: "propose-2",
+          message: "Tool failed.",
+        }),
+        providerEvent({ kind: "interrupted", message: "Stopped." }),
+      ])
+        await Effect.runPromise(Queue.offer(queue, event));
       await vi.waitFor(() => expect(onPlanApproved).toHaveBeenCalledWith(threadId));
+      const proposing = (await operationEvents(fixture.runtime, turn)).filter(
+        (event) => event.kind === "tool-activity" && event.toolCallId === "propose-2",
+      );
+      expect(proposing.at(-1)).toMatchObject({
+        state: "completed",
+        summary: "The plan was approved.",
+      });
+      expect(proposing.map((event) => "state" in event && event.state)).not.toContain("failed");
     } finally {
       fixture.close();
     }
@@ -26853,7 +26912,15 @@ async function capturedReviewFixture(options: Parameters<typeof runtimeFixture>[
     prepared: prepared.prepared,
     review: observed,
     finding: finding.finding,
-    reviseComparison: () => Object.assign(observation, { stateToken: "c".repeat(64) }),
+    /** Something else in the checkout changed; the commented file did not. */
+    reviseCheckout: () => Object.assign(observation, { stateToken: "d".repeat(64) }),
+    reviseComparison: () => {
+      const revised = patch.replace("+new value", "+newer value");
+      return Object.assign(observation, {
+        stateToken: "c".repeat(64),
+        diff: { text: revised, byteLength: Buffer.byteLength(revised), truncated: false },
+      });
+    },
   };
 }
 
@@ -27146,6 +27213,26 @@ it.each(["stage-git-hunks", "unstage-git-hunks", "reverse-git-hunks"] as const)(
     }
   },
 );
+
+it("keeps a finding current while other files change and its own does not", async () => {
+  const f = await capturedReviewFixture();
+  try {
+    f.reviseCheckout();
+    const listed = await f.runtime.execute(windowId, {
+      kind: "list-review-findings",
+      operationId: operationId(1132),
+      threadId,
+      checkoutId,
+    });
+    expect(listed).toMatchObject({
+      kind: "review-findings-state",
+      findings: [{ anchorState: "current", finding: { id: f.finding.id, state: "open" } }],
+    });
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
 
 it("keeps an outdated finding on its captured source after checkout edits, without resolving it", async () => {
   const f = await capturedReviewFixture();

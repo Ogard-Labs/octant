@@ -87,13 +87,13 @@ export function usePromptLinkActions(binding: ComposerStashBinding): void {
   }
   useRegisterComposerMenuAction(
     "composer-prompt-link",
-    action("Copy prompt link", "Opens a new thread with these words.", alone),
+    action("Copy prompt link", "A link that opens a new thread with these words.", alone),
   );
   useRegisterComposerMenuAction(
     "composer-prompt-link-with-project",
     action(
       "Copy prompt link with Project and model",
-      "Also picks this Project and model.",
+      "The same link, which also picks this Project and model.",
       withProject,
     ),
   );

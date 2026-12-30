@@ -1101,7 +1101,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 .side-panel-empty__item:has([data-reason]) {
   height: auto;
-  padding-block: var(--oct-space-1);
+  align-items: flex-start;
+  padding-block: calc((var(--oct-nav-row-h) - 1lh) / 2);
+}
+
+/* The icon stands on the name's line, level with the tool beside it. */
+.side-panel-empty__item:has([data-reason]) .side-panel-empty__icon {
+  height: 1lh;
 }
 
 .side-panel-empty__reason {

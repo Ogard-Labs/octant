@@ -1,11 +1,14 @@
 import { decodeDiagnosticFailureCode, decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  endedForLevelChange,
   folderlessAttemptFailureSentence,
   reviewVerdictWords,
   STOPPED_BY_ANOTHER,
+  stoppedByAccount,
   stoppedByPerson,
   toolCallStopped,
+  TURN_ENDED_FOR_LEVEL,
   turnDurationLabel,
   turnWorkedFor,
   withoutPersonStop,
@@ -141,5 +144,26 @@ describe("A reviewer's verdict", () => {
     expect(reviewVerdictWords({ reviewer: "provider", verdict: "deny", decidedAt })).toBe(
       "Denied by the provider's review",
     );
+  });
+});
+
+describe("a turn the person's yes ended", () => {
+  it("is told apart from a turn that was cut off", () => {
+    for (const text of Object.values(TURN_ENDED_FOR_LEVEL)) {
+      expect(endedForLevelChange({ status: "interrupted", text: `${text} Part was lost.` })).toBe(
+        true,
+      );
+      expect(endedForLevelChange({ status: "failed", text })).toBe(false);
+    }
+    expect(endedForLevelChange({ status: "interrupted", text: "The host stopped." })).toBe(false);
+    expect(endedForLevelChange({ status: "interrupted", text: undefined })).toBe(false);
+  });
+});
+
+describe("A turn the account stopped", () => {
+  it("knows a billing problem and a missing sign-in from any other failure", () => {
+    expect(stoppedByAccount("Claude reported a billing problem on this account.")).toBe(true);
+    expect(stoppedByAccount("Claude authentication is required.")).toBe(true);
+    expect(stoppedByAccount("Claude execution failed.")).toBe(false);
   });
 });

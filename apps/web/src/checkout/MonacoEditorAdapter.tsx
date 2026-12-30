@@ -150,6 +150,9 @@ export interface MonacoAdapterRuntime {
 export interface MonacoDiffLineNumbers {
   readonly original: ReadonlyArray<number | undefined>;
   readonly modified: ReadonlyArray<number | undefined>;
+  /** The empty rows that stand for unchanged lines, and how many each stands for. */
+  readonly originalGaps?: ReadonlyArray<{ readonly row: number; readonly unchanged: number }>;
+  readonly modifiedGaps?: ReadonlyArray<{ readonly row: number; readonly unchanged: number }>;
 }
 
 export interface MonacoDiffSession {

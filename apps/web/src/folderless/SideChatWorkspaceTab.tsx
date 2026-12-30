@@ -49,6 +49,13 @@ export interface SideChatWorkspaceTabProps {
   readonly windowCapability?: string;
 }
 
+/** Questions any thread can answer, for a person who has none ready. */
+const SIDE_CHAT_EXAMPLES = [
+  "What has this thread done so far?",
+  "What is left to do?",
+  "What should I check first?",
+] as const;
+
 /**
  * The Side Chat workspace tab.
  *
@@ -189,7 +196,11 @@ function SideChatSidecarSurface(props: {
     <Suspense fallback={<OctantEmpty state="loading" title="Loading Side Chat" />}>
       <FolderlessWorkspace
         controller={controller}
-        emptyConversation={{ title: "Ask about this thread", detail: props.reach }}
+        emptyConversation={{
+          title: "Ask about this thread",
+          detail: props.reach,
+          examples: SIDE_CHAT_EXAMPLES,
+        }}
         firstMessagePlaceholder="Ask something on the side…"
         replyPlaceholder="Ask in Side Chat…"
         sideChat

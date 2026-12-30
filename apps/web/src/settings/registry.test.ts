@@ -289,6 +289,34 @@ describe("searchSettings", () => {
     ]);
   });
 
+  it("says the word a row was found by when neither its name nor its page holds it", () => {
+    const setting = (id: string, label: string) => ({
+      id: settingId(id),
+      label,
+      scope: "app" as const,
+      keywords: "darker paler glass",
+    });
+    const registry = createSettingsRegistry({
+      sections: [
+        {
+          id: "appearance",
+          label: "Appearance",
+          scope: "app",
+          keywords: "",
+          settings: [setting("contrast", "Contrast"), setting("shade", "Dark shade")],
+        },
+      ],
+    });
+    const found = searchSettings(listAvailableSections(registry, ALL_CAPABLE), ALL_CAPABLE, "dark");
+
+    expect(
+      found.map((result) => [result.label, result.kind === "setting" ? result.through : undefined]),
+    ).toEqual([
+      ["Dark shade", undefined],
+      ["Contrast", "matches “darker”"],
+    ]);
+  });
+
   it("puts a setting named by the query above one that only lists it as a keyword", () => {
     const registry = createSettingsRegistry({
       sections: [

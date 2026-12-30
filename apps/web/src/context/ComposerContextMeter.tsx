@@ -672,8 +672,8 @@ function ProviderCounts(props: { readonly counts: ReadonlyArray<ProviderWindowCo
               count.deferred === undefined
                 ? undefined
                 : count.deferred.count === undefined
-                  ? "some deferred"
-                  : `${String(count.deferred.count)} deferred`,
+                  ? "some when needed"
+                  : `${String(count.deferred.count)} when needed`,
             ]
               .filter((part) => part !== undefined)
               .join(" · ")}
@@ -849,7 +849,7 @@ function ContextUsagePopover(props: {
               <p key={capability.key}>
                 <span>{capability.label}</span>
                 <span>
-                  {String(capability.loaded)} loaded · {String(capability.deferred)} deferred
+                  {String(capability.loaded)} loaded · {String(capability.deferred)} when needed
                 </span>
               </p>
             ))}

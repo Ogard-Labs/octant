@@ -34,7 +34,12 @@ import {
   accessLevelReceiptName,
   receiptCapabilitiesText,
 } from "./accessLevelNames";
-import { intervalCadence, routineScheduleLabel, threadWaitPhrase } from "./routineSchedule";
+import {
+  intervalCadence,
+  routineFolderWords,
+  routineScheduleLabel,
+  threadWaitPhrase,
+} from "./routineSchedule";
 import { inEnglish, type LabelLanguage, type Say } from "./say";
 import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 
@@ -216,7 +221,7 @@ export function automationTriggerSummary(
         : say`Starts from ${source}, checked ${checked}, and stops after ${runCount(trigger.automaticStartLimit, say)}`;
     }
     case "file-arrival":
-      return say`Starts from new files in ${trigger.directory} and stops after ${runCount(trigger.automaticStartLimit, say)}`;
+      return say`Starts from new files in ${routineFolderWords(trigger.directory, say)} and stops after ${runCount(trigger.automaticStartLimit, say)}`;
     case "once":
       return say`Once at ${formatAutomationInstant(trigger.scheduledAt, options)}`;
     case "interval":

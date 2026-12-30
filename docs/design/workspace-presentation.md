@@ -321,7 +321,11 @@ returns to **Project view filters**.
 Projects stays a first-class destination beside the shared thread list.
 The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
-[workspace navigation rule](workspace.md#navigation-and-projects).
+[workspace navigation rule](workspace.md#navigation-and-projects). A card in the
+directory counts the threads that need the person and those working before all of
+them, by the same facts as the Project's page, wears the one in-page card fill, and
+keeps the end of its path, the folders nearest the Project, whole for as long as the
+card holds them.
 The sidebar slides open and shut like a Mac sidebar: the stage's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
 (`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, the page's
@@ -694,6 +698,10 @@ that is still too long gives up the start of its team prefix, never its number
 ("…FORM-12345"), a branch or Project name of a few letters stands whole or
 leaves the line ("main" once read "m…"), and the whole prefix where a whole ellipsis no longer fits before
 it ("12345", 2026-12-28); its tooltip and name keep the whole key.
+In Activity a row narrow for its type (under 14 of its own letter sizes, as at interface size 18 in a
+280px sidebar) keeps the start of the Project's name ("Board …") where the whole of it does not
+fit, and under 10 (size 24 and up) the state is its mark without the word and the computer's name is cut
+as well, so a row never says its Project by the badge alone.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a
@@ -975,7 +983,8 @@ the Mac the key reads Ctrl+Shift+K, too wide beside "Search threads" at the
 sidebar's default width, so the placeholder there is "Search"; the field's
 name stays Search threads (maintainer decision, 2026-12-04). Once
 it holds text, a 24px Clear button stands there instead, and the results take
-the place of the list. The list stays drawn underneath,
+the place of the list. What was found in a thread takes up to two lines under its
+title. The list stays drawn underneath,
 hidden, so each Project's fold and the list's scroll are where the person left
 them when the field is cleared.
 
@@ -1242,8 +1251,8 @@ picture, else the initials of the name they gave on the avatar colour they chose
 in Settings › General, else a person glyph (16px), in a 24px avatar on the
 36px face. Its accessible name is
 "Account menu" and the person's name.
-It opens the account menu beside the rail, headed by their name (by "Octant" until
-one is given, since nothing in it is about an account), with Settings
+It opens the account menu beside the rail, headed by their name (by "You" until
+one is given, so it still says whose menu it is), with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.
@@ -1899,8 +1908,10 @@ Use a 16px inset, 16px icons and the navigation row height (32px by default,
 in medium weight and its value the same size in quieter ink, with tabular
 figures, at the trailing edge before any row action. Only a second line under a
 name takes the meta role, and only a nested caption the smaller section role. A
-row's own buttons are 28px, drawn at rest, and end on the edge the values end
-on. The name gives way first when the row is short; a figure and a button never
+row's own buttons say what they do in a word or two, such as **Copy path**,
+**Commit** and **Compact…**, and only the "…" menu is an icon: an arrow and two
+squares had to be pointed at to be understood. They are 28px, drawn at rest, and
+end on the edge the values end on. The name gives way first when the row is short; a figure and a button never
 do. Only a path, a commit and a command take the mono face; a state such as
 Reconnecting is a word and does not.
 
@@ -1954,7 +1965,8 @@ technology.
      seven characters with the whole of it in the tooltip and the spoken name.
      It says `N to commit` while files are not committed, else `N to push` when
      the branch is ahead, both in the tooltip, and ends with **Commit or
-     push** (for changes or a named branch) and **More Git actions**, a "…"
+     push** (for changes or a named branch; the button reads **Commit** while
+     there is something to commit, else **Push**) and **More Git actions**, a "…"
      menu holding what a person does now and then: the branch's own actions,
      New thread in this Project, Delivery destinations, and the Project's pull
      requests (**Refresh pull requests** with the reading's age, **All pull
@@ -2031,7 +2043,8 @@ technology.
      and says its age (`39% left, 5h ago`), and an account with no reading, or
      one on another computer, has no rows. A row opens Settings › Usage.
    - **Context** shows the reported percentage used beside a 4px bar in the
-     neutral ink, and ends with a **Compact session** button where the thread
+     neutral ink, and ends with a **Compact session** button, drawn as
+     "Compact…", where the thread
      offers one, through the composer's own confirmation and host path
      (maintainer request, 2026-11-16). It opens to the token counts and what
      fills the window, as right-aligned tabular digits; a reported estimate
@@ -2067,8 +2080,8 @@ stood in the list only to hold a plus.
 Rows are themselves the actions their facts describe. The branch's part of
 **More Git actions** is Switch branch…, Move to a new
 worktree…, New thread on another branch…, and Worktrees. The menu opens
-beside the row, level with it, because under the row it covered the Changes and
-pull request rows a switch or a move changes. Move to
+beside the whole row, level with it, and never over its name, because under the
+row it covered the Changes and pull request rows a switch or a move changes. Move to
 a new worktree… appears only for a thread on the checkout it shares with its
 Project, greyed with the reason while a turn runs or under Plan; its dialog
 (loaded when opened) says its one decision in two lines (the thread moves to
@@ -2584,7 +2597,8 @@ lane's card there (project, or **No Project**, and age, title, one line of statu
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
 the full row of facts, with its checkout, plan and review, is the
-List layout's, chosen in View. There the provider is named rather than the
+List layout's, chosen in View. From 56rem of width a List row says what the
+thread asks beside the thread and not under it. There the provider is named rather than the
 model's id (the id stays on hover), a stale read of something the row shows says
 "Details may be out of date", the time is an age with the moment on hover, and what
 the thread waits on is a meta line, not a framed box. A checkout is named only
@@ -2707,7 +2721,8 @@ of 200px. Where that still leaves too many rows, the windows stand 8px apart and
 not 16 (2026-12-28). All twenty a space can hold then stand inside the smallest
 window, 900 by 600px, none over another; past sixteen, the last row there reaches
 under the Navigator bar. A request in the middle of that row is read once its card
-is moved up. A space that has never been arranged is tiled the same way once, when
+is moved up. While the browser window is open its side of the desk is left to it,
+since its page lies over every card, unless the room beside it cannot hold them all. A space that has never been arranged is tiled the same way once, when
 it opens, and that tiling is written down as each window's own geometry, so
 nothing jumps when a person first drags one.
 
@@ -2730,7 +2745,8 @@ the focused card's first: a terminal runs in a Code thread's checkout and a
 browser in a Work or Code thread's browsing context, under that thread's
 authority. The browser is a window too; it wears the same title bar, named
 Browser with its thread, moves by it and resizes from the edges away from its
-anchor, for the session.
+anchor, for the session. It opens on the cards' own top line. Minimized, it is a key
+named **Browser** beside **Tidy**, clear of every card.
 
 A thread on the desk works as it does in a pane, whichever Project it belongs
 to. While the desk is in front of a window, the host counts every thread on the
@@ -2800,6 +2816,16 @@ the list's first 128, a proposal, an offer, a tool's request or a site's that
 another window is to answer, what a subagent of a text conversation asks, and what
 stays in the thread's own pane.
 A decision that a finished turn left gives none either, as nothing waits for it.
+
+A low window gives its few lines to the conversation: the thread's own menu stands
+over the first line, the last line ends close over the composer, and under 240px the
+line with the model and the time gives way, so a card always shows some of the answer.
+A low list starts close under its title bar, and a low link has its button beside the
+address.
+
+Navigator's sheet lists what needs the person in three lines each: the thread's name,
+what it asks, cut to one line, and its Project with the age. A thread already on the
+desk says **On desk** where the others offer **Pin**.
 
 The small windows say only what a person put in them. Notes are the note, and a
 checklist is its lines behind the to-do's round tick, a done one in the quiet
@@ -3244,13 +3270,15 @@ history), the branch as a compact select and a Refresh icon button; one 28px
 status line follows ("13 commits · main"). A semantic commit table owns
 its vertical scroller and virtualizes fixed-height 40px rows of two columns: the
 graph, whose first lane starts on the pane's 12px inset, and the commit as two
-lines, the subject cut with an ellipsis over one meta line (refs, author, date,
-SHA; a pane under 360px keeps the refs and the date). Long refs give way before
+lines, the subject cut with an ellipsis over one meta line (refs as small outlined
+labels, author, date, SHA; a pane under 360px keeps the refs and the date). Long refs give way before
 the author, date and SHA, and the branches Octant makes for its own work are not
-listed among a row's refs. The whole row opens the commit. Three stacked rows of controls took 190px before the first commit, and
+listed among a row's refs, nor is a remote's own pointer to its default branch. The whole row opens the commit. Three stacked rows of controls took 190px before the first commit, and
 a subject was clipped mid-word (measured 2026-11-15).
 
-A row opens an immutable commit comparison inside Review. Back restores the
+A row opens an immutable commit comparison inside Review. It reads the subject first,
+then the author, the date and the SHA, then what changed and against which parent; the
+layout and Ignore whitespace stand in one toolbar over the diff. Back restores the
 history list and keyboard focus; search, branch choice, and loaded pages stay
 within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
@@ -3274,17 +3302,19 @@ a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29)
 A status line at least the bar's height follows: "N files changed · +a −d" at the left, then
 "· N new files not shown" when Git counts new files the diff leaves out (Git
 and Environment count them, so the line says so rather than disagreeing), and, at
-the right, the recorded checks ("No tests run") and the finding count ("No
-findings") as quiet meta text with icons, then an info icon whose tooltip carries
+the right, the recorded checks ("No tests run") and the findings still open ("No
+open findings"; a resolved or dismissed comment asks for nothing more) as quiet meta
+text with icons, then an info icon whose tooltip carries
 the scope sentences (checkout changes only; extra Project folders are not
 included; local only, GitHub review mutation unavailable). No paragraph states
-an empty result: a "Findings" header with its count appears only when findings
-exist. In the side panel a lone changed file is named once, in its sticky
+an empty result: a "Findings" header with how many are open appears only when findings
+exist. A finding says that the code changed since only when its own file did, and only
+while it is open. In the side panel a lone changed file is named once, in its sticky
 header, with no list row above it saying the same. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
-squeezed the diff). In both the list and diff headings the folder gives way
+squeezed the diff), also in Side by side, which shows one file at a time. In both the list and diff headings the folder gives way
 first, cut from its start ("…composer/"), and leaves the row when only a few
 letters of it would fit. If the name alone is too long, its
 ending stays visible, including suffixes such as `.test.tsx`. The list keeps
@@ -3302,7 +3332,7 @@ row needs about that much, and between 400 and 500px Discard wrapped alone.
 Where the marks do not fit beside the counts they take a second status line
 with their words; nothing is cut and no mark folds to a bare glyph (in the
 360px sheet the counts were cut and the marks read as unnamed icons,
-2026-12-18). A file's header ends with its own "…" menu: Continue on phone
+2026-12-18). **Commit** stays at the end of the first line. A file's header ends with its own "…" menu: Continue on phone
 waits there at every width, and below 500px Attribute lines joins it, so the
 change, Open and Discard keep one row under the path (Discard was left alone
 on a second row in the sheet). The header's buttons (Open, Attribute lines,
@@ -3315,8 +3345,10 @@ added line read about twice as heavy as a removed one in the light theme, and at
 13% in dark an added line stood hardly apart from the ground. In unified diffs adjacent
 removed and added lines in the same hunk pair in order. Stronger emphasis
 marks changed tokens within each pair, retaining the signs, line numbers and
-original text. Unified diffs below 520px
-wrap long lines, preserving indentation and the original line numbers. Every
+original text. Code wears the colours it has in Files, in Unified as in Side by side.
+Long lines wrap at every width, preserving indentation and the original line numbers.
+Between two parts of a file a line says how many unchanged lines are left out, in both
+layouts. Every
 visual line in Review, a commit and a pull request's diff uses the same leading,
 `--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line

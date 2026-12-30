@@ -1,4 +1,5 @@
 import type { TurnMetricsSummary } from "@octant/contracts";
+import type { PickerGroup } from "@octant/domain";
 import {
   createContext,
   lazy,
@@ -14,6 +15,8 @@ import {
 export interface ThreadStatsScopeValue {
   /** Absent until the host answers, and for a thread that has no recorded turn. */
   readonly summary: TurnMetricsSummary | undefined;
+  /** The models the thread's composer offers, so a turn's model has the name it has there. */
+  readonly modelGroups: ReadonlyArray<PickerGroup>;
   readonly detailOpen: boolean;
   readonly openDetail: () => void;
   readonly closeDetail: () => void;
@@ -21,8 +24,11 @@ export interface ThreadStatsScopeValue {
 
 const noop = () => undefined;
 
+const NO_GROUPS: ReadonlyArray<PickerGroup> = [];
+
 const ThreadStatsScopeContext = createContext<ThreadStatsScopeValue>({
   summary: undefined,
+  modelGroups: NO_GROUPS,
   detailOpen: false,
   openDetail: noop,
   closeDetail: noop,
@@ -31,6 +37,7 @@ const ThreadStatsScopeContext = createContext<ThreadStatsScopeValue>({
 export interface ThreadStatsProviderProps {
   readonly children: ReactNode;
   readonly summary: TurnMetricsSummary | undefined;
+  readonly modelGroups?: ReadonlyArray<PickerGroup> | undefined;
   /** Names the thread the figures belong to, so an open detail never follows a switch. */
   readonly subjectKey: string | undefined;
 }
@@ -42,7 +49,7 @@ export interface ThreadStatsProviderProps {
  */
 export function ThreadStatsProvider(props: ThreadStatsProviderProps) {
   const [detailOpen, setDetailOpen] = useState(false);
-  const { subjectKey } = props;
+  const { subjectKey, modelGroups = NO_GROUPS } = props;
   useEffect(() => {
     setDetailOpen(false);
   }, [subjectKey]);
@@ -51,11 +58,12 @@ export function ThreadStatsProvider(props: ThreadStatsProviderProps) {
   const value = useMemo<ThreadStatsScopeValue>(
     () => ({
       summary: props.summary,
+      modelGroups,
       detailOpen,
       openDetail,
       closeDetail,
     }),
-    [closeDetail, detailOpen, openDetail, props.summary],
+    [closeDetail, detailOpen, modelGroups, openDetail, props.summary],
   );
   return (
     <ThreadStatsScopeContext.Provider value={value}>
@@ -75,11 +83,11 @@ const TurnStatistics = lazy(async () => ({
 }));
 
 export function ThreadStatsDetailDialog() {
-  const { detailOpen, summary, closeDetail } = useThreadStatsScope();
+  const { detailOpen, summary, modelGroups, closeDetail } = useThreadStatsScope();
   if (!detailOpen || summary === undefined) return null;
   return (
     <Suspense fallback={null}>
-      <TurnStatistics onClose={closeDetail} summary={summary} />
+      <TurnStatistics modelGroups={modelGroups} onClose={closeDetail} summary={summary} />
     </Suspense>
   );
 }

@@ -136,9 +136,11 @@ describe("CheckoutSettingsView", () => {
       expect.objectContaining({ coordinatorStarting: "propose-for-approval" }),
     );
 
-    const limit = screen.getByRole("combobox", { name: "Open workers per coordinator" });
-    expect(limit).toHaveTextContent("6");
-    await chooseSelectFieldOption(user, limit, "10");
+    const limit = screen.getByRole("spinbutton", { name: "Open workers per coordinator" });
+    expect(limit).toHaveValue(6);
+    await user.clear(limit);
+    await user.type(limit, "10");
+    await user.tab();
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({ coordinatorOpenWorkerLimit: 10 }),
     );

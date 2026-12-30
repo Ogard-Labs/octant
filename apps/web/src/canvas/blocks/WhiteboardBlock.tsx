@@ -29,6 +29,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { CANVAS_BOARD_STARTER_TEXT } from "@octant/domain/canvas-quick-starts";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -119,6 +120,11 @@ function clampZoom(zoom: number): number {
 function wordsOf(item: CanvasWhiteboardItem): string {
   if (item.type === "image") return "";
   return item.type === "shape" ? (item.label ?? "") : item.text;
+}
+
+/** Whether an item still holds the starter's words, which nobody wrote. */
+function isUnwritten(item: CanvasWhiteboardItem): boolean {
+  return wordsOf(item) === CANVAS_BOARD_STARTER_TEXT;
 }
 
 const ITEM_KIND_NAMES = {
@@ -259,7 +265,12 @@ function ItemWords(props: { readonly placed: WhiteboardPlacedItem }) {
   const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
   const top = item.type === "note" ? box.y + WHITEBOARD_PADDING : box.y;
   return (
-    <text className="canvas-whiteboard__words" data-role={role} fontSize={type.fontSize}>
+    <text
+      className="canvas-whiteboard__words"
+      data-hint={isUnwritten(item) ? "true" : undefined}
+      data-role={role}
+      fontSize={type.fontSize}
+    >
       {lines.map((line, index) => (
         <tspan key={index} x={left} y={top + type.lineHeight * index + type.fontSize}>
           {line}
@@ -294,10 +305,13 @@ function ItemEditor(props: {
     field.current?.focus();
     field.current?.select();
   }, []);
+  // The starter's words are a hint: writing starts empty over them, and leaving
+  // the note empty leaves the hint where it was.
+  const unwritten = isUnwritten(item);
   const finish = (words: string | undefined, keepFocus: boolean) => {
     if (done.current) return;
     done.current = true;
-    onDone(words, keepFocus);
+    onDone(unwritten && words?.trim() === "" ? undefined : words, keepFocus);
   };
   return (
     <foreignObject
@@ -311,7 +325,8 @@ function ItemEditor(props: {
         aria-label={item.type === "shape" ? "Label" : "Words"}
         className="canvas-whiteboard__editor"
         data-item-type={item.type}
-        defaultValue={wordsOf(item)}
+        defaultValue={unwritten ? "" : wordsOf(item)}
+        placeholder={unwritten ? CANVAS_BOARD_STARTER_TEXT : undefined}
         onBlur={(event) => finish(event.currentTarget.value, false)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {

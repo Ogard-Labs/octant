@@ -545,6 +545,33 @@ describe("CheckoutBoardService derivation", () => {
     expect(card.deliverySatisfaction).not.toBe("done");
   });
 
+  it("files a thread whose agents still work as Waiting, in words an older client can read", async () => {
+    const board = service({
+      threads: [boardThread({ thread: thread({ id: ids.ready }) })],
+      runtime: () => ({
+        executing: false,
+        awaitingInput: false,
+        interrupted: false,
+        latestTurnEnded: true,
+        agentsWorking: true,
+      }),
+    });
+
+    const card = cardFor(
+      (await board.query(decodeCodeBoardQuery({ version: 1 }))).cards,
+      ids.ready,
+    );
+    // A reason an older client does not list would make it refuse the whole Board.
+    expect(card).toMatchObject({ statusReason: "delivery-waiting", waitingForAgents: true });
+    expect(
+      threadBoardGroup({
+        status: card.status,
+        reason: card.statusReason,
+        waitingForAgents: card.waitingForAgents,
+      }),
+    ).toBe("waiting");
+  });
+
   it("files a thread whose latest turn ran to its end as Finished, and never as Settled", async () => {
     const board = service({
       threads: allThreads,
@@ -942,10 +969,10 @@ describe("boardRuntimeActivityFromWorks", () => {
         runtime: () => boardRuntimeActivityFromWorks([work("provider-turn", state, 1)]),
       });
       const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
-      expect(cardFor(view.cards, ids.ready)).toMatchObject({
-        statusReason: "interrupted",
-        blockingReason: reason,
-      });
+      const card = cardFor(view.cards, ids.ready);
+      expect(card).toMatchObject({ statusReason: "interrupted", blockingReason: reason });
+      // Only an error is a failure, so a list without the thread's own row can say so.
+      expect(card?.latestTurnFailed).toBe(state === "failed" ? true : undefined);
     }
     // A real ask beside the stopped turn still waits on the person.
     expect(

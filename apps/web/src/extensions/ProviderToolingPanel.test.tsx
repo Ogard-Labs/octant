@@ -234,10 +234,10 @@ describe("ProviderToolingPanel", () => {
     await screen.findByText("None added yet.", {}, { timeout: 3000 }).catch(() => undefined);
     expect(
       await screen.findByText(
-        /This account does not run as itself. Claude Code gets what you add here/,
+        /Claude Code gets what you add here, .+ once you turn on Run as itself/,
       ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open Run as itself" }));
+    await user.click(screen.getByRole("button", { name: "Open account settings" }));
     expect(onOpenRunAsItself).toHaveBeenCalledWith(CLAUDE.id);
   });
 
@@ -256,7 +256,7 @@ describe("ProviderToolingPanel", () => {
     expect(screen.getByText(/has no command for plugins/)).toBeTruthy();
     expect(screen.getByText("odd answer").closest('[role="status"]')).toBeNull();
     expect(
-      screen.getByText(/This account runs as itself, so threads in Octant use what you add here/),
+      screen.getByText(/Threads in Octant use what you add here, because Run as itself is on/),
     ).toBeTruthy();
   });
 

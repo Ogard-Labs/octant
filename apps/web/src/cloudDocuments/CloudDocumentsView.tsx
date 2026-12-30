@@ -6,7 +6,7 @@ import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PaneBar } from "../shell/PaneBar";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ChevronRight, Cloud, Mail, Plus } from "../ui/icons";
+import { ChevronRight, Cloud, Folder, Mail, Plus } from "../ui/icons";
 import { CloudPane } from "./CloudPane";
 import { CloudDocumentReader } from "./CloudDocumentReader";
 import { CloudFolder } from "./CloudFolder";
@@ -85,7 +85,7 @@ export function CloudDocumentsView(props: {
                       onClick={() => setSelected(location.opaqueRef)}
                     >
                       <span aria-hidden="true" className="cloud-document-account__icon">
-                        {location.service === "mail" ? <Mail size={16} /> : <Cloud size={16} />}
+                        <RootIcon root={location} />
                       </span>
                       <span className="cloud-document-account__words">
                         <span className="cloud-document-account__head">
@@ -147,6 +147,12 @@ function rootSignIn(root: CloudRoot, display: ReturnType<typeof useFileDisplay>)
   if (root.route === "Personal") return "Your Google sign-in";
   if (root.route === "Microsoft") return "Your Microsoft sign-in";
   return display.text(root.route);
+}
+
+/** Google Drive's folder and Microsoft's cloud, so two services can be told apart at a glance. */
+function RootIcon(props: { readonly root: CloudRoot }) {
+  if (props.root.service === "mail") return <Mail size={16} />;
+  return props.root.route === "Microsoft" ? <Cloud size={16} /> : <Folder size={16} />;
 }
 
 function rootAccess(root: CloudRoot) {

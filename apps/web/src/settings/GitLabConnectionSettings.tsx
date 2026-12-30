@@ -53,15 +53,26 @@ const STATE_TONES: Readonly<Record<GitlabHostConnection["state"], "ok" | "attent
   "too-old": "attention",
 };
 
-export function glabLine(glab: GitlabCliState, minimum: string): string {
-  const needed = `Install glab ${minimum.split(".").slice(0, 2).join(".")} or later`;
+/** What the closed card asks for while glab cannot be used, saying what glab is. */
+export function glabNeeded(
+  glab: Exclude<GitlabCliState, { readonly status: "installed" }>,
+  minimum: string,
+): string {
+  const needed = `${minimum.split(".").slice(0, 2).join(".")} or later`;
+  return glab.status === "missing"
+    ? `Install glab, GitLab's own command line tool, version ${needed}. Octant signs in through it.`
+    : `Update glab, GitLab's own command line tool, from ${glab.version} to ${needed}.`;
+}
+
+/** The fact under Manage: the version, or why there is none to use. The card says what to do. */
+function glabFact(glab: GitlabCliState): string {
   switch (glab.status) {
     case "installed":
-      return `glab ${glab.version}`;
+      return glab.version;
     case "too-old":
-      return `glab ${glab.version} is too old. ${needed}.`;
+      return `${glab.version}, too old`;
     case "missing":
-      return `glab is not installed. ${needed}.`;
+      return "Not installed";
   }
 }
 
@@ -191,30 +202,29 @@ export function GitLabConnectionSettings({
   return (
     <section aria-label="GitLab" className="gitlab-settings" id="settings-gitlab">
       <SettingsSection
-        description="Octant reads the GitLab login that glab holds on this computer. The login stays with glab."
+        description="glab is GitLab's own command line tool. Octant uses the login it holds on this computer, and the login stays there."
         title="GitLab connection"
       >
         <SettingsFactList
           facts={[
             {
-              label: "glab",
-              value: (
-                <span className="oct-meta--mono">
-                  {display.text(glabLine(snapshot.glab, snapshot.minimumGlabVersion))}
-                </span>
-              ),
+              label: "glab version",
+              value: display.text(glabFact(snapshot.glab)),
             },
-            { label: "Oldest GitLab", value: display.text(snapshot.gitlabVersionFloor) },
+            {
+              label: "Works with",
+              value: `GitLab ${display.text(snapshot.gitlabVersionFloor)} or later`,
+            },
           ]}
         />
       </SettingsSection>
 
       <SettingsSection
-        description="One row for each GitLab address a Project's remote names."
+        description="The GitLab sites your Projects push to, and whether you are signed in to each."
         title="GitLab addresses"
       >
         {hosts.length === 0 ? (
-          <SettingsEmptyRow>No Project's remote names a GitLab address.</SettingsEmptyRow>
+          <SettingsEmptyRow>None of your Projects uses GitLab yet.</SettingsEmptyRow>
         ) : (
           <ul className="setgroup gitlab-settings__hosts">
             {hosts.map((host, index) => (
@@ -230,7 +240,7 @@ export function GitLabConnectionSettings({
         )}
         <div className="setgroup">
           <SettingRow
-            description="Forget what Octant has read from glab and GitLab, and read it again."
+            description="Reads your GitLab sign-in again, after you sign in or change it."
             focused={focusedSetting === "gitlab-connection"}
             label="Check again"
             labelledBySection

@@ -98,6 +98,10 @@ export interface AutomationDispatchServiceOptions {
   readonly recheckThreadFolder?: (
     input: Parameters<NonNullable<AutomationDispatchServiceOptions["readFollowUpThread"]>>[0],
   ) => Promise<void>;
+  /** Looks now at the checkout a Code run is bound to when it is not known to be there. */
+  readonly recheckBoundFolder?: (
+    binding: AutomationThreadRun["definitionSnapshot"]["binding"],
+  ) => Promise<void>;
   /** Settings' `followUpLatenessLimitHours`, read at each offer; absent is one day. */
   readonly followUpLatenessLimitHours?: () => number;
   readonly now: () => UtcTimestamp;
@@ -120,6 +124,15 @@ export interface AutomationDispatchServiceOptions {
    * still active before launching on a same-process re-offer.
    */
   readonly isConfirmedScopeCurrent?: (windowId: WindowId) => boolean;
+  /**
+   * Whether the confirming window shows the run's Project, and so may drive a
+   * turn in it. A run whose window does not is launched as the host, as a
+   * scheduled run is. Absent, every confirming window is taken to show it.
+   */
+  readonly confirmedScopeShowsProject?: (
+    windowId: WindowId,
+    definition: AutomationThreadRun["definitionSnapshot"],
+  ) => boolean;
   /**
    * When a `thread-finished` follow-up resumes a coordinator thread (Action 1),
    * counts the turn in the coordinator's hourly wake bound and refuses if the
@@ -165,6 +178,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
   readonly #readFollowUpThread: AutomationDispatchServiceOptions["readFollowUpThread"];
   readonly #recheckThreadFolder: AutomationDispatchServiceOptions["recheckThreadFolder"];
+  readonly #recheckBoundFolder: AutomationDispatchServiceOptions["recheckBoundFolder"];
   readonly #followUpLatenessLimitHours: AutomationDispatchServiceOptions["followUpLatenessLimitHours"];
   readonly #now: () => UtcTimestamp;
   readonly #launchClaimLeaseMs: number;
@@ -173,6 +187,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #isConfirmedScopeCurrent:
     | AutomationDispatchServiceOptions["isConfirmedScopeCurrent"]
     | undefined;
+  readonly #confirmedScopeShowsProject: AutomationDispatchServiceOptions["confirmedScopeShowsProject"];
   readonly #admitCoordinatorWake:
     | AutomationDispatchServiceOptions["admitCoordinatorWake"]
     | undefined;
@@ -203,6 +218,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#resolveFacts = options.resolveFacts;
     this.#readFollowUpThread = options.readFollowUpThread;
     this.#recheckThreadFolder = options.recheckThreadFolder;
+    this.#recheckBoundFolder = options.recheckBoundFolder;
     this.#followUpLatenessLimitHours = options.followUpLatenessLimitHours;
     this.#now = options.now;
     this.#launchClaimLeaseMs = options.launchClaimLeaseMs ?? DEFAULT_LAUNCH_CLAIM_LEASE_MS;
@@ -213,6 +229,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       });
     this.#onRunStatusChanged = options.onRunStatusChanged;
     this.#isConfirmedScopeCurrent = options.isConfirmedScopeCurrent;
+    this.#confirmedScopeShowsProject = options.confirmedScopeShowsProject;
     this.#admitCoordinatorWake = options.admitCoordinatorWake;
     this.#personalSignInRefusals = options.personalSignInRefusals ?? personalSignInRefusals;
   }
@@ -298,6 +315,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       this.#confirmedScopes.delete(runKey);
       return;
     }
+    // A run can be offered twice at once: by the person's Run now and by the
+    // scheduler's next pass. The offer that went on with it while this one
+    // looked at the folder has it, with the person's confirmation if any.
+    if (run.version !== currentRun?.version) return;
     if (run.cancellationTombstone !== undefined || run.firstTurnAcceptance !== undefined) {
       this.#confirmedScopes.delete(runKey);
       return;
@@ -322,7 +343,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       this.#confirmedScopes.delete(runKey);
     }
     const humanConfirmed = scopeValid;
-    const turnScopeId = humanConfirmed ? candidateScope : undefined;
 
     if (run.lifecycle === "queued" || run.lifecycle === "recovering-dispatch") {
       const moved = this.#moveToDispatching(definition, run);
@@ -380,6 +400,21 @@ export class AutomationDispatchService implements AutomationDispatchPort {
           run,
           "provider-capability-mismatch",
           personal.refusesUnattendedRuns,
+        );
+        return;
+      }
+      // Only the person's own window can start this sign-in's turn, and it
+      // drives only the Projects it shows. Said before a thread exists; Retry
+      // starts the run again once the Project is open.
+      if (
+        personal?.refusesUnattendedRuns !== undefined &&
+        candidateScope !== undefined &&
+        this.#hiddenFromScope(run, candidateScope)
+      ) {
+        this.#failRun(
+          run,
+          "provider-capability-mismatch",
+          "This sign-in runs only while you have the Project open. Open the Project in this window, then run the automation again.",
         );
         return;
       }
@@ -478,6 +513,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
+      const turnScopeId = humanConfirmed
+        ? this.#launchScope(definition, run, candidateScope)
+        : undefined;
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       if (launch.kind === "waiting-capacity") return;
       launchReturned = true;
@@ -628,10 +666,17 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     };
   }
 
-  /** Looks once more at an unreachable folder before a run in a thread reads the thread. */
+  /**
+   * Looks once more at a folder the host is not sure of before the run is
+   * judged: the one the automation is bound to, and the thread's own for a run
+   * in a thread.
+   */
   async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationThreadRun["id"]) {
     const run = this.#projection.getThreadRun(runId);
-    if (run?.definitionSnapshot.targetPolicy !== "same-thread" || run.runtimeLaunchClaim) return;
+    if (run === undefined || run.runtimeLaunchClaim) return;
+    if (this.#recheckBoundFolder !== undefined && run.dispatchIntent === undefined)
+      await this.#recheckBoundFolder(run.definitionSnapshot.binding).catch(() => undefined);
+    if (run.definitionSnapshot.targetPolicy !== "same-thread") return;
     const threadId =
       run.dispatchIntent?.threadId ??
       this.#projection.getThreadDefinition(definitionId)?.originThreadId;
@@ -901,6 +946,36 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (isConflict(error)) return undefined;
       throw error;
     }
+  }
+
+  /** True when the window does not show the run's Project, and so cannot drive it. */
+  #hiddenFromScope(run: AutomationThreadRun, scope: WindowId): boolean {
+    return (
+      run.definitionSnapshot.mode !== THREAD_ROUTE.text &&
+      this.#confirmedScopeShowsProject?.(scope, run.definitionSnapshot) === false
+    );
+  }
+
+  /**
+   * The window a confirmed run's turn acts for. A window drives only the
+   * Projects it shows, and Run now stands on a page that shows every
+   * Project's routines, so a window that does not show this one hands the run
+   * to the host. A sign-in that refuses unattended runs keeps the window: the
+   * host's own turn would be the unattended one it refuses.
+   */
+  #launchScope(
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
+    confirmedScope: WindowId,
+  ): WindowId | undefined {
+    if (!this.#hiddenFromScope(run, confirmedScope)) return confirmedScope;
+    const { providerInstance } = this.#resolveFacts({
+      definition,
+      run: this.#asLaunched(run, run.dispatchIntent?.threadId),
+    });
+    return this.#personalSignInRefusals(providerInstance)?.refusesUnattendedRuns === undefined
+      ? undefined
+      : confirmedScope;
   }
 
   async #launchFirstTurn(

@@ -1,6 +1,10 @@
 import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import { useState } from "react";
-import { GitLabConnectionSettings, glabLine, type SnapshotState } from "./GitLabConnectionSettings";
+import {
+  GitLabConnectionSettings,
+  glabNeeded,
+  type SnapshotState,
+} from "./GitLabConnectionSettings";
 import { IntegrationServiceCard, type IntegrationServiceCardProps } from "./IntegrationServiceCard";
 import { SettingsSection, SettingsState } from "./primitives";
 
@@ -27,17 +31,17 @@ function cardStatus(
         tone: glab.status === "missing" ? "off" : "attention",
         label: "Not connected",
       },
-      detail: glabLine(glab, minimumGlabVersion),
+      detail: glabNeeded(glab, minimumGlabVersion),
     };
   }
   const connected = hosts.some((host) => host.state === "connected");
   const trouble = hosts.some((host) => host.state === "signed-out" || host.state === "too-old");
   return {
-    account: "Uses glab on this computer",
+    account: "Uses the login in glab, GitLab's command line tool",
     detail:
       hosts.length === 0
-        ? "Connects when a Project's remote is on GitLab."
-        : "The sign-in stays with glab.",
+        ? "Connects once one of your Projects uses GitLab."
+        : "The login stays with glab.",
     ...(hosts.length === 0
       ? {}
       : {

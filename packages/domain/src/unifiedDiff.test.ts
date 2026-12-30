@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { diffSourceLines, parseUnifiedDiff } from "./unifiedDiff";
+import { diffModelGaps, diffSourceLines, parseUnifiedDiff } from "./unifiedDiff";
 
 it("retains exact raw headers and separate hunk spans without changing default display parsing", () => {
   const patch =
@@ -398,4 +398,13 @@ it("preserves trailing spaces in diff headers delimited by a tab", () => {
     path: "new file ",
     change: "created",
   });
+});
+
+it("counts the unchanged lines left out between two parts of a file, on both sides", () => {
+  const file = parseUnifiedDiff(
+    "diff --git a/a.ts b/a.ts\nindex aaaaaaa..bbbbbbb 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,3 @@\n one\n+two\n three\n@@ -10,2 +11,1 @@\n-ten\n eleven\n",
+  )[0];
+  if (file === undefined) throw new Error("Parsed file missing");
+  expect(diffModelGaps(file, "original")).toEqual([{ row: 3, unchanged: 7 }]);
+  expect(diffModelGaps(file, "modified")).toEqual([{ row: 4, unchanged: 7 }]);
 });

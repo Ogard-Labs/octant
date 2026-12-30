@@ -128,252 +128,260 @@ const STRICT_ONLY = "With Strict off there is no limit.";
  * Limits holds these sections; the coordinators', agents' and Browser's own
  * numbers sit on their pages.
  */
-const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyArray<LimitRow> }> =
-  [
-    {
-      title: "Tool steps",
-      rows: [
-        {
-          key: "toolStepsPerTurn",
-          id: "tool-steps-per-turn",
-          label: "Tool steps kept per turn",
-          description:
-            "How many tool steps Octant shows and saves for each turn, below Full access.",
-          more: `A turn that takes more steps still runs, but the later ones are not shown. With Strict on, and in text conversations, a turn stops once its provider has sent more than ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} updates for each step kept.`,
-          defaultValue: DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
-          max: MAX_THREAD_TOOL_STEPS_SETTING,
-        },
-        {
-          key: "fullAccessToolStepsPerTurn",
-          id: "tool-steps-per-turn-full-access",
-          label: "Tool steps kept per turn at Full access",
-          description: "The same number for threads at Full access, where 0 keeps every step.",
-          more: "With no limit, the number of steps never stops the turn. A spend ceiling, if you set one, refuses the next turn once it is used up.",
-          defaultValue: 0,
-          zeroMeans: "no limit",
-          min: 0,
-          max: MAX_THREAD_TOOL_STEPS_SETTING,
-        },
-        {
-          key: "runtimeTurnsPerTurn",
-          id: "runtime-turns-per-turn",
-          label: "Extra turns an agent may start by itself",
-          description:
-            "How many times an agent may start again by itself after one message from you, below Full access.",
-          more: "An agent does this when a background command ends or something it watches has news. Past the limit your turn ends and its session stops. Full access has no such limit, and a message you send meanwhile goes into the turn.",
-          defaultValue: DEFAULT_RUNTIME_TURNS_PER_TURN,
-          max: MAX_RUNTIME_TURNS_PER_TURN_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Wake-ups and messages",
-      rows: [
-        {
-          key: "threadWakeupsWaitingLimit",
-          id: "thread-wakeups-waiting",
-          label: "Wake-ups an agent may set in one thread",
-          description:
-            "A wake-up starts the thread again at a set time. This is how many may wait, missed ones included.",
-          more: "One that repeats may run as often as every minute.",
-          defaultValue: DEFAULT_THREAD_WAKEUPS_WAITING,
-          max: MAX_THREAD_WAKEUPS_WAITING_SETTING,
-        },
-        {
-          key: "messageWakesPerHour",
-          id: "message-wakes-per-hour",
-          label: "Times messages may start a thread in an hour",
-          description:
-            "How many turns messages from other threads may start in one thread in an hour.",
-          more: "A coordinator may set its own number for its threads, which applies instead.",
-          defaultValue: DEFAULT_COORDINATOR_WAKES_PER_HOUR,
-          max: MAX_COORDINATOR_WAKES_PER_HOUR,
-        },
-        {
-          key: "messageWakeRounds",
-          id: "message-wake-rounds",
-          label: "Replies back and forth before threads pause",
-          description:
-            "After this many, a message between two threads waits for the next turn instead of starting one.",
-          defaultValue: DEFAULT_COORDINATOR_ROUNDS,
-          max: MAX_COORDINATOR_ROUNDS,
-        },
-        {
-          key: "threadMessagesPerTurn",
-          id: "thread-messages-per-turn",
-          label: "Questions to other threads per turn",
-          description:
-            "With Strict on, how many times one turn may ask another thread you mentioned.",
-          more: STRICT_ONLY,
-          strictOnly: true,
-          defaultValue: DEFAULT_THREAD_MESSAGES_PER_TURN,
-          max: MAX_THREAD_MESSAGES_PER_TURN_SETTING,
-        },
-        {
-          key: "siblingThreadReadsPerTurn",
-          id: "sibling-thread-reads-per-turn",
-          label: "Reads of other threads per turn",
-          description:
-            "With Strict on, how many times one turn may read another open thread in the same Project.",
-          more: STRICT_ONLY,
-          strictOnly: true,
-          defaultValue: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
-          max: MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
-        },
-        {
-          key: "siblingThreadWaitsPerTurn",
-          id: "sibling-thread-waits-per-turn",
-          label: "Waits for other threads per turn",
-          description:
-            "With Strict on, how many times one turn may wait for another open thread in the same Project.",
-          more: STRICT_ONLY,
-          strictOnly: true,
-          defaultValue: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
-          max: MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Octant Shield",
-      rows: [
-        {
-          key: "shieldDenialsInARow",
-          id: "shield-denials-in-a-row",
-          label: "Denials in a row before you decide",
-          description:
-            "After Octant Shield refuses this many actions in a row in one thread, the next one comes to you.",
-          defaultValue: DEFAULT_SHIELD_DENIALS_IN_A_ROW,
-          max: MAX_SHIELD_DENIALS_IN_A_ROW_SETTING,
-        },
-        {
-          key: "shieldDenialsPerThread",
-          id: "shield-denials-per-thread",
-          label: "Denials per thread before you decide",
-          description:
-            "After Octant Shield refuses this many actions in one thread, every later one there comes to you.",
-          defaultValue: DEFAULT_SHIELD_DENIALS_PER_THREAD,
-          max: MAX_SHIELD_DENIALS_PER_THREAD_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Pull requests",
-      rows: [
-        {
-          key: "pullRequestWatchWakeLimit",
-          id: "pull-request-watch-wakes",
-          label: "Turns per pull-request watch",
-          description: "How many turns a watch may start in its thread.",
-          more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
-          defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
-          max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
-        },
-        {
-          key: "pullRequestWatchDays",
-          id: "pull-request-watch-days",
-          label: "How long a pull-request watch lasts",
-          description: "An agent stops watching a pull request this many days after it began.",
-          suffix: "d",
-          unit: "days",
-          defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
-          max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,
-        },
-        {
-          key: "autoFixAttemptsPerFailure",
-          id: "auto-fix-attempts",
-          label: "Auto-fix tries per failure",
-          description:
-            "Auto-fix hands a pull request back to you after this many tries on the same failure.",
-          defaultValue: CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
-          max: MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_ATTEMPTS_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Waiting",
-      rows: [
-        {
-          key: "browserWaitLimitMinutes",
-          id: "browser-wait-limit",
-          label: "Longest Browser wait",
-          description:
-            "With Strict on, how long an agent's Browser may wait for a page to show something.",
-          more: "With Strict off there is no wait limit, but Claude Code ends any one tool step after eleven minutes.",
-          strictOnly: true,
-          suffix: "min",
-          unit: "minutes",
-          defaultValue: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
-          max: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
-        },
-        {
-          key: "followUpLatenessLimitHours",
-          id: "follow-up-lateness-limit",
-          label: "How late a follow-up may run",
-          description:
-            "A follow-up held up by sleep or a busy thread still runs if it is no later than this.",
-          more: "After that it is marked as missed.",
-          suffix: "hr",
-          unit: "hours",
-          defaultValue: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
-          max: MAX_FOLLOW_UP_LATENESS_LIMIT_HOURS_SETTING,
-        },
-        {
-          key: "toolingCommandConfirmMinutes",
-          id: "tooling-command-confirm",
-          label: "How long a provider command waits for you",
-          description: "How long you can press Run this command once after Octant shows it.",
-          more: "A secret held for the command is deleted when the time runs out.",
-          suffix: "min",
-          unit: "minutes",
-          defaultValue: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
-          max: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Workflows",
-      rows: [
-        {
-          key: "workflowRunsActiveLimit",
-          id: "workflow-runs-active",
-          label: "Workflow runs at once",
-          description: "Past this many, a new workflow run waits in line until one ends.",
-          defaultValue: DEFAULT_WORKFLOW_RUNS_ACTIVE,
-          max: MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
-        },
-        {
-          key: "workflowStepsPerRunLimit",
-          id: "workflow-steps-per-run",
-          label: "Steps per workflow run",
-          description: "A run that reaches this many steps pauses until you continue it.",
-          more: "Raise the limit and press Continue to go on. At the highest number you can only stop the run.",
-          defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
-          min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
-          max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
-        },
-        {
-          key: "workflowAgentTurnsPerRunLimit",
-          id: "workflow-agent-turns-per-run",
-          label: "Agent turns per workflow run",
-          description:
-            "A run pauses after starting this many agent turns, those of runs it starts included.",
-          defaultValue: DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
-          max: MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
-        },
-        {
-          key: "workflowScriptSeconds",
-          id: "workflow-script-seconds",
-          label: "How long a workflow script may run",
-          description:
-            "A workflow script that takes longer than this is stopped, and its run fails.",
-          suffix: "s",
-          unit: "seconds",
-          defaultValue: DEFAULT_WORKFLOW_SCRIPT_SECONDS,
-          max: MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
-        },
-      ],
-    },
-  ];
+const SECTIONS: ReadonlyArray<{
+  readonly title: string;
+  /** What the section's limits have in common, since their own sentences wait behind their names. */
+  readonly note: string;
+  readonly rows: ReadonlyArray<LimitRow>;
+}> = [
+  {
+    title: "Tool steps",
+    note: "How much of an agent's work Octant keeps, and how far it goes on by itself.",
+    rows: [
+      {
+        key: "toolStepsPerTurn",
+        id: "tool-steps-per-turn",
+        label: "Tool steps kept per turn",
+        description: "How many tool steps Octant shows and saves for each turn, below Full access.",
+        more: `A turn that takes more steps still runs, but the later ones are not shown. With Strict on, and in text conversations, a turn stops once its provider has sent more than ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} updates for each step kept.`,
+        defaultValue: DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
+        max: MAX_THREAD_TOOL_STEPS_SETTING,
+      },
+      {
+        key: "fullAccessToolStepsPerTurn",
+        id: "tool-steps-per-turn-full-access",
+        label: "Tool steps kept per turn at Full access",
+        description: "The same number for threads at Full access, where 0 keeps every step.",
+        more: "With no limit, the number of steps never stops the turn. A spend ceiling, if you set one, refuses the next turn once it is used up.",
+        defaultValue: 0,
+        zeroMeans: "no limit",
+        min: 0,
+        max: MAX_THREAD_TOOL_STEPS_SETTING,
+      },
+      {
+        key: "runtimeTurnsPerTurn",
+        id: "runtime-turns-per-turn",
+        label: "Extra turns an agent may start by itself",
+        description:
+          "How many times an agent may start again by itself after one message from you, below Full access.",
+        more: "An agent does this when a background command ends or something it watches has news. Past the limit your turn ends and its session stops. Full access has no such limit, and a message you send meanwhile goes into the turn.",
+        defaultValue: DEFAULT_RUNTIME_TURNS_PER_TURN,
+        max: MAX_RUNTIME_TURNS_PER_TURN_SETTING,
+      },
+    ],
+  },
+  {
+    title: "Wake-ups and messages",
+    note: "How often a thread may start again by itself, or because another thread wrote to it.",
+    rows: [
+      {
+        key: "threadWakeupsWaitingLimit",
+        id: "thread-wakeups-waiting",
+        label: "Wake-ups an agent may set in one thread",
+        description:
+          "A wake-up starts the thread again at a set time. This is how many may wait, missed ones included.",
+        more: "One that repeats may run as often as every minute.",
+        defaultValue: DEFAULT_THREAD_WAKEUPS_WAITING,
+        max: MAX_THREAD_WAKEUPS_WAITING_SETTING,
+      },
+      {
+        key: "messageWakesPerHour",
+        id: "message-wakes-per-hour",
+        label: "Times messages may start a thread in an hour",
+        description:
+          "How many turns messages from other threads may start in one thread in an hour.",
+        more: "A coordinator may set its own number for its threads, which applies instead.",
+        defaultValue: DEFAULT_COORDINATOR_WAKES_PER_HOUR,
+        max: MAX_COORDINATOR_WAKES_PER_HOUR,
+      },
+      {
+        key: "messageWakeRounds",
+        id: "message-wake-rounds",
+        label: "Replies back and forth before threads pause",
+        description:
+          "After this many, a message between two threads waits for the next turn instead of starting one.",
+        defaultValue: DEFAULT_COORDINATOR_ROUNDS,
+        max: MAX_COORDINATOR_ROUNDS,
+      },
+      {
+        key: "threadMessagesPerTurn",
+        id: "thread-messages-per-turn",
+        label: "Questions to other threads per turn",
+        description:
+          "With Strict on, how many times one turn may ask another thread you mentioned.",
+        more: STRICT_ONLY,
+        strictOnly: true,
+        defaultValue: DEFAULT_THREAD_MESSAGES_PER_TURN,
+        max: MAX_THREAD_MESSAGES_PER_TURN_SETTING,
+      },
+      {
+        key: "siblingThreadReadsPerTurn",
+        id: "sibling-thread-reads-per-turn",
+        label: "Reads of other threads per turn",
+        description:
+          "With Strict on, how many times one turn may read another open thread in the same Project.",
+        more: STRICT_ONLY,
+        strictOnly: true,
+        defaultValue: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
+        max: MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
+      },
+      {
+        key: "siblingThreadWaitsPerTurn",
+        id: "sibling-thread-waits-per-turn",
+        label: "Waits for other threads per turn",
+        description:
+          "With Strict on, how many times one turn may wait for another open thread in the same Project.",
+        more: STRICT_ONLY,
+        strictOnly: true,
+        defaultValue: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
+        max: MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
+      },
+    ],
+  },
+  {
+    title: "Octant Shield",
+    note: "Shield answers approvals for you in threads set to Auto. This is when it hands them back.",
+    rows: [
+      {
+        key: "shieldDenialsInARow",
+        id: "shield-denials-in-a-row",
+        label: "Denials in a row before you decide",
+        description:
+          "After Octant Shield refuses this many actions in a row in one thread, the next one comes to you.",
+        defaultValue: DEFAULT_SHIELD_DENIALS_IN_A_ROW,
+        max: MAX_SHIELD_DENIALS_IN_A_ROW_SETTING,
+      },
+      {
+        key: "shieldDenialsPerThread",
+        id: "shield-denials-per-thread",
+        label: "Denials per thread before you decide",
+        description:
+          "After Octant Shield refuses this many actions in one thread, every later one there comes to you.",
+        defaultValue: DEFAULT_SHIELD_DENIALS_PER_THREAD,
+        max: MAX_SHIELD_DENIALS_PER_THREAD_SETTING,
+      },
+    ],
+  },
+  {
+    title: "Pull requests",
+    note: "How long an agent keeps following a pull request and fixing what fails.",
+    rows: [
+      {
+        key: "pullRequestWatchWakeLimit",
+        id: "pull-request-watch-wakes",
+        label: "Turns per pull-request watch",
+        description: "How many turns a watch may start in its thread.",
+        more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
+        defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
+        max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
+      },
+      {
+        key: "pullRequestWatchDays",
+        id: "pull-request-watch-days",
+        label: "How long a pull-request watch lasts",
+        description: "An agent stops watching a pull request this many days after it began.",
+        suffix: "d",
+        unit: "days",
+        defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
+        max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,
+      },
+      {
+        key: "autoFixAttemptsPerFailure",
+        id: "auto-fix-attempts",
+        label: "Auto-fix tries per failure",
+        description:
+          "Auto-fix hands a pull request back to you after this many tries on the same failure.",
+        defaultValue: CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
+        max: MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_ATTEMPTS_SETTING,
+      },
+    ],
+  },
+  {
+    title: "Waiting",
+    note: "How long something may wait before Octant gives it up.",
+    rows: [
+      {
+        key: "browserWaitLimitMinutes",
+        id: "browser-wait-limit",
+        label: "Longest Browser wait",
+        description:
+          "With Strict on, how long an agent's Browser may wait for a page to show something.",
+        more: "With Strict off there is no wait limit, but Claude Code ends any one tool step after eleven minutes.",
+        strictOnly: true,
+        suffix: "min",
+        unit: "minutes",
+        defaultValue: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
+        max: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
+      },
+      {
+        key: "followUpLatenessLimitHours",
+        id: "follow-up-lateness-limit",
+        label: "How late a follow-up may run",
+        description:
+          "A follow-up held up by sleep or a busy thread still runs if it is no later than this.",
+        more: "After that it is marked as missed.",
+        suffix: "hr",
+        unit: "hours",
+        defaultValue: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
+        max: MAX_FOLLOW_UP_LATENESS_LIMIT_HOURS_SETTING,
+      },
+      {
+        key: "toolingCommandConfirmMinutes",
+        id: "tooling-command-confirm",
+        label: "How long a provider command waits for you",
+        description: "How long you can press Run this command once after Octant shows it.",
+        more: "A secret held for the command is deleted when the time runs out.",
+        suffix: "min",
+        unit: "minutes",
+        defaultValue: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
+        max: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
+      },
+    ],
+  },
+  {
+    title: "Workflows",
+    note: "How much a Project's saved steps may do in one run.",
+    rows: [
+      {
+        key: "workflowRunsActiveLimit",
+        id: "workflow-runs-active",
+        label: "Workflow runs at once",
+        description: "Past this many, a new workflow run waits in line until one ends.",
+        defaultValue: DEFAULT_WORKFLOW_RUNS_ACTIVE,
+        max: MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
+      },
+      {
+        key: "workflowStepsPerRunLimit",
+        id: "workflow-steps-per-run",
+        label: "Steps per workflow run",
+        description: "A run that reaches this many steps pauses until you continue it.",
+        more: "Raise the limit and press Continue to go on. At the highest number you can only stop the run.",
+        defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
+        min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
+        max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+      },
+      {
+        key: "workflowAgentTurnsPerRunLimit",
+        id: "workflow-agent-turns-per-run",
+        label: "Agent turns per workflow run",
+        description:
+          "A run pauses after starting this many agent turns, those of runs it starts included.",
+        defaultValue: DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+        max: MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
+      },
+      {
+        key: "workflowScriptSeconds",
+        id: "workflow-script-seconds",
+        label: "How long a workflow script may run",
+        description: "A workflow script that takes longer than this is stopped, and its run fails.",
+        suffix: "s",
+        unit: "seconds",
+        defaultValue: DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+        max: MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
+      },
+    ],
+  },
+];
 
 /** How many coordinators a Project may have, beside the coordinators' other defaults. */
 const COORDINATORS_PER_PROJECT: LimitRow = {
@@ -582,7 +590,7 @@ export function OctantLimitsSettings(
         const missed = section.title === MISSED_WAKEUPS.section && visible(MISSED_WAKEUPS.id);
         if (rows.length === 0 && !missed) return null;
         return (
-          <SettingsSection key={section.title} title={section.title}>
+          <SettingsSection description={section.note} key={section.title} title={section.title}>
             <div className="setgroup">
               {rows.map((row) => (
                 <LimitLine

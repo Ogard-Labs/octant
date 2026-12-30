@@ -401,7 +401,7 @@ describe("SettingsView", () => {
     expectOpen("Orchestration");
     expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Show workers" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Open workers per coordinator" })).toBeVisible();
+    expect(screen.getByRole("spinbutton", { name: "Open workers per coordinator" })).toBeVisible();
 
     navigateTo("Threads");
     expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
@@ -1694,7 +1694,7 @@ describe("SettingsView", () => {
     app.unmount();
 
     renderSettings(NOTIFICATIONS_PAGE);
-    expect(screen.getByText(/^To set up phone notifications/)).toBeVisible();
+    expect(screen.getByText(/^Turn these on in the Octant app on the computer/)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Open Computers & devices" }),
     ).not.toBeInTheDocument();
@@ -2023,9 +2023,9 @@ describe("SettingsView", () => {
       initialDeepLink: { section: "orchestration" },
     });
     const limit = await screen.findByRole("combobox", { name: "Stalled-turn limit" });
-    expect(limit).toHaveTextContent("30 minutes");
+    expect(limit).toHaveTextContent("30 min");
     await user.click(limit);
-    await user.click(await screen.findByRole("option", { name: "2 hours" }));
+    await user.click(await screen.findByRole("option", { name: "2 hr" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ stalledTurnLimitMinutes: 120 });
     await user.click(limit);
     await user.click(await screen.findByRole("option", { name: "Off" }));
@@ -2040,9 +2040,9 @@ describe("SettingsView", () => {
       initialDeepLink: { section: "orchestration" },
     });
     const pause = await screen.findByRole("combobox", { name: "Time allowed for a running tool" });
-    expect(pause).toHaveTextContent("2 hours");
+    expect(pause).toHaveTextContent("2 hr");
     await user.click(pause);
-    await user.click(await screen.findByRole("option", { name: "8 hours" }));
+    await user.click(await screen.findByRole("option", { name: "8 hr" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ providerToolCallPauseLimitMinutes: 480 });
     await user.click(pause);
     await user.click(await screen.findByRole("option", { name: "Off" }));

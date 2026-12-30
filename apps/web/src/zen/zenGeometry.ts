@@ -398,6 +398,39 @@ export function tileCards(
 }
 
 /**
+ * The same tiles beside the desk's browser window, which no card can be drawn
+ * over: the page in it is the system's own view and lies above them all. Where
+ * the room beside it is too small to hold every card, they take the whole desk.
+ */
+export function tileCardsBesideBrowser(
+  cards: ReadonlyArray<ZenElementPayload>,
+  desk: ZenSize,
+  wall: Omit<ZenWallOptions, "minTileWidth" | "roles" | "needs">,
+  rooms: ZenRequestRooms,
+  browser: { readonly left: number; readonly right: number } | undefined,
+): ReadonlyArray<ZenGeometry> {
+  if (browser !== undefined) {
+    const before = browser.left;
+    const after = desk.width - browser.right;
+    const beside = tileCards(
+      cards,
+      desk,
+      before >= after
+        ? { ...wall, insetRight: desk.width - browser.left }
+        : { ...wall, insetLeft: browser.right },
+      rooms,
+    );
+    const foot = desk.height - (wall.insetBottom ?? 0);
+    if (
+      Math.max(before, after) >= LEAST_READ.width + 2 * DESK_EDGE_PX &&
+      beside.every((tile) => tile.y + tile.height <= foot)
+    )
+      return beside;
+  }
+  return tileCards(cards, desk, wall, rooms);
+}
+
+/**
  * True where every squeezed card can still be read, and no folded card, whose
  * title bar is never squeezed, covers one it stood clear of.
  */

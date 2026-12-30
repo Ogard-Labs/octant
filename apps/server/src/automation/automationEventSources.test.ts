@@ -41,6 +41,7 @@ import {
   buildAutomationRunForOccurrence,
   captureAutomationDefinitionSnapshot,
 } from "./automationRunIdentity";
+import { createBoundFolderLook } from "./automationBoundFolderLook";
 import { AutomationEventSources, prepareAutomationEventDefinition } from "./automationEventSources";
 import { reconcileAutomationEventObservation } from "./automationEventSourceState";
 import {
@@ -698,6 +699,8 @@ describe("durable routine integration polling", () => {
     };
     let wakes = 0;
     const staleProjectRoutineIds = new Set<string>();
+    let folderBack = false;
+    let checkoutWaiting = false;
     const disabledProviderInstanceIds = new Set<string>();
     const evaluateAuthority = (
       definition: (typeof projection)["listDefinitions"] extends () => ReadonlyArray<infer D>
@@ -768,13 +771,27 @@ describe("durable routine integration polling", () => {
       });
       return { facts, result: revalidateAutomationAuthority({ definition, run, facts }) };
     };
+    // These routines are Work's; the checkout stands in for a Code routine's.
+    const checkout = {
+      kind: "code",
+      projectId: AUTOMATION_TEST_IDS.project as never,
+      checkoutId: "77777777-7777-4777-8777-777777777777" as never,
+    } as const;
+    const folderLook = createBoundFolderLook({
+      look: async () => {
+        if (folderBack) staleProjectRoutineIds.clear();
+      },
+      isWaiting: () => checkoutWaiting,
+    });
     const sources = new AutomationEventSources({
       projection,
       scheduler,
       sources: provider,
       current: (definition) => evaluateAuthority(definition).result.kind === "ok",
+      recheckBoundFolder: () => folderLook.recheck(checkout),
       blocksSharedAcknowledgements: (definition) =>
-        !isPermanentAutomationAuthorityFailure(evaluateAuthority(definition)),
+        !isPermanentAutomationAuthorityFailure(evaluateAuthority(definition)) ||
+        folderLook.notLookedAt(checkout),
       now,
       monotonic: () => elapsed,
       wake: () => {
@@ -867,6 +884,14 @@ describe("durable routine integration polling", () => {
       invalidateAuthority: (automationId: AutomationId) => {
         staleProjectRoutineIds.add(String(automationId));
       },
+      /** The folder is there; the host has only not looked since it started. */
+      findFolderOnNextLook: () => {
+        folderBack = true;
+      },
+      /** A restart leaves the checkout Waiting, and so does a look that finds no folder. */
+      leaveCheckoutWaiting: () => {
+        checkoutWaiting = true;
+      },
       setProviderDisabled: (providerInstanceId: string, disabled: boolean) => {
         if (disabled) disabledProviderInstanceIds.add(providerInstanceId);
         else disabledProviderInstanceIds.delete(providerInstanceId);
@@ -921,6 +946,18 @@ describe("durable routine integration polling", () => {
     expect(checkpoint?.phase).toBe("held");
     expect(checkpoint?.reason).toBe("busy-input");
     expect(checkpoint?.pending).toHaveLength(20);
+    f.sources.stop();
+  });
+
+  it("starts a run after a restart when the host has not looked at the folder yet", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine();
+    await f.poll(routine.id);
+    f.invalidateAuthority(routine.id);
+    f.findFolderOnNextLook();
+    expect(f.deliver(0)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    expect(f.offers).toHaveBeenCalledOnce();
     f.sources.stop();
   });
 
@@ -1152,6 +1189,24 @@ describe("durable routine integration polling", () => {
     await f.poll(healthy.id, 60_000);
     expect(f.deliver(20)).toEqual({ status: "accepted" });
     expect(f.deliver(21)).toEqual({ status: "refused", kind: "busy" });
+    f.sources.stop();
+  });
+
+  it("does not let a sibling whose folder is gone stall the shared webhook after a restart", async () => {
+    const f = await webhookFixture();
+    const gone = await f.createRoutine({ pollMinutes: 60 });
+    const healthy = await f.createRoutine({
+      id: "33333333-3333-4333-8333-333333333333" as AutomationId,
+      pollMinutes: 1,
+    });
+    await f.poll(gone.id);
+    await f.poll(healthy.id, 60_000);
+    f.invalidateAuthority(gone.id);
+    f.leaveCheckoutWaiting();
+
+    for (let i = 0; i < 20; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    await f.poll(healthy.id, 60_000);
+    expect(f.deliver(20)).toEqual({ status: "accepted" });
     f.sources.stop();
   });
 

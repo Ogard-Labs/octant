@@ -214,7 +214,11 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import {
+  agentStoppedEarly,
+  STOPPED_BY_ANOTHER,
+  TURN_ENDED_FOR_LEVEL,
+} from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -421,6 +425,7 @@ import type { PlanService } from "../plan/planService";
 import {
   approveRecordedThreadPlan,
   createPlanProposalTools,
+  PROPOSE_PLAN_TOOL_NAME,
   formatProviderProposedPlan,
   isRecordedThreadPlanCurrent,
   recordProviderProposedThreadPlan,
@@ -8559,9 +8564,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return answeredTurnState(active.state);
     const lostText = this.#flushBeforeStop(active);
     const ended =
-      change.to === "plan"
-        ? "The thread moved to Plan at the agent's request. Its next turn runs in Plan, read-only."
-        : "The plan was approved and the thread left Plan. Its next turn carries the plan out.";
+      change.to === "plan" ? TURN_ENDED_FOR_LEVEL.enterPlan : TURN_ENDED_FOR_LEVEL.leavePlan;
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
     if (change.to !== "plan") active.planApproved = true;
     active.state = "interrupted";
@@ -10227,6 +10230,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 active.providerClaimedChanges = true;
                 if (this.#captureIdentityCurrent(active, false))
                   this.#reviewScheduler(active).request();
+                // A folder without Git has no answer to wait for, so asking
+                // would only read as Git failing to give one.
+                if (
+                  this.#options.persistence.readCodeCheckout(active.thread.checkoutId)?.kind ===
+                  "plain-folder"
+                ) {
+                  return {
+                    status: "not-confirmed" as const,
+                    summary: "The folder has no Git to check the change against.",
+                  };
+                }
                 const observation = await this.#git.observe(active.checkoutRoot);
                 if (
                   claim.kind === "file-change" &&
@@ -10683,7 +10697,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#bufferDelta(active, event.category, event.text ?? " ");
       return;
     }
-    const operationEvent = normalizedOperationEvent(
+    const normalized = normalizedOperationEvent(
       event,
       active,
       this.#options.evidence,
@@ -10691,7 +10705,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       planRef,
       formattedPlan,
     );
-    if (operationEvent === undefined) return;
+    if (normalized === undefined) return;
+    const operationEvent = approvedPlanCall(active, normalized);
     // The provider's cancellation or failure that answers the shutdown's own
     // interrupt is not how the turn ended: like the outcome, it is left out,
     // so the turn reads as a crash leaves it. Journaled, it read as a
@@ -11829,6 +11844,20 @@ const RESTART_FAILURE = {
   // of its turn reads as one.
   cause: "restart",
 } as const;
+
+/**
+ * The call that proposed a plan, once the person approved it. Approving closes
+ * the session, so the call is cut off and reported as cancelled or failed, but
+ * it did what it was for.
+ */
+function approvedPlanCall(active: ActiveTurn, event: CodeOperationEvent): CodeOperationEvent {
+  return active.planApproved === true &&
+    event.kind === "tool-activity" &&
+    event.state === "failed" &&
+    event.toolName.endsWith(PROPOSE_PLAN_TOOL_NAME)
+    ? { ...event, state: "completed", summary: "The plan was approved." }
+    : event;
+}
 
 function normalizedOperationEvent(
   event: CheckoutTurnEvent,

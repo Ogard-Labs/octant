@@ -866,9 +866,13 @@ describe("AutomationCenter creation and editing", () => {
     await screen.findByRole("list", { name: "Automations" });
     const listCalls = (client.list as ReturnType<typeof vi.fn>).mock.calls.length;
 
-    await userEvent.click(screen.getByRole("button", { name: "New automation" }));
+    // Bright until its form is open, which ends in a bright Save of its own.
+    const create = screen.getByRole("button", { name: "New automation" });
+    expect(create.className).toContain("octant-button-ink");
+    await userEvent.click(create);
     await userEvent.click(await screen.findByRole("menuitem", { name: "Create manually" }));
     const form = await screen.findByRole("form", { name: "New automation" });
+    expect(create.className).not.toContain("octant-button-ink");
 
     await userEvent.type(within(form).getByLabelText("Name"), "Weekly summary");
     await userEvent.type(within(form).getByLabelText("Task for each run"), "Summarize work.");
@@ -920,6 +924,37 @@ describe("AutomationCenter creation and editing", () => {
         expect.objectContaining({
           kind: "update-automation",
           automationId: definition.id,
+          expectedVersion: definition.version,
+        }),
+      ),
+    );
+  });
+
+  it("saves against the version Edit opened, so a change made elsewhere meanwhile is not overwritten", async () => {
+    let version = definition.version;
+    const get = vi.fn(async () => ({
+      kind: "automation-detail" as const,
+      automation: { ...definition, version },
+      runs: [automationRunFixture(definition, { lifecycle: "running" })],
+    }));
+    const client = fakeClient({ get });
+    renderCenter({ client });
+    const rows = await screen.findByRole("list", { name: "Automations" });
+    await userEvent.click(within(rows).getByRole("button", { name: "Weekly summary" }));
+    const detail = await screen.findByRole("region", { name: "Automation details" });
+    await userEvent.click(within(detail).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("form", { name: "Edit automation" });
+
+    version = (definition.version + 1) as typeof version;
+    const read = get.mock.calls.length;
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(read), { timeout: 5_000 });
+    await userEvent.click(within(form).getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(client.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "update-automation",
           expectedVersion: definition.version,
         }),
       ),

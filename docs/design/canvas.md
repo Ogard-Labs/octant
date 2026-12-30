@@ -732,8 +732,9 @@ and **New template…** in the footer of the New dialog and of From a template, 
 the same dialog. The description and the Project pictures named in it are kept while the
 window is open when Escape or an outside press closes the dialog, apart for a look and a
 template; **Cancel** and a thread that started forget them. It asks what to make (a look, or a deck, document,
-dashboard, or sheet template), a description, where the thread opens,
-references, and the model, from the picker a new thread uses, on one line. It offers only
+dashboard, or sheet template), a description, where the thread opens, the
+model, from the picker a new thread uses, on one line, and references last, so
+the model stays in view however many pictures are listed. It offers only
 models that can call tools and that are set up and available. It adds no tool
 and no authority: the thread runs under its own ordinary authority.
 
@@ -959,7 +960,10 @@ and every export are unchanged.
   or an undo, opens it again on the new text.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
   blocks, whole under the caret, or over it where there is too little room
-  under it in the pane: a callout or a table is added as a block after the text, never as
+  under it in the pane. Every row has an icon, and the rows stand in two groups:
+  **In the text**, whose **Simple table** is one written in the text, and **Below
+  the text**, whose **Table** is a block to sort and filter. The formatting bar
+  steps aside while the menu is open. A callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
   and a callout with a placeholder; nothing is made up. **Chart of** each
   sheet of the Canvas whose columns after the first hold numbers adds a chart
@@ -1093,7 +1097,9 @@ and the envelope, refused every sheet with a cell.
   read as a formula (=, +, -, or @ first, not a number) leads with an
   apostrophe, the mark for text that a CSV export also uses, as does text that
   itself starts with an apostrophe, and a sheet here reads a typed or pasted
-  leading apostrophe the same way. The editor and the formula bar show text
+  leading apostrophe the same way. A number typed with its thousands set apart,
+  by spaces or by the commas the grid draws (`1 320`, `1,320`), is that number.
+  The editor and the formula bar show text
   the cell would read as something else (a formula, a number, `TRUE`, or text
   starting with an apostrophe) with that apostrophe, so committing it
   unchanged keeps it text. Paste writes tab-separated text
@@ -1106,7 +1112,10 @@ and the envelope, refused every sheet with a cell.
   so a row is typed without leaving the grid. The formula bar
   shows and edits the active cell's raw value. A column is widened at its
   header's edge, by dragging or with the arrow keys (8px a step, 32px with
-  Shift). Frozen rows stay under the header and frozen columns after the row
+  Shift). In a sheet to edit the columns nobody set a width for share the room a
+  wide window leaves, up to twice their own width, and the grid is as tall as the
+  window has room for (at least 480px); neither is stored, and a set width is
+  always kept. Frozen rows stay under the header and frozen columns after the row
   numbers.
 - **The formula bar.** While a formula is typed, the functions the name before
   the caret may become (up to eight, in alphabetical order) hang under the bar
@@ -1236,10 +1245,10 @@ and the envelope, refused every sheet with a cell.
   names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
   actions take the sheet's own ink and size, and only the title is muted
   (2026-12-29: a delete stood between the two adds, and the row read as small
-  grey words). In a sheet under 448px wide what works on the selected cells stands in one **…**
-  menu after **Add column**, the formula takes the rest of the name box's row and
-  **Filter rows** a row of its own: the words took three rows there, with
-  **Delete row** alone on the last. **Add sheet** after the tabs has the same look.
+  grey words). In a sheet under 640px wide, as in the side panel, what works on the
+  selected cells stands in one **…** menu after **Add column**, so the actions are
+  one row; under 448px the formula also takes the rest of the name box's row and
+  **Filter rows** a row of its own. **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
@@ -1258,13 +1267,21 @@ and the envelope, refused every sheet with a cell.
 - **Summaries.** From Canvas schema version 50 a sheet's `summaries` (up to 4) group its rows by one or two columns and total up to 8 columns for each
   group with the totals row's `sum`, `average`, `count`, `min`, and `max`.
   **Summarize** groups by the selection's first column and sums each column
-  after it that holds numbers, or counts it otherwise; a selection of one
-  column counts its rows. A summary is drawn after its sheet's tabs as a
+  after it that holds numbers, or counts it otherwise. One selected cell stands
+  for the whole table, every filled column of the sheet; several cells of one
+  column count its rows. A column holds numbers when every filled cell is one or
+  writes one: figures with spaces, commas, or a currency (`1 320`, `$1,320.50`,
+  `12,5 kr`) are read as numbers, a decimal comma in one cell reads the whole
+  column that way, and a column in two currencies is counted. When no column has
+  a name of its own, a first row of words that stands over figures, or is frozen,
+  is the heading: it names the columns ("Revenue by Month") and is no group.
+  Empty rows are left out, and so is a row that only adds up the rows above it,
+  which would count twice. A summary is drawn after its sheet's tabs as a
   table: the first column's groups in the order they first appear, each with
   its second column's groups in the order they first appear within it, a
   blank as `(blank)` and last at each level, each value headed as its total
   ("Total of Cost", "Average of Hours") in its column's format, and an
-  **All rows** row that totals every row. A summary with no title is named
+  **All rows** row that totals every row it reads. A summary with no title is named
   for what it measures ("Cost by Team"). A computed title or heading longer
   than a label's 512 characters ends in an ellipsis, so the grid, the
   exports, and a share read the same words. It is computed from
@@ -1440,7 +1457,8 @@ dock and the expanded Studio; a tab already names its document), and the
 version. What changes how it is worked on follows as icon buttons with
 tooltips: **Undo** and **Redo**, **Outline** and **Reading view**, then
 **Width** for a mockup, design or flow, with the rarer text-size, long-label
-and empty-data tests behind it, and **Directions** where a design can branch,
+and empty-data tests behind it, and **Directions** where a design can branch
+(its panel says what a direction is until there is one),
 which keep their words. **Save** shows while something is unsaved, and the
 agent's mark while it edits. **Comments** and **Share** stand at the end as
 words, then one **…** menu. A Design Studio document keeps the Studio's own bar
@@ -2472,10 +2490,14 @@ carried), as bytes in the document's `images`,
 resolved under the version's own authority when the share is made and named
 only by the share's own references (maintainer decision, 2026-11-22; see
 [Canvas public links](canvas-public-links.md) for the limits and the card).
-The Share dialog says in one line what a share is, then asks for its name and how
-long it opens, side by side, and gives one box to tick per thing the person agrees
-to. What this artifact already shares and its public links follow. The answers stand
-in the footer, which says "Tick the boxes to share." while one is missing.
+The Share dialog has two parts. **For other people** comes first: this artifact's
+public links, or that they are off and where they are turned on, and **Export a
+copy…**. **For you, on this Mac** keeps a snapshot: one line on what it is, its name
+and how long it opens, side by side, and one box to tick per thing the person
+agrees to. Snapshots already kept follow. The answers stand in the footer, whose
+**Keep snapshot** says "Tick the boxes to keep a snapshot." while one is missing.
+The dialog is not only about the snapshot, because a person who presses Share
+wants somebody else to see it.
 The share panel shows each image an authenticated snapshot would copy, as
 thumbnails beside the consent ticks, and the share request names their
 digests (`acknowledgedImages`); the host refuses a snapshot that would copy an
@@ -2700,7 +2722,9 @@ Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
 guidance to cluster notes in sections 180 points apart, to place a picture
 by naming its image block, and to keep a person's positions and words, and
 a worked workshop board, and the
-`workshop-board` recipe opens as a board with one note to write over.
+`workshop-board` recipe opens as a board with one note to write over: its words
+are a hint in the muted ink, writing on it starts empty, and leaving it empty
+keeps the hint.
 
 **Everywhere it is drawn.** The phone draws the board from the same layout
 as native views scaled to the screen, then the board as a list. A share
@@ -3202,10 +3226,13 @@ keeps the untrusted surface to XML text and the limits in one place.
 ## Copying out
 
 A table's toolbar (**Filter rows**, grouping, **Columns**) and a chart's
-**View chart data** keep their row and show while the block is pointed at,
+**View chart data** keep their place and show while the block is pointed at,
 holds focus or has a menu or a list of its own open, as a sheet's formula bar
 does, and stay while they are in use: a
 filtered or grouped table, a table with a hidden column, an open disclosure.
+The place they keep never parts what belongs together: a table of up to ten rows
+has its toolbar under it, after its caption, so its heading stands close, and
+**View chart data** stands at the end of the key's line, so the caption does.
 At rest a document is its content alone, and nothing in it moves when the tools
 come. The block's own menu leads to them (**Filter, group and copy**, **Chart
 data**), and where nothing can hover they are always drawn. They offer
@@ -3908,7 +3935,8 @@ List a row keeps a slot for its own actions (adding a tag, **Export…**,
 focus, as a pull request row does; on every row at once the list read as a
 column of buttons. A row opens with its kind's glyph on a 28px tint of the
 kind's hue, its Project behind the Project's mark, and its tags in one line:
-the first, then a count such as **+2** that opens them all. A search or filter that matches nothing keeps the header,
+the first, then a count such as **+2** that opens them all. A row with no tags shows
+a dash there, which gives way to the add control. A search or filter that matches nothing keeps the header,
 the search and the toolbar where they stand and says "No artifacts match." in
 the line where the cards were, with **Clear search** (or **Clear filters**
 when more than the search narrows the view) as a link, the one no-match the
@@ -5725,7 +5753,9 @@ agent co-editing cues without widening frame isolation.
   adds one of the usual size inside the layer clicked. A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**. Only a layer with words of its own shows them: a container says
+  **Inspect**. There a color from the app reads as its name ("Surface") until its
+  field is edited, and a choice nobody made reads **Not set** or, for what the
+  text takes from around it, **Inherit**. Only a layer with words of its own shows them: a container says
   its kind and the name the design gives it ("Section, Hero"), because one that
   repeated the text inside it made every row of a branch read the same
   (2026-12-28). A container folds. The two outermost levels start unfolded and
@@ -6280,8 +6310,10 @@ running headers and footers, contents, numbered captions and notes. Check
 both the original text and the text after formatting. Replace detected
 paths and secrets with `[redacted]` and drop links from redacted paragraphs.
 Headings, captions, quotes and code wear their own styles and a table is a
-table with its head, never lines split by bars. One line in the ordinary ink
-says what is missing in everyday words, "The two key figures and the slides are
+table with its head, never lines split by bars. A key figure is one line, its
+name and value and then its change, goal and note, "Open orders: 2,345 · +12 ·
+Goal 3,000", in the same number style on every computer. One line in the ordinary ink
+says what is missing in everyday words, "The two bar lists and the slides are
 not in the file.", and which blocks only a caption or alt text stands in for,
 images and videos included. Mention discarded
 directions without revealing their contents. For a fixed layout, point to
@@ -6321,7 +6353,9 @@ blocks. Check the original text and outgoing paragraphs for paths and
 secrets and replace detected values with `[redacted]` in the preview and file.
 Fonts and layout may differ. For unsupported content, including design
 frames, sheet-backed data or content too large for the layout, identify the
-first affected slide and disable the download. Offer **Print / Save PDF**
+first affected slide and the part of it that is the cause ("Slide 3 cannot be
+made editable because of its chart."), as the dialog's own text and not beside
+its answers. **Print / Save PDF** stands in the download's place as the button
 for a fixed copy of the Canvas. Never silently substitute pictures or skip a
 slide.
 

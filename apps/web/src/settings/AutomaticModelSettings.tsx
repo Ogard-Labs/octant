@@ -110,7 +110,7 @@ function destination(
   snapshot: ProviderRegistrySnapshot | undefined,
   choice: ShieldModelChoice | undefined,
 ): string {
-  if (choice === undefined) return "the provider of the thread it belongs to";
+  if (choice === undefined) return "the thread's own provider";
   const instance = snapshot?.instances.find(
     (candidate) => String(candidate.id) === String(choice.providerInstanceId),
   );
@@ -505,9 +505,10 @@ function ThreadTitleRows(props: {
 }
 
 /**
- * A job's row: where its content goes, in one sentence, and what it sends
- * behind the row's More. The whole disclosure ran four or five lines beside
- * a select; the destination and any problem with it stay in view.
+ * A job's row: what it does for the person and whose model it uses, in one
+ * sentence, and what that model is sent behind the row's More. The whole
+ * disclosure ran four or five lines beside a select; the destination and any
+ * problem with it stay in view.
  */
 function jobNote(props: {
   readonly job: AutomaticModelJob;
@@ -517,24 +518,17 @@ function jobNote(props: {
   readonly leadMore?: string;
 }): { readonly description: ReactNode; readonly more: ReactNode } {
   const unavailable = accountProblem(props.snapshot, props.choice);
-  const disclosure = AUTOMATIC_MODEL_DISCLOSURE[props.job];
-  const split = disclosure.indexOf(": ");
-  const head = split === -1 ? disclosure : disclosure.slice(0, split);
-  const sent = split === -1 ? undefined : disclosure.slice(split + 2);
   // A second opinion goes nowhere until an account is chosen.
   const off = props.job === "decision-review" && props.choice === undefined;
-  const sentTo = off
-    ? "While it is off, nothing is sent."
-    : split === -1
-      ? `${disclosure} It goes to ${destination(props.snapshot, props.choice)}.`
-      : `${head.replace("this provider", destination(props.snapshot, props.choice))}.`;
-  // One sentence: what the job does where its name does not say, then where
-  // what it reads goes.
-  const purpose = AUTOMATIC_MODEL_PURPOSE[props.job];
-  const lead =
-    purpose === undefined ? sentTo : `${purpose}; ${sentTo[0]?.toLowerCase()}${sentTo.slice(1)}`;
-  const sends =
-    sent === undefined ? undefined : `${off ? "Once on, it sends" : "It sends"} ${sent}`;
+  const lead = off
+    ? `${AUTOMATIC_MODEL_PURPOSE[props.job]}.`
+    : `${AUTOMATIC_MODEL_PURPOSE[props.job]}, using ${destination(props.snapshot, props.choice)}.`;
+  const sends = off
+    ? `While it is off, nothing is sent. Once on: ${lowerFirst(AUTOMATIC_MODEL_DISCLOSURE[props.job].replace("this provider", "the account you choose"))}`
+    : AUTOMATIC_MODEL_DISCLOSURE[props.job].replace(
+        "this provider",
+        destination(props.snapshot, props.choice),
+      );
   const more = [sends, props.leadMore]
     .filter((part): part is string => part !== undefined)
     .join(" ");
@@ -552,6 +546,10 @@ function jobNote(props: {
         )}
       </>
     ),
-    more: more === "" ? undefined : more,
+    more,
   };
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }

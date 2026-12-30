@@ -92,9 +92,14 @@ describe("a worker waiting for its coordinator", () => {
 
   it("lets a previous client read the wait without knowing who it is for", () => {
     const previous = Schema.Struct(
-      Struct.omit(CheckoutThreadNavigationRuntime.fields, ["waitingForCoordinator"]),
+      Struct.omit(CheckoutThreadNavigationRuntime.fields, [
+        "waitingForCoordinator",
+        "waitingForAgents",
+      ]),
     );
-    expect(decodeHostAnswer(previous)({ ...row, waitingForCoordinator: true })).toEqual(row);
+    expect(
+      decodeHostAnswer(previous)({ ...row, waitingForCoordinator: true, waitingForAgents: true }),
+    ).toEqual(row);
   });
 });
 

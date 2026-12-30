@@ -140,6 +140,11 @@ export function AgentRunDependencyGraph(props: {
           );
         })}
       </div>
+      {layout.boxes.length > 1 && layout.edges.length === 0 ? (
+        <p className="agent-run-graph__note oct-meta">
+          None of them waits for another, so no arrows are drawn.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -367,12 +367,12 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
     const limitations = [
       ...(platform === "linux" && !backendReady
         ? [
-            "Strict requires the installed native Linux launch helper, private runtime storage and a kernel supporting openat2 and close_range.",
+            "Strict cannot start here yet. It needs the Linux launch helper that comes with Octant, a private place for its files, and a Linux kernel with openat2 and close_range.",
           ]
         : []),
       ...(platform === "darwin" && !backendReady
         ? [
-            "Strict enrollment requires the installed native scope helper and an active macOS GUI session. Existing legacy sandbox choices remain available.",
+            "New Strict protections need the helper that comes with the Octant app, and someone signed in at this Mac's screen. Choices made with the older sandbox still work.",
           ]
         : []),
       ...(platform === "win32"
@@ -380,27 +380,27 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
             ...(windowsBackendReady
               ? []
               : [
-                  "Windows Strict requires the packaged octant-windows-confine.exe launcher and private host storage.",
+                  "Strict on Windows needs octant-windows-confine.exe, which comes with Octant, and a private place for its files.",
                 ]),
-            "Windows Strict phase 1 works at Full access with a verified native Codex .exe installation, whose commands run in Codex's own elevated Windows sandbox after its one-time setup. Other providers, lower access levels, command shims, proxy-only network limits, and Octant-operated tools refuse by name.",
+            "Strict on Windows works only at Full access, with Codex installed as its own .exe file. Commands run in Codex's Windows sandbox, which needs an administrator's approval once. Other providers, lower access levels, programs started through a script, network limits that only a proxy enforces, and Octant's own tools are refused, and the refusal says which.",
           ]
         : []),
       ...(this.#dependencies.enrollmentEnabled === false
-        ? [
-            "New policy enrollment is in maintainer preview. Existing saved restrictions remain enforced.",
-          ]
+        ? ["New protections cannot be saved on this computer yet. Those saved before still apply."]
         : []),
       ...((platform === "linux" && !accessTimeReady) || platform === "darwin"
         ? [
-            "Read-only folders on the same filesystem as a writable root are unsupported until access-time alias mediation is available; the launch refuses rather than allowing writes through hard links.",
+            "A read-only folder cannot be on the same disk as a folder agents may write to. Octant refuses to start then, because a file there could be changed through a second name for it (a hard link).",
           ]
         : []),
-      "Claude Strict withholds native startup hooks, MCP servers, Project startup code, REPL, Workflow scripts and worktree creation outside its command sandbox. Native web tools are withheld when tool networking is filtered; brokered Octant tools keep their own policy checks.",
-      `Claude Strict command toolchain reads: ${claudeSandboxToolchainReads(platform).join(", ")}. No home/account folder is added by that toolchain grant; writes remain confined to allowed folders.`,
+      "Under Strict, Claude Code runs without its startup hooks, MCP servers, Project startup code, REPL, Workflow scripts and new worktrees, since they would run outside its sandbox. Its web tools are off too while the network is limited. Octant's own tools keep their own checks.",
+      `Under Strict, commands Claude Code runs may also read these system folders: ${claudeSandboxToolchainReads(platform).join(", ")}. None of your own folders are among them, and commands still write only in the allowed folders.`,
       ...(accessTimeReady
         ? []
-        : ["Protected project paths require a proven backend and are unavailable on this host."]),
-      `Local-service grants permit only the named loopback address and port through the scoped proxy; service effects are a separate authority. Fixed credential commands use their separate one-use recipient/account review.${accessTimeReady ? " Credential isolation is enforced by this host's opted-in access-time backend." : " General credential isolation remains unavailable; protected-file rules remain enforced."}`,
+        : [
+            "Protecting single files or folders inside a Project is not available on this computer.",
+          ]),
+      `A local service exception opens one address and port on this computer and nothing else, but does not limit what that service does. A saved credential command still asks you each time, for that program and account.${accessTimeReady ? " This computer also keeps credentials away from what agents run." : " Keeping every credential away from what agents run is not available here, but protected files stay protected."}`,
     ];
     try {
       if (effective !== undefined) this.#validate(effective);
@@ -770,7 +770,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
               resolvePackagedWindowsConfineLauncher() !== undefined);
           if (!windowsReady) {
             throw new Error(
-              "Windows Strict requires the packaged octant-windows-confine.exe launcher and private host storage.",
+              "Strict on Windows needs octant-windows-confine.exe, which comes with Octant, and a private place for its files.",
             );
           }
         } else if (platform !== "linux" && platform !== "darwin") {

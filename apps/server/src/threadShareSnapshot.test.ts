@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { canvasPublicShareDocumentTextBytes } from "@octant/contracts/canvas-public-share";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
-import { buildThreadSnapshot } from "./threadShareSnapshot";
+import { buildThreadSnapshot, type ThreadFileChanges } from "./threadShareSnapshot";
 
 const publishedAt = "2026-12-01T00:00:00.000Z";
-const share = (texts: readonly string[], changes?: string) => {
+const changed = (...excerpts: string[]) => ({ excerpts, missingTurns: 0 });
+const share = (texts: readonly string[], changes?: ThreadFileChanges) => {
   const definition = buildThreadSnapshot({
     title: "Planning",
     entries: texts.map((text, i) => ({ role: i % 2 === 0 ? "user" : "assistant", text })),
@@ -23,11 +24,11 @@ describe("reviewed thread snapshots", () => {
       const definition = buildThreadSnapshot({
         title: "Changes",
         entries: [{ role: "user", text }],
-        changes,
+        changes: changed(changes),
       });
       expect(definition.blocks).toMatchObject([
         { text: "You\n" + text },
-        { text: "Changes\n\n" + changes },
+        { text: "Changes to files\n\n" + changes },
       ]);
       expect(() =>
         buildCanvasPublicShareDocument({ definition, publishedAt, markupAcknowledged: false }),
@@ -51,14 +52,29 @@ describe("reviewed thread snapshots", () => {
     ]);
   });
 
+  it("says in plain words which file changes are not in the copy", () => {
+    const last = (changes: ThreadFileChanges) =>
+      buildThreadSnapshot({
+        title: "Planning",
+        entries: [{ role: "user", text: "Hi" }],
+        changes,
+      }).blocks.at(-1);
+    expect(last({ excerpts: [], missingTurns: 1 })).toMatchObject({
+      text: "Any file changes made in this thread are not in this copy.",
+    });
+    expect(last({ excerpts: ["lib.ts\n+hello"], missingTurns: 2 })).toMatchObject({
+      text: "Changes to files\n\nChanges from 2 turns are not in this copy.\n\nlib.ts\n+hello",
+    });
+  });
+
   it("keeps exactly 200 short entries and labels unavailable evidence", () => {
     const messages = Array.from({ length: 200 }, (_, i) => "message " + i + ".");
-    const doc = share(messages, "");
+    const doc = share(messages, changed());
     const text = JSON.stringify(doc.blocks);
     expect(text).toContain("message 0.");
     expect(text).toContain("message 199.");
     expect(text).not.toContain("earlier messages omitted");
-    expect(text).toContain("No captured changes");
+    expect(text).toContain("No file changes were recorded in this thread.");
     expect(doc.blocks.length).toBeLessThan(4);
   });
   it("trims a single oversized message without splitting a surrogate pair", () => {
@@ -69,7 +85,7 @@ describe("reviewed thread snapshots", () => {
   it("keeps the newest 200 messages in speaker order and leaves room for changes", () => {
     const document = share(
       Array.from({ length: 203 }, (_, i) => "line-" + i + "."),
-      "lib.ts\n+hello",
+      changed("lib.ts\n+hello"),
     );
     const rendered = JSON.stringify(document);
     expect(rendered).not.toContain("line-2.");
@@ -83,7 +99,7 @@ describe("reviewed thread snapshots", () => {
   it("measures the final escaped UTF-8 payload and reports truncation", () => {
     const document = share(
       [...Array.from({ length: 32 }, () => '😃"\\'.repeat(10000)), "newest"],
-      "diff".repeat(14000),
+      changed("diff".repeat(14000)),
     );
     expect(canvasPublicShareDocumentTextBytes(document)).toBeLessThanOrEqual(262144);
     expect(JSON.stringify(document)).toContain("newest");

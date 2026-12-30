@@ -182,19 +182,17 @@ export function HomeSection(props: HomeSectionProps) {
   const list = props.view?.piece === "list" && props.body === undefined;
   // A list with no rows has nothing to see all of.
   const seeAll = list && state !== "ready" ? undefined : props.seeAll;
-  const before = reading.status === "ready" ? (reading.countedAfter ?? 0) : 0;
   const total =
-    list && reading.status === "ready" && reading.uncounted !== true && reading.rows.length > before
-      ? reading.rows.length - before
+    list && reading.status === "ready" && reading.uncounted !== true && reading.rows.length > 0
+      ? reading.rows.length
       : undefined;
-  const room = Math.max(0, HOME_SECTION_ROWS - before);
   // A list longer than its section says how many it shows of how many: "24"
   // over five rows read as a miscount.
   const count =
     total === undefined
       ? undefined
-      : room > 0 && total > room
-        ? `${String(room)} of ${String(total)}`
+      : total > HOME_SECTION_ROWS
+        ? `${String(HOME_SECTION_ROWS)} of ${String(total)}`
         : String(total);
   const label = (
     <span className="home-section__label" id={nameId}>
@@ -271,6 +269,9 @@ function HomeSectionBody(props: HomeSectionProps & { readonly state: HomeSection
   const { reading, state, today, view } = props;
   if (state === "loading") return <HomeRowsSkeleton rows={props.loadingRows ?? 2} />;
   if (state !== "ready") {
+    if (reading.status === "unavailable" && reading.action !== undefined) {
+      return <HomeNote action={reading.action} sentence={reading.sentence} />;
+    }
     return (
       <p className="home-section__quiet">
         {reading.status === "ready" ? (reading.empty?.sentence ?? props.emptySentence) : null}
@@ -776,14 +777,20 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
     <>
       {mark}
       <span className="home-section__text">
-        <span className="home-section__row-title" title={row.title}>
+        <span
+          className="home-section__row-title"
+          title={row.doing === undefined ? row.title : `${row.title} · ${row.doing}`}
+        >
           {row.title}
+          {row.doing === undefined ? null : <span className="sr-only">{` · ${row.doing}`}</span>}
         </span>
         <span
           className="oct-meta home-section__row-meta"
-          {...(row.at === undefined
-            ? {}
-            : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
+          {...(row.doing !== undefined
+            ? { title: row.doing }
+            : row.at === undefined
+              ? {}
+              : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
         >
           {twoLines ? rowMeta(row) : lineFacts(row)}
         </span>

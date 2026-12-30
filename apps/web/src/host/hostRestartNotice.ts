@@ -14,7 +14,7 @@ export interface HostRestartNotice {
   readonly id: string;
   readonly title: string;
   readonly detail: string;
-  /** Whether a thread waits for the person. */
+  /** Whether a thread's work stopped and waits for the person to continue it. */
   readonly needsYou: boolean;
   /** What the notice's link opens: the first thread that needs the person, else the first continued. */
   readonly open?: RestartNoticeThread;
@@ -37,21 +37,35 @@ export function hostRestartNotice(
   const key = (entry: { readonly mode: string; readonly threadId: string }) =>
     `${entry.mode}:${entry.threadId}`;
   const visible = new Map(threads.map((thread) => [key(thread), thread]));
-  const continued = recovery.continued.flatMap((entry) => {
-    const thread = visible.get(key(entry));
+  const continued = [...new Set(recovery.continued.map(key))].flatMap((id) => {
+    const thread = visible.get(id);
     return thread === undefined ? [] : [thread];
   });
+  // A thread's own turn and each of its agents are held one by one. The
+  // notice counts threads, so each is named once, by what held it first.
+  const seen = new Set<string>();
   const held = recovery.held.flatMap((entry) => {
     const thread = visible.get(key(entry));
+    if (seen.has(key(entry))) return [];
+    seen.add(key(entry));
     return thread === undefined ? [] : [{ thread, detail: entry.detail, reason: entry.reason }];
   });
   if (continued.length + held.length === 0) return undefined;
   // A person's quit holds every turn it cut off, so nothing was continued and
   // "restarted" would misdescribe what they did.
   const quit = held.some((entry) => entry.reason === "quit");
-  const summary = quit
-    ? `${count(held.length, "thread waits", "threads wait")} for you.`
-    : `Continued ${count(continued.length, "thread", "threads")}; ${held.length} ${held.length === 1 ? "needs" : "need"} you.`;
+  // Held work asks no question, so the Inbox does not list it: the notice says
+  // what stopped and never "needs you", which is the Inbox's own word.
+  const summary = [
+    continued.length === 0
+      ? undefined
+      : `Octant went on with ${count(continued.length, "thread", "threads")}.`,
+    held.length === 0
+      ? undefined
+      : `Work in ${count(held.length, "thread", "threads")} stopped and waits until you continue it.`,
+  ]
+    .filter((sentence) => sentence !== undefined)
+    .join(" ");
   const first = held[0];
   const open = first?.thread ?? continued[0];
   return {

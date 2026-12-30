@@ -354,15 +354,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
               type="button"
               variant="secondary"
             >
-              Open Run as itself
+              Open account settings
             </OctantButton>
           }
           className="provider-tooling__reach"
           tone={runsAsItself ? "neutral" : "warning"}
         >
           {runsAsItself
-            ? "This account runs as itself, so threads in Octant use what you add here."
-            : `This account does not run as itself. ${product} gets what you add here, but threads in Octant do not use it.`}
+            ? "Threads in Octant use what you add here, because Run as itself is on for this account."
+            : `${product} gets what you add here, but threads in Octant use it only once you turn on Run as itself for this account.`}
         </OctantAlert>
       </SettingsSection>
 
@@ -741,7 +741,7 @@ function ConfirmCommand(props: {
           </li>
         ) : null}
         {plan.runsAsItself ? null : (
-          <li>Octant threads on this account will not load it until the account runs as itself.</li>
+          <li>Threads in Octant use it only once Run as itself is on for this account.</li>
         )}
       </ul>
       <div className="endpoint-flow__actions">

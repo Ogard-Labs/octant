@@ -43,7 +43,7 @@ describe("a decision row", () => {
     const row = screen.getByRole("group", { name: "Fix the parser asks you to decide" });
     const ask = within(row).getByText("The fix is ready. Should I open the pull request now?");
     expect(ask).toHaveClass("pending-request__text");
-    expect(within(row).getByText("Waiting 6m")).toBeInTheDocument();
+    expect(within(row).getByTitle("Waiting 6m")).toBeInTheDocument();
     const actions = within(row)
       .getAllByRole("button")
       .slice(1)
@@ -580,7 +580,7 @@ describe("an agent approval row", () => {
     );
     const row = screen.getByRole("group", { name: "Quarterly report needs your approval" });
     expect(within(row).getByText("edit: summary.md")).toBeInTheDocument();
-    expect(within(row).getByText("Waiting 3m")).toBeInTheDocument();
+    expect(within(row).getByTitle("Waiting 3m")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
@@ -933,8 +933,8 @@ describe("a waiting request in a Home slot", () => {
     const onAnswer = vi.fn();
     const onOpenThread = vi.fn();
     const request = workApproval();
-    const width = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
-    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(60);
+    const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
     try {
       render(
         <PendingRequestRow
@@ -951,7 +951,7 @@ describe("a waiting request in a Home slot", () => {
       expect(onOpenThread).toHaveBeenCalledOnce();
       expect(onAnswer).not.toHaveBeenCalled();
     } finally {
-      width.mockRestore();
+      height.mockRestore();
       room.mockRestore();
     }
   });
@@ -1132,7 +1132,7 @@ describe("a workflow question row", () => {
     const full = renderRow({});
     const row = screen.getByRole("group", { name: "triage asks: Send the reply?" });
     expect(within(row).getByText("octant")).toBeInTheDocument();
-    expect(within(row).getByText("Waiting 30m")).toBeInTheDocument();
+    expect(within(row).getByTitle("Waiting 30m")).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: "Open run" }));
     expect(full.openRun).toHaveBeenCalledExactlyOnceWith({
       runId: String(question.runId),

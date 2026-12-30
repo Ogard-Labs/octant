@@ -126,7 +126,7 @@ async function setUp(options: { readonly relay?: boolean } = {}) {
     },
   });
   cleanups.push(() => entrance.close());
-  const front = await recordingFront(entrance.port, cleanups);
+  const front = await recordingFront(() => entrance.port, cleanups);
   const pin = laptop.listener.tlsPin;
   if (pin === null) throw new Error("The computer has no pinned certificate.");
   relayAddress = decodeRelayAddress({

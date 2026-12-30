@@ -514,6 +514,7 @@ import {
   ThreadReferencesContext,
   useThreadReferenceLists,
 } from "./threadReferences/ThreadReferences";
+import type { ActiveWorkWaiting } from "./activeWork/activeWorkRows";
 import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
@@ -4248,6 +4249,14 @@ function LaunchedShell(
   const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
   latestJumpToNextWaiting.current = () => !controller.settingsOpen && jumpToNextWaiting();
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
+  // Navigator and the Agents page file a waiting thread as the Inbox does.
+  const activeWorkInbox = useMemo<ActiveWorkWaiting>(
+    () => ({
+      waiting: unlistedWaiting,
+      ...(answeredRead.read.status === "ready" ? { requests: answeredRead.read.requests } : {}),
+    }),
+    [answeredRead.read, unlistedWaiting],
+  );
   const windowPendingRequestRead = useMemo(() => currentPendingRead(answeredRead), [answeredRead]);
   const threadGroups = useThreadGroups({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
@@ -10671,10 +10680,7 @@ function LaunchedShell(
             openPairedComputerThread: openPairedComputerThreadLatest,
           }}
           pairedRefreshTicks={pairedRefreshTicks}
-          waiting={unlistedWaiting}
-          {...(answeredRead.read.status === "ready"
-            ? { requests: answeredRead.read.requests }
-            : {})}
+          inbox={activeWorkInbox}
         />
       </Suspense>
     );
@@ -13418,6 +13424,7 @@ function LaunchedShell(
                           >
                             <ReaderPagesContainer
                               actions={actions}
+                              activeWorkInbox={activeWorkInbox}
                               {...(activeProjectId === undefined ? {} : { activeProjectId })}
                               agentsCenterVisible={agentsCenterVisible}
                               allProjects={projectController.allProjects}
