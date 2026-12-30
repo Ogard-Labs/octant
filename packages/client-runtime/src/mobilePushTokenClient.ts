@@ -256,7 +256,9 @@ export async function clearMobileLiveStatusToken(
   });
   if (!response.ok) {
     throw new MobileInboxFailure(
-      response.status === 403 ? "rejected" : "unavailable",
+      // An older computer has no live registration endpoint. Retry only
+      // transient failures on this connection.
+      [403, 404, 405].includes(response.status) ? "rejected" : "unavailable",
       "Live status token clear failed on the host.",
     );
   }

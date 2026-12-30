@@ -161,9 +161,9 @@ describe("live status in a computer's notification settings", () => {
     document.body.replaceChildren();
   });
 
-  it("is on with no choice made where the computer can send to this phone, and off where it cannot", async () => {
+  it("starts off on both platforms regardless of what the computer can send", async () => {
     const iphone = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
-    expect(iphone.liveStatusOn()).toBe(true);
+    expect(iphone.liveStatusOn()).toBe(false);
     await expect(iphone.preferences.get(liveHostId)).resolves.toEqual({
       hostId: liveHostId,
       threadTitles: false,
@@ -173,7 +173,10 @@ describe("live status in a computer's notification settings", () => {
     expect(unsendable.liveStatusOn()).toBe(false);
 
     const android = await showLiveStatusSettings({ platform: "android", push: CAN_SEND });
-    expect(android.liveStatusOn()).toBe(true);
+    expect(android.liveStatusOn()).toBe(false);
+    await android.press('input[aria-label="Show thread names"]');
+    expect(android.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    expect(android.liveStatusOn()).toBe(false);
 
     // Android shows its ongoing notification only with notifications allowed.
     const silenced = await showLiveStatusSettings({
@@ -182,6 +185,22 @@ describe("live status in a computer's notification settings", () => {
       notifications: "denied",
     });
     expect(silenced.liveStatusOn()).toBe(false);
+  });
+
+  it("does not give an Android token to a computer accepting ordinary alerts alone", async () => {
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: { ...CAN_SEND, liveStatus: false },
+    });
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(false);
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    expect(panel.container.textContent).toContain("Could not change live status.");
+    await act(async () => {
+      await panel.preferences.set(liveHostId, { liveStatus: true });
+    });
+    await panel.press('input[aria-label="Show thread names"]');
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
   });
 
   it("does not register live status when Android still denies notifications", async () => {
@@ -222,6 +241,7 @@ describe("live status in a computer's notification settings", () => {
         forgottenHosts.add(id);
       },
     });
+    await panel.press('input[aria-label="Live status"]');
     await panel.press('[data-testid="mobile-push-clear"]');
     expect(forgottenHosts.has(liveHostId)).toBe(true);
     expect(panel.liveStatusOn()).toBe(false);
@@ -260,6 +280,7 @@ describe("live status in a computer's notification settings", () => {
     const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
 
     await panel.press('input[aria-label="Live status"]');
+    await panel.press('input[aria-label="Live status"]');
 
     expect(panel.liveStatusOn()).toBe(false);
     expect(panel.container.textContent).toContain("Live status is off for this computer.");
@@ -280,13 +301,25 @@ describe("live status in a computer's notification settings", () => {
     });
   });
 
-  it("turns live status off with the computer's notifications, and gives that off back when they are turned on", async () => {
-    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+  it("never confirms turning off alerts when the saved Live status choice could not be changed", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(liveHostId, { liveStatus: true });
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND, preferences });
+    vi.spyOn(preferences, "set").mockRejectedValueOnce(new Error("locked"));
+    await panel.press('[data-testid="mobile-push-clear"]');
+    expect(panel.container.textContent).toContain("Could not change live status.");
     expect(panel.liveStatusOn()).toBe(true);
+    await panel.press('[data-testid="mobile-push-clear"]');
+    expect(panel.liveStatusOn()).toBe(false);
+  });
 
+  it("does not restore live status when ordinary alerts are turned on again", async () => {
+    const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(panel.liveStatusOn()).toBe(false);
+
+    await panel.press('input[aria-label="Live status"]');
     await panel.press('[data-testid="mobile-push-clear"]');
 
-    // With no choice left it would be on again wherever the computer can send.
     expect(panel.liveStatusOn()).toBe(false);
     expect(panel.asked).toContain("DELETE /api/remote/auth/live-status-token");
     await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
@@ -299,7 +332,7 @@ describe("live status in a computer's notification settings", () => {
     await panel.press('[data-testid="mobile-push-enable"]');
 
     expect(panel.container.querySelector('[data-testid="mobile-push-on"]')).toBeTruthy();
-    expect(panel.liveStatusOn()).toBe(true);
+    expect(panel.liveStatusOn()).toBe(false);
     await expect(panel.preferences.get(liveHostId)).resolves.toEqual({
       hostId: liveHostId,
       threadTitles: false,
@@ -308,6 +341,7 @@ describe("live status in a computer's notification settings", () => {
 
   it("keeps an off chosen with the switch when the computer's notifications go off and on again", async () => {
     const panel = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    await panel.press('input[aria-label="Live status"]');
     await panel.press('[data-testid="mobile-push-enable"]');
     await panel.press('input[aria-label="Live status"]');
     expect(panel.liveStatusOn()).toBe(false);
@@ -363,6 +397,8 @@ describe("live status in a computer's notification settings", () => {
   it("promises no live status through a service before notifications are turned on", async () => {
     const push = { ...CAN_SEND, takesTextKey: true, service: "https://connect.example.com" };
     const iphone = await showLiveStatusSettings({ platform: "ios", push });
+    expect(iphone.liveStatusOn()).toBe(false);
+    await iphone.press('input[aria-label="Live status"]');
     expect(iphone.liveStatusHelp()).toContain("Turn on notifications to follow it");
     await iphone.press('[data-testid="mobile-push-enable"]');
     expect(iphone.liveStatusHelp()).not.toContain("Turn on notifications to follow it");
@@ -377,6 +413,8 @@ describe("live status in a computer's notification settings", () => {
     const opened = " It starts while Octant is open.";
     const started = " This computer starts it, with Octant open or closed.";
     const iphone = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(iphone.liveStatusOn()).toBe(false);
+    await iphone.press('input[aria-label="Live status"]');
     expect(iphone.liveStatusHelp()).toContain(opened);
     expect(iphone.liveStatusHelp()).not.toContain(started);
 
@@ -399,7 +437,7 @@ describe("live status in a computer's notification settings", () => {
       liveStatusStarts.set(liveHostId, "starts");
     });
     const android = await showLiveStatusSettings({ platform: "android", push: CAN_SEND });
-    expect(android.liveStatusOn()).toBe(true);
+    expect(android.liveStatusOn()).toBe(false);
     expect(android.liveStatusHelp()).not.toContain(started);
     expect(android.liveStatusHelp()).not.toContain(opened);
   });
@@ -824,6 +862,7 @@ describe("mobile notification settings", () => {
           path,
           ...(body === undefined ? {} : { body: JSON.parse(String(body)) }),
         });
+        if (method === "GET") return Response.json(CAN_SEND);
         return Response.json({ result: "registered", occurredAt: "2026-11-28T12:00:00.000Z" });
       },
     };

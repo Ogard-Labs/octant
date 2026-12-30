@@ -53,7 +53,30 @@ class OctantMessagingService : FirebaseMessagingService() {
       foregroundThreadId = threadId
     }
 
-    fun liveStatusTag(hostId: String): String = "live-status:$hostId"
+    fun liveStatusTag(hostId: String): String = LiveStatusHosts.tag(hostId)
+
+    private fun livePreferences(context: Context) =
+      context.getSharedPreferences("octant_live_status", Context.MODE_PRIVATE)
+
+    private fun followedHosts(context: Context): Set<String> =
+      livePreferences(context).getStringSet("followed", emptySet()).orEmpty()
+
+    // Serialize replacement and cancellation with every post, including delayed
+    // FCM deliveries and redraws of a cached card while the app is closed.
+    @Synchronized
+    fun setLiveStatusHosts(context: Context, hostIds: List<String>): Boolean {
+      val previous = followedHosts(context)
+      val followed = hostIds.toSet()
+      val saved = livePreferences(context).edit().putStringSet("followed", followed).commit()
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val tags = manager.activeNotifications.mapNotNull {
+        if (it.id == LIVE_STATUS_NOTIFICATION_ID) it.tag else null
+      }
+      for (hostId in LiveStatusHosts.toEnd(previous, tags, followed)) {
+        cancelLiveStatus(context, hostId)
+      }
+      return saved
+    }
 
     /** Whether this computer's ongoing notification is on the phone now. */
     fun showsLiveStatus(context: Context, hostId: String): Boolean {
@@ -77,18 +100,23 @@ class OctantMessagingService : FirebaseMessagingService() {
      * when unfinished rows are present so disconnected computers transition to
      * "Out of date".
      */
+    @Synchronized
     fun postLiveStatus(
       context: Context,
       parsed: ParsedLiveStatus,
       rawPayloadJson: String? = null,
       silentRedraw: Boolean = false,
-    ) {
+    ): Boolean {
+      if (!LiveStatusHosts.mayPost(parsed.hostId, followedHosts(context), OctantForgottenHosts.read(context))) {
+        cancelLiveStatus(context, parsed.hostId)
+        return false
+      }
       OctantOutsideWords.load(context)
       val status = LiveStatusNotificationParser.named(parsed) { OctantComputerNames.name(context, it) }
       val manager = NotificationManagerCompat.from(context)
       if (!manager.areNotificationsEnabled()) {
         OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, status.hostId)
-        return
+        return false
       }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         manager.createNotificationChannel(
@@ -171,9 +199,11 @@ class OctantMessagingService : FirebaseMessagingService() {
       try {
         manager.notify(liveStatusTag(status.hostId), LIVE_STATUS_NOTIFICATION_ID, builder.build())
         OctantLiveStatusRedrawReceiver.scheduleOrCancel(context, status, rawPayloadJson, nowMs)
+        return true
       } catch (_: SecurityException) {
         // Notifications were switched off between the check and the post.
         OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, status.hostId)
+        return false
       }
     }
 

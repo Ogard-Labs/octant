@@ -394,9 +394,7 @@ describe("liveStatusSync & preferences", () => {
     await expect(livePrefs.get(hostA)).resolves.toEqual({ hostId: hostA, threadTitles: false });
     await expect(livePrefs.list()).resolves.toEqual([]);
 
-    // One that stays paired has live status turned off: with no choice left
-    // it would be on again wherever the computer can send to this phone. The
-    // off is marked as going with the notifications.
+    // A paired computer remembers why notifications were turned off.
     await livePrefs.set(hostA, { liveStatus: true, threadTitles: true });
     await forgetPhoneNotificationsForHost({
       hostId: hostA,
