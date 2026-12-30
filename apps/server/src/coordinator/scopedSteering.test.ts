@@ -16,7 +16,7 @@ function takes(
   threadId: string,
   turn: CoordinatorScopeOrigin | undefined,
   message: CoordinatorScopeOrigin | undefined,
-  spans = true,
+  { spans = true, full = [PHONE, TABLET] } = {},
 ) {
   const threads = [
     checkoutThread(COORDINATOR, {
@@ -29,6 +29,9 @@ function takes(
   return createScopedSteering({
     runningTurn: () => (turn === undefined ? {} : { coordinatorScopeOrigin: turn }),
     readThread: (id) => threads.find((thread) => String(thread.id) === id),
+    originStands: (origin) =>
+      origin !== undefined &&
+      (origin.deviceId === undefined || full.some(({ deviceId }) => deviceId === origin.deviceId)),
   })(threadId, message);
 }
 
@@ -36,24 +39,31 @@ describe("a message for a running turn that holds a coordinator's scope", () => 
   it.each([
     ["no origin", {}, undefined, false],
     ["the person's", {}, {}, true],
-    ["a device's into the person's turn", {}, PHONE, false],
+    ["a Full device's into the person's turn", {}, PHONE, true],
     ["a device's into its own turn", PHONE, PHONE, true],
     ["the person's into a device's turn", PHONE, {}, true],
-    ["another device's", PHONE, TABLET, false],
+    ["another Full device's", PHONE, TABLET, true],
+    ["no origin into a device's turn", PHONE, undefined, false],
     ["no origin into a turn without one", undefined, undefined, true],
-  ])("enters only when it holds as much as the turn: %s", (_name, turn, message, enters) => {
+  ])("enters only when its own origin stands: %s", (_name, turn, message, enters) => {
     expect(takes(COORDINATOR, turn, message)).toBe(enters);
     // A worker's words reach its coordinator with the origin of the worker's turn.
     expect(takes(HOME_WORKER, turn, message)).toBe(enters);
     expect(takes(AWAY_WORKER, turn, message)).toBe(enters);
   });
 
+  it("waits once its device has lost Full access, also in that device's own turn", () => {
+    expect(takes(COORDINATOR, {}, PHONE, { full: [TABLET] })).toBe(false);
+    expect(takes(HOME_WORKER, PHONE, PHONE, { full: [TABLET] })).toBe(false);
+  });
+
   it("enters as before where nobody works across Projects, and where no turn is known", () => {
-    expect(takes(COORDINATOR, {}, undefined, false)).toBe(true);
-    expect(takes(HOME_WORKER, {}, PHONE, false)).toBe(true);
+    expect(takes(COORDINATOR, {}, undefined, { spans: false })).toBe(true);
+    expect(takes(HOME_WORKER, {}, PHONE, { spans: false, full: [] })).toBe(true);
     const none = createScopedSteering({
       runningTurn: () => undefined,
       readThread: () => undefined,
+      originStands: () => false,
     });
     expect(none(COORDINATOR, undefined)).toBe(true);
   });

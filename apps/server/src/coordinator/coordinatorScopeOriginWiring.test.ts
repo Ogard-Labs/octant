@@ -151,13 +151,14 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
     },
   );
 
-  it("keeps a message that holds less out of a coordinator's running turn", () => {
+  it("keeps a message whose origin does not stand out of a coordinator's running turn", () => {
     const { takesOrigin } = wired.inputs.get("createThreadMessageQueuePort").steering;
     const { activeTurns } = wired.inputs.get("createCodeOperationRuntime");
     activeTurns.set(COORDINATOR, { coordinatorScopeOrigin: {} });
     activeTurns.set(OUTSIDE, { coordinatorScopeOrigin: {} });
     try {
       expect(takesOrigin(COORDINATOR, undefined)).toBe(false);
+      expect(takesOrigin(COORDINATOR, LOWERED)).toBe(false);
       expect(takesOrigin(COORDINATOR, {})).toBe(true);
       expect(takesOrigin(OUTSIDE, undefined)).toBe(true);
     } finally {

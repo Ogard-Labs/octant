@@ -75,18 +75,6 @@ export function sharedScopeOrigin(
 }
 
 /**
- * Whether one origin holds at least as much as another, so words that came with
- * the first may act as part of what the second started.
- */
-export function scopeOriginCovers(
-  own: CoordinatorScopeOrigin | undefined,
-  other: CoordinatorScopeOrigin | undefined,
-): boolean {
-  if (other === undefined) return true;
-  return own !== undefined && (own.deviceId === undefined || own.deviceId === other.deviceId);
-}
-
-/**
  * The origin of what is done under a scope, where the host names whose doing it
  * is. Its own scope says nothing without a name, and another scope lends what
  * it names no more than it holds itself.

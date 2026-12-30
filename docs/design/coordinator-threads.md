@@ -299,11 +299,13 @@ home Project alone, as every coordinator did before scopes existed.
   - A worker a person moves to a fallback model starts again with the standing
     of the person who approved the move.
 - **Joining a running turn.** A steered message acts with all the turn has. In a
-  coordinator with a scope and in its workers, a message joins the running turn
-  only when its own origin holds at least as much as the turn's. Otherwise it
-  waits and gets a turn of its own with its own origin. The running turn is never
-  lowered for a message, or any thread could take the scope from a coordinator in
-  the middle of its work. The hard line is that only the person chooses where a
+  coordinator with a scope and in its workers, a message joins a running turn that
+  has an origin only when its own origin stands at that moment. So a person can
+  steer from a phone with Full access what they started at a window. A message
+  with no origin, or from a device that no longer has Full access, waits and gets
+  a turn of its own with its own origin. The running turn keeps the origin it
+  started with, whichever way the two differ, or any thread could take the scope
+  from a coordinator in the middle of its work. The hard line is that only the person chooses where a
   coordinator's work reaches, so this holds with Strict off. In other threads no
   act depends on the origin, and steering works as before.
 - **When a device loses Full access.** The host asks whether the origin still
