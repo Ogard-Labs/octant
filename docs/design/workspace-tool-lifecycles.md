@@ -494,7 +494,9 @@ low, the computer is busy) and that it starts by itself, and **Open Settings**
 leads to This computer, where the limits and Resume are. Leaving the panel stops
 nothing: opening it again finds the run. A run cancelled before its command
 started reads "Not started", never as a failed or empty result. Each failure stands first with the place it failed and
-the two values it compared; **Ask the agent to fix it** adds the failure to the
+the two values it compared, under the test's own words where it has some. Two
+long values are cut to where they differ, and **See all in Output** opens the
+output at that test; **Ask the agent to fix it** adds the failure to the
 thread's unsent message for the person to read and send, and **Open file** opens
 its line. A pass carries a green check before the head and a failure a red cross,
 both in line with its first line, and no second sentence repeats either. The
