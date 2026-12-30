@@ -7346,13 +7346,14 @@ describe("activity row memoization", () => {
     expect(firstComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("updates a memoized activity row when a stable canTurnIntoProject predicate flips after scratch projects load", async () => {
+  it("updates a memoized activity row when a stable canTurnIntoProject predicate flips", async () => {
     const user = userEvent.setup();
     const stable = makeStableProps();
     const scratchProject = {
       ...memoryProjectA,
       id: "33333333-3333-4333-8333-333333333344" as ProjectId,
       name: "Quick scratch folder",
+      type: "work",
       origin: "scratch",
     } as ProjectSummary;
     let promotable = false;
@@ -7386,7 +7387,7 @@ describe("activity row memoization", () => {
       <ProjectSidebarSection
         activityMode="all"
         {...stable}
-        projects={[]}
+        projects={[scratchProject]}
         threadActions={threadActions}
         threads={threads}
       />,
