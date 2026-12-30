@@ -202,6 +202,21 @@ function key(model: RoleSuggestionModel): string {
 }
 
 /**
+ * An account lists its default under a name of its own, "Default (Opus 5.6)",
+ * beside the model it stands for. Both stop answering together, so neither is
+ * the other's fallback.
+ */
+function sameModel(a: RoleSuggestionModel, b: RoleSuggestionModel): boolean {
+  if (key(a) === key(b)) return true;
+  return a.providerInstanceId === b.providerInstanceId && modelName(a) === modelName(b);
+}
+
+function modelName(model: RoleSuggestionModel): string {
+  const name = model.displayName.trim().toLowerCase();
+  return /^default \((.+)\)$/.exec(name)?.[1] ?? name;
+}
+
+/**
  * Per-role main and fallback suggestions from what is connected.
  *
  * A model that fails a fact the role needs is never suggested. A signed-out or
@@ -284,7 +299,7 @@ function suggest(
       ...(reasoning === undefined ? {} : { reasoning }),
     },
   ];
-  const others = answers.filter((entry) => key(entry.model) !== key(main.model));
+  const others = answers.filter((entry) => !sameModel(entry.model, main.model));
   const fallback =
     others.find((entry) => entry.model.providerKind !== main.model.providerKind) ??
     others.find((entry) => entry.model.providerInstanceId !== main.model.providerInstanceId) ??
@@ -304,7 +319,7 @@ function suggest(
       ? "a different provider, so one outage does not stop the role"
       : fallback.model.providerInstanceId !== main.model.providerInstanceId
         ? "a different account of the same provider"
-        : "a sibling model on the same account";
+        : "another model on the same account";
   picks.push({
     providerInstanceId: fallback.model.providerInstanceId,
     modelId: fallback.model.modelId,

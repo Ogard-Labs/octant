@@ -780,7 +780,9 @@ providers Octant drives, **Connect your first provider** with one sentence, and
 **Add provider**, filled, the page's one thing to do. A window that may not change
 providers says where to do it in one line.
 
-Stalled turns shows its **Stalled-turn limit** and folds its three other limits
+A length of time is written the way the number fields' units are (`30 min`,
+`2 hr`, `s`), in the menus too, so one page never writes it three ways.
+Stalled turns says what a stalled turn is, shows its **Stalled-turn limit** and folds its three other limits
 under **More limits**. **Add provider**, the last row of the list, is a secondary button in
 words alone, as every Add in a list is, and opens one
 wizard for every kind (maintainer decision, 2026-12-17): its first step lists
