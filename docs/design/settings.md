@@ -78,7 +78,9 @@ starts under the window's own controls.
 The outline drawn while Settings loads has the same columns at every width. A
 saved edit is marked by a small tick at the end of the row that changed, for two
 seconds and without moving anything; a screen reader hears "Saved", and a change
-with no row of its own says it in the row over the page's title. When another
+with no row of its own says it in the row over the page's title. Changes are
+saved in the order they are made, and the last one holds, also when it goes back
+on one that is still being saved. When another
 window saved these settings first, the change made here goes onto what it saved,
 one setting at a time, and neither is undone. Fields that make one choice, such
 as an access level or a model on its account, go together. A list whose entries

@@ -300,7 +300,6 @@ describe("CheckoutSettingsView", () => {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
       defaultAutoApprove: true,
-      defaultDiffLayout: "unified",
     });
   });
 
@@ -438,7 +437,6 @@ describe("CheckoutSettingsView", () => {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
       requireGitRepository: false,
-      defaultDiffLayout: "unified",
     });
   });
 
@@ -462,11 +460,36 @@ describe("CheckoutSettingsView", () => {
     expect(update).toHaveBeenLastCalledWith({
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      defaultDiffLayout: "unified",
       externalEditor: {
         executable: "/usr/local/bin/code",
         arguments: ["--goto", "{file}:{line}:{column}"],
       },
+    });
+  });
+
+  it("removes a stored external editor when its path is cleared", async () => {
+    const update = vi.fn(async () => true);
+    render(
+      <CheckoutSettingsView
+        part="editor"
+        onUpdate={update}
+        settings={
+          {
+            ...settings,
+            externalEditor: { executable: "/usr/local/bin/code", arguments: [] },
+          } as never
+        }
+      />,
+    );
+
+    const user = userEvent.setup();
+    await user.clear(screen.getByRole("textbox", { name: "External editor executable" }));
+    await user.tab();
+
+    expect(update).toHaveBeenLastCalledWith({
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      externalEditor: null,
     });
   });
 
@@ -580,7 +603,6 @@ describe("CheckoutSettingsView", () => {
     expect(update).toHaveBeenLastCalledWith({
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      defaultDiffLayout: "unified",
       bundledLanguageServer: false,
     });
 
@@ -613,7 +635,6 @@ describe("CheckoutSettingsView", () => {
     expect(update).toHaveBeenLastCalledWith({
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      defaultDiffLayout: "unified",
       androidEmulatorSnapshotBoot: true,
     });
 
@@ -640,7 +661,6 @@ describe("CheckoutSettingsView", () => {
     expect(update).toHaveBeenLastCalledWith({
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      defaultDiffLayout: "unified",
       restartContinuation: false,
     });
 

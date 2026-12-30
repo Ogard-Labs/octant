@@ -261,6 +261,58 @@ describe("useThemeController", () => {
     expect(view.result.current.draft).toEqual(host.saved());
   });
 
+  it("saves the last choice when it goes back on one that is still being saved", async () => {
+    const host = sharedClient();
+    const view = mount(host.client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    host.elsewhere({ semanticOverrides: overridesForAccent([], "teal") });
+
+    // Undo pressed before the choice it undoes is saved.
+    await act(async () => {
+      const chosen = view.result.current.applyPatch({ mode: "light" });
+      const undone = view.result.current.applyPatch({ mode: DEFAULT_THEME_SETTINGS.mode });
+      expect(await chosen).toBe(true);
+      expect(await undone).toBe(true);
+    });
+
+    expect(host.saved().mode).toBe(DEFAULT_THEME_SETTINGS.mode);
+    expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+    expect(view.result.current.draft).toEqual(host.saved());
+  });
+
+  it("saves a choice the host could not be reached for with the next one, unless it was cancelled", async () => {
+    for (const cancelled of [false, true]) {
+      const host = sharedClient();
+      let reached = false;
+      const client = {
+        ...host.client,
+        execute: async (command: Parameters<ThemeClient["execute"]>[0]) => {
+          if (!reached) throw new Error("The host cannot be reached.");
+          return host.client.execute(command);
+        },
+      } as ThemeClient;
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "light" })).toBe(false);
+      });
+      if (cancelled) act(() => view.result.current.cancel());
+      reached = true;
+      host.elsewhere({ semanticOverrides: overridesForAccent([], "teal") });
+
+      await act(async () => {
+        const typography = withSize(DEFAULT_THEME_SETTINGS, 17);
+        expect(await view.result.current.applyPatch({ typography })).toBe(true);
+      });
+
+      expect(host.saved().mode).toBe(cancelled ? DEFAULT_THEME_SETTINGS.mode : "light");
+      expect(host.saved().typography.ui.size).toBe(17);
+      expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+      expect(view.result.current.draft).toEqual(host.saved());
+      view.unmount();
+    }
+  });
+
   it("shows the accent chosen here when another window had turned Mono on", async () => {
     const host = sharedClient();
     const view = mount(host.client);

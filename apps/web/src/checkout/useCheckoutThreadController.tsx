@@ -4231,12 +4231,16 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [client, failCommand, followUps, refreshFollowUp],
   );
 
+  // Settings are saved one change at a time, in the order they were made. Two
+  // sent side by side name the same version, and the host refuses one of them.
+  const settingsSaves = useRef<Promise<unknown>>(Promise.resolve());
   const updateSettings = useCallback(
     async (input: {
       readonly defaultModel?: CheckoutThreadBootstrap["settings"]["defaultModel"] | null;
       readonly defaultExecutionPolicy: ThreadWithCheckout["executionPolicy"];
       readonly defaultPermissionPersistence: ThreadWithCheckout["permissionPersistence"];
-      readonly externalEditor?: CodeExternalEditor;
+      /** Null removes the editor; absent keeps it. */
+      readonly externalEditor?: CodeExternalEditor | null;
       readonly requireGitRepository?: boolean;
       readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
       readonly bundledLanguageServer?: boolean;
@@ -4262,55 +4266,56 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       readonly worktrees?: CodeWorktreeSettings;
       readonly cloneEnvFilesProjectIds?: ReadonlyArray<ProjectId>;
     }): Promise<boolean> => {
-      if (bootstrap === undefined) return false;
-      let before = bootstrap.settings;
-      let wanted: typeof input = input;
+      const shown = bootstrap?.settings;
+      if (shown === undefined) return false;
       // The default access level is one choice kept in two fields. A page names
       // the second only where the person picks the level, so a change that meets
       // a newer save carries both or neither: mixed, they can give more access
       // than either window chose.
       const access =
         input.defaultAutoApprove === undefined &&
-        input.defaultExecutionPolicy === before.defaultExecutionPolicy
+        input.defaultExecutionPolicy === shown.defaultExecutionPolicy
           ? {}
           : {
               defaultExecutionPolicy: input.defaultExecutionPolicy,
-              defaultAutoApprove: input.defaultAutoApprove ?? before.defaultAutoApprove === true,
+              defaultAutoApprove: input.defaultAutoApprove ?? shown.defaultAutoApprove === true,
             };
-      for (let attempt = 1; ; attempt += 1) {
-        const result = await execute({
-          kind: THREAD_COMMAND.checkout.updateSettings,
-          expectedVersion: before.version,
-          ...wanted,
-        });
-        if (result !== undefined) return result.kind === "settings-updated";
-        // Another window saved first, and `execute` has read what it saved. An
-        // update names every page's access level, so only what the person
-        // changed goes onto the newer settings.
-        const refusal = lastExecuteError.current?.category;
-        const newest = bootstrapRef.current?.settings;
-        if (
-          (refusal !== "stale" && refusal !== "conflict") ||
-          newest === undefined ||
-          newest.version <= before.version ||
-          attempt >= SAVE_ATTEMPTS
-        ) {
-          return false;
-        }
-        // The host drops the editor when an update leaves it out, so one that
-        // left it out counts as a change to none.
+      const before = settingsBefore(shown, input);
+      const saveOnto = (saved: typeof shown) => {
+        // The host drops the editor when an update leaves it out.
         const { externalEditor, ...rest } = reapplyChange(
           before,
-          { externalEditor: undefined, ...wanted },
-          newest,
+          { externalEditor: shown.externalEditor, ...input },
+          saved,
         );
-        wanted = {
+        return execute({
+          kind: THREAD_COMMAND.checkout.updateSettings,
+          expectedVersion: saved.version,
           ...rest,
           ...access,
-          ...(externalEditor === undefined ? {} : { externalEditor }),
-        };
-        before = newest;
-      }
+          ...(externalEditor == null ? {} : { externalEditor }),
+        });
+      };
+      const save = settingsSaves.current.then(async () => {
+        for (let attempt = 1; ; attempt += 1) {
+          const saved = bootstrapRef.current?.settings ?? shown;
+          const result = await saveOnto(saved);
+          if (result !== undefined) return result.kind === "settings-updated";
+          // Another window saved first, and `execute` has read what it saved.
+          const refusal = lastExecuteError.current?.category;
+          const newest = bootstrapRef.current?.settings;
+          if (
+            (refusal !== "stale" && refusal !== "conflict") ||
+            newest === undefined ||
+            newest.version <= saved.version ||
+            attempt >= SAVE_ATTEMPTS
+          ) {
+            return false;
+          }
+        }
+      });
+      settingsSaves.current = save.catch(() => undefined);
+      return await save;
     },
     [bootstrap, execute],
   );
@@ -5308,6 +5313,26 @@ export type CheckoutThreadController = Omit<
   /** A draft store injected by a test or fixture in place of the controller's own. */
   readonly editorDrafts?: EditorDraftStore | undefined;
 };
+
+/**
+ * What a change to the settings is measured from. A switch or a pick is named
+ * only by the change that makes it, so it is left out here and always counts:
+ * going back on a choice that is still being saved is a change too. Every
+ * change names the access level, how long an approval lasts and the editor, so
+ * those count only where they differ, as the parts of a larger record do.
+ */
+function settingsBefore(shown: object, change: object): object {
+  const named = new Map(Object.entries(change));
+  return Object.fromEntries(
+    Object.entries(shown).filter(
+      ([key]) =>
+        key === "defaultExecutionPolicy" ||
+        key === "defaultPermissionPersistence" ||
+        !named.has(key) ||
+        (typeof named.get(key) === "object" && key !== "coordinatorWorkerListing"),
+    ),
+  );
+}
 
 function required(value: string | undefined): string {
   if (value === undefined) throw new Error("The checkout controller requires launch authority.");

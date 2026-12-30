@@ -22,9 +22,12 @@ export type ThemeImportOutcome =
   | { readonly status: "imported"; readonly missing: ReadonlyArray<MissingThemePhoto> }
   | { readonly status: "refused"; readonly reason?: string };
 
-/** One save waiting its turn. */
+/** One change the host has not saved yet. */
 interface ThemeWrite {
-  /** What the host held when the change was made, and which reading of it that was. */
+  /**
+   * The theme the change was made on, with the changes before it that were
+   * still waiting, and which reading of the host's settings that came from.
+   */
   readonly before: ThemeSettings;
   readonly reading: number;
   readonly next: ThemeSettings;
@@ -89,8 +92,12 @@ export function useThemeController(options: {
   const draftRef = useRef<ThemeSettings | undefined>(undefined);
   // What the host last answered with, which a refused draft goes back to.
   const savedRef = useRef<ThemeSettings | undefined>(undefined);
-  // The saved settings the draft was made from, so what differs is the change.
+  // The theme the next change is made on, so what differs is that change. One on
+  // its way to the host counts: going back on it is a change of its own.
   const draftFrom = useRef<Pick<ThemeWrite, "before" | "reading"> | undefined>(undefined);
+  // The changes the draft shows and the host has not saved, oldest first. Saves
+  // that wait are here, and so are those that failed.
+  const unsaved = useRef<ReadonlyArray<ThemeWrite>>([]);
   // A write carries the version it expects, so two of them started from the
   // same render both claim it and the server rejects the second as a conflict.
   // Which one survives would then be whichever arrived first, not the one the
@@ -121,6 +128,7 @@ export function useThemeController(options: {
       const bootstrap = await client.bootstrap();
       if (!mounted.current) return;
       accept(bootstrap.settings, bootstrap.version);
+      unsaved.current = [];
       showDraft(bootstrap.settings, bootstrap.settings);
       setError(undefined);
       setStatus("ready");
@@ -149,14 +157,15 @@ export function useThemeController(options: {
 
   const send = useCallback(
     async (write: ThemeWrite) => {
-      let { before, next } = write;
+      let { next } = write;
       const putOnNewest = () => {
         const newest = savedRef.current;
-        if (write.whole || newest === undefined) return;
-        const moved = reapplyThemeChange(before, next, newest);
-        if (draftRef.current === next) showDraft(moved, newest);
+        if (newest === undefined) return;
+        const at = unsaved.current.indexOf(write);
+        const changes = at < 0 ? [write] : unsaved.current.slice(0, at + 1);
+        const moved = changes.reduce(reapplyThemeChange, newest);
+        if (draftRef.current === next) showDraft(moved, moved);
         next = moved;
-        before = newest;
       };
       if (write.reading !== readings.current) putOnNewest();
       for (let attempt = 1; ; attempt += 1) {
@@ -171,6 +180,8 @@ export function useThemeController(options: {
           versionRef.current = result.version;
           if (!mounted.current) return false;
           accept(result.settings, result.version);
+          // The theme just saved held every change before this one as well.
+          unsaved.current = unsaved.current.slice(unsaved.current.indexOf(write) + 1);
           // A later control may already be previewing another queued value. The
           // older response advances authoritative version/settings, but it must
           // not visually roll that newer choice back while its own write waits.
@@ -207,6 +218,7 @@ export function useThemeController(options: {
             draftRef.current === next &&
             saved !== undefined
           ) {
+            unsaved.current = [];
             showDraft(saved, saved);
           }
           setStatus("unavailable");
@@ -224,12 +236,15 @@ export function useThemeController(options: {
     async (next: ThemeSettings, whole = false) => {
       const from = draftFrom.current;
       if (from === undefined) return false;
+      const write: ThemeWrite = { ...from, next, whole };
+      unsaved.current = [...unsaved.current, write];
+      draftFrom.current = { ...from, before: next };
       // Queued behind whatever is already in flight, so this write expects the
       // version that one produced rather than the version this render saw.
       const started = queue.current;
-      const write = started.catch(() => undefined).then(() => send({ ...from, next, whole }));
-      queue.current = write;
-      return await write;
+      const sent = started.catch(() => undefined).then(() => send(write));
+      queue.current = sent;
+      return await sent;
     },
     [send],
   );
@@ -265,6 +280,7 @@ export function useThemeController(options: {
 
   const cancel = useCallback(() => {
     if (settings === undefined) return;
+    unsaved.current = [];
     showDraft(settings, settings);
     setError(undefined);
     setStatus("ready");
@@ -359,11 +375,9 @@ function withoutRemembered(settings: ThemeSettings): ThemeSettings {
 }
 
 /** The change on the newest theme. An accent and Mono are one choice kept in two fields. */
-function reapplyThemeChange(
-  before: ThemeSettings,
-  next: ThemeSettings,
-  newest: ThemeSettings,
-): ThemeSettings {
+function reapplyThemeChange(newest: ThemeSettings, change: ThemeWrite): ThemeSettings {
+  const { before, next } = change;
+  if (change.whole) return next;
   const moved = { ...newest, ...reapplyChange(before, next, newest) };
   if (before.style === next.style && sameValue(before.semanticOverrides, next.semanticOverrides)) {
     return moved;
