@@ -237,8 +237,9 @@ something, and a row whose control is not ready takes focus itself.
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
   the **Views switcher** of a Project's page. The provider icon is one of the
   details a thread row can show, chosen in the Thread rows editor alone.
-- **Navigator & background tasks** starts with Navigator's [avatar and color](bots.md#navigator-avatar)
-  and default model, then Automatic model calls (thread titles, the judge,
+- **Navigator & background tasks** starts with one line saying what Navigator is, since
+  this is where a person first meets the name, then its
+  [avatar and color](bots.md#navigator-avatar) and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
   Access (Default access, whose sentence says what the chosen level does, with
@@ -378,12 +379,15 @@ head with a lone menu under it as a section with nothing in it. Manage opens
 by itself while the service needs the person: a sign-in under way, a command
 that failed, an account list that could not be read, or a link to one of its
 settings. GitLab's and Linear's Manage opens headed sections under the
-card. No line
+card, on the same page edges and with no rule down their side. The switches at
+the top say what they show and that they connect no account, so a service
+standing on there and Not connected in its own section reads as two things. No line
 names an environment variable: where Linear sign-in is not set up on this
 computer, the card says so and points to a personal API key. A plugin switched
 off takes its card with it.
-**GitLab connection** shows the `glab` version (or "Install glab 1.130 or
-later"); **GitLab addresses** below it has one row per GitLab address a Project's
+**GitLab connection** says that `glab` is GitLab's own command line tool, then
+shows its version (or Not installed) and which GitLab Octant works with. What to
+install or update is said once, on the card. **GitLab addresses** below it has one row per GitLab address a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
 any other host, and every host GitHub claims, gets no row) with its state
 (signed in as @login, signed out, unconnected, too old), the GitLab version and
@@ -1435,6 +1439,9 @@ older hosts cannot replay settings they do not understand.
 - [Claude Code Mode](model-endpoints.md#claude-code-mode) starts off per
   account. Enabling it requires confirmation. Local account details in
   Providers & Models show the current state and offer **Open Experimental**.
+  A row here is one account and says so ("Account: Claude Code"), as Codex
+  background compaction's are; the account's bare name under a heading of
+  nearly the same words read as a second name for the feature.
 - [Codex background compaction](automatic-compaction.md#background-compaction)
   follows the shared default on Compaction (initially off). An account can
   override it here. **Use default** removes only that override.
@@ -1854,6 +1861,9 @@ Under **Automatic model calls**, **Thread titles** switches between **Use first
 message** (the default), **API provider**, and **Subscription** for new threads. Each model-backed source remembers its model. With no
 eligible endpoint connected, its model row opens Model endpoints for setup.
 The row says what leaves the host and names the selected endpoint.
+Each other job's row says what it does for the person and whose model it uses
+("Answers approvals for you in threads on Auto, using Team key."). What that
+model is sent waits behind the row's details mark.
 See [Thread titles](model-endpoints.md#thread-titles) for routing and fallback.
 
 A row that chooses a provider and model (Navigator, text conversations and their

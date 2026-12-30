@@ -66,7 +66,7 @@ const PROVIDER_SEARCH =
   "Some providers search the web themselves. The data policy above does not change that.";
 
 const PROVIDER_SEARCH_MORE =
-  "A provider's own search and fetch run under your agreement with that provider. Settings › Threads chooses whether research uses that search or the services below.";
+  "A provider's own search and fetch run under your agreement with that provider. Search used for research, in Settings › Threads, chooses between that search and the services below.";
 
 const INELIGIBLE: Readonly<Record<string, string>> = {
   "zdr-not-stated": "Held back until you state it keeps no record",
@@ -342,7 +342,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 type="button"
                 variant="secondary"
               >
-                Choose search for research
+                Open Threads settings
               </OctantButton>
             </span>
           </SettingRow>

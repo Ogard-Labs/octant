@@ -468,11 +468,11 @@ call and the Project's root, never tool results or outside content) and
 memory's (a thread's title and the person's own messages, secrets redacted as
 today) and the second opinion's (the decision's ask, why and options and at
 most 3,000 characters of the reply before it, secrets removed; never files,
-tool output or web pages; one request per decision). Each row's line says what a job does where its name does not, then names
-where the content goes ("What the Judge reviews goes to Team key."), or for
-the second opinion while it is off that nothing is sent, and what is sent
-waits behind the row's details mark, because the whole account ran four or five
-lines beside a select. The section's note is one line (what the jobs are and
+tool output or web pages; one request per decision). Each row's line says what a job does for the person, then names
+the account that does it ("Answers approvals for you in threads on Auto, using
+Team key."). What that account is sent, or for the second opinion while it is
+off that nothing is sent, waits behind the row's details mark, because the
+whole account ran four or five lines beside a select. The section's note is one line (what the jobs are and
 that calls appear in Usage); that no job moves to another account by itself
 waits behind the first row's details mark, since four lines of note stood over the
 rows where a section has one. Rationale for "off until

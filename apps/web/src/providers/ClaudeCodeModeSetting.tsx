@@ -25,7 +25,7 @@ export const CLAUDE_CODE_MODE_WARNING =
   "Code Mode is experimental and may change or fall back to ordinary tools in any Claude Code release. Generated JavaScript runs in Claude’s own process outside the command sandbox, and resuming a Code Mode session with Code Mode off may fall back permanently to ordinary tools or require Code Mode to stay on in older releases.";
 
 const ENABLES =
-  "Uses Claude Code’s experimental Code Mode in folder threads, not in Plan or Strict.";
+  "Lets Claude run several tools at once with a short script, except in Plan and Strict.";
 
 /**
  * The person's setting that opts one Claude Code account into experimental
@@ -49,8 +49,9 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
         more={
           <>
             {unsupportedReason === undefined ? null : `${ENABLES} `}
-            Claude writes short JavaScript that chains and parallelizes tool calls inside a turn
-            instead of running them one model turn at a time. Needs Claude Code{" "}
+            This is Claude Code’s own experimental Code Mode: Claude writes a little JavaScript that
+            runs its tools one after another or side by side, instead of asking the model again
+            between each. It works in folder threads and needs Claude Code{" "}
             {CLAUDE_CODE_MODE_MIN_VERSION} or later and a supported Claude model. Stays off in text
             conversations, Plan, and Strict, and does not require turning on Claude telemetry.
           </>
@@ -59,7 +60,7 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
         label={
           props.sharedWarningId === undefined
             ? "Enable Claude Code Mode"
-            : props.instance.displayName
+            : `Account: ${props.instance.displayName}`
         }
         scope="host"
         settingId={`provider-${props.instance.id}-claude-code-mode`}

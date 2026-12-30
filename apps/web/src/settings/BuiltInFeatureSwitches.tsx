@@ -118,33 +118,33 @@ const INTEGRATION_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: GITHUB_EXTENSION_ID,
     settingId: "feature-github",
     label: "GitHub",
-    description: "Repositories, pull requests, issues, and GitHub sign-in.",
-    more: "Turning this off hides GitHub panels while keeping your saved data.",
+    description: "Shows your repositories, pull requests and issues. Connect your account below.",
+    more: "Turning this off hides GitHub and its account below. Your saved data is kept.",
   },
   {
     extensionId: GITLAB_EXTENSION_ID,
     settingId: "feature-gitlab",
     label: "GitLab",
-    description: "Repositories, merge requests, and GitLab sign-in.",
-    more: "Turning this off hides GitLab panels while keeping your saved data.",
+    description: "Shows your repositories and merge requests. The account is set up below.",
+    more: "Turning this off hides GitLab and its account below. Your saved data is kept.",
   },
   {
     extensionId: GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
     settingId: "feature-git-branch-delivery",
     label: "Git branch delivery",
-    description: "Ship changes by pushing a branch directly to a Git remote.",
+    description: "Lets you deliver a change by pushing its branch, without a pull request.",
   },
   {
     extensionId: SECOND_MODEL_PULL_REQUEST_REVIEWER_EXTENSION_ID,
     settingId: "feature-pr-reviewer",
     label: "Second-model pull-request reviewer",
-    description: "Optional second-model review pass on pull requests.",
+    description: "Lets another model review a pull request as well.",
   },
   {
     extensionId: BUNDLED_PULL_REQUEST_GUIDE_WRITER_EXTENSION_ID,
     settingId: "feature-pr-guide",
     label: "Pull-request review guide",
-    description: "Structured review guides for pull requests.",
+    description: "Writes a guide that takes you through a pull request step by step.",
   },
 ];
 
@@ -226,7 +226,7 @@ export function BuiltInIntegrationsSection(props: {
               </OctantButton>
             ),
           })}
-      description="What Octant itself shows and does, such as its GitHub panels. To give agents tools for GitHub or Linear, use Connectors."
+      description="Which parts Octant shows you. A switch connects no account. To give agents tools for GitHub or Linear, use Connectors."
       title="Built-in integrations"
     >
       <div className="setgroup">

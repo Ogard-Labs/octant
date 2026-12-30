@@ -150,7 +150,7 @@ export function ExperimentalProviderSettings(props: {
                   }
                   focused={codexFocused && index === 0}
                   key={id}
-                  label={displayName}
+                  label={`Account: ${displayName}`}
                   scope="host"
                   settingId={`provider-${id}-codex-background-compaction`}
                 >

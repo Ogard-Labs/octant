@@ -492,7 +492,8 @@ keeps its own switch ([several Claude accounts](runtime-claude.md)).
 ### Claude Code Mode
 
 **Settings › Experimental › Claude Code Mode** holds a switch for each Claude
-account, off until the person enables it. The local account details show its
+account, on a row that says it is the account ("Account: Claude Code"), off
+until the person enables it. The local account details show its
 state and open Experimental. A paired browser or another computer's provider
 page without that destination keeps the same switch in account details. It
 opts the account's Work and Code threads outside Plan and Strict into Claude

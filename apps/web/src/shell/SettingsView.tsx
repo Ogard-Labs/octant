@@ -506,7 +506,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   providers: "Connect the AI services you use, and choose which of their models you see.",
-  navigator: "Navigator's avatar and model, and the models for background tasks.",
+  navigator: "Navigator, Octant's assistant, and the models Octant uses by itself.",
   voice: "Dictation, reading aloud, and the services that make images and video.",
   usage: "What your threads used and how turns went.",
   threads: "How a new thread starts, what sending does, and when a thread settles.",
