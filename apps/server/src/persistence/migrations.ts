@@ -3659,6 +3659,22 @@ CREATE INDEX validation_evidence_authority_idx
         ON checkout_planner_proposal_projection(project_id, status);
     `,
   },
+  {
+    version: 157,
+    name: "index_open_checkout_planner_proposers",
+    // Every thread list names the threads that left proposals open, in any
+    // Project. This index holds open proposals only and answers from itself,
+    // so the read never opens the proposals decided before.
+    sql: `
+      CREATE INDEX checkout_planner_proposal_open_proposer_idx
+        ON checkout_planner_proposal_projection(
+          status,
+          json_extract(proposal_json, '$.fromCoordinator'),
+          json_extract(proposal_json, '$.plannerThreadId')
+        )
+        WHERE status IN ('pending', 'queued');
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

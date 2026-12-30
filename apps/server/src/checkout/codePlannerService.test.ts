@@ -303,6 +303,16 @@ describe("a coordinator's proposed worker", () => {
     if (proposed.status !== "proposed") throw new Error("Expected proposal");
     const { connection } = world.persistence;
     expect(readOpenCoordinatorProposerIds(connection)).toEqual([ids.thread]);
+    // Every list refresh asks this, so it may not open the proposals decided before.
+    const prepare = vi.spyOn(connection, "prepare");
+    readOpenCoordinatorProposerIds(connection);
+    const asked = prepare.mock.calls[0]?.[0];
+    prepare.mockRestore();
+    expect(connection.prepare(`EXPLAIN QUERY PLAN ${asked}`).all()).toContainEqual(
+      expect.objectContaining({
+        detail: expect.stringMatching(/^SEARCH .* USING COVERING INDEX .*open_proposer/),
+      }),
+    );
     expect(proposed.proposal.workerOptions).toEqual({ executionPolicy: "approval-gated" });
     const above = await world.service.resolveProposal(windowId, {
       kind: "confirm-planner-work-proposal",
