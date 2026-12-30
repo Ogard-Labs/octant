@@ -8866,6 +8866,7 @@ export class CheckoutThreadService {
         readonly paths?: ReadonlyArray<string>;
         readonly submodulePaths?: ReadonlyArray<string>;
         readonly nestedRepositoryPaths?: ReadonlyArray<string>;
+        readonly workingThreadTitles?: ReadonlyArray<string>;
       },
     ): CheckoutThreadCommandResult => ({
       kind: "thread-moved-to-worktree",
@@ -8880,6 +8881,9 @@ export class CheckoutThreadService {
         ...(nested?.nestedRepositoryPaths === undefined || nested.nestedRepositoryPaths.length === 0
           ? {}
           : { nestedRepositoryPaths: nested.nestedRepositoryPaths.slice(0, 50) }),
+        ...(nested?.workingThreadTitles === undefined
+          ? {}
+          : { workingThreadTitles: nested.workingThreadTitles.slice(0, 50) }),
       },
     });
     if (command.expectedVersion !== current.version) {
@@ -8921,22 +8925,28 @@ export class CheckoutThreadService {
     // Read before the move starts and again just before it is journaled: a
     // turn a phone, a wake or a routine starts in between keeps writing to
     // the source, so its work would not be in the copy.
-    const busy = (): "turn-running" | "checkout-in-use" | undefined => {
-      if (executing(current.id)) return "turn-running";
-      return this.#persistence
+    // Another thread's turn that waits on the person writes nothing until it is
+    // answered, so it does not hold the move back.
+    const busy = (): CheckoutThreadCommandResult | undefined => {
+      if (executing(current.id)) return refused("turn-running");
+      const working = this.#persistence
         .readThreadsWithCheckout()
-        .some(
+        .filter(
           (thread) =>
             String(thread.id) !== String(current.id) &&
             thread.lifecycle === "active" &&
             String(thread.checkoutId) === String(current.checkoutId) &&
-            executing(thread.id),
-        )
-        ? "checkout-in-use"
-        : undefined;
+            this.#turnActivity(thread.id, this.#persistence.readCheckoutRuntimeWorks(thread.id))
+              .executing,
+        );
+      return working.length === 0
+        ? undefined
+        : refused("checkout-in-use", {
+            workingThreadTitles: working.map((thread) => thread.title),
+          });
     };
     const busyBefore = busy();
-    if (busyBefore !== undefined) return refused(busyBefore);
+    if (busyBefore !== undefined) return busyBefore;
     const creation = this.#managedThreadCreation;
     if (this.#forkPoints === undefined || creation === undefined) return refused("unavailable");
     const point = await this.#forkPoints.capture(windowId, current);
@@ -9006,7 +9016,7 @@ export class CheckoutThreadService {
       version: command.expectedVersion + 2,
       updatedAt: observedAt,
     });
-    let busyAtCommit: "turn-running" | "checkout-in-use" | undefined;
+    let busyAtCommit: CheckoutThreadCommandResult | undefined;
     try {
       this.#inUnit(() => {
         busyAtCommit = busy();
@@ -9047,7 +9057,7 @@ export class CheckoutThreadService {
     }
     if (busyAtCommit !== undefined) {
       await creation.cleanup({ receiptId: committed.receiptId }, signal).catch(() => undefined);
-      return refused(busyAtCommit);
+      return busyAtCommit;
     }
     // As for a rebind: every capability minted under the checkout the thread
     // left is discarded, in every window that holds one.

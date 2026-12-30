@@ -85,29 +85,36 @@ single-click continuation, and preservation of the composer draft.
 In an existing thread, choose **+ → Thread info** in the composer to open the
 panel above the message, titled **Thread info** in the group label a menu names
 its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
-pressed while it is open and takes the focus back when Escape closes the panel, and **Continue elsewhere** and **Recap** say in a
-second line what they do, since their names alone did not (2026-12-28). It shows
+pressed while it is open and takes the focus back when Escape closes the panel. It shows
 the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
 **Turn details** opens the per-turn readings. The panel shares the other
 composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
-answer the pointer across their whole width. A row is its name leading, and at
-the trailing edge its current value in muted ink and one 16px arrow, the last thing in the row
-and the same on every row that opens something, **Continue elsewhere** too. The level in
-force heads the menu, its name over where it came from ("Matches your
-default"), and a hairline closes that group. A row that opens in place
-(**Access details**, **Credential commands**, **Active secrets**, **Provider cloud sessions**)
-turns its arrow and puts its content under it; the access report is a list of
+answer the pointer across their whole width. It is as tall as its rows while the
+pane has room above the message, and scrolls only where it has not. It takes the
+keyboard when it opens, so the next Tab reaches its first row. A row is its name
+leading, and at the trailing edge its current value in muted ink. The mark after
+that has one meaning each: an arrow to the right unfolds the row here and turns
+when it is open (**Access details**, **Credential commands**, **Active secrets**,
+**Provider cloud sessions**, **Recap**, **Notes**), an arrow down opens a menu
+(**Reply detail**, **Provider tools**, **Connectors**, **On usage limit**), and a
+name that ends in three dots opens a window and has no arrow (**Turn details…**,
+**Continue elsewhere…**). The rows stand in groups with one hairline between two
+groups: the figures, access and secrets, replies and tools, continuing elsewhere,
+the thread's agents, and its recap and notes. A group with no row to show draws
+nothing. The level in force heads the access group, its name over where it came
+from ("Matches your default"). A name that does not say what it is has a short
+line under it. The access report is a list of
 facts, each name leading and its value trailing, and the menu widens to 440px
 while it is open. As a padded card of loose text links the panel read as a
 piece of a web page. Its rows are, in order and each only where it applies:
 the access level in force and where it came from (Work and Code) with its
-**Access details**, **Reply detail**, how the thread delivers documents
-(Code), **Provider tools** (a key provider's own setup for this thread),
-**Credential commands** (Code), **Active secrets** (Work and Code, while the
-thread has one: each with its time left, its source and **Revoke**),
-**Provider cloud sessions** (Code, local
+**Access details**, **Credential commands** (Code), **Active secrets** (Work and
+Code, while the thread has one: each with its time left, its source and
+**Revoke**), **Reply detail**, how the thread delivers documents
+(Code), **Provider tools** (a key provider's own setup for this thread, with the
+choice in force), **Connectors**, **Provider cloud sessions** (Code, local
 host), **Continue elsewhere**, **On usage limit** (where the thread's provider
 has another account: **Wait for the reset** or **Hand off to** one named
 account, with an **And continue there** switch under the menu once an account
@@ -115,9 +122,9 @@ is named, which sends the stopped message once on that account (maintainer
 decision, 2026-12-13), **Move to account…** in the same menu in Work and Code,
 and a line saying what the last usage limit did and whether the thread
 continued;
-[Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
-**Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
-thread has started any, its **Agents**: a heading with how many run ("1
+[Architecture: providers](../architecture.md#providers)), where the
+thread has started any its **Agents**, and last the thread's **Recap** and the
+person's **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)). **Agents** is a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
@@ -2161,7 +2168,11 @@ paragraph, cell range or slide shape and edit that selection where allowed.
 selection beside the proposed change when access still permits. **Save a copy…**
 requires a name and an authorized destination that supports the displayed
 format. **Check result** checks an unconfirmed operation without sending it
-again. Every field keeps a visible label, an unavailable **Create copy** or
+again. When a change was lost to a conflict and its words are gone, say so and
+that the field holds the original as it is now, to make the change again there.
+A Google account shows a folder, a Microsoft account a cloud and a mailbox an
+envelope. Every field keeps a visible label, an address's own beside it on one
+line, an unavailable **Create copy** or
 **Create document** names what it waits for, and a pane with nothing to list
 says so in its middle: an empty folder or mailbox, a search with no match and
 its **Clear search**, or a listing that could not be loaded. While account names
@@ -2252,7 +2263,8 @@ field once, when the selection opens. Use the [workbook
 controls](workspace-presentation.md#content-tabs) for moving, selecting and
 editing by keyboard.
 
-One line stands over the table, 12px from it: "Formats and formula results
+One line stands under the table, 12px from it, so the cells come first in a
+narrow pane: "Formats and formula results
 aren't shown." It begins with "These cells can only be read here." where the
 account can write and this file can be neither saved nor copied. The address is
 in its own field and in the table's letters and numbers, so the line leaves it
@@ -2745,7 +2757,8 @@ lists the whole bound folder, and a file opens through a host-minted target id
 and opaque reference, never a path; a forgotten or cross-Project token resolves
 to nothing. The
 tool is a file viewer: the open files (name and ×) are the tabs of its pane bar,
-where Refresh and the tree toggle are the bar's actions; under the bar a
+where Refresh, the tree toggle and File actions are the bar's actions, always in
+that order; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
@@ -2755,6 +2768,7 @@ The filter is the shared 28px field with 13px text and one Clear of its own
 file open the editor shows the mark, **No file open** and the line "Choose a
 file to open it here.", as every tool's empty state does; the sentence alone was
 the one empty state with no title.
+In every folder the folders come first and the files after them.
 An opened folder's children stand directly under it, whatever order the
 listing reached the window in (a folder opened later drew its children at the
 tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
@@ -2780,7 +2794,10 @@ one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
-own drew "package.json" three times). The editor fills its current line, with no
+own drew "package.json" three times). Long lines wrap until the person turns that
+off in Editor settings. A line over the code says that a language server is
+starting, stopped or found problems; when it found none there is no line, and
+only a screen reader is told. The editor fills its current line, with no
 edge, only while it has the keyboard; an editor just opened marked line 1. Markdown
 (`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
 inline **Preview / Source** toggle in the Files viewer: HTML renders inside a

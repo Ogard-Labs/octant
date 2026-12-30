@@ -1279,6 +1279,33 @@ describe("activity row marks and names", () => {
     expect(screen.getByText("waited 4m · ran 2s")).toBeInTheDocument();
   });
 
+  it("leaves out a time of nothing and a summary that only repeats the state", async () => {
+    const { container } = render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [
+            {
+              kind: "tool",
+              id: "quick",
+              toolName: "Read",
+              state: "completed",
+              summary: "Tool completed.",
+              durationMs: 0,
+            },
+          ],
+        }}
+        running={false}
+        settled
+      />,
+    );
+    expect(container.querySelector(".turn-activity__duration")).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole("button", { name: "1 tool call: 1 read" }));
+    await userEvent.click(screen.getByRole("button", { name: "Read, done" }));
+    expect(container).not.toHaveTextContent("Tool completed.");
+    expect(screen.getByText("Nothing more was recorded for this call.")).toBeVisible();
+  });
+
   it("keeps a call's time on the row's own line, timed or not", () => {
     const timed = render(
       <TurnActivityRows

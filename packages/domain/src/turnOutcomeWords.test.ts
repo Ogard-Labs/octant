@@ -5,6 +5,7 @@ import {
   folderlessAttemptFailureSentence,
   reviewVerdictWords,
   STOPPED_BY_ANOTHER,
+  stoppedByAccount,
   stoppedByPerson,
   toolCallStopped,
   TURN_ENDED_FOR_LEVEL,
@@ -156,5 +157,13 @@ describe("a turn the person's yes ended", () => {
     }
     expect(endedForLevelChange({ status: "interrupted", text: "The host stopped." })).toBe(false);
     expect(endedForLevelChange({ status: "interrupted", text: undefined })).toBe(false);
+  });
+});
+
+describe("A turn the account stopped", () => {
+  it("knows a billing problem and a missing sign-in from any other failure", () => {
+    expect(stoppedByAccount("Claude reported a billing problem on this account.")).toBe(true);
+    expect(stoppedByAccount("Claude authentication is required.")).toBe(true);
+    expect(stoppedByAccount("Claude execution failed.")).toBe(false);
   });
 });

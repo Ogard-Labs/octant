@@ -134,11 +134,16 @@ export function CommandCredentialRequests(props: {
     <OctantCollapsible
       chevron="end"
       className="credential-requests"
-      summary={<>Credential commands{requests.length > 0 ? " · Review required" : ""}</>}
+      summary={
+        <span className="thread-info__words">
+          <span>Credential commands{requests.length > 0 ? " · Review required" : ""}</span>
+          <span className="oct-menu-detail">Saved commands with your secrets.</span>
+        </span>
+      }
     >
       <p>
-        Commands saved for this Project that use your passwords and keys. You allow the secrets
-        yourself each time, and the command is asked about like any other. None can run at Plan.
+        You save these for a Project. Each time one runs, you allow the secrets yourself, and the
+        command is asked about like any other. They do not run while this thread’s access is Plan.
       </p>
       {view?.bindings.length === 0 ? (
         <p>None saved yet. Add one in Settings → Password manager.</p>

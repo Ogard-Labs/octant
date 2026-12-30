@@ -32,7 +32,7 @@ export function EnvironmentComputerRow(props: {
         <OpenInButtons choices={openIn.choices} />
       ) : openIn?.reading === true || path === undefined ? null : (
         <div className="environment-item__actions">
-          <EnvironmentPathButton key={path} label="Copy path" path={path} />
+          <EnvironmentPathButton key={path} label="Copy path" path={path} worded />
         </div>
       )}
     </EnvironmentItem>

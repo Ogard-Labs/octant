@@ -170,6 +170,13 @@ export function localAgentCatalog(
         );
       }
     }
+    // The provider's default is one of its models under a second name. Where that
+    // model is listed too, one row is enough.
+    const names = new Set([...models.values()].map(({ label }) => label));
+    for (const [id, { label }] of models) {
+      const named = /^Default \((.+)\)$/.exec(label)?.[1];
+      if (named !== undefined && names.has(named)) models.delete(id);
+    }
     if (models.size > 0) {
       targets.push({
         providerInstanceId,

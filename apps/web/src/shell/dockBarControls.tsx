@@ -12,7 +12,7 @@ import {
 } from "react";
 
 /** An action everyone knows: an icon button with a tooltip. */
-export interface DockBarButton {
+export interface DockBarButton extends DockBarPlace {
   readonly kind: "button";
   readonly id: string;
   /** The accessible name and, unless `title` says more, the tooltip. */
@@ -31,8 +31,17 @@ export interface DockBarButton {
   readonly words?: boolean;
 }
 
+/**
+ * Where a control stands among those of a tool with several registrants, low
+ * first. The registrants mount in no fixed order, so without it two buttons
+ * changed places from one visit to the next. Absent, it is 0.
+ */
+interface DockBarPlace {
+  readonly order?: number;
+}
+
 /** An icon button that opens a menu of actions (Terminal's, a device's More). */
-export interface DockBarMenu {
+export interface DockBarMenu extends DockBarPlace {
   readonly kind: "menu";
   readonly id: string;
   readonly label: string;
@@ -476,7 +485,12 @@ export function mergeDockBarItems(
       merged.push(item);
     }
   }
-  return merged;
+  // The sort is stable: controls that name no place keep the order they came in.
+  return merged.sort((left, right) => placeOf(left) - placeOf(right));
+}
+
+function placeOf(item: DockBarItem): number {
+  return item.kind === "button" || item.kind === "menu" ? (item.order ?? 0) : 0;
 }
 
 /**

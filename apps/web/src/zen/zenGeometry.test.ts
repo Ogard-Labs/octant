@@ -19,6 +19,7 @@ import {
   resizeGeometry,
   sizeCard,
   tileCards,
+  tileCardsBesideBrowser,
   translateGeometry,
   ZEN_TITLE_BAR_HEIGHT,
   type ZenHeldDesk,
@@ -172,6 +173,30 @@ describe("zenGeometry", () => {
       elements: [notesElement("a", 1, baseGeo({ x: 90 }))],
     };
     expect(reconcileOptimisticSpace(local, server).elements[0]?.geometry.x).toBe(10);
+  });
+});
+
+describe("tileCardsBesideBrowser", () => {
+  const cards = ["1", "2", "3", "4"].map((id) => notesElement(id, 1));
+  const insets = { insetTop: 56, insetBottom: 88 };
+  const none: ZenRequestRooms = new Map();
+
+  it("keeps every card clear of the browser, on whichever side it stands", () => {
+    const desk = { width: 1600, height: 900 };
+    for (const tile of tileCardsBesideBrowser(cards, desk, insets, none, {
+      left: 1104,
+      right: 1584,
+    }))
+      expect(tile.x + tile.width).toBeLessThan(1104);
+    for (const tile of tileCardsBesideBrowser(cards, desk, insets, none, { left: 16, right: 496 }))
+      expect(tile.x).toBeGreaterThan(496);
+  });
+
+  it("takes the whole desk where the room beside the browser cannot hold the cards", () => {
+    const desk = { width: 760, height: 600 };
+    expect(tileCardsBesideBrowser(cards, desk, insets, none, { left: 264, right: 744 })).toEqual(
+      tileCards(cards, desk, insets, none),
+    );
   });
 });
 

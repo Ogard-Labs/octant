@@ -6,6 +6,7 @@ import type {
   MonacoAdapterSession,
   MonacoDebugDecorations,
   MonacoDefinitionLink,
+  MonacoDiffLineNumbers,
   MonacoDiffRuntime,
   MonacoDiffSession,
   MonacoEditorMarker,
@@ -589,6 +590,23 @@ function parseDefinitionLink(
   };
 }
 
+function gapLabels(
+  gaps: MonacoDiffLineNumbers["originalGaps"] = [],
+): monaco.editor.IModelDeltaDecoration[] {
+  return gaps.map(({ row, unchanged }) => ({
+    range: new monaco.Range(row, 1, row, 1),
+    options: {
+      isWholeLine: true,
+      className: "code-diff-pane__gap",
+      showIfCollapsed: true,
+      after: {
+        content: `${unchanged.toLocaleString("en")} unchanged ${unchanged === 1 ? "line" : "lines"}`,
+        inlineClassName: "code-diff-pane__gap-label",
+      },
+    },
+  }));
+}
+
 /**
  * A two-sided comparison of one file. The models are owned by this session
  * rather than leased: a diff side is derived evidence, never the editable
@@ -629,6 +647,8 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
       lineHeight: typography.lineHeight,
       fontLigatures: typography.fontLigatures,
       minimap: { enabled: false },
+      // A line cut at the pane's edge hid what had changed on it.
+      diffWordWrap: "on",
       ...editorScrollbarOptions(),
       // The comparison kept a 30px strip down its right edge for a map of the
       // changes, painted whether or not anything scrolled. No pane keeps a
@@ -646,6 +666,8 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
   const disposeOriginalMenu = installNativeEditorMenu(editor.getOriginalEditor());
   const disposeModifiedMenu = installNativeEditorMenu(editor.getModifiedEditor());
   let attribution: monaco.editor.IEditorDecorationsCollection | undefined;
+  let originalGaps: monaco.editor.IEditorDecorationsCollection | undefined;
+  let modifiedGaps: monaco.editor.IEditorDecorationsCollection | undefined;
   const lineSelections =
     options.onSelectLine === undefined
       ? []
@@ -711,6 +733,12 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
         [editor.getModifiedEditor(), numbers.modified],
       ] as const)
         pane.updateOptions({ lineNumbers: (row) => String(lines[row - 1] ?? "") });
+      // An empty row stands for the unchanged lines between two parts. The words
+      // are drawn over it: written into the model they would be read as code.
+      originalGaps ??= editor.getOriginalEditor().createDecorationsCollection();
+      modifiedGaps ??= editor.getModifiedEditor().createDecorationsCollection();
+      originalGaps.set(gapLabels(numbers.originalGaps));
+      modifiedGaps.set(gapLabels(numbers.modifiedGaps));
     },
     setValues: (values) => {
       const viewState = editor.saveViewState();

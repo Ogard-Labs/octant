@@ -75,11 +75,10 @@ describe("CodeWhereControl", () => {
     expect(menu.getByText("Branch")).toBeVisible();
     expect(menu.queryByRole("button", { name: "Start from: main" })).toBeNull();
     expect(menu.getByRole("button", { name: /^Subfolder/ })).toHaveTextContent("Whole folder");
-    const remember = menu.getByRole("checkbox", { name: "Remember for this Project" });
-    // Ticked and off: its line says why there is nothing to press.
-    expect(remember).toBeDisabled();
-    expect(remember).toHaveAccessibleDescription("New threads here start in this checkout.");
-    expect(remember).toHaveTextContent("New threads here start in this checkout.");
+    // Already so, and nothing to press: a fact, never a greyed box with a tick.
+    expect(menu.queryByRole("checkbox")).toBeNull();
+    expect(menu.getByText("New threads in this Project")).toBeVisible();
+    expect(menu.getByText("Start in this checkout.")).toBeVisible();
     expect(menu.getByRole("button", { name: /Worktree options/ })).toBeDisabled();
     // The folder's path is the choice's tooltip, not a line of its own.
     expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveAttribute(

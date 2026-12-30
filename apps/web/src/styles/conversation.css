@@ -128,6 +128,11 @@
   line-height: 1.5;
 }
 
+/* The first example question stands apart from the sentence over it. */
+.conversation-transcript__empty p + button {
+  margin-top: var(--oct-space-2);
+}
+
 /* Provenance the transcript states rather than implies: a branched thread, or
    a conversation whose earlier revisions stay in history. */
 .conversation-transcript__provenance {
@@ -562,9 +567,11 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   margin-top: var(--oct-space-2);
 }
 
-.conversation-transcript__support-reference {
+.conversation-transcript__ways-on {
   display: flex;
-  margin-top: var(--oct-space-1);
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
 }
 
 .conversation-transcript__citations {

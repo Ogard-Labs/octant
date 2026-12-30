@@ -26912,7 +26912,15 @@ async function capturedReviewFixture(options: Parameters<typeof runtimeFixture>[
     prepared: prepared.prepared,
     review: observed,
     finding: finding.finding,
-    reviseComparison: () => Object.assign(observation, { stateToken: "c".repeat(64) }),
+    /** Something else in the checkout changed; the commented file did not. */
+    reviseCheckout: () => Object.assign(observation, { stateToken: "d".repeat(64) }),
+    reviseComparison: () => {
+      const revised = patch.replace("+new value", "+newer value");
+      return Object.assign(observation, {
+        stateToken: "c".repeat(64),
+        diff: { text: revised, byteLength: Buffer.byteLength(revised), truncated: false },
+      });
+    },
   };
 }
 
@@ -27205,6 +27213,26 @@ it.each(["stage-git-hunks", "unstage-git-hunks", "reverse-git-hunks"] as const)(
     }
   },
 );
+
+it("keeps a finding current while other files change and its own does not", async () => {
+  const f = await capturedReviewFixture();
+  try {
+    f.reviseCheckout();
+    const listed = await f.runtime.execute(windowId, {
+      kind: "list-review-findings",
+      operationId: operationId(1132),
+      threadId,
+      checkoutId,
+    });
+    expect(listed).toMatchObject({
+      kind: "review-findings-state",
+      findings: [{ anchorState: "current", finding: { id: f.finding.id, state: "open" } }],
+    });
+  } finally {
+    await f.runtime.close();
+    f.close();
+  }
+});
 
 it("keeps an outdated finding on its captured source after checkout edits, without resolving it", async () => {
   const f = await capturedReviewFixture();

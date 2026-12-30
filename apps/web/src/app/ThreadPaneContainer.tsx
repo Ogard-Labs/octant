@@ -918,6 +918,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           <AgentProfileNamesProvider profiles={agentProfiles}>
             <SelectionThreadStarterContext.Provider value={startThreadFromSelection}>
               <ThreadStatsProvider
+                modelGroups={
+                  activeMode === THREAD_ROUTE.text
+                    ? folderlessProviderGroups
+                    : activeMode === THREAD_ROUTE.folder
+                      ? folderProviderGroups
+                      : checkoutProviderGroups
+                }
                 subjectKey={contextSubject?.aggregateId}
                 summary={threadStatsSummary}
               >

@@ -425,16 +425,17 @@ img.zen-appearance__thumb {
  */
 .zen-research {
   position: absolute;
-  top: 56px;
+  /* On the cards' own top line, down to where their last row ends. */
+  top: 72px;
   right: 16px;
   z-index: 4;
   display: flex;
-  height: calc(100% - 160px);
+  height: calc(100% - 176px);
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--oct-glass-stroke);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--oct-surface);
   box-shadow: var(--oct-elev-raised);
 }

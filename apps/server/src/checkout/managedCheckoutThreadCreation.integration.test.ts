@@ -198,6 +198,8 @@ function harness(
     readonly checkouts?: ReadonlyArray<CodeCheckoutIdentity>;
     /** Threads whose latest turn is still running. */
     readonly runningThreads?: ReadonlyArray<string>;
+    /** Threads whose running turn waits for the person's answer. */
+    readonly askingThreads?: ReadonlyArray<string>;
     readonly sessionAuthority?: CodeSessionAuthorityStore;
     readonly captureOverride?: NonNullable<CheckoutThreadServiceOptions["forkPoints"]>["capture"];
     readonly importedWorktrees?: CheckoutThreadServiceOptions["importedWorktrees"];
@@ -311,6 +313,7 @@ function harness(
   };
   const checkoutThreadService = new CheckoutThreadService({
     persistence,
+    turnAwaiting: (id) => (options.askingThreads?.includes(id) === true ? "approval" : undefined),
     access: { canBrowseProject: () => true, canAccessProject: async () => true },
     checkouts: {
       observe: vi.fn(async () => ({
@@ -1596,7 +1599,20 @@ describe("moving a thread into its own worktree", () => {
       runningThreads: [String(other.id)],
     });
     expect(await busy.checkoutThreadService.execute(windowId, move)).toMatchObject({
-      outcome: { status: "refused", reason: "checkout-in-use" },
+      outcome: {
+        status: "refused",
+        reason: "checkout-in-use",
+        workingThreadTitles: [other.title],
+      },
+    });
+    // Its turn is open but waits for the person's answer, so nothing works there.
+    const asking = moving({
+      threads: [sourceThread(), other],
+      runningThreads: [String(other.id)],
+      askingThreads: [String(other.id)],
+    });
+    expect(await asking.checkoutThreadService.execute(windowId, move)).toMatchObject({
+      outcome: { status: "moved" },
     });
     const own = moving({ runningThreads: [String(sourceThreadId)] });
     expect(await own.checkoutThreadService.execute(windowId, move)).toMatchObject({

@@ -32,6 +32,8 @@ export interface ActiveWorkDigestProps {
   readonly canPin?: ActiveWorkViewProps["canOpen"];
   /** What the Inbox lists as waiting, so the two never disagree. */
   readonly inbox?: ActiveWorkWaiting;
+  /** True for a thread the desk already shows, which says so where Pin would stand. */
+  readonly isPinned?: ActiveWorkViewProps["canOpen"];
   /**
    * The digest is the page and not a card over something else: every counted
    * group has its rows, and nothing to show is said.
@@ -107,6 +109,8 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 >
                   Pin
                 </OctantButton>
+              ) : props.isPinned?.(host, row) === true ? (
+                <span className="active-work-digest__pinned oct-meta">On desk</span>
               ) : null}
             </li>
           ))}

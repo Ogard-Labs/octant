@@ -99,11 +99,11 @@ export function EnvironmentContextSection(props: {
         {!compactable ? null : (
           <div className="environment-item__actions">
             <CompactSessionButton
-              icon
               offer={offer}
               onRequest={() => {
                 if (offer.kind === "available") setConfirming(offer.executor);
               }}
+              short
               starting={compaction.controller.starting}
             />
           </div>

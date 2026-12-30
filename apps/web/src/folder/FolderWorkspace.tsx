@@ -196,7 +196,7 @@ import {
 } from "../composer/ComposerDesktopDestination";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ComposerWorkPills } from "../composer/ComposerWorkPills";
-import { ThreadInfo } from "../composer/ThreadInfo";
+import { ThreadInfo, ThreadInfoGroup } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
@@ -331,7 +331,7 @@ import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows, type TurnReply } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
-import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
+import { TEACH_REPO_ACTION, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
 import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
@@ -362,7 +362,7 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import { turnWorkedFor } from "@octant/domain/turn-outcome-words";
+import { stoppedByAccount, turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import {
   TranscriptHandoff,
@@ -733,6 +733,8 @@ function FolderTurnHeader(props: {
   readonly providerGroups: ReadonlyArray<PickerGroup>;
   /** Puts the stopped turn's prompt back in the composer to send again. */
   readonly onRestorePrompt?: (prompt: string) => void;
+  /** Where an account's billing problem is looked into. */
+  readonly onOpenProviders?: (() => void) | undefined;
   /** The thread's resume record, when it names this turn's stop. */
   readonly usageResume?: UsageResumeThreadState;
   /** What the card above the composer asks, which holds the running turn. */
@@ -790,14 +792,26 @@ function FolderTurnHeader(props: {
             ? {}
             : {
                 action: (
-                  <OctantButton
-                    onClick={() => props.onRestorePrompt?.(props.turn.prompt)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Edit and resend
-                  </OctantButton>
+                  <span className="folder-workspace__limit-actions">
+                    {usageLimit.kind !== "billing" || props.onOpenProviders === undefined ? null : (
+                      <OctantButton
+                        onClick={props.onOpenProviders}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Provider settings
+                      </OctantButton>
+                    )}
+                    <OctantButton
+                      onClick={() => props.onRestorePrompt?.(props.turn.prompt)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Edit and resend
+                    </OctantButton>
+                  </span>
                 ),
               })}
         />
@@ -1836,7 +1850,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       mayResend(turn) &&
       turn.failure?.usageLimit === undefined &&
       (outcome === "failed" || outcome === "interrupted") ? (
-      <TurnResendAction onResend={() => restorePrompt(turn.prompt)} />
+      <TurnResendAction
+        onOpenProviders={
+          stoppedByAccount(turn.failure?.message ?? "") ? props.onOpenSettings : undefined
+        }
+        onResend={() => restorePrompt(turn.prompt)}
+      />
     ) : null;
   }
 
@@ -4359,7 +4378,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               ...(!readOnly &&
                               repoLesson !== undefined &&
                               row.entry.text.trim() !== ""
-                                ? [{ label: "Teach the repo", value: "teach-repo" }]
+                                ? [TEACH_REPO_ACTION]
                                 : []),
                             ]}
                             onAction={(value) => {
@@ -4377,7 +4396,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                   serverUrl={props.serverUrl}
                                   windowCapability={props.windowCapability}
                                   {...(mayResend(row.head)
-                                    ? { onRestorePrompt: restorePrompt }
+                                    ? {
+                                        onRestorePrompt: restorePrompt,
+                                        onOpenProviders: props.onOpenSettings,
+                                      }
                                     : {})}
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
@@ -4470,7 +4492,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <FolderTurnHeader
                             serverUrl={props.serverUrl}
                             windowCapability={props.windowCapability}
-                            {...(mayResend(row.turn) ? { onRestorePrompt: restorePrompt } : {})}
+                            {...(mayResend(row.turn)
+                              ? {
+                                  onRestorePrompt: restorePrompt,
+                                  onOpenProviders: props.onOpenSettings,
+                                }
+                              : {})}
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
                             heldOn={heldOn}
@@ -4982,94 +5009,100 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         },
                       }}
                     >
-                      <ThreadGuardrailLevel
-                        factsVersion={thread.version}
-                        factsActivity={`${runningTurn?.requestId ?? ""}:${latestStatus ?? "idle"}`}
-                        autoSupported={autoSupported}
-                        mode={workModeOf(thread.access)}
-                        projectId={String(thread.projectId)}
-                        surface={THREAD_ROUTE.folder}
-                      />
-                      <ThreadReplyDetailMenu labelled />
-                      <ThreadNativeSetupControl
-                        disabled={accessChanging || creating || completionLocked}
-                        providerInstanceId={thread.providerInstanceId}
-                        threadId={String(thread.id)}
-                      />
-                      <ThreadConnectorsPopover
-                        client={props.extensionClient}
-                        mode={THREAD_ROUTE.folder}
-                        projectId={String(thread.projectId)}
-                        receipts={extensionDraft.receipts}
-                        threadId={String(thread.id)}
-                        {...(props.onOpenConnectorSettings !== undefined ||
-                        props.onOpenSettings !== undefined
-                          ? {
-                              onOpenConnectorSettings:
-                                props.onOpenConnectorSettings ?? props.onOpenSettings,
+                      <ThreadInfoGroup label="Access">
+                        <ThreadGuardrailLevel
+                          factsVersion={thread.version}
+                          factsActivity={`${runningTurn?.requestId ?? ""}:${latestStatus ?? "idle"}`}
+                          autoSupported={autoSupported}
+                          mode={workModeOf(thread.access)}
+                          projectId={String(thread.projectId)}
+                          surface={THREAD_ROUTE.folder}
+                        />
+                        <ActiveThreadSecrets
+                          threadId={String(props.threadId)}
+                          serverUrl={props.serverUrl}
+                          windowCapability={props.windowCapability}
+                        />
+                      </ThreadInfoGroup>
+                      <ThreadInfoGroup label="Replies and tools">
+                        <ThreadReplyDetailMenu labelled />
+                        <ThreadNativeSetupControl
+                          disabled={accessChanging || creating || completionLocked}
+                          providerInstanceId={thread.providerInstanceId}
+                          threadId={String(thread.id)}
+                        />
+                        <ThreadConnectorsPopover
+                          client={props.extensionClient}
+                          mode={THREAD_ROUTE.folder}
+                          projectId={String(thread.projectId)}
+                          receipts={extensionDraft.receipts}
+                          threadId={String(thread.id)}
+                          {...(props.onOpenConnectorSettings !== undefined ||
+                          props.onOpenSettings !== undefined
+                            ? {
+                                onOpenConnectorSettings:
+                                  props.onOpenConnectorSettings ?? props.onOpenSettings,
+                              }
+                            : {})}
+                        />
+                      </ThreadInfoGroup>
+                      <ThreadInfoGroup label="Continue">
+                        <ContinueElsewhere
+                          mode={THREAD_ROUTE.folder}
+                          threadId={String(thread.id)}
+                          groups={
+                            turns.length > 0
+                              ? startedConversationPickerGroups(props.providerGroups ?? [], {
+                                  providerInstanceId: thread.providerInstanceId,
+                                  modelId: thread.modelId,
+                                })
+                              : (props.providerGroups ?? [])
+                          }
+                          selected={thread}
+                          policy={continuation.policy}
+                          onPolicyChange={continuation.change}
+                          onProviderChange={changeProvider}
+                          disabled={providerChanging || creating || completionLocked || turnRunning}
+                        />
+                        <ThreadAccountControl
+                          groups={props.providerGroups ?? []}
+                          providerInstanceId={thread.providerInstanceId}
+                          modelId={thread.modelId}
+                          usageLimitHandoff={thread.usageLimitHandoff}
+                          disabled={creating || completionLocked}
+                          continuableSession={continuableSession}
+                          sessionAccountId={continuableSession?.providerInstanceId}
+                          onMove={async (providerInstanceId) => {
+                            const result = await props.threadClient.execute({
+                              kind: THREAD_COMMAND.folder.moveAccount,
+                              threadId: thread.id,
+                              expectedVersion: thread.version,
+                              providerInstanceId,
+                            });
+                            if (!("kind" in result) || result.kind !== "thread-updated") {
+                              return "The conversation could not be moved. Nothing changed.";
                             }
-                          : {})}
-                      />
-                      <ActiveThreadSecrets
-                        threadId={String(props.threadId)}
-                        serverUrl={props.serverUrl}
-                        windowCapability={props.windowCapability}
-                      />
-                      <ContinueElsewhere
-                        mode={THREAD_ROUTE.folder}
-                        threadId={String(thread.id)}
-                        groups={
-                          turns.length > 0
-                            ? startedConversationPickerGroups(props.providerGroups ?? [], {
-                                providerInstanceId: thread.providerInstanceId,
-                                modelId: thread.modelId,
-                              })
-                            : (props.providerGroups ?? [])
-                        }
-                        selected={thread}
-                        policy={continuation.policy}
-                        onPolicyChange={continuation.change}
-                        onProviderChange={changeProvider}
-                        disabled={providerChanging || creating || completionLocked || turnRunning}
-                      />
-                      <ThreadAccountControl
-                        groups={props.providerGroups ?? []}
-                        providerInstanceId={thread.providerInstanceId}
-                        modelId={thread.modelId}
-                        usageLimitHandoff={thread.usageLimitHandoff}
-                        disabled={creating || completionLocked}
-                        continuableSession={continuableSession}
-                        sessionAccountId={continuableSession?.providerInstanceId}
-                        onMove={async (providerInstanceId) => {
-                          const result = await props.threadClient.execute({
-                            kind: THREAD_COMMAND.folder.moveAccount,
-                            threadId: thread.id,
-                            expectedVersion: thread.version,
-                            providerInstanceId,
-                          });
-                          if (!("kind" in result) || result.kind !== "thread-updated") {
-                            return "The conversation could not be moved. Nothing changed.";
-                          }
-                          setThread(result.thread);
-                          props.onThreadUpdated?.(result.thread);
-                          return undefined;
-                        }}
-                        onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
-                          const result = await props.threadClient.execute({
-                            kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
-                            threadId: thread.id,
-                            expectedVersion: thread.version,
-                            ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
-                            ...(continuesTurn === undefined ? {} : { continuesTurn }),
-                          });
-                          if (!("kind" in result) || result.kind !== "thread-updated") {
-                            return "The choice could not be saved. Nothing changed.";
-                          }
-                          setThread(result.thread);
-                          props.onThreadUpdated?.(result.thread);
-                          return undefined;
-                        }}
-                      />
+                            setThread(result.thread);
+                            props.onThreadUpdated?.(result.thread);
+                            return undefined;
+                          }}
+                          onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
+                            const result = await props.threadClient.execute({
+                              kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
+                              threadId: thread.id,
+                              expectedVersion: thread.version,
+                              ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                              ...(continuesTurn === undefined ? {} : { continuesTurn }),
+                            });
+                            if (!("kind" in result) || result.kind !== "thread-updated") {
+                              return "The choice could not be saved. Nothing changed.";
+                            }
+                            setThread(result.thread);
+                            props.onThreadUpdated?.(result.thread);
+                            return undefined;
+                          }}
+                        />
+                      </ThreadInfoGroup>
                     </ThreadInfo>
                   ),
                 })}

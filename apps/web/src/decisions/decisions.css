@@ -92,6 +92,12 @@
   overflow-wrap: anywhere;
 }
 
+/* What is asked is the first thing to read in its card, over the filled button. */
+.decisions-view__card .pending-request__text {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
 .decision-thread {
   display: flex;
   min-width: 0;

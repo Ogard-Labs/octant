@@ -456,16 +456,17 @@ describe("CodeFileExplorer", () => {
     const rows = within(screen.getByRole("tree", { name: "Repository files" }))
       .getAllByRole("treeitem")
       .map((row) => row.getAttribute("data-path"));
+    // Folders come first, then the files beside them.
     expect(rows).toEqual([
-      "check-notes.txt",
       "docs",
       "docs/notes.md",
-      "package.json",
-      "README.md",
       "src",
       "src/list.ts",
       "src/restore.ts",
       "test",
+      "check-notes.txt",
+      "package.json",
+      "README.md",
     ]);
   });
 

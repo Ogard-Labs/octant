@@ -1,7 +1,8 @@
-import { turnDetail, type TurnDetailRow } from "@octant/domain";
+import { turnDetail, type PickerGroup, type TurnDetailRow } from "@octant/domain";
 import type { TurnMetricsRecord } from "@octant/contracts";
 import { ChevronLeft, ChevronRight } from "../ui/icons";
 import { useEffect, useId, useMemo, useState } from "react";
+import { displayModelName, modelDisplayName } from "../providers/providerModelLabel";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
@@ -13,6 +14,7 @@ import { useVisibleThreadStats } from "./useVisibleThreadStats";
 import "./threadStatsDetail.css";
 
 export function ThreadStatsDetail(props: {
+  readonly modelGroups: ReadonlyArray<PickerGroup>;
   readonly onClose: () => void;
   readonly summary: NonNullable<ReturnType<typeof useThreadStatsScope>["summary"]>;
 }) {
@@ -70,7 +72,7 @@ export function ThreadStatsDetail(props: {
           )}
         </header>
         <div className="thread-stats-detail__body" key={position}>
-          {turn === undefined ? null : <TurnSections turn={turn} />}
+          {turn === undefined ? null : <TurnSections modelGroups={props.modelGroups} turn={turn} />}
           {stats.length === 0 || (turnCount === 1 && turn !== undefined) ? null : (
             <section aria-label="Whole thread" className="thread-stats-detail__section">
               <h3>Whole thread</h3>
@@ -92,14 +94,18 @@ export function ThreadStatsDetail(props: {
   );
 }
 
-function TurnSections(props: { readonly turn: TurnMetricsRecord }) {
+function TurnSections(props: {
+  readonly modelGroups: ReadonlyArray<PickerGroup>;
+  readonly turn: TurnMetricsRecord;
+}) {
   const timestampFormat = useTimestampFormat();
   const display = useSettingsDisplay();
+  const model = displayModelName(modelDisplayName(props.modelGroups, props.turn), display.label);
   const detail = useMemo(() => turnDetail(props.turn), [props.turn]);
   return (
     <>
       <p className="thread-stats-detail__subject">
-        {display.label(props.turn.modelId)} · {formatClock(props.turn.endedAt, timestampFormat)}
+        {model} · {formatClock(props.turn.endedAt, timestampFormat)}
       </p>
       {detail.tokens.length === 0 ? null : <DetailSection rows={detail.tokens} title="Tokens" />}
       <DetailSection rows={detail.timing} title="Timing" />

@@ -10,7 +10,7 @@ import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
-import { ChevronDown, Plug } from "../ui/icons";
+import { ChevronDown } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -234,7 +234,6 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
       titledBy={titleId}
       trigger={
         <>
-          <Plug aria-hidden="true" size={16} />
           <span>Connectors</span>
           <ChevronDown aria-hidden="true" size={12} />
         </>

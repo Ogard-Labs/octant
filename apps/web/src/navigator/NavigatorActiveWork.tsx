@@ -84,6 +84,10 @@ export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
       {...(desk === undefined
         ? {}
         : {
+            isPinned: (host, row) =>
+              host.hostId === String(LOCAL_HOST_ID) &&
+              row.runId === undefined &&
+              desk.pinnedThreadIds.has(row.threadId),
             canPin: (host, row) => deskCatalogRef(host, row, desk.pinnedThreadIds) !== undefined,
             onPin: (host, row) => {
               const catalogRef = deskCatalogRef(host, row, desk.pinnedThreadIds);

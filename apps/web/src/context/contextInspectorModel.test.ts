@@ -312,7 +312,7 @@ describe("window of a provider-run thread", () => {
       "Skills",
       "Messages",
       "Other (provider)",
-      "Reserved",
+      "Reserved by the agent",
       "Free space",
     ]);
     expect(

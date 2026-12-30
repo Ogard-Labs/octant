@@ -139,6 +139,8 @@ describe("CodeDiffPane", () => {
         expect.objectContaining({ modified: [12, 13] }),
       ),
     );
+    // The header shows Attribute lines itself, so no menu opens on nothing.
+    expect(screen.queryByRole("button", { name: /^More actions for / })).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Attribute lines" }));
     await waitFor(() =>
       expect(fixture.session?.setLineAttribution).toHaveBeenLastCalledWith([
@@ -716,14 +718,15 @@ describe("CodeDiffPane", () => {
       expect(from, selector).toBeGreaterThanOrEqual(0);
       return css.slice(from, css.indexOf("}", from));
     };
-    expect(block(".code-diff-pane__trail > .code-diff-pane__controls")).toMatch(/flex:\s*none/);
+    expect(block(".code-diff-pane__end")).toMatch(/flex:\s*none/);
     expect(block(".git-history__toolbar")).toMatch(/flex:\s*none/);
     // The status line keeps at least the bar's height; its words never wrap
-    // inside themselves, so a narrow pane moves the marks to a second line.
+    // inside themselves, so a narrow pane moves the marks to a second line
+    // while the controls and Commit stay at the end of the first.
     expect(block(".code-diff-pane__status")).toMatch(/flex:\s*none/);
     expect(block(".code-diff-pane__status")).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
     expect(block(".code-diff-pane__status")).toMatch(/white-space:\s*nowrap/);
-    expect(block(".code-diff-pane__status")).toMatch(/flex-wrap:\s*wrap/);
+    expect(block(".code-diff-pane__summary")).toMatch(/flex-wrap:\s*wrap/);
     expect(block(".code-diff-pane__body")).toMatch(/overflow:\s*auto/);
     expect(block(".code-diff-pane__body")).toMatch(/flex:\s*1 1 0/);
   });
@@ -747,8 +750,9 @@ describe("CodeDiffPane", () => {
     expect(table.slice(from, table.indexOf("}", from))).toMatch(
       /line-height:\s*var\(--oct-line-diff\)/,
     );
+    // Long lines wrap at every width, so no code runs out of sight.
     expect(table).toMatch(
-      /@container unified-diff [^{]+\{[^@]*\.unified-diff__code \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/,
+      /\n\.unified-diff__code \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/,
     );
     // The pull request's diff reads the same token; the description's original
     // source shares the wrapper and is left at the code block's reading size.

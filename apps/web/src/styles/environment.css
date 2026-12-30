@@ -520,8 +520,13 @@ button.environment-link:active {
   border-radius: var(--oct-radius-pill);
 }
 
+/* On a short row the bar gives way, never the name: "Cont…" says nothing. */
+.environment-row__title:has(+ .environment-context__bar) {
+  flex: none;
+}
+
 .environment-context__bar {
-  min-width: 24px;
+  min-width: 0;
   flex: 1 1 0;
   margin-inline: var(--oct-space-2);
 }

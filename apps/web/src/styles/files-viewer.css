@@ -473,7 +473,9 @@
   flex: none;
 }
 
+/* What cannot be opened says so in the middle of this place, not of the panel. */
 .code-files-viewer__body {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;

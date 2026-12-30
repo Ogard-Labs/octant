@@ -8,7 +8,8 @@ export interface EditorPreferences {
 }
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
-  wordWrap: "off",
+  // A file opens beside its thread, where most long lines do not fit.
+  wordWrap: "on",
   tabSize: 2,
   insertSpaces: true,
   renderWhitespace: "none",
@@ -21,7 +22,7 @@ export function readEditorPreferences(): EditorPreferences {
     const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (typeof value !== "object" || value === null) return DEFAULT_EDITOR_PREFERENCES;
     return {
-      wordWrap: "wordWrap" in value && value.wordWrap === "on" ? "on" : "off",
+      wordWrap: "wordWrap" in value && value.wordWrap === "off" ? "off" : "on",
       tabSize:
         "tabSize" in value && [2, 4, 8].includes(Number(value.tabSize)) ? Number(value.tabSize) : 2,
       insertSpaces: !("insertSpaces" in value && value.insertSpaces === false),
