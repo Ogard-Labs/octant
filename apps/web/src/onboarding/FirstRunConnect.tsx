@@ -69,7 +69,7 @@ export function FirstRunConnect(props: FirstRunConnectProps) {
               ? null
               : PUBLIC_OCTANT_CONNECT === undefined
                 ? " It needs an Octant Connect of your own, or of someone you trust."
-                : " All it takes is your email address."}
+                : " Choose Octant Cloud or an Octant Connect of your own."}
           </p>
           {open ? null : (
             <div className="setrow-control">

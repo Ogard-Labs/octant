@@ -361,7 +361,7 @@ export const MOBILE_COPY = {
   /** The two ways in, said the same on the first screen and on an empty Home. */
   startConnectBody: t("Find your computers with your Connect address."),
   /** Where Octant comes with an address, so there is a service for everyone. */
-  startConnectHereBody: t("Find the computers in your account."),
+  startConnectHereBody: t("Choose Octant Cloud or an Octant Connect of your own."),
   startPair: t("Pair with a code"),
   startPairBody: t("Connect one computer with its QR code or link."),
   placementMakeHere: t("Make new threads go here"),

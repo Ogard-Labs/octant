@@ -340,8 +340,10 @@ These rules hold for every phase and are not reopened by any slice:
   a connection is carried. An open thread says that its computer is away, and
   when its page was saved, in one notice above the composer.
 - **Octant Connect.** The first screen, a Threads page with no computer, Add
-  computer and Settings lead to one page. It asks one thing at a time: the
-  address, the email, the code from the mail. It offers a passkey when one can
+  computer and Settings lead to one page. A fresh sign-in asks the person to
+  choose Octant Cloud or their own Connect when both are available, then asks
+  one thing at a time: the address for their own service, the email, and the
+  code from the mail. It offers a passkey when one can
   work at that service, and on Android the provider. Both open the browser, on
   iPhone and iPad as the system's own sign-in sheet over the app, and come back
   by themselves with nothing to type. The code's page names the email it was

@@ -1693,9 +1693,10 @@ draft with the selected text, if any. Only sending the draft starts a run.
 **Your other devices** stands between Updates and Optional setup, in a window on
 the computer itself; a paired browser and the managed Nightly do not show it. It
 is one row, **Octant Connect**, that says what it is for and ends in **Set up**.
-Opened, the group comes into view and asks for the address of the service the
-person runs, unless [Octant comes with
-one](octant-connect.md#the-address-octant-comes-with), then for a sign-in, then shows the code this computer is accepted
+Opened, the group comes into view and gives the person the choice of **Octant
+Cloud** or **Use your own Connect** when [Octant comes with
+one](octant-connect.md#the-address-octant-comes-with). For their own service it
+asks for its address, then for a sign-in, then shows the code this computer is accepted
 by, unless it is the first. Once it is in, the same switches as in Settings
 follow: reach it through Connect, which is on, and sync the profile. They wait
 for that because the service shows nothing of the account to a computer that

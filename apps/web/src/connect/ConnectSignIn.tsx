@@ -27,8 +27,8 @@ const TURNS_ON =
 /**
  * Signing this computer in to an Octant Connect: the address, then a way to
  * sign in, then the code or the browser. Rows for a Settings group and for
- * first run's Optional setup alike. The address is asked for only where Octant
- * comes with none, or the person wants a server of their own. Nothing is
+ * first run's Optional setup alike. A new sign-in chooses which Connect to use, and asks for an address only
+ * for a service of their own. Nothing is
  * contacted before the person presses a button.
  */
 export function ConnectSignIn(props: {
@@ -40,9 +40,12 @@ export function ConnectSignIn(props: {
 }) {
   const { connect } = props;
   const display = useSettingsDisplay();
-  const [ownServer, setOwnServer] = useState(
-    PUBLIC_OCTANT_CONNECT === undefined ||
-      (props.startAddress !== undefined && props.startAddress !== PUBLIC_OCTANT_CONNECT),
+  const [ownServer, setOwnServer] = useState<boolean | undefined>(
+    PUBLIC_OCTANT_CONNECT === undefined
+      ? true
+      : props.startAddress === undefined
+        ? undefined
+        : props.startAddress !== PUBLIC_OCTANT_CONNECT,
   );
   const [address, setAddress] = useState(
     props.startAddress === undefined || !ownServer ? "" : connectAddressName(props.startAddress),
@@ -92,6 +95,40 @@ export function ConnectSignIn(props: {
         onEnded={setProblem}
         signIn={waiting}
       />
+    );
+  }
+
+  if (ownServer === undefined && PUBLIC_OCTANT_CONNECT !== undefined) {
+    return (
+      <SettingRow
+        description="Choose Octant Cloud, run by Ogard Labs, or an Octant Connect of your own."
+        focused={props.focused === true}
+        label="Connect service"
+        more="Nothing is contacted until you continue with sign-in."
+        scope="host"
+        settingId="connect-address"
+      >
+        <div className="row">
+          <OctantButton
+            disabled={connect.busy}
+            onClick={() => goTo(false)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Octant Cloud
+          </OctantButton>
+          <OctantButton
+            disabled={connect.busy}
+            onClick={() => goTo(true)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Use your own Connect
+          </OctantButton>
+        </div>
+      </SettingRow>
     );
   }
 
@@ -147,7 +184,7 @@ export function ConnectSignIn(props: {
                 type="button"
                 variant="ghost"
               >
-                Use {connectAddressName(PUBLIC_OCTANT_CONNECT)}
+                Use Octant Cloud
               </OctantButton>
             )
           }

@@ -1467,7 +1467,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-octant-connect-signed-out",
     render: () => <OctantConnectScene state="signed-out" />,
-    settled: drawn('[data-setting-id="connect-email"]'),
+    settled: drawn('[data-setting-id="connect-address"]'),
   },
   {
     id: "settings-octant-connect-terms",

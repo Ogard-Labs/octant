@@ -1316,12 +1316,14 @@ after Remote access. The rules are in [Octant Connect](octant-connect.md) and
 the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
 
-- **Signed out,** the section is one group: **Address** with **Continue**, then the
-  ways that service offers: **Email address** with its send button, **Passkey**
-  when one can work there, and the provider's button. Where [Octant comes with an
-  address](octant-connect.md#the-address-octant-comes-with), the group starts with
-  **Email address** and **Passkey** for it, and **Address** is the last row, with
-  **Use another server**. After a mail, a row asks
+- **Signed out,** the section starts with **Connect service** and the
+  **Octant Cloud** and **Use your own Connect** choices where [Octant comes with an
+  address](octant-connect.md#the-address-octant-comes-with). The latter goes to
+  **Address** with **Continue**, as does a build with no built-in service. The
+  ways the chosen service offers follow: **Email address** with its send button,
+  **Passkey** when one can work there, and the provider's button.
+  **Use another server** changes the address; **Use Octant Cloud** returns to
+  the built-in choice. Neither service is contacted by choosing it. After a mail, a row asks
   for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with
