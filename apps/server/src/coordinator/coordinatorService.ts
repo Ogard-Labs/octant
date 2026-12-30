@@ -633,6 +633,8 @@ interface FallbackMovedFrom extends WorkerModelRef {
  */
 type WorkerReturnOutcome = "returned" | "taken" | "refused";
 
+const FIRST_TURN_NOT_STARTED = "The worker was created, but its first turn did not start.";
+
 interface WatchedFirstTurn {
   readonly operationId: string;
   /** The model the watched turn runs on; a change by anyone else ends the watch. */
@@ -4729,7 +4731,18 @@ export class CoordinatorService {
 
     const workerInputs: RecordedWorkerGraphInput[] = visibleWorkers.map((worker) => {
       const workerId = String(worker.id);
-      const { state, outcome } = this.#workerActivity(worker);
+      const { state, outcome, turnId } = this.#workerActivity(worker);
+      // The queue's record of a first turn that did not begin holds only
+      // until a turn does. A person who retries the worker ends it.
+      const stalledStart =
+        turnId === undefined
+          ? stagedHistory.find(
+              (item) => item.status === "blocked" && item.workerThreadId === workerId,
+            )
+          : undefined;
+      // The recorded reason already says the first turn did not start.
+      const firstTurnNotStarted =
+        stalledStart === undefined ? undefined : (stalledStart.reason ?? FIRST_TURN_NOT_STARTED);
       const evidence = evidenceById?.get(workerId);
       const prHead = this.#ports.workerPullRequestHead?.(workerId);
       const pendingRequests = this.#ports.workerPendingRequests?.(workerId) ?? [];
@@ -4837,6 +4850,9 @@ export class CoordinatorService {
           ? {}
           : { after: worker.coordinatorAfter.map(String) }),
         ...(pendingRequest === undefined ? {} : { pendingRequest }),
+        ...(firstTurnNotStarted === undefined
+          ? {}
+          : { firstTurnNotStarted: clampBoundedText(firstTurnNotStarted, 400) }),
         ...(hasPartialEdits ? { hasPartialEdits: true } : {}),
         ...(changedFilesCount === undefined ? {} : { changedFilesCount }),
         ...(fallbackReview === undefined ? {} : { fallbackReviewId: fallbackReview.fallbackId }),
@@ -6411,7 +6427,7 @@ export class CoordinatorService {
   ): Promise<void> {
     const { workerThreadId, reference } = outcome;
     const firstTurnMissing = outcome.firstTurn === "not-started";
-    const reason = outcome.message ?? "The worker was created, but its first turn did not start.";
+    const reason = outcome.message ?? FIRST_TURN_NOT_STARTED;
     this.#settleStagedStart(
       item.coordinatorThreadId,
       item.stagedStartId,

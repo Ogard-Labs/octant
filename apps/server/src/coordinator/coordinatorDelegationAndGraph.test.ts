@@ -38,7 +38,10 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService } from "./coordinatorService";
-import { createCoordinatorStagedStartJournal } from "./coordinatorStagedJournal";
+import {
+  createCoordinatorStagedStartJournal,
+  queuedStartsStanding,
+} from "./coordinatorStagedJournal";
 import { readCoordinatorWorkerSpend } from "./coordinatorWorkerSpend";
 
 const NOW = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
@@ -1586,6 +1589,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     const laterId = "50000000-0000-4000-8000-000000000083";
     const laterStartId = "90000000-0000-4000-8000-000000000083";
     let later: ReturnType<typeof decodeCodePlannerWorkProposal> | undefined;
+    let retried = false;
     const harness = makeQueuedProposalHarness({
       coordinator: { executionPolicy: "approval-gated" },
       workerOptions: { executionPolicy: "approval-gated" },
@@ -1593,8 +1597,19 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         startHostTurn: async () => ({ status: "refused", message: "Turns are unavailable." }),
         readAssignmentProposal: (id: string) =>
           id === laterId ? later : id === harness.proposalId ? harness.proposal : undefined,
+        threadActivity: (id: string) => ({
+          state: "idle",
+          latestTurn:
+            retried && id === harness.proposalId
+              ? { id: "op-retry", state: "completed" }
+              : undefined,
+        }),
       },
     });
+    const node = (assignmentId: string) =>
+      harness.service
+        .workspaceGraphSnapshot(String(COORD_ID))
+        ?.nodes.find((entry) => entry.assignmentId === assignmentId);
     expect(harness.queue().status).toBe("queued");
     harness.settleBuild();
     await harness.service.sweep();
@@ -1626,14 +1641,38 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       harness.stagedStarts.openFor(String(COORD_ID)).map((entry) => entry.stagedStartId),
     ).toEqual([laterStartId]);
     expect(harness.createdCommands).toHaveLength(1);
+    // The graph says what the later work waits on and why that worker has
+    // not moved. A worker that never ran does not read as finished.
+    expect(node(madeWorkerId)?.status).toBe("blocked");
+    expect(node(madeWorkerId)?.waitingReason?.message).toBe(
+      "The worker was created; its first message did not start: Turns are unavailable.",
+    );
+    expect(node(laterId)?.status).toBe("queued");
+    expect(node(laterId)?.waitingReason?.prerequisiteIds).toEqual([madeWorkerId]);
 
-    // A person retried the first worker and it finished.
+    // A person retried the first worker, which ends the block, and it finished.
+    retried = true;
+    expect(node(madeWorkerId)?.status).toBe("finished");
+    expect(node(madeWorkerId)?.waitingReason).toBeUndefined();
     const made = harness.threads.get(madeWorkerId);
     if (made === undefined) throw new Error("expected the made worker");
     harness.threads.set(madeWorkerId, { ...made, completedAt: NOW });
     await harness.service.sweep();
     expect(harness.createdCommands).toHaveLength(2);
     expect(harness.createdCommands[1]?.title).toBe("Announce the release");
+  });
+
+  it("reads a queue as approved when a person approved any start in it, and as the thread's own otherwise", () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(queuedStartsStanding(harness.stagedStarts.openFor(String(COORD_ID)))).toBeUndefined();
+    expect(harness.queue().status).toBe("queued");
+    // Read back from the journal, as the Code service reads it.
+    expect(queuedStartsStanding(harness.stagedStarts.openFor(String(COORD_ID)))).toBe("approved");
+    expect(queuedStartsStanding([{}, {}])).toBe("own");
+    expect(queuedStartsStanding([{}, { approvedFromProposal: true }])).toBe("approved");
   });
 
   it("refuses to take a start out of the queue once its worker exists", () => {

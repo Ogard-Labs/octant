@@ -53,6 +53,12 @@ export interface RecordedWorkerGraphInput {
   readonly after?: ReadonlyArray<string> | undefined;
   readonly baseFromDependency?: true | undefined;
   readonly pendingRequest?: CoordinatorDependencyNode["pendingRequest"] | undefined;
+  /**
+   * Why no turn ever began on this worker, when the host made it and its
+   * first turn did not start. Such a worker has done nothing, so it reads as
+   * blocked with this reason and never as finished.
+   */
+  readonly firstTurnNotStarted?: string | undefined;
   readonly hasPartialEdits?: boolean | undefined;
   readonly changedFilesCount?: number | undefined;
   readonly fallbackReviewId?: string | undefined;
@@ -214,17 +220,27 @@ export function buildCoordinatorDependencyGraph(input: {
     if (worker.status === "settled") {
       settledNodes.add(id);
     }
+    // An idle worker with no turn reads as finished by its thread alone. One
+    // whose first turn never began has finished nothing, and work queued
+    // after it waits on it, so the node says what stopped it.
+    const neverStarted = worker.firstTurnNotStarted !== undefined && worker.status === "finished";
     const waitingReason: CoordinatorWaitingReason | undefined =
-      worker.pendingRequest === undefined
-        ? undefined
-        : {
+      worker.pendingRequest !== undefined
+        ? {
             kind: "pending-request",
             message: clampGraphText(worker.pendingRequest.summary, 400),
-          };
+          }
+        : neverStarted
+          ? {
+              // The kind the graph uses for a block that names no prerequisite.
+              kind: "missing-prerequisites",
+              message: clampGraphText(worker.firstTurnNotStarted ?? "", 400),
+            }
+          : undefined;
     nodesById.set(id, {
       assignmentId: id,
       kind: "worker",
-      status: worker.status,
+      status: neverStarted ? "blocked" : worker.status,
       title: worker.title,
       ...(worker.summary === undefined ? {} : { summary: worker.summary }),
       threadId: worker.threadId,

@@ -144,6 +144,18 @@ export interface QueuedCoordinatorStart {
   readonly approvedReviewedProviderKind?: string;
 }
 
+/**
+ * Whose work a thread's open queue holds: `approved` when a person approved
+ * at least one of its starts, `own` when the thread queued every one by
+ * itself, and nothing when the queue is empty.
+ */
+export function queuedStartsStanding(
+  open: ReadonlyArray<Pick<QueuedCoordinatorStart, "approvedFromProposal">>,
+): "approved" | "own" | undefined {
+  if (open.length === 0) return undefined;
+  return open.some((start) => start.approvedFromProposal === true) ? "approved" : "own";
+}
+
 export interface CoordinatorStagedStartRecord extends QueuedCoordinatorStart {
   readonly status: "queued" | "dispatched" | "blocked" | "cancelled";
   readonly workerThreadId?: string;

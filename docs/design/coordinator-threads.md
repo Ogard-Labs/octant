@@ -586,7 +586,10 @@ on). The person's fallback list is their consent (maintainer decision,
   queued start that ended without a worker. The reason names which one and
   what happened to it. A queued start that made its worker and then stopped
   because the first turn did not begin is not one of these. Its worker exists
-  and a person can retry it, so work queued after it waits for that worker. Deleting a thread keeps no record that it had settled,
+  and a person can retry it, so work queued after it waits for that worker.
+  Until a turn begins on that worker the graph shows it as blocked with the
+  recorded reason, never as finished, so the wait has a cause a person can
+  read. Deleting a thread keeps no record that it had settled,
   so the host does not count a deleted prerequisite as done. Marking the
   coordinator Done cancels its queue. The host therefore never settles a
   thread by itself while that thread has a queued start, whether for
@@ -598,7 +601,13 @@ on). The person's fallback list is their consent (maintainer decision,
   archive of a thread with approved work queued is therefore refused when no
   person was asked about it. Under Strict the person approves that very
   action first, so it goes through as theirs. Starts a thread queued by
-  itself, which no person approved, are its own to drop either way.
+  itself, which no person approved, are its own to drop either way. The same
+  refusal meets an outside agent that archives under a grant. The person
+  ticked `archive_thread` for the grant once, which is not an answer about
+  this thread. The refusal does not reach a hub member's device, which a
+  person holds, or a local command-line session without a grant. That session
+  holds the person's own window authority, and the host cannot tell its
+  commands from the person's.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).

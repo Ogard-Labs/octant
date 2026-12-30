@@ -245,7 +245,10 @@ import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
-import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
+import {
+  createCoordinatorStagedStartJournal,
+  queuedStartsStanding,
+} from "../coordinator/coordinatorStagedJournal";
 import {
   createCoordinatorEscalationJournal,
   escalationWait,
@@ -1801,19 +1804,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   providerRuntimeRegistry.observedState(instanceId),
                 ),
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
-                await checkoutThreadService.execute(
-                  targetWindowId,
-                  command,
-                  undefined,
-                  context === undefined
-                    ? undefined
-                    : {
-                        ...(context.settledBy === undefined
-                          ? {}
-                          : { settledBy: context.settledBy }),
-                        ...(context.agentUnasked === true ? { agentUnasked: true as const } : {}),
-                      },
-                ),
+                // The context holds host-only facts about an agent's settle
+                // or archive, and goes through whole.
+                await checkoutThreadService.execute(targetWindowId, command, undefined, context),
               executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCheckoutThreadService.executeOperation;
                 if (execute === undefined) {
@@ -3820,11 +3813,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         (threadIds) =>
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
-        (threadId) => {
-          const open = coordinatorStagedStarts.openFor(threadId);
-          if (open.length === 0) return undefined;
-          return open.some((start) => start.approvedFromProposal === true) ? "approved" : "own";
-        },
+        (threadId) => queuedStartsStanding(coordinatorStagedStarts.openFor(threadId)),
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;

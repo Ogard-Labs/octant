@@ -1073,10 +1073,11 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly settledBy?: "agent";
   /**
-   * Set only by the host when an agent's organize action settles or archives
-   * a thread and no person was asked first. Under Strict the person approved
-   * that very action, so it is theirs and this stays unset. No wire command
-   * carries it.
+   * Set only by the host when an agent settles or archives a thread and no
+   * person was asked about that act: an agent's organize action with Strict
+   * off, or a command from an outside agent on a grant. Under Strict the
+   * person approved that very action, so it is theirs and this stays unset.
+   * No wire command carries it.
    */
   readonly agentUnasked?: true;
   /**

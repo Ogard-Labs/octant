@@ -265,6 +265,64 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(unrelated?.status).toBe("working");
   });
 
+  it("shows a worker whose first turn never began as blocked with the reason, and work after it as waiting on it", () => {
+    const worker = {
+      assignmentId: String(BUILD_ID),
+      threadId: BUILD_ID,
+      title: "Build release candidate",
+      projectId: PROJECT_A,
+      projectName: "Release 2.0",
+      firstTurnNotStarted: "The worker was created, but its first turn did not start.",
+      createdAt: NOW,
+    } as const;
+    const later = {
+      stagedStartId: "90000000-0000-4000-8000-000000000002",
+      assignmentId: String(SITE_ID),
+      title: "Update site",
+      projectId: PROJECT_A,
+      projectName: "Release 2.0",
+      after: [String(BUILD_ID)],
+    } as const;
+    const graph = buildCoordinatorDependencyGraph({
+      workers: [{ ...worker, status: "finished" }],
+      stagedStarts: [
+        // The start that made the worker, recorded as blocked.
+        {
+          stagedStartId: "90000000-0000-4000-8000-000000000001",
+          assignmentId: String(BUILD_ID),
+          title: "Build release candidate",
+          outcome: "blocked",
+          workerThreadId: BUILD_ID,
+          blockReason: "Turns are unavailable.",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [],
+        },
+        later,
+      ],
+      proposals: [],
+    });
+    const made = graph.nodes.find((node) => node.assignmentId === String(BUILD_ID));
+    expect(made?.kind).toBe("worker");
+    expect(made?.status).toBe("blocked");
+    expect(made?.waitingReason?.message).toBe(
+      "The worker was created, but its first turn did not start.",
+    );
+    const waiting = graph.nodes.find((node) => node.assignmentId === String(SITE_ID));
+    expect(waiting?.status).toBe("queued");
+    expect(waiting?.waitingReason?.prerequisiteIds).toEqual([String(BUILD_ID)]);
+
+    // A turn that began since ends the block: the worker reads by its thread.
+    const running = buildCoordinatorDependencyGraph({
+      workers: [{ ...worker, status: "working" }],
+      stagedStarts: [later],
+      proposals: [],
+    });
+    expect(running.nodes.find((node) => node.assignmentId === String(BUILD_ID))?.status).toBe(
+      "working",
+    );
+  });
+
   it("redacts restricted destination details and worker content per viewer access", () => {
     const redacted = redactCoordinatorGraphForViewer(
       {

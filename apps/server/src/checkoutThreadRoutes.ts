@@ -1705,6 +1705,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                   : request.signal,
                 {
                   actor: callerActor,
+                  // A grant's tick lets an outside agent archive threads. It
+                  // is not a person's answer about this one, so the archive
+                  // may not drop work a person approved.
+                  ...(agentGrantSession ? { agentUnasked: true as const } : {}),
                   ...(owner && setsHelperModel ? { fromPerson: true as const } : {}),
                   ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
