@@ -1,4 +1,8 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  createCoordinatorScopeOrigins,
+  registerCoordinatorScopeOriginEvents,
+} from "../coordinator/coordinatorScopeOrigins";
 import { decodeProviderRuntimeEvent } from "@octant/contracts";
 import { AGENT_RUN_MAX_ACTIVE_GLOBAL } from "@octant/domain";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -219,6 +223,7 @@ function createHandler(
     .register(AGENT_RUN_RESULT_ACKNOWLEDGED, 1, AgentRunResultAcknowledged)
     .register(AGENT_RUN_RESULT_DELIVERY_SETTLED, 1, AgentRunResultDeliverySettled)
     .register(AGENT_RUN_SETTINGS_UPDATED, 1, AgentRunPolicySettings);
+  registerCoordinatorScopeOriginEvents(registry);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({ connection, registry, projections, clock: () => now });
   const store = new AgentRunEventStore({
@@ -245,6 +250,7 @@ function createHandler(
     },
     clock: () => now,
     connection,
+    scopeOrigins: createCoordinatorScopeOrigins({ journal, connection }),
   });
   const windowAuthorityStore = new WindowAuthorityStore();
   const token = capability();
@@ -2785,6 +2791,42 @@ describe("agentRunRoutes", () => {
       expect(scopeOriginOfWindow).toHaveBeenCalledWith(windowId);
     },
   );
+
+  it.each([
+    ["the person", {}, {}],
+    ["a device below Full", undefined, undefined],
+  ])("holds a helper retried by %s to what they hold", async (_name, origin, kept) => {
+    let sender: { readonly deviceId?: string } | undefined = {};
+    const { handler, token, persistence, create } = createHandler({
+      scopeOriginOfWindow: () => sender,
+    });
+    // An agent's turn that holds the scope started it.
+    const { requestRun } = persistence;
+    vi.spyOn(persistence, "requestRun").mockImplementation((input) =>
+      requestRun.call(persistence, { ...input, coordinatorScopeOrigin: {} }),
+    );
+    const run = await startedRun(create);
+    expect(persistence.scopeOriginOf(run.id)).toEqual({});
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: run.id,
+      expectedVersion: run.version,
+      recoveryReason: "provider-unavailable",
+    });
+    sender = origin;
+    const response = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/retry", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({
+          runId: run.id,
+          expectedVersion: persistence.getById(run.id)?.version,
+        }),
+      }),
+    );
+    expect(response?.status).toBe(200);
+    expect(persistence.scopeOriginOf(run.id)).toEqual(kept);
+  });
 
   it("retries a failed child at the expected version", async () => {
     const { handler, token, persistence, create } = createHandler();

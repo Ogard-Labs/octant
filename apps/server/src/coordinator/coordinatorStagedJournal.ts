@@ -77,6 +77,8 @@ export const CoordinatorStagedStartQueued = Schema.Struct({
   approvedModelOptionValues: Schema.optional(ProviderModelOptionValues),
   approvedChoice: Schema.optional(CoordinatorWorkerChoice),
   approvedModelName: Schema.optional(BoundedText(256)),
+  /** The base branch the proposal showed the person. */
+  approvedBranchBase: Schema.optional(BoundedText(256)),
   approvedNeedsImages: Schema.optional(Schema.Literal(true)),
   approvedReviewedProviderKind: Schema.optional(BoundedText(128)),
 });
@@ -142,6 +144,7 @@ export interface QueuedCoordinatorStart {
   readonly approvedModelOptionValues?: ProviderModelOptionValuesType;
   readonly approvedChoice?: CoordinatorWorkerChoiceType;
   readonly approvedModelName?: string;
+  readonly approvedBranchBase?: string;
   readonly approvedNeedsImages?: true;
   readonly approvedReviewedProviderKind?: string;
 }
@@ -319,6 +322,9 @@ export function createCoordinatorStagedStartJournal(options: {
             ...(item.approvedModelName === undefined
               ? {}
               : { approvedModelName: item.approvedModelName }),
+            ...(item.approvedBranchBase === undefined
+              ? {}
+              : { approvedBranchBase: item.approvedBranchBase }),
             ...(item.approvedNeedsImages === undefined
               ? {}
               : { approvedNeedsImages: item.approvedNeedsImages }),

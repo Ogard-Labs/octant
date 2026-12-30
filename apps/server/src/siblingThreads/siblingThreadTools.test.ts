@@ -2155,6 +2155,7 @@ describe("acting on another computer's threads", () => {
       expect(answer.isError).toBe(true);
       const said = JSON.stringify(answer.result);
       expect(said).toContain(lifts);
+      expect(said).toContain("A Project that is closed to this coordinator stays closed after it.");
       expect(said.replace(reference, "")).not.toContain(String(projectB));
       expect(said).not.toContain(h.threads.get(String(ids.otherProject))!.title);
     });

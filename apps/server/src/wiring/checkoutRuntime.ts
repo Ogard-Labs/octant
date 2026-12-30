@@ -4203,6 +4203,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       approvedCreation: (input) => coordinatorService.approvedCreation(input),
       proposalInScope: (proposal) => coordinatorService.proposalInScope(proposal),
       approvalBlocked: (proposal) => coordinatorService.approvalBlocked(proposal),
+      refusingProviderRule: (proposal, model) =>
+        coordinatorService.refusingProviderRule(proposal, model),
       approvalHoldReason: (proposal) => coordinatorService.approvalHoldReason(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
       approvedWorkerMade: (proposal, workerId, sending) =>

@@ -1239,7 +1239,8 @@ async function mutateLiveRun(
   if (parent === undefined) {
     return failure(`AgentRun ${action} is not authorized for this run.`, 403, origin);
   }
-  // Words sent here count as the sender's, so the helper's result is held to
+  // Whoever sends words here or sets the helper off again counts as its
+  // sender, so the helper's result is held to
   // what they hold, as `holdHelperToCallingTurn` does for an agent's words.
   const holdToSender = () => {
     if (dependencies.scopeOriginOfWindow === undefined) return;
@@ -1319,7 +1320,7 @@ async function mutateLiveRun(
       parentReviewed: facts.parentReviewed === true,
       helper: run.authority,
     });
-  if (action === "resume") holdToSender();
+  holdToSender();
   const result: AgentRunCommandResult =
     action === "retry"
       ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {

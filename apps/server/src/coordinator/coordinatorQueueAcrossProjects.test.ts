@@ -135,7 +135,7 @@ describe("work queued for another Project", () => {
       [
         (h: Host) => h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`),
         (h: Host) => h.base.refusedModels.clear(),
-        "provider rule",
+        "does not allow this model",
       ],
     ] as const) {
       const h = host();

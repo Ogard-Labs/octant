@@ -270,7 +270,11 @@ function fixture(options: {
 }
 
 describe("a coordinator's worker in another Project", () => {
-  const sourceOf = (holdsCoordinatorScope: boolean, widerView = true) => {
+  const sourceOf = (
+    holdsCoordinatorScope: boolean,
+    widerView = true,
+    reach: "directs" | "closed" = "directs",
+  ) => {
     const { service, slot, checkoutThreads } = fixture({ widerView });
     const host = slot.currentHost()!;
     const scopes: string[] = [];
@@ -295,7 +299,7 @@ describe("a coordinator's worker in another Project", () => {
       hubReads: false,
       callerProviderInstanceId: providerAllowed,
       callerModelId: modelId,
-      coordinatorReach: (threadId) => (threadId === String(threadBCode) ? "directs" : undefined),
+      coordinatorReach: (threadId) => (threadId === String(threadBCode) ? reach : undefined),
       holdsCoordinatorScope: () => holdsCoordinatorScope,
       fallback: {
         thread: () => undefined,
@@ -338,6 +342,13 @@ describe("a coordinator's worker in another Project", () => {
     expect(withheld(false, threadBCode)).toBe(true);
     expect(withheld(true, threadBCode)).toBe(false);
     expect(withheld(false, threadC)).toBe(false);
+  });
+
+  it("tells the turn the same of a thread the scope shuts, so it learns nothing of it", () => {
+    const { source } = sourceOf(false, true, "closed");
+    expect(source.scopeWithheldFrom?.(decodeSiblingThreadId(String(threadBCode)))).toBe(true);
+    const holding = sourceOf(true, true, "closed").source;
+    expect(holding.scopeWithheldFrom?.(decodeSiblingThreadId(String(threadBCode)))).toBe(false);
   });
 
   it("reads a thread of its own Project under its own window", async () => {

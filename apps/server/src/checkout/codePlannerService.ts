@@ -10,6 +10,7 @@ import {
   EventId,
   UtcTimestamp,
   decodeCheckoutThreadFailure,
+  PROPOSAL_ONLY_DECLINED,
   decodeCodePlannerCommand,
   decodeCodePlannerProposalCommand,
   decodeCodePlannerProposalDraft,
@@ -73,6 +74,7 @@ import {
   type ProjectedCodePlannerProposal,
 } from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { ASSIGNMENT_MODEL_REFUSAL } from "../threadModelRule";
 import {
   CheckoutThreadServiceError,
   type CheckoutThreadServiceExecutionContext,
@@ -197,6 +199,14 @@ export interface CodePlannerServiceOptions {
    * from a window that shows the coordinator's home Project alone.
    */
   readonly proposalInScope?: (proposal: CodePlannerWorkProposal) => boolean;
+  /**
+   * The Project whose provider rule stops this work now, with the sentence that
+   * names it. Only a reader who may see that Project hears the sentence.
+   */
+  readonly refusingProviderRule?: (
+    proposal: CodePlannerWorkProposal,
+    model?: { readonly providerInstanceId: string; readonly modelId: string },
+  ) => { readonly projectId: ProjectId; readonly message: string } | undefined;
   /** Why the host would refuse to approve a coordinator's proposal now, naming no Project. */
   readonly approvalBlocked?: (proposal: CodePlannerWorkProposal) => string | undefined;
   /**
@@ -291,6 +301,7 @@ export class CodePlannerService {
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
   readonly #proposalInScope: CodePlannerServiceOptions["proposalInScope"];
+  readonly #refusingProviderRule: CodePlannerServiceOptions["refusingProviderRule"];
   readonly #approvalBlocked: CodePlannerServiceOptions["approvalBlocked"];
   readonly #approvalHoldReason: CodePlannerServiceOptions["approvalHoldReason"];
   readonly #hostWindowId: CodePlannerServiceOptions["hostWindowId"];
@@ -313,6 +324,7 @@ export class CodePlannerService {
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#approvedCreation = options.approvedCreation;
     this.#proposalInScope = options.proposalInScope;
+    this.#refusingProviderRule = options.refusingProviderRule;
     this.#approvalBlocked = options.approvalBlocked;
     this.#approvalHoldReason = options.approvalHoldReason;
     this.#hostWindowId = options.hostWindowId;
@@ -341,17 +353,60 @@ export class CodePlannerService {
       designationVersion: readCodePlannerAggregateVersion(this.#persistence.connection, projectId),
       proposals: this.#proposalsReadFrom(projectId).map((entry) => {
         const { proposal } = entry;
-        const blocked =
-          proposal.status === "pending" && proposal.fromCoordinator === true
-            ? this.#approvalBlocked?.(proposal)
-            : undefined;
+        const blocked = this.#approvalBlockedFor(authenticatedWindowId, proposal);
+        const attempt = proposal.creationAttempt;
+        const said =
+          attempt?.message === undefined
+            ? undefined
+            : this.#namedFor(authenticatedWindowId, proposal, attempt.message);
         return {
           ...entry,
+          ...(attempt === undefined || said === undefined || said === attempt.message
+            ? {}
+            : {
+                proposal: {
+                  ...proposal,
+                  creationAttempt: { ...attempt, message: clampBoundedText(said, 1_024) },
+                },
+              }),
           ...(blocked === undefined ? {} : { approvalBlocked: blocked }),
           ...(this.#hostPlaces(proposal) ? { placedByHost: true as const } : {}),
         };
       }),
     });
+  }
+
+  /**
+   * Why no approval goes through now. A reader who may not see both the
+   * coordinator's Project and the work's hears only that none does.
+   */
+  #approvalBlockedFor(windowId: WindowId, proposal: CodePlannerWorkProposal): string | undefined {
+    if (proposal.status !== "pending" || proposal.fromCoordinator !== true) return undefined;
+    const reason = this.#approvalBlocked?.(proposal);
+    if (reason === undefined) return undefined;
+    const home = this.#persistence.readThreadWithCheckout(proposal.plannerThreadId)?.projectId;
+    return [home ?? proposal.projectId, proposal.projectId].every((projectId) =>
+      this.#canAccessProject(windowId, projectId),
+    )
+      ? reason
+      : PROPOSAL_ONLY_DECLINED;
+  }
+
+  /**
+   * A refusal is recorded and answered without the Project whose provider rule
+   * it came from. A reader who may see that Project hears its name.
+   */
+  #namedFor(
+    windowId: WindowId,
+    proposal: CodePlannerWorkProposal,
+    message: string,
+    model?: { readonly providerInstanceId: string; readonly modelId: string },
+  ): string {
+    if (!message.includes(ASSIGNMENT_MODEL_REFUSAL)) return message;
+    const rule = this.#refusingProviderRule?.(proposal, model);
+    return rule !== undefined && this.#canAccessProject(windowId, rule.projectId)
+      ? message.replace(ASSIGNMENT_MODEL_REFUSAL, () => rule.message)
+      : message;
   }
 
   /** Whether undecided work goes to another Project than its coordinator's, where the host places it. */
@@ -762,9 +817,30 @@ export class CodePlannerService {
     const outcome = await this.#resolveProposal(authenticatedWindowId, input, signal, actor);
     if (outcome.status !== "refused") return outcome;
     const command = decodeCodePlannerProposalCommand(input);
-    return command.kind === "confirm-planner-work-proposal" && this.#madeNothing(command)
-      ? { ...outcome, nothingMade: true }
-      : outcome;
+    const proposal = readCodePlannerProposal(
+      this.#persistence.connection,
+      command.proposalId,
+    )?.proposal;
+    const confirms = command.kind === "confirm-planner-work-proposal";
+    const message =
+      proposal === undefined
+        ? outcome.message
+        : this.#namedFor(
+            authenticatedWindowId,
+            proposal,
+            outcome.message,
+            confirms
+              ? {
+                  providerInstanceId: String(creationProvider(command.creation)),
+                  modelId: String(creationModel(command.creation)),
+                }
+              : undefined,
+          );
+    return {
+      ...outcome,
+      message,
+      ...(confirms && this.#madeNothing(command) ? { nothingMade: true } : {}),
+    };
   }
 
   /**
@@ -1081,12 +1157,15 @@ export class CodePlannerService {
       | undefined;
     let unwanted: string | undefined;
     let admittedVersion: number | undefined;
-    const holdReason = () =>
-      (approved?.status === "ok" ? approved.holdReason?.() : undefined) ??
-      this.#approvalHoldReason?.(admitted);
     // A coordinator that had ended before the approval holds nothing. One that
-    // ends while the host still finds the place does, as a Stop does then.
+    // ends while the host finds the place or makes the worker does, as a Stop
+    // does then.
     const endedBefore = this.#approvalHoldReason?.(admitted) !== undefined;
+    const holdReason = () =>
+      endedBefore
+        ? undefined
+        : ((approved?.status === "ok" ? approved.holdReason?.() : undefined) ??
+          this.#approvalHoldReason?.(admitted));
     const endedSince = () => (endedBefore ? undefined : this.#approvalHoldReason?.(admitted));
     try {
       approved = await this.#approvedCreation?.({
@@ -1223,7 +1302,10 @@ export class CodePlannerService {
       }
       // A client reads a refused request as one that wrote nothing. This one
       // had an approval on record, so its answer says the outcome is unknown.
-      throw admittedVersion === undefined ? error : this.#unavailable();
+      const refusedRequest =
+        error instanceof CheckoutThreadServiceError &&
+        (error.failure.category === "invalid" || error.failure.category === "unauthorized");
+      throw admittedVersion !== undefined && refusedRequest ? this.#unavailable() : error;
     } finally {
       this.#creating.delete(key);
       if (approved?.status === "ok") approved.done?.();
@@ -1295,6 +1377,8 @@ export class CodePlannerService {
           : { held: { heldAt: decodeTimestamp(this.#clock()), reason: heldFor } }),
       },
       version,
+      // The host found this out, whoever approved or happens to read it.
+      { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
     );
     return { status: "refused", reason: "creation-not-started", message };
   }

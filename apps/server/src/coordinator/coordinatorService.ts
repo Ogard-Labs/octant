@@ -2362,7 +2362,8 @@ export class CoordinatorService {
       approvedQueuedProposal ? "proposal" : "automatic",
       input.assignmentId,
       flow?.name,
-      afterDecision.baseBranch,
+      // In another Project a person approved the base its card showed.
+      afterDecision.baseBranch ?? (away ? dispatchingStagedItem?.approvedBranchBase : undefined),
       afterDecision.dependencyIds,
       destination.entryId,
       dispatchingStagedStartId === undefined
@@ -2535,6 +2536,32 @@ export class CoordinatorService {
     return decision.status === "folder-gone"
       ? "Its folder is no longer approved in the Project."
       : "You removed this place from the coordinator.";
+  }
+
+  /** The Project whose provider rule stops this proposal's work now, and the sentence naming it. */
+  refusingProviderRule(
+    proposal: CodePlannerWorkProposal,
+    model?: CoordinatorScopeModel,
+  ): { readonly projectId: ProjectId; readonly message: string } | undefined {
+    const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
+    const place = this.#placeOfProposal(proposal);
+    if (coordinator === undefined || place === "folder-gone") return undefined;
+    const { providerInstanceId, modelId } = proposal.workerOptions ?? {};
+    const proposed =
+      providerInstanceId === undefined || modelId === undefined
+        ? undefined
+        : { providerInstanceId: String(providerInstanceId), modelId: String(modelId) };
+    const asked = model ?? proposed;
+    const decision = this.#decideDestination(
+      coordinator,
+      place,
+      asked === undefined ? [] : [asked],
+    );
+    if (decision.status !== "closed" || decision.reason !== "provider-rule") return undefined;
+    return {
+      projectId: decision.projectId as ProjectId,
+      message: this.#providerRuleMessage(decision.projectId),
+    };
   }
 
   /**
@@ -2745,7 +2772,7 @@ export class CoordinatorService {
         ? { ...proposed, folderId: reviewed }
         : proposed;
     const decision = this.#decideDestination(coordinator, place, [model]);
-    if (decision.status !== "ok") return refused(this.#destinationMessage(place, decision));
+    if (decision.status !== "ok") return refused(this.#destinationMessage(place, decision, true));
     const creationRefusal = () =>
       this.#creationRefusal({
         coordinatorId: String(coordinator.id),
@@ -2754,6 +2781,7 @@ export class CoordinatorService {
         model,
         unasked: false,
         work,
+        namesNone: true,
       });
     const holdReason = () =>
       work?.overtaken ??
@@ -2773,7 +2801,10 @@ export class CoordinatorService {
         ? undefined
         : await this.#destinationTarget(input.windowId, place.projectId, project);
     if (target === undefined) return refused("The Project's checkout could not be prepared.");
-    const sourceBranch = target.deliveryTarget.proposedBaseBranch;
+    // The base the person read on the card, also when that Project's checkout
+    // stands on another branch now.
+    const sourceBranch =
+      proposal.workerOptions?.branchBase ?? target.deliveryTarget.proposedBaseBranch;
     const { sourceRevision: _revision, remoteName: _remote, ...own } = placed;
     return {
       status: "ok",
@@ -2782,6 +2813,7 @@ export class CoordinatorService {
         bindingRevisionId: target.bindingRevisionId,
         deliveryTarget: {
           ...target.deliveryTarget,
+          proposedBaseBranch: sourceBranch,
           branchIntent: await this.#workerBranch({
             windowId: input.windowId,
             projectId: place.projectId,
@@ -4657,6 +4689,7 @@ export class CoordinatorService {
           : {}),
         deliveryTarget: {
           ...deliveryTarget,
+          ...(away ? { proposedBaseBranch: sourceBranch } : {}),
           branchIntent,
           confirmedAt,
         },
@@ -5897,6 +5930,7 @@ export class CoordinatorService {
         message: this.#destinationMessage(
           place === "folder-gone" ? { projectId: input.proposal.projectId } : place,
           destination,
+          true,
         ),
       };
     }
@@ -6039,6 +6073,7 @@ export class CoordinatorService {
         message: this.#destinationMessage(
           place === "folder-gone" ? { projectId: input.proposal.projectId } : place,
           destination.status === "ok" ? { status: "folder-gone" } : destination,
+          true,
         ),
       };
     }
@@ -6128,6 +6163,7 @@ export class CoordinatorService {
         : { approvedModelOptionValues: options.modelOptionValues }),
       ...(options?.choice === undefined ? {} : { approvedChoice: options.choice }),
       ...(options?.modelName === undefined ? {} : { approvedModelName: options.modelName }),
+      ...(options?.branchBase === undefined ? {} : { approvedBranchBase: options.branchBase }),
       ...(options?.needsImages === true ? { approvedNeedsImages: true as const } : {}),
       ...(options?.reviewedProviderKind === undefined
         ? {}
@@ -8130,7 +8166,7 @@ export class CoordinatorService {
           ? LOST_ORIGIN_REASON
           : decision.status === "ok"
             ? this.#entryChanged(item, decision.entryId)
-            : this.#destinationMessage(place, decision);
+            : this.#destinationMessage(place, decision, true);
     if (reason === undefined) return undefined;
     return {
       kind:
@@ -8381,14 +8417,21 @@ export class CoordinatorService {
   #recoverCutOffApprovals(): void {
     const { recoverApproval, unsettledApprovals } = this.#ports;
     if (this.#recoveredApprovals || !recoverApproval || !unsettledApprovals) return;
-    this.#recoveredApprovals = true;
-    for (const proposalId of unsettledApprovals()) {
+    // A walk that could not read or settle one is taken again on the next
+    // sweep. One already settled is no longer listed.
+    let settled = true;
+    const settle = (act: () => void) => {
       try {
-        recoverApproval(proposalId);
+        act();
       } catch (error) {
+        settled = false;
         this.#ports.onError?.("A cut-off approval could not be recovered.", error);
       }
-    }
+    };
+    settle(() => {
+      for (const proposalId of unsettledApprovals()) settle(() => recoverApproval(proposalId));
+    });
+    this.#recoveredApprovals = settled;
   }
 
   async #processStagedStarts(): Promise<void> {

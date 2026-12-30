@@ -405,6 +405,9 @@ export type CodePlannerProposalOutcome = typeof CodePlannerProposalOutcome.Type;
  * aggregate version for optimistic commands, and every proposal with the
  * version a confirm or decline must echo back.
  */
+/** What a reader hears who may not see both Projects of work that cannot be approved. */
+export const PROPOSAL_ONLY_DECLINED = "This can't be approved now, only declined.";
+
 export const CodePlannerView = Schema.Struct({
   designation: CodePlannerDesignation,
   designationVersion: AggregateVersion,

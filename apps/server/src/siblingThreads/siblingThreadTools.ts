@@ -1582,7 +1582,7 @@ const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
 const TURN_WITHOUT_SCOPE =
   "This turn works in this thread's own Project alone, because neither the person, at this computer or a device with Full access, nor work they set off started it. The person's next message in this thread, sent from this computer or from a device with Full access, lifts that.";
 const START_WITHOUT_SCOPE = `${TURN_WITHOUT_SCOPE} You can then start work in the Projects and folders the person chose.`;
-const THREAD_WITHOUT_SCOPE = `That thread cannot be reached now. ${TURN_WITHOUT_SCOPE}`;
+const THREAD_WITHOUT_SCOPE = `That thread cannot be reached now. ${TURN_WITHOUT_SCOPE} A Project that is closed to this coordinator stays closed after it.`;
 /** The refusals a missing scope can hide behind. */
 const UNREACHED: ReadonlySet<unknown> = new Set([
   SIBLING_THREAD_UNREACHABLE,

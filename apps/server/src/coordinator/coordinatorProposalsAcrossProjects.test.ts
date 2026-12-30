@@ -1,4 +1,5 @@
 import {
+  PROPOSAL_ONLY_DECLINED,
   type CheckoutSettings,
   type CodePlannerProposalOutcome,
   type CodePlannerWorkProposal,
@@ -11,6 +12,7 @@ import {
   readThreadWithCheckout,
 } from "../persistence/checkoutThreadProjection";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { ASSIGNMENT_MODEL_REFUSAL } from "../threadModelRule";
 import {
   acrossProjectsWithPlanner,
   AWAY,
@@ -89,6 +91,7 @@ const NEW_THREAD = "20000000-0000-4000-8000-0000000000aa";
 const ANOTHER_THREAD = "20000000-0000-4000-8000-0000000000ab";
 const draft = { title: "Fix it", intent: "Fix the build." };
 const never = () => new Promise<never>(() => undefined);
+const settle = (h: Host, id: string) => change(h, id, { completedAt: NOW });
 /** What a client sends: the coordinator's own base and remote, copied onto the other Project. */
 const approve = (
   h: Host,
@@ -200,6 +203,43 @@ describe("a proposal for work in another Project", () => {
     });
     expect(made).not.toHaveProperty("remoteName");
   });
+
+  it.each([
+    ["approved now", async (h: Host, id: string) => (await approve(h, id)).status],
+    [
+      "approved to start later",
+      async (h: Host, id: string) => {
+        const queued = await decideAs(h, id, "queue-planner-work-proposal");
+        settle(h, HOME_WORKER);
+        await h.coordinator().sweep();
+        return queued.status;
+      },
+    ],
+  ] as const)(
+    "starts from the base the person read, also when that Project moved since: %s",
+    async (name, act) => {
+      const h = host();
+      const id = await propose(h, name === "approved now" ? {} : { after: [HOME_WORKER] });
+      expect(entryOf(h, id).proposal.workerOptions?.branchBase).toBe("trunk-2");
+      const { executeCode } = h.base.ports;
+      Object.assign(h.base.ports, {
+        executeCode: async (...input: Parameters<typeof executeCode>) => {
+          const answer = await executeCode(...input);
+          return input[1].kind === "prepare-code-project-checkout"
+            ? {
+                ...answer,
+                checkout: { head: { kind: "branch", name: "someone-else", oid: "b".repeat(40) } },
+              }
+            : answer;
+        },
+      });
+      h.restart();
+      await act(h, id);
+      expect(creations(h)).toMatchObject([
+        { sourceBranch: "trunk-2", deliveryTarget: { proposedBaseBranch: "trunk-2" } },
+      ]);
+    },
+  );
 
   it("names the branch by that Project's prefix, past the names taken there", async () => {
     const h = host();
@@ -645,6 +685,56 @@ describe("a proposal for work in another Project", () => {
         }));
         expect(refusal.status).toBe("refused");
       }
+    });
+
+    it("gives a reader who may not see both Projects one sentence, whatever the reason", async () => {
+      for (const arrange of [
+        (h: Host) => h.person(STOP),
+        async (h: Host) => void change(h, COORDINATOR, { markedDoneAt: NOW }),
+        async (h: Host) => setScope(h, AWAY_REMOVED),
+      ]) {
+        const h = host();
+        const id = await propose(h);
+        await arrange(h);
+        const read = (projectId: string) =>
+          h
+            .planner()
+            .readView(windowId, projectId)
+            .proposals.find(({ proposal }) => String(proposal.id) === id)?.approvalBlocked;
+        expect(read(HOME)).toBe(read(AWAY));
+        expect(read(HOME)).not.toBe(PROPOSAL_ONLY_DECLINED);
+        h.shown.delete(AWAY);
+        expect(read(HOME)).toBe(PROPOSAL_ONLY_DECLINED);
+        h.shown.add(AWAY).delete(HOME);
+        expect(read(AWAY)).toBe(PROPOSAL_ONLY_DECLINED);
+      }
+    });
+
+    it.each([
+      ["before the worker is made", (h: Host, close: () => void) => void close(), undefined],
+      [
+        "while the worker is made",
+        (h: Host, close: () => void) => void (h.base.whileCreating = async () => close()),
+        ASSIGNMENT_MODEL_REFUSAL,
+      ],
+    ])("tells a refusal %s to who may see that Project", async (_n, when, saved) => {
+      const h = host();
+      const id = await propose(h);
+      when(h, () => h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`));
+      const { name } = codeProject(AWAY);
+      const refused = await approve(h, id);
+      expect(refused).toMatchObject({ status: "refused", nothingMade: true });
+      expect("message" in refused && refused.message).toContain(`provider rule of ${name}`);
+      expect(h.planner().assignmentProposal(id)?.creationAttempt?.message).toBe(saved);
+      const read = () => {
+        const [entry] = h.planner().readView(windowId, HOME).proposals;
+        return entry?.proposal.creationAttempt?.message;
+      };
+      if (saved !== undefined) expect(read()).toContain(`provider rule of ${name}`);
+      h.shown.delete(AWAY);
+      expect(read()).toBe(saved);
+      const again = await approve(h, id);
+      expect("message" in again && again.message).toBe(ASSIGNMENT_MODEL_REFUSAL);
     });
 
     it("says in both Projects' lists that the host places it, and not for work at home", async () => {
@@ -1359,6 +1449,44 @@ describe("a proposal for work in another Project", () => {
         expect((await decideAs(h, id, "decline-planner-work-proposal")).status).toBe("declined");
       },
     );
+
+    it("records the repair as the host's own act, whoever reads the list", async () => {
+      const h = making(() => ({ commit: never }));
+      const id = await propose(h);
+      void approve(h, id);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      h.restart();
+      expect(entryOf(h, id).proposal.creationAttempt?.status).toBe("failed");
+      const last = h.connection
+        .prepare(
+          "SELECT actor_kind AS actor FROM event_journal WHERE aggregate_id = ? ORDER BY global_sequence DESC LIMIT 1",
+        )
+        .get(id) as { readonly actor: string };
+      expect(last.actor).toBe("system");
+    });
+
+    it("tries the repair again on the next sweep when one could not be read", async () => {
+      const h = making(() => ({ commit: never }));
+      const id = await propose(h);
+      void approve(h, id);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const { unsettledApprovals } = h.base.ports;
+      let asked = 0;
+      Object.assign(h.base.ports, {
+        unsettledApprovals: () => {
+          asked += 1;
+          if (asked === 1) throw new Error("The store is busy.");
+          return unsettledApprovals?.() ?? [];
+        },
+      });
+      h.restart();
+      await h.coordinator().sweep();
+      expect(h.planner().assignmentProposal(id)?.creationAttempt?.status).toBe("creating");
+      await h.coordinator().sweep();
+      expectReturned(h, id, undefined, h.planner().assignmentProposal(id));
+      await h.coordinator().sweep();
+      expect(asked).toBe(2);
+    });
 
     const again: typeof endings = [
       [

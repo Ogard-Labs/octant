@@ -4611,6 +4611,7 @@
   "This build does not report where Octant's keys are held.": "Dieser Build meldet nicht, wo Octants Schlüssel liegen.",
   "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.": "Dieser Build hat kein Firebase-Projekt und kann keine Mitteilungen empfangen. Installiere den aktuellen internen Android-Build.",
   "This build was made without notifications. Install the current TestFlight build.": "Dieser Build hat keine Mitteilungen. Installiere den aktuellen TestFlight-Build.",
+  "This can't be approved now, only declined.": "Dies kann jetzt nicht genehmigt, nur abgelehnt werden.",
   "This checkout has no commit yet, so a branch cannot start from one. Commit here first.": "Dieser Checkout hat noch keinen Commit, daher kann davon kein Branch starten. Committe zuerst hier.",
   "This checkout has the uncommitted changes listed below. Commit them, or stash them before switching. Nothing is committed or discarded without a choice.": "Dieser Checkout hat die unten aufgeführten nicht committeten Änderungen. Committe oder stashe sie vor dem Wechsel. Ohne deine Wahl wird nichts committet oder verworfen.",
   "This checkout is not on a branch, so there is nothing to push.": "Dieser Checkout ist auf keinem Branch, daher gibt es nichts zu pushen.",

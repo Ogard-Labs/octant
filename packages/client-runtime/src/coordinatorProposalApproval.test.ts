@@ -1,8 +1,13 @@
-import { decodeThreadWithCheckout, type CodePlannerView } from "@octant/contracts";
+import {
+  decodeThreadWithCheckout,
+  PROPOSAL_ONLY_DECLINED,
+  type CodePlannerView,
+} from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
+  coordinatorProposalApprovalBlock,
   coordinatorProposalPlaceFacts,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
@@ -503,5 +508,18 @@ describe("coordinator proposal batch actions", () => {
       held: false,
     });
     expect(resumed).toEqual({ updated: 1, remaining: 0 });
+  });
+});
+
+describe("why a proposal cannot be approved", () => {
+  const entry = (approvalBlocked: string) => ({ proposal: {}, approvalBlocked }) as never;
+
+  it("says a reason and what is left, and says the reasonless sentence once", () => {
+    expect(coordinatorProposalApprovalBlock(entry("You removed this place."))).toBe(
+      "You removed this place. It can't be approved now, only declined.",
+    );
+    expect(coordinatorProposalApprovalBlock(entry(PROPOSAL_ONLY_DECLINED))).toBe(
+      PROPOSAL_ONLY_DECLINED,
+    );
   });
 });

@@ -65,6 +65,7 @@ interface FixtureOptions {
   readonly threadLifecycle?: ThreadWithCheckout["lifecycle"];
   readonly threadProjectId?: string;
   readonly createThread?: CodePlannerServiceOptions["createThread"];
+  readonly approvalHoldReason?: CodePlannerServiceOptions["approvalHoldReason"];
   readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
   readonly isMarkedWithOutsideContent?: (threadId: string) => boolean;
   readonly rechooseAsBuilder?: CodePlannerServiceOptions["rechooseAsBuilder"];
@@ -130,6 +131,9 @@ function fixture(options?: FixtureOptions): {
         return { kind: "thread-created", thread: createdThread };
       }),
     isMarkedWithOutsideContent: options?.isMarkedWithOutsideContent ?? (() => false),
+    ...(options?.approvalHoldReason === undefined
+      ? {}
+      : { approvalHoldReason: options.approvalHoldReason }),
     ...(options?.rechooseAsBuilder === undefined
       ? {}
       : { rechooseAsBuilder: options.rechooseAsBuilder }),
@@ -608,6 +612,42 @@ describe("planner work proposals", () => {
     ).toMatchObject({ status: "refused" });
     expect(createThread).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["before the person approved", true, undefined],
+    ["while the worker was made", false, { reason: "You stopped the coordinator." }],
+  ])(
+    "reads whether to hold failed work from a coordinator that ended %s",
+    async (_name, before, held) => {
+      let ended = before;
+      const world = fixture({
+        approvalHoldReason: () => (ended ? "You stopped the coordinator." : undefined),
+        createThread: async () => {
+          ended = true;
+          return {
+            kind: "creation-not-started",
+            failure: decodeCheckoutThreadFailure({ category: "invalid", message: "Git refused." }),
+          } as never;
+        },
+      });
+      world.createdThreads.set(ids.thread, {
+        ...world.createdThreads.get(ids.thread),
+        coordinator: true,
+      } as never);
+      const proposed = world.service.proposeForCoordinator(threadId, draft);
+      if (proposed.status !== "proposed") throw new Error("Expected proposal");
+      await world.service.resolveProposal(windowId, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: proposed.proposal.id,
+        expectedVersion: 1,
+        creation: managedCreation(),
+      });
+      const [entry] = world.service.readView(windowId, ids.project).proposals;
+      expect(entry?.proposal.creationAttempt?.status).toBe("failed");
+      if (held === undefined) expect(entry?.proposal.held).toBeUndefined();
+      else expect(entry?.proposal.held).toMatchObject(held);
+    },
+  );
 
   it("never answers an approval it had on record as a refused request", async () => {
     const world: ReturnType<typeof fixture> = fixture({

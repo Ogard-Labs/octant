@@ -223,8 +223,8 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 
   const scopeWithheldFrom = (threadId: SiblingThreadId): boolean => {
     if (input.holdsCoordinatorScope?.() === true) return false;
-    const reach = input.coordinatorReach?.(String(threadId));
-    return reach === "directs" || reach === "answers";
+    // One answer for all three, so the turn does not learn which is closed.
+    return input.coordinatorReach?.(String(threadId)) !== undefined;
   };
 
   const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {

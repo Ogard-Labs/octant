@@ -4608,6 +4608,7 @@
   "This build does not report where Octant's keys are held.": "Denne build oplyser ikke, hvor Octants nøgler opbevares.",
   "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.": "Denne build er lavet uden et Firebase-projekt, så den kan ikke modtage notifikationer. Installer den nyeste interne Android-build.",
   "This build was made without notifications. Install the current TestFlight build.": "Denne build er lavet uden notifikationer. Installer den nyeste TestFlight-build.",
+  "This can't be approved now, only declined.": "Dette kan ikke godkendes nu, kun afvises.",
   "This checkout has no commit yet, so a branch cannot start from one. Commit here first.": "Checkoutet har endnu intet commit, så en branch kan ikke startes fra et. Commit her først.",
   "This checkout has the uncommitted changes listed below. Commit them, or stash them before switching. Nothing is committed or discarded without a choice.": "Checkoutet har de ændringer uden commit, der vises nedenfor. Commit dem, eller stash dem, før du skifter. Intet committes eller kasseres, uden at du vælger det.",
   "This checkout is not on a branch, so there is nothing to push.": "Checkoutet er ikke på en branch, så der er intet at pushe.",

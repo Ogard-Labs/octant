@@ -2,6 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCheckoutThreadCommand,
   decodeCodeOperationCommand,
+  PROPOSAL_ONLY_DECLINED,
   type CheckoutThreadCommand,
   type CheckoutThreadCommandResult,
   type CodeEvidenceReference,
@@ -70,6 +71,7 @@ export type CoordinatorProposalApproval =
 export function coordinatorProposalApprovalBlock(
   entry: CoordinatorProposalEntry,
 ): string | undefined {
+  if (entry.approvalBlocked === PROPOSAL_ONLY_DECLINED) return PROPOSAL_ONLY_DECLINED;
   if (entry.approvalBlocked !== undefined) {
     return `${entry.approvalBlocked} It can't be approved now, only declined.`;
   }

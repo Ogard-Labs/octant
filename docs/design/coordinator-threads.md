@@ -295,7 +295,7 @@ home Project alone, as every coordinator did before scopes existed.
   - A person who presses Resume on a held queue raises no message in it. One
     press covers words the person did not write, so each message holds the least
     of its own origin and that person's.
-  - A person who edits a queued message, or steers or resumes a helper, can only
+  - A person who edits a queued message, or steers, retries or resumes a helper, can only
     lower the origin it had. The words are then from both, so it holds the least
     of the two.
   - A worker a person moves to a fallback model starts again with the standing
@@ -454,9 +454,12 @@ home Project alone, as every coordinator did before scopes existed.
   notice, as in one Project. An agent turn, a restricted device and a
   grant gain nothing from this. Any other window needs to show the destination
   Project. The host asks again whether the work may go there. It then takes
-  the base branch and remote from the Project, names the worker's branch by that
-  Project's own prefix past the names taken there, and takes a folder only from
-  the proposal. It ignores what the approving client sent for any of them. The
+  the remote from the Project and starts from the base branch the proposal showed,
+  also when that Project's checkout has moved to another branch since. When that
+  branch is gone, nothing is made and the reason says so. The host names the
+  worker's branch by that Project's own prefix past the names taken there, and takes
+  a folder only from the proposal. When it could not read those names and Git
+  refuses the branch, the work goes back to the person with that reason. It ignores what the approving client sent for any of them. The
   worker always gets a worktree of its own there. At home the person may choose
   another folder in the review, and one outside the scope is refused. An
   approval the host refuses leaves the proposal undecided.
@@ -470,7 +473,9 @@ home Project alone, as every coordinator did before scopes existed.
   coordinator since. The proposal is on hold when the
   coordinator was stopped, marked Done or archived meanwhile, or the place was
   taken out, also when the person undid that since. The host reads that from what is
-  on record, so a restart changes nothing. An approval that ended before the
+  on record, so a restart changes nothing. When it could not read or settle one of
+  them, it tries again on its next look. Such a repair is recorded as the host's own
+  act, whoever happens to read the list. An approval that ended before the
   host began to make anything is recorded as failed too. This holds for every
   coordinator's proposal. A planner's
   proposal still waits for a person to look.
@@ -489,6 +494,10 @@ home Project alone, as every coordinator did before scopes existed.
   unavailable, the card, the row and the review say why. A proposal on hold
   gives its reason and offers **Resume**. One left by a thread that no longer
   coordinates, or whose place was taken out, can only be declined, and says so.
+  The reason is for a reader who may see both the coordinator's Project and the
+  one the work goes to. Any other reader hears only that it can't be approved now.
+  A refusal is saved without the name of the Project whose provider rule it came
+  from, and only a reader who may see that Project is told the name.
   The thread keeps the cards it left after **Stop coordinating**, without the
   delegation plan. The Project overview lists them also when that thread is Done
   or archived.
