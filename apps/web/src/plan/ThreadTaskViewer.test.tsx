@@ -57,7 +57,7 @@ describe("ThreadTaskViewer", () => {
   it("opens compact task progress and manages an approved step", async () => {
     const user = userEvent.setup();
     const setStepStatus = vi.fn(async () => true);
-    render(<ThreadTaskViewer controller={controller({ setStepStatus })} />);
+    render(<ThreadTaskViewer turnRunning={false} controller={controller({ setStepStatus })} />);
 
     const trigger = screen.getByRole("button", { name: /^Show task progress/ });
     expect(trigger).toHaveTextContent("Step 2 / 3");
@@ -82,6 +82,7 @@ describe("ThreadTaskViewer", () => {
     const user = userEvent.setup();
     render(
       <ThreadTaskViewer
+        turnRunning={false}
         changedFiles={{ kind: "observed", changedPathCount: 3, freshness: "stale" }}
         controller={controller()}
       />,
@@ -100,6 +101,7 @@ describe("ThreadTaskViewer", () => {
     const user = userEvent.setup();
     render(
       <ThreadTaskViewer
+        turnRunning={false}
         changedFiles={{
           kind: "observed",
           changedPathCount: 4,
@@ -126,6 +128,7 @@ describe("ThreadTaskViewer", () => {
   it("does not invent insertion or deletion totals when the observation omitted them", () => {
     render(
       <ThreadTaskViewer
+        turnRunning={false}
         changedFiles={{ kind: "observed", changedPathCount: 1, freshness: "fresh" }}
         controller={controller()}
       />,
@@ -139,7 +142,7 @@ describe("ThreadTaskViewer", () => {
   });
 
   it("omits a changed-file count when the host supplied none", () => {
-    render(<ThreadTaskViewer controller={controller()} />);
+    render(<ThreadTaskViewer turnRunning={false} controller={controller()} />);
 
     const trigger = screen.getByRole("button", { name: /^Show task progress/ });
     expect(trigger).toHaveTextContent("Step 2 / 3");
@@ -147,11 +150,25 @@ describe("ThreadTaskViewer", () => {
     expect(trigger).not.toHaveTextContent("changed");
   });
 
+  it("draws an open step as under way only while a turn runs", () => {
+    const { container, rerender } = render(
+      <ThreadTaskViewer turnRunning controller={controller()} />,
+    );
+    expect(container.querySelector("svg.octant-icon-loader-circle")).not.toBeNull();
+
+    rerender(<ThreadTaskViewer turnRunning={false} controller={controller()} />);
+    expect(container.querySelector("svg.octant-icon-loader-circle")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Show task progress/ })).toHaveTextContent(
+      "Step 2 / 3",
+    );
+  });
+
   it("lets the reader approve a proposed task plan", async () => {
     const user = userEvent.setup();
     const approve = vi.fn(async () => true);
     render(
       <ThreadTaskViewer
+        turnRunning={false}
         controller={controller({
           approve,
           plan: plan({ status: "proposed", approvedRevisionId: undefined }),
@@ -168,7 +185,9 @@ describe("ThreadTaskViewer", () => {
   });
 
   it("renders nothing without an active plan", () => {
-    const { container } = render(<ThreadTaskViewer controller={controller({ plan: null })} />);
+    const { container } = render(
+      <ThreadTaskViewer turnRunning={false} controller={controller({ plan: null })} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

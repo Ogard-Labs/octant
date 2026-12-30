@@ -13059,6 +13059,69 @@ describe("FolderlessThreadService provider session recovery", () => {
     await expect(running).resolves.toMatchObject({ kind: "turn-created" });
   });
 
+  it("leaves a turn the stopping host cuts off for the next start instead of recording it as ended", async () => {
+    const queue = Effect.runSync(Queue.unbounded<never>());
+    let releaseSend!: () => void;
+    const sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    const driver = {
+      acquire: () =>
+        Effect.succeed({
+          subscribe: Effect.succeed(Stream.fromQueue(queue)),
+          start: (input: { readonly sessionId: string }) =>
+            Effect.succeed({ sessionId: input.sessionId }),
+          send: (input: { readonly sessionId: string }) =>
+            Effect.gen(function* () {
+              yield* Queue.offer(queue, {
+                kind: "text-delta",
+                sessionId: input.sessionId,
+                text: "Fixture response",
+              } as never);
+              yield* Effect.promise(() => sendGate);
+              return yield* Effect.fail({
+                category: "interrupted",
+                message: "The provider session closed.",
+              } as const);
+            }),
+          interrupt: () => Effect.void,
+          stop: () => Effect.void,
+          answerApproval: () => Effect.void,
+          answerUserInput: () => Effect.void,
+          answerTool: () => Effect.void,
+        }),
+    } as unknown as ProviderDriver;
+    const { service } = openFixture({ driver });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Keep active provider session",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+
+    const running = service.execute({
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Keep this turn active",
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "streaming",
+    );
+
+    // The host closes its agents while the journal still takes writes.
+    service.holdForShutdown();
+    releaseSend();
+    await running.catch(() => undefined);
+    // The next start counts the turn as one its restart cut off.
+    await vi.waitFor(async () =>
+      expect(await service.reapStaleProviderSessions({ staleAfterMs: 0 })).toMatchObject({
+        reaped: 1,
+        cutOff: [{ threadId: created.thread.id }],
+      }),
+    );
+  });
+
   it("interrupts a stale streaming attempt while retaining its resume cursor", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({

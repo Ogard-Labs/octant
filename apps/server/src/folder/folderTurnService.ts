@@ -1090,6 +1090,7 @@ export class FolderTurnService {
   readonly #contextHarness: ContextHarnessService | undefined;
   readonly #safeInputBudgetTokens: number;
   readonly #liveUpdates: FolderTurnLiveStore;
+  #heldForShutdown = false;
   readonly #usageStore: FolderTurnUsageStore | undefined;
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #toolCallRecorders: ThreadToolCallRecorders | undefined;
@@ -3897,6 +3898,15 @@ export class FolderTurnService {
   }
 
   /**
+   * From now on a turn that fails is one the stopping host cut off by closing
+   * its agent. Its record stays running, as a crash leaves it, so the next
+   * start finds it cut off by the restart and continues it.
+   */
+  holdForShutdown(): void {
+    this.#heldForShutdown = true;
+  }
+
+  /**
    * Octant Shield's decision on an approval a folder thread's own tools asked
    * for (the Octant Harness's), shown as a review row on its running turn.
    */
@@ -5348,6 +5358,16 @@ export class FolderTurnService {
     },
     stageProjection?: (apply: () => void) => void,
   ): boolean {
+    // A usage limit and a withdrawn admission are ends of their own, which the
+    // next start must read as such.
+    if (
+      this.#heldForShutdown &&
+      update.status === "failed" &&
+      update.failure?.usageLimit === undefined &&
+      update.failure?.cause !== "admission-withdrawn"
+    ) {
+      return false;
+    }
     const latest = this.#projection.lookup(turn.requestId) ?? turn;
     const updatedAt = decodeTimestamp(this.#clock());
     const response = update.response ?? latest.response;

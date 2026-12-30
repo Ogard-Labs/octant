@@ -43,6 +43,9 @@ request step whose outcome is unknown, or a tool call that may change something
 and has no record of finishing, which the notice names by its tool), or its provider
 cannot resume it. Only a held thread shows this notice (maintainer request,
 2026-11-12; [Journal and replay](journal-and-replay.md#diagnostics-recovery-and-reads)).
+A turn that ends because the stopping host closed its agent is cut off in the
+same way, in Chat, Work and Code alike: it is not recorded as failed, so the next
+start continues it, or holds it after a person's own Quit.
 
 The server tracks turn start and settlement for every provider through the
 existing session journal; routing and advisor behavior remain provider-specific.
