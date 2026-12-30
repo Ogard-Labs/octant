@@ -7,6 +7,11 @@ thread. A routine keeps its explicit approval and saved authority. A wait for a
 settled thread reads settlement or a legacy manual mark. A wait for a turn
 to finish reads the turn result independently.
 
+## Decided
+
+- On the phone, Automations is a place of its own, beside To-dos and Usage. It lists every connected computer's automations together (2026-12-26).
+- A stopped automation is "turned on again", on the computer, the phone and in the host's own answers. Re-arm is a word of this document (2026-12-28).
+
 ## Routines and the Automation Center
 
 The Automation Center opens on Automations. Its header offers a switch between
@@ -14,18 +19,14 @@ Automations and [Workflows](workflows.md#the-workflows-page) when the shell
 supplies that page and Workflows is enabled. While off, Workflows stays hidden
 unless the person explicitly opens a run or workflow history. Routines and
 their schedules keep working either way. The "New automation" control belongs
-to Automations alone. It stands before the switch, so the switch ends on the header's right
-edge on both tabs and stands still between them; on Workflows the control is
-absent. Held there unseen, it left a 150px hole after the switch. The page
-title names the page the switch shows, Automations or Workflows: "Automations"
-over the Workflows page read as the wrong page.
+to Automations alone. The page title names the page that is open.
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt
 on a trigger: once, every N minutes (1 minute to 30 days; the scheduler
 polls every 60 seconds, so a shorter interval could not be kept), weekly at a
-local time in an IANA time zone, or matching file arrivals in a local Work
-Project (Work and `new-thread` only). A routine targets a Chat, Work, or Code
+local time in an IANA time zone, or matching file arrivals in a local Work or Code
+Project. A routine targets a Chat, Work, or Code
 Project; a Work or Code routine may target a Project on a registered server,
 whose turn runs there as a person-started turn would
 ([Server Projects: Routines](server-projects.md#routines)). A **Chat routine** keeps Chat's authority, since a Chat thread has no
@@ -369,9 +370,7 @@ host that could miss the handoff evidence.
   room (a busy computer can reach the bound at about five deliveries a minute);
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
-  recent deliveries with timestamps and outcomes, newest first: the five
-  newest, with **Show all** for the rest, so what the routine is set to is not
-  pushed below fifty rows. Each row says what came of its delivery for this
+  recent deliveries with timestamps and outcomes, newest first, a few at a time with a way to the rest. Each row says what came of its delivery for this
   routine (2026-12-29): it started a run, waits to run, is held for review, was
   left out by a condition, the maximum age, the replay key or the folding,
   came before the first check, or was refused, with the reason. The host works
@@ -388,13 +387,12 @@ host that could miss the handoff evidence.
   routine lets wait, which stopped it. So does every accepted one from an older
   host, and opening one says it has started no run so far. Where the list
   cannot be read, or names no result, the page says what leaves deliveries out
-  once it counts any. Refresh stands on the Events part's line. Opening one shows its method,
+  once it counts any. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only. Without a started run it says
-  under **What came of it** why there is none. The dialog uses the available
-  desktop width. The request body and run prompt have separate labels and
-  each block scrolls horizontally within the dialog so the text keeps its lines
+  why there is none. The request body and the run prompt are told apart, and
+  the text keeps its lines
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
   its source left out while it watched since it was last armed (a creation
   or a re-arm starts the count again); the count is rebuilt from the
@@ -504,9 +502,7 @@ host that could miss the handoff evidence.
   due, also behind a full history (2026-12-28). Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
-  Re-arm is this document's word. The computer, the phone and the host's own answers say
-  that a stopped automation is turned on again, and the button reads **Review and turn on
-  again** (2026-12-28).
+
   Explicit Review/Re-arm requires current source and Project authority from a
   local window or a device the host's own person paired,
   no active run, and the displayed definition version. It skips held events,
@@ -585,6 +581,7 @@ host that could miss the handoff evidence.
   the source CI link for the same Project/repository/branch before another fix
   is drafted. The older check rollup has no workflow-attempt identity, so the
   card labels this as branch correlation, never proof that one job is repaired.
+
 - **Run Retry.** A person may retry a failed, interrupted or cancelled run of
   an unchanged enabled routine. This creates a new ordinary manual run linked
   to the original and retains its file/event receipt. It never resets the
@@ -868,10 +865,10 @@ host that could miss the handoff evidence.
   tool step (the routine's id, name, schedule, first run, and whether it is
   paused), in a Work thread's recorded steps and a Code thread's operation
   events alike, and nowhere else: no tool input or output is captured. Every
-  client draws the same **Created automation** card under the turn from it,
+  client shows the same receipt in the thread from it,
   saying paused or scheduled and opening the routine in Automation Center
-  where the host can (the phone shows the card without Open). The desktop and
-  web thread's Environment lists the routine in its Routines row, paused or
+  where the host can (the phone shows it without Open). The desktop and
+  web thread's Environment lists the routine among its automations, paused or
   not, as it lists any routine made from the thread. The phone has no
   Environment, so its thread details show a **Scheduled** list of the
   automations the thread set up (name, schedule, and whether it is paused)
@@ -880,11 +877,9 @@ host that could miss the handoff evidence.
   built, maintainer request, 2026-12-26), under the same checks: the host
   refuses a device paired below Full, or by someone else, exactly what it
   refused before, and the phone shows the host's own reason.
-  **On the phone.** Automations is a place of the phone app beside To-dos and
-  Usage (maintainer request, 2026-12-26). It lists every connected computer's
-  automations together, grouped by Needs you, Running, Scheduled, Paused,
-  Finished and Archived, with the schedule, the next run and the last result
-  on each row, and filters by words, status and computer. One automation
+  **On the phone.** Automations lists every connected computer's
+  automations together, grouped by state, with the schedule, the next run and the last result
+  of each, and filters by words, status and computer. One automation
   shows its schedule, task, where it runs, its access and its runs, opens a
   run's thread, and offers Run now, Send now, Cancel run, Pause, Resume, Edit
   and Archive, which asks first. The phone's form builds the same definition
@@ -914,8 +909,8 @@ host that could miss the handoff evidence.
   an approval-gated profile that allows that model, the thread's own when it
   qualifies and the host's own when no saved one does) and creates it through the ordinary create command as the
   confirming principal, so every ceiling and revalidation above applies
-  unchanged: filesystem and tools only, no network or subagents, Work without
-  shell or Git, Code asking first, and session-only permission kept
+  unchanged: filesystem, shell, Git and tools (tools alone in Chat), no network or subagents,
+  asking first, and session-only permission kept
   session-only in both the authority receipt and the execution profile each
   run's thread is created from. A thread that left its Project, an archived
   thread, or an unavailable checkout refuses at confirm and creates nothing; a
@@ -1061,8 +1056,8 @@ host that could miss the handoff evidence.
   the heading; a turn from before that record takes it from the run's journaled
   dispatch intent. It is made two ways, both through the create path above as a
   person's principal: the agent proposes it with `octant_propose_routine`
-  (trigger `follow-up`: an instant and a prompt) and the person confirms the
-  chip, or the person sets it up from the thread with
+  (trigger `follow-up`: an instant and a prompt), which waits for the person's
+  confirmation in Plan, in Chat and under Strict as said above, or the person sets it up from the thread with
   `POST /api/automations/follow-ups` (`schedule-follow-up`: thread, time,
   prompt), which builds the definition from the thread's live facts exactly as
   a confirmed proposal does. A Chat thread in a Chat Project may have one too
@@ -1335,9 +1330,9 @@ host that could miss the handoff evidence.
 - **Turning one off.** Pause stops future occurrences; Resume restarts from the
   next occurrence; Archive ends the routine and keeps its history (there is no
   delete). Cancel stops a run before its first turn starts; afterwards the
-  thread's own interrupt applies. A thread's agent may ask for a pause or an
-  archive of its own routine under the routine tools above; only the person's
-  confirmation does it.
+  thread's own interrupt applies. A thread's agent may pause or
+  archive its own routine under the routine tools above: at once outside
+  Strict, and under Strict only when the person confirms it.
 
 ## Wake-ups a thread's agent schedules
 

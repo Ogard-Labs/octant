@@ -166,9 +166,11 @@ delivery progress.
    within the approved scope.
 3. Edit the owning specification in place in the same PR as the implementation,
    and update [Architecture](../architecture.md) when a system boundary or
-   major product decision changes. Before implementation starts, draft and
-   discuss the proposed rule in the Linear issue that owns the outcome; do not
-   open a spec-only PR. State the effective rule and the reason for a
+   major product decision changes. For a change of authority, data or lifecycle,
+   draft the rule in the Linear issue before implementation starts. For a visual
+   change, try it first ([Design rounds](../../CONTRIBUTING.md#design-rounds)),
+   then write the outcome as the rule. A change of rules the maintainer asks for
+   may be a pull request of its own. State the effective rule and the reason for a
    consequential tradeoff. Update conflicting summaries or replace them with
    links to the owner.
 4. Update affected user-guide pages in a companion PR in
@@ -196,20 +198,27 @@ Examples:
 Create a topic file only when an existing owner is too broad to explain the
 behavior clearly. Organize it by the questions a contributor needs answered:
 
-- **Current behavior or approved design:** what the user or caller can rely on.
+- **Rules:** what the user or caller can rely on: behavior, principles, floors and
+  what the maintainer has decided, whether it stands under Decided or is marked in
+  the text.
+- **Today:** at most a short description of the current screen, which anyone may
+  change with the screen.
 - **Constraints:** authority, persistence, lifecycle, and accessibility boundaries.
 - **Rationale:** reasons and tradeoffs that are not obvious from the rule.
 - **Verification:** relevant behavior tests, source entry points, and manual checks.
 
 Add a row for it to the appropriate domain table above.
 
-Keep topic specifications focused on current built behavior, invariants, and
-rationale; track planned, unfinished, and unstarted work in Linear rather than
-accumulating status checklists in prose. New unapproved ideas stay in Linear
-planning until the maintainer chooses them; they do not become constraints on
-unrelated work.
+Keep topic specifications to outcomes, invariants and short reasons. Leave out
+pixel values, exact words and lists of what stands on a screen, unless the
+maintainer decided that value, word or list. Track planned, unfinished, and
+unstarted work in Linear rather than accumulating status checklists in prose. New
+unapproved ideas stay in Linear planning until the maintainer chooses them; they
+do not become constraints on unrelated work. A description of how a screen happens
+to look today is no constraint either.
 
-Git and the PR preserve routine change history. Do not write decision records
+Git and the PR preserve routine change history. Do not write decision records (a
+file's **Decided** list is part of its specification, not a record)
 and do not recreate `docs/design/decisions.md`: the former archive in
 `docs/legacy/decisions/` is closed and has no authority. When a durable
 tradeoff needs its alternatives or measurements preserved (journal authority,
@@ -221,10 +230,11 @@ any active document that cites the archive, and recreating
 
 ## Missing rules
 
-When a task exposes a rule missing from a current specification, inspect the
-relevant code and tests. Preserve authority and data-integrity constraints,
-resolve the rule under the current request, and record the rule in its owning
-specification in that same change. Escalate only a consequential choice the
+When a task exposes a missing rule about authority, data or safety, inspect the
+relevant code and tests, preserve authority and data-integrity constraints, and
+record the rule in its owning specification in that same change. A missing visual
+rule is not a gap: decide for the screen at hand, and write nothing unless the
+maintainer decides it or three screens need the same answer. Escalate only a consequential choice the
 evidence and request do not settle.
 
 ## Verification and completion
