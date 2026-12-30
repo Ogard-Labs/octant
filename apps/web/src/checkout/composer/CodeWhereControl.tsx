@@ -23,8 +23,10 @@ export interface CodeWhereControlProps {
   readonly startOpen?: boolean;
   readonly workspace: NewThreadWorkspace;
   readonly onWorkspaceChange: (workspace: NewThreadWorkspace) => void;
-  /** The branch the Project's checkout is on, or the base a new worktree starts from. */
+  /** The base a new worktree starts from, and the checkout's own branch where nothing else names it. */
   readonly branch: string;
+  /** The branch the Project's checkout is on. A pick for a new worktree does not move it. */
+  readonly checkoutBranch?: string | undefined;
   /** The branch a new worktree will be created on. */
   readonly worktreeBranch: string;
   readonly projectRoot?: string;
@@ -105,7 +107,8 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
   const subfolder =
     props.subfolderName === undefined || props.subfolderName === "." ? "" : props.subfolderName;
   const subfolderUsable = props.subfolderValid !== false;
-  const place = worktree ? `New worktree · from ${props.branch}` : props.branch;
+  const checkoutBranch = props.checkoutBranch ?? props.branch;
+  const place = worktree ? `New worktree · from ${props.branch}` : checkoutBranch;
   const label = [
     place,
     ...(subfolder === "" ? [] : [subfolder]),
@@ -161,7 +164,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
               </WherePart>
             ) : null}
             <WherePart icon={GitBranch}>
-              {worktree ? `From ${props.branch}` : props.branch}
+              {worktree ? `From ${props.branch}` : checkoutBranch}
             </WherePart>
             {subfolder === "" ? null : <WherePart icon={FolderInput}>{subfolder}</WherePart>}
             {subfolderUsable ? null : (
@@ -189,7 +192,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           {CHOICES.map((candidate) => {
             const value =
               candidate.id === "current-checkout"
-                ? `On ${props.branch}`
+                ? `On ${checkoutBranch}`
                 : `Own branch, from ${props.branch}`;
             const Icon = candidate.icon;
             return (
@@ -230,8 +233,8 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
               Branch
             </span>
             <span className="code-where__row-value">
-              <span className="code-where__row-value-text" title={props.branch}>
-                {props.branch}
+              <span className="code-where__row-value-text" title={checkoutBranch}>
+                {checkoutBranch}
               </span>
             </span>
           </div>
