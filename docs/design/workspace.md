@@ -3841,7 +3841,9 @@ When the person selects computers, it reads, lists and names only those
   newest first, and say the Board's own state: the same derivation, the same
   marks and counts, and beside a title only what its group leaves out (what it
   asks, that it was cut off, that it is catching up, that it waits for its
-  agents). A heading with no row is
+  agents), on a line of its own under the title. A finished thread the Inbox
+  lists because its reply asked something stands under Needs you here too, with
+  what it asks. A heading with no row is
   not drawn. A
   heading's count stands 8px after its name, as a Home section's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row
@@ -3865,7 +3867,9 @@ When the person selects computers, it reads, lists and names only those
   asking window or device already lists there
   ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
-  read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
+  read that run; elsewhere the agents of one thread in one state are one row named
+  by that thread and counted ("3 agents for Check the board papers"), since rows
+  that all read "Agent" could not be told apart. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
   paired computer opens in that computer's Code start screen, as under "On your
   other computers"; a Work or Chat thread there cannot be shown by that screen,
@@ -4599,9 +4603,10 @@ composer at its foot told a person nothing (maintainer request, 2026-12-26). Onc
 has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**. The card shows nothing when nothing
-asks and nothing works. Its counts are Active work's own, with one addition: a
-finished thread the Inbox lists because its reply asked something stands under
-**Needs you**, so the two never disagree. These are the facts the window already reads for
+asks and nothing works. Its rows and counts are Active work's own, a finished thread
+whose reply asked something under **Needs you** included, so Navigator, the
+Agents page and the Inbox never disagree. A group that has more rows than it
+shows says how many are left ("1 more in Agents") and opens them. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each asking thread on this computer also offers **Pin**, which

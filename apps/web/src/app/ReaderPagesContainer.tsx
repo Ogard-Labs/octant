@@ -22,6 +22,7 @@ import type { RefreshTicks } from "../host/usePairedComputerReads";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
+import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
@@ -227,6 +228,8 @@ export interface ReaderPagesContainerProps {
   readonly isNarrow: boolean;
   /** The computers this window is paired with, for the Agents page's active work. */
   readonly computerSnapshots: ActiveWorkHostsInput["snapshots"];
+  /** What the Inbox lists as waiting, so the Agents page files a thread as it does. */
+  readonly activeWorkInbox: ActiveWorkWaiting;
   readonly hostFederationTransports?: HostFederationTransports;
   /** Each start of the window's existing refresh of its paired computers. */
   readonly pairedRefreshTicks: RefreshTicks;
@@ -644,7 +647,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       automationCatalogSource?.defaultModels,
     ],
   );
-  const { onOpenPairedComputerThread } = props;
+  const { activeWorkInbox, onOpenPairedComputerThread } = props;
   const pairedRevision = useSyncExternalStore(
     props.pairedRefreshTicks.subscribe,
     props.pairedRefreshTicks.read,
@@ -667,6 +670,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const activeWork = useMemo<ActiveWorkViewProps>(
     () => ({
       hosts: activeWorkHosts,
+      inbox: activeWorkInbox,
       settleListed,
       canOpen: canOpenActiveWork,
       onOpen: (host, row) => {
@@ -685,7 +689,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         actions.startNewThread();
       },
     }),
-    [actions, activeWorkHosts, onOpenPairedComputerThread, settleListed],
+    [actions, activeWorkHosts, activeWorkInbox, onOpenPairedComputerThread, settleListed],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.

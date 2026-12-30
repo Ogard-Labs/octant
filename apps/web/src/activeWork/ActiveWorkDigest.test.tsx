@@ -1,5 +1,6 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -78,9 +79,14 @@ describe("the active-work digest", () => {
     });
     render(
       <ActiveWorkDigest
-        alsoWaiting={(_host, { threadId }) => threadId === id("35")}
+        inbox={{ waiting: [{ source: "code", threadId: id("35"), asks: "Which one?" }] }}
         canOpen={() => true}
-        hosts={[host([asked, row({ ...asked, threadId: id("36"), title: "Plain answer" })])]}
+        hosts={[
+          {
+            ...host([asked, row({ ...asked, threadId: id("36"), title: "Plain answer" })]),
+            hostId: String(LOCAL_HOST_ID),
+          },
+        ]}
         onOpen={vi.fn()}
         whole
       />,
@@ -88,8 +94,35 @@ describe("the active-work digest", () => {
 
     const needsYou = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(within(needsYou).getByText("Build times")).toBeVisible();
+    expect(within(needsYou).getByText("Which one?")).toBeVisible();
     const finished = screen.getByRole("region", { name: "Finished (1)" });
     expect(within(finished).getByText("Plain answer")).toBeVisible();
+  });
+
+  it("says how many rows a group leaves to the Agents page, and opens it", async () => {
+    const user = userEvent.setup();
+    const onShowAll = vi.fn();
+    const rows = ["51", "52", "53", "54", "55"].map((tail) =>
+      row({
+        threadId: id(tail),
+        title: `Ask ${tail}`,
+        board: { status: "waiting", reason: "decision-pending" },
+      }),
+    );
+    render(
+      <ActiveWorkDigest
+        canOpen={() => true}
+        hosts={[host(rows)]}
+        onOpen={vi.fn()}
+        onShowAll={onShowAll}
+        whole
+      />,
+    );
+
+    const needsYou = await screen.findByRole("region", { name: "Needs you (5)" });
+    expect(within(needsYou).getAllByRole("listitem")).toHaveLength(4);
+    await user.click(within(needsYou).getByRole("button", { name: "1 more in Agents" }));
+    expect(onShowAll).toHaveBeenCalledOnce();
   });
 
   it("offers to pin an asking row only where the surface says the desk can hold it", async () => {

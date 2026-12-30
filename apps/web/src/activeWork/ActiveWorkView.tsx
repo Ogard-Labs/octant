@@ -26,6 +26,13 @@ import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import {
+  activeWorkAsk,
+  activeWorkTitle,
+  listActiveWork,
+  type ActiveWorkWaiting,
+  type ListedActiveWork,
+} from "./activeWorkRows";
 import { useActiveWork, type ActiveWorkHost, type ActiveWorkReading } from "./useActiveWork";
 
 /** Rows a section shows before Show all, so a long idle list stays below what needs the person. */
@@ -38,14 +45,9 @@ const KIND_LABEL: Readonly<Record<ActiveWorkKind, string | undefined>> = {
   "routine-run": "Automation run",
 };
 
-interface ListedRow {
-  readonly host: ActiveWorkHost;
-  readonly row: ActiveWorkRow;
-  /** When the row's work last moved: see {@link ageAt}. */
-  readonly at: string;
-}
-
 export interface ActiveWorkViewProps {
+  /** What the Inbox lists as waiting, so this page files a thread as it does; absent for a paired browser. */
+  readonly inbox?: ActiveWorkWaiting;
   readonly hosts: ReadonlyArray<ActiveWorkHost>;
   /** Whether this window can open a thread of that kind on that computer. */
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
@@ -77,12 +79,7 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
   const readings = useActiveWork(hosts);
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
-  const listed = props.hosts.flatMap((host): ListedRow[] => {
-    const reading = readings.get(host.hostId);
-    return reading?.status === "answered"
-      ? reading.work.rows.map((row) => ({ host, row, at: ageAt(row, listedAt) }))
-      : [];
-  });
+  const listed = listActiveWork(props.hosts, readings, listedAt, props.inbox);
   const reading = props.hosts.some((host) => readings.get(host.hostId)?.status === "loading");
   const notes = props.hosts.flatMap((host) => {
     const note = hostNote(host, readings.get(host.hostId), now);
@@ -94,6 +91,7 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
         <ActiveWorkSection
           canOpen={props.canOpen}
           group={group}
+          inbox={props.inbox}
           key={group}
           now={now}
           onOpen={props.onOpen}
@@ -142,24 +140,14 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
   );
 }
 
-/**
- * A thread the window lists ages by its own last move, as its sidebar row
- * does: the host's time also moves when it only looks at the checkout. A run
- * keeps its own time.
- */
-export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>): string {
-  const listed =
-    row.kind === "thread" || row.kind === "coordinator" ? listedAt.get(row.threadId) : undefined;
-  return listed ?? row.updatedAt;
-}
-
 function isThisComputer(host: ActiveWorkHost): boolean {
   return host.hostId === String(LOCAL_HOST_ID);
 }
 
 function ActiveWorkSection(props: {
   readonly group: ThreadBoardGroup;
-  readonly rows: ReadonlyArray<ListedRow>;
+  readonly rows: ReadonlyArray<ListedActiveWork>;
+  readonly inbox: ActiveWorkWaiting | undefined;
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
@@ -182,10 +170,22 @@ function ActiveWorkSection(props: {
       note={threadBoardGroupNote(props.group)}
     >
       <ul className="page-list">
-        {shown.map(({ host, row, at }) => {
+        {shown.map(({ host, row, at, agents }) => {
           const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
           const item = (
-            <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
+            <ActiveWorkRowItem
+              agents={agents}
+              asks={
+                props.group === "needs-you" && props.inbox !== undefined
+                  ? activeWorkAsk(props.inbox, host, row)
+                  : undefined
+              }
+              at={at}
+              host={host}
+              now={props.now}
+              onOpen={onOpen}
+              row={row}
+            />
           );
           // A paired computer's thread is settled there, as in the sidebar, and
           // a subagent's or a routine's row stands for a run, not for a thread.
@@ -200,7 +200,7 @@ function ActiveWorkSection(props: {
                   onListChanged={props.onSettled}
                   onOpenThread={onOpen}
                   onSettle={props.settleListed({ mode: row.mode, threadId: row.threadId })}
-                  title={row.title ?? "Thread"}
+                  title={activeWorkTitle({ row })}
                 >
                   {(settle) => (
                     <div className="page-row">
@@ -245,17 +245,25 @@ export function ActiveWorkRowItem(props: {
   readonly marked?: boolean;
   /** What the thread asks, in its own words, where this window has read them. */
   readonly asks?: string | undefined;
+  /** How many agents the row stands for; one when absent. */
+  readonly agents?: number | undefined;
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
+  const title = activeWorkTitle({
+    row,
+    ...(props.agents === undefined ? {} : { agents: props.agents }),
+  });
+  // Named by its thread, an agent's row already says both of these.
+  const ownName = row.kind !== "subagent" || row.title !== undefined;
   const progressLine = useMaskedProgressLine(
     row.kind === "coordinator" ? row.coordinatorProgress : undefined,
     props.now,
     { projectId: row.projectId === undefined ? undefined : String(row.projectId) },
   );
   const place = [
-    KIND_LABEL[row.kind],
-    row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
+    ownName ? KIND_LABEL[row.kind] : undefined,
+    row.parentTitle === undefined || !ownName ? undefined : `For ${row.parentTitle}`,
     // A row nothing opens already says which computer to open it on.
     isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
@@ -292,7 +300,7 @@ export function ActiveWorkRowItem(props: {
         state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
         still={row.board.reason !== "executing"}
       />
-      <span className="active-work__title">{row.title ?? "Agent"}</span>
+      <span className="active-work__title">{title}</span>
       <span className="active-work__reason oct-meta">{reason}</span>
       <span className="active-work__facts oct-meta">
         <span className="active-work__facts-text">
@@ -324,20 +332,24 @@ export function ActiveWorkRowItem(props: {
     </OctantButton>
   );
 
-  /** The overview's row: the page list's own, with the place and branch under the title. */
+  /**
+   * The overview's row: the page list's own, with the place and branch under
+   * the title. What the thread asks stands there first, on the title's own
+   * edge: beside the title it took the room of the title.
+   */
   function listRow() {
     const facts = [...place, ...details];
     const words = (
       <>
         <span className="page-row__title">
-          {row.title ?? "Agent"}
+          {title}
+          {reason === undefined ? null : (
+            <span className="active-work__ask oct-meta" title={reason}>
+              {reason}
+            </span>
+          )}
           {facts.length === 0 ? null : <span className="oct-meta">{facts.join(" · ")}</span>}
         </span>
-        {reason === undefined ? null : (
-          <span className="page-row__meta" title={reason}>
-            <span>{reason}</span>
-          </span>
-        )}
         {row.projectName === undefined ? null : (
           <span className="page-row__meta page-row__meta--project">
             <ProjectNamed name={row.projectName} projectId={row.projectId} />
