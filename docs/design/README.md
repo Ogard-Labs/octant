@@ -198,9 +198,10 @@ Examples:
 Create a topic file only when an existing owner is too broad to explain the
 behavior clearly. Organize it by the questions a contributor needs answered:
 
-- **Rules:** what the user or caller can rely on: behavior, principles, floors and
-  what the maintainer has decided, whether it stands under Decided or is marked in
-  the text.
+- **Rules:** what the user or caller can rely on: behavior, principles and floors.
+- **Decided:** what the maintainer has chosen about the look, under that heading or
+  dated in the text. Everyday work keeps the wish, and a design round may replace
+  it ([What binds](../../DESIGN.md#what-binds)).
 - **Today:** at most a short description of the current screen, which anyone may
   change with the screen.
 - **Constraints:** authority, persistence, lifecycle, and accessibility boundaries.

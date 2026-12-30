@@ -13,12 +13,13 @@
   beside the rule, and one about the look in at most two sentences. The history
   of values and earlier versions belongs in the PR. Keep the decision archive closed.
 - A description of how a screen looks is no reason to stop, to ask or to drop a
-  complaint. A maintainer decision or request is, whether it stands under Decided
-  or is marked in the text: keep the wish, or show the maintainer before and after
-  and wait for a yes. A rule about what someone may do, what a person is told
-  before they allow something, keyboard focus, privacy, money, stored data, what
-  is fetched, or when something starts or stops is never changed as part of a
-  visual change. When in doubt, the rule stands.
+  complaint. [What binds](DESIGN.md#what-binds) says what always stays. What the
+  maintainer has decided about the look beyond that is today's choice: everyday
+  work keeps the wish, or shows before and after and waits for a yes, and a
+  [design round](CONTRIBUTING.md#design-rounds) may replace it. A rule about what
+  someone may do, what a person is told before they allow something, keyboard
+  focus, privacy, money, stored data, what is fetched, or when something starts or
+  stops is never changed as part of a visual change. When in doubt, the rule stands.
 - Keep tracker IDs and status out of code, comments, test titles and specifications.
 
 ## Implementation Discipline
@@ -55,9 +56,9 @@
 - For a new restriction with Strict off, document the hard line it protects
   in the owning specification. Otherwise put it behind Strict or a setting
   the person can lift.
-- One visual is locked: what [cards above the composer](DESIGN.md#cards-above-the-composer)
-  names as locked. Ask before changing that or its contract test. No other visual
-  rule or contract test is a lock.
+- No look is locked. The [cards above the composer](DESIGN.md#cards-above-the-composer)
+  change as one family, in a design round. What a card must say, its reading order
+  and its focus are behavior and stay.
 
 ## Testing And Verification
 

@@ -254,9 +254,9 @@ A fault that is fixed leaves a test or a commit message. It does not leave a rul
 A test holds an outcome, measured on the drawn screen or the computed style. No
 test reads a stylesheet as text, or pins a pixel, a class or a full sentence. The
 exception is a sentence that is a promise: what an agent may do, what is deleted,
-what is sent. What is [decided](DESIGN.md#decided), and the locked card, each has
-a test of the wish itself. That test fails in a design round too, and only the
-maintainer's yes to the decision changes it.
+what is sent. What [always stays](DESIGN.md#what-binds) may have a test of the
+wish itself. What is only [decided](DESIGN.md#decided) needs none, and where one
+exists the design round that replaces the wish changes it with the screen.
 
 ### Design rounds
 
@@ -268,27 +268,30 @@ before they are built.
 2. Each screen has a brief: its question, its main action, and what must be
    answered at a glance. A brief guides one round and binds nobody after it.
 3. Two or three versions are drawn with the same example data, in dark and light,
-   and shown beside today's. At least one ignores today's layout, and may break a
-   decision or a screen rule. It names each one it breaks and what is won. The
-   floors and what an agent may do hold in every version.
-4. Nothing is built before the maintainer has chosen.
-5. The first round also settles the look itself: type, icons, tones, spacing and
+   and shown beside today's. At least one ignores today's layout. A version may
+   replace anything that is decided. It names what it replaces and what is won.
+   What always stays, the floors and what an agent may do hold in every version.
+4. A round may also propose another framework, library or way of drawing, or a
+   rewrite. It says what that costs, what it replaces, and what was measured:
+   speed, size and memory.
+5. Nothing is built before the maintainer has chosen.
+6. The first round also settles the look itself: type, icons, tones, spacing and
    motion, drawn on the main window. The values in
    [Foundations](DESIGN.md#foundations) are free in that round. The chosen version
    is kept as a picture in the repository, and a later screen is finished when it
    can stand beside it.
-6. While the chosen version is built, tests of the old form are changed or removed
+7. While the chosen version is built, tests of the old form are changed or removed
    in the round's own PR. A larger size budget needs the maintainer's yes before
-   the work starts. The tests of the floors, of authority and data, and of what is
-   decided always hold.
-7. The PR that lands it holds the new screen, the outcome as a rule, the old form
+   the work starts. The tests of what always stays, of the floors, and of
+   authority and data always hold.
+8. The PR that lands it holds the new screen, the outcome as a rule, the old form
    tests removed and the old descriptions deleted. One guide PR covers the round.
-8. The screens are scored before and after by someone who is not told which is
+9. The screens are scored before and after by someone who is not told which is
    which.
 
 A score never drops a remark because a document describes the screen. A remark
-against a principle or a floor is a fault. A remark against a decision goes to the
-maintainer as a choice, with a picture. The rest is judged on the screen.
+against a principle or a floor is a fault. A remark against what is decided goes
+to the maintainer as a choice, with a picture. The rest is judged on the screen.
 
 ## Coding principles
 

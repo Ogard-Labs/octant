@@ -18,9 +18,9 @@ about behaviour, permission or data is marked in the text below.
 
 **The sidebar and the rail**
 
-- The sidebar stays, with grouping, activity status, the Project tree and the
-  saved Project views. So does the rail, with its icons and pinned Projects
-  (2026-12-30).
+- The sidebar, with activity status and grouping, the Project tree and the saved
+  Project views, and the rail with its pinned Projects
+  [always stay](../../DESIGN.md#what-binds) (2026-12-30).
 - The views are called Activity, Projects and Groups, after what they arrange
   threads by. No view groups the same rows by day (2026-12-20, 2026-12-27).
 - By default Activity has one heading, Pinned, which also holds the

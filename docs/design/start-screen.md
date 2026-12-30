@@ -674,7 +674,7 @@ which opens the thread; a decision's line is its question, and choosing among
 its options happens there or in the Inbox. A refusal, or how the request left,
 is said in the row, and a row answered while the pointer or focus is on the
 section keeps its place until they leave. Deferred and settled decisions keep
-their status. The locked cards above the composer are not drawn here and take
+their status. The cards above the composer are not drawn here and take
 nothing from these rows.
 
 A scripted workflow's question takes a row of its own, titled "<workflow>

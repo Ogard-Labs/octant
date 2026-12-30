@@ -6,15 +6,21 @@ The [design index](docs/design/README.md) names the file that owns each screen. 
 
 ## What binds
 
-Every sentence about how the app looks is one of three things.
+Every sentence about how the app looks is one of four things.
 
-1. **Principles and floors** bind every screen.
-2. **Decisions** are the maintainer's wishes. Each has a date, and stands under [Decided](#decided) or is marked in the text as a maintainer decision or request. A change keeps the wish. To meet it in another way, show the maintainer before and after first. To go against it, wait for a yes.
-3. **Everything else describes today.** A description never refuses a change and never settles a complaint. The pull request that changes the screen corrects or deletes it.
+1. **What always stays** (maintainer, 2026-12-30).
+   - The sidebar, with activity status and grouping, the Project tree and the saved Project views. It opens on Activity.
+   - The rail of icons, where Projects are pinned.
+   - A clean, calm, consistent and beautiful interface, with dithered backgrounds and see-through effects, and nothing careless in it, callouts least of all.
+2. **[Principles](#principles) and [floors](#floors)** bind every screen.
+3. **What is decided** is what the maintainer has chosen so far. It stands under [Decided](#decided) or carries a date in the text. Everyday work keeps the wish, so that the app stays one thing. A [design round](CONTRIBUTING.md#design-rounds) may replace any of it, the cards above the message box included. It says which, shows before and after, and the maintainer chooses.
+4. **Everything else describes today.** A description never refuses a change and never settles a complaint. The pull request that changes the screen corrects or deletes it.
 
-A sentence that is not clearly 1 or 2 is 3. In a marked sentence only the wish counts, not the numbers or the drawing around it. Whoever cannot tell the wish asks.
+A sentence that is not clearly 1, 2 or 3 is 4. In a dated sentence only the wish counts, not the numbers or the drawing around it.
 
-When rules collide, permission and data win, then the floors, then the newest decision, then the principle with the lowest number. The change says which rule gave way.
+No framework, library or way of drawing is fixed either. A design round may propose another one, or a rewrite, and says what it costs and what was measured.
+
+When rules collide, permission and data win, then the floors, then what always stays, then the principle with the lowest number. The change says which rule gave way.
 
 This covers look, layout, order and words. What someone may do, what a person is told before they allow something, keyboard focus, privacy, money, stored data, what is fetched, and when something starts or stops keep their own rules, also where one sentence holds both. When it is unclear whether a rule is about the look, it stands.
 
@@ -79,44 +85,15 @@ Calm, clean and consistent, with depth from tone, light and texture instead of b
 
 ## Decided
 
-The maintainer's wishes that a redesign meets first. Each file that owns a screen marks its own, and finer ones are marked below.
+Where everyday work starts from. Each file that owns a screen marks its own.
 
-**The window**
-
-- The rail stays, with its icons and pinned Projects. So does the sidebar, with activity status, grouping, the Project tree and the saved Project views (2026-12-30).
-- The sidebar has three views: Activity, Projects and Groups. Activity is the default, one run of threads with the state on each row. Saved Project views stand in a row over the list, and Working, Snoozed and Settled are docked at the foot (2026-12-26, 2026-12-27).
-- A thread's row has three lines: its Project and state, its title, then its computer and linked work. The state is said once, in one word. A thread at rest has one line (2026-12-27, 2026-12-28).
-- The rail and the list share one ground, parted by one straight line. Nothing draws a frame round the page (2026-12-03, 2026-12-10).
-- Settings is a page beside the rail and the sidebar, which keep working (2026-12-23).
-- Environment floats unless it is pinned, and is never folded to a strip (2026-12-27).
-- The Browser shows at most two pages side by side. Its live card shows only while the side panel is hidden (2026-12-26, 2026-12-27).
-
-**Starting, reading and answering**
-
-- There is one Home for every mode. It is read and not written in (2026-12-27).
-- New thread is a blank page. Its box holds only what the message needs, and Coordinator is a choice on that page (2026-12-27).
-- Every card that asks looks the same, and that look is [locked](#cards-above-the-composer) (2026-12-08, 2026-12-26).
-- A card or pill above the message box is narrower than the box and centred over it, never inside it (2026-12-03, 2026-12-27).
-- One button denies, with an optional reason (2026-12-30).
-- What the thread has in hand, the agent's task list included, is a row of pills above the box (2026-12-26).
-- Suggestions stand only above the message box, and are answered with New thread, Do it here or Skip (2026-12-27).
-- Tool calls stand where they happened (2026-12-29). An agent's task is not shown while its thread is not open (2026-12-30).
-
-**Pages**
-
-- Every page has one title size, one header order and one toolbar, with one Filter button. List pages share one centred column (2026-12-23, 2026-12-26, 2026-12-27).
-- What a row offers shows under the pointer or the keyboard (2026-12-27).
-- The Board has five lanes, read straight from a thread's status (2026-12-23). One page lists every MCP server, each with its switch (2026-12-29). What's new is one quiet card with three lines (2026-12-27).
-- The app's notices stand in one stack at the top centre. A thread's notices stay with the thread (2026-12-10).
-
-**The look**
-
-- Dithered backgrounds and see-through surfaces are wanted. Careless elements and careless callouts are not (2026-12-30).
-- Transparency is one choice, Off, Sidebar or Window, with an opacity (2026-12-07). A background behind every page shows behind all of them alike (2026-12-27).
-- Amber is for what waits for the person, and no card, notice or border is amber (2026-12-08).
-- One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent (2026-12-26).
-- One icon family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
-- One name for one thing, in plain words (2026-11-25, 2026-12-28).
+- **The sidebar** has three views, Activity, Projects and Groups, with the saved Project views in a row over the list, and Working, Snoozed and Settled docked at the foot. A thread's row says its Project and state, its title, then its computer and linked work, and says the state once (2026-12-26 to 2026-12-28).
+- **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23). Environment floats unless it is pinned (2026-12-27).
+- **Starting.** There is one Home, which is read and not written in. New thread is a blank page whose box holds only what the message needs (2026-12-27).
+- **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is amber (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
+- **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
+- **Pages** have one title size, one header order, one toolbar with one Filter button, and lists one centred column (2026-12-23, 2026-12-26). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
+- **The look.** Transparency is one choice, Off, Sidebar or Window, with an opacity (2026-12-07), and a background shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
 
 ## Voice and words
 
@@ -275,7 +252,7 @@ A part inside a control takes the control's radius less the padding between them
 
 ### Heights
 
-Controls are 20, 24, 28 or 32px, and 28 is the default. A dialog's answers and menu rows are 32. Every header on the stage is `--oct-pane-header-h`, and the window row is `--oct-window-row-h`. Heights are even and grow with the interface size.
+Controls are drawn at 20, 24, 28 or 32px, and 28 is the default. A 20px one keeps a target of 24px. A dialog's answers and menu rows are 32. Every header on the stage is `--oct-pane-header-h`, and the window row is `--oct-window-row-h`. Heights are even and grow with the interface size.
 
 ### Icons
 
@@ -350,7 +327,7 @@ What a person can change is in [Settings: Appearance](docs/design/settings.md): 
 
 ## Window frame
 
-Two flat grounds and one line between them (maintainer decision, 2026-12-23). The rail and the thread list stand on the sidebar's ground. The stage (the thread, Environment, the docks, a page) stands on the page's. Nothing runs across the top of the window and nothing frames the work. The geometry is in `shell.css`. What each region holds is in [Workspace: Presentation](docs/design/workspace-presentation.md).
+Two flat grounds and one line between them (maintainer decision, 2026-12-23). The rail and the thread list stand on the sidebar's ground. The stage (the thread, Environment, the docks, a page) stands on the page's. No bar runs across the top of the window and nothing frames the work: the sidebar's and the stage's top rows stand on one line, called the window row. The geometry is in `shell.css`. What each region holds is in [Workspace: Presentation](docs/design/workspace-presentation.md).
 
 - **With the sidebar hidden,** the rail and the page are one surface up to the window's top edge, parted by the rail's own hairline alone (maintainer requests, 2026-12-10 and 2026-12-11).
 - **The stage** is flat panes that touch and share one line. A pane, its header and its content are one colour. A header stands over what scrolls and is never painted over it: the scroller's own edge cuts the rows (maintainer, 2026-12-03).
@@ -455,8 +432,8 @@ A thread's header starts with the Project's mark and name and the thread's title
 
 What each control says and does is in [Thread view](docs/design/thread-view.md).
 
-- **One box.** The prompt has its full width over one row: the plus, where the thread runs and how, the microphone and Send. All of it is one fill, with no line between (maintainer decision, 2026-12-26). It is the same in every mode, on New thread, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
-- **New thread's box** holds only what the message needs, and where and how the thread runs is a line under it (maintainer decision, 2026-12-27).
+- **One box.** The prompt has its full width over one row: the plus, where the thread runs and how, the microphone and Send. All of it is one fill, with no line between (maintainer decision, 2026-12-26). It is the same in every mode, in Navigator, Zen, Side Chat and an agent's thread. A thread that is held, moving or read-only has none.
+- **New thread's box** is the same box with only what the message needs in its row, and where and how the thread runs is a line under it (maintainer decision, 2026-12-27).
 - **The row is read, and pressed only to change something.** Its controls are quiet words in the meta ink with no resting fill. Where the thread runs stands at the left, and the model, the reasoning level, access and the context ring at the right. What is turned on in the plus menu stands between them while it is on.
 - **The plus** holds everything that is not the message, the place or the model.
 - **Send** is the accent once there is something to send, and quiet before that. While a turn runs and nothing is written, Stop takes its place in the strong ink, since it ends the work. The field never holds two filled buttons.
@@ -527,210 +504,22 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 
 ### Cards above the composer
 
-Every card that asks the person something stands in one stack above the
-composer in Chat, Work and Code: a permission, a question or questionnaire, an
-input, a sign-in and a proposal or offer are one family, drawn on
-`OctantApprovalCard` or its parts, in one stack (`PendingRequests` on
-`AskStack`). These cards share one surface and stand above the
-composer (maintainer decisions, 2026-12-04 and 2026-12-08). No card and no dialog is
-ever drawn inside the composer
-(maintainer decision, 2026-12-03); what the composer keeps (the Agents tray, a
-harness lead's steering notes) asks nothing. What the composer has to say
-stands in [its pill](#the-composers-pill), outside the stack, because it asks
-nothing either.
+Every card that asks the person something stands in one stack above the composer in Chat, Work and Code: a permission, a question or questionnaire, an input, a sign-in, and a proposal or offer. They are one family with one look, drawn on `OctantApprovalCard` or its parts, in one stack (`PendingRequests` on `AskStack`; maintainer decisions, 2026-12-04, 2026-12-08 and 2026-12-26). The family is neutral and never amber, and changes as a whole, never one card at a time. No card and no dialog is drawn inside the composer (maintainer decision, 2026-12-03). What the composer has to say stands in [its pill](#the-composers-pill), outside the stack, because it asks nothing.
 
-**The look is locked** (maintainer decision, 2026-12-26: the whole family was drawn
-again with the rest of the window, and that drawing is what is locked, the question
-card's calmer whites included, 2026-12-29). Every kind
-uses this same surface.
-Changing the fill, edge, corners, kind, layout, answer treatment or distance
-above the composer requires a specific maintainer request. A general polish pass or redesign leaves these
-rules intact. If the lock in `visualLanguageContract.test.ts` blocks a change,
-stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
-
-- **Stack.** Show one complete decision at a time, 24px above the composer's
-  box and centred over it; folded, its line stands 8px above. The stack uses at
-  most 60% of the pane height. Its padding is the room the card's shadow fades
-  out in, 16px at each side (what the pane leaves beside the composer when that
-  is less) and 32px under it over a composer, taken back so it never moves or
-  resizes the card. The line casts none and has 16px under it. Long commands,
-  options and fields scroll between the question
-  and its answers. If the pane cannot hold even those fixed rows, the whole
-  decision scrolls together. An empty stack takes no room. On Zen's desk, where a
-  thread's card can be lower than its request, the request has the whole card, and
-  one line that opens the thread where that is too low for its answers
-  ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
-- **Width.** The card is always narrower than the composer and centred over it:
-  `--oct-foot-width`, `min(100% - 32px, 50% + 240px)` of the composer's own width
-  (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27). That is 640px
-  over an 800px composer, 600 over 720 and 560 over 640, and in a narrow pane it
-  keeps 16px inside the composer at each side. It is one expression in one
-  place, it follows the pane and never the window, and it has no breakpoint. The
-  folded line and the composer's pill take it as their widest, and every other
-  card that stands between the transcript and the composer takes it as its
-  width: a suggested next step, a canvas, a picture, a capture and a clip. No
-  card at a thread's foot has the composer's width. The menus that `/` and `@`
-  open belong to the box and are as wide as it.
-- **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
-  request to one line (maintainer decision, 2026-12-23). The line is the pill
-  in the card's place: the kind's glyph and name in the quiet ink, the question
-  in the strong ink cut at its end (still the question while the person writes
-  why they decline, 2026-12-29), **Waiting for you**, the place ("2 of
-  3") when more wait, and a chevron. The question's words have the room first:
-  where they need it, **Waiting for you** leaves the line whole, never cut, and
-  stays in the button's name. The whole line is one button that opens the
-  card again on what the person had half written. Only the person folds it:
-  Escape, a new request and an answer elsewhere never do. The line has no
-  answer and no cross, so a folded request is still waiting, and the sidebar,
-  the thread's header and Inbox keep saying that it needs the person. More requests
-  change the count, which is said aloud, and the line stays folded. The card is
-  open again whenever the thread is opened again. The note field folds away with
-  the card and keeps what is written in it, so one line is left, and the queue
-  is the composer's pill again. The line stands 8px above what is under it, the
-  box or the queue's pill, and 24px under the transcript, as every pill there
-  does (maintainer decision, 2026-12-25: at the card's 24px it stood apart from
-  the other pills). Folding and opening never move the composer, and passing
-  progress goes above the line as above any pill. Folding moves the keyboard to
-  the line, and opening moves it to the card's head, never to an answer.
-- **Navigation.** Start with the first card in document order. A provider's
-  approvals and questions come before Browser requests, sign-ins, tool
-  approvals, proposals and offers, followed by the pane's own requests from
-  leads, workers and children. Earlier insertions keep the current request
-  selected. When it settles, show the next request at its position or the
-  preceding one at the end. Keep other cards mounted with their drafts,
-  hidden from view, keyboard navigation and assistive technology.
-- **Material.** Use opaque `--octant-decision-surface` over every background,
-  `--oct-radius-lg` (16px), one quiet `--oct-hairline` inset inside the edge
-  and the shared `--octant-shadow-card-float` lift. The writing field below
-  can still be translucent. The colours of its answers, lines and quiet ink are
-  pinned to the theme's own roles (`--octant-ask-theme-*`), so the step the page
-  takes off them never moves them. The decision has no blur, coloured rail, tinted
-  badge or banded footer. It enters with a fade and 4px rise over
-  `--oct-motion-base`, disabled under reduced motion. Increased contrast
-  draws the strong border and forced colours draw a `CanvasText` edge. Both
-  clear the shadow. Canvas forms keep the page's card fill and hairline,
-  `--oct-radius-md` and a 72ch limit. A Canvas export dialog draws these
-  parts on its own surface without request navigation.
-- **Head.** The first line is the question itself, 16px from the card's
-  edges: the kind's 16px glyph, 8px, then the question at 16px in the
-  strong ink. Where the well under it holds the call, the question is words
-  alone ("Run this command?", "Change this file?", "Run this command outside
-  the sandbox?") and never the call again (maintainer decision, 2026-12-30: the
-  same command stood on the card twice). An agent's own title for the call
-  stays, since it says more. The folded line has no well, so it still names the
-  call. The glyph is the card's only colour, the held amber on a
-  Permission (shield) and the accent on a Question (question mark), Input (speech
-  bubble), Sign-in (key) and Proposal (sparkles); the kind's name is read by a screen
-  reader and is not drawn, since the question says it. When several requests wait, put **Previous request**
-  and **Next request** around a tabular count such as “1 of 3” at the trailing
-  edge. Disable each control at its end. Who asks (a child's task, connection,
-  model and folder) is one meta line under the question, cut at its end with the whole
-  in its tooltip. A screen reader hears “1 of 3 waiting
-  on you”, distinct from progress within a questionnaire. The stack is a
-  group named **Waiting on you** in each pane.
-- **Reason.** One line under the question, on its left edge, at the
-  row label size in the secondary ink, followed by the
-  well, fields or options 12px below.
-- **Well.** A command, path, script or proposed entry sits in one recessed
-  `--octant-well`, whose darker fill is its edge, with `--oct-radius-sm` corners and
-  8px by 12px padding. Monospace text wraps and stays selectable. Commands
-  and scripts have a fixed trailing Copy icon button in its own column. It
-  copies the full text even when folded after three lines. Show all expands
-  the text and Show less folds it again.
-- **Foot.** Keep the same surface without a rule, 16px after the content
-  and from the edges. Only show context the request carries, such as a
-  child's run, connection and folder, a worker's name with Open worker, a
-  sign-in's privacy line with Keep for, or who receives a secret answer.
-- **Tail.** In a thread, the composer lends the shown card its note field
-  (a running lead's notes) and the message queue's folded line: they are the
-  card's last rows under the answers, 16px apart from them and 8px apart from
-  each other, and leave with the card. A row with nothing to say takes no room,
-  and with none there is no tail (maintainer decision, 2026-12-30: a lead with
-  no notes left an empty strip under the answers) (maintainer decision, 2026-12-18: card,
-  note field, queue line and composer were four blocks at the foot of a
-  thread; now there are two). The queue with no card is
-  [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
-  button at 28px, **Show** or **Hide** after a chevron that
-  turns with the fold, named "Show queued messages" or "Hide queued
-  messages" and saying whether it is expanded; **Pause queue** in that line
-  takes the same 28px, so the line is one height. Open, the messages scroll
-  inside a height of their own, about three one-line messages with their
-  Send now row (17rem) and less in a short window (60% of the window less
-  23rem, at least 5rem), so the card neither scrolls nor squeezes the
-  request; the edge they scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare
-  grey text read as a label, and opening two messages took the card from
-  229px to 420px, which moved the request up the thread).
-- **Answers.** One button family: full buttons at least 32px tall, 8px
-  apart, one shape in three ranks (maintainer decision, 2026-12-26). The way out
-  (Deny, Back) is a ghost at the start, a longer-lived grant has the quiet fill,
-  and the one answer that proceeds is the accent, last. Deny stands at the start on a permission without other context.
-  Name a longer-lived grant's scope, even when no one-call answer exists.
-  Only a one-call grant gets the accent for a tool call. An answer that
-  cannot be given yet (Submit before a choice) takes the app's ordinary held
-  look, the quiet wash with the secondary ink (maintainer decision,
-  2026-12-18: a dark filled Submit was the heaviest thing on an unanswered
-  card). Deny and Allow once are each at least 72px wide. When
-  space is tight, pair them on the first row and give each longer choice
-  its own row below. Let long labels wrap. Keep reading and Tab order stable
-  at every width, with the way out first, further choices in their original
-  order and the one-call answer last.
-- **Focus and reading.** A new request never takes focus. Explicit navigation
-  moves focus to the new card's head. Enter never grants access. Space
-  activates the focused permission button. Enter in a written answer field
-  keeps the form's submit behaviour, and a question's number keys 1–9 choose
-  without sending. The card is a named group or its own form or section.
-  Hide the glyph from assistive technology and put the well and fields ahead
-  of the answers. Read errors aloud as they appear below the foot.
-
-- **Question card** (maintainer request, 2026-11-29). Compact, so a set of
-  questions does not fill the window. The title names the set; beside it, a
-  set shown one at a time reads "Question 2 of 3" (so it is not read as the
-  card's place) and a set shown all at once how many are answered. Shown all
-  at once, every question also starts with its own place ("1 of 2"), before its
-  short header, since the next one can lie below the edge the list scrolls at
-  (maintainer decision, 2026-12-30). A
-  question's short header and a limit on its choices are the UI face at the
-  detail size in the secondary ink, never the code face; its prompt is the
-  primary ink at 500. Each option is one row with a 10px corner and 8px inside it: the number key that picks it on a 20px tile, the words at the row label size,
-  the description in the
-  secondary ink at the detail size on the same line when it fits whole and
-  under the words when not, and a check at the trailing edge once chosen. Rows have
-  no border at rest; under the pointer
-  `--oct-wash-hover`, pressed `--oct-wash-pressed`, chosen the accent as a 14% wash and
-  a 60% rim, with the tile filled in the accent; on a row under the pointer or chosen the
-  description takes the row's own ink, since the secondary ink read 4.4:1 and
-  3.9:1 there on the dark float. Recommended is the secondary badge at the
-  regular weight. The written answer and the comment wait behind a quieter row
-  (**Other…**, **Anything to add?**) that opens a field on the words' edge,
-  one line growing to about three. The question line ends in a 28px segmented
-  switch of two icon segments (**One at a time**, **All at once**). Shown one
-  at a time, the set's position stands at the foot's start as a count ("2/3",
-  the detail role, tabular figures), then Dismiss, Back (quiet) and Next or
-  Send answers at its end; Back and Next reach every question, and All at once
-  shows them together (maintainer decision, 2026-12-20: a row of step dots
-  read as a loading sign). The count is for the eye; a screen reader hears the
-  head's "Question 2 of 3" and each step's announcement. A step does not animate, and the stacked list fades
-  over 24px at the edge it continues past. Increased contrast draws the strong
-  hairline round a chosen row; forced colours draw it in `Highlight`.
-- **Phone layout** (maintainer request, 2026-12-15). The mobile card keeps
-  this material and uses the phone's own controls. It is exactly as wide as
-  the composer's box, and what a request leaves behind starts on the same
-  edge (maintainer request, 2026-12-23: the card's own margin added to the
-  transcript's, so it stood 16pt inside the composer on each side). Put the
-  request arrows and count in the selected card's head. Give a question's
-  prompt the strongest type and show its context once. Use one question
-  counter that opens a list of steps, with **Show all** alongside. The last
-  step offers **Add a comment** when supported. While writing an answer,
-  make room for the prompt, field and next action by folding the choices and
-  temporarily hiding the message composer. Fit the visible buttons to their
-  labels, with a minimum face height of 32pt on iOS and 36dp on Android.
-  Keep 44pt and 48dp touch targets respectively and wrap as text grows. A
-  simple permission pairs **Deny** and **Allow once** when they fit. With
-  more choices, keep the reading order above and give each its own row. See
-  [Phone questions and approvals](docs/design/thread-view.md#plan-access-asks).
-- **Once answered.** A sign-in leaves one quiet line at the end of the
-  conversation (Saved securely, Declined) until its turn ends; an answered
-  question leaves its summary in the transcript.
+- **Stack.** One complete decision at a time, just above the composer and centred over it, in at most 60% of the pane's height. Long commands, options and fields scroll between the question and its answers. If the pane cannot hold even those, the whole decision scrolls together. An empty stack takes no room. On Zen's desk, where a thread's card can be lower than its request, the request has the whole card, and one line that opens the thread where that is too low for its answers ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
+- **Width.** Narrower than the composer and centred over it (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27), from one expression, `--oct-foot-width`, that follows the pane and never the window. The folded line and the composer's pill take it as their widest, and every other card between the transcript and the composer takes it as its width. The menus that `/` and `@` open belong to the box and are as wide as it.
+- **Fold.** A chevron in the head folds the request to one line (maintainer decision, 2026-12-23): its kind, the question cut at its end, **Waiting for you**, and the place ("2 of 3") when more wait. The question's words have the room first: where they need it, **Waiting for you** leaves the line whole, never cut, and stays in the button's name. The whole line is one button that opens the card again on what the person had half written. Only the person folds it: Escape, a new request and an answer elsewhere never do. The line has no answer and no cross, so a folded request is still waiting, and the sidebar, the thread's header and Inbox keep saying that it needs the person. More requests change the count, which is said aloud, and the line stays folded. The card is open again whenever the thread is opened again. The note field folds away with the card and keeps what is written in it, and the queue is the composer's pill again. Folding and opening never move the composer. Folding moves the keyboard to the line, and opening moves it to the card's head, never to an answer.
+- **Navigation.** Start with the first card in document order. A provider's approvals and questions come before Browser requests, sign-ins, tool approvals, proposals and offers, followed by the pane's own requests from leads, workers and children. Earlier insertions keep the current request selected. When it settles, show the next request at its position or the preceding one at the end. Keep other cards mounted with their drafts, hidden from view, keyboard navigation and assistive technology.
+- **Material.** Opaque over every background (`--octant-decision-surface`), so what is being allowed always reads. The colours of its answers, lines and quiet ink are pinned to the theme's own roles (`--octant-ask-theme-*`). It enters with a short fade, off under reduced motion. Increased contrast draws the strong border and forced colours draw a `CanvasText` edge. An artifact's forms keep the page's card fill and a reading width, and its export dialog draws these parts on its own surface without request navigation.
+- **Head.** The first line is the question itself. Where the well under it holds the call, the question is words alone ("Run this command?", "Change this file?", "Run this command outside the sandbox?") and never the call again (maintainer decision, 2026-12-30). An agent's own title for the call stays, since it says more. The folded line has no well, so it still names the call. The kind's mark is the card's only colour, and a screen reader reads the kind's name. When several requests wait, **Previous request** and **Next request** stand around a count such as "1 of 3", each disabled at its end. Who asks (a child's task, connection, model and folder) is one line under the question, cut at its end with the whole in its tooltip. A screen reader hears "1 of 3 waiting on you", distinct from progress within a questionnaire. The stack is a group named **Waiting on you** in each pane.
+- **Reason and well.** One line under the question says why it asks. A command, path, script or proposed entry sits in one recessed well, wraps and stays selectable. Commands and scripts have a Copy button that copies the full text even when it is folded after three lines. Show all expands the text and Show less folds it again.
+- **Foot.** Only context the request carries, such as a child's run, connection and folder, a worker's name with Open worker, a sign-in's privacy line with Keep for, or who receives a secret answer.
+- **Tail.** In a thread, the composer lends the shown card its note field (a running lead's notes) and the message queue's folded line as the card's last rows (maintainer decision, 2026-12-18). They leave with the card, and a row with nothing to say takes no room (maintainer decision, 2026-12-30). The queue with no card is [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with **Show** or **Hide**, named "Show queued messages" or "Hide queued messages" and saying whether it is expanded, beside **Pause queue**. Open, the messages scroll inside a height of their own, so the request neither moves nor is squeezed (maintainer decision, 2026-12-21).
+- **Answers.** One button family in three ranks (maintainer decision, 2026-12-26): the way out (Deny, Back) first and quiet, a longer-lived grant after it, and the one answer that proceeds last and strongest. Name a longer-lived grant's scope, even when no one-call answer exists. Only a one-call grant is the strongest answer to a tool call. An answer that cannot be given yet (Submit before a choice) looks held (maintainer decision, 2026-12-18). When space is tight, pair Deny and Allow once on the first row and give each longer choice its own row below. Long labels wrap. Reading and Tab order stay the same at every width: the way out, further choices in their original order, the one-call answer.
+- **Focus and reading.** A new request never takes focus. Explicit navigation moves focus to the new card's head. Enter never grants access. Space activates the focused permission button. Enter in a written answer field keeps the form's submit behaviour, and a question's number keys 1–9 choose without sending. The card is a named group or its own form or section. Hide the mark from assistive technology and put the well and fields ahead of the answers. Read errors aloud as they appear below the foot.
+- **Question card** (maintainer request, 2026-11-29). Compact, so a set of questions does not fill the window. The title names the set. Beside it, a set shown one at a time reads "Question 2 of 3", so it is not read as the card's place, and a set shown all at once says how many are answered. Shown all at once, every question also starts with its own place ("1 of 2"), before its short header, since the next one can lie below the edge the list scrolls at (maintainer decision, 2026-12-30). Each option is one row: the number key that picks it, its words, its description, and a check once chosen. A description reads on every state of the row. The written answer and the comment wait behind a quieter row (**Other…**, **Anything to add?**) that opens a field of one line, growing to about three. One switch shows the set **One at a time** or **All at once**. One at a time, Back and Next reach every question, beside Dismiss, a count ("2/3") for the eye and Send answers at the end (maintainer decision, 2026-12-20: a row of step dots read as a loading sign). A screen reader hears the head's "Question 2 of 3" and each step's announcement. A step does not animate. Increased contrast draws a strong line round a chosen row, and forced colours draw it in `Highlight`.
+- **Phone** (maintainer request, 2026-12-15). The card uses the phone's own controls and is exactly as wide as the composer's box, and what a request leaves behind starts on the same edge (maintainer request, 2026-12-23). The request arrows and count stand in the card's head. A question's context is shown once. One question counter opens a list of steps, with **Show all** alongside, and the last step offers **Add a comment** when supported. While the person writes an answer, the choices fold and the message composer is hidden, so the prompt, the field and the next action have room. Buttons fit their labels and wrap as text grows, with touch targets of at least 44pt on iOS and 48dp on Android. A simple permission pairs **Deny** and **Allow once** when they fit. With more choices, keep the reading order above and give each its own row. See [Phone questions and approvals](docs/design/thread-view.md#plan-access-asks).
+- **Once answered.** A sign-in leaves one quiet line at the end of the conversation (Saved securely, Declined) until its turn ends. An answered question leaves its summary in the transcript.
 
 ### The composer's pill
 
@@ -784,7 +573,7 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 
 ### Home with the drawn ground
 
-- **New thread** is the question, the box under it, and the line of where and how the thread runs. Nothing else stands there, and nothing below the question moves when something is added to it.
+- **New thread** is the question, the box under it, and the line of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
 - **Home** is flat: headings over rows that thin lines divide (maintainer decision, 2026-12-23). A section with nothing in it takes no space, and no number is drawn at zero.
 - **The ground** stands behind the start screens by default, and behind every page where the person chose that. A quiet Home shows it too, clear of its words (maintainer decision, 2026-12-23). Its kinds and their controls are in [Application ground](docs/design/application-ground.md).
 - **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer but for the wave a moving print sends from a click on empty space, stops while it is out of sight, and waits for idle time. Text never sits on it bare. Reduced motion holds a still frame, and increased contrast turns it off.
@@ -810,7 +599,7 @@ A card beside the real control, which wears an accent ring. Nothing else dims, a
 
 The import order in `styles.css` is load-bearing: Tailwind, `octant.css`, `octant-bridge.css`, `shadcn-theme.css`, then the features, which position a shared control and never repaint it.
 
-**Checks.** `bun run ui:check` holds the system: no raw colour, no size, duration, space or corner off its scale, no repainted primitive, and no raw control in feature code. `bun run tokens:check` holds the exported tokens to the stylesheets. The contract tests in `apps/web/src/theme` and `apps/web/src/ui` hold the floors, what is decided and the locked cards. How a test about the look is written is in [Contributing: Design rounds](CONTRIBUTING.md#design-rounds).
+**Checks.** `bun run ui:check` holds the system: no raw colour, no size, duration, space or corner off its scale, no repainted primitive, and no raw control in feature code. `bun run tokens:check` holds the exported tokens to the stylesheets. The contract tests in `apps/web/src/theme` and `apps/web/src/ui` hold the floors and that each value has one source, not how a screen looks today. What a test about the look may hold is in [Contributing](CONTRIBUTING.md#what-a-rule-about-the-look-holds).
 
 **Visual check.** The `visual-check.yml` workflow draws the key screens in a pinned Chromium. It runs on a change to `apps/web`, the theme, this file or the workflow, and on a pull request with the `design change` label. A screen that never becomes ready, throws an error or holds a measured fault always fails. On a pull request the same screens are also drawn from its base and compared. Both sides are drawn in one job, each by its own code, so the repository keeps no pictures. The pictures of a pull request are the short list in `apps/web/src/visualCheck/chosenPictures.test-support.ts`. Every scene is drawn once a week and by a manual run, for breakage alone. The scenes are listed in `apps/web/src/visualCheck/sceneList.ts`. A design round adds a scene for each area it changes that has none. The check does not cover the packaged app, the native material, or anything that moves.
 

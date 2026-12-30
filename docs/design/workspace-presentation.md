@@ -11,7 +11,7 @@ holds here. Navigation and authority are in [Workspace](workspace.md), and tool 
 
 **The sidebar**
 
-- It stays, with grouping, activity status, the Project tree and the saved Project views (2026-12-30).
+- It [always stays](../../DESIGN.md#what-binds), with activity status and grouping, the Project tree and the saved Project views (2026-12-30).
 - Its three views are called Activity, Projects and Groups, and are chosen on the list, not on the rail (2026-11-25, 2026-12-27).
 - Saved Project views stand as buttons, or as a dropdown for who prefers one (2026-12-26).
 - A thread's row has three lines: its Project and state, its title, then its computer and linked work (2026-12-27). A thread at rest has one (2026-12-28).
