@@ -123,18 +123,6 @@ export function DisconnectComputer({
   );
 }
 
-/** How the computer came to this device, where a hub introduced them. */
-export function hubFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
-  const parts: string[] = [];
-  // The hub itself is one of the computers the hub introduced this device to,
-  // and holds it to its own Act list rather than a member's Act item.
-  if (snapshot.role === "hub") parts.push("hub");
-  // That computer admitted this device because the hub introduced it, so it
-  // acts there only within that computer's Act item.
-  if (snapshot.through === "hub") parts.push("Through the hub");
-  return parts;
-}
-
 const THIS_COMPUTER = "This computer";
 
 type LifecycleAction = "reconnect" | "rotate" | "revoke" | "remove";
@@ -195,7 +183,6 @@ function identityFacts(
   return [
     ...(here ? (saidByName ? [] : [THIS_COMPUTER]) : ["Paired"]),
     ...(snapshot.origin === undefined ? [] : [display.text(snapshot.origin, "host")]),
-    ...hubFacts(snapshot),
   ];
 }
 

@@ -321,7 +321,7 @@
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads
   whose last update is older than their effective window; purging an
-  already-purged thread succeeds idempotently. A device the host's own person paired sets a window and purges as a local window does (maintainer decision, 2026-11-12); a hub, a peer host, and an
+  already-purged thread succeeds idempotently. A device the host's own person paired sets a window and purges as a local window does (maintainer decision, 2026-11-12); a peer host and an
   agent grant can do neither. A purge erases by the bare thread id, so a thread
   whose id another mode's thread also holds (history from before the journal
   refused that, below) is never purged: a thread-scoped purge refuses it as
@@ -363,10 +363,10 @@
   [private Canvas snapshot](canvas-public-links.md#thread-snapshots).
   The host reads the thread in the window's scope. A snapshot cannot use
   the host-wide export port to reach an unopened or archived Project.
-  Moving a thread to another hub member sends the same cut with the
+  Moving a thread to another linked computer sends the same cut with the
   thread-owned parts it omits; the destination opens it as a new thread under
   its own journal and adopts nothing else
-  ([Hub and spokes: moving a thread](hub-and-spokes.md#moving-a-thread-to-another-member)).
+  ([Moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation)).
   Secrets, raw provider payloads, and filesystem
   paths never appear; attachment bytes and other bulk content outside the
   journal are listed as omissions. The thread's generated images and retained
@@ -378,7 +378,7 @@
   with purge tombstones. That call is a host-control read on the loopback
   route chain and intentionally stays local-host only (maintainer decision,
   2026-12-11): bulk unbounded host export is not forwarded over the remote
-  listener, and paired devices, hubs, peer hosts, and agent grants are refused. The same forbidden-key walk
+  listener, and paired devices, peer hosts, and agent grants are refused. The same forbidden-key walk
   runs over the assembled cut. Large stores are read and written in bounded
   pages, so a transcript, usage row, or tombstone table is not loaded all
   at once; each page is walked before it is written. The cut names what it
@@ -537,7 +537,7 @@
   queue, queues a message, and edits or removes a message it queued. A device
   the host's own person paired at Full also pauses, resumes and reorders the
   queue and edits or removes another's message, as a local window does
-  (maintainer decision, 2026-11-13); a hub-introduced, below-Full or otherwise
+  (maintainer decision, 2026-11-13); a unproved, below-Full or otherwise
   restricted device is refused those. A device's queue change is journaled with the device as its actor. The message
   waits under the device's own scope, so its turn keeps every limit a turn
   the device sends directly has. Each mutation and each dispatch asks again
@@ -567,7 +567,7 @@
   message is text alone and does not open with `/`, and it waits under a live
   window at this host or under a device the host's own person paired at Full
   (maintainer request, 2026-12-26). A restricted device's message (one below
-  Full or hub-introduced) keeps the limits of a turn the device sends itself,
+  Full or unproved) keeps the limits of a turn the device sends itself,
   which a turn a window admitted does not carry, and the host's own scope
   speaks for no one, so neither is steered.
 
@@ -956,7 +956,7 @@ an agent ran and got back (maintainer request, 2026-11-12).
   host-person paired device reads them (maintainer decisions, 2026-11-12 and
   2026-12-11; built for local windows and Full host-person paired browsers,
   bounded and redacted as sent by the host; restricted, read-only,
-  approve-and-steer, hub-introduced devices, and agent grants are refused and
+  approve-and-steer, unproved devices, and agent grants are refused and
   show summaries alone). An Octant Harness
   turn's runtime announces no tool call of its own, so the host gives each of
   its calls a row when it takes the request: started while the tool runs,

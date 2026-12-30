@@ -118,7 +118,7 @@ describe("disk cleanup routes", () => {
     });
   });
 
-  it("admits a person-paired device for worktree and Xcode cleanup while refusing hub-introduced and restricted devices", async () => {
+  it("admits a person-paired device for worktree and Xcode cleanup while refusing unproved and restricted devices", async () => {
     const { handler, scan, remove, derivedData } = route();
     expect(
       (await handler(request(HOST_WORKTREES_SCAN_PATH, "POST", undefined, false)))?.status,

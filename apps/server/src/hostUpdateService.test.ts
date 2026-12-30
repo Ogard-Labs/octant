@@ -286,7 +286,7 @@ const makePrincipal = (options: {
   });
 
 describe("host.service.update policy and /api/host-control/update authorization", () => {
-  it("allows only local windows and person-paired Full devices, refusing restricted, hub-introduced, agent, and peer callers", async () => {
+  it("allows only local windows and person-paired Full devices, refusing restricted, unproved, agent, and peer callers", async () => {
     expect(
       authorizeHostControlAction({ principalKind: "local-window", operation: "update" }),
     ).toEqual({ kind: "allow" });
@@ -364,7 +364,7 @@ describe("host.service.update policy and /api/host-control/update authorization"
     expect(fullResponse?.status).toBe(200);
     expect(handleUpdate).toHaveBeenCalledTimes(1);
 
-    // Lower access level, hub-introduced device, and unproved pairings are all refused 403.
+    // Lower access level, unproved device, and unproved pairings are all refused 403.
     for (const principal of [
       makePrincipal({ suffix: "2", admittedBy: "host-person", accessLevel: "read-only" }),
       makePrincipal({ suffix: "3", admittedBy: "host-person", accessLevel: "approve-and-steer" }),

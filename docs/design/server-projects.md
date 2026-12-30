@@ -39,9 +39,8 @@ hands are on the server.
 A person can also run Claude Code or Codex itself on the server, signed in
 there, with Octant's window on their own computer
 ([Providers running on the server](#providers-running-on-the-server)). And a
-person who wants the server to be a full Octant computer adds it as a hub
-member over SSH, without visiting it
-([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
+person who wants the server to be a full Octant computer adds it over SSH, without visiting it
+([Linked computers, decision H26](hub-and-spokes.md#decisions)).
 
 ## Setup entry
 
@@ -123,7 +122,7 @@ checks never change registry/configuration or journal state.
 ### Binding
 
 - Only a person, at a local window or a device the host's own person paired,
-  binds, renames, or removes a server Project; a hub-introduced or restricted
+  binds, renames, or removes a server Project; an unproved or restricted
   device, a routine, and an agent are refused `needs-person` (maintainer
   decision, 2026-11-12; built under [Paired devices](#paired-devices)).
 - A binding names a registered server and an absolute folder path. Before it
@@ -946,8 +945,7 @@ switch a Work Project's Developer tools, run the read-only setup check, open
 the Project's own terminal, open a dev-server preview, and act on machines in
 the person's cloud account.
 
-- **Who.** A `person-paired-device` principal over its signed session. A
-  device the hub's roster introduced, an agent grant's session, a routine, an
+- **Who.** A `person-paired-device` principal over its signed session. An unproved device, an agent grant's session, a routine, an
   agent and a caller with no session are refused `needs-person` before any
   connection is made or event journaled; the refusal `needs-local-window` is
   retired for a person-paired device.
@@ -1032,7 +1030,7 @@ the person's cloud account.
   connection's pipe, Codex and then Claude Code over it, the capability, the
   sign-in check and remote process cleanup.
 - Adding the server as a full Octant computer over SSH
-  ([Hub and spokes, decision H26](hub-and-spokes.md#decisions)).
+  ([Linked computers, decision H26](hub-and-spokes.md#decisions)).
 - Work file previews and editing, research sources, the status file and due
   dates for a Work Project on a server; its threads and person-operated Project
   terminal are built. A local Work Project shows its terminal whatever its
@@ -1100,7 +1098,7 @@ service stays out of scope
 - **Every act is the person's.** Creating, binding, refreshing, suspending,
   resuming and destroying are the person's acts at a local window or a device
   the host's own person paired (`/api/cloud-machines`; built under
-  [Paired devices](#paired-devices)). A hub-introduced or restricted device, an
+  [Paired devices](#paired-devices)). An unproved or restricted device, an
   agent, and a routine are refused `needs-person` before any target or broker
   is asked.
 - **Destroy asks once.** Destroying is irreversible and ends what the
@@ -1382,8 +1380,7 @@ reviewer. It is tested only against a throwaway local `sshd`, never a real
 server. Octant has no sandbox on the server,
 so below Full access a remembered approval does not cover a command there. An agent in a local Project still
 reaches a remote machine with `ssh` through its shell (above), and Octant on
-another computer is a hub-and-spoke member
-([Hub and spokes](hub-and-spokes.md)). The earlier SSH target binding
+another computer is a [linked computer](hub-and-spokes.md). The earlier SSH target binding
 was removed, and its records are handled as follows. A journal written by a build that
 could bind a Project to an SSH target still replays: its thirteen event names
 (`ssh-target.*`, `ssh-remote-*`, `provider-runtime-egress.*`) are retired, and

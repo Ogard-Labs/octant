@@ -1,22 +1,31 @@
-// The push delivery transport of a host that may hand its notifications to its
-// hub. Where the hub grant ticks Push, each checked push message (with the
-// phone's platform and token) goes to the hub over the signed member link so
-// the hub sends it directly to Apple (APNs) or Google (FCM) with the hub's own
-// credentials. If the hub is unreachable or refuses, the host sends itself
+// The push delivery transport of a computer that may hand its notifications to
+// another. Where the person chose a linked computer as the sender, each checked
+// push message (with the phone's platform and token) goes to it over the signed
+// link, and it sends directly to Apple (APNs) or Google (FCM) with its own
+// credentials. If it is unreachable or refuses, this computer sends itself
 // when its own push sender is on and has a way to; otherwise the delivery is
 // reported as not sent.
 
 import { genericPushAlert } from "@octant/domain/push-notification-policy";
 import { permitsPush, type PushAudience } from "../push/pushAudience";
-import type { HubPushDeliveryOutcome, HubPushHandoffV2 } from "@octant/contracts";
+import type { HubPushAnswer, HubPushDeliveryOutcome, HubPushHandoffV2 } from "@octant/contracts";
 import type {
   LiveActivityChannelTransport,
   PushDeliverySendResult,
   PushDeliveryTransport,
 } from "../automation/pushDeliveryTransport";
-import type { PushHandoffResult } from "./spokePushService";
 
-/** What the transport needs of this host's spoke role; attached once the hub services exist. */
+export type PushHandoffResult =
+  | { readonly status: "forwarded"; readonly answer: HubPushAnswer }
+  /** The sender may already have sent. Never retry or fall back. */
+  | { readonly status: "unconfirmed" }
+  /** This computer hands its notifications to no other right now; it sends them itself. */
+  | { readonly status: "not-handed" }
+  | { readonly status: "unreachable" }
+  /** The sender answered and refused; `kind` is its own word. */
+  | { readonly status: "declined"; readonly kind: string };
+
+/** What the transport needs to hand one on; attached once the linked computers are known. */
 export interface HubPushHandoffPort {
   readonly granted: () => boolean;
   readonly hand: (
@@ -26,9 +35,9 @@ export interface HubPushHandoffPort {
 }
 
 /**
- * The transport is made with the automation wiring, before the hub services
- * exist; the remote wiring binds the spoke's port once they do. Until then, or
- * on a host that is no hub's spoke, every delivery goes straight to APNs/FCM
+ * The transport is made with the automation wiring, before the links to other
+ * computers exist; the remote wiring binds the port once they do. Until then, or
+ * where no other computer was chosen, every delivery goes straight to APNs/FCM
  * through this host's own direct sender.
  */
 export interface HubPushHandoffSlot {
@@ -70,7 +79,7 @@ export function createHubPushDeliveryTransport(
     category: "delivery-unconfirmed",
   } as const;
   const directChannels = options.direct.liveActivityChannels;
-  // Live status is closed to a pilot, and a channel never goes through a hub:
+  // Live status is closed to a pilot, and a channel never goes through another computer:
   // it is a standing send right to one phone's card, made and ended by the
   // computer whose work the card shows. Under a closed audience nothing is
   // made, started or updated, and what an open one left behind is still taken
@@ -132,11 +141,10 @@ export function createHubPushDeliveryTransport(
         input.current,
       );
       if (handed.status === "unconfirmed") return unconfirmed;
-      if (handed.status === "withdrawn") return withdrawn;
       if (handed.status === "forwarded" && handed.answer.outcome !== "unavailable") {
-        return classifyHubOutcome(handed.answer.outcome);
+        return classifyOutcome(handed.answer.outcome);
       }
-      // A late answer stops fallback. It cannot prove a missing hub reply was a cancellation.
+      // A late answer stops fallback. It cannot prove a missing reply was a cancellation.
       if (input.current?.() === false) {
         return handed.status === "unreachable" ? unconfirmed : withdrawn;
       }
@@ -153,7 +161,7 @@ export function createHubPushDeliveryTransport(
   };
 }
 
-function classifyHubOutcome(
+function classifyOutcome(
   outcome: Exclude<HubPushDeliveryOutcome, "unavailable">,
 ): PushDeliverySendResult {
   switch (outcome) {
@@ -166,9 +174,9 @@ function classifyHubOutcome(
   }
 }
 
-/** The hub could not or would not send, and this host cannot send itself: not sent, as a failure. */
+/** The sender could not or would not send, and this host cannot send itself: not sent, as a failure. */
 function notSent(
-  handed: Exclude<PushHandoffResult, { status: "forwarded" | "withdrawn" | "unconfirmed" }>,
+  handed: Exclude<PushHandoffResult, { status: "forwarded" | "unconfirmed" }>,
 ): PushDeliverySendResult {
   if (handed.status === "unreachable") {
     return { kind: "failed", retryable: true, category: "hub-unreachable" };
@@ -176,6 +184,6 @@ function notSent(
   if (handed.status === "not-handed") {
     return { kind: "failed", retryable: false, category: "provider-unavailable" };
   }
-  const retryable = handed.kind === "rate-limited" || handed.kind === "handing-back";
+  const retryable = handed.kind === "rate-limited";
   return { kind: "failed", retryable, category: "hub-refused" };
 }

@@ -76,14 +76,8 @@ export * from "./remoteShellHealth";
 export * from "./remoteSurfaceMatrix";
 export * from "./remotePairingClient";
 export * from "./appPairingCode";
-export * from "./hubGuestClient";
-export * from "./hubWindowComputers";
-export * from "./hubOwnerClient";
 export * from "./pairedBrowserControlClient";
 export * from "./ownerMergeUnlock";
-export * from "./desktopOwnerUnlock";
-export * from "./ownerAlerts";
-export * from "./ownerDevices";
 export { base64UrlEncode } from "./hubLinkSigning";
 export * from "./remoteListenerTrust";
 export * from "./hostConnectionDiagnosis";
@@ -175,11 +169,8 @@ export * from "./providerUsageHistoryReading";
 
 export { createGitHistoryClient, type GitHistoryClient } from "./gitHistoryClient";
 
-export * from "./ownerPosture";
-export * from "./ownerThreadWake";
 export { createBrowserPresentationClient } from "./browserPresentationClient";
 
-export * from "./ownerApprovals";
 export * from "./threadFolderClient";
 export * from "./threadReadOutbox";
 export * from "./threadReadPositionClient";

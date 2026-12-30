@@ -142,7 +142,7 @@ describe("Machine change route", () => {
       await reader?.cancel();
     });
 
-    it("refuses a device paired below Full, a hub-introduced device and an agent grant", async () => {
+    it("refuses a device paired below Full, an unproved device and an agent grant", async () => {
       const { route } = setup();
       for (const principal of [
         device({ admittedBy: "host-person", accessLevel: "read-only" }),

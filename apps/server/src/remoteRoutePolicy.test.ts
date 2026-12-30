@@ -9,12 +9,9 @@ import {
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
 import { AGENT_SIGN_IN_PAGE_POLICY } from "./agentAccess/agentSignInPage";
 import { classifyProductAction } from "./authenticatedProductRoutes";
-import { HUB_LINK_HEADER } from "./hub/hubLink";
 import {
   createRemoteRouteHandler,
   createRemoteRoutePolicy,
-  HUB_HANDBACK_MAX_BODY_BYTES,
-  HUB_WAKE_COPY_MAX_BODY_BYTES,
   listDefaultRemoteAuthenticatedRoutes,
   type RemoteRouteDefinition,
   type RemoteRouteResponse,
@@ -276,22 +273,14 @@ describe("remote route policy", () => {
     await response.arrayBuffer();
   });
 
-  it("lets the served document connect to each roster member's web origin and nothing else new", async () => {
-    let roster: readonly string[] = [];
-    const fixture = handler({ policy: policy({ spokeWebOrigins: () => roster }) });
+  it("lets the served document connect to its own origin alone", async () => {
+    const fixture = handler();
 
     const bare = await fixture.route(request("/"));
     expect(bare.headers.get("content-security-policy")).toBe(
       `default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; media-src 'self' blob:; frame-src ${origin}/api/canvas/design-page`,
     );
     await bare.arrayBuffer();
-
-    roster = ["https://mac.tail1.ts.net", "https://studio.tail1.ts.net:8443"];
-    const named = await fixture.route(request("/"));
-    expect(named.headers.get("content-security-policy")).toBe(
-      `default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; media-src 'self' blob:; connect-src 'self' https://mac.tail1.ts.net https://studio.tail1.ts.net:8443; frame-src ${origin}/api/canvas/design-page`,
-    );
-    await named.arrayBuffer();
   });
 
   it("frames only a running design's page, which a frame loads by its ticket under the page's own policy", async () => {
@@ -877,92 +866,6 @@ describe("remote route policy", () => {
     expect(fixture.authenticatedProduct).not.toHaveBeenCalled();
   });
 
-  describe("a browser on the hub's own web app page", () => {
-    const hubPage = "https://hub.tail1.ts.net";
-
-    const fromHubPage = (
-      path: string,
-      method: string,
-      extra: Record<string, string> = {},
-    ): Request =>
-      request(path, {
-        method,
-        headers: { origin: hubPage, "sec-fetch-site": "cross-site", ...extra },
-      });
-
-    const fixtureFor = (hubWebOrigin: () => string | undefined) =>
-      handler({ policy: policy({ hubWebOrigin }) });
-
-    it("may preflight and make the signed requests that admit it and read alerts, and nothing else", async () => {
-      const fixture = fixtureFor(() => hubPage);
-
-      const preflight = await fixture.route(
-        fromHubPage("/api/hub/guest", "OPTIONS", {
-          "access-control-request-method": "POST",
-          "access-control-request-headers": "content-type, x-octant-hub-link",
-        }),
-      );
-      const admit = await fixture.route(
-        fromHubPage("/api/hub/guest", "POST", {
-          "content-type": "application/json",
-          "x-octant-hub-link": "v1.signed",
-        }),
-      );
-      const readAlerts = await fixture.route(
-        fromHubPage("/api/hub/owner/alerts", "GET", { "x-octant-hub-link": "v1.signed" }),
-      );
-
-      expect(preflight.status).toBe(204);
-      expect(preflight.headers.get("access-control-allow-origin")).toBe(hubPage);
-      expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
-      expect(admit.status).toBe(200);
-      expect(admit.headers.get("access-control-allow-origin")).toBe(hubPage);
-      expect(readAlerts.status).toBe(200);
-      expect(readAlerts.headers.get("access-control-allow-origin")).toBe(hubPage);
-    });
-
-    it("is refused every request that changes something, which an unlock must answer", async () => {
-      const fixture = fixtureFor(() => hubPage);
-
-      for (const path of [
-        "/api/hub/owner/confirm-member",
-        "/api/hub/owner/alerts/dismiss",
-        "/api/hub/owner/members/remove",
-        "/api/hub/owner/challenge",
-      ]) {
-        const preflight = await fixture.route(
-          fromHubPage(path, "OPTIONS", { "access-control-request-method": "POST" }),
-        );
-        const post = await fixture.route(
-          fromHubPage(path, "POST", { "content-type": "application/json" }),
-        );
-        expect([path, preflight.status]).toEqual([path, 403]);
-        expect([path, post.status]).toEqual([path, 403]);
-      }
-      expect(
-        (
-          await fixture.route(
-            fromHubPage("/api/hub/roster", "PUT", { "content-type": "application/json" }),
-          )
-        ).status,
-      ).toBe(403);
-    });
-
-    it("is refused when the host holds no hub page origin, or the page is some other origin", async () => {
-      const none = handler();
-      const nothingNamed = fixtureFor(() => undefined);
-      const other = fixtureFor(() => "https://other.tail1.ts.net");
-
-      for (const fixture of [none, nothingNamed, other]) {
-        const response = await fixture.route(
-          fromHubPage("/api/hub/owner/alerts", "GET", { "x-octant-hub-link": "v1.signed" }),
-        );
-        expect(response.status).toBe(403);
-        expect(response.headers.get("access-control-allow-origin")).toBeNull();
-      }
-    });
-  });
-
   it("routes the exact challenge/session boundary as bounded pre-auth POST routes", async () => {
     const fixture = handler();
     for (const path of ["/api/remote/auth/challenge", "/api/remote/auth/session"]) {
@@ -1035,32 +938,6 @@ describe("remote route policy", () => {
       );
       expect(rejected.status).toBe(403);
     }
-  });
-
-  it("lets a paired client's merge carry an owner unlock, and no other product route", async () => {
-    const fixture = handler();
-    const preflight = (path: string) =>
-      fixture.route(
-        request(path, {
-          method: "OPTIONS",
-          headers: {
-            origin,
-            "sec-fetch-site": "same-origin",
-            "access-control-request-method": "POST",
-            "access-control-request-headers":
-              "content-type, x-octant-device-proof, x-octant-owner-unlock",
-          },
-        }),
-      );
-
-    for (const path of [
-      "/api/code/project-pull-requests/merge",
-      "/api/code/project-pull-requests/merge-stack",
-      "/api/code/project-pull-requests/merge-when-ready",
-    ]) {
-      expect([path, (await preflight(path)).status]).toEqual([path, 204]);
-    }
-    expect((await preflight("/api/code/project-pull-requests/auto-fix")).status).toBe(403);
   });
 
   it("rejects oversized requests and prevents a rejected response from leaking raw headers", async () => {
@@ -1771,7 +1648,7 @@ describe("remote route policy", () => {
     ).toBeUndefined();
   });
 
-  it("forwards the new-device alert read for every device, a hub guest included, as a read", () => {
+  it("forwards the new-device alert read for every device, as a read", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     const inspect = (method: "GET" | "POST") =>
       routePolicy.inspect(
@@ -1787,7 +1664,7 @@ describe("remote route policy", () => {
       );
     expect(inspect("GET")).toMatchObject({ kind: "allow", surface: "authenticated-product" });
     expect(inspect("POST")).toMatchObject({ kind: "reject" });
-    // A catalogued read, so the product dispatch admits a hub guest too.
+    // A catalogued read, so the product dispatch admits every device.
     expect(
       classifyProductAction(new Request(`${origin}/api/new-device-alerts`, { method: "GET" })),
     ).toBe("project.overview.read");
@@ -2609,27 +2486,6 @@ describe("remote route policy", () => {
       "sec-fetch-site": "same-origin",
       "content-type": "application/json",
     };
-    const hubSignedJson = {
-      [HUB_LINK_HEADER]: "v1.stub",
-      "content-type": "application/json",
-    };
-
-    const handback = defaultPolicy.inspect(
-      request("/api/hub/handback", {
-        method: "POST",
-        headers: { ...hubSignedJson, "content-length": String(1_500_000) },
-      }),
-    );
-    expect(handback).toMatchObject({ kind: "allow", maxBodyBytes: HUB_HANDBACK_MAX_BODY_BYTES });
-
-    const wakeCopy = defaultPolicy.inspect(
-      request("/api/hub/wake-copy", {
-        method: "PUT",
-        headers: hubSignedJson,
-      }),
-    );
-    expect(wakeCopy).toMatchObject({ kind: "allow", maxBodyBytes: HUB_WAKE_COPY_MAX_BODY_BYTES });
-
     const landFiles = defaultPolicy.inspect(
       request("/api/projects/repository-bootstrap/land-files", {
         method: "POST",

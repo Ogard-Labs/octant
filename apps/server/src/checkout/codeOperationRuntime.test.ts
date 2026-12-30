@@ -15,7 +15,6 @@ import {
   decodeAutomationId,
   decodeAutomationRunId,
   ContentIngestedPayload,
-  HubMemberId,
   ProductFeedbackUpdated,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeCodeCheckoutHead,
@@ -25,7 +24,6 @@ import {
   type ProviderInstanceId,
   type ProviderModelId,
 } from "@octant/contracts";
-import { providerApprovalCall } from "../providers/providerApprovalCall";
 import { makeCodexDriver, type CodexClientPort } from "../providers/codexDriver";
 import type { CodexAppServerConnection } from "../providers/codexProcess";
 import type { CodexServerMessage } from "../providers/codexProtocol";
@@ -5822,100 +5820,6 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it.each(["Write", "Bash"] as const)(
-    "answers a complete live owner %s approval once and refuses a revoked admission before delivery",
-    async (tool) => {
-      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-      const connection = {
-        ...providerConnection(queue),
-        approvalCall: vi.fn(() =>
-          providerApprovalCall({
-            tool,
-            arguments:
-              tool === "Write"
-                ? { file_path: "/fixture/file.txt", content: "entire owner-consented content" }
-                : { command: "printf entire-owner-consented-command" },
-            workingDirectory: "/fixture",
-            ownerShell: tool === "Bash",
-          }),
-        ),
-      };
-      const fixture = runtimeFixture({
-        provider: providerDriver(connection),
-        approvalValidator: false,
-      });
-      try {
-        await fixture.runtime.execute(windowId, {
-          kind: "start-provider-turn",
-          operationId: operationId(10),
-          threadId,
-          checkoutId,
-          sessionId,
-          prompt: fixture.prompt,
-        });
-        await Effect.runPromise(
-          Queue.offer(
-            queue,
-            providerEvent({
-              kind: "approval-request",
-              requestId: "owner-file-callback",
-              action: tool,
-              description: "Write file",
-            }),
-          ),
-        );
-        await vi.waitFor(() => expect(fixture.runtime.ownerApprovals?.()).toHaveLength(1));
-        const pending = fixture.runtime.ownerApprovals?.()[0];
-        if (pending === undefined) throw new Error("Owner file approval was not offered.");
-        expect(pending.action?.input).toContain(
-          tool === "Write" ? "entire owner-consented content" : "entire-owner-consented-command",
-        );
-        expect(
-          await pending.answer(true, () => false, {
-            kind: "owner-unlock",
-            memberId: HubMemberId.make(String(windowId)),
-          }),
-        ).toBe(false);
-        expect(connection.answerApproval).not.toHaveBeenCalled();
-        let admissions = 0;
-        await expect(
-          pending.answer(true, () => ++admissions < 3, {
-            kind: "owner-unlock",
-            memberId: HubMemberId.make(String(windowId)),
-          }),
-        ).rejects.toThrow("target changed before delivery");
-        expect(connection.answerApproval).not.toHaveBeenCalled();
-        expect(
-          await pending.answer(true, pending.current, {
-            kind: "owner-unlock",
-            memberId: HubMemberId.make(String(windowId)),
-          }),
-        ).toBe(true);
-        expect(connection.answerApproval).toHaveBeenCalledWith({
-          sessionId,
-          requestId: "owner-file-callback",
-          approved: true,
-          scope: "once",
-        });
-        expect(fixture.runtime.ownerApprovals?.()).toHaveLength(0);
-        expect(
-          (await fixture.runtime.subscribe(windowId, threadId, operationId(10), 0, 50)).map(
-            (frame) => frame.event,
-          ),
-        ).toContainEqual(
-          expect.objectContaining({
-            kind: "owner-approval-settled",
-            outcome: "approved",
-            actingPrincipal: { kind: "owner-unlock", memberId: String(windowId) },
-          }),
-        );
-      } finally {
-        await fixture.runtime.close();
-        fixture.close();
-      }
-    },
-  );
-
   it("runs a provider turn asynchronously and owns exact input, approval, and cancellation", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -6867,7 +6771,7 @@ describe("CodeOperationRuntime", () => {
     ],
     ["holds a plain allow to one call", "user", "offered", false, { scope: "once" }],
     [
-      "keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item",
+      "keeps a session answer from a device paired at Approve and steer and from an unproved device its route admitted",
       "agent",
       "only",
       true,
@@ -9007,18 +8911,19 @@ describe("CodeOperationRuntime", () => {
           ?.approvalId.toString();
         expect(approvalId).toBeDefined();
       });
-      // An owner's allow is refused under Plan before delivery; because it
-      // settled nothing, the ask — and the person's wait — stays open.
-      await vi.waitFor(() => expect(fixture.runtime.ownerApprovals?.()).toHaveLength(1));
+      // An allow is refused under Plan before delivery; because it settled
+      // nothing, the ask — and the person's wait — stays open.
       clockNow = at(5);
-      const pending = fixture.runtime.ownerApprovals?.()[0];
-      if (pending === undefined) throw new Error("expected an owner approval");
-      expect(
-        await pending.answer(true, pending.current, {
-          kind: "owner-unlock",
-          memberId: HubMemberId.make(String(windowId)),
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "answer-provider-approval",
+          operationId: operationId(91),
+          threadId,
+          checkoutId,
+          approvalId: approvalId as never,
+          decision: "approved",
         }),
-      ).toBe(false);
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "failed" });
       expect(connection.answerApproval).not.toHaveBeenCalled();
       clockNow = at(20);
       await fixture.runtime.execute(windowId, {
@@ -22107,7 +22012,7 @@ describe("the threads tool on checkout turns", () => {
       );
       if (approval === undefined) throw new Error("expected an approval");
       expect(approval.event.summary).toContain("new worktree");
-      // A device the hub introduced cannot allow it in the person's place.
+      // An unproved device cannot allow it in the person's place.
       expect(
         JSON.stringify(
           await turn.fixture.runtime.execute(hubWindow, {
@@ -22879,7 +22784,7 @@ describe("the threads tool on checkout turns", () => {
     }
   });
 
-  it("a hub-introduced device's turn cannot move the thread", async () => {
+  it("an unproved device's turn cannot move the thread", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const starts: Array<ProviderSessionStart> = [];
     const offered = vi.fn();

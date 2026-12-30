@@ -1,4 +1,5 @@
-// Pure rules of the hub's public entrance: what a webhook delivery's headers
+// Pure rules of a computer's public entrance (`hub` in these names; the
+// computer's own links and endpoints are the `spoke` side): what a webhook delivery's headers
 // say, whether a delivery may start its routine, and whether a visitor link
 // opens. The crypto runs on the server; these rules take its answers, so the
 // order of the checks (signature before timestamp before dedupe) is fixed here.

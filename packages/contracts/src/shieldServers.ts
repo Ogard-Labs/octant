@@ -303,8 +303,8 @@ export type ShieldServersCommandResult = typeof ShieldServersCommandResult.Type;
 /**
  * Making a registered server an Octant computer: the signed headless build
  * installed over SSH after the person confirms, started as a user service of
- * the login, listening on a private address, and joined to this computer's
- * hub. Canonical: docs/design/hub-and-spokes.md § Adding a computer over SSH.
+ * the login, listening on a private address. Canonical:
+ * docs/design/hub-and-spokes.md § Adding a computer over SSH.
  */
 export const MemberInstallTarget = Schema.Literals(["darwin-arm64", "linux-x64", "linux-arm64"]);
 export type MemberInstallTarget = typeof MemberInstallTarget.Type;
@@ -352,6 +352,7 @@ export const MemberInstallRequestedPayload = Schema.Struct({
   ring: MemberInstallReleaseRing,
   listenAddress: MemberInstallAddress,
   listenPort: MemberInstallPort,
+  /** `hub` stands only in rows written while groups of computers existed. */
   joins: Schema.Literals(["direct", "hub"]),
 });
 export type MemberInstallRequestedPayload = typeof MemberInstallRequestedPayload.Type;
@@ -370,9 +371,8 @@ export const MemberInstallStepRecordedPayload = Schema.Struct({
   outcome: Schema.Literals(["succeeded", "failed"]),
   failure: Schema.optional(MemberInstallFailure),
   /**
-   * On a succeeded join: the hub member the server became, read from the
-   * roster right after the join this SSH connection approved. Removal acts on
-   * this identity, never on whichever member holds the listener address later.
+   * On a succeeded `join`, a step only rows from the time of groups hold: the
+   * member the server became. Nothing acts on it any more.
    */
   memberId: Schema.optional(HubMemberId),
   direct: Schema.optional(InstalledComputerIdentity),
@@ -411,13 +411,7 @@ export const MemberInstallPlan = Schema.Struct({
     Schema.isMaxLength(16),
   ),
   listenPort: MemberInstallPort,
-  joins: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("direct") }),
-    Schema.Struct({
-      kind: Schema.Literal("hub"),
-      hubName: Schema.String.check(Schema.isMaxLength(128)),
-    }),
-  ]),
+  joins: Schema.Struct({ kind: Schema.Literal("direct") }),
 });
 export type MemberInstallPlan = typeof MemberInstallPlan.Type;
 
@@ -432,7 +426,7 @@ export type MemberInstallStepState = typeof MemberInstallStepState.Type;
 export const MemberInstallProgress = Schema.Struct({
   installId: AggregateId,
   serverId: AggregateId,
-  state: Schema.Literals(["running", "installed", "joined", "failed"]),
+  state: Schema.Literals(["running", "installed", "failed"]),
   steps: Schema.Array(MemberInstallStepState).check(
     Schema.isMaxLength(MEMBER_INSTALL_STEPS.length),
   ),
@@ -452,7 +446,7 @@ export const MemberComputer = Schema.Struct({
   artifactVersion: MemberInstallVersion,
   listenAddress: MemberInstallAddress,
   listenPort: MemberInstallPort,
-  /** The hub member the join made it; absent for a join recorded without one. */
+  /** The member it became in an old group; nothing acts on it any more. */
   memberId: Schema.optional(HubMemberId),
   direct: Schema.optional(InstalledComputerIdentity),
 });
@@ -533,8 +527,10 @@ export const MemberUpdateStepRecordedPayload = Schema.Struct({
 });
 export type MemberUpdateStepRecordedPayload = typeof MemberUpdateStepRecordedPayload.Type;
 
-export const MEMBER_REMOVAL_STEPS = ["leave", "stop", "delete"] as const;
-export const MemberRemovalStep = Schema.Literals([...MEMBER_REMOVAL_STEPS, "identify"]);
+/** `identify` runs only where setup recorded the computer's identity. */
+export const MEMBER_REMOVAL_STEPS = ["identify", "stop", "delete"] as const;
+/** `leave` stands only in rows written while groups of computers existed. */
+export const MemberRemovalStep = Schema.Literals([...MEMBER_REMOVAL_STEPS, "leave"]);
 export type MemberRemovalStep = typeof MemberRemovalStep.Type;
 
 export const MemberRemovalFailure = Schema.Literals([
@@ -859,9 +855,6 @@ export const MemberInstallRefusalReason = Schema.Literals([
   "no-private-address",
   "no-build",
   "build-unverified",
-  "no-hub",
-  "not-the-hub",
-  "hub-unavailable",
   "plan-expired",
   "address-not-offered",
   "install-not-found",

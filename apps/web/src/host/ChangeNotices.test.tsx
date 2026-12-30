@@ -238,4 +238,37 @@ describe("change notices", () => {
     // The refusal dismissed nothing: no route action ran at all.
     expect(acted).toEqual([]);
   });
+
+  it("tells once that a group ended, names the devices that went, and offers only Dismiss", async () => {
+    const ended = {
+      kind: "group-ended",
+      noticeId: "00000000-0000-4000-8000-000000000c09",
+      at: "2026-12-30T08:00:00.000Z",
+      devices: ["Ada's tablet", "Study"],
+      deviceCount: 3,
+      entranceClosed: true,
+    } as const satisfies ChangeNotice;
+    const { value, acted } = client([ended]);
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ChangeNotices client={value} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+
+    expect(await screen.findByText("This computer’s group has ended")).toBeVisible();
+    const row = screen.getByRole("listitem");
+    expect(row).toHaveTextContent("The group had let in Ada's tablet, Study and 1 more.");
+    expect(row).toHaveTextContent("The public entrance is now off.");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+
+    mounted.rerender(view(true));
+    expect(row).toHaveTextContent("The group had let in 3 devices.");
+    expect(row).not.toHaveTextContent("Ada");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Dismiss: This computer’s group has ended" }),
+    );
+    await waitFor(() => expect(acted).toEqual([["dismiss", ended.noticeId]]));
+  });
 });

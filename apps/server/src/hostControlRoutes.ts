@@ -81,7 +81,7 @@ import type { EventActor, WindowId } from "@octant/contracts";
  *   the export, and the request arrives with the device bound as its
  *   principal;
  * - `authorizeHostControlAction` judges that principal against the shared
- *   least-authority catalogue before every effect, so a hub-introduced device
+ *   least-authority catalogue before every effect, so an unproved device
  *   or an unproved pairing is refused here even if transport policy
  *   regressed. Memory limits, retention, purge and the export are judged by
  *   their own service against the same catalogue, which answers a typed

@@ -8,7 +8,7 @@ import {
 } from "./pairedBrowserPolicy";
 
 describe("paired browser hold policy", () => {
-  it("admits only a person-paired device and refuses hub-introduced devices and agent grants", () => {
+  it("admits only a person-paired device and refuses unproved devices and agent grants", () => {
     expect(decidePairedBrowserPrincipal({ principalKind: "person-paired-device" })).toEqual({
       status: "allowed",
     });

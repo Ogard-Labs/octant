@@ -11,7 +11,7 @@ export type ToolCallRecordsClient = Pick<ThreadExportClient, "readToolCallRecord
 /**
  * Optional session-backed reader provided by a Full host-person paired
  * workspace, where no loopback URL or window capability exists. Absent in
- * restricted, read-only, and hub-introduced paired sessions so they never
+ * restricted, read-only, and unproved paired sessions so they never
  * request tool-call records and show summaries alone.
  */
 export const ToolCallRecordsClientContext = createContext<ToolCallRecordsClient | undefined>(

@@ -172,9 +172,9 @@ paired browser can copy its already authenticated origin's task link. A missing
 browser-verifiable listener offers the existing paired app's task selection
 instead; opening the flow never pairs a device or enables a listener. Changing
 screens never moves execution. Moving a thread to another of the person's
-computers is its own owner-signed act, started from the thread's Environment
+computers is its own act, started from the thread's Environment
 tool (its folder row), under
-[Hub and spokes: moving a thread](hub-and-spokes.md#moving-a-thread-to-another-member).
+[Moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
 
 ## Navigation and Projects
 
@@ -1243,10 +1243,6 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   same cards and decide them as a window does (maintainer decision, 2026-11-12;
   not built yet: today they are read-only there, with "Approve at a window on
   this computer" and no decision).
-- **Owner devices.** The owner access recovery screen (phone, and a browser's
-  owner section) shows a chosen Code thread's **Wake when a message arrives**
-  and, on a worker, **Wake for coordinator**, each change under its own fresh
-  unlock; the coordinator role is never there.
 - **Needs you.** A worker's row in Needs you and the Inbox shows the worker
   mark and "via" its coordinator beside the worker's title, from the window's
   thread list. Requests are never hidden by Show workers.
@@ -2057,7 +2053,7 @@ returns both on the list rows it already serves (`readThrough`, `markedUnread`):
 the mode navigation and bootstrap reads and the bounded thread list
 (`GET /api/thread-list`) the phone reads a computer through, and
 only to its local windows and the devices its person paired at any access level.
-A hub guest, a hub-introduced device and an agent grant get neither and keep
+An unproved device and an agent grant get neither and keep
 their own state on the device. A thread reads unread when it is marked unread on
 the host, or when its lastSequence is past both the host's position and this
 device's own read cursor and baseline. A position is per host, because each
@@ -4339,7 +4335,7 @@ overwriting, and (unless disk-only) issues the one-time binding receipt the Code
 from; everything is journaled, cancels cleanly, quarantines instead of deleting, and reconciles
 after restart without re-running work. Paired-device access to profile discovery, catalogue reads,
 and managed clone commands is restricted to host-person-paired Full devices and fails closed with
-403 for hub-introduced devices, restricted pairings, and agent grants.
+403 for unproved devices, restricted pairings, and agent grants.
 
 The host runs a confirmed batch itself. The client sends one `confirm-clone-batch` holding each
 repository's confirmed plan (request, node id, destination digest, mode and Project name); the host
@@ -4427,7 +4423,7 @@ the host resolves through the Linear plugin). The row opens a lazily loaded
 dialog that lists the links with **Unlink**. Links are journaled as
 `thread.issue-linked@1` and `thread.issue-unlinked@1` on their own
 `thread-linked-issues` aggregate. A person changes them at a window on the
-host or on a device they paired (a device only the hub introduced is refused,
+host or on a device they paired (an unproved device is refused,
 since a link decides what the host's tracker accounts may write), and the
 thread's agent through its issue tools, held by **Agents may create and update
 issues** below.
@@ -5634,7 +5630,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   accepts the commands only from a local window that names the person or from
   a non-read-only device paired directly by the host's own person
   (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
-  hub-introduced session), never from an agent (whose tools name no one) or a
+  unproved session), never from an agent (whose tools name no one) or a
   routine, and journals paired-device actions with the device as actor. Both
   protect the hard line "Authority is checked on the host before any side
   effect; a phone or web client never exceeds what the person allowed on the
@@ -6110,10 +6106,9 @@ only, with no telemetry and no copy kept by the shell.
   decision, 2026-12-11). The host answers a Full host-person device's
   saved-action run and its shell in a server Project as it answers a window's;
   the paired browser's Project tools surfaces both (Work Projects only when
-  Developer tools are enabled; restricted, read-only, and hub-introduced
+  Developer tools are enabled; restricted, read-only, and unproved
   sessions are refused), and the mobile companion runs saved Project actions
-  through the host's action routes. A device the hub's
-  roster introduced is refused: a remote Code terminal is gated as an agent,
+  through the host's action routes. An unproved device is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
   shell the person opened in a local Project can be continued from another
@@ -6123,8 +6118,7 @@ only, with no telemetry and no copy kept by the shell.
   a window on the computer, or a paired device by the name the host holds
   for it. Either may then attach to one, read its bounded recent output,
   type into it, resize it and stop it. Nobody else is told of a shell or
-  reaches one: a device below Full, a hub member that is not an owner
-  device, and an agent grant are refused as before, and no window or device
+  reaches one: a device below Full, an unproved device, and an agent grant are refused as before, and no window or device
   learns of or reaches a shell of a Project it cannot open. A device session
   that is no longer current picks nothing up. A saved action's run, a
   provider program's terminal and a login on a server (a server Project's

@@ -68,6 +68,8 @@ export interface CoordinatorWorkerRow {
   readonly flow?: string;
   /** For the person alone: no roster and no wake tells the coordinator's agent. */
   readonly progress?: CoordinatorWorkerProgress;
+  /** Optional inline waiting reason from host-recorded assignment facts (flat text, no callout). */
+  readonly waitingReason?: string;
   readonly pullRequest?: ThreadBoardPullRequestSummary;
   /** Its pull requests that are neither merged nor closed; absent when it has none. */
   readonly openPullRequests?: ReadonlyArray<ThreadBoardPullRequestSummary["identity"]>;

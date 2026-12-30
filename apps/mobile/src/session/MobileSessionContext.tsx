@@ -46,7 +46,8 @@ import {
   type MobileHostRegistry,
   type MobileHostRegistration,
 } from "../hosts/HostRegistry";
-import { createGuestHubStore, reopenGuestHub, type GuestHubStore } from "../hosts/hubGuestFlow";
+import { createGroupHostCleanup } from "../hosts/groupHosts";
+import { forgetUnlockKey } from "../hosts/forgetUnlockKey";
 import {
   createFullAccessWarningStore,
   type FullAccessWarningStore,
@@ -87,8 +88,6 @@ export interface MobileSessionContextValue {
         readonly leaveDemo?: () => void;
       };
   readonly registry: MobileHostRegistry;
-  /** The hub this phone joined as a guest, if any. */
-  readonly guestHubStore: GuestHubStore;
   /** The hosts whose one-time Full access warning this phone has had accepted. */
   readonly fullAccessWarnings: FullAccessWarningStore;
   /** Where each paired computer's public entrance is. */
@@ -142,7 +141,6 @@ function LiveMobileSessionProvider(props: {
     [secureStorage],
   );
   const registry = useMemo(() => createMobileHostRegistry(registryStorage), [registryStorage]);
-  const guestHubStore = useMemo(() => createGuestHubStore(registryStorage), [registryStorage]);
   const fullAccessWarnings = useMemo(
     () => createFullAccessWarningStore(registryStorage),
     [registryStorage],
@@ -280,9 +278,6 @@ function LiveMobileSessionProvider(props: {
     void refreshHosts();
   }, [refreshHosts]);
 
-  // When the app opens, a hub this phone joined as a guest is asked for its
-  // roster again, so a removed member disappears and a new one is asked to
-  // admit the phone. It runs once; a hub that cannot be reached changes nothing.
   const removeHost = useMemo(
     () =>
       createMobileHostRemover({
@@ -343,26 +338,30 @@ function LiveMobileSessionProvider(props: {
       }),
     [computers, connect],
   );
-  const guestHubReopened = useRef(false);
+  // A phone that an older version joined to a group forgets that group, at the
+  // first open or once the computer it joined says this phone's access ended.
+  const groupCleanup = useMemo(
+    () =>
+      createGroupHostCleanup({
+        storage: registryStorage,
+        registry,
+        deviceKeyStore,
+        removeHost,
+        forgetUnlockKey,
+      }),
+    [deviceKeyStore, registry, registryStorage, removeHost],
+  );
   useEffect(() => {
-    if (guestHubReopened.current) return;
-    guestHubReopened.current = true;
+    void hubEpoch;
     const signal = lifetime.current.signal;
-    void reopenGuestHub({
-      store: guestHubStore,
-      transport: mobilePinnedListenerTransport,
-      deviceKeyStore,
-      registry,
-      removeHost,
-    })
-      .then((outcome) => {
-        if (!signal.aborted && (outcome.status === "updated" || outcome.status === "removed")) {
-          return refreshHosts();
-        }
-        return undefined;
-      })
-      .catch(() => undefined);
-  }, [deviceKeyStore, guestHubStore, refreshHosts, registry, removeHost]);
+    const withdrawn = hub
+      .slots()
+      .filter(({ state }) => state.kind === "unauthorized" && state.reasonCode === "revoked")
+      .map(({ registration }) => registration.hostId);
+    void groupCleanup(withdrawn).then((changed) =>
+      changed && !signal.aborted ? refreshHosts() : undefined,
+    );
+  }, [groupCleanup, hub, hubEpoch, refreshHosts]);
 
   useEffect(() => {
     const next = hub.health();
@@ -422,7 +421,6 @@ function LiveMobileSessionProvider(props: {
     () => ({
       environment,
       registry,
-      guestHubStore,
       fullAccessWarnings,
       entrances,
       connect,
@@ -453,7 +451,6 @@ function LiveMobileSessionProvider(props: {
       deviceKeyStore,
       environment,
       fullAccessWarnings,
-      guestHubStore,
       health,
       hosts,
       hostsError,
@@ -485,10 +482,6 @@ function MockMobileSessionProvider(props: {
   const deviceKeyStore = useMemo(() => createExpoSecureDeviceKeyStore({ storage }), [storage]);
   const registry = useMemo(
     () => createMobileHostRegistry(createInMemoryMobileHostRegistryStorage()),
-    [],
-  );
-  const guestHubStore = useMemo(
-    () => createGuestHubStore(createInMemoryMobileHostRegistryStorage()),
     [],
   );
   const fullAccessWarnings = useMemo(
@@ -556,7 +549,6 @@ function MockMobileSessionProvider(props: {
     () => ({
       environment: mockEnvironment,
       registry,
-      guestHubStore,
       fullAccessWarnings,
       entrances,
       deviceKeyStore,
@@ -581,7 +573,6 @@ function MockMobileSessionProvider(props: {
       bridge,
       deviceKeyStore,
       fullAccessWarnings,
-      guestHubStore,
       hub,
       inboxHostFilter,
       mockBridgeState,

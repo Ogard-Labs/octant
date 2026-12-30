@@ -132,9 +132,9 @@ export type WebhookRoutineCreateOutcome =
     };
 
 /**
- * Creates a webhook-triggered routine through the host's spoke webhook service
+ * Creates a webhook-triggered routine through the host's webhook service
  * and authoritative Automation command path. Bound at composition once the
- * Automation and Hub layers are available.
+ * Automation and public entrance layers are available.
  */
 export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
@@ -148,7 +148,7 @@ export interface WebhookSecretAsker {
 
 /**
  * Sets a Stripe or signed-body endpoint's pasted secret, answering with the
- * outcome's kind only. Bound with the spoke's endpoints.
+ * outcome's kind only. Bound with the host's endpoints.
  */
 export type WebhookSecretSetter = (
   endpointId: string,
@@ -306,7 +306,7 @@ export class RoutineProposalService {
       return {
         status: "refused",
         reason: "unsupported",
-        message: "Webhook routines require hub/webhook delivery to be configured on this host.",
+        message: "Webhook routines need the public entrance on this computer.",
       };
     }
     return this.#createWebhook(input);

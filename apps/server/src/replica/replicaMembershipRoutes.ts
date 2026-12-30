@@ -3,7 +3,7 @@
  * may see.
  *
  * Store setup, join approval, and revocation require host-person authority:
- * restricted, hub-introduced, and agent-grant device sessions are refused by
+ * restricted, unproved, and agent-grant device sessions are refused by
  * `principalActsAsHostPerson`. The routes ride the shared authenticated product
  * dispatch (where the remote gateway rewrites verified requests to a loopback
  * internal target and binds the principal), while `/api/replica-sync/status`

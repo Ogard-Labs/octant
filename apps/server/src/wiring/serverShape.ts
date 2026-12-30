@@ -4,7 +4,6 @@ import type {
   WindowsAuthorityStateFiles,
   WindowsSqliteStores,
   WindowsListenerTlsFiles,
-  WindowsRosterSigningKeyFile,
   WindowsServerIdentityFiles,
 } from "@octant/host-runtime";
 import type { DesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
@@ -144,7 +143,6 @@ export interface StartOctantServerOptions {
    */
   readonly listenerNetworkInterfaces?: () => ReturnType<typeof networkInterfaces>;
   readonly authorityStateFiles?: WindowsAuthorityStateFiles;
-  readonly rosterSigningKeyFile?: WindowsRosterSigningKeyFile;
   readonly usageCacheFile?: WindowsSqliteStores["usageCache"];
   readonly instanceId?: string;
   readonly hostId?: string;

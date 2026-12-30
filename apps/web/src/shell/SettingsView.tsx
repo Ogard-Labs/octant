@@ -354,6 +354,8 @@ export interface SettingsViewProps {
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   /** Resolves false when the layout could not be reset. */
   readonly onResetLayout: () => void | Promise<boolean>;
+  /** Puts back the panes the last reset replaced; `false` when not all of them came back. */
+  readonly onUndoLayoutReset?: () => Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   /** May resolve to whether the host accepted the patch; a void result is read as accepted. */
@@ -457,8 +459,6 @@ export interface SettingsViewProps {
   readonly extensionClient?: ExtensionClient;
   /** Project names by Project id, to head the remembered tool approvals. */
   readonly projectNames?: ReadonlyMap<string, string>;
-  /** The checkout and folder Projects by id, which the hub grant's Act item can name. */
-  readonly actProjectNames?: ReadonlyMap<string, string>;
   readonly pickLocalPluginFolder?: () => Promise<
     Readonly<{ receiptId: string; displayName: string }> | undefined
   >;
@@ -2176,6 +2176,7 @@ function ActiveSectionContent({
               client={hostControlClient}
               dataFolder={rows}
               dataFolderNotice={notice}
+              restoreBridge={props.hostBridge}
               threads={privacyThreadsFromSettings(props, { conversations: false })}
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             >
@@ -3896,6 +3897,14 @@ const USAGE_PREFERENCE_IDS: ReadonlySet<string> = new Set([
   "usage-limit-snooze-by-default",
 ]);
 
+type LayoutAnswer = "reset" | "undone" | "partly-undone";
+
+const LAYOUT_ANSWERS: Readonly<Record<LayoutAnswer, string>> = {
+  reset: "Layout reset.",
+  undone: "Your panes are back.",
+  "partly-undone": "Not every pane could be put back.",
+};
+
 /** The layout resets, at the end of This computer. */
 function MaintenanceSection({ focusedSetting, props, capabilities }: MaintenanceSectionProps) {
   const resetBoundsAvailable = isSettingAvailable(
@@ -3903,10 +3912,20 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
     capabilities,
   );
   // The panes are behind Settings, so the row is where a reset can be seen.
-  const [layoutReset, setLayoutReset] = useState(false);
+  const [layout, setLayout] = useState<LayoutAnswer>();
+  const [layoutBusy, setLayoutBusy] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const undo = props.onUndoLayoutReset;
   async function resetLayout() {
-    setLayoutReset(false);
-    setLayoutReset((await props.onResetLayout()) !== false);
+    setLayout(undefined);
+    if ((await props.onResetLayout()) !== false) setLayout("reset");
+  }
+  async function undoReset(putBack: () => Promise<boolean>) {
+    setLayoutBusy(true);
+    // Undo leaves with its answer, so the keyboard goes back to the button beside it.
+    resetButton.current?.focus();
+    setLayout((await putBack()) ? "undone" : "partly-undone");
+    setLayoutBusy(false);
   }
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
@@ -3917,19 +3936,34 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
           more="Your threads and other layouts are kept. Sidebar and dock settings stay the same."
           focused={focusedSetting === settingId("reset-layout")}
           label="Pane layout"
-          result={layoutReset ? "Layout reset." : undefined}
+          result={layout === undefined ? undefined : LAYOUT_ANSWERS[layout]}
           scope="app"
           settingId="reset-layout"
         >
-          <OctantButton
-            aria-label="Reset pane layout"
-            className="settings-view__action"
-            onClick={() => void resetLayout()}
-            type="button"
-            variant="secondary"
-          >
-            Reset
-          </OctantButton>
+          <div className="host-settings__controls">
+            {layout === "reset" && undo !== undefined ? (
+              <OctantButton
+                aria-label="Undo pane layout reset"
+                className="settings-view__action"
+                disabled={layoutBusy}
+                onClick={() => void undoReset(undo)}
+                type="button"
+                variant="ghost"
+              >
+                Undo
+              </OctantButton>
+            ) : null}
+            <OctantButton
+              aria-label="Reset pane layout"
+              className="settings-view__action"
+              ref={resetButton}
+              onClick={() => void resetLayout()}
+              type="button"
+              variant="secondary"
+            >
+              Reset
+            </OctantButton>
+          </div>
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow

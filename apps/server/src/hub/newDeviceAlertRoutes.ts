@@ -3,7 +3,6 @@ import {
   decodeNewDeviceAlertList,
   type EventActor,
   type NewDeviceAlertList,
-  type NewMemberAlert,
   type PairedDeviceAlert,
 } from "@octant/contracts";
 import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
@@ -15,8 +14,6 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthor
 export { NEW_DEVICE_ALERTS_PATH };
 
 export interface NewDeviceAlertRouteDependencies {
-  /** The alerts this host raised as a spoke for members a newer roster added. */
-  readonly memberAlerts: () => ReadonlyArray<NewMemberAlert>;
   /** The alerts this host raised for devices that paired directly with it. */
   readonly pairedAlerts?: () => ReadonlyArray<PairedDeviceAlert>;
   /** Clears one of those alerts; asked from a local window or Full host-person paired device. */
@@ -30,12 +27,11 @@ export interface NewDeviceAlertRouteDependencies {
 
 /**
  * `GET /api/new-device-alerts`: every device connected to this host is told
- * when a new device joins, with its name and private address (maintainer
- * decision, 2026-11-19). Unlike the person's own reads, a hub guest is admitted
- * too: telling more devices is the point, and the read changes nothing. The new
- * device itself is told of the others and not of its own joining. An
- * agent grant is no device and is refused. Remove stays with a window on this
- * host and an owner device with an unlock, on their own routes.
+ * when a new device pairs with it, with its name and private address
+ * (maintainer decision, 2026-11-19). Unlike the person's own reads, a
+ * restricted device is admitted too: telling more devices is the point, and the
+ * read changes nothing. The new device itself is told of the others and not of
+ * its own pairing. An agent grant is no device and is refused.
  */
 export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRouteDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -77,10 +73,6 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
     }
     const list: NewDeviceAlertList = decodeNewDeviceAlertList({
       alerts: [
-        ...dependencies.memberAlerts().map(({ memberId: _memberId, ...alert }) => ({
-          kind: "hub-member",
-          ...alert,
-        })),
         ...(dependencies.pairedAlerts?.() ?? [])
           .filter((alert) => alert.deviceId !== asking)
           .map((alert) => ({ kind: "paired-device", ...alert })),
@@ -92,7 +84,7 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
 
   // Clearing an alert for a device that paired here is the host person's own
   // act: a window on this host or a Full host-person paired device may do it,
-  // while restricted, hub-introduced, and agent-grant devices are refused.
+  // while restricted and agent-grant devices are refused.
   async function dismiss(request: Request, url: URL): Promise<Response> {
     const origin = request.headers.get("origin");
     if (

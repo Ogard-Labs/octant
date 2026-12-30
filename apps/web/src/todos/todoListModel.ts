@@ -10,13 +10,12 @@ import {
   type TodoProjectLink,
 } from "@octant/contracts/todos";
 
-/** A direct pairing can be offline. A roster introduction never allows personal list access. */
+/** A paired computer can be offline and still keep its place in the list. */
 export function isPersonalListComputer(
-  computer: Pick<FederatedHostLifecycleSnapshot, "kind" | "through" | "state">,
+  computer: Pick<FederatedHostLifecycleSnapshot, "kind" | "state">,
 ): boolean {
   return (
     computer.kind === "remote" &&
-    computer.through !== "hub" &&
     computer.state !== "unauthorized" &&
     computer.state !== "incompatible"
   );

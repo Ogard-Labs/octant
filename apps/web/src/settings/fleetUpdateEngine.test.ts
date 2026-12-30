@@ -594,7 +594,7 @@ describe("fleetUpdateEngine", () => {
     }
   });
 
-  it("includes hub-introduced computers as pair-to-update while still updating an over-SSH server through this hub", async () => {
+  it("skips a computer this device may not update while still updating an over-SSH server", async () => {
     const memberInstall: ShieldServersClient["memberInstall"] = vi.fn(
       async (command: MemberInstallCommand): Promise<MemberInstallResult> => {
         if (command.kind === "list-member-computers") {
@@ -642,7 +642,6 @@ describe("fleetUpdateEngine", () => {
             displayName: "devbox01",
             origin: "https://100.64.0.10:8443",
             serverBuildVersion: "0.1.0",
-            through: "hub",
             state: "ready",
             health: "healthy",
             actions: { canReconnect: false, canRevoke: true, canRemove: true },
@@ -650,10 +649,9 @@ describe("fleetUpdateEngine", () => {
           {
             hostId: MEMBER_B_ID as unknown as HostId,
             kind: "remote",
-            displayName: "hub-peer",
+            displayName: "peer",
             origin: "https://100.64.0.20:8443",
             serverBuildVersion: "0.1.0",
-            through: "hub",
             state: "ready",
             health: "healthy",
             actions: { canReconnect: false, canRevoke: true, canRemove: true },
@@ -673,12 +671,12 @@ describe("fleetUpdateEngine", () => {
 
     const plan = planFleetUpdate(inventory.hosts);
     const devbox = plan.machines.find((machine) => machine.displayName === "devbox01");
-    const peer = plan.machines.find((machine) => machine.displayName === "hub-peer");
+    const peer = plan.machines.find((machine) => machine.displayName === "peer");
 
     expect(devbox?.disposition).toBe("will-update");
     expect(devbox?.octantAction).toBe("remote-octant-ssh");
     expect(peer?.disposition).toBe("skipped");
-    expect(peer?.skipReason).toBe("pair-to-update");
+    expect(peer?.skipReason).toBe("no-permission");
   });
 
   it("waits for the native updater subscription to finish staging when downloadAppUpdate returns downloading", async () => {

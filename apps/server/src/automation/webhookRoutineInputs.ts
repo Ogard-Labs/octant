@@ -1,6 +1,6 @@
 // What an agent may set on a webhook routine besides its endpoint: the
 // conditions, folding, maximum age and replay key a person sets in the
-// editor. They become the Webhook source's trigger keys, so the spoke reads
+// editor. They become the Webhook source's trigger keys, so the trigger reads
 // them exactly as it reads a person's.
 
 import {

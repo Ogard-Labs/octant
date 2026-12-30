@@ -1,10 +1,10 @@
-// Hub-started sign-in from the hub's side. A person on the hub's own window (or
-// an owner device after its unlock) asks one spoke to sign in to a provider
-// account. The hub relays the request over the pinned member link and keeps one
-// word about it: still asked, the outcome word the spoke reported, or why the
-// spoke refused. The hub never signs in for a spoke, never sees a code, an
-// address, or an account name, and starts nothing: the spoke's person decides,
-// and the provider's own sign-in runs on the spoke.
+// Asking another computer to sign in. A person in this computer's own window
+// asks one computer it is linked to directly to sign in to a provider account.
+// This computer sends the request over that link and keeps one word about it:
+// still asked, the outcome word the other computer reported, or why it refused.
+// It never signs in for the other computer, never sees a code, an address, or an
+// account name, and starts nothing: the other computer's person decides, and the
+// provider's own sign-in runs there.
 
 import type { SetupLinks } from "./directComputerLinks";
 import { directSignInPath } from "./directSignIn";
@@ -20,24 +20,20 @@ import {
   type HubSignInAsk,
   type HubSignInHubEntry,
   type HubSignInOutcomeReport,
-  type RosterMember,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { listenerPinFromDigest } from "./hubCrypto";
-import { sendHubLinkRequest } from "./hubLink";
-import type { HubHostIdentity } from "./hubService";
+import type { HubHostIdentity } from "./hubLink";
 import type { HubStatePort, SignInAskRecord } from "./hubStateStore";
-import { memberOrigin } from "./memberOrigin";
 import type { HubTransport } from "./pinnedHubTransport";
 
 const decodeRequestId = Schema.decodeUnknownSync(HubSignInRequestId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const isReason = Schema.is(HubSignInReason);
-/** The hub keeps this many requests; asking past it forgets the oldest. */
+/** This computer keeps this many requests; asking past it forgets the oldest. */
 const MAX_ASKS = 64;
 
 export interface SignInServiceOptions {
-  readonly links?: SetupLinks;
+  readonly links: SetupLinks;
   readonly state: HubStatePort;
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
@@ -52,9 +48,7 @@ export type AskOutcome =
 
 export type OutcomeReceipt =
   | { readonly status: "recorded" }
-  | { readonly status: "refused"; readonly kind: "hub-role-off" | "unknown-request" };
-
-const isSpoke = (member: RosterMember) => member.role === "spoke" || member.role === "standby-hub";
+  | { readonly status: "refused"; readonly kind: "unknown-request" };
 
 export class SignInService {
   readonly #options: SignInServiceOptions;
@@ -64,14 +58,12 @@ export class SignInService {
   }
 
   targets() {
-    return this.#options.links?.().setupComputers("requestSignIn") ?? [];
+    return this.#options.links().setupComputers("requestSignIn");
   }
-  /** The latest request to each member and kind, newest first. */
+
+  /** The latest request to each computer and kind, newest first. */
   status(): ReadonlyArray<HubSignInHubEntry> {
-    const state = this.#options.state.load();
-    const asks = [...(state.hub?.signIn?.asks ?? []), ...(state.directSignInSent?.asks ?? [])].sort(
-      (a, b) => a.askedAtMs - b.askedAtMs,
-    );
+    const asks = [...this.#asks()].sort((a, b) => a.askedAtMs - b.askedAtMs);
     const latest = new Map<string, SignInAskRecord>();
     for (const ask of asks) latest.set(`${String(ask.memberId)}:${ask.kind}`, ask);
     return [...latest.values()]
@@ -89,24 +81,17 @@ export class SignInService {
   }
 
   /**
-   * Relays one request to one spoke. Reaching the spoke is not the spoke taking
-   * it: the spoke answers for itself, and a refusal is kept as its reason word.
+   * Sends one request to one computer. Reaching it is not it taking the request:
+   * it answers for itself, and a refusal is kept as its reason word.
    */
   async ask(request: HubSignInAsk, principal: AuditActingPrincipal): Promise<AskOutcome> {
-    const state = this.#options.state.load();
-    const hub = state.hub;
-    const links = this.#options.links?.();
-    const peer = links?.setupPeer(request.memberId);
-    if (links?.has(request.memberId) && !peer?.access.requestSignIn)
-      return { status: "refused", kind: "sign-in-not-granted" };
-    if (!peer && (hub?.enabled !== true || hub.roster === undefined)) {
-      return { status: "refused", kind: "hub-role-off" };
-    }
-    const member = hub?.roster?.roster.members.find(
-      (entry) => String(entry.memberId) === String(request.memberId),
-    );
-    if (!peer && (!member || !isSpoke(member))) {
-      return { status: "refused", kind: "unknown-member" };
+    const links = this.#options.links();
+    const peer = links.setupPeer(request.memberId);
+    if (!peer?.access.requestSignIn) {
+      return {
+        status: "refused",
+        kind: links.has(request.memberId) ? "sign-in-not-granted" : "unknown-member",
+      };
     }
     const requestId = decodeRequestId((this.#options.newRequestId ?? randomUUID)());
     const asked: SignInAskRecord = {
@@ -114,9 +99,9 @@ export class SignInService {
       requestId,
       kind: request.kind,
       askedAtMs: this.#options.now(),
-      ...(peer ? { directVersion: peer.version } : {}),
+      directVersion: peer.version,
     };
-    // Held before it is sent, because a quick person on the spoke can answer before this call returns.
+    // Held before it is sent, because a quick person there can answer before this call returns.
     this.#save(asked);
     this.#options.record({
       change: "sign-in-asked",
@@ -125,60 +110,31 @@ export class SignInService {
       signInRequestId: requestId,
       signInKind: request.kind,
     });
-    if (peer) {
-      const reply = await sendDirectMessage(
-        this.#options,
-        peer,
-        directSignInPath,
-        { requestId, kind: request.kind },
-        1024,
-      );
-      if (!reply) return this.#refuse(asked, principal, "unreachable");
-      if (!reply.ok) return this.#refuse(asked, principal, await refusalReason(reply));
-      peer.used();
-      return { status: "asked", requestId };
-    }
-    if (!member || !hub) return this.#refuse(asked, principal, "unknown-member");
-    const origin =
-      hub.members.find((entry) => String(entry.memberId) === String(member.memberId))
-        ?.listenerOrigin ?? memberOrigin(member);
-    if (origin === undefined) return this.#refuse(asked, principal, "unreachable");
-    const identity = this.#options.identity();
-    const answer = await sendHubLinkRequest({
-      transport: this.#options.transport,
-      target: { origin, pin: listenerPinFromDigest(member.listenerPin) },
-      signHostPayload: identity.signing.signHostPayload,
-      senderMemberId: String(identity.hostId),
-      recipientMemberId: String(member.memberId),
-      method: "POST",
-      path: "/api/hub/sign-in-request",
-      body: JSON.stringify({ requestId, kind: request.kind }),
-      now: this.#options.now(),
-    });
-    if (answer.status === "unreachable") return this.#refuse(asked, principal, "unreachable");
-    if (answer.response.ok) return { status: "asked", requestId };
-    return this.#refuse(asked, principal, await refusalReason(answer.response));
+    const reply = await sendDirectMessage(
+      this.#options,
+      peer,
+      directSignInPath,
+      { requestId, kind: request.kind },
+      1024,
+    );
+    if (!reply) return this.#refuse(asked, principal, "unreachable");
+    if (!reply.ok) return this.#refuse(asked, principal, await refusalReason(reply));
+    peer.used();
+    return { status: "asked", requestId };
   }
 
   /**
-   * A spoke tells the hub how a request it accepted or let lapse ended. Only
-   * the member the request was sent to can end it, and only once: a repeat of
-   * the same word is accepted so a spoke can retry a report whose answer was lost.
+   * The other computer tells this one how a request it accepted or let lapse
+   * ended. Only the computer the request was sent to, over the same link version,
+   * can end it, and only once: a repeat of the same word is accepted so it can
+   * retry a report whose answer was lost.
    */
   receiveOutcome(
     senderMemberId: string,
     report: HubSignInOutcomeReport,
-    directVersion?: number,
+    directVersion: number,
   ): OutcomeReceipt {
-    const state = this.#options.state.load();
-    const hub = state.hub;
-    if (
-      directVersion === undefined &&
-      (hub?.enabled !== true || this.#options.links?.().has(senderMemberId))
-    )
-      return { status: "refused", kind: "hub-role-off" };
-    const sent = directVersion === undefined ? hub?.signIn : state.directSignInSent;
-    const ask = (sent?.asks ?? []).find(
+    const ask = this.#asks().find(
       (entry) =>
         String(entry.requestId) === String(report.requestId) &&
         String(entry.memberId) === senderMemberId &&
@@ -221,25 +177,27 @@ export class SignInService {
   }
 
   #save(ask: SignInAskRecord): void {
-    const state = this.#options.state.load();
-    const hub = state.hub;
-    const direct = ask.directVersion !== undefined;
-    const asks = (direct ? state.directSignInSent : hub?.signIn)?.asks ?? [];
+    const asks = this.#asks();
     const known = asks.some((entry) => entry.requestId === ask.requestId);
-    const signIn = {
-      asks: (known
-        ? asks.map((entry) => (entry.requestId === ask.requestId ? ask : entry))
-        : [...asks, ask]
-      ).slice(-MAX_ASKS),
-    };
-    if (direct) this.#options.state.save({ ...state, directSignInSent: signIn });
-    else if (hub) this.#options.state.save({ ...state, hub: { ...hub, signIn } });
+    this.#options.state.save({
+      ...this.#options.state.load(),
+      directSignInSent: {
+        asks: (known
+          ? asks.map((entry) => (entry.requestId === ask.requestId ? ask : entry))
+          : [...asks, ask]
+        ).slice(-MAX_ASKS),
+      },
+    });
+  }
+
+  #asks(): ReadonlyArray<SignInAskRecord> {
+    return this.#options.state.load().directSignInSent?.asks ?? [];
   }
 }
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 
-/** The spoke's own word for why it did not take the request. */
+/** The other computer's own word for why it did not take the request. */
 async function refusalReason(response: Response): Promise<HubSignInReason> {
   try {
     const body: unknown = await response.json();

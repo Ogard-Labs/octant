@@ -13,8 +13,8 @@ export { NATIVE_MAIN_AUTHORITY_HEADER };
 /**
  * The closed set of brokered routes a native Nightly main may call with its
  * main-only token in place of Stable's desktop bridge secret. Every other
- * secret-gated route (hub, private listener, remote devices and pairing,
- * launch sessions, owner unlock, host identity, window registration, provider
+ * secret-gated route (public entrance, private listener, remote devices and pairing,
+ * launch sessions, host identity, window registration, provider
  * sign-in and provider removal) stays secret-only. Adding a route here widens
  * what a Nightly process can do, so it needs its owning specification first.
  */

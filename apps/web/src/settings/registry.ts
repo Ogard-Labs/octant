@@ -50,13 +50,6 @@ export interface SettingsSettingEntry {
    * it with the setting it belongs to.
    */
   readonly partOf?: SettingsSettingId;
-  /**
-   * The row stands only on a computer still in a group of computers, which
-   * nobody can set up any more. Settings reads that once the row's page is
-   * open, so search leaves the row out rather than lead every other computer
-   * to nothing. Links to it still open it.
-   */
-  readonly existingGroupOnly?: true;
   /** Named beside the search result while this window may not draw the row. */
   readonly needs?: SettingsRowNeed;
   /**
@@ -436,7 +429,6 @@ export function searchSettings(
     let settingMatched = namesPage(section, terms);
     for (const setting of section.settings) {
       if (!isSettingAvailable(setting, capabilities)) continue;
-      if (setting.existingGroupOnly === true) continue;
       // The page's name counts too, so "github sign out" finds GitHub's Log out,
       // but the row must answer at least one word itself: typing a page's name
       // alone finds the page, not every row on it.

@@ -8,8 +8,6 @@ import {
   classifyRemoteListenerAddress,
   privateListenerAddresses,
   remoteListenerOrigin,
-  deviceRegistrationDeadline,
-  evaluateDeviceRegistration,
   NEVER_EXPIRES_AT_MS,
   retimeDeviceRegistration,
   evaluatePairingClaim,
@@ -272,7 +270,7 @@ describe("remote access policy", () => {
       expect(authorizePrincipalAction({ principalKind: "person-paired-device", action })).toEqual({
         kind: "allow",
       });
-      // A hub-introduced device and an agent grant keep the restricted class.
+      // An unproved device and an agent grant keep the restricted class.
       expect(authorizePrincipalAction({ principalKind: "remote-device", action })).toEqual({
         kind: "deny",
         reason: "local-host-required",
@@ -323,7 +321,7 @@ describe("remote access policy", () => {
     ]) {
       expect(decide("full", action)).toBe("allow");
     }
-    // Approve and steer is what a device the hub introduced may do.
+    // Approve and steer is what an unproved device may do.
     expect(decide("approve-and-steer", "chat.send-turn")).toBe("allow");
     expect(decide("approve-and-steer", "extension.tool-call.answer-once")).toBe("allow");
     expect(decide("approve-and-steer", "provider.credentials.write")).toBe("deny");
@@ -359,7 +357,7 @@ describe("remote access policy", () => {
     }
   });
 
-  it("keeps a device the hub introduced, or one with no level, as it was", () => {
+  it("keeps an unproved device, or one with no level, as it was", () => {
     expect(admittedDeviceAuthorityKind({ admittedBy: "host-person" })).toBe("person-paired-device");
     expect(admittedDeviceAuthorityKind({ admittedBy: "hub-roster" })).toBe("remote-device");
     expect(admittedDeviceAuthorityKind({})).toBe("remote-device");
@@ -449,35 +447,6 @@ describe("remote access policy", () => {
       kind: "rejected",
       reason: "invalid-label",
     });
-  });
-
-  it("expires a device at its registration deadline without inventing recovery", () => {
-    const createdAt = 1_000;
-    const expiresAt = deviceRegistrationDeadline({ createdAt, lifetime: "30-days" });
-    expect(expiresAt).toBe(createdAt + 30 * 24 * 60 * 60 * 1_000);
-    expect(evaluateDeviceRegistration({ state: "active", now: expiresAt - 1, expiresAt })).toEqual({
-      kind: "active",
-    });
-    expect(evaluateDeviceRegistration({ state: "active", now: expiresAt, expiresAt })).toEqual({
-      kind: "expired",
-      reason: "registration-expired",
-    });
-    expect(evaluateDeviceRegistration({ state: "revoked", now: createdAt + 1, expiresAt })).toEqual(
-      { kind: "rejected", reason: "revoked" },
-    );
-  });
-
-  it("keeps a never-expiring pairing current past every other length", () => {
-    const createdAt = 1_000;
-    const expiresAt = deviceRegistrationDeadline({ createdAt, lifetime: "never" });
-    expect(expiresAt).toBe(NEVER_EXPIRES_AT_MS);
-    expect(
-      evaluateDeviceRegistration({
-        state: "active",
-        now: createdAt + 50 * 365 * 24 * 60 * 60 * 1_000,
-        expiresAt,
-      }),
-    ).toEqual({ kind: "active" });
   });
 
   it("moves only a still-current registration when the length changes, from its pairing time", () => {

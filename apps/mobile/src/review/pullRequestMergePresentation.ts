@@ -1,8 +1,4 @@
-import {
-  ownerMergeUnlockCopy,
-  type MobileTestSkips,
-  type OwnerUnlockNotGiven,
-} from "@octant/client-runtime";
+import { ownerMergeUnlockCopy, type MobileTestSkips } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailObserved,
   CodeProjectPullRequestDetailView,
@@ -107,7 +103,7 @@ export function mergeConfirmationCopy(
 }
 
 export function mergeOutcomeCopy(
-  outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestMergeOutcome,
   forge?: "gitlab",
 ): string {
   const provider = forge ? "GitLab" : "GitHub";
@@ -116,7 +112,7 @@ export function mergeOutcomeCopy(
   if (outcome.status === "queued") {
     return t`GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
   }
-  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+  if (outcome.status === "owner-unlock-required") {
     return tShared(ownerMergeUnlockCopy(outcome));
   }
   if (outcome.status === "unavailable") {
@@ -141,12 +137,12 @@ export function mergeOutcomeCopy(
 }
 
 export function mergeWhenReadyOutcomeCopy(
-  outcome: CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestSwitchOutcome,
   forge?: "gitlab",
 ): string {
   const provider = forge ? "GitLab" : "GitHub";
   const noun = forge ? t("merge request") : t("pull request");
-  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+  if (outcome.status === "owner-unlock-required") {
     return tShared(ownerMergeUnlockCopy(outcome));
   }
   if (outcome.status === "applied") {
@@ -327,7 +323,7 @@ const STACK_REFUSAL: Readonly<
 };
 
 export function stackMergeOutcomeCopy(
-  outcome: CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestStackMergeOutcome,
   forge?: "gitlab",
 ): string {
   const sign = forge ? "!" : "#";
@@ -352,7 +348,6 @@ export function stackMergeOutcomeCopy(
       return t`${landed === "" ? t("Nothing merged. ") : landed}Stopped at ${at}. ${mergeOutcomeCopy(outcome.outcome, forge)}${base}`;
     }
     case "owner-unlock-required":
-    case "owner-unlock-not-given":
       return tShared(ownerMergeUnlockCopy(outcome));
   }
 }

@@ -59,6 +59,7 @@ import {
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
+import { RestoreBackupRow, type RestoreBackupBridge } from "./RestoreBackupRow";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 import { copyToClipboard } from "./hubEntranceAction";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -515,6 +516,7 @@ export function HostDataSettingsSection({
   children,
   dataFolder,
   dataFolderNotice,
+  restoreBridge,
   focusedSetting,
   threads = [],
 }: {
@@ -525,6 +527,8 @@ export function HostDataSettingsSection({
   readonly dataFolder?: ReactNode;
   /** The data folder's notice and dialogs, after Your data's group. */
   readonly dataFolderNotice?: ReactNode;
+  /** The desktop app that runs this host, which alone can stop it to put a backup back. */
+  readonly restoreBridge?: RestoreBackupBridge | undefined;
   readonly focusedSetting?: string | undefined;
   readonly threads?: ReadonlyArray<PrivacyTarget>;
 }) {
@@ -641,17 +645,7 @@ export function HostDataSettingsSection({
               />
             </SettingsAddField>
           </SettingRow>
-          {/* A backup is put back only while Octant is stopped, and this page
-              is open only while it runs, so the row says where the restore is
-              rather than offering a button that can only refuse. */}
-          <SettingRow
-            description="The desktop app offers to put one back when damaged data stops it from starting."
-            label="Restore"
-            scope="host"
-            settingId="host-restore"
-          >
-            {null}
-          </SettingRow>
+          <RestoreBackupRow bridge={restoreBridge} lastBackup={lastBackup} />
           <HostPrivacyExportRow exporter={exporter} />
         </div>
         {dataFolderNotice}

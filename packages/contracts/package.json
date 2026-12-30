@@ -69,6 +69,7 @@
     "./work-research": "./src/workResearch.ts",
     "./folder-threads": "./src/folderThreads.ts",
     "./work-coordinator": "./src/workCoordinator.ts",
+    "./coordinator-delegation-graph": "./src/coordinatorDelegationGraph.ts",
     "./folder-turns": "./src/folderTurns.ts",
     "./thread-transcript-search": "./src/threadTranscriptSearch.ts",
     "./work-workflows": "./src/workflows.ts",

@@ -169,7 +169,7 @@ describe("GitHub catalogue routes", () => {
     expect(catalogue.read).toHaveBeenCalledOnce();
   });
 
-  it("rejects hub-introduced, restricted, and agent-grant principals on catalogue reads and recents", async () => {
+  it("rejects unproved, restricted, and agent-grant principals on catalogue reads and recents", async () => {
     const handler = createHandler();
     const principals = [
       {
@@ -316,7 +316,7 @@ describe("GitHub catalogue routes", () => {
     expect((await handler(value))?.status).toBe(503);
   });
 
-  it("lists signed-in gh profiles for local windows and person-paired devices while refusing hub-introduced guests", async () => {
+  it("lists signed-in gh profiles for local windows and person-paired devices while refusing unproved guests", async () => {
     const handler = createHandler();
     const localReq = request("/api/github/profiles", "GET");
     bindLocalWindow(localReq);

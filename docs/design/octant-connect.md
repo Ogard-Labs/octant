@@ -438,8 +438,7 @@ there, on any one of them, and that lets the new one in on all.
   accepted once like any other, and then every app gets it.
 - **The person's computers say who came in.** A computer that adds a device, or
   another computer's app, for one that was accepted after the computer itself
-  raises the same [new-device
-  alert](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation), and the
+  raises the same [new-device alert](hub-and-spokes.md#new-device-alerts), and the
   same push to phones, as pairing with a code does. A computer that first takes
   a list raises none for those already on it. A phone's last page says which
   computer accepted it, with **That was not you? Sign out**.
@@ -659,7 +658,7 @@ out.
   Connect does not learn the addresses it names.
 - **Direct first, by itself.** A device uses its direct routes while they answer
   and Connect while they do not, and [moves between them by
-  itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
+  itself](hub-and-spokes.md#your-own-devices-through-the-public-entrance). No request waits
   for an address that has gone silent. A refused key, or a failure after a
   request may have left, is never retried through Connect. The window says
   **Through Octant Connect** while it is in use and draws it on its
@@ -698,7 +697,7 @@ out.
   home. Connect sees which device reaches which computer, network addresses,
   sizes and timing. It cannot read or change the contents.
 - **The same limits as a [relayed
-  device](hub-and-spokes.md#your-own-devices-through-the-hub).** The session
+  device](hub-and-spokes.md#your-own-devices-through-the-public-entrance).** The session
   must be the session of the device whose key opened the connection. Pairing,
   listener administration and changes to the device list are refused. At most 32
   connections are open for one computer.
@@ -947,15 +946,14 @@ thing with their own key.
 
 It is part of the same program and off until its own Compose file is used. Which
 service a computer sends through is chosen on that computer
-([Mobile maturity: direct delivery](mobile-maturity.md#direct-delivery-any-host-and-hub)),
+([Mobile maturity: direct delivery](mobile-maturity.md#direct-delivery)),
 apart from where it signs in. One Connect can carry the connections and another
 send the notifications.
 
 - **Nothing before Turn on.** A phone gives its token to a service only through
   its own computers, and those pass on nothing about it until its person has
   turned notifications on. A lock screen card the phone shows by itself while
-  Octant is open stays on the phone until then. The same goes for a computer whose
-  hub sends for it, since it uses the service when the hub does not answer.
+  Octant is open stays on the phone until then.
 - **No account.** A computer does not sign in to it, and a request names no
   computer or account. It holds the phone's push token, which the phone gave to
   its own computers and which is all that lets anyone send to it. Pairing with a
@@ -1498,13 +1496,9 @@ Even the link summary includes the budget and “Pine”. Nothing is published.
 The [visitor contracts](../../packages/contracts/src/hubPublic.ts) accept a
 read and reject a comment grant or feedback text attached to a read.
 
-The [visitor tests](../../apps/server/src/hub/hubVisitorService.test.ts) run
-the hub and owner in memory. After the owner stops a link, the open stream
+The [visitor tests](../../apps/server/src/hub/hubVisitorService.test.ts) run the entrance and the owner in memory. After the owner stops a link, the open stream
 gets a revocation notice on its next poll and closes before the next edit
-reaches it. In a separate trial the standby still holds two grants while
-the owner is unreachable. A fresh read fails. When the owner returns, the
-stopped link is refused and the other shows the edit, even before the standby
-receives the updated grant list.
+reaches it.
 
 The [Canvas tests](../../apps/server/src/canvas/canvasPublicShareService.test.ts)
 use a stand-in for the share service. An undelivered revocation stays pending
@@ -1656,7 +1650,7 @@ The two-host scenario still needs verification on real networks.
 
 1. **Direct.** Pair a phone and a laptop with Home and Office on the private
    network. Compare identities and [approve each pair](remote-client-authority.md#remote-client-authority-and-pairing)
-   once. Four pairings need no hub. Restart Home and interrupt the phone's
+   once. Four pairings are enough. Restart Home and interrupt the phone's
    network. Both clients reconnect without prompting after the host identity,
    device key and current grant check out. Reduce the phone to Read only on
    Home. Its open requests end and a write fails. The other three grants hold.

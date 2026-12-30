@@ -25,11 +25,7 @@ import {
   decodeListenerOriginTrust,
   type ListenerOriginTrust,
 } from "@octant/client-runtime/remote-listener-trust";
-import {
-  decodeHubWindowComputers,
-  decodeRelayAddress,
-  type HubWindowComputers,
-} from "@octant/contracts";
+import { decodeRelayAddress } from "@octant/contracts";
 import type { DiscoverComputersOutcome, PairedComputer } from "@octant/contracts/desktop-bridge";
 import type { ConnectHostAddAnswer } from "@octant/contracts/octant-connect-circle";
 import { classifyMachineConnectionPath } from "@octant/domain";
@@ -43,10 +39,7 @@ import {
   createHostRouteMemory,
   type HostRouteMemory,
 } from "@octant/client-runtime/host-route-choice";
-import {
-  sendHubAdministrationOperation,
-  type HubAdministrationControlRuntime,
-} from "./hubAdministrationControls";
+import { type HubAdministrationControlRuntime } from "./hubAdministrationControls";
 import { discoverComputers } from "./computerDiscovery";
 import { askConnectOpening, askConnectToAdd, createConnectSignInLook } from "./connectHostRequests";
 import { requestPairedComputer } from "./pairedComputerRequests";
@@ -60,12 +53,6 @@ interface PinRecord {
   readonly pin: string;
   readonly listenerTrust?: ListenerOriginTrust;
   readonly hostId?: string;
-  /**
-   * A member of this host's hub, pinned from the roster the host itself named
-   * in its answer to the window's introduction. It is replaced whole at each
-   * introduction, so a member the roster drops is no longer reachable.
-   */
-  readonly throughHub?: true;
   /** Where the computer's public entrance is, as it said on the private network. */
   readonly relay?: PairedHostEntrance;
   /**
@@ -214,32 +201,29 @@ export class PairedComputerPins {
     return true;
   }
 
-  /** The computers paired directly; a hub member is listed by the window's own registry. */
+  /** The computers this app paired with. */
   list(): ReadonlyArray<PairedComputer> {
-    return this.#records
-      .filter((record) => record.throughHub !== true)
-      .map(({ origin, displayName, routes, manualOrder }) => ({
-        origin,
-        displayName,
-        ...(routes === undefined
-          ? {}
-          : {
-              routeOrder: this.routePriorityFor(origin),
-              manualRouteOrder: manualOrder !== undefined,
-              offlineRoutes: (this.#lastRoute.get(origin)?.offline ?? []).filter((route) =>
-                routes.includes(route),
-              ),
-            }),
-      }));
+    return this.#records.map(({ origin, displayName, routes, manualOrder }) => ({
+      origin,
+      displayName,
+      ...(routes === undefined
+        ? {}
+        : {
+            routeOrder: this.routePriorityFor(origin),
+            manualRouteOrder: manualOrder !== undefined,
+            offlineRoutes: (this.#lastRoute.get(origin)?.offline ?? []).filter((route) =>
+              routes.includes(route),
+            ),
+          }),
+    }));
   }
 
   /** Whether this app paired directly with the computer at this address, or with the one of this host id. */
   isPaired(computer: { readonly origin: string; readonly hostId?: string }): boolean {
     return this.#records.some(
       (record) =>
-        record.throughHub !== true &&
-        (hostRoutesOf(record).includes(computer.origin) ||
-          (computer.hostId !== undefined && record.hostId === computer.hostId)),
+        hostRoutesOf(record).includes(computer.origin) ||
+        (computer.hostId !== undefined && record.hostId === computer.hostId),
     );
   }
 
@@ -285,11 +269,6 @@ export class PairedComputerPins {
     // Preferences keep the observations. A different pairing or route list starts fresh.
     const samples = this.#routeSamples.get(record);
     if (samples) this.#routeSamples.set(next, samples);
-  }
-
-  /** Whether this origin is a hub member's, pinned from the host's roster. */
-  isThroughHub(origin: string): boolean {
-    return this.#recordFor(origin)?.throughHub === true;
   }
 
   /**
@@ -348,7 +327,7 @@ export class PairedComputerPins {
   }
 
   setRouteOrder(origin: string, order: unknown): boolean {
-    const record = this.#records.find((item) => item.origin === origin && !item.throughHub);
+    const record = this.#records.find((item) => item.origin === origin);
     if (!record?.routes) return false;
     const { manualOrder: _previous, ...rest } = record;
     if (order === "automatic") this.#replace(record, rest);
@@ -386,14 +365,7 @@ export class PairedComputerPins {
       const at = this.#now();
       this.rememberRoutes(origin, routes);
       const current = this.#recordFor(origin);
-      if (
-        relayed ||
-        !current?.routes ||
-        current.origin !== record.origin ||
-        current.throughHub ||
-        at < start
-      )
-        return;
+      if (relayed || !current?.routes || current.origin !== record.origin || at < start) return;
       this.#samplesFor(current).set(origin, { at, elapsed: at - start });
     };
   }
@@ -428,53 +400,6 @@ export class PairedComputerPins {
     if (records.every((item, index) => item === this.#records[index])) return;
     writePinRecords(this.#path, records);
     this.#records = records;
-  }
-
-  /**
-   * Replaces the hub members' pins with the ones the host just named. A
-   * computer paired directly keeps its own pin, and only a private origin is
-   * pinned, whatever reaches this.
-   */
-  replaceHubMembers(
-    members: ReadonlyArray<{
-      readonly origin: string;
-      readonly displayName: string;
-      readonly pin: string;
-      readonly hostId: string;
-    }>,
-  ): void {
-    const direct = this.#records.filter((record) => record.throughHub !== true);
-    const next: ReadonlyArray<PinRecord> = [
-      ...direct,
-      ...members
-        .filter(
-          (member) =>
-            isPrivateListenerOrigin(member.origin) &&
-            !direct.some((record) => record.origin === member.origin),
-        )
-        .map((member) => {
-          // A member named again keeps where its entrance is, and the routes it named itself while its key and host stay the same.
-          const previous = this.#records.find((record) => record.origin === member.origin);
-          const relay = previous?.relay;
-          const routes =
-            previous?.pin === member.pin && previous.hostId === member.hostId
-              ? previous.routes
-              : undefined;
-          return {
-            ...member,
-            throughHub: true as const,
-            ...(relay === undefined ? {} : { relay }),
-            ...(routes === undefined ? {} : { routes }),
-          };
-        }),
-    ];
-    if (JSON.stringify(next) === JSON.stringify(this.#records)) return;
-    writePinRecords(this.#path, next);
-    const left = this.#records.filter(
-      (record) => !next.some((each) => each.origin === record.origin),
-    );
-    this.#records = next;
-    for (const { origin } of left) this.connections.forget(origin);
   }
 
   pinFor(origin: string): string | undefined {
@@ -566,7 +491,7 @@ export class PairedComputerPins {
     for (const each of this.#records) {
       if (each.hostId === hostId && each.origin !== origin) this.forget(each.origin);
     }
-    if (known?.throughHub === true || known?.hostId !== hostId || known.pin !== pin) {
+    if (known?.hostId !== hostId || known.pin !== pin) {
       this.record({ origin, displayName, pin, hostId });
     }
     // The window has a new key for it, and what waits was opened with the old one.
@@ -724,45 +649,6 @@ export async function pairFromPairingCode(input: {
 }
 
 /**
- * What a window's introduction to its hub comes back as: the host's answer,
- * or `unavailable` when the host could not be asked or answered something
- * Octant will not read, in which case the window keeps what it lists.
- */
-export type HubComputersOutcome = HubWindowComputers | { readonly membership: "unavailable" };
-
-/**
- * A window asks its own host to have the hub list it as a guest, and to name
- * the members it may then reach. The window sends only its own key, member id
- * and label; the pins main keeps come from the host's answer, never from the
- * window, and replace the hub members' pins whole.
- */
-export async function introduceWindowToHub(input: {
-  readonly request: unknown;
-  readonly pins: PairedComputerPins;
-  readonly send: (body: unknown) => Promise<{ readonly status: number; readonly body: unknown }>;
-}): Promise<HubComputersOutcome> {
-  let answer: HubWindowComputers;
-  try {
-    const sent = await input.send(input.request);
-    if (sent.status !== 200) return { membership: "unavailable" };
-    answer = decodeHubWindowComputers(sent.body);
-  } catch {
-    return { membership: "unavailable" };
-  }
-  input.pins.replaceHubMembers(
-    answer.membership === "none"
-      ? []
-      : answer.members.map((member) => ({
-          origin: member.origin,
-          displayName: member.name,
-          pin: member.pin,
-          hostId: String(member.memberId),
-        })),
-  );
-  return answer;
-}
-
-/**
  * Has one of the person's own computers add this app, through Octant Connect.
  * The window sends the key it made for that computer and nothing else; the pin
  * main keeps is the one that computer signed for, as this app's host read it.
@@ -856,6 +742,8 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
       routes,
       manualOrder,
     } = entry as Record<string, unknown>;
+    // One that only a group of computers introduced, which an older version kept.
+    if (throughHub === true) continue;
     if (
       typeof origin === "string" &&
       typeof displayName === "string" &&
@@ -876,7 +764,6 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
         pin,
         ...(trust === undefined ? {} : { listenerTrust: trust }),
         ...(hostId === undefined ? {} : { hostId }),
-        ...(throughHub === true ? { throughHub: true as const } : {}),
         ...readEntrance(relay),
         ...readRoutes(origin, routes, manualOrder),
       });
@@ -936,7 +823,6 @@ export const PAIRED_COMPUTER_CHANNELS = {
   forget: DESKTOP_IPC_CHANNELS.pairedComputerForget,
   settle: DESKTOP_IPC_CHANNELS.pairedComputerSettle,
   request: DESKTOP_IPC_CHANNELS.pairedComputerRequest,
-  introduceToHub: DESKTOP_IPC_CHANNELS.pairedComputerIntroduceToHub,
   routeOrder: DESKTOP_IPC_CHANNELS.pairedComputerRouteOrder,
   addThroughConnect: DESKTOP_IPC_CHANNELS.pairedComputerAddThroughConnect,
   relaySigned: DESKTOP_IPC_CHANNELS.pairedComputerRelaySigned,
@@ -963,7 +849,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
   ) => string;
   readonly serverPages?: Parameters<typeof forgetPairedComputer>[0]["serverPages"];
   readonly webBuildVersion: string;
-  /** The window's own loopback hub administration, which answers its introduction to the hub. */
+  /** The window's own loopback administration routes, which Octant Connect is asked through. */
   readonly hubAdministration: (event: unknown) => HubAdministrationControlRuntime;
   /** The Node transport; replaced only by tests. */
   readonly fetchFor?: (origin: string, trust: ListenerOriginTrust) => typeof globalThis.fetch;
@@ -1047,20 +933,6 @@ export function installPairedComputerIpcHandlers<Window>(options: {
                   });
             },
           }),
-    });
-  });
-  options.handle(PAIRED_COMPUTER_CHANNELS.introduceToHub, async (event, request) => {
-    authorize(event);
-    let runtime: HubAdministrationControlRuntime;
-    try {
-      runtime = options.hubAdministration(event);
-    } catch {
-      return { membership: "unavailable" } satisfies HubComputersOutcome;
-    }
-    return await introduceWindowToHub({
-      request,
-      pins: options.pins(),
-      send: (body) => sendHubAdministrationOperation(runtime, "window-guest", body),
     });
   });
   options.handle(PAIRED_COMPUTER_CHANNELS.routeOrder, (event, origin, order) => {

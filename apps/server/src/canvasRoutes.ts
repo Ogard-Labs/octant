@@ -983,7 +983,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       }
 
       // The design systems a Canvas may switch to: its own Project's. The host
-      // window and a person-paired device reach this; a hub-introduced or
+      // window and a person-paired device reach this; an unproved or
       // restricted device does not, and the Project is the Canvas's, never one
       // the caller names.
       if (route === "design-systems" && request.method === "GET") {
@@ -1129,7 +1129,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // A drag on a diagram, a person's change to a plan task, and a person's
       // one-click deck proposal are all board revisions: the same
       // authorization, the same answer shape. A window or a device the host's
-      // own person paired may make each; a hub-introduced or restricted device
+      // own person paired may make each; an unproved or restricted device
       // is refused by the person context below.
       if (route === "version-restore" && request.method === "POST") {
         const body = await readJson(request);
@@ -2875,8 +2875,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         // Letting a Canvas's pages reach the internet is the host's own
-        // person's choice, at a local window or on a device they paired. A
-        // hub-introduced device and an agent grant stay refused.
+        // person's choice, at a local window or on a device they paired. An
+        // unproved device and an agent grant stay refused.
         if (!principalActsAsHostPerson(principal)) {
           return refusedNetwork(
             "local-window-required",
@@ -2934,7 +2934,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         ) => answerRenewal({ kind: "canvas-network-page-renewal-refused", reason });
         // A page's token is kept alive only by the host's own person (at a
         // local window or on a device they paired), naming the page by its
-        // ticket; hub-introduced and restricted devices are refused.
+        // ticket; unproved and restricted devices are refused.
         if (!principalActsAsHostPerson(principal)) return refusedRenewal("local-window-required");
         const body = await readJson(request);
         let command;
@@ -3610,7 +3610,7 @@ export async function searchProjectFilesForWindow(
  * Authorize a Canvas action for the host's own person: a local window uses its
  * workspace context; a device the host's own person paired has no workspace on
  * the host, so when `resolveAuthorizedContext` has no workspace it falls back
- * to the Canvas's thread read authority. Hub-introduced and restricted devices
+ * to the Canvas's thread read authority. Unproved and restricted devices
  * do not fall back and stay refused.
  */
 function libraryRefused(

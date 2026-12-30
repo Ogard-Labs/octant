@@ -466,7 +466,7 @@ export interface DesktopLeaseService {
    * The host's own person setting the monthly cap, or clearing it, which turns
    * billed desktops off, at a local window or on a device they paired,
    * journaled as that device. Every other actor is refused before anything is
-   * journaled, an agent in any posture and a hub-introduced device included.
+   * journaled, an agent in any posture and an unproved device included.
    */
   readonly setSpendCap: (input: {
     readonly actor: EventActor;
@@ -488,7 +488,7 @@ export interface DesktopLeaseService {
    * The host's own person changing the lease settings, at a local window or
    * on a device they paired, journaled as that device; a field left out stays
    * as it is. Every other actor is refused before anything is journaled, an
-   * agent in any posture and a device the hub introduced included.
+   * agent in any posture and an unproved device included.
    */
   readonly setLeaseSettings: (input: {
     readonly actor: EventActor;
@@ -2344,7 +2344,7 @@ export function createDesktopLeaseService(
     personPairedDevice,
     monthlyCapUsdCents,
   }) => {
-    // Checked before anything is journaled: no agent, hub-introduced device,
+    // Checked before anything is journaled: no agent, unproved device,
     // or system actor moves the cap, whichever way.
     if (!desktopSpendCapChangeAllowed(actor.kind, personPairedDevice === true))
       return refused("spend-cap-local-only");
@@ -2369,7 +2369,7 @@ export function createDesktopLeaseService(
     change,
     personPairedDevice,
   }) => {
-    // Checked before anything is journaled: no agent, hub-introduced device,
+    // Checked before anything is journaled: no agent, unproved device,
     // or system actor stops a billed desktop asking or raises how many leases run.
     if (!desktopLeaseSettingsChangeAllowed(actor.kind, personPairedDevice === true))
       return refused("not-permitted");

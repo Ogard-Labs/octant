@@ -210,7 +210,7 @@ describe("how a computer sends to its phones", () => {
     expect(transport.providerDelivery()).toBe("available");
     expect(service.requests).toEqual([]);
 
-    expect(await pushSender.pushStatusForPhone(false)).toEqual({
+    expect(await pushSender.pushStatusForPhone()).toEqual({
       status: "available",
       platforms: { ios: true, android: true },
       service: connect,
@@ -247,7 +247,7 @@ describe("how a computer sends to its phones", () => {
     expect(pushSender.allowsForwarding()).toBe(true);
     // A switch that was off stays off: the service does not turn it on.
     const off = setup({ setting: { enabled: false, environment: "production" } });
-    expect(await off.pushSender.pushStatusForPhone(false)).toEqual({
+    expect(await off.pushSender.pushStatusForPhone()).toEqual({
       status: "unavailable",
       reason: "off",
     });
@@ -285,20 +285,20 @@ describe("how a computer sends to its phones", () => {
   it("tells a phone the truth when its service does not answer or cannot reach it", async () => {
     const { pushSender, service, world } = setup();
     service.world.down = true;
-    expect(await pushSender.pushStatusForPhone(false)).toEqual({
+    expect(await pushSender.pushStatusForPhone()).toEqual({
       status: "unavailable",
       reason: "service-unreachable",
     });
     service.world.down = false;
     service.world.platforms = { ios: false, android: false };
-    expect(await pushSender.pushStatusForPhone(false)).toEqual({
+    expect(await pushSender.pushStatusForPhone()).toEqual({
       status: "unavailable",
       reason: "no-credentials",
     });
     // The operator added the Apple key. The answer is asked for again in time.
     service.world.platforms = { ios: true, android: false };
     world.nowMs += 11 * 60_000;
-    expect(await pushSender.pushStatusForPhone(false)).toMatchObject({
+    expect(await pushSender.pushStatusForPhone()).toMatchObject({
       platforms: { ios: true, android: false },
     });
   });
@@ -529,7 +529,7 @@ describe("a card through a notification service", () => {
     await change(working, 60_000);
     live.endDeviceBestEffort(device);
     await settle();
-    expect(await pushSender.pushStatusForPhone(false, deviceId)).toMatchObject({
+    expect(await pushSender.pushStatusForPhone(deviceId)).toMatchObject({
       service: connect,
     });
     // All the service heard is the question of what it can send.

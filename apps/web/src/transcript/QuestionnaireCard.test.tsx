@@ -310,6 +310,9 @@ describe("inline questionnaires", () => {
     );
     expect(screen.getByText("2 questions")).toBeVisible();
     expect(screen.getByText("0 of 2 answered")).toBeVisible();
+    // The second can lie below the edge of the list, so each says how many there are.
+    expect(screen.getByText("1 of 2")).toBeVisible();
+    expect(screen.getByText("2 of 2")).toBeVisible();
     expect(screen.queryByText("Formats · After")).not.toBeInTheDocument();
     expect(screen.getByText("Formats", { selector: ".questionnaire__header" })).toBeVisible();
     expect(screen.getByText("Recommended")).toBeVisible();

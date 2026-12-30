@@ -2,8 +2,6 @@ import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { Schema } from "effect";
 import {
   AutomationEventSourceChoices,
-  decodeHubWebhookEndpointsUpdate,
-  HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   type HubMemberId,
   type HubMembershipChangedPayload,
   type HubSealingKey,
@@ -31,25 +29,19 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
-import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./hubStateStore";
 import { publicKeyFingerprint } from "./hubCrypto";
 import { HubWebhookService, type HubWebhookServiceOptions } from "./hubWebhookService";
 import type { PublicRequest } from "./publicEntrance";
 import { makeHybridSealingKeyPair, makeSealingKeyPair } from "./publicEntranceCrypto";
-import {
-  SpokeWebhookService,
-  STRIPE_SECRET_BODY_MAX,
-  type SpokeWebhookHubPort,
-} from "./spokeWebhookService";
+import { SpokeWebhookService, type SpokeWebhookHubPort } from "./spokeWebhookService";
 import { webhookBodyFiles, type WebhookBodyFiles } from "./webhookBodyFiles";
 
 const NOW = 1_800_000_000_000;
 const SPOKE = "11111111-1111-4111-8111-111111111111";
 const HUB_ID = "22222222-2222-4222-8222-222222222222";
 
-/** A hub identity key that signs its sealing key, as the roster's hub would. */
+/** An identity key that signs its sealing key, as this computer's entrance does. */
 const SIGNER = (() => {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const spki = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
@@ -122,6 +114,11 @@ function memoryBodies(): WebhookBodyFiles {
   };
 }
 
+/** The state of a computer whose own entrance is on. */
+function serving(hostId: string = SPOKE): HubState {
+  return { publicEntrance: { enabled: true, localHostId: hostId } };
+}
+
 function setup(
   granted = true,
   options: {
@@ -133,9 +130,7 @@ function setup(
   const clock = { now: NOW };
   const state = memoryState();
   const directory = bodyDirectory();
-  if (options.hub !== undefined) {
-    state.save({ link: { selfMemberId: SPOKE } as unknown as HubState["link"] });
-  }
+  if (options.hub !== undefined) state.save(serving());
   let saves = 0;
   const records: HubMembershipChangedPayload[] = [];
   const counted: HubStatePort = {
@@ -355,7 +350,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(read.events[0]?.data).toContain('"__proto__":"sent-as-a-header"');
   });
 
-  it("tells the run the hub left out the query or headers past their bound", async () => {
+  it("tells the run the entrance left out the query or headers past their bound", async () => {
     const { service, created, clock } = await pullRequests();
     const envelope = githubEnvelope({
       endpointId: created.endpointId,
@@ -976,7 +971,7 @@ describe("why a routine left a webhook delivery out", () => {
     expect(await why({ "fold-seconds": "60" }, resent, looked)).toEqual({});
   });
 
-  it("reads the spoke's state once, after giving way to what else waits", async () => {
+  it("reads the saved state once, after giving way to what else waits", async () => {
     const { service, state, endpointId, send, why } = await endpoint();
     send("closed", { action: "closed" });
     const load = vi.spyOn(state, "load");
@@ -998,7 +993,7 @@ describe("why a routine left a webhook delivery out", () => {
   });
 });
 
-describe("webhook deliveries on the spoke", () => {
+describe("webhook deliveries this computer takes", () => {
   it("a GitHub delivery replayed under a new delivery id starts nothing", async () => {
     const { service } = setup();
     const created = await service.create({ scheme: "github", label: "Repository pushes" });
@@ -1121,7 +1116,7 @@ describe("webhook deliveries on the spoke", () => {
     });
   });
 
-  it("refuses every delivery while its person has not ticked Public", async () => {
+  it("refuses every delivery while its person has not turned the entrance on", async () => {
     const granted = setup();
     const created = await granted.service.create({ scheme: "github", label: "Pushes" });
     expect(created.status).toBe("created");
@@ -1175,7 +1170,7 @@ describe("webhook deliveries on the spoke", () => {
     ).toEqual({ status: "refused", kind: "unknown-endpoint" });
   });
 
-  it("takes no delivery while its person has paused remote access, so the hub keeps it", async () => {
+  it("takes no delivery while its person has paused remote access, so the entrance keeps it", async () => {
     let paused = false;
     const { service } = setup(true, { paused: () => paused });
     const created = await service.create({ scheme: "github", label: "Pushes" });
@@ -1193,7 +1188,7 @@ describe("webhook deliveries on the spoke", () => {
     expect(service.receive(envelope)).toEqual({ status: "accepted" });
   });
 
-  it("takes a delivery the hub stamped a little ahead of this spoke's clock", async () => {
+  it("takes a delivery stamped a little ahead of this computer's clock", async () => {
     const { service } = setup();
     const created = await service.create({ scheme: "github", label: "Pushes" });
     if (created.status !== "created") throw new Error(created.status);
@@ -1327,7 +1322,7 @@ describe("webhook deliveries on the spoke", () => {
     expect(saves()).toBe(before);
   });
 
-  it("an older endpoint list never reaches the hub after a newer one, and the newer one is not marked sent early", async () => {
+  it("an older endpoint list never reaches the entrance after a newer one, and the newer one is not marked sent early", async () => {
     const sent: number[] = [];
     const key = makeSealingKeyPair();
     let releaseFirst: (() => void) | undefined;
@@ -1356,97 +1351,35 @@ describe("webhook deliveries on the spoke", () => {
   });
 });
 
-describe("the spoke's endpoint list on the private link", () => {
-  it("fits the route's request limit with every endpoint and replaced secret at its largest under hybrid X-Wing sealing", async () => {
-    const key = makeSealingKeyPair();
-    const hybridKey = makeHybridSealingKeyPair();
-    const sent: HubWebhookEndpointsUpdate[] = [];
-    const state = memoryState();
-    const longest = (index: number) =>
-      `whsec_${String(index).padStart(STRIPE_SECRET_BODY_MAX, "a")}`;
-    state.save({
-      link: { selfMemberId: SPOKE } as unknown as HubState["link"],
-      webhooks: {
-        endpoints: Array.from({ length: HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE }, (_, endpoint) => ({
-          endpointId: String(endpoint).padStart(22, "e") as WebhookEndpointId,
-          scheme: "stripe" as const,
-          secret: longest(0),
-          previousSecrets: Array.from({ length: SPOKE_REPLACED_SECRETS_MAX }, (_, previous) => ({
-            secret: longest(previous + 1),
-            until: NOW + WEBHOOK_HOLD_MS,
-          })),
-          label: "Payments",
-          createdAt: NOW,
-        })),
-        deliveries: [],
-        claimed: [],
-        log: [],
-      },
-    });
-    const service = new SpokeWebhookService({
-      state,
-      publicGranted: () => true,
-      remoteAccessPaused: () => false,
-      bodies: bodyFiles(),
-      hub: {
-        targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
-        sealingKey: async () => SIGNER.sealingKey(key.publicKey, hybridKey.publicKey),
-        sendEndpoints: async (_memberId, update) => {
-          sent.push(update);
-          return true;
-        },
-      },
-      record: () => undefined,
-      now: () => NOW,
-    });
-    expect(await service.publish()).toBe(true);
-
-    const origin = "https://100.101.102.103:8443";
-    const decision = createRemoteRoutePolicy({ origin }).inspect(
-      new Request(`${origin}${HUB_LINK_ROUTES.publicWebhookEndpoints}`, {
-        method: "POST",
-        headers: { host: "100.101.102.103:8443", "content-type": "application/json" },
-        body: "{}",
-      }),
-    );
-    if (decision.kind !== "allow") throw new Error(decision.kind);
-    const update = decodeHubWebhookEndpointsUpdate(sent[0]);
-    expect(update.endpoints[0]?.sealedSecrets).toHaveLength(SPOKE_REPLACED_SECRETS_MAX + 1);
-    const firstSeal = update.endpoints[0]?.sealedSecrets[0];
-    expect(firstSeal !== undefined && "v" in firstSeal && firstSeal.v === 2).toBe(true);
-    expect(Buffer.byteLength(JSON.stringify(update))).toBeLessThanOrEqual(
-      decision.route?.maxBodyBytes ?? 0,
-    );
-  });
-
+describe("sealing endpoint secrets to the entrance", () => {
   it("seals v2 hybrid to a recipient with a verified hybrid key, falls back to v1 P-256 without one, and refuses an unlisted or tampered hybrid key", async () => {
     const hubLegacy = makeSealingKeyPair();
     const hubHybrid = makeHybridSealingKeyPair();
-    const standbyLegacy = makeSealingKeyPair();
-    const standbyIdentity = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const standbySpki = standbyIdentity.publicKey
+    const olderKey = makeSealingKeyPair();
+    const olderIdentity = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const olderSpki = olderIdentity.publicKey
       .export({ format: "der", type: "spki" })
       .toString("base64url");
-    const STANDBY_ID = "44444444-4444-4444-8444-444444444444" as HubMemberId;
+    const OLDER_ID = "44444444-4444-4444-8444-444444444444" as HubMemberId;
     const sent = new Map<string, HubWebhookEndpointsUpdate>();
 
     const { service } = setup(true, {
       hub: {
         targets: () => [
           { memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) },
-          { memberId: STANDBY_ID, fingerprint: publicKeyFingerprint(standbySpki) },
+          { memberId: OLDER_ID, fingerprint: publicKeyFingerprint(olderSpki) },
         ],
         sealingKey: async (memberId) =>
           memberId === HUB_ID
             ? SIGNER.sealingKey(hubLegacy.publicKey, hubHybrid.publicKey)
             : {
-                memberId: STANDBY_ID,
-                sealingPublicKey: standbyLegacy.publicKey,
-                signerPublicKey: standbySpki,
+                memberId: OLDER_ID,
+                sealingPublicKey: olderKey.publicKey,
+                signerPublicKey: olderSpki,
                 signature: sign(
                   "sha256",
-                  Buffer.from(hubSealingKeyPayload(STANDBY_ID, standbyLegacy.publicKey)),
-                  { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
+                  Buffer.from(hubSealingKeyPayload(OLDER_ID, olderKey.publicKey)),
+                  { key: olderIdentity.privateKey, dsaEncoding: "ieee-p1363" },
                 ).toString("base64url"),
               },
         sendEndpoints: async (memberId, update) => {
@@ -1460,9 +1393,9 @@ describe("the spoke's endpoint list on the private link", () => {
       published: true,
     });
     const hubSeal = sent.get(HUB_ID)?.endpoints[0]?.sealedSecrets[0];
-    const standbySeal = sent.get(STANDBY_ID)?.endpoints[0]?.sealedSecrets[0];
+    const olderSeal = sent.get(OLDER_ID)?.endpoints[0]?.sealedSecrets[0];
     expect(hubSeal !== undefined && "v" in hubSeal && hubSeal.v === 2).toBe(true);
-    expect(standbySeal !== undefined && !("v" in standbySeal)).toBe(true);
+    expect(olderSeal !== undefined && !("v" in olderSeal)).toBe(true);
 
     // Hybrid sealing key signed by an unlisted roster key is refused without sending.
     const unlisted = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -1536,63 +1469,20 @@ describe("the spoke's endpoint list on the private link", () => {
     expect(tamperedSent).toHaveLength(0);
   });
 
-  it("re-sends and re-seals existing endpoints with v2 when a hub or standby starts publishing a hybrid key", async () => {
-    const hubLegacy = makeSealingKeyPair();
-    const hubHybrid = makeHybridSealingKeyPair();
-    const standbyLegacy = makeSealingKeyPair();
-    const standbyHybrid = makeHybridSealingKeyPair();
-    const standbyIdentity = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const standbySpki = standbyIdentity.publicKey
-      .export({ format: "der", type: "spki" })
-      .toString("base64url");
-    const STANDBY_ID = "44444444-4444-4444-8444-444444444444" as HubMemberId;
-    const standbySealingKey = (withHybrid: boolean) => ({
-      memberId: STANDBY_ID,
-      sealingPublicKey: standbyLegacy.publicKey,
-      signerPublicKey: standbySpki,
-      signature: sign(
-        "sha256",
-        Buffer.from(hubSealingKeyPayload(STANDBY_ID, standbyLegacy.publicKey)),
-        { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
-      ).toString("base64url"),
-      ...(withHybrid
-        ? {
-            hybrid: {
-              algorithm: "xwing" as const,
-              publicKey: standbyHybrid.publicKey,
-              signature: sign(
-                "sha256",
-                Buffer.from(
-                  hubHybridSealingKeyPayload(STANDBY_ID, "xwing", standbyHybrid.publicKey),
-                ),
-                { key: standbyIdentity.privateKey, dsaEncoding: "ieee-p1363" },
-              ).toString("base64url"),
-            },
-          }
-        : {}),
-    });
-
-    let hubPublishHybrid = false;
-    let standbyPublishHybrid = false;
-    const deliveries: Array<{
-      readonly memberId: string;
-      readonly update: HubWebhookEndpointsUpdate;
-    }> = [];
+  it("re-sends and re-seals existing endpoints with v2 when the entrance starts publishing a hybrid key", async () => {
+    const legacy = makeSealingKeyPair();
+    const hybrid = makeHybridSealingKeyPair();
+    let publishHybrid = false;
+    const updates: HubWebhookEndpointsUpdate[] = [];
     const { service } = setup(true, {
       hub: {
-        targets: () => [
-          { memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) },
-          { memberId: STANDBY_ID, fingerprint: publicKeyFingerprint(standbySpki) },
-        ],
-        copyEpoch: () => "1",
-        sealingKey: async (memberId) =>
-          memberId === HUB_ID
-            ? hubPublishHybrid
-              ? SIGNER.sealingKey(hubLegacy.publicKey, hubHybrid.publicKey)
-              : SIGNER.sealingKey(hubLegacy.publicKey)
-            : standbySealingKey(standbyPublishHybrid),
-        sendEndpoints: async (memberId, update) => {
-          deliveries.push({ memberId, update });
+        targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
+        sealingKey: async () =>
+          publishHybrid
+            ? SIGNER.sealingKey(legacy.publicKey, hybrid.publicKey)
+            : SIGNER.sealingKey(legacy.publicKey),
+        sendEndpoints: async (_memberId, update) => {
+          updates.push(update);
           return true;
         },
       },
@@ -1602,41 +1492,27 @@ describe("the spoke's endpoint list on the private link", () => {
       status: "created",
       published: true,
     });
-    expect(deliveries).toHaveLength(2);
-    for (const delivery of deliveries) {
-      const seal = delivery.update.endpoints[0]?.sealedSecrets[0];
-      expect(seal !== undefined && !("v" in seal)).toBe(true);
-    }
+    const first = updates[0]?.endpoints[0]?.sealedSecrets[0];
+    expect(first !== undefined && !("v" in first)).toBe(true);
 
-    // No re-send while both hub and standby still publish only v1.
+    // No re-send while the entrance still publishes only v1.
     await service.look();
-    expect(deliveries).toHaveLength(2);
+    expect(updates).toHaveLength(1);
 
-    // Once the hub publishes a verified hybrid key, look() detects it and re-seals hub with v2.
-    hubPublishHybrid = true;
+    // Once it publishes a verified hybrid key, look() detects it and re-seals with v2.
+    publishHybrid = true;
     await service.look();
-    expect(deliveries).toHaveLength(4);
-    const hubUpgraded = deliveries[2]?.update.endpoints[0]?.sealedSecrets[0];
-    const standbyStillV1 = deliveries[3]?.update.endpoints[0]?.sealedSecrets[0];
-    expect(hubUpgraded !== undefined && "v" in hubUpgraded && hubUpgraded.v === 2).toBe(true);
-    expect(standbyStillV1 !== undefined && !("v" in standbyStillV1)).toBe(true);
+    expect(updates).toHaveLength(2);
+    const upgraded = updates[1]?.endpoints[0]?.sealedSecrets[0];
+    expect(upgraded !== undefined && "v" in upgraded && upgraded.v === 2).toBe(true);
 
-    // Once the standby also publishes a verified hybrid key, look() detects it and re-seals standby with v2.
-    standbyPublishHybrid = true;
+    // After that, subsequent looks do not re-send.
     await service.look();
-    expect(deliveries).toHaveLength(6);
-    const standbyUpgraded = deliveries[5]?.update.endpoints[0]?.sealedSecrets[0];
-    expect(standbyUpgraded !== undefined && "v" in standbyUpgraded && standbyUpgraded.v === 2).toBe(
-      true,
-    );
-
-    // After every target is re-sealed with v2, subsequent looks do not re-send.
-    await service.look();
-    expect(deliveries).toHaveLength(6);
+    expect(updates).toHaveLength(2);
   });
 });
 
-describe("Stripe endpoints on the spoke", () => {
+describe("Stripe endpoints", () => {
   const STRIPE_SECRET = "whsec_stripeTestSecret0123456789";
 
   function stripeEnvelope(input: {
@@ -1673,7 +1549,7 @@ describe("Stripe endpoints on the spoke", () => {
     return { hub, sent };
   }
 
-  it("hands the hub a Stripe endpoint only once its person has pasted Stripe's secret", async () => {
+  it("hands the entrance a Stripe endpoint only once its person has pasted Stripe's secret", async () => {
     const { hub, sent } = recordingHub();
     const { service } = setup(true, { hub });
     const created = await service.create({ scheme: "stripe", label: "Payments" });
@@ -1734,10 +1610,9 @@ describe("Stripe endpoints on the spoke", () => {
   });
 });
 
-describe("copies on a standby", () => {
+describe("a replaced Stripe secret", () => {
   const SPOKE = "33333333-3333-4333-8333-333333333333";
   const HUB = "11111111-1111-4111-8111-111111111111";
-  const STANDBY = "22222222-2222-4222-8222-222222222222";
 
   function holder(
     memberId: string,
@@ -1767,88 +1642,6 @@ describe("copies on a standby", () => {
     return { memberId, service, fingerprint: publicKeyFingerprint(spki) };
   }
 
-  it("a spoke that unticks Standby withdraws its endpoints from the standby", async () => {
-    const hub = holder(HUB);
-    const standby = holder(STANDBY);
-    let standbyTicked = true;
-    const state = memoryState();
-    state.save({ link: { selfMemberId: SPOKE } as never });
-    const service = new SpokeWebhookService({
-      state,
-      publicGranted: () => true,
-      remoteAccessPaused: () => false,
-      bodies: bodyFiles(),
-      hub: {
-        targets: () =>
-          (standbyTicked ? [hub, standby] : [hub]).map(({ memberId, fingerprint }) => ({
-            memberId,
-            fingerprint,
-          })),
-        named: () => [HUB, STANDBY],
-        sealingKey: async (memberId) => (memberId === HUB ? hub : standby).service.sealingKey(),
-        sendEndpoints: async (memberId, update) => {
-          (memberId === HUB ? hub : standby).service.receiveEndpoints(SPOKE, update);
-          return true;
-        },
-      },
-      record: () => undefined,
-      now: () => NOW,
-    });
-    await service.create({ scheme: "github", label: "Pushes" });
-    expect(standby.service.status().endpoints).toBe(1);
-
-    standbyTicked = false;
-    await service.look();
-    expect(standby.service.status().endpoints).toBe(0);
-    expect(hub.service.status().endpoints).toBe(1);
-  });
-
-  it("sends its endpoints again under a new roster, so a standby put back in the order gets its copies", async () => {
-    const key = makeSealingKeyPair();
-    let epoch = "1";
-    let sends = 0;
-    const hub: SpokeWebhookHubPort = {
-      targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
-      copyEpoch: () => epoch,
-      sealingKey: async () => SIGNER.sealingKey(key.publicKey),
-      sendEndpoints: async () => {
-        sends += 1;
-        return true;
-      },
-    };
-    const { service } = setup(true, { hub });
-    await service.create({ scheme: "github", label: "Pushes" });
-    await service.look();
-    const before = sends;
-    epoch = "2";
-    await service.look();
-    expect(sends).toBe(before + 1);
-  });
-
-  it("sends its endpoints again when the roster changes while a list is out, even if the recipients end up the same", async () => {
-    const key = makeSealingKeyPair();
-    let epoch = "10";
-    let sends = 0;
-    const hub: SpokeWebhookHubPort = {
-      targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
-      copyEpoch: () => epoch,
-      sealingKey: async () => SIGNER.sealingKey(key.publicKey),
-      sendEndpoints: async () => {
-        sends += 1;
-        // A standby taken out of the order and put back while the first list is out.
-        if (sends === 1) epoch = "12";
-        return true;
-      },
-    };
-    const { service } = setup(true, { hub });
-    await service.create({ scheme: "github", label: "Pushes" });
-    expect(sends).toBe(1);
-    await service.look();
-    expect(sends).toBe(2);
-    // Taken under the roster it was sent under, the list now counts as published.
-    await service.look();
-    expect(sends).toBe(2);
-  });
   describe("a Stripe secret rolled while deliveries wait", () => {
     const OLD = "whsec_rolledAwaySecret0123456789";
     const NEW = "whsec_pastedAfterRoll9876543210";
@@ -1888,7 +1681,7 @@ describe("copies on a standby", () => {
 
     function wired() {
       const clock = { now: NOW };
-      const reach = { spokeAway: true, standbyServing: false };
+      const reach = { spokeAway: true };
       let spoke: SpokeWebhookService | undefined;
       const hub = holder(HUB, {
         serving: () => true,
@@ -1896,35 +1689,29 @@ describe("copies on a standby", () => {
           reach.spokeAway ? undefined : spoke?.receive(delivery),
         now: () => clock.now,
       });
-      const standby = holder(STANDBY, {
-        serving: () => reach.standbyServing,
-        now: () => clock.now,
-      });
       const state = memoryState();
-      state.save({ link: { selfMemberId: SPOKE } as never });
+      state.save(serving(SPOKE));
       spoke = new SpokeWebhookService({
         state,
         publicGranted: () => true,
         remoteAccessPaused: () => false,
         bodies: bodyFiles(),
         hub: {
-          targets: () =>
-            [hub, standby].map(({ memberId, fingerprint }) => ({ memberId, fingerprint })),
-          named: () => [HUB, STANDBY],
-          sealingKey: async (memberId) => (memberId === HUB ? hub : standby).service.sealingKey(),
-          sendEndpoints: async (memberId, update) => {
-            (memberId === HUB ? hub : standby).service.receiveEndpoints(SPOKE, update);
+          targets: () => [{ memberId: hub.memberId, fingerprint: hub.fingerprint }],
+          sealingKey: async () => hub.service.sealingKey(),
+          sendEndpoints: async (_memberId, update) => {
+            hub.service.receiveEndpoints(SPOKE, update);
             return true;
           },
         },
         record: () => undefined,
         now: () => clock.now,
       });
-      return { clock, reach, hub, standby, spoke };
+      return { clock, reach, hub, spoke };
     }
 
-    it("a delivery held on the hub, and one a standby hands back, signed with the old secret each start their routine once", async () => {
-      const { clock, reach, hub, standby, spoke } = wired();
+    it("deliveries held at the entrance and signed with the old secret each start their routine once", async () => {
+      const { clock, reach, hub, spoke } = wired();
       const created = await spoke.create({ scheme: "stripe", label: "Payments" });
       if (created.status !== "awaiting-secret") throw new Error(created.status);
       await spoke.setSecret(created.endpointId, OLD);
@@ -1934,20 +1721,15 @@ describe("copies on a standby", () => {
         (await hub.service.handle(request(created.endpointId, "evt_1", OLD, clock.now))).status,
       ).toBe(202);
       await hub.service.tick();
-      reach.standbyServing = true;
       expect(
-        (await standby.service.handle(request(created.endpointId, "evt_2", OLD, clock.now))).status,
+        (await hub.service.handle(request(created.endpointId, "evt_2", OLD, clock.now))).status,
       ).toBe(202);
-      reach.standbyServing = false;
 
       clock.now += 60 * 60_000;
       expect(await spoke.setSecret(created.endpointId, NEW)).toEqual({
         status: "set",
         published: true,
       });
-      for (const queued of standby.service.handbackQueue()) {
-        expect(hub.service.takeHandback(STANDBY, queued)).toEqual({ status: "queued" });
-      }
 
       reach.spokeAway = false;
       await hub.service.tick();
@@ -1973,7 +1755,7 @@ describe("copies on a standby", () => {
       return created.endpointId;
     }
 
-    it("a delivery held on the hub starts its routine once after the secret was changed twice within a day", async () => {
+    it("a delivery held at the entrance starts its routine once after the secret was changed twice within a day", async () => {
       const { clock, reach, hub, spoke } = wired();
       const endpointId = await stripeEndpoint(spoke);
       await spoke.setSecret(endpointId, OLD);
@@ -2073,7 +1855,7 @@ describe("copies on a standby", () => {
       });
     });
 
-    it("runs a delivery received before the old secret's end, once, when the spoke returns after it", async () => {
+    it("runs a delivery received before the old secret's end, once, when it is taken after it", async () => {
       const { clock, reach, hub, spoke } = wired();
       const endpointId = await stripeEndpoint(spoke);
       // NOW stands for noon, when the new secret is pasted.
@@ -2104,42 +1886,6 @@ describe("copies on a standby", () => {
         status: "refused",
         kind: "bad-signature",
       });
-    });
-
-    it("takes back from a standby an old-secret delivery it received before the secret's end", async () => {
-      const { clock, reach, hub, standby, spoke } = wired();
-      const endpointId = await stripeEndpoint(spoke);
-      await spoke.setSecret(endpointId, OLD);
-      await spoke.setSecret(endpointId, NEW);
-
-      clock.now = NOW + 6 * HOUR;
-      reach.standbyServing = true;
-      expect(
-        (await standby.service.handle(request(endpointId, "evt_1", OLD, clock.now))).status,
-      ).toBe(202);
-      reach.standbyServing = false;
-
-      clock.now = NOW + 25 * HOUR;
-      await spoke.look();
-      for (const queued of standby.service.handbackQueue()) {
-        expect(hub.service.takeHandback(STANDBY, queued)).toEqual({ status: "queued" });
-      }
-      // One a standby claims to have received after the end is not taken back.
-      const late = envelope(endpointId, "evt_2", OLD, clock.now);
-      expect(
-        hub.service.takeHandback(STANDBY, {
-          spokeMemberId: SPOKE as HubMemberId,
-          keys: [],
-          bytes: 1,
-          envelope: late,
-        }),
-      ).toEqual({ status: "refused" });
-      reach.spokeAway = false;
-      await hub.service.tick();
-
-      expect((await readEvents(spoke, endpointId)).events.map((event) => event.id)).toEqual([
-        `${endpointId}:evt_1`,
-      ]);
     });
 
     it("stops taking the old secret a day after the new one was pasted", async () => {

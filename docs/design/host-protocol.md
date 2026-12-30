@@ -10,17 +10,16 @@
   Octant operates none of it; an S3-compatible store is contacted only at the
   endpoint the person configured and only while the Settings › Computers & devices › Sync switch is
   on. Remote access is host-to-device over the user's
-  own network; traffic among a person's own hub and spokes there is not a
-  third-party call ([Hub and spokes](hub-and-spokes.md), built). A
-  person may also open their hub's narrow
+  own network; traffic among a person's own linked computers there is not a
+  third-party call ([Linked computers](hub-and-spokes.md)). A
+  person may also open a computer's narrow
   [public entrance](hub-and-spokes.md#public-entrance) to the internet
-  through a front they control (the hub's Tailscale Funnel switch on their
+  through a front they control (the built-in Tailscale Funnel switch on their
   own tailnet, or their own tunnel or proxy) for visitor links, webhook
   triggers, and their own paired devices; it takes inbound requests only,
   adds no outbound call, and Octant runs no part of it (maintainer decision,
   2026-11-26; partly built and run only on loopback; desktop and phone apps use
-  the device relay, with no WebSocket routes inside a relay or relay through a
-  standby yet). Host-initiated HTTPS traffic includes desktop update checks
+  the device relay, with no WebSocket routes inside a relay yet). Host-initiated HTTPS traffic includes desktop update checks
   against a signed feed, managed device-tool checks against npm, provider
   version checks and downloads, pinned connector installs and public Canvas
   links. The feed also serves the headless build for SSH installation when
@@ -54,8 +53,7 @@
   host starts), `oauth2.googleapis.com`, and
   `fcm.googleapis.com` directly with the person's own Apple and Firebase
   credentials, kept in the credential store, to deliver checked v2 status
-  notifications (and, for a hub with Push sender on, spokes' checked status
-  notifications) to paired phones. Neither way contacts another host or
+  notifications (and those of a linked computer that chose this one as its sender) to paired phones. Neither way contacts another host or
   stands in for the other, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
@@ -207,8 +205,7 @@ stopping, or of one that never started, answers at once: no reply would end its
 wait early, and a client that follows a thread's newest turn would hear of the
 next one five seconds late. The response shape is unchanged (NDJSON stream
 frames), and a client that reads again after an empty answer needs no change.
-Five seconds stays inside the shortest channel such a read travels: a hub's
-eight-second link to a spoke and a paired computer's thirty-second request
+Five seconds stays inside the shortest channel such a read travels: a paired computer's thirty-second request
 channel. A waiting read holds one of the window's connections to the host, as a
 Chat thread's event stream does for up to eight seconds when idle; it bypasses
 the window's request queue like every other long-lived read.

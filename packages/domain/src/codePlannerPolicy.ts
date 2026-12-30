@@ -219,6 +219,9 @@ export type CodePlannerProposalResolutionDecision =
  * Whether the user's confirm or decline may resolve a proposal. A confirm must
  * create inside the proposal's own Project: the proposal never becomes a way
  * to reach into another Project's checkout.
+ *
+ * A proposal that was approved and queued behind a prerequisite has no worker
+ * yet, so a person can still decline it. It cannot be confirmed a second time.
  */
 export function decideCodePlannerProposalResolution(input: {
   readonly proposal: CodePlannerWorkProposal | undefined;
@@ -228,7 +231,10 @@ export function decideCodePlannerProposalResolution(input: {
   if (input.proposal === undefined) {
     return refusal("proposal-not-found", "The proposal was not found.");
   }
-  if (input.proposal.status !== "pending") {
+  const undecided =
+    input.proposal.status === "pending" ||
+    (input.action === "decline" && input.proposal.status === "queued");
+  if (!undecided) {
     return refusal("proposal-not-pending", "The proposal was already resolved.");
   }
   if (

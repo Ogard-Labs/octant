@@ -89,8 +89,6 @@ export interface SettingsContainerProps {
   readonly nativeBoundsAvailable: boolean;
   readonly pendingUsageFilter?: UsageQueryFilter;
   readonly projectNamesById: ReadonlyMap<string, string>;
-  /** The checkout and folder Projects, which the hub grant's Act item can name. */
-  readonly actProjectNamesById: ReadonlyMap<string, string>;
   readonly providerController: ProviderController;
   readonly settings: NonNullable<ReturnType<typeof useShellController>["settings"]>;
   /** Which of the two this draws. */
@@ -128,7 +126,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     nativeBoundsAvailable,
     pendingUsageFilter,
     projectNamesById,
-    actProjectNamesById,
     providerController,
     settings,
     sidebarVibrancySupported,
@@ -347,7 +344,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         ? { cloudDocumentSetupClient: props.cloudDocumentSetupClient }
         : {})}
       projectNames={projectNamesById}
-      actProjectNames={actProjectNamesById}
       {...(pickSkillFolder === undefined ? {} : { pickSkillFolder })}
       {...(pickWorktreeFolder === undefined ? {} : { pickWorktreeFolder })}
       {...(selectLocalPluginFolder === undefined
@@ -369,6 +365,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       lastPage={controller.lastSettingsPage}
       onDeepLinkApplied={controller.clearPendingSettingsDeepLink}
       onResetLayout={controller.resetActiveLayout}
+      onUndoLayoutReset={controller.undoLayoutReset}
       onResetNativeBounds={controller.resetNativeBounds}
       onSearchChange={controller.setSettingsSearch}
       onSettingsChange={controller.updateSettings}

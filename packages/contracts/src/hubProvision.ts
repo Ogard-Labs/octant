@@ -66,7 +66,7 @@ export const OfferedEndpointUrl = Schema.String.check(
   ),
 );
 
-/** One offer the hub made; the spoke's proposal and the hub's record share its id. */
+/** One offer a linked computer (`hub` in these names) made to another (`spoke`); the spoke's proposal and the hub's record share its id. */
 export const HubOfferId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
   Schema.brand("HubOfferId"),
@@ -118,7 +118,7 @@ export const AgentProfileOffer = Schema.Struct({
   kind: Schema.Literal("agent-profile"),
   displayName: offeredText(255),
   description: Schema.optional(offeredText(2_048)),
-  // Smaller than a profile a person writes: an offer travels in one member-link body.
+  // Smaller than a profile a person writes: an offer travels in one link body.
   instructions: Schema.optional(offeredText(16_384)),
   approvedSkillIds: Schema.Array(offeredText(128)).check(Schema.isMaxLength(64)),
   toolConstraints: Schema.Array(offeredText(128)).check(Schema.isMaxLength(64)),
@@ -238,10 +238,14 @@ export type HubProvisionMode = typeof HubProvisionMode.Type;
 export const HubOfferDeliveryResult = Schema.Literals(["proposed", "refused", "unreachable"]);
 export type HubOfferDeliveryResult = typeof HubOfferDeliveryResult.Type;
 
-/** The person on the hub turning the offer switch on or off. */
+/**
+ * The person turning on or off whether this computer sends setups to linked
+ * ones. An older version had a second switch for a whole group of computers and
+ * named this one with `direct`, so a request without it is not this choice.
+ */
 export const HubProvisionSwitchRequest = Schema.Struct({
-  direct: Schema.optional(Schema.Literal(true)),
   enabled: Schema.Boolean,
+  direct: Schema.Literal(true),
 });
 export type HubProvisionSwitchRequest = typeof HubProvisionSwitchRequest.Type;
 export const decodeHubProvisionSwitchRequest = Schema.decodeUnknownSync(
@@ -249,13 +253,12 @@ export const decodeHubProvisionSwitchRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** The person on the hub making an offer; `memberIds` names the spokes, and absent means every spoke. */
+/** The person making an offer to one directly linked computer. */
 export const HubOfferRequest = Schema.Struct({
-  computerId: Schema.optional(HubMemberId),
+  computerId: HubMemberId,
   offer: HubOfferBody,
   /** The signed update feed document to mirror; only for an update-channel offer that says `mirror`. */
   mirrorFeed: Schema.optional(AppUpdateFeed),
-  memberIds: Schema.optional(Schema.Array(HubMemberId).check(Schema.isMaxLength(256))),
 });
 export type HubOfferRequest = typeof HubOfferRequest.Type;
 export const decodeHubOfferRequest = Schema.decodeUnknownSync(
@@ -278,16 +281,6 @@ export const HubProposalDecisionRequest = Schema.Struct({
 export type HubProposalDecisionRequest = typeof HubProposalDecisionRequest.Type;
 export const decodeHubProposalDecisionRequest = Schema.decodeUnknownSync(
   HubProposalDecisionRequest,
-  STRICT_DECODE_OPTIONS,
-);
-
-export const HubAutoApplyRequest = Schema.Struct({
-  kind: HubAutoApplyKind,
-  enabled: Schema.Boolean,
-});
-export type HubAutoApplyRequest = typeof HubAutoApplyRequest.Type;
-export const decodeHubAutoApplyRequest = Schema.decodeUnknownSync(
-  HubAutoApplyRequest,
   STRICT_DECODE_OPTIONS,
 );
 

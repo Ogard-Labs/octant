@@ -134,7 +134,7 @@ access runs them all.
   pane, in one of their windows or on a device they paired at Full, runs with
   no Allow input, no confirmation and no card. The host knows a pane's request
   by the route it came in on, never by the `requestedBy` in its body. A device
-  held to less (Approve and steer, or one only the hub introduced) keeps
+  held to less (Approve and steer, or an unproved one) keeps
   asking as under Strict, because what it does is not the person's own act.
 - **Auto runs the agent's device actions with no card,** builds, installs, app
   runs, addresses and input included. No reviewer reads them: Octant's own
@@ -1221,8 +1221,8 @@ that destination; clicks, typing, Home, and Lock never raise it. It opens the
 destination for fifteen minutes for that thread and destination, and
 only a delivered input renews it. The grant is the person's: allowed from one
 of their windows or devices, it holds on the others (maintainer decision,
-2026-11-30). A device held to less than the person (Approve and steer, or one
-only the hub introduced) holds a grant of its own, which no other client rides
+2026-11-30). A device held to less than the person (Approve and steer, or an
+unproved one) holds a grant of its own, which no other client rides
 and which ends with that device's authority. The grant lives in host memory,
 ends with a shutdown or the destination no longer booted, and never
 covers boot, shutdown, Open URL, Rotate, Fold, or managing an app.

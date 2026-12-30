@@ -261,7 +261,7 @@ describe("message queue routes", () => {
       ((await send(typed, "host-person")).payload as Record<string, unknown>)["typedByPerson"],
     ).toBe(true);
     expect((await send(edit))["typedByPerson"]).toBe(true);
-    // A device only the hub introduced is not the person: its claim is dropped.
+    // An unproved device is not the person: its claim is dropped.
     const enqueued = await send(typed, "hub-roster");
     expect((enqueued.payload as Record<string, unknown>)["typedByPerson"]).toBeUndefined();
     expect((await send(edit, "hub-roster"))["typedByPerson"]).toBeUndefined();
@@ -343,8 +343,8 @@ describe("message queue routes", () => {
         }),
       );
       expect(sent).toEqual([
-        { scope: code, windowId, hubIntroduced: false },
-        { scope: code, windowId, hubIntroduced: false },
+        { scope: code, windowId },
+        { scope: code, windowId },
       ]);
       await handle(post({ ...enqueueNow, timing: "next-turn" }));
       await handle(
@@ -372,7 +372,7 @@ describe("message queue routes", () => {
       expect(sent).toHaveLength(2);
     });
 
-    it("reports a message from a window on this computer, a device paired at Full or at Approve and steer, and a hub-introduced device, and none from an agent", async () => {
+    it("reports a message from a window on this computer, a device paired at Full or at Approve and steer, and one whose pairing is not proved, and none from an agent", async () => {
       const sent: ThreadMessageSentNow[] = [];
       const { handle } = setup(applied(), (message) => sent.push(message));
       const device = "92000000-0000-4000-8000-0000000000e2";
@@ -386,7 +386,7 @@ describe("message queue routes", () => {
       );
       await handle(post(enqueueNow, devicePrincipal(device, { admittedBy: "hub-roster" })));
       await handle(post(enqueueNow, devicePrincipal(device, { agent: true })));
-      expect(sent.map(({ hubIntroduced }) => hubIntroduced)).toEqual([false, false, false, true]);
+      expect(sent).toHaveLength(4);
     });
 
     it("reports every message a person writes, for now or a later turn, and none from an agent", async () => {

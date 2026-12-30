@@ -1050,6 +1050,11 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly coordinatorFlow?: string;
   /**
+   * Recorded sibling worker prerequisites this worker started after or waited
+   * on, set only by the host at creation. No wire command carries it.
+   */
+  readonly coordinatorAfter?: ReadonlyArray<ThreadId>;
+  /**
    * Who asked, as the route resolved it from the authenticated principal: a
    * paired device's change is journaled as that device. Absent means the
    * person at this host.
@@ -1067,6 +1072,23 @@ export interface CheckoutThreadServiceExecutionContext {
    * cannot record its own Settle as an agent's.
    */
   readonly settledBy?: "agent";
+  /**
+   * Set only by the host when an agent settles or archives a thread and no
+   * person was asked about that act: an agent's organize action with Strict
+   * off, or a command from an outside agent on a grant. Under Strict the
+   * person approved that very action, so it is theirs and this stays unset.
+   * No wire command carries it.
+   */
+  readonly agentUnasked?: true;
+  /**
+   * Set only by the host when it puts a worker back on the model a fallback
+   * moved it from. A return is not a new choice of model, so the host does
+   * not ask whether that provider is ready first, and a worker is not left on
+   * the replacement because the model it failed on is still down. It holds
+   * only for the exact reverse of the thread's last recorded model change.
+   * The Project's provider policy is still checked. No wire command carries it.
+   */
+  readonly returnsToPreviousModel?: true;
   /**
    * Set only by the route, on a command that sets the model a thread's agents
    * run on, once it resolved the caller as the person: a window on this host
@@ -1164,6 +1186,15 @@ export interface CheckoutThreadServiceOptions {
    * from settling it by itself. A person's Settle and Mark done never ask.
    */
   readonly openFollowUps?: (threadId: string) => boolean;
+  /**
+   * What the thread has queued behind unfinished work, if anything. Settling
+   * or archiving it cancels that queue, so the host never settles it by
+   * itself. `approved` means at least one queued start is work a person
+   * approved, which only a person's own act drops. `own` means the thread
+   * queued every one of them by itself. A person's Mark done still cancels
+   * either.
+   */
+  readonly queuedCoordinatorStarts?: (threadId: string) => "approved" | "own" | undefined;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1908,6 +1939,7 @@ export class CheckoutThreadService {
   readonly #putAwayWhenDone: () => boolean;
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
+  readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2025,6 +2057,7 @@ export class CheckoutThreadService {
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
     this.#openFollowUps = options.openFollowUps;
+    this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -3639,132 +3672,6 @@ export class CheckoutThreadService {
     return this.#persistence.readThreadWithCheckout(threadId);
   }
 
-  /** Called only by the host's owner route after verifying its action-bound unlock. */
-  changeOwnerPosture(input: {
-    readonly threadId: ThreadId;
-    readonly expectedVersion: number;
-    readonly executionPolicy: ProviderExecutionPolicy;
-    readonly permissionPersistence: PermissionPersistence;
-    readonly ownerMemberId: string;
-    readonly freshFull: boolean;
-  }): ThreadWithCheckout {
-    const current = this.#persistence.readThreadWithCheckout(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
-    if (current.version !== input.expectedVersion) {
-      throw this.#failure("stale", "State changed. Reload and unlock again.");
-    }
-    if (input.executionPolicy === "full-access" && !input.freshFull) {
-      throw this.#failure(
-        "unauthorized",
-        "Full access needs a fresh owner unlock for this change.",
-      );
-    }
-    const project = this.#persistence.readProject?.(current.projectId);
-    if (
-      project?.type !== THREAD_ROUTE.checkout ||
-      project.lifecycle !== "active" ||
-      current.lifecycle !== "active"
-    ) {
-      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
-    }
-    this.#requireWithinProjectLimit(current.projectId, input);
-    const next = this.#withGuardrailStamp(
-      decodeThreadWithCheckout({
-        ...current,
-        executionPolicy: input.executionPolicy,
-        permissionPersistence: input.permissionPersistence,
-        version: current.version + 1,
-        updatedAt: decodeTimestamp(this.#clock()),
-      }),
-    );
-    const actor: EventActor = {
-      kind: "owner-unlock",
-      actorId: decodeActorId(input.ownerMemberId),
-      memberId: input.ownerMemberId,
-    };
-    this.#inUnit(() => {
-      this.#append(
-        "thread.checkout",
-        current.id,
-        current.version,
-        "thread.updated@1",
-        {
-          kind: "thread-updated",
-          thread: next,
-        },
-        actor,
-      );
-      this.#journalLevelChange(
-        {
-          scope: "thread",
-          from: permissionModeOf(current),
-          to: permissionModeOf(next),
-          projectId: current.projectId,
-          threadId: String(current.id),
-        },
-        actor,
-      );
-    });
-    this.#sessionAuthority.revokeThreadEverywhere(current.id);
-    return next;
-  }
-
-  /**
-   * Called only by the host's owner route after verifying a fresh action-bound
-   * unlock. It sets the same wake switches a window sets, journaled as the
-   * owner device; the coordinator role itself is never set this way.
-   */
-  changeOwnerWake(input: {
-    readonly threadId: ThreadId;
-    readonly expectedVersion: number;
-    readonly switch: "message-wake" | "coordinator-wake";
-    readonly wake: boolean;
-    readonly ownerMemberId: string;
-  }): ThreadWithCheckout {
-    const current = this.#persistence.readThreadWithCheckout(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
-    if (current.version !== input.expectedVersion) {
-      throw this.#failure("stale", "State changed. Reload and unlock again.");
-    }
-    const project = this.#persistence.readProject?.(current.projectId);
-    if (
-      project?.type !== THREAD_ROUTE.checkout ||
-      project.lifecycle !== "active" ||
-      current.lifecycle !== "active"
-    ) {
-      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
-    }
-    const next = this.#coordinatorSwitches(
-      current,
-      {
-        kind:
-          input.switch === "message-wake"
-            ? THREAD_COMMAND.checkout.setMessageWake
-            : THREAD_COMMAND.checkout.setCoordinatorWake,
-        threadId: current.id,
-        expectedVersion: current.version,
-        wake: input.wake,
-      },
-      decodeTimestamp(this.#clock()),
-    );
-    const actor: EventActor = {
-      kind: "owner-unlock",
-      actorId: decodeActorId(input.ownerMemberId),
-      memberId: input.ownerMemberId,
-    };
-    this.#inUnit(() => {
-      this.#append(
-        "thread.checkout",
-        current.id,
-        current.version,
-        "thread.updated@1",
-        { kind: "thread-updated", thread: next },
-        actor,
-      );
-    });
-    return next;
-  }
-
   /**
    * The command that creates a thread on a checkout Project's current checkout as
    * New thread does there: at the Project's own access level, falling back to
@@ -4646,21 +4553,31 @@ export class CheckoutThreadService {
         ? this.#limitParkedStopId(current.id)
         : undefined;
     if (command.kind === THREAD_COMMAND.checkout.changeProvider) {
-      await this.#requireProviderModel(
-        command.providerInstanceId,
-        command.modelId,
-        command.modelOptionValues,
-        {
-          windowId: authenticatedWindowId,
-          modelId: command.modelId,
-          request: {
-            kind: "mentions",
-            mode: THREAD_ROUTE.checkout,
-            threadId: String(current.id),
-            modelsFor: command.providerInstanceId,
+      const handoff = current.providerHandoff;
+      const returnsToPreviousModel =
+        executionContext?.returnsToPreviousModel === true &&
+        handoff !== undefined &&
+        String(handoff.previousProviderInstanceId) === String(command.providerInstanceId) &&
+        String(handoff.previousModelId) === String(command.modelId) &&
+        String(handoff.nextProviderInstanceId) === String(current.providerInstanceId) &&
+        String(handoff.nextModelId) === String(current.modelId);
+      if (!returnsToPreviousModel) {
+        await this.#requireProviderModel(
+          command.providerInstanceId,
+          command.modelId,
+          command.modelOptionValues,
+          {
+            windowId: authenticatedWindowId,
+            modelId: command.modelId,
+            request: {
+              kind: "mentions",
+              mode: THREAD_ROUTE.checkout,
+              threadId: String(current.id),
+              modelsFor: command.providerInstanceId,
+            },
           },
-        },
-      );
+        );
+      }
       if (
         this.#isProviderModelAllowed?.({
           projectId: current.projectId,
@@ -4800,6 +4717,9 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.pin:
         return editThread(current, { kind: "pin", pinned: command.pinned }, updatedAt);
       case THREAD_COMMAND.checkout.changeLifecycle:
+        if (command.lifecycle === "archived") {
+          this.#refuseUnaskedDropOfApprovedWork(current, executionContext, "archive");
+        }
         return editThread(
           current,
           { kind: command.lifecycle === "archived" ? "archive" : "restore" },
@@ -4808,6 +4728,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.setAutoSettle:
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case THREAD_COMMAND.checkout.complete: {
+        this.#refuseUnaskedDropOfApprovedWork(current, executionContext, "settle");
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = this.#restSignals(current);
         const decision = decideCompleteThread({
@@ -5703,6 +5624,11 @@ export class CheckoutThreadService {
                 executionContext.coordinatorFlow === undefined
                   ? {}
                   : { coordinatorFlow: executionContext.coordinatorFlow }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorAfter === undefined ||
+                executionContext.coordinatorAfter.length === 0
+                  ? {}
+                  : { coordinatorAfter: executionContext.coordinatorAfter }),
                 createdAt: timestamp,
               }),
             ),
@@ -5950,6 +5876,7 @@ export class CheckoutThreadService {
       command.thread.coordinatorMode !== undefined ||
       command.thread.coordinatorChoice !== undefined ||
       command.thread.coordinatorFlow !== undefined ||
+      command.thread.coordinatorAfter !== undefined ||
       command.thread.coordinatorBounds !== undefined ||
       command.thread.coordinatorDoneWhen !== undefined ||
       command.thread.coordinatorWorkerLevel !== undefined ||
@@ -6834,15 +6761,41 @@ export class CheckoutThreadService {
   }
 
   /**
+   * Settling or archiving a thread cancels its queue. Work a person approved
+   * and nobody declined is dropped only by a person's own act, so an agent
+   * that asked nobody is refused while any waits. Starts the thread queued by
+   * itself are its own to drop.
+   */
+  #refuseUnaskedDropOfApprovedWork(
+    thread: ThreadWithCheckout,
+    executionContext: CheckoutThreadServiceExecutionContext | undefined,
+    act: "settle" | "archive",
+  ): void {
+    if (
+      executionContext?.agentUnasked === true &&
+      this.#queuedCoordinatorStarts?.(String(thread.id)) === "approved"
+    ) {
+      throw this.#failure(
+        "invalid",
+        `This thread has approved work waiting to start. Only a person can ${act} it.`,
+      );
+    }
+  }
+
+  /**
    * What keeps the host from settling a thread by itself: whatever would keep
-   * it in view for anyone, a worker's unanswered request, or an open follow-up
-   * suggestion.
+   * it in view for anyone, a worker's unanswered request, a start queued
+   * behind unfinished work, or an open follow-up suggestion.
    */
   #holdsHostSettle(
     thread: ThreadWithCheckout,
   ): "busy" | "child-work" | "follow-ups-open" | undefined {
     if (this.#moveHeld?.(thread.id)) return "busy";
     if (this.#workerRequestWait?.(String(thread.id)) !== undefined) return "busy";
+    // A Project conversation that proposes work is not a marked coordinator,
+    // so the inactivity rule reaches it. While approved work waits in its
+    // queue it is not idle, and settling it would drop that work unasked.
+    if (this.#queuedCoordinatorStarts?.(String(thread.id)) !== undefined) return "child-work";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)

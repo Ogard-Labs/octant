@@ -11,8 +11,8 @@ import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { MemberSignedRequest } from "./memberSenders";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
-import { readBody } from "./hubLinkRoutes";
-import type { HubHostIdentity } from "./hubService";
+import { readBody } from "./linkedRequestBody";
+import type { HubHostIdentity } from "./hubLink";
 import type { HubTransport } from "./pinnedHubTransport";
 import type { PrivateComputerRoutes } from "./privateRouteOrder";
 

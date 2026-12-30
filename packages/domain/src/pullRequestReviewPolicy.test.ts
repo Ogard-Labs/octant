@@ -106,7 +106,7 @@ describe("pull request review domain policy", () => {
     ).toEqual({ status: "stale" });
   });
 
-  it("allows setting changes from a local window or host-person-paired device and refuses hub-introduced or restricted devices", () => {
+  it("allows setting changes from a local window or host-person-paired device and refuses unproved or restricted devices", () => {
     expect(authorizePullRequestReviewSettingChange("local-window")).toEqual({ allowed: true });
     expect(authorizePullRequestReviewSettingChange("person-paired-device")).toEqual({
       allowed: true,

@@ -250,7 +250,7 @@ describe("video routes", () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
-  it("refuses hub-introduced devices and agent grants while allowing directly paired narrower levels to read clips", async () => {
+  it("refuses unproved devices and agent grants while allowing directly paired narrower levels to read clips", async () => {
     const { handler, stop } = setup(() => true);
     const makePrincipal = (overrides: Partial<Parameters<typeof createRemoteDevicePrincipal>[0]>) =>
       createRemoteDevicePrincipal({

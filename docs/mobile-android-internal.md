@@ -73,7 +73,7 @@ Treat the states independently:
    must be false. On a fresh install, check for automatic FCM registration
    before granting permission, without recording identifiers or message content.
 2. **Register.** Enable **Settings › Notifications › Phone notifications** on the sending
-   host or grant Push to a configured hub. The host or hub needs the publisher's
+   host, or choose a linked computer that sends for it. The sending computer needs the publisher's
    permission to send for this build. For Android, enable the Firebase Cloud
    Messaging API and store the matching project's sending service account on
    that trusted computer. For TestFlight use the publishing team's APNs key

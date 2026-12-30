@@ -113,7 +113,7 @@ describe("replica membership routes", () => {
     expect(response?.status).toBe(400);
   });
 
-  it("admits a person-paired device for replica membership while refusing hub-introduced and restricted devices", async () => {
+  it("admits a person-paired device for replica membership while refusing unproved and restricted devices", async () => {
     const { bindPrincipalRouteContext } = await import("../principalRouteContext");
     const { instance, calls } = service([
       {

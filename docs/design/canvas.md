@@ -1004,7 +1004,7 @@ and every export are unchanged.
   holds the words, through a Canvas-scoped search on the host
   (`/api/canvas/project-files`). Before it reads a single name the host checks
   that the caller is this computer's own person (a device paired at a narrower
-  level, a hub-introduced device, or an agent grant is refused), that the
+  level, an unproved device, or an agent grant is refused), that the
   window may read the Canvas, and that the Canvas belongs to a Work or Code
   Project with a folder; a Chat Canvas has none. It searches the folder the
   Canvas's own thread opens a cited file from, so a path it offers opens that
@@ -3775,7 +3775,7 @@ leaves a waiting suggestion open to accept. That version differs from the head
 only in `agentEdits`, which a suggestion never changes, so the host moves the
 suggestion onto it, with the decisions made so far, in the same transaction
 (`canvas.suggestion-rebased@1`). A device paired Read only or Approve and
-steer, a device only the hub introduced, and an agent's grant are refused the
+steer, an unproved device, and an agent's grant are refused the
 setting, the read, and the decision before anything about the Canvas is read.
 Shares, public links, exports, the mirror, and artifact sync never read the
 suggestion aggregate, so they carry only what was accepted (threat model row
@@ -3929,7 +3929,7 @@ validates shape and budgets, and the refusals are named values
 (`malformed-request`, `oversized-payload`, `duplicate-tag`, `unknown-tag`,
 `tag-budget-exceeded`, `stale-version`). Only the person changes tags, at a
 window on this host or a paired device (maintainer decision, 2026-11-12; server
-policy admits a person-paired device and refuses hub-introduced devices; paired
+policy admits a person-paired device and refuses unproved devices; paired
 UI follow-up remains), and the host stamps the event's
 timestamp
 and its own person, never a field the request carries. The listing carries
@@ -4465,7 +4465,7 @@ listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
 or phone the host's own person paired at Full offers the switch for Canvases
 holding a running design (`runsScript: true`); restricted, watching, and
-hub-introduced sessions never see it and receive `403`.
+unproved sessions never see it and receive `403`.
 
 **A connector app's page.** A connector app
 ([Connectors: connector apps](connectors.md#connector-apps)) is its own page
@@ -4965,7 +4965,7 @@ local network, cloud metadata addresses, and this host's own listeners
 for that Canvas. The person sets it at a local window or on a device the
 host's own person paired (the route admits `principalActsAsHostPerson`, and
 such a device never reaches the restricted-device catalogue), never an agent
-or a routine. The route refuses every other principal (a hub-introduced or
+or a routine. The route refuses every other principal (an unproved or
 restricted device, an agent grant), the remote product classifier gives a
 restricted device neither path although one is a `GET`, the agent's Canvas
 tool has no operation for it, and nothing a Canvas holds can ask for it,
@@ -5073,9 +5073,8 @@ only if all of these hold, for the first request and for every redirect:
 - no address it resolves to is one of this machine's own interface addresses,
   whatever the port, so no Octant listener (the loopback server, the private
   listener, the remote gateway) is reachable through the proxy even on a
-  machine with a public address. A hub and every member host are reached only
-  at private or overlay addresses (a join refuses any other origin), so the
-  classes above already refuse them.
+  machine with a public address. Linked computers are reached only at private or overlay
+  addresses, so the classes above already refuse them.
 
 The host resolves a name once per connection, judges every address it got, and
 connects only to those addresses; nothing resolves the name a second time, so
@@ -5241,7 +5240,7 @@ artifact format and copies no other product's identifiers.
   checks that Project is active and of that mode (a Chat import in no Project
   stays owned by the thread it names, which the create policy checks), and
   journals the create with the device as actor while the version keeps the
-  person as its author. A device the hub's roster introduced has no window
+  person as its author. An unproved device has no window
   context and is refused. The paired browser offers the Create Canvas form and
   **Import HTML…** together in a Chat thread's Canvas tools to a device that
   acts as the host's person, using the same named-Project scope check and
@@ -6030,7 +6029,7 @@ document as a future version. Frames follow the
   shipped. A design or prototype also has a per-Canvas "Allow network" switch
   that only the person sets, off by default and journaled (maintainer
   decision, 2026-11-12; a browser the host's own person paired is offered the
-  switch as a local window is, and a hub-introduced or restricted device is
+  switch as a local window is, and an unproved or restricted device is
   not). While it is on, a running page of that Canvas may ask
   the host to fetch for it through token-bound proxy paths its page policy
   names: a script's `GET`, a script's `POST` of a JSON body of at most
@@ -6148,7 +6147,7 @@ third party and makes a core capability depend on one vendor.
   even where the agent [suggests its changes](#suggestions-from-the-agent). The
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
-  person paired and refuses a hub-introduced or restricted one; the paired
+  person paired and refuses an unproved or restricted one; the paired
   clients do not offer it yet. [Artifact format](artifact-format.md) states
   the bytes of the bundle the mirror writes.
 
@@ -6203,7 +6202,7 @@ says each was not confirmed and asks the person to check the destination before
 exporting again. A later receipt for the same destination retires the notice.
 A refusal leaves it in place. **Dismiss** (`POST /api/canvas/export-notice-dismiss`)
 journals `canvas.export-notice-dismissed@1` for the host’s own person, including
-a device they paired. A hub-introduced or restricted device cannot dismiss it.
+a device they paired. An unproved or restricted device cannot dismiss it.
 Dismissing a notice never turns uncertainty into a receipt. Exports journaled before intents
 existed replay as they were. In-app Canvas sharing records no separate intent:
 creating a share is a single journal append with nothing sent off the host

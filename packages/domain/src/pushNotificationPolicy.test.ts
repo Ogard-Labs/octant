@@ -298,7 +298,6 @@ describe("buildPushAlert", () => {
       source: "device-joined",
       hostId,
       deviceName: "Ada's phone",
-      joined: "host",
       computerLabel: "Studio Mac",
       collapseId,
       sequence: 5,

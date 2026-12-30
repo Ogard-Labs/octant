@@ -33,7 +33,6 @@ import {
   CheckoutThreadFailure,
   decodeCodeOperationCommand,
   decodeHostAnswer,
-  OWNER_UNLOCK_HEADER,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestStackMergeOutcome,
@@ -51,11 +50,6 @@ import type {
   CoordinatorProposalDecisionPort,
   CoordinatorProposalEntry,
 } from "./coordinatorProposalApproval";
-import {
-  sendWithOwnerUnlock,
-  type OwnerMergeUnlock,
-  type OwnerUnlockNotGiven,
-} from "./ownerMergeUnlock";
 
 async function decodeJson<T>(
   response: Response,
@@ -344,38 +338,23 @@ async function postProject(
   });
 }
 
-/**
- * A merge route: sent once, and again with an owner unlock when the host asks
- * for one and this phone is one of its owner devices. Both sends carry the same
- * body, which the unlock is bound to.
- */
-async function postMerge<T extends { readonly status: string }>(input: {
+async function postMerge<T>(input: {
   readonly transport: MobileRemoteTransport;
   readonly path: string;
   readonly body: unknown;
   readonly decode: (value: unknown) => T;
   readonly failure: string;
-  readonly unlock: OwnerMergeUnlock | undefined;
-}): Promise<T | OwnerUnlockNotGiven> {
-  const path = `/api/code/project-pull-requests/${input.path}`;
-  const body = JSON.stringify(input.body);
-  return sendWithOwnerUnlock({
-    path,
-    body,
-    unlock: input.unlock,
-    send: async (proof) =>
-      decodeJson(
-        await input.transport.authenticatedFetch({
-          method: "POST",
-          path,
-          body,
-          contentType: "application/json",
-          ...(proof === undefined ? {} : { headers: { [OWNER_UNLOCK_HEADER]: proof } }),
-        }),
-        input.decode,
-        input.failure,
-      ),
-  });
+}): Promise<T> {
+  return decodeJson(
+    await input.transport.authenticatedFetch({
+      method: "POST",
+      path: `/api/code/project-pull-requests/${input.path}`,
+      body: JSON.stringify(input.body),
+      contentType: "application/json",
+    }),
+    input.decode,
+    input.failure,
+  );
 }
 
 /**
@@ -445,8 +424,7 @@ export async function mergeMobilePullRequest(
     readonly headSha: string;
     readonly baseBranch?: string;
   },
-  unlock?: OwnerMergeUnlock,
-): Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
+): Promise<CodeProjectPullRequestMergeOutcome> {
   return postMerge({
     transport,
     path: "merge",
@@ -459,14 +437,12 @@ export async function mergeMobilePullRequest(
     },
     decode: decodeHostAnswer(CodeProjectPullRequestMergeOutcome),
     failure: "The merge could not be sent over the remote session.",
-    unlock,
   });
 }
 
 /**
  * Merges a whole stack in one step, bottom first, through the host's stack
- * merge route. Every layer carries the head the person just reviewed; owner
- * unlock runs the same flow as a single merge.
+ * merge route. Every layer carries the head the person just reviewed.
  */
 export async function mergeMobilePullRequestStack(
   transport: MobileRemoteTransport,
@@ -479,8 +455,7 @@ export async function mergeMobilePullRequestStack(
     readonly baseBranch?: string;
     readonly items: ReadonlyArray<{ readonly number: number; readonly headSha: string }>;
   },
-  unlock?: OwnerMergeUnlock,
-): Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven> {
+): Promise<CodeProjectPullRequestStackMergeOutcome> {
   return postMerge({
     transport,
     path: "merge-stack",
@@ -496,7 +471,6 @@ export async function mergeMobilePullRequestStack(
     },
     decode: decodeHostAnswer(CodeProjectPullRequestStackMergeOutcome),
     failure: "The stack merge could not be sent over the remote session.",
-    unlock,
   });
 }
 
@@ -515,8 +489,7 @@ export async function setMobileMergeWhenReady(
         }
       | { readonly enabled: false }
     ),
-  unlock?: OwnerMergeUnlock,
-): Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven> {
+): Promise<CodeProjectPullRequestSwitchOutcome> {
   const target = projectTarget(input);
   const outcome = await postMerge({
     transport,
@@ -532,7 +505,6 @@ export async function setMobileMergeWhenReady(
       : { kind: "disable", target },
     decode: decodeHostAnswer(CodeProjectPullRequestSwitchOutcome),
     failure: "Merge when ready could not be changed over the remote session.",
-    unlock,
   });
   return outcome.status === "applied" && !sameMobilePullRequest(outcome.view.target, target)
     ? { status: "unavailable", reason: "unavailable" }

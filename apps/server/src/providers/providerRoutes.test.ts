@@ -591,7 +591,7 @@ describe("ProviderRoutes", () => {
     );
     expect(chat?.status).toBe(400);
 
-    // A hub-introduced or restricted remote device is refused before mentions are read.
+    // An unproved or restricted remote device is refused before mentions are read.
     const hubDeviceId = "80000000-0000-4000-8000-000000000065";
     const hubRequest = post({ kind: "mentions", threadId, mode: "code" });
     bindPrincipalRouteContext(hubRequest, {
@@ -672,7 +672,7 @@ describe("ProviderRoutes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("allows a Full person-paired device to toggle Claude artifacts under its device actor while refusing restricted, read-only, and hub-introduced sessions", async () => {
+  it("allows a Full person-paired device to toggle Claude artifacts under its device actor while refusing restricted, read-only, and unproved sessions", async () => {
     const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
     const route = routeFixture({ execute });
     const dispatch = createAuthenticatedProductDispatch({

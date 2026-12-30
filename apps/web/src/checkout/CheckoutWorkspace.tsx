@@ -637,7 +637,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const displayReady = props.controller.conversationHistory === "loaded";
   // The host removed this thread's worktree folder: the thread keeps its
   // branch, takes no turn, and offers Restore to a window or a device the
-  // host's own person paired. A device the hub introduced, or a restricted
+  // host's own person paired. An unproved device, or a restricted
   // one, reads the sentence and nothing more.
   const hostWorktreeCleanup = view?.worktreeCleanup;
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;

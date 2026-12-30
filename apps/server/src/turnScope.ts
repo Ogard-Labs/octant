@@ -47,7 +47,7 @@ export function turnScopeTools(
  * already get). The others change the host's Projects, settings, theme,
  * folders or Playbooks, or reach the person mid-turn, and that scope reaches
  * nothing past its own Project except the threads the person lets agents into
- * (`routineHostScope.ts`). Another hub member's agent acts here under it, in
+ * (`routineHostScope.ts`). A linked computer's agent acts here under it, in
  * Projects with Strict off, where those tools act with no card.
  */
 const HOST_SCOPE_PLATFORM_TOOLS: ReadonlySet<string> = new Set([

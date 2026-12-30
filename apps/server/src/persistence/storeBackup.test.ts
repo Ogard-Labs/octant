@@ -9,6 +9,7 @@ import {
   backupPathFor,
   createStoreBackup,
   newestStoreBackup,
+  newestStoreBackupPath,
   restoreStoreBackup,
   verifyStoreBackup,
 } from "./storeBackup";
@@ -72,11 +73,16 @@ describe("newestStoreBackup", () => {
       at: "2026-07-10T10:00:00.000Z",
       byteLength: 34,
     });
+    // A restore puts back that same one, not the last that had no name.
+    expect(newestStoreBackupPath(directory)).toBe(
+      join(directory, "octant.sqlite3.backup-before-move"),
+    );
   });
 
   it("has nothing to say when there is no backup or no folder to read", () => {
     const { directory } = temporaryStore();
     expect(newestStoreBackup(directory)).toBeUndefined();
+    expect(newestStoreBackupPath(directory)).toBeUndefined();
     expect(newestStoreBackup(join(directory, "missing"))).toBeUndefined();
   });
 });

@@ -116,7 +116,7 @@ export function classifyProductAction(request: Request): string | undefined {
   const path = url.pathname;
 
   // Private credential entry and saved-command runs are never catalogued
-  // actions for restricted, read-only, or hub-introduced devices: a device the
+  // actions for restricted, read-only, or unproved devices: a device the
   // host's person paired at Full bypasses this catalogue, and each route
   // re-checks its own principal and session standing.
   if (
@@ -241,7 +241,7 @@ export function classifyProductAction(request: Request): string | undefined {
   }
   if (path.startsWith("/api/projects/")) {
     // Project memory confirmation cards belong to the host's person at Full;
-    // restricted, read-only, and hub-introduced devices never list or decide them.
+    // restricted, read-only, and unproved devices never list or decide them.
     if (path === "/api/projects/memory/proposals") return undefined;
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
@@ -472,8 +472,8 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "settings.read-non-secret" : undefined;
   }
   if (path.startsWith("/api/usage/")) {
-    // Combined hub spoke usage is for a Full host-person paired device or local
-    // window only; restricted, read-only, hub-introduced, and agent-grant
+    // Usage from linked computers is for a Full host-person paired device or local
+    // window only; restricted, read-only, unproved, and agent-grant
     // sessions fail closed here and again inside the route.
     if (path === "/api/usage/hub-members") return undefined;
     // Every Usage read is POST by construction — the routes answer 405 to any
@@ -505,8 +505,8 @@ export function classifyProductAction(request: Request): string | undefined {
     // A connector app's tool call is not a read: it can change things through
     // its connector. The route admits only the host's own person, so it
     // carries no catalogued action, and only a local window or a device that
-    // person paired at Full reaches it; Approve and steer, Read only, a
-    // hub-introduced device and an agent grant are refused here first.
+    // person paired at Full reaches it; Approve and steer, Read only, an
+    // unproved device and an agent grant are refused here first.
     if (method === "POST" && path === "/api/extensions/app-tool-calls") {
       return undefined;
     }

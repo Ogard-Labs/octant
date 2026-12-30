@@ -5520,7 +5520,7 @@ describe("BrowserAutomationService", () => {
       startedBy: "person",
     });
     expect(byAgent.failure).toMatchObject({ reason: "origin-not-approved" });
-    // A restricted or hub-introduced device: the route names no person.
+    // A restricted or unproved device: the route names no person.
     const unmarked = await f.service.act({ windowId, threadId: threadOne, request: elsewhere });
     expect(unmarked.failure).toMatchObject({ reason: "origin-not-approved" });
     const custody = f.service.claimFlowRun({

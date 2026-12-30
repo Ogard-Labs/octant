@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   approveCoordinatorProposalBatch,
   declineCoordinatorProposalBatch,
+  editCoordinatorProposal,
+  setCoordinatorProposalBatchHold,
   type CoordinatorProposalDecisionPort,
 } from "./coordinatorProposalApproval";
 
@@ -247,5 +249,159 @@ describe("coordinator proposal batch actions", () => {
       title: "Worker 2",
       message: expect.stringContaining("Provider is busy."),
     });
+  });
+
+  it("starts immediate proposals in parallel and queues prerequisite-gated proposals without creating their threads", async () => {
+    const buildId = "20000000-0000-4000-8000-000000000090";
+    const site = proposalEntry("31", "Update site");
+    const notes = proposalEntry("32", "Draft release notes");
+    const review: CodePlannerView["proposals"][number] = {
+      ...proposalEntry("33", "Independent release review"),
+      proposal: {
+        ...proposalEntry("33", "Independent release review").proposal,
+        workerOptions: {
+          executionPolicy: "plan",
+          task: "review",
+          after: [String(site.proposal.id), String(notes.proposal.id)] as never,
+        },
+      },
+    };
+    const siteWithPrereq: CodePlannerView["proposals"][number] = {
+      ...site,
+      proposal: {
+        ...site.proposal,
+        workerOptions: { executionPolicy: "approval-gated", after: [buildId] as never },
+      },
+    };
+    const notesWithPrereq: CodePlannerView["proposals"][number] = {
+      ...notes,
+      proposal: {
+        ...notes.proposal,
+        workerOptions: { executionPolicy: "approval-gated", after: [buildId] as never },
+      },
+    };
+
+    const coordinator = coordinatorThread();
+    const kinds: string[] = [];
+    let sequence = 40;
+    const port: CoordinatorProposalDecisionPort = {
+      execute: vi.fn(async (command) =>
+        command.kind === "prepare-code-project-checkout"
+          ? ({
+              kind: "checkout-prepared",
+              projectId: command.projectId,
+              bindingRevisionId: BINDING_ID,
+              branches: ["main"],
+            } as never)
+          : ({ kind: "branches-listed", branches: ["main"] } as never),
+      ),
+      executePlannerProposal: vi.fn(async (command) => {
+        kinds.push(command.kind);
+        if (command.kind === "queue-planner-work-proposal") {
+          return {
+            status: "queued",
+            proposal: { ...review.proposal, status: "queued" },
+            stagedStartId: "90000000-0000-4000-8000-000000000033",
+            waitingFor: [String(site.proposal.id), String(notes.proposal.id)],
+          } as never;
+        }
+        if (command.kind === "confirm-planner-work-proposal") {
+          return {
+            status: "confirmed",
+            proposal: { ...site.proposal, id: command.proposalId, status: "confirmed" },
+            creation: {
+              kind: "managed-thread-created",
+              thread: decodeThreadWithCheckout({
+                ...coordinator,
+                id: command.creation.threadId,
+                title: command.creation.title,
+                coordinator: undefined,
+              }),
+            },
+          } as never;
+        }
+        return { status: "refused", reason: "proposal-not-found", message: "unexpected" } as never;
+      }),
+      putEvidence: vi.fn(
+        async () =>
+          ({
+            contentId: "40000000-0000-4000-8000-000000000001",
+            digest: "a".repeat(64),
+            byteLength: 10,
+          }) as never,
+      ),
+      executeOperation: vi.fn(
+        async () => ({ kind: "provider-turn-state", state: "running" }) as never,
+      ),
+    };
+
+    const result = await approveCoordinatorProposalBatch({
+      port,
+      entries: [review, siteWithPrereq, notesWithPrereq],
+      coordinator,
+      settledIds: new Set([buildId]),
+      uuid: () => `30000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      now: () => new Date(NOW),
+    });
+
+    expect(result).toEqual({
+      approved: 2,
+      notStarted: 0,
+      queued: 1,
+      declined: 0,
+      remaining: 0,
+    });
+    expect(kinds).toEqual([
+      "confirm-planner-work-proposal",
+      "confirm-planner-work-proposal",
+      "queue-planner-work-proposal",
+    ]);
+
+    // A caller with no settled set cannot tell whether the build is done, so
+    // it leaves that to the host. Every proposal that waits is queued.
+    kinds.length = 0;
+    const unknown = await approveCoordinatorProposalBatch({
+      port,
+      entries: [review, siteWithPrereq, notesWithPrereq],
+      coordinator,
+      uuid: () => `30000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      now: () => new Date(NOW),
+    });
+    expect(unknown).toEqual({ approved: 0, notStarted: 0, queued: 3, declined: 0, remaining: 0 });
+    expect(kinds).toEqual([
+      "queue-planner-work-proposal",
+      "queue-planner-work-proposal",
+      "queue-planner-work-proposal",
+    ]);
+  });
+
+  it("edits, holds, and resumes proposals under expectedVersion", async () => {
+    const entry = proposalEntry("51", "Update site");
+    const executePlannerProposal = vi
+      .fn<CoordinatorProposalDecisionPort["executePlannerProposal"]>()
+      .mockResolvedValueOnce({ status: "updated", proposal: entry.proposal } as never)
+      .mockResolvedValueOnce({ status: "updated", proposal: entry.proposal } as never)
+      .mockResolvedValueOnce({ status: "updated", proposal: entry.proposal } as never);
+
+    const edited = await editCoordinatorProposal({
+      port: { executePlannerProposal },
+      entry,
+      executionPolicy: "approval-gated",
+    });
+    expect(edited.status).toBe("updated");
+
+    const held = await setCoordinatorProposalBatchHold({
+      port: { executePlannerProposal },
+      entries: [entry],
+      held: true,
+    });
+    expect(held).toEqual({ updated: 1, remaining: 0 });
+
+    const resumed = await setCoordinatorProposalBatchHold({
+      port: { executePlannerProposal },
+      entries: [entry],
+      held: false,
+    });
+    expect(resumed).toEqual({ updated: 1, remaining: 0 });
   });
 });

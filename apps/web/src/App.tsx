@@ -152,7 +152,6 @@ import {
   type AgentProfileClient,
   type RemoteSessionBridge,
   type AutomationClient,
-  type OwnerUnlockNotGiven,
 } from "@octant/client-runtime";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import { useCloudDocuments } from "./cloudDocuments/useCloudDocuments";
@@ -3399,9 +3398,6 @@ function LaunchedShell(
       hostName: slot.displayName,
       origin: slot.origin,
       bridge: slot.bridge,
-      throughHub:
-        hostFederationLifecycle?.list().find((snapshot) => snapshot.hostId === hostId)?.through ===
-        "hub",
     };
     // The transport slot changes in place; the revision says when to look again.
   }, [
@@ -3515,11 +3511,7 @@ function LaunchedShell(
             ? {}
             : { fetch: pairedComputerFetch }),
         },
-        // A computer that admitted this device through the hub forwards only a
-        // thread's running server, and takes the port from its own listing.
-        host.throughHub
-          ? { surface: "running-services", listenerId: service.listenerId }
-          : Number(service.port),
+        Number(service.port),
       );
     };
   }, [runningServicesRemoteHost, remoteServerLiveOpener, federation, pairedComputerFetch]);
@@ -8237,17 +8229,6 @@ function LaunchedShell(
     () => projectNamesWithNoProject(projectController.allProjects),
     [projectController.allProjects],
   );
-  // Only checkout and folder Projects: Act governs thread starts there, and a Chat
-  // Project offered under Act would be a setting nothing reads.
-  const actProjectNamesById = useMemo(
-    () =>
-      new Map(
-        projectController.allProjects
-          .filter((project) => project.type !== THREAD_ROUTE.text && !isScratchProject(project))
-          .map((project) => [String(project.id), project.name]),
-      ),
-    [projectController.allProjects],
-  );
   const workingNowProjectNames = useMemo(
     () =>
       projectNamesWithNoProject(
@@ -8414,7 +8395,7 @@ function LaunchedShell(
   function mergeProjectPullRequest(
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ): Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
+  ): Promise<CodeProjectPullRequestMergeOutcome> {
     const selected = selectedProjectPullRequest;
     const merge = checkoutThreadClient.mergeProjectPullRequest;
     if (selected === undefined || merge === undefined || headSha === "") {
@@ -13125,7 +13106,6 @@ function LaunchedShell(
           navigation={navigationModel}
           {...(pendingUsageFilter === undefined ? {} : { pendingUsageFilter })}
           projectNamesById={projectNamesById}
-          actProjectNamesById={actProjectNamesById}
           providerController={providerController}
           settings={loadedSettings}
           settingsVisit={visit}

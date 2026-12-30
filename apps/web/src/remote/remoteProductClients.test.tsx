@@ -122,7 +122,7 @@ describe("remote product clients", () => {
       expect(canvas).not.toHaveProperty("exportFolder");
     });
 
-    it("offers a hub-introduced, restricted or read-only browser none of them", () => {
+    it("offers an unproved, restricted or read-only browser none of them", () => {
       const canvas = canvasClientFor(clients(), false);
       for (const control of personControls) expect(canvas).not.toHaveProperty(control);
     });

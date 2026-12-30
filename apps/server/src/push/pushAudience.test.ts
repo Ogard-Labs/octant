@@ -77,7 +77,7 @@ describe("host phone audience", () => {
       expect(restarted.audience).toEqual({ mode: "invalid", pilotRequired: true });
       expect(restarted.enabled()).toBe(false);
       expect(restarted.allowsForwarding()).toBe(false);
-      expect(await restarted.pushStatusForPhone(true, deviceId)).toEqual({
+      expect(await restarted.pushStatusForPhone(deviceId)).toEqual({
         status: "unavailable",
         reason: "off",
       });
@@ -134,22 +134,22 @@ describe("host phone audience", () => {
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/Private|private-thread|threadId|"mode"/);
     expect(hand).not.toHaveBeenCalled();
     expect(service.enabled()).toBe(false);
-    expect(await service.pushStatusForPhone(true, deviceId)).toEqual({
+    expect(await service.pushStatusForPhone(deviceId)).toEqual({
       status: "unavailable",
       reason: "off",
     });
     service.setEnabled(true, { kind: "local-window" });
     expect(service.enabled()).toBe(true);
     expect(service.allowsForwarding()).toBe(false);
-    expect(await service.pushStatusForPhone(true, other)).toEqual({
+    expect(await service.pushStatusForPhone(other)).toEqual({
       status: "unavailable",
       reason: "off",
     });
-    expect(await service.pushStatusForPhone(true, deviceId)).toEqual({
+    expect(await service.pushStatusForPhone(deviceId)).toEqual({
       status: "unavailable",
       reason: "no-credentials",
     });
-    expect(await service.pushStatusForPhone(true)).toEqual({
+    expect(await service.pushStatusForPhone()).toEqual({
       status: "unavailable",
       reason: "off",
     });
@@ -272,7 +272,7 @@ describe("host phone audience", () => {
           send: async () => ({ kind: "delivered" }),
           liveActivityChannels: direct,
         },
-        // The hub grant ticks Push, so an alert would be handed over.
+        // A linked computer sends for this one, so an alert would be handed over.
         handoff: () => ({ granted: () => true, hand }),
       });
       return { channels: transport.liveActivityChannels, direct, hand, dataDirectory };

@@ -1,4 +1,4 @@
-import { AggregateId, type EventActor, type HubMemberId } from "@octant/contracts";
+import { AggregateId, type EventActor } from "@octant/contracts";
 import {
   MEMBER_REMOVAL_STEPS,
   MEMBER_UPDATE_STEPS,
@@ -60,11 +60,11 @@ import type { ShieldServerStore } from "./shieldServerStore";
  * signed hello. A hello that does not come, is not signed by the member's
  * key, names another build, or whose protocol range does not cover this
  * computer rolls the member back to the version it ran before. Removal checks the
- * recorded identity (or leaves a legacy group), stops and removes the user
+ * recorded identity, where one was recorded, stops and removes the user
  * service and deletes the install. Deleting data needs a separate choice.
  */
 
-/** The listener and, for standalone installations, the identity recorded during setup. */
+/** The listener and the identity recorded during setup; an install from a group kept no identity. */
 export interface MemberListener {
   readonly address: string;
   readonly port: number;
@@ -82,36 +82,6 @@ export type MemberHelloReading =
   /** A hello came that the recorded identity key did not sign. */
   | { readonly status: "unproven" };
 
-/** Verify the installed listener and reconcile previous group installations. */
-export interface MemberUpkeepHub {
-  /**
-   * Whether the roster this hub keeps lists a member listening there, with
-   * the hub role on or off. Removal reads it: an entry kept while the role is
-   * off must still stop a removal that would leave it behind.
-   */
-  readonly listed: (listener: MemberListener) => boolean;
-  /**
-   * Whether the running hub lists a member listening there, so its signed
-   * hello can be read and checked. An update needs it: with the role off no
-   * hello is believed, and a swapped member could never be confirmed.
-   */
-  readonly hellosFrom: (listener: MemberListener) => boolean;
-  /** The member's signed hello, checked against its recorded identity key. */
-  readonly readHello: (listener: MemberListener) => Promise<MemberHelloReading>;
-  /**
-   * Whether the hub role is on. A hub that is off keeps its roster but changes
-   * nothing in it, so a member it still lists cannot leave or be removed.
-   */
-  readonly roleOn: () => boolean;
-  /** Whether this hub's roster still lists that member. */
-  readonly listsMember: (memberId: HubMemberId) => boolean;
-  /** Removes the member from this hub's roster when it could not leave by itself. */
-  readonly removeMember: (
-    memberId: HubMemberId,
-    actor: EventActor,
-  ) => Promise<"removed" | "not-listed" | "refused">;
-}
-
 export interface MemberUpkeepOptions {
   readonly verifyDirect: (
     listener: MemberListener,
@@ -121,7 +91,11 @@ export interface MemberUpkeepOptions {
   readonly servers: () => ReadonlyArray<ShieldServer>;
   readonly connection: Pick<ServerConnection, "run">;
   readonly builds: HeadlessBuilds;
-  readonly hub: MemberUpkeepHub;
+  /** The member's signed hello, checked against the identity recorded during setup. */
+  readonly readHello: (
+    listener: MemberListener,
+    direct: NonNullable<MemberComputer["direct"]>,
+  ) => Promise<MemberHelloReading>;
   readonly journal: Pick<
     ShieldServerStore,
     "recordMemberUpdate" | "recordMemberRemoval" | "memberComputer" | "memberComputers"
@@ -221,19 +195,6 @@ readlink -- "$1/current"`;
 const CLEAN_WORK_SCRIPT = `rm -rf -- "$1"`;
 
 /** `$1` the installed CLI. */
-/**
- * `$1` the installed CLI. A member that already dropped its own link (an
- * earlier leave that could not reach the hub) answers `not-a-spoke`; the
- * script prints that verdict as its last line so the hub can tell an absent
- * link from an SSH or CLI failure. Any other refusal keeps its exit status.
- */
-const LEAVE_SCRIPT = `refusal=$("$1" hub leave 2>&1 >/dev/null)
-status=$?
-case "$refusal" in
-  *"(not-a-spoke)"*) echo not-a-spoke; exit 0 ;;
-esac
-[ -n "$refusal" ] && printf '%s\\n' "$refusal" >&2
-exit $status`;
 const STOP_SCRIPT = `"$1" server disable --remove-service`;
 
 /**
@@ -260,8 +221,8 @@ interface InstalledFacts {
   /**
    * Whether the installed CLI lists `server disable --remove-service`. Builds
    * from before it reject the flag, and removal runs the installed CLI, not
-   * this computer's, so removal is refused up front rather than stranding a
-   * member that has already left the hub.
+   * this computer's, so removal is refused up front rather than leaving the
+   * service behind.
    */
   readonly removesService: boolean;
   readonly owner?: InstallationOwner;
@@ -283,8 +244,6 @@ interface PreparedRemoval {
   readonly server: ServerAddress;
   readonly facts: InstalledFacts;
   readonly listener: MemberListener;
-  /** The hub member its join made it, when the join recorded one. */
-  readonly memberId: HubMemberId | undefined;
   readonly preparedAt: number;
 }
 
@@ -352,12 +311,7 @@ export class MemberUpkeepService {
     if (found.kind === "refused") return found.result;
     const { server, member } = found;
     const listener = listenerOf(member);
-    if (!listener.direct && !this.#options.hub.hellosFrom(listener)) {
-      return refused(
-        "not-a-member",
-        `This hub does not list ${server.alias} as a member, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Computers & devices, then open the sheet again.`,
-      );
-    }
+    if (!listener.direct) return withoutIdentity(server.alias);
     const read = await this.#readInstall(server, member);
     if (read.kind === "refused") return read.result;
     const { facts } = read;
@@ -469,15 +423,8 @@ export class MemberUpkeepService {
       return refused("server-not-found");
     }
     if (this.#options.work.busy(String(plan.serverId))) return refused("already-installing");
-    // Checked again before anything runs: the hub role may have been turned
-    // off since the sheet was read, and then no hello could confirm the swap.
     if (!sameInstall(prepared.listener, found.member)) return refused("plan-expired");
-    if (!found.member.direct && !this.#options.hub.hellosFrom(listenerOf(found.member))) {
-      return refused(
-        "not-a-member",
-        `This hub does not list ${found.server.alias} as a member now, so an update could not be confirmed by its signed hello. Turn on the hub in Settings › Computers & devices, then open the sheet again.`,
-      );
-    }
+    if (!found.member.direct) return withoutIdentity(found.server.alias);
     // The build is checked again: the file the sheet named may have changed since.
     const build = await this.#options.builds.check(prepared.buildPath, plan.target);
     if (build.status === "refused") return refused("build-unverified", buildRefusal(build));
@@ -554,19 +501,6 @@ export class MemberUpkeepService {
     const found = this.#member(serverId);
     if (found.kind === "refused") return found.result;
     const { server, member } = found;
-    // Refused up front rather than after the leave step: turning the role
-    // back on is the owner's choice, and the hub never edits its roster while off.
-    const listed = member.direct
-      ? false
-      : member.memberId === undefined
-        ? this.#options.hub.listed(listenerOf(member))
-        : this.#options.hub.listsMember(member.memberId);
-    if (listed && !this.#options.hub.roleOn()) {
-      return refused(
-        "unavailable",
-        `This computer's hub role is off, and its roster cannot change until it is on, so ${server.alias} cannot leave it. Turn on the hub in Settings › Computers & devices, then remove Octant from ${server.alias}.`,
-      );
-    }
     const read = await this.#readInstall(server, member);
     if (read.kind === "refused") return read.result;
     if (!read.facts.removesService) {
@@ -591,7 +525,6 @@ export class MemberUpkeepService {
       server: { alias: server.alias, user: server.user },
       facts: read.facts,
       listener: listenerOf(member),
-      memberId: member.memberId,
       preparedAt: this.#options.now(),
     });
     return { kind: "member-removal-plan", plan };
@@ -634,10 +567,9 @@ export class MemberUpkeepService {
       serverId: plan.serverId,
       deleteData: input.deleteData,
       state: "running",
-      steps: MEMBER_REMOVAL_STEPS.map((step): MemberRemovalStepState => ({
-        step: step === "leave" && plan.direct ? "identify" : step,
-        state: "waiting",
-      })),
+      steps: MEMBER_REMOVAL_STEPS.filter((step) => plan.direct || step !== "identify").map(
+        (step): MemberRemovalStepState => ({ step, state: "waiting" }),
+      ),
     };
     this.#removals.set(String(removalId), removal);
     const done = this.#runRemoval(removal, prepared, actor).finally(() => {
@@ -891,9 +823,12 @@ export class MemberUpkeepService {
     const action = phase === "update" ? "update" : "roll-back";
     const deadline = this.#options.now() + (this.#options.helloWaitMs ?? HELLO_WAIT_MS);
     for (;;) {
-      const hello = await this.#options.hub
-        .readHello(listener)
-        .catch((): MemberHelloReading => ({ status: "unreachable" }));
+      const hello =
+        listener.direct === undefined
+          ? ({ status: "unproven" } satisfies MemberHelloReading)
+          : await this.#options
+              .readHello(listener, listener.direct)
+              .catch((): MemberHelloReading => ({ status: "unreachable" }));
       if (hello.status === "unproven") {
         return fail(
           "hello-unproven",
@@ -957,8 +892,8 @@ export class MemberUpkeepService {
         `${plan.alias}'s install does not name ${plan.fromVersion} after the roll-back.`,
       );
     }
-    // Verify the rolled-back build actually answers this hub with a signed
-    // hello naming the restored version and covering this hub's protocol.
+    // Verify the rolled-back build actually answers with a signed
+    // hello naming the restored version and covering this computer's protocol.
     return this.#confirmHello(prepared, plan.fromVersion, "roll-back");
   }
 
@@ -967,9 +902,11 @@ export class MemberUpkeepService {
     prepared: PreparedRemoval,
     actor: EventActor,
   ): Promise<void> {
-    const { plan, server, facts, listener, memberId } = prepared;
+    const { plan, server, facts, listener } = prepared;
     const cli = `${facts.installRoot}/current/bin/octant`;
-    const steps: Readonly<Record<MemberRemovalStep, () => Promise<RemovalOutcome>>> = {
+    const steps: Readonly<
+      Record<(typeof MEMBER_REMOVAL_STEPS)[number], () => Promise<RemovalOutcome>>
+    > = {
       identify: async () =>
         (await this.#verifyInstall(server, facts, listener))
           ? { ok: true }
@@ -979,44 +916,6 @@ export class MemberUpkeepService {
               message:
                 "The installed computer identity changed or could not be verified. Nothing was removed.",
             },
-      leave: async () => {
-        const left = await this.#call(server, {
-          script: LEAVE_SCRIPT,
-          args: [cli],
-          timeoutMs: SHORT_STEP_TIMEOUT_MS,
-        });
-        // A record from before joins kept the member's identity has only its
-        // listener address, which another member may hold now. An empty
-        // address confirms the leave; the hub removes no one by address alone.
-        // A member that already left answers `not-a-spoke`, which also counts
-        // once the old address is gone (the owner cleared it by hand).
-        if (memberId === undefined) {
-          if (left.ok && !this.#options.hub.listed(listener)) return { ok: true };
-          const alreadyLeft = left.ok && left.output.split("\n").at(-1) === "not-a-spoke";
-          return {
-            ok: false,
-            failure: left.ok ? "command-failed" : left.failure,
-            message: `${
-              alreadyLeft
-                ? `${plan.alias} has already left the hub, but the hub still lists its old address`
-                : `${plan.alias} could not confirm it left the hub${left.ok ? "" : ` (${left.message})`}`
-            }, and Octant holds no verified hub identity for it, so the hub removed no member. Remove it from the hub's members in Settings › Computers & devices, then try again.`,
-          };
-        }
-        // `octant hub leave` exits 0 even when it could not reach the hub (it
-        // drops its own membership either way), so the roster decides.
-        if (left.ok && !this.#options.hub.listsMember(memberId)) return { ok: true };
-        // The member could not tell the hub (its service may be stopped), so
-        // the hub, which is this computer, removes it from its roster instead.
-        const removed = await this.#options.hub.removeMember(memberId, actor);
-        return removed === "refused"
-          ? {
-              ok: false,
-              failure: left.ok ? "command-failed" : left.failure,
-              message: `${plan.alias} could not leave the hub${left.ok ? "" : ` (${left.message})`}, and the hub could not remove it.`,
-            }
-          : { ok: true };
-      },
       stop: async () => {
         const call = await this.#call(server, {
           script: STOP_SCRIPT,
@@ -1045,7 +944,8 @@ export class MemberUpkeepService {
         entry.step === step ? { step, ...change } : entry,
       );
     };
-    for (const { step } of removal.steps) {
+    const run = MEMBER_REMOVAL_STEPS.filter((step) => plan.direct || step !== "identify");
+    for (const step of run) {
       mark(step, { state: "running" });
       const outcome = await steps[step]().catch((): RemovalOutcome => ({
         ok: false,
@@ -1187,6 +1087,14 @@ function listenerOf(member: MemberComputer): MemberListener {
     port: member.listenPort,
     ...(member.direct ? { direct: member.direct } : {}),
   };
+}
+
+/** An update is confirmed only by a hello signed with the identity setup recorded. */
+function withoutIdentity(alias: string): MemberInstallResult {
+  return refused(
+    "not-a-member",
+    `Octant was set up on ${alias} before it recorded that computer's identity, so an update could not be confirmed. Remove Octant from ${alias}, then add it again.`,
+  );
 }
 
 function sameInstall(listener: MemberListener, member: MemberComputer) {

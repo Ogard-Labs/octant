@@ -22,7 +22,10 @@ import {
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
 } from "@octant/contracts";
-import { CHANGE_NOTICE_AGGREGATE_TYPE } from "@octant/contracts/access-activity";
+import {
+  CHANGE_NOTICE_AGGREGATE_TYPE,
+  GROUP_ENDED_AGGREGATE_TYPE,
+} from "@octant/contracts/access-activity";
 import { PROVIDER_KEY_AGGREGATE_TYPE } from "@octant/contracts/provider-key-journal";
 import {
   CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
@@ -617,7 +620,8 @@ function topicsForEvent(event: {
   if (
     aggregateType === "guardrail-change" ||
     aggregateType === PROVIDER_KEY_AGGREGATE_TYPE ||
-    aggregateType === CHANGE_NOTICE_AGGREGATE_TYPE
+    aggregateType === CHANGE_NOTICE_AGGREGATE_TYPE ||
+    aggregateType === GROUP_ENDED_AGGREGATE_TYPE
   )
     return ["change-notices"];
   return [];

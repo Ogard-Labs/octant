@@ -47,10 +47,7 @@ export function MoveLinkReview({
   if (!local || !hosts) return null;
   const candidates = hosts.filter(
     (item) =>
-      item.kind === "remote" &&
-      item.through !== "hub" &&
-      item.state === "ready" &&
-      !available.includes(String(item.hostId)),
+      item.kind === "remote" && item.state === "ready" && !available.includes(String(item.hostId)),
   );
   const target = candidates.find((item) => String(item.hostId) === selected);
   if (!bridge && !candidates.length) return null;

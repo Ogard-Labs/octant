@@ -8,9 +8,7 @@ import {
   type WorkRequestList,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { HubGrant } from "@octant/contracts";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
-import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createWorkRequestRouteHandler } from "./workRequestRoutes";
@@ -138,77 +136,6 @@ describe("Work request routes", () => {
     });
   });
 
-  it("a hub-introduced device answers a Work approval or question only in a Project the member's Act item names", async () => {
-    const execute = vi.fn(async () => ({
-      kind: "work-request-cancelled",
-      request: {
-        ...pendingRequest,
-        status: "cancelled",
-        settledAt: "2026-08-10T08:05:00.000Z",
-        version: 2,
-      },
-    }));
-    const otherRequestId = "00000000-0000-4000-8000-0000000009c3";
-    const grant: { current: HubGrant } = {
-      current: { items: ["roster", "introduce", "act"], actProjects: [projectId] },
-    };
-    const route = routeFixture(
-      { execute },
-      {
-        hubActScope: () =>
-          hubActScopeFromSpokeLink({
-            status: () => ({ membership: "member", grant: grant.current }) as never,
-          }),
-        // The named request is in the named Project; the other in another.
-        requestProjectId: (id: string) =>
-          id === String(requestId) ? String(projectId) : "30000000-0000-4000-8000-0000000000cc",
-      },
-    );
-    const remoteDeviceId = "00000000-0000-4000-8000-0000000009c0";
-    const answer = (id: string, admittedBy: "host-person" | "hub-roster" = "hub-roster") => {
-      const remote = request("/api/work/requests/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "cancel-work-request", requestId: id, expectedVersion: 1 }),
-      });
-      bindPrincipalRouteContext(remote, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: remoteDeviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.invalid",
-          protocolVersion: 1,
-          capabilityDigest: "b".repeat(64),
-          sessionId: "00000000-0000-4000-8000-0000000009c1" as never,
-          admittedBy,
-        }),
-        scopeId: remoteDeviceId as never,
-      });
-      return remote;
-    };
-
-    expect((await route(answer(String(requestId))))?.status).toBe(200);
-    const unnamed = await route(answer(otherRequestId));
-    expect(unnamed?.status).toBe(403);
-    expect(await unnamed?.json()).toMatchObject({
-      message:
-        "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot answer approvals or questions in it here.",
-    });
-    expect(execute).toHaveBeenCalledOnce();
-
-    // Unticking Act refuses the next answer; a device the member's own person
-    // paired answers anywhere, as before.
-    grant.current = { items: ["roster", "introduce"], actProjects: [] };
-    const unticked = await route(answer(String(requestId)));
-    expect(unticked?.status).toBe(403);
-    expect(await unticked?.json()).toMatchObject({
-      message:
-        "This computer has not ticked Act for its hub, so a device the hub introduced cannot answer approvals or questions here.",
-    });
-    expect((await route(answer(otherRequestId, "host-person")))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledTimes(2);
-  });
-
   // One read carries both marks: the reason (Decline with a reason) and the
   // session answer (Allow for this session).
   it.each([
@@ -240,7 +167,7 @@ describe("Work request routes", () => {
     expect(list).toHaveBeenCalledWith(windowId, projectId, undefined);
   });
 
-  it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+  it("hands on a reason from a device paired at Full or at Approve and steer, and from one whose pairing is not proved", async () => {
     const execute = vi.fn(async (): Promise<WorkRequestCommandResult> => ({
       kind: "work-request-resolved",
       request: {
@@ -252,20 +179,7 @@ describe("Work request routes", () => {
       } as never,
       declineReason: "delivered",
     }));
-    const route = routeFixture(
-      { execute },
-      {
-        hubActScope: () =>
-          hubActScopeFromSpokeLink({
-            status: () =>
-              ({
-                membership: "member",
-                grant: { items: ["roster", "introduce", "act"], actProjects: [projectId] },
-              }) as never,
-          }),
-        requestProjectId: () => String(projectId),
-      },
-    );
+    const route = routeFixture({ execute });
     const command = {
       kind: "resolve-work-request",
       requestId,
@@ -273,7 +187,7 @@ describe("Work request routes", () => {
       resolution: { kind: "approval", approved: false },
       declineReason: "Use the staging bucket.",
     };
-    for (const principal of ["full", "steer", "hub"] as const) {
+    for (const principal of ["full", "steer", "unproved"] as const) {
       const sent = request("/api/work/requests/commands?reads=approval-answers", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -319,7 +233,7 @@ function request(path: string, init: RequestInit = {}): Request {
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
 }
 
-function bindDevice(sent: Request, kind: "full" | "steer" | "hub" | "agent"): void {
+function bindDevice(sent: Request, kind: "full" | "steer" | "unproved" | "agent"): void {
   const deviceId = "00000000-0000-4000-8000-0000000009d0";
   bindPrincipalRouteContext(sent, {
     principal: {
@@ -331,7 +245,7 @@ function bindDevice(sent: Request, kind: "full" | "steer" | "hub" | "agent"): vo
         protocolVersion: 1,
         capabilityDigest: "b".repeat(64),
         sessionId: "00000000-0000-4000-8000-0000000009d1" as never,
-        admittedBy: kind === "hub" ? "hub-roster" : "host-person",
+        admittedBy: kind === "unproved" ? "hub-roster" : "host-person",
       }),
       ...(kind === "steer" ? { accessLevel: "approve-and-steer" } : {}),
     } as never,

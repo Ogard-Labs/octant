@@ -6,10 +6,7 @@ import { readToolEnabledTextView } from "../folderless/folderlessToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
-import { ownerApprovalContext } from "../hub/ownerApprovalFile";
 import { RemotePortForwardService } from "../remote/remotePortForwardService";
-import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
-import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
@@ -22,12 +19,7 @@ import { MemberInstallService, MemberServerWork } from "../shield/memberInstall"
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
 import { SshHostSessionService } from "../shield/sshHostSessionService";
-import {
-  identifyInstalledComputer,
-  hubMemberAt,
-  readMemberHello,
-  rosterListsListener,
-} from "../hub/memberHello";
+import { identifyInstalledComputer, readMemberHello } from "../hub/memberHello";
 import {
   type AgentRunId,
   AgentRunParentThreadId,
@@ -39,7 +31,6 @@ import {
   decodeWindowId,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
-  HubMemberId,
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type HostRestartRecovery,
@@ -106,7 +97,6 @@ import {
   isAgentRunActiveStatus,
   privateListenerAddresses,
   remoteListenerOrigin,
-  rosterMemberWebOrigin,
   sameConnectProfile,
   connectThreadSettingsOf,
   webhookNumbersKeepSenderText,
@@ -120,10 +110,7 @@ import {
 import type { PrivateListener } from "../privateListener";
 import { resolvePrincipalRouteContext } from "../principalRouteContext";
 import type { PairedDeviceRoutes } from "../remote/pairedDeviceRouteSlot";
-import {
-  createLocalDeviceAdministrationRouteHandler,
-  type LocalDeviceAdministrationPort,
-} from "../remote/localDeviceAdministrationRoutes";
+import { createLocalDeviceAdministrationRouteHandler } from "../remote/localDeviceAdministrationRoutes";
 import { createHostControlRouteHandler } from "../hostControlRoutes";
 import { createDesktopHostUpdateRouteHandler } from "../desktopHostUpdateRoutes";
 import { resolveHostUpdateEnvironment } from "../hostUpdateRunner";
@@ -153,7 +140,6 @@ import { avatarIsItsDeclaredImage, ConnectHostService } from "../connect/connect
 import { createConnectStateStore } from "../connect/connectState";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
 import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
-import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
 import { AgentMutationReceiptService } from "../agentAccess/agentMutationReceiptService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
@@ -173,15 +159,9 @@ import {
   type AgentSessionDependencies,
 } from "../agentAccess/agentAccessSession";
 import { stopAgentTurn } from "@octant/cli/agent-tools";
-import { createHubOwnerRouteHandler } from "../hub/hubOwnerRoutes";
 import { createNewDeviceAlertRouteHandler } from "../hub/newDeviceAlertRoutes";
 import { createHubUsageRouteHandler } from "../hub/hubUsageRoutes";
 import { PairedDeviceAlerts, type PairedDevice } from "../remote/pairedDeviceAlerts";
-import { OwnerCredentialCopyService } from "../hub/ownerCredentialCopy";
-import { createProviderCredentialCopyBroker } from "../hub/ownerCredentialBroker";
-import { createOwnerPostureHost } from "../hub/ownerPostureHost";
-import { createOwnerThreadWakeHost } from "../hub/ownerThreadWakeHost";
-import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import type { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
@@ -190,7 +170,7 @@ import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
 import { personalFolderMoves } from "../environment/personalFolderMoves";
 import { personalCheckoutMoves } from "../environment/personalCheckoutMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
-import { readFullDirectDevices } from "../persistence/remoteAccessProjection";
+import { readFullDirectDevices, withholdDevices } from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
@@ -203,7 +183,6 @@ import {
   NO_SUCH_COMPUTER,
   forgetComputer,
 } from "../environment/computerLinkRequests";
-import { createHubMemberSenders } from "../hub/memberSenders";
 import { installedComputerRoute } from "../hub/computerSshRoute";
 import { createDirectComputerLinks } from "../hub/directComputerLinks";
 import { createSharedPullRequests } from "../hub/sharedPullRequests";
@@ -221,20 +200,14 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
-import { OwnerUnlockService } from "../hub/ownerUnlock";
-import { PairedMergeUnlockService } from "../hub/pairedMergeUnlock";
-import { hubActScopeFromHost, type HubActScopeSlot } from "../hub/hubActScope";
-import { OwnerApprovalAnswerUnlock } from "../hub/ownerApprovalAnswerUnlock";
+import { connectOwnPublicServices, publicServiceAccess } from "../hub/ownPublicServices";
+import { createLinkedComputerUsageRoute, LinkedComputerUsage } from "../hub/linkedComputerUsage";
+import { endedGroupRoutes } from "../hub/endedGroupRoutes";
 import { createHubMembershipJournal } from "../hub/hubMembershipJournal";
-import { FailoverService } from "../hub/failoverService";
-import { HubService, type HubPairingPort } from "../hub/hubService";
-import { createHubStateStore, type HubLinkState } from "../hub/hubStateStore";
+import { endLeftoverGroup } from "../hub/groupWithdrawal";
+import { createHubStateStore } from "../hub/hubStateStore";
 import { createPinnedHubTransport } from "../hub/pinnedHubTransport";
-import { PushService } from "../hub/pushService";
-import { createRosterSigningKeyStore } from "../hub/rosterSigningKey";
-import { deviceLifecycleAt, SpokeLinkService } from "../hub/spokeLinkService";
 import { retimeDeviceRegistrations } from "../remote/deviceRegistrationLifetime";
-import { SpokePushService } from "../hub/spokePushService";
 import {
   TailscaleCertificateService,
   createTailscaleCertificateSetting,
@@ -246,32 +219,17 @@ import {
   readTailscaleAddress,
 } from "../hub/tailscaleCliDaemon";
 import { PublicEntranceService } from "../hub/publicEntranceService";
-import { createForwardRelayToActingHub, forwardToActingHub } from "../hub/publicEntranceForwarding";
 import { HubWebhookService } from "../hub/hubWebhookService";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
 import { webhookBodyFiles } from "../hub/webhookBodyFiles";
-import { sendWebhookDelivery, spokeWebhookHubPort } from "../hub/webhookLinks";
 import { HubVisitorService } from "../hub/hubVisitorService";
 import { SpokeVisitorService } from "../hub/spokeVisitorService";
 import { hubPublicOrigin } from "../hub/hubPublicOrigin";
 import { HubRelayService, hubRelayAddress } from "../hub/hubRelayService";
 import { SpokeRelayService } from "../hub/spokeRelayService";
-import { openRelayTunnel, spokeRelayHubPort } from "../hub/relayLinks";
-import { askVisitorSpoke, spokeVisitorHubPort } from "../hub/visitorLinks";
-import {
-  handBackPublicQueue,
-  holdsPublicCopies,
-  servesOwnPublicEndpoints,
-  publicServiceAccess,
-  servingRosterMemberIds,
-  setServeWhileStandingIn,
-  standbyPublicUrls,
-} from "../hub/publicStandIn";
 import { visitorThreadSource } from "../hub/visitorThreadSources";
 import { visitorViewer } from "../hub/visitorViewer";
-import { SpokeWakeService } from "../hub/spokeWakeService";
 import { createUdpWakeOnLanPort } from "../hub/wakeOnLan";
-import { WakeService } from "../hub/wakeService";
 import { createDirectWake, servedWakeAddress } from "../hub/directWake";
 import { createDirectPush } from "../hub/directPush";
 import { createPrivateListenerLifecycleController } from "../remote/privateListenerLifecycleController";
@@ -321,25 +279,17 @@ import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
 import type { ReplicaWiring } from "./replica";
 import type { RoutesWiring } from "./routes";
-import {
-  HUB_ACT_WITHDRAWN_REASON,
-  HUB_OWNER_STANDING_ENDED_REASON,
-} from "../remoteCredentialLifecycleService";
 
 /** How long a thread purge waits for a worktree cleanup or restore before it fails and is tried again. */
 const PURGE_RECEIPT_WAIT_MS = 30_000;
-/** How often a hub member looks for the hub; the failover time itself is the hub's setting in the roster. */
-const FAILOVER_LOOK_MS = 15_000;
-/** How often the hub looks for an occurrence to wake a spoke for, and a spoke for a changed routine time to report. */
+/** How often this computer looks for a linked one to wake, and for a changed routine time to report. */
 const WAKE_LOOK_MS = 15_000;
 const WAKE_REPORT_MS = 30_000;
-/** How often the push sender forgets old rate marks and hands standbys its switch. */
-const PUSH_LOOK_MS = 60_000;
-/** How soon the public entrance closes after the hub role ends or a join is lost; each request already checks. */
+/** How soon the public entrance closes once it may no longer serve; each request already checks. */
 const PUBLIC_ENTRANCE_LOOK_MS = 5_000;
-/** How often the hub hands queued webhook deliveries on, and a spoke retries handing the hub its endpoints. */
+/** How often queued webhook deliveries are taken, and a change to an address is handed to the entrance again. */
 const WEBHOOK_LOOK_MS = 15_000;
-/** How often a spoke lets lapsed sign-in requests end and tells the hub any outcome word still owed. */
+/** How often lapsed sign-in requests end and an outcome word still owed is told. */
 const SIGN_IN_LOOK_MS = 30_000;
 const CERTIFICATE_CHECK_MS = 24 * 60 * 60 * 1_000;
 const STARTUP_CERTIFICATE_CHECK_MS = 60 * 1_000;
@@ -378,18 +328,12 @@ export type RemoteDependencies = {
   > &
   Pick<
     AgentRunsWiring,
-    | "agentRunAdmission"
-    | "agentRunOrchestration"
-    | "externalContentIngestionStore"
-    | "parentRunsAtFullAccess"
-    | "computerLinksHolder"
-    | "threadStandingAnswers"
+    "agentRunOrchestration" | "externalContentIngestionStore" | "computerLinksHolder"
   > &
   Pick<
     HarnessStateWiring,
     | "nativeHarnessApprovals"
     | "nativeHarnessQuestions"
-    | "nativeHarnessSessions"
     | "serverAttachmentCleanup"
     | "serverConnection"
     | "serverSshKeys"
@@ -422,7 +366,6 @@ export type RemoteDependencies = {
     BrowserWiring,
     | "browserUploadPermissions"
     | "browserDownloadPermissions"
-    | "browserAutomationService"
     | "browserExtensionService"
     | "browserFlowService"
     | "browserProfileService"
@@ -433,11 +376,8 @@ export type RemoteDependencies = {
     | "debugService"
     | "languageServerApprovals"
     | "languageService"
-    | "pairedMergeUnlockSlot"
     | "remoteServerGrants"
   > & {
-    /** Where the member's Act item is bound for the routes built before the hub side. */
-    readonly hubActScopeSlot: HubActScopeSlot;
     /** Where Navigator's confirmed Stop finds the Stop built here. */
     readonly navigatorStopSlot?: NavigatorStopSlot;
   } & Pick<
@@ -446,8 +386,6 @@ export type RemoteDependencies = {
     | "threadExportService"
     | "threadHandOffProvider"
     | "threadMessageQueue"
-    | "onFolderTurnCancelled"
-    | "folderThreadServiceWithWorkflows"
     | "folderThreadService"
     | "folderTurnService"
     | "observeFolderThreadRuntime"
@@ -531,16 +469,6 @@ export type RemoteDependencies = {
 
 const decodeAgentRunParentThreadId = Schema.decodeUnknownSync(AgentRunParentThreadId);
 
-/** A paired device is active until revoked or expired; one this host no longer lists is not. */
-function deviceIsActive(
-  administration: Pick<LocalDeviceAdministrationPort, "listDevices">,
-  deviceId: string,
-): boolean {
-  return administration
-    .listDevices()
-    .some((device) => device.deviceId === deviceId && device.state === "active");
-}
-
 export function wireRemote(deps: RemoteDependencies) {
   let backgroundClosed = false;
   const backgroundIntervals: Array<ReturnType<typeof setInterval>> = [];
@@ -581,14 +509,11 @@ export function wireRemote(deps: RemoteDependencies) {
     readWindowReach,
     browserUploadPermissions,
     browserDownloadPermissions,
-    browserAutomationService,
     browserExtensionService,
     browserFlowService,
     browserProfileService,
     agentMessageService,
-    agentRunAdmission,
     agentRunOrchestration,
-    parentRunsAtFullAccess,
     authenticatedProductDispatch,
     automationCommandService,
     automationScheduler,
@@ -599,12 +524,8 @@ export function wireRemote(deps: RemoteDependencies) {
     hubPushHandoffSlot,
     webhookEventSourceSlot,
     webhookEndpointSlot,
-    pairedMergeUnlockSlot,
-    hubActScopeSlot,
-    nativeHarnessSessions,
     serverAttachmentCleanup,
     computerLinksHolder,
-    threadStandingAnswers,
     canvasNetworkAccess,
     canvasPublicShareService,
     canvasRoutes,
@@ -627,7 +548,6 @@ export function wireRemote(deps: RemoteDependencies) {
     hostMemoryGuard,
     languageServerApprovals,
     languageService,
-    onFolderTurnCancelled,
     options,
     persistence,
     providerDataDirectory,
@@ -648,7 +568,6 @@ export function wireRemote(deps: RemoteDependencies) {
     windowAuthorityStore,
     folderAttachments,
     folderThreadProjection,
-    folderThreadServiceWithWorkflows,
     folderThreadService,
     folderTurnService,
   } = deps;
@@ -769,17 +688,15 @@ export function wireRemote(deps: RemoteDependencies) {
   // The controller is always constructed so the packaged host controls reach a
   // real lifecycle authority instead of a 503 from an undefined controller.
   // Ports a paired device reaches on this computer's loopback as raw TCP: any
-  // port for a device its own person paired, a thread's running server in a
-  // Project the Act item names for one the hub introduced. They live in
-  // memory, bound to a proxy session, so a starting host records closed
-  // whatever a past run left open.
+  // port for a device its own person paired, a thread's running server for any
+  // other. They live in memory, bound to a proxy session, so a starting
+  // computer records closed whatever a past run left open.
   const remotePortForwards = new RemotePortForwardService({
     journal: persistence.journal,
     hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     now: Date.now,
-    hubActScope: hubActScopeSlot.current,
     threadProjectId: (threadId) => {
       const projectId = persistence.readThreadWithCheckout(threadId)?.projectId;
       return projectId === undefined ? undefined : String(projectId);
@@ -791,14 +708,13 @@ export function wireRemote(deps: RemoteDependencies) {
     console.warn("Octant could not record that a past run's port forwards ended.");
   }
   scheduleBackgroundInterval(() => remotePortForwards.sweep(), 60_000);
-  // The public entrance is made with the hub services below; the gateway's pause
+  // The public entrance is made below; the gateway's pause
   // hook reaches it through this slot, since the gateway can be made first.
   let publicEntranceBound: PublicEntranceService | undefined;
   let relaysBound:
     | {
         readonly hub: HubRelayService;
         readonly spoke: SpokeRelayService;
-        readonly closeForwarded?: () => void;
       }
     | undefined;
   /** Octant Connect, made below; what changes a device or the pause is passed on through here. */
@@ -807,24 +723,16 @@ export function wireRemote(deps: RemoteDependencies) {
     bind: (service: PublicEntranceService) => {
       publicEntranceBound = service;
     },
-    bindRelays: (relays: {
-      readonly hub: HubRelayService;
-      readonly spoke: SpokeRelayService;
-      readonly closeForwarded?: () => void;
-    }) => {
+    bindRelays: (relays: { readonly hub: HubRelayService; readonly spoke: SpokeRelayService }) => {
       relaysBound = relays;
     },
     reconcile: () => {
       // A pause ends the relays already carrying, not only the next ones.
       if (readRemoteAccessPaused(persistence.connection)) {
         relaysBound?.hub.closeAll();
-        relaysBound?.closeForwarded?.();
       }
       connectSlot.current?.devicesChanged();
       void publicEntranceBound?.reconcile().catch(() => undefined);
-    },
-    standInFrozen: () => {
-      relaysBound?.hub.closeAll();
     },
     deviceRemoved: (deviceId: string) => {
       void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined);
@@ -832,7 +740,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     deviceKeyRotated: () => {
       // Drain rather than immediately destroying so a device rotating its key
-      // over the hub relay still receives the rotation receipt before the old
+      // over the relay still receives the rotation receipt before the old
       // tunnel closes.
       relaysBound?.spoke.sweep("after-response");
       void relaysBound?.spoke.publish().catch(() => undefined);
@@ -929,24 +837,22 @@ export function wireRemote(deps: RemoteDependencies) {
     hostId: () => String(resolveRemoteGatewayServices().hostId),
     readAddresses: () =>
       privateListenerAddresses((options.listenerNetworkInterfaces ?? networkInterfaces)()),
-    allowKeyActivation: () =>
-      !hubService.status().enabled && spokeLinkService.status().membership !== "member",
     createGateway: (config) => {
       const services = resolveRemoteGatewayServices();
       const phonePushStatus: NonNullable<Parameters<typeof createRemoteGateway>[0]["pushStatus"]> =
         pushSenderService.audience.mode === "on"
           ? (services.pushStatus ?? (() => computerPush.status()))
-          : (deviceId) => pushSenderService.pushStatusForPhone(false, deviceId);
+          : (deviceId) => pushSenderService.pushStatusForPhone(deviceId);
       const gateway = createRemoteGateway({
         ...services,
-        ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
+        refusesDevice: groupWithdrawal.refuses,
         listenerKeyTransition: () => listenerCertificates.transition(),
         refreshRoutes: () => privateListenerController.refreshRoutes(),
         productDispatch: services.productDispatch ?? authenticatedProductDispatch,
         hubLink:
           services.hubLink ??
           (async (request, facts) =>
-            (await hubLinkRoutes(request, facts)) ??
+            (await linkedComputerUsageRoute(request)) ??
             (await movesTransport.route(request, personalMoves)) ??
             (await directWake.route(request, facts)) ??
             (await computerPush.route(request, facts)) ??
@@ -961,8 +867,7 @@ export function wireRemote(deps: RemoteDependencies) {
             (await sharedPullRequests.route(request)) ??
             (await peerThreadsRoutes(request)) ??
             (await personMemorySync.route(request, facts)) ??
-            (await peerCredentialRoutes(request)) ??
-            hubOwnerRoutes(request)),
+            endedGroupRoutes(request)),
         pushAudience: pushSenderService.audience,
         pushStatus: phonePushStatus,
         pushThreadRoute: (id) => deps.threadNotifications.threadMode(id),
@@ -1005,14 +910,6 @@ export function wireRemote(deps: RemoteDependencies) {
             ...input,
             hostId: String(input.hostId),
           }),
-        hubWebOrigin: services.hubWebOrigin ?? (() => spokeLinkService.hubWebOrigin()),
-        spokeWebOrigins:
-          services.spokeWebOrigins ??
-          (() =>
-            (hubService.status().roster?.roster.members ?? []).flatMap((member) => {
-              const webOrigin = rosterMemberWebOrigin(member);
-              return webOrigin === undefined ? [] : [webOrigin];
-            })),
         remoteServerGrants: services.remoteServerGrants ?? remoteServerGrantGatewayPort,
         remotePortForwards: services.remotePortForwards ?? remotePortForwards,
         agentAccess: async (request, facts, pauseSignal) =>
@@ -1025,15 +922,13 @@ export function wireRemote(deps: RemoteDependencies) {
         config,
       });
       currentRemoteGateway = gateway;
-      // Guest devices a left hub could not revoke while no gateway existed.
-      spokeLinkService.settlePendingRevocations();
       return gateway;
     },
     selfMadeCertificate: listenerCertificates,
   });
-  // The hub role and this host's hub membership. The private listener is where
-  // members reach each other; the routes below are the loopback administration
-  // of both and the signed member-to-member routes the gateway serves.
+  // The private listener is where linked computers reach each other; the routes
+  // below are the loopback administration of what this computer does for others
+  // and for the public, and the signed routes the gateway serves them.
   let hostIdentity: PrivateListenerHostIdentity | undefined;
   const resolveHubIdentity = (): PrivateListenerHostIdentity => {
     hostIdentity ??= resolvePrivateListenerHostIdentity({
@@ -1057,111 +952,40 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     now: Date.now,
   });
-  // A device this host paired, or a member's window it admitted as the hub:
-  // every device connected here is told, and every phone paired here pushed.
+  // Before any listener opens or a service below reads the state: a computer
+  // still in a group from before groups were removed ends it here.
+  const groupWithdrawal = endLeftoverGroup({
+    state: hubStateStore,
+    connection: persistence.connection,
+    journal: persistence.journal,
+    dataDirectory: providerDataDirectory,
+    pushTokens: pushNotificationTokenStore,
+    dropAlert: (deviceId) => void pairedDeviceAlerts.dropDevice(deviceId),
+    hostId: () => String(resolveHubIdentity().hostId),
+    actorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    now: Date.now,
+  });
+  // Every check below and in the other areas asks the store, so what the
+  // withdrawal could not finish is turned away there and not only at sign-in.
+  withholdDevices(persistence.connection, groupWithdrawal.refuses);
+  // A device this computer paired: every device connected here is told, and
+  // every phone paired here pushed.
   const alertNewDevice = (device: PairedDevice): void => {
     const alert = pairedDeviceAlerts.raise(device);
     deps.threadNotifications.notifyDeviceJoined({
       alertId: String(alert.alertId),
       deviceName: alert.name,
-      joined: "host",
       newDeviceId: alert.deviceId,
     });
   };
-  // A spoke or stand-in join first approves a pairing ticket (which raises a
-  // direct-pairing alert and pushes phones), then immediately promotes that
-  // device to a hub-member alert. Tracking cleared devices keeps one alert and
-  // one phone push per joining computer while preserving direct-pairing alerts.
-  const promotedJoinDevices = new Set<string>();
-  const promoteJoinedDeviceAlert = (deviceId: string): void => {
-    if (pairedDeviceAlerts.dropDevice(deviceId)) promotedJoinDevices.add(deviceId);
-  };
-  let ownerBrowserAuthorityChanged: (() => void) | undefined;
-  const writeHubMembership = createHubMembershipJournal({
+  const recordHubMembership = createHubMembershipJournal({
     journal: persistence.journal,
     connection: persistence.connection,
     hostId: () => String(resolveHubIdentity().hostId),
     localActorId: OCTANT_LOCAL_ACTOR_ID,
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
-  });
-  const recordHubMembership = (change: Parameters<typeof writeHubMembership>[0]): void => {
-    try {
-      writeHubMembership(change);
-    } finally {
-      ownerBrowserAuthorityChanged?.();
-    }
-    // A hub or spoke raised an alert for a newly added member; every phone
-    // paired here hears of it, except when the direct-pairing step of the same
-    // join already pushed that device.
-    if (change.change === "new-member-alerted") {
-      const promotedDeviceId =
-        change.actingPrincipal.kind === "remote-device"
-          ? String(change.actingPrincipal.deviceId)
-          : undefined;
-      const alreadyPushed =
-        promotedDeviceId !== undefined && promotedJoinDevices.delete(promotedDeviceId);
-      if (!alreadyPushed) {
-        const hubStatus = hubService.status();
-        const spokeStatus = spokeLinkService.status();
-        const alerts = hubStatus.enabled
-          ? hubStatus.alerts
-          : spokeStatus.membership === "member"
-            ? spokeStatus.alerts
-            : [];
-        const alert = alerts.find((entry) => String(entry.memberId) === String(change.memberId));
-        if (alert !== undefined) {
-          deps.threadNotifications.notifyDeviceJoined({
-            alertId: String(alert.alertId),
-            deviceName: alert.name,
-            joined: "hub",
-            ...(promotedDeviceId === undefined ? {} : { newDeviceId: promotedDeviceId }),
-          });
-        }
-      }
-    }
-  };
-  const hubPairing = (): HubPairingPort | undefined => {
-    const gateway = currentRemoteGateway;
-    const administration = gateway?.localDeviceAdministration();
-    if (gateway === undefined || administration === undefined) return undefined;
-    return {
-      createTicket: (sourceClass) => {
-        const ticket = administration.createPairingTicket({ sourceClass });
-        return {
-          ticketId: String(ticket.ticketId),
-          ticketProof: ticket.ticketProof,
-          expiresAt: ticket.expiresAt,
-        };
-      },
-      approvedDeviceFor: (ticket) => gateway.approvedPairingDevice(ticket),
-      revokeDevice: (deviceId) => {
-        administration.revokeDevice({ deviceId });
-      },
-      deviceKeyFingerprint: (deviceId) => gateway.pairedDeviceKeyFingerprint(deviceId),
-      deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
-      admitIntroducedDevice: (input) => gateway.admitIntroducedDevice(input),
-      deviceLifecycle: (deviceId, now) =>
-        deviceLifecycleAt(administration.listDevices(), deviceId, now),
-      deviceOrigin: (deviceId) =>
-        administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
-      endOwnerSessions: (deviceIds) => {
-        gateway.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
-      },
-    };
-  };
-  const hubService = new HubService({
-    usageLinks: () => directLinks,
-    state: hubStateStore,
-    rosterKey: createRosterSigningKeyStore(providerDataDirectory, options.rosterSigningKeyFile),
-    identity: resolveHubIdentity,
-    listener: () => privateListenerController.status(),
-    pairing: hubPairing,
-    transport: hubTransport,
-    record: recordHubMembership,
-    onWindowAdmitted: alertNewDevice,
-    onMemberJoinedDevice: promoteJoinedDeviceAlert,
-    now: Date.now,
   });
   // Verify the installed listener independently of any client pairings.
   const headlessFeed = headlessBuildFeedFor({
@@ -1192,13 +1016,6 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     now: Date.now,
   });
-  // Older installs may still need to leave the group when removed.
-  const rosterLists = (memberId: HubMemberId): boolean =>
-    hubStateStore
-      .load()
-      .hub?.roster?.roster.members.some(
-        (member) => String(member.memberId) === String(memberId),
-      ) === true;
   const memberUpkeep = new MemberUpkeepService({
     verifyDirect: async (listener, output, version) => {
       const saved = listener.direct;
@@ -1221,35 +1038,17 @@ export function wireRemote(deps: RemoteDependencies) {
     servers: () => deps.shieldServerStore.servers(),
     connection: deps.serverConnection,
     builds: headlessBuilds,
-    hub: {
-      listed: (listener) => rosterListsListener(hubStateStore, listener),
-      hellosFrom: (listener) => hubMemberAt(hubStateStore, listener) !== undefined,
-      readHello: async (listener) => {
-        const member = listener.direct
-          ? {
-              memberId: listener.direct.hostId,
-              origin: remoteListenerOrigin(listener.address, listener.port),
-              pin: listener.direct.pin,
-              identityKeyFingerprint: listener.direct.fingerprint,
-            }
-          : hubMemberAt(hubStateStore, listener);
-        return member === undefined
-          ? { status: "unreachable" }
-          : await readMemberHello({ member, transport: hubTransport, now: Date.now });
-      },
-      roleOn: () => hubStateStore.load().hub?.enabled === true,
-      listsMember: (memberId) => rosterLists(memberId),
-      removeMember: async (memberId, actor) => {
-        if (!rosterLists(memberId)) return "not-listed";
-        const removed = await hubService.removeMember(
-          { memberId: String(memberId) },
-          actor.kind === "remote-device"
-            ? { kind: "remote-device", deviceId: actor.deviceId }
-            : { kind: "local-window" },
-        );
-        return removed.status === "removed" ? "removed" : "refused";
-      },
-    },
+    readHello: (listener, direct) =>
+      readMemberHello({
+        member: {
+          memberId: direct.hostId,
+          origin: remoteListenerOrigin(listener.address, listener.port),
+          pin: direct.pin,
+          identityKeyFingerprint: direct.fingerprint,
+        },
+        transport: hubTransport,
+        now: Date.now,
+      }),
     journal: deps.shieldServerStore,
     work: memberServerWork,
     protocolVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
@@ -1288,65 +1087,6 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   scheduleBackgroundInterval(() => memberLoad.sample(), 30_000);
-  const spokeLinkService = new SpokeLinkService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    listener: () => privateListenerController.status(),
-    transport: hubTransport,
-    devices: () => {
-      const gateway = currentRemoteGateway;
-      const administration = gateway?.localDeviceAdministration();
-      if (gateway === undefined || administration === undefined) return undefined;
-      return {
-        admitIntroducedDevice: (input) => gateway.admitIntroducedDevice(input),
-        deviceLifecycle: (deviceId, now) =>
-          deviceLifecycleAt(administration.listDevices(), deviceId, now),
-        deviceOrigin: (deviceId) =>
-          administration.listDevices().find((device) => device.deviceId === deviceId)?.origin,
-        revokeDevice: (deviceId) => {
-          administration.revokeDevice({ deviceId });
-        },
-        deviceActive: (deviceId) => deviceIsActive(administration, deviceId),
-        endActSessions: (deviceIds) => {
-          gateway.endDeviceSessions(deviceIds, HUB_ACT_WITHDRAWN_REASON);
-        },
-        deviceKeyFingerprint: (deviceId) => gateway.pairedDeviceKeyFingerprint(deviceId),
-        endOwnerSessions: (deviceIds) => {
-          gateway.endDeviceSessions(deviceIds, HUB_OWNER_STANDING_ENDED_REASON);
-        },
-      };
-    },
-    record: recordHubMembership,
-    serverBuildVersion: version,
-    // Placement advice: the load level the status read reports.
-    placement: {
-      load: () => memberLoad.level(),
-    },
-    now: Date.now,
-  });
-  // An earlier stand-in may still hold pending deliveries. Let it hand them
-  // back without electing a new intermediary or following another member.
-  let handBackPublic: (link: HubLinkState) => Promise<boolean> = async () => true;
-  const failoverService = new FailoverService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    listener: () => privateListenerController.status(),
-    pairing: hubPairing,
-    transport: hubTransport,
-    spoke: spokeLinkService,
-    record: recordHubMembership,
-    onMemberJoinedDevice: promoteJoinedDeviceAlert,
-    now: Date.now,
-    noteHubWakeGeneration: (generation) => spokeWakeService.noteHubWakeGeneration(generation),
-    // Bound below, once the webhook receipt exists; a step-down before then has nothing queued.
-    handBackPublic: (link) => handBackPublic(link),
-    onStandInFrozen: () => publicEntranceSlot.standInFrozen(),
-  });
-  scheduleBackgroundInterval(() => {
-    if (failoverService.standingIn()) void failoverService.tick().catch(() => undefined);
-  }, FAILOVER_LOOK_MS);
-  // The wake service is off until the person turns it on in the hub's window; its
-  // looks do nothing while it is off. A spoke reports only if its hub grant ticks Wake.
   const wakeOnLan = createUdpWakeOnLanPort();
   const routineTimes = () =>
     persistence.automationProjection.listDefinitions().map((definition) => ({
@@ -1354,59 +1094,8 @@ export function wireRemote(deps: RemoteDependencies) {
       enabled: definition.lifecycle === "enabled",
       nextDueAt: definition.nextDueAt,
     }));
-  const wakeService = new WakeService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    transport: hubTransport,
-    wakeOnLan,
-    record: recordHubMembership,
-    now: Date.now,
-  });
-  scheduleBackgroundInterval(() => void wakeService.tick().catch(() => undefined), WAKE_LOOK_MS);
-  const spokeWakeService = new SpokeWakeService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    transport: hubTransport,
-    spoke: spokeLinkService,
-    // Only whether a routine is enabled and when it is next due leaves the automation projection.
-    routines: routineTimes,
-    scheduler: automationScheduler,
-    hubUnreachable: () => failoverService.hubUnreachable(),
-    record: recordHubMembership,
-    now: Date.now,
-  });
-  scheduleBackgroundInterval(
-    () => void spokeWakeService.tick().catch(() => undefined),
-    WAKE_REPORT_MS,
-  );
-  // The push sender is off until the person turns it on in the hub's window. A
-  // spoke whose hub grant ticks Push hands checked v2 messages to the hub; the
-  // hub re-checks every free-text field and sends directly to Apple and Google
-  // using its own credentials.
-  const pushService = new PushService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    transport: hubTransport,
-    direct: {
-      enabled: () => pushSenderService.allowsForwarding(),
-      sender: directPushSender,
-    },
-    readHeldSecrets: () => heldSecretValues.read(),
-    record: recordHubMembership,
-    now: Date.now,
-  });
-  scheduleBackgroundInterval(() => void pushService.tick().catch(() => undefined), PUSH_LOOK_MS);
-  const spokePushService = new SpokePushService({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    transport: hubTransport,
-    spoke: spokeLinkService,
-    hubUnreachable: () => failoverService.hubUnreachable(),
-    record: recordHubMembership,
-    now: Date.now,
-  });
-  // Provisioning is off until the person turns it on in the hub's window, and a spoke
-  // holds an offer only if its hub grant ticks Provision. Each kind applies through the
+  // Sending a setup is off until the person turns it on, and a computer holds an offer
+  // only from a linked one its person allowed. Each kind applies through the
   // service the person would use themselves; a routine is built here from the Project
   // the person names, through the Automation command service, and left paused.
   const agentProfileService = new AgentProfileService({
@@ -1427,7 +1116,6 @@ export function wireRemote(deps: RemoteDependencies) {
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
-    spoke: spokeLinkService,
     ports: createProvisionHostPorts({
       shell: {
         currentRing: () => persistence.readShellSettings()?.settings.releaseRing,
@@ -1475,9 +1163,9 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  // Hub-started sign-in: the hub only relays a question and keeps the outcome word. A spoke
-  // holds it only if its hub grant ticks Sign-in, starts nothing until its person accepts,
-  // and reads only whether the provider's own app is signed in.
+  // Sign-in asked from a linked computer: the asker only sends a question and keeps the
+  // outcome word. The one asked holds it only where its person allowed that computer, starts
+  // nothing until its person accepts, and reads only whether the provider's own app is signed in.
   const signInService = new SignInService({
     links: () => directLinks,
     state: hubStateStore,
@@ -1491,7 +1179,6 @@ export function wireRemote(deps: RemoteDependencies) {
     state: hubStateStore,
     identity: resolveHubIdentity,
     transport: hubTransport,
-    spoke: spokeLinkService,
     ports: createSignInHostPorts({ providers: providerService }),
     record: recordHubMembership,
     now: Date.now,
@@ -1545,77 +1232,45 @@ export function wireRemote(deps: RemoteDependencies) {
   const checkCertificate = () => void tailscaleCertificate.renewIfDue().catch(() => undefined);
   scheduleBackgroundInterval(checkCertificate, CERTIFICATE_CHECK_MS);
   scheduleBackgroundTimeout(checkCertificate, STARTUP_CERTIFICATE_CHECK_MS);
-  // One unlock service answers both the owner route's challenges and a paired
-  // client's merge, so a challenge issued there is the one the merge consumes.
-  const ownerUnlock = new OwnerUnlockService({
-    now: Date.now,
-    hostMemberId: () => hubService.hubMemberId(),
-  });
-  const pairedMergeUnlock = new PairedMergeUnlockService({
-    state: hubStateStore,
-    hub: hubService,
-    spoke: spokeLinkService,
-    unlock: ownerUnlock,
-    record: recordHubMembership,
-  });
-  pairedMergeUnlockSlot.bind(pairedMergeUnlock);
-  hubActScopeSlot.bind(hubActScopeFromHost({ hub: hubService, spoke: spokeLinkService }));
-  // A device is tied to one member on one side: a member's window on the hub,
-  // a guest on a spoke. Either side's own owner list can make it the person.
-  deps.personDevices.honorOwnerDevices(
-    (deviceId) =>
-      hubService.ownerDeviceActsAsPerson(deviceId) ||
-      spokeLinkService.ownerDeviceActsAsPerson(deviceId),
-  );
-  const ownerApprovalAnswerUnlock = new OwnerApprovalAnswerUnlock({
-    state: hubStateStore,
-    record: recordHubMembership,
-  });
   const newDeviceAlertRoutes = createNewDeviceAlertRouteHandler({
-    memberAlerts: () => {
-      const hubStatus = hubService.status();
-      if (hubStatus.enabled) return hubStatus.alerts;
-      const status = spokeLinkService.status();
-      return status.membership === "member" ? status.alerts : [];
-    },
     pairedAlerts: () => pairedDeviceAlerts.list(),
     dismissPaired: (alertId, actor) => pairedDeviceAlerts.dismiss(alertId, actor),
     windowAuthorityStore,
   });
+  const linkedComputerUsage = new LinkedComputerUsage({
+    links: () => directLinks,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+    now: Date.now,
+  });
   const hubUsageRoutes = createHubUsageRouteHandler({
-    readMembersUsage: () => hubService.readMembersUsage(),
+    readMembersUsage: () => linkedComputerUsage.read(),
     windowAuthorityStore,
   });
-  const publicAccess = publicServiceAccess(
-    hubStateStore,
-    resolveHubIdentity,
-    (item) => spokeLinkService.hubMayUse(item).status === "allowed",
-  );
-  const servesPublicNow = publicAccess.serving;
-  const standbyGranted = () => spokeLinkService.hubMayUse("standby").status === "allowed";
+  const ownMemberId = () => String(resolveHubIdentity().hostId);
+  const publicAccess = publicServiceAccess(hubStateStore, resolveHubIdentity);
+  const publicOrigin = () =>
+    publicAccess.serving()
+      ? hubPublicOrigin(hubStateStore.load(), ownMemberId(), publicEntrance.funnelName())
+      : undefined;
+  const publicServices = connectOwnPublicServices({
+    state: hubStateStore,
+    identity: resolveHubIdentity,
+    own: () => ({
+      webhooks: hubWebhooks,
+      visitors: hubVisitors,
+      spokeWebhooks,
+      spokeVisitors,
+      relay: hubRelay,
+      spokeRelay,
+    }),
+  });
   const hubWebhooks = new HubWebhookService({
     state: hubStateStore,
     identity: resolveHubIdentity,
-    hubMemberId: () => hubService.hubMemberId(),
-    serving: servesPublicNow,
-    send: (spokeMemberId, envelope) =>
-      sendWebhookDelivery(
-        {
-          state: hubStateStore,
-          identity: resolveHubIdentity,
-          transport: hubTransport,
-          now: Date.now,
-          own: () => ownPublic(),
-          selfMemberId: () => hubService.hubMemberId(),
-        },
-        spokeMemberId,
-        envelope,
-      ),
-    wake: async (spokeMemberId) => void (await wakeService.wakeForDelivery(spokeMemberId)),
-    // The roster this host serves from: a standby standing in reads the one
-    // it holds as a member, not a roster left from a time it was the hub.
-    members: () => servingRosterMemberIds(hubStateStore.load()),
-    servesOwnEndpoints: () => servesOwnPublicEndpoints(hubStateStore.load()),
+    hubMemberId: ownMemberId,
+    serving: publicAccess.serving,
+    send: publicServices.deliverWebhook,
     record: recordHubMembership,
     now: Date.now,
   });
@@ -1629,14 +1284,7 @@ export function wireRemote(deps: RemoteDependencies) {
     state: hubStateStore,
     publicGranted: publicAccess.endpoints,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
-    hub: spokeWebhookHubPort({
-      state: hubStateStore,
-      identity: resolveHubIdentity,
-      transport: hubTransport,
-      now: Date.now,
-      own: () => ownPublic(),
-      standbyGranted,
-    }),
+    hub: publicServices.webhookHub,
     record: recordHubMembership,
     now: Date.now,
     bodies: webhookBodyFiles(providerDataDirectory),
@@ -1652,30 +1300,16 @@ export function wireRemote(deps: RemoteDependencies) {
     deliveryDetail: (endpointId, deliveryId) =>
       spokeWebhooks.deliveryDetail(endpointId, deliveryId),
     leftOutReasons: (input) => spokeWebhooks.leftOutReasons(input),
-    publicOrigin: () =>
-      hubService.status().enabled || publicAccess.local()
-        ? hubPublicOrigin(
-            hubStateStore.load(),
-            hubService.hubMemberId(),
-            publicEntrance.funnelName(),
-          )
-        : undefined,
+    publicOrigin,
   });
-  // Read-only visitor links: the spoke that owns a thread signs each link and
-  // decides every fetch; the acting hub checks the grant and the browser's
-  // proof, then asks the spoke.
+  // Read-only visitor links: one half signs each link and decides every fetch;
+  // the half that faces the internet checks the grant and the browser's proof,
+  // then asks it.
   const spokeVisitors = new SpokeVisitorService({
     state: hubStateStore,
     publicGranted: publicAccess.visitors,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
-    hub: spokeVisitorHubPort({
-      state: hubStateStore,
-      identity: resolveHubIdentity,
-      transport: hubTransport,
-      now: Date.now,
-      own: () => ownPublic(),
-      standbyGranted,
-    }),
+    hub: publicServices.visitorHub,
     signing: () => {
       const identity = resolveHubIdentity();
       return {
@@ -1700,99 +1334,40 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  const ownPublic = () => ({
-    webhooks: hubWebhooks,
-    visitors: hubVisitors,
-    spokeWebhooks,
-    spokeVisitors,
-    relay: hubRelay,
-    spokeRelay,
-  });
   const hubVisitors = new HubVisitorService({
     state: hubStateStore,
-    serving: servesPublicNow,
-    standingIn: () => !publicAccess.local() && !hubService.status().enabled && servesPublicNow(),
+    serving: publicAccess.serving,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
-    hubMemberId: () => hubService.hubMemberId(),
+    hubMemberId: ownMemberId,
     rosterFingerprintFor: publicAccess.fingerprint,
-    ask: (spokeMemberId, request) =>
-      askVisitorSpoke(
-        {
-          state: hubStateStore,
-          identity: resolveHubIdentity,
-          transport: hubTransport,
-          now: Date.now,
-          own: () => ownPublic(),
-          selfMemberId: () => hubService.hubMemberId(),
-        },
-        spokeMemberId,
-        request,
-      ),
+    ask: publicServices.askVisitorLink,
     viewer: visitorViewer(),
-    publicOrigin: () =>
-      hubService.status().enabled || publicAccess.local()
-        ? hubPublicOrigin(
-            hubStateStore.load(),
-            hubService.hubMemberId(),
-            publicEntrance.funnelName(),
-          )
-        : undefined,
+    publicOrigin,
     record: recordHubMembership,
     now: Date.now,
   });
-  // The device relay (decision H36): only the acting hub (or a standing-in
-  // standby whose person chose to serve) admits devices, by the keys each host
-  // listed, and every host serves a tunnel as its own listener.
+  // The device relay: only the person's own entrance admits devices, by the keys
+  // this computer listed, and it serves a tunnel as its own listener.
   const hubRelay = new HubRelayService({
     state: hubStateStore,
-    serving: servesPublicNow,
-    standingIn: () => !publicAccess.local() && !hubService.status().enabled && servesPublicNow(),
-    members: () => servingRosterMemberIds(hubStateStore.load()),
-    hubMemberId: () =>
-      hubService.status().enabled
-        ? hubService.hubMemberId()
-        : String(hubStateStore.load().link?.hubMemberId ?? hubService.hubMemberId()),
-    openTunnel: (targetMemberId, fingerprint) =>
-      openRelayTunnel(
-        {
-          state: hubStateStore,
-          identity: resolveHubIdentity,
-          transport: hubTransport,
-          now: Date.now,
-          own: () => ownPublic(),
-          selfMemberId: () => hubService.hubMemberId(),
-        },
-        targetMemberId,
-        fingerprint,
-      ),
+    serving: publicAccess.serving,
+    hubMemberId: ownMemberId,
+    openTunnel: publicServices.openRelayTunnel,
     record: recordHubMembership,
     address: () =>
-      hubService.status().enabled || publicAccess.local()
-        ? hubRelayAddress(
-            hubStateStore.load(),
-            hubService.hubMemberId(),
-            publicEntrance.funnelName(),
-          )
+      publicAccess.serving()
+        ? hubRelayAddress(hubStateStore.load(), ownMemberId(), publicEntrance.funnelName())
         : undefined,
   });
   const spokeRelay = new SpokeRelayService({
     state: hubStateStore,
-    // A spoke the hub removed keeps its grant on disk, but nothing relays to it
-    // any more, so its own sweep ends the tunnels it still holds.
-    relayGranted: () => hubStateStore.load().link?.removed !== true && publicAccess.relay(),
-    hub: spokeRelayHubPort({
-      state: hubStateStore,
-      identity: resolveHubIdentity,
-      transport: hubTransport,
-      now: Date.now,
-      own: () => ownPublic(),
-      standbyGranted,
-    }),
+    relayGranted: publicAccess.relay,
+    hub: publicServices.relayHub,
     devices: () =>
       (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
         deviceId: String(device.deviceId),
         fingerprint: device.deviceKeyFingerprint,
-        active: device.state === "active",
+        active: device.state === "active" && !groupWithdrawal.refuses(String(device.deviceId)),
       })),
     paused: () => readRemoteAccessPaused(persistence.connection),
     serve: (socket, facts) =>
@@ -1841,7 +1416,6 @@ export function wireRemote(deps: RemoteDependencies) {
           deviceLabel: label,
           origin: gateway.facts().origin,
           sourceClass: "lan-private",
-          by: "connect-accepted",
           accessLevel,
         });
         return String(deviceId);
@@ -1918,33 +1492,13 @@ export function wireRemote(deps: RemoteDependencies) {
     library: deps.connectLibrary,
     shares: deps.connectShared,
   });
-  const forwardRelay = createForwardRelayToActingHub({
-    state: hubStateStore,
-    identity: resolveHubIdentity,
-    now: Date.now,
-    followingStandby: () => failoverService.status().followingStandby,
-  });
-  publicEntranceSlot.bindRelays({
-    hub: hubRelay,
-    spoke: spokeRelay,
-    closeForwarded: () => forwardRelay.closeAll(),
-  });
+  publicEntranceSlot.bindRelays({ hub: hubRelay, spoke: spokeRelay });
   scheduleBackgroundInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeVisitors.look().catch(() => undefined),
     WEBHOOK_LOOK_MS,
   );
   scheduleBackgroundInterval(() => void hubWebhooks.tick().catch(() => undefined), WEBHOOK_LOOK_MS);
-  // A standby the hub took out of the order keeps no copy of a spoke's sealed
-  // secrets, visitor grants, or relay device fingerprints; the spokes can no
-  // longer reach it to withdraw them.
-  scheduleBackgroundInterval(() => {
-    if (holdsPublicCopies({ hubEnabled: hubService.status().enabled, state: hubStateStore.load() }))
-      return;
-    hubWebhooks.forgetCopies();
-    hubVisitors.forgetCopies();
-    hubRelay.forgetCopies();
-  }, WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeWebhooks.look().catch(() => undefined),
     WEBHOOK_LOOK_MS,
@@ -1971,11 +1525,6 @@ export function wireRemote(deps: RemoteDependencies) {
       const listener = privateListenerController.status();
       return listener.enabled && typeof listener.port === "number" ? listener.port : undefined;
     },
-    role: () => {
-      if (servesPublicNow()) return "hub";
-      const link = hubStateStore.load().link;
-      return link !== undefined && link.removed !== true ? "member" : "none";
-    },
     handlers: () => {
       const relay = hubRelay.handler();
       return {
@@ -1984,30 +1533,12 @@ export function wireRemote(deps: RemoteDependencies) {
         ...(relay === undefined ? {} : { relay }),
       };
     },
-    forward: (envelope) =>
-      forwardToActingHub({
-        state: hubStateStore,
-        identity: resolveHubIdentity,
-        transport: hubTransport,
-        envelope,
-        now: Date.now(),
-        followingStandby: failoverService.status().followingStandby,
-      }),
-    forwardRelay: forwardRelay.handle,
   });
   publicEntranceSlot.bind(publicEntrance);
-  handBackPublic = (link) =>
-    handBackPublicQueue({
-      webhooks: hubWebhooks,
-      link,
-      identity: resolveHubIdentity(),
-      transport: hubTransport,
-      now: Date.now,
-    });
-  // The role and the pause are read on every request; this catches a hub role
-  // turned off or a join that ended, and closes the listener itself.
+  // The switch and the pause are read on every request; this closes the
+  // listener itself once either ends it.
   const reconcilePublicEntrance = () => {
-    // Open relays end with the entrance, the hub role, or the relay switch,
+    // Open relays end with the entrance or the relay switch,
     // not only new ones; the upgraded sockets are no longer the listener's.
     // All of it runs inside the look's promise: once the host stopped, the
     // entrance answers closed without reading the database, which a test
@@ -2015,10 +1546,7 @@ export function wireRemote(deps: RemoteDependencies) {
     void publicEntrance
       .reconcile()
       .then((open) => {
-        if (!open) {
-          hubRelay.closeAll();
-          forwardRelay.closeAll();
-        }
+        if (!open) hubRelay.closeAll();
         hubRelay.sweep();
         return publicEntrance.refreshFunnelName();
       })
@@ -2029,37 +1557,16 @@ export function wireRemote(deps: RemoteDependencies) {
   // Bound below, once the thread actions journal and the stop exist.
   let holdMemberThreadsToGrant: ((memberId: string) => Promise<void>) | undefined;
   const hubAdministrationRoutes = createHubAdministrationRouteHandler({
-    peerGrantChanged: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
-    hub: hubService,
-    spoke: spokeLinkService,
-    pairedMergeUnlock,
-    ownerApprovalAnswerUnlock,
-    failover: failoverService,
-    wake: wakeService,
-    spokeWake: spokeWakeService,
-    push: pushService,
-    spokePush: spokePushService,
+    usage: linkedComputerUsage,
+    groupUnfinished: groupWithdrawal.status === "failed",
     provision: provisionService,
     spokeProvision: spokeProvisionService,
     signIn: signInService,
     spokeSignIn: spokeSignInService,
     certificate: tailscaleCertificate,
     publicEntrance,
-    publicStandby: {
-      set: (enabled, principal) =>
-        setServeWhileStandingIn({
-          state: hubStateStore,
-          enabled,
-          principal,
-          record: recordHubMembership,
-        }),
-      standbyUrls: () => {
-        const state = hubStateStore.load();
-        return standbyPublicUrls(state.link, state.publicEntrance?.funnel?.port);
-      },
-    },
     webhooks: hubWebhooks,
     spokeWebhooks,
     visitors: hubVisitors,
@@ -2068,19 +1575,8 @@ export function wireRemote(deps: RemoteDependencies) {
     spokeRelay,
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
-  const hubLinkRoutes = createHubLinkRouteHandler({
-    usageLinks: () => directLinks,
-    hub: hubService,
-    spoke: spokeLinkService,
-    failover: failoverService,
-    wake: wakeService,
-    spokeWake: spokeWakeService,
-    push: pushService,
-    spokePush: spokePushService,
-    provision: provisionService,
-    spokeProvision: spokeProvisionService,
-    signIn: signInService,
-    spokeSignIn: spokeSignInService,
+  const linkedComputerUsageRoute = createLinkedComputerUsageRoute({
+    links: () => directLinks,
     readUsageLimits: () => deps.providerUsageLimitsService.snapshot(),
     readUsageProviders: () =>
       persistence.readProviderInstances().map((instance) => ({
@@ -2088,48 +1584,7 @@ export function wireRemote(deps: RemoteDependencies) {
         displayName: instance.displayName,
         driverKind: instance.driverKind,
       })),
-    publicEntrance,
-    publicState: () => hubStateStore.load(),
-    webhooks: hubWebhooks,
-    spokeWebhooks,
-    visitors: hubVisitors,
-    spokeVisitors,
-    relay: hubRelay,
-    spokeRelay,
   });
-  // A host with no credential broker has no sign-in to copy from or to.
-  const ownerCredentialCopy = new OwnerCredentialCopyService({
-    broker:
-      credentialBroker === undefined || credentialResolver === undefined
-        ? {
-            read: async () => ({ status: "refused", kind: "unavailable" }),
-            store: async () => ({ status: "refused", kind: "unavailable" }),
-          }
-        : createProviderCredentialCopyBroker({
-            readProviderInstances: () => persistence.readProviderInstances(),
-            credentials: {
-              has: (id) => credentialResolver.has(id),
-              set: (id, credential) => credentialResolver.set(id, credential),
-              delete: (id) => credentialResolver.delete(id),
-              readStored: (id) => credentialBroker.resolve(id),
-            },
-          }),
-    identity: resolveHubIdentity,
-    target: (memberId) => spokeLinkService.memberTarget(memberId),
-    transport: hubTransport,
-    authenticate: (request) => spokeLinkService.authenticatePeer(request),
-    ownerIsCurrent: (ownerMemberId) => {
-      const context = spokeLinkService.ownerContext();
-      return (
-        context !== undefined &&
-        context.owners.some((owner) => String(owner.memberId) === ownerMemberId) &&
-        !context.inactiveDeviceMemberIds.includes(ownerMemberId)
-      );
-    },
-    record: recordHubMembership,
-    now: Date.now,
-  });
-  const peerCredentialRoutes = createPeerCredentialRouteHandler({ copy: ownerCredentialCopy });
   const childRunsGoing = (threadId: string): ReadonlyArray<AgentRunId> =>
     agentRunOrchestration
       .parentSummary(decodeAgentRunParentThreadId(threadId))
@@ -2153,11 +1608,6 @@ export function wireRemote(deps: RemoteDependencies) {
     localActorId: OCTANT_LOCAL_ACTOR_ID,
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
-  });
-  const legacySenders = createHubMemberSenders({
-    spoke: spokeLinkService,
-    hub: hubService,
-    now: Date.now,
   });
   const movePhones = () => readFullDirectDevices(persistence.connection);
   /** A device this host's own person paired directly, still at Full and not paused. */
@@ -2196,7 +1646,6 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
     local: pushSenderService,
     sender: directPushSender,
-    legacy: spokePushService,
     readHeldSecrets: () => heldSecretValues.read(),
   });
   hubPushHandoffSlot.bind(computerPush.handoff);
@@ -2239,7 +1688,6 @@ export function wireRemote(deps: RemoteDependencies) {
           },
   });
   const personMemorySync = createPersonMemorySyncTransport({
-    senders: legacySenders,
     links: directLinks,
     identity: resolveHubIdentity,
     transport: hubTransport,
@@ -2690,9 +2138,6 @@ export function wireRemote(deps: RemoteDependencies) {
           )
           .then((result) => result.status === "saved");
       },
-      hub: hubService,
-      spoke: spokeLinkService,
-      state: hubStateStore,
       record: computerLinkJournal,
       actsForAnotherComputer,
     }),
@@ -2753,133 +2198,6 @@ export function wireRemote(deps: RemoteDependencies) {
     visitors: spokeVisitors,
     personDevice: isPersonDevice,
     windowAuthorityStore,
-  });
-  const ownerApprovals = createOwnerApprovalHost({
-    hostMemberId: String(hubService.hubMemberId()),
-    // The hub owner answers away from this host's windows, so the turn the
-    // answer feeds keeps its finish-wait card.
-    pending: () =>
-      [
-        ...(deps.codeOperationRuntime?.ownerApprovals?.() ?? []),
-        ...deps.workRequestRuntime.ownerApprovals(
-          persistence
-            .readProjects()
-            .filter((project) => project.type === THREAD_ROUTE.folder)
-            .flatMap((project) => deps.workRequestService.listPending(project.id)),
-          async (request, approved, current) =>
-            (
-              await deps.workRequestService.resolve(
-                {
-                  kind: "resolve-work-request",
-                  requestId: request.requestId,
-                  expectedVersion: request.version,
-                  resolution: { kind: "approval", approved },
-                },
-                current,
-              )
-            ).status === "ok",
-        ),
-      ].map((pending) => ({
-        ...pending,
-        answer: (approved, current, principal) => {
-          deps.answeredElsewhere(String(pending.threadId));
-          return pending.answer(approved, current, principal);
-        },
-      })),
-    binding: (request) => {
-      const file =
-        request.action === undefined
-          ? undefined
-          : ownerApprovalContext(request.action, request.root);
-      if (file === undefined) return undefined;
-      const thread =
-        request.mode === THREAD_ROUTE.checkout
-          ? persistence.readThreadWithCheckout(decodeThreadId(request.threadId))
-          : folderThreadProjection.read(decodeThreadId(request.threadId));
-      if (thread === undefined || thread.lifecycle !== "active") return undefined;
-      const project = persistence.readProject(thread.projectId);
-      if (
-        project === undefined ||
-        project.lifecycle !== "active" ||
-        project.type !== request.mode ||
-        (thread.bindingRevisionId !== undefined &&
-          String(thread.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId))
-      )
-        return undefined;
-      if (
-        request.action?.kind === "shell" &&
-        (("executionPolicy" in thread &&
-          (thread.executionPolicy === "plan" || thread.executionPolicy === "full-access")) ||
-          ("access" in thread && thread.access === "full-access"))
-      )
-        return undefined;
-      const provider =
-        thread.providerInstanceId === undefined
-          ? undefined
-          : persistence
-              .readProviderInstances()
-              .find((instance) => String(instance.id) === String(thread.providerInstanceId));
-      if (provider === undefined || !provider.enabled) return undefined;
-      const checkout =
-        "checkoutId" in thread ? persistence.readCodeCheckout(thread.checkoutId) : undefined;
-      if (
-        request.mode === THREAD_ROUTE.checkout &&
-        (checkout?.availability !== "available" ||
-          !("repositoryId" in thread) ||
-          String(checkout.repositoryId) !== String(thread.repositoryId))
-      )
-        return undefined;
-      return {
-        title: thread.title,
-        projectName: project.name,
-        projectId: String(project.id),
-        version: { thread, project, checkout, provider, file },
-      };
-    },
-    audit: createOwnerApprovalJournal({
-      journal: persistence.journal,
-      connection: persistence.connection,
-      localActorId: OCTANT_LOCAL_ACTOR_ID,
-      uuid: randomUUID,
-      clock: () => new Date().toISOString(),
-    }),
-  });
-  const hubOwnerRoutes = createHubOwnerRouteHandler({
-    approvals: ownerApprovals,
-    approvalAnswerNeedsOwnUnlock: () => ownerApprovalAnswerUnlock.required(),
-    hub: hubService,
-    spoke: spokeLinkService,
-    unlock: ownerUnlock,
-    postures: createOwnerPostureHost({
-      readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
-      readProjects: () => persistence.readProjects(),
-      readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-      [THREAD_ROUTE.checkout]:
-        deps.checkoutThreadService instanceof CheckoutThreadService
-          ? deps.checkoutThreadService
-          : undefined,
-      projects: deps.projectService,
-      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-      readProject: (projectId) => persistence.readProject(projectId),
-      [THREAD_ROUTE.folder]: {
-        readThreads: () => folderThreadProjection.list(),
-        readThread: (threadId) => folderThreadProjection.read(threadId),
-        changeAccess: (input) => folderThreadService.changeOwnerAccess(input),
-      },
-    }),
-    threadWakes: createOwnerThreadWakeHost({
-      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-      readProject: (projectId) => persistence.readProject(projectId),
-      checkoutThreads:
-        deps.checkoutThreadService instanceof CheckoutThreadService
-          ? deps.checkoutThreadService
-          : undefined,
-    }),
-    credentials: ownerCredentialCopy,
-    provision: spokeProvisionService,
-    signIn: signInService,
-    spokeSignIn: spokeSignInService,
-    record: recordHubMembership,
   });
   // Agent access: an agent on another machine on the person's own network,
   // held to a grant the person makes here (docs/design/agent-access.md).
@@ -3634,7 +2952,7 @@ export function wireRemote(deps: RemoteDependencies) {
     return {
       active: Math.max(providerRuntimeRegistry.activeSessionTotal(), drainRunning),
       pendingApprovals:
-        (deps.codeOperationRuntime?.ownerApprovals?.().length ?? 0) +
+        (deps.codeOperationRuntime?.pendingApprovalCount?.() ?? 0) +
         persistence
           .readProjects()
           .filter((project) => project.type === THREAD_ROUTE.folder)
@@ -3833,7 +3151,7 @@ export function wireRemote(deps: RemoteDependencies) {
     externalContentRoutes,
     supportBundleDeviceRoutes,
     memberInstallRoutes,
-    // Paired browsers and hub guests reach this chain, not the loopback
+    // Paired browsers reach this chain, not the loopback
     // listener's own handlers, so the alert read must be bound here too.
     newDeviceAlertRoutes,
     hubUsageRoutes,

@@ -5,12 +5,17 @@ import {
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { WORKER_ROLE_NAMES } from "@octant/domain";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import {
+  batchApprovalResult,
+  CoordinatorDelegationPreview,
+  hasBlockedOrHeldProposal,
+} from "./CoordinatorDelegationPreview";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import {
@@ -18,6 +23,8 @@ import {
   usePlannerState,
   type PlannerReviewProps,
 } from "./plannerProposalReview";
+import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
+import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
 
 /**
  * The workers a coordinator proposed while its starts need approval
@@ -65,24 +72,73 @@ export function CoordinatorProposalCards(
     readonly coordinatorThreadId: string;
     readonly workers: ReadonlyArray<CoordinatorProposalNotStartedWorker>;
   }>();
-  if (!planner.supported) return null;
-  const batchNotStarted =
-    batchNotStartedState?.coordinatorThreadId === String(props.coordinatorThreadId)
-      ? batchNotStartedState.workers
-      : [];
+  const graph = useCoordinatorWorkspaceGraph({
+    client,
+    coordinatorThreadId: props.coordinatorThreadId,
+    enabled: client.readCoordinatorGraph !== undefined && props.controller.status === "ready",
+  });
+  const navigation = useCoordinatorConversationNavigation(String(props.coordinatorThreadId));
+  const [planOpenedForId, setPlanOpenedForId] = useState<string>();
+  const lastNavRefreshNonce = useRef(0);
+  useEffect(() => {
+    const target = navigation.target;
+    if (target === undefined || target.nonce === lastNavRefreshNonce.current) return;
+    lastNavRefreshNonce.current = target.nonce;
+    if (target.kind === "plan" || target.kind === "proposal") {
+      setPlanOpenedForId(String(props.coordinatorThreadId));
+    }
+    graph.refresh();
+  }, [navigation.target, props.coordinatorThreadId, graph.refresh]);
+  const settledIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const thread of props.controller.bootstrap?.threads ?? []) {
+      if (thread.markedDoneAt !== undefined || thread.completedAt !== undefined) {
+        ids.add(String(thread.id));
+      }
+    }
+    for (const node of graph.snapshot?.nodes ?? []) {
+      if (node.status === "settled") {
+        ids.add(node.assignmentId);
+        if (node.threadId !== undefined) ids.add(String(node.threadId));
+        if (node.proposalId !== undefined) ids.add(node.proposalId);
+      }
+    }
+    return ids;
+  }, [props.controller.bootstrap?.threads, graph.snapshot]);
   const proposals = (planner.view?.proposals ?? []).filter(
     (entry) =>
       entry.proposal.fromCoordinator === true &&
       entry.proposal.status === "pending" &&
       String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
   );
+  const queuedProposals = (planner.view?.proposals ?? []).filter(
+    (entry) =>
+      entry.proposal.fromCoordinator === true &&
+      entry.proposal.status === "queued" &&
+      String(entry.proposal.plannerThreadId) === String(props.coordinatorThreadId),
+  );
+  const hasQueuedOrBlockedPlan = (graph.snapshot?.nodes ?? []).some(
+    (node) => node.kind === "queued" && (node.status === "queued" || node.status === "blocked"),
+  );
+  const hasPlanNavigation =
+    navigation.target !== undefined || planOpenedForId === String(props.coordinatorThreadId);
+  const hasPlanSurface =
+    hasQueuedOrBlockedPlan ||
+    (graph.snapshot?.automaticRecords.length ?? 0) > 0 ||
+    (graph.snapshot?.fallbackReviews.length ?? 0) > 0 ||
+    hasPlanNavigation;
+  if (!planner.supported && !hasPlanSurface) return null;
+  const batchNotStarted =
+    batchNotStartedState?.coordinatorThreadId === String(props.coordinatorThreadId)
+      ? batchNotStartedState.workers
+      : [];
   // The review closes with its card: once the host records the proposal as
   // approved or declined, here or in another window, nothing is left to decide.
   const reviewing =
     review === undefined
       ? undefined
       : proposals.find((entry) => String(entry.proposal.id) === String(review.proposal.id));
-  const nothingAsks = proposals.length === 0 && batchNotStarted.length === 0;
+  const nothingAsks = proposals.length === 0 && batchNotStarted.length === 0 && !hasPlanSurface;
   // With the last card gone, what was decided is still said once, unseen.
   if (nothingAsks)
     return planner.notice === undefined ? null : (
@@ -95,6 +151,11 @@ export function CoordinatorProposalCards(
     (candidate) => String(candidate.id) === String(props.coordinatorThreadId),
   );
   const batchEligible = proposals.filter((entry) => readPlannerAttempt(entry).status === "none");
+  const blockedOrHeld = hasBlockedOrHeldProposal(
+    batchEligible,
+    coordinatorThread?.executionPolicy ?? "approval-gated",
+    props.projectAccess?.accessLimit,
+  );
   const canBatchApprove =
     batchEligible.length >= 2 &&
     coordinatorThread !== undefined &&
@@ -104,7 +165,7 @@ export function CoordinatorProposalCards(
   // section of their own; what the planner says about all of them reads first.
   return (
     <>
-      {!planner.ready || planner.failure !== undefined ? (
+      {planner.supported && (!planner.ready || planner.failure !== undefined) ? (
         <OctantAlert tone="warning">
           {!planner.ready
             ? "Proposal decisions need a connection to this computer. Reconnect before deciding."
@@ -116,6 +177,41 @@ export function CoordinatorProposalCards(
           {planner.notice}
         </p>
       )}
+      <CoordinatorDelegationPreview
+        {...(props.controller.bootstrap?.settings.worktrees?.branchPrefix === undefined
+          ? {}
+          : { branchPrefix: props.controller.bootstrap.settings.worktrees.branchPrefix })}
+        client={client}
+        {...(coordinatorThread === undefined ? {} : { coordinatorThread })}
+        coordinatorThreadId={props.coordinatorThreadId}
+        disabled={disabled}
+        {...(graph.snapshot === undefined ? {} : { graphSnapshot: graph.snapshot })}
+        onBatchNotStarted={(workers) =>
+          setBatchNotStartedState(
+            workers.length > 0
+              ? { coordinatorThreadId: String(props.coordinatorThreadId), workers }
+              : undefined,
+          )
+        }
+        onDecide={decide}
+        onOpenThread={props.onOpenThread}
+        onRefreshGraph={graph.refresh}
+        onReviewSingle={(entry) => {
+          press();
+          setReview(entry);
+        }}
+        {...(props.projectAccess?.accessLimit === undefined
+          ? {}
+          : { projectAccessLimit: props.projectAccess.accessLimit })}
+        projectName={props.projectName ?? "Project"}
+        {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
+        proposals={proposals}
+        queuedProposals={queuedProposals}
+        {...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups })}
+        {...(props.controller.bootstrap?.threads === undefined
+          ? {}
+          : { threads: props.controller.bootstrap.threads })}
+      />
       {batchNotStarted.length > 0 ? (
         <OctantAlert tone="warning">
           <p>
@@ -153,7 +249,7 @@ export function CoordinatorProposalCards(
           role="group"
         >
           <OctantButton
-            disabled={disabled}
+            disabled={disabled || blockedOrHeld}
             focusableWhenDisabled
             onClick={() =>
               decide(async () => {
@@ -174,7 +270,9 @@ export function CoordinatorProposalCards(
                   },
                   entries: batchEligible,
                   coordinator: coordinatorThread,
+                  settledIds,
                 });
+                graph.refresh();
                 setBatchNotStartedState(
                   outcome.notStartedWorkers !== undefined && outcome.notStartedWorkers.length > 0
                     ? {
@@ -183,29 +281,7 @@ export function CoordinatorProposalCards(
                       }
                     : undefined,
                 );
-                if (outcome.failure !== undefined) {
-                  const created = outcome.approved + outcome.notStarted;
-                  const notStartedNote =
-                    outcome.notStarted > 0 ? ` (${String(outcome.notStarted)} did not start)` : "";
-                  return {
-                    status: "refused",
-                    message: `Approved ${String(created)} of ${String(batchEligible.length)}${notStartedNote}: ${outcome.failure}`,
-                  };
-                }
-                if (outcome.notStarted > 0) {
-                  const created = outcome.approved + outcome.notStarted;
-                  return {
-                    status: "refused",
-                    message: `Created ${String(created)} workers, but ${String(outcome.notStarted)} did not start. Open each affected worker to retry its first turn.`,
-                  };
-                }
-                return {
-                  status: "confirmed",
-                  message:
-                    outcome.approved === 1
-                      ? "1 worker started."
-                      : `${String(outcome.approved)} workers started.`,
-                };
+                return batchApprovalResult(outcome);
               })
             }
             size="sm"
@@ -302,6 +378,7 @@ export function CoordinatorProposalCards(
                 <AskAnswer
                   disabled={
                     disabled ||
+                    entry.proposal.held !== undefined ||
                     attempt.status !== "none" ||
                     props.onCreateThread === undefined ||
                     client.executePlannerProposal === undefined

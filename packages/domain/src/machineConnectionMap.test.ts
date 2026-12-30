@@ -4,7 +4,6 @@ import {
   classifyMachineConnectionPath,
   formatDirectConnectionEdgeLabel,
   machinesInMapOrder,
-  planMachinePairLink,
   planSelectedMachinesLinks,
   type MachineConnectionMapInput,
   type MachineRoutesInput,
@@ -43,110 +42,50 @@ describe("buildMachineConnectionMap", () => {
     local: {
       hostId: "local",
       displayName: "Laptop",
-      role: "spoke",
       listenerOrigin: "https://100.101.102.104:8443",
-      hubMemberId: "member-laptop",
-      windowGuestMemberId: "member-laptop-window",
     },
     registry: [
       {
-        hostId: "member-office",
+        hostId: "mini",
+        displayName: "Mac mini",
+        origin: "https://mac-mini.tailnet.ts.net:13774",
+        state: "stale",
+      },
+      {
+        hostId: "studio",
+        displayName: "Studio",
+        origin: "https://100.101.102.105:8443",
+        state: "ready",
+      },
+      {
+        hostId: "office",
         displayName: "Office Mac",
         origin: "https://192.168.1.40:8443",
         state: "ready",
       },
-      {
-        hostId: "member-studio",
-        displayName: "Studio",
-        origin: "https://100.101.102.105:8443",
-        through: "hub",
-        state: "ready",
-      },
-      {
-        hostId: "member-hub",
-        displayName: "Mac mini",
-        origin: "https://mac-mini.tailnet.ts.net:13774",
-        through: "hub",
-        role: "hub",
-        state: "stale",
-      },
     ],
-    roster: [
-      {
-        memberId: "member-laptop",
-        name: "Laptop",
-        role: "spoke",
-        addresses: ["100.101.102.104"],
-        port: 8443,
-      },
-      {
-        memberId: "member-laptop-window",
-        name: "Laptop window",
-        role: "guest",
-        addresses: [],
-      },
-      {
-        memberId: "member-hub",
-        name: "Mac mini",
-        role: "hub",
-        addresses: ["mac-mini.tailnet.ts.net"],
-        port: 13774,
-      },
-      {
-        memberId: "member-studio",
-        name: "Studio",
-        role: "spoke",
-        addresses: ["100.101.102.105"],
-        port: 8443,
-      },
-      {
-        memberId: "member-held",
-        name: "Mini PC",
-        role: "spoke",
-        addresses: ["100.101.102.106"],
-        port: 8443,
-      },
-      {
-        memberId: "member-unconfirmed",
-        name: "Unknown box",
-        role: "spoke",
-        addresses: ["192.168.1.99"],
-        port: 8443,
-        accepted: false,
-      },
-    ],
-    heldMemberIds: ["member-unconfirmed"],
-    unconfirmedByMemberIds: ["member-held"],
   };
 
-  it("separates transport path from trust reason and never treats the hub as a transport path", () => {
-    const map = buildMachineConnectionMap(baseInput);
-    const directEdges = map.edges.filter((edge) => edge.kind === "direct");
+  it("draws one line to each paired computer, with its path and whether it is connected", () => {
+    const { edges } = buildMachineConnectionMap(baseInput);
 
-    expect(directEdges.find((edge) => edge.toId === "member-office")).toMatchObject({
-      path: "lan",
-      trust: "paired",
-      label: "Paired by you · LAN",
-      status: "connected",
-      measured: true,
+    expect(
+      edges.map(({ toId, path, label, statusLabel }) => [toId, path, label, statusLabel]),
+    ).toEqual([
+      ["mini", "tailscale", "Paired by you · Tailscale", "Not connected"],
+      ["studio", "tailscale", "Paired by you · Tailscale", "Connected"],
+      ["office", "lan", "Paired by you · LAN", "Connected"],
+    ]);
+    expect(formatDirectConnectionEdgeLabel("unknown")).toBe("Paired by you");
+  });
+
+  it("shows this computer once, also when the window lists it among its hosts", () => {
+    const { nodes } = buildMachineConnectionMap({
+      ...baseInput,
+      registry: [...baseInput.registry, { hostId: "local", displayName: "Laptop", state: "ready" }],
     });
-    expect(directEdges.find((edge) => edge.toId === "member-studio")).toMatchObject({
-      path: "tailscale",
-      trust: "hub-introduced",
-      label: "Introduced by the hub · Tailscale",
-      status: "connected",
-      measured: true,
-    });
-    expect(directEdges.find((edge) => edge.toId === "member-hub")).toMatchObject({
-      path: "tailscale",
-      trust: "hub-introduced",
-      label: "Introduced by the hub · Tailscale",
-      status: "offline",
-      statusLabel: "Not connected",
-    });
-    expect(formatDirectConnectionEdgeLabel("hub-introduced", "unknown")).toBe(
-      "Introduced by the hub",
-    );
+
+    expect(nodes.filter((node) => node.id === "local")).toMatchObject([{ kind: "this-computer" }]);
   });
 
   const wayTo = (
@@ -155,9 +94,8 @@ describe("buildMachineConnectionMap", () => {
     origin = "https://192.168.1.40:8443",
   ) => {
     const node = buildMachineConnectionMap({
-      local: { hostId: "local", displayName: "Laptop", role: "standalone" },
+      local: { hostId: "local", displayName: "Laptop" },
       registry: [{ hostId: "office", displayName: "Office Mac", origin, state, routes }],
-      roster: [],
     }).nodes.find(({ id }) => id === "office");
     return {
       label: node?.pathLabel,
@@ -208,130 +146,27 @@ describe("buildMachineConnectionMap", () => {
       machinesInMapOrder(nodes.filter(({ kind }) => kind === "remote")).map(
         ({ displayName }) => displayName,
       ),
-    ).toEqual(["Office Mac", "Studio", "Mac mini", "Mini PC", "Unknown box"]);
-  });
-
-  it("shows a member refusing confirmation as waiting and a locally held member as unconfirmed", () => {
-    const map = buildMachineConnectionMap(baseInput);
-
-    expect(map.nodes.find((node) => node.id === "member-held")).toMatchObject({
-      status: "waiting-confirmation",
-      statusLabel: "Waiting for that computer to confirm you",
-    });
-    expect(map.nodes.find((node) => node.id === "member-unconfirmed")).toMatchObject({
-      status: "unconfirmed-here",
-      statusLabel: "Unconfirmed member",
-    });
-  });
-
-  it("draws edges between two other hub members strictly as both in the hub and unmeasured", () => {
-    const map = buildMachineConnectionMap(baseInput);
-    const peerEdges = map.edges.filter((edge) => edge.kind === "hub-roster");
-
-    expect(peerEdges.length).toBeGreaterThan(0);
-    expect(
-      peerEdges.every((edge) => edge.label === "Both in the hub" && edge.measured === false),
-    ).toBe(true);
-    expect(
-      peerEdges.some(
-        (edge) =>
-          (edge.fromId === "member-hub" && edge.toId === "member-studio") ||
-          (edge.fromId === "member-studio" && edge.toId === "member-hub"),
-      ),
-    ).toBe(true);
-    // A directly paired computer outside the hub has no hub-roster edge to hub members.
-    expect(
-      peerEdges.some((edge) => edge.fromId === "member-office" || edge.toId === "member-office"),
-    ).toBe(false);
-  });
-
-  it("excludes this computer's own hub member and window guest from remote nodes", () => {
-    const map = buildMachineConnectionMap(baseInput);
-    expect(map.nodes.filter((node) => node.kind === "this-computer")).toHaveLength(1);
-    expect(map.nodes.find((node) => node.id === "member-laptop")).toBeUndefined();
-    expect(map.nodes.find((node) => node.id === "member-laptop-window")).toBeUndefined();
+    ).toEqual(["Office Mac", "Studio", "Mac mini"]);
   });
 });
 
 describe("planMachinePairLink and planSelectedMachinesLinks", () => {
-  it("offers pairing for introductions and leaves direct pairings independent", () => {
-    const map = buildMachineConnectionMap({
-      local: {
-        hostId: "local",
-        displayName: "Mac mini",
-        role: "hub",
-        listenerOrigin: "https://100.101.102.103:8443",
-        hubMemberId: "member-hub",
-      },
+  it("knows a pairing with this computer, and leaves a pair of other computers to them", () => {
+    const { nodes } = buildMachineConnectionMap({
+      local: { hostId: "local", displayName: "Mac mini" },
       registry: [
-        {
-          hostId: "member-lan",
-          displayName: "Office Mac",
-          origin: "https://192.168.1.40:8443",
-          state: "ready",
-        },
-        {
-          hostId: "member-studio",
-          displayName: "Studio",
-          origin: "https://100.101.102.105:8443",
-          through: "hub",
-          state: "ready",
-        },
-      ],
-      roster: [
-        {
-          memberId: "member-hub",
-          name: "Mac mini",
-          role: "hub",
-          addresses: ["100.101.102.103"],
-          port: 8443,
-        },
-        {
-          memberId: "member-studio",
-          name: "Studio",
-          role: "spoke",
-          addresses: ["100.101.102.105"],
-          port: 8443,
-        },
-        {
-          memberId: "member-laptop",
-          name: "Laptop",
-          role: "spoke",
-          addresses: ["100.101.102.104"],
-          port: 8443,
-        },
+        { hostId: "studio", displayName: "Studio", state: "ready" },
+        { hostId: "laptop", displayName: "Laptop", state: "ready" },
       ],
     });
 
-    const local = map.nodes.find((node) => node.id === "local");
-    const lan = map.nodes.find((node) => node.id === "member-lan");
-    const studio = map.nodes.find((node) => node.id === "member-studio");
-    const laptop = map.nodes.find((node) => node.id === "member-laptop");
-    if (!local || !lan || !studio || !laptop) throw new Error("Missing test nodes.");
+    const plans = planSelectedMachinesLinks(nodes, ["local", "studio", "laptop", "studio"]);
 
-    expect(planMachinePairLink(local, studio)).toMatchObject({
-      kind: "pair-directly",
-      action: "pair-directly",
-      targetNodeId: "member-studio",
-    });
-    expect(planMachinePairLink(local, lan)).toMatchObject({
-      kind: "already-paired",
-      action: "none",
-    });
-    expect(planMachinePairLink(studio, laptop)).toMatchObject({
-      kind: "both-in-hub",
-      action: "none",
-    });
-    expect(planMachinePairLink(lan, studio)).toMatchObject({
-      kind: "pair-on-other-computer",
-      action: "none",
-    });
-
-    const multi = planSelectedMachinesLinks(map.nodes, ["local", "member-studio", "member-laptop"]);
-    expect(multi.map((plan) => [plan.fromId, plan.toId, plan.action])).toEqual([
-      ["local", "member-studio", "pair-directly"],
-      ["local", "member-laptop", "pair-directly"],
-      ["member-studio", "member-laptop", "none"],
+    expect(plans.map((plan) => [plan.fromId, plan.toId, plan.kind])).toEqual([
+      ["local", "studio", "already-paired"],
+      ["local", "laptop", "already-paired"],
+      ["studio", "laptop", "pair-on-other-computer"],
     ]);
+    expect(plans[2]?.summary).toContain("on Studio or Laptop to link them");
   });
 });

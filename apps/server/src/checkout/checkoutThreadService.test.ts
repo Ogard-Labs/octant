@@ -153,43 +153,6 @@ const ids = {
   profile: "00000000-0000-4000-8000-000000001011",
 } as const;
 
-describe("owner-device Code posture", () => {
-  it("journals the owner identity and refuses a stale version without an effect", () => {
-    const fixture = serviceFixture({
-      project: rememberedFullAccessProject,
-      threads: [thread({ executionPolicy: "approval-gated" })],
-    });
-    const request = {
-      threadId: ids.thread,
-      expectedVersion: thread().version,
-      executionPolicy: "full-access" as const,
-      permissionPersistence: "project-default" as const,
-      ownerMemberId: "00000000-0000-4000-8000-000000001099",
-      freshFull: true,
-    };
-    const changed = fixture.service.changeOwnerPosture(request);
-    expect(changed.executionPolicy).toBe("full-access");
-    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
-      expect.objectContaining({
-        events: [
-          expect.objectContaining({
-            actor: {
-              kind: "owner-unlock",
-              actorId: request.ownerMemberId,
-              memberId: request.ownerMemberId,
-            },
-          }),
-        ],
-      }),
-    );
-    fixture.persistence.journal.append.mockClear();
-    expect(() => fixture.service.changeOwnerPosture({ ...request, expectedVersion: 0 })).toThrow();
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-    expect(() => fixture.service.changeOwnerPosture({ ...request, freshFull: false })).toThrow();
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
-  });
-});
-
 describe("a checkout Project's highest level", () => {
   const limited = (accessLimit: "no-full-access" | "ask-first") =>
     ({ ...(approvalGatedProject as object), accessLimit }) as unknown as Project;
@@ -308,24 +271,6 @@ describe("a checkout Project's highest level", () => {
       thread: { executionPolicy: "approval-gated" },
     });
     expect(left.kind === "thread-updated" && left.thread.autoApprove).toBeFalsy();
-  });
-
-  it("refuses an owner's unlock above it, however fresh", () => {
-    const fixture = serviceFixture({
-      threads: [thread({ executionPolicy: "approval-gated" })],
-      project: limited("no-full-access"),
-    });
-    expect(() =>
-      fixture.service.changeOwnerPosture({
-        threadId: ids.thread,
-        expectedVersion: 1,
-        executionPolicy: "full-access",
-        permissionPersistence: "project-default",
-        ownerMemberId: "00000000-0000-4000-8000-000000001099",
-        freshFull: true,
-      }),
-    ).toThrow(/highest level/);
-    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("lowers the Project's own threads above it as recorded changes, keeps their place in lists and drops session grants", async () => {
@@ -7657,6 +7602,52 @@ describe("CheckoutThreadService commands", () => {
     expect(fixture.persistence.readThreadWithCheckout(ids.thread)).toEqual(current);
   });
 
+  it("puts a thread back on the model its last change left though that provider is not ready, and only then", async () => {
+    // The host moved the thread from model-a to model-b after a first turn
+    // that failed before any work. Model-a's provider is still down.
+    const moved = decodeThreadWithCheckout({
+      ...thread(),
+      modelId: "model-b",
+      providerHandoff: {
+        previousProviderInstanceId: ids.provider,
+        previousModelId: "model-a",
+        nextProviderInstanceId: ids.provider,
+        nextModelId: "model-b",
+        changedAt: now,
+      },
+    });
+    const probeProvider = vi.fn(async () => ({ readiness: "unavailable", models: [] }) as never);
+    const fixture = serviceFixture({ threads: [moved], probeProvider });
+    const back = {
+      kind: THREAD_COMMAND.checkout.changeProvider,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      modelOptionValues: { effort: "high" },
+    } as const;
+    const notReady = { failure: { message: "Selected provider is not ready." } };
+
+    // The same change from anyone but the host is an ordinary choice of model.
+    await expect(fixture.service.execute(ids.window, back)).rejects.toMatchObject(notReady);
+    // The host's return reaches only the model the last change left.
+    await expect(
+      fixture.service.execute(ids.window, { ...back, modelId: "model-c" }, undefined, {
+        returnsToPreviousModel: true,
+      }),
+    ).rejects.toMatchObject(notReady);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    await expect(
+      fixture.service.execute(ids.window, back, undefined, { returnsToPreviousModel: true }),
+    ).resolves.toMatchObject({
+      kind: "thread-updated",
+      // The worker gets back the options it ran with there.
+      thread: { modelId: "model-a", modelOptionValues: { effort: "high" } },
+    });
+    expect(probeProvider).toHaveBeenCalledTimes(2);
+  });
+
   it("persists a host-validated checkout-relative working directory", async () => {
     const fixture = serviceFixture();
 
@@ -11387,6 +11378,7 @@ function serviceFixture(
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
+    readonly queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
     readonly runningSubagentCounts?: CheckoutThreadServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CheckoutThreadServiceOptions["forkMergeBack"];
     readonly forkConversation?: CheckoutThreadServiceOptions["forkConversation"];
@@ -11616,6 +11608,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.queuedCoordinatorStarts === undefined
+      ? {}
+      : { queuedCoordinatorStarts: options.queuedCoordinatorStarts }),
     ...(options.workerRequestWait === undefined
       ? {}
       : { workerRequestWait: options.workerRequestWait }),
@@ -12623,6 +12618,79 @@ describe("completing and snoozing a checkout thread", () => {
       if (!("thread" in marked)) throw new Error("expected the marked thread");
       expect(marked.thread.completedAt).toBe(now);
     }
+  });
+
+  it("does not settle a quiet thread by itself while approved work waits in its queue, though Mark done does", async () => {
+    const merged = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
+    const held = serviceFixture({
+      putAwayWhenDone: () => true,
+      queuedCoordinatorStarts: (threadId) =>
+        threadId === String(ids.thread) ? "approved" : undefined,
+    });
+    // Settling would cancel the queue, and nobody declined that work.
+    expect(
+      held.service.settleInactiveThread(ids.thread, {
+        afterDays: 7,
+        now,
+        readLastActivityAt: () => "2026-07-01T00:00:00.000Z",
+      }),
+    ).toEqual({ status: "skipped", reason: "child-work" });
+    expect(held.service.settleQuietRoutineThread(ids.thread, now)).toBe(false);
+    expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+      status: "skipped",
+      reason: "child-work",
+    });
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // An agent that asked nobody would cancel the same queue by settling or
+    // by archiving, so both are refused.
+    const settle = {
+      kind: THREAD_COMMAND.checkout.complete,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    const archive = {
+      kind: THREAD_COMMAND.checkout.changeLifecycle,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      lifecycle: "archived",
+    } as const;
+    const refused = {
+      failure: { message: expect.stringContaining("approved work waiting to start") },
+    };
+    await expect(
+      held.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      held.service.execute(ids.window, archive, undefined, { agentUnasked: true }),
+    ).rejects.toMatchObject(refused);
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // Starts the thread queued by itself are its own to drop.
+    const own = serviceFixture({ queuedCoordinatorStarts: () => "own" });
+    await expect(
+      own.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
+    // Under Strict a person approved the agent's settle, so it is theirs.
+    const asked = serviceFixture({ queuedCoordinatorStarts: () => "approved" });
+    await expect(
+      asked.service.execute(ids.window, settle, undefined, { settledBy: "agent" }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
+
+    const marked = await held.service.execute(ids.window, {
+      kind: THREAD_COMMAND.checkout.markDone,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    });
+    if (!("thread" in marked)) throw new Error("expected the marked thread");
+    expect(marked.thread.completedAt).toBe(now);
   });
 
   it("settles a quiet checkout thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {

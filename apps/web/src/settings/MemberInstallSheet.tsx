@@ -28,7 +28,7 @@ const STEP_LABELS: Readonly<Record<MemberInstallStep, string>> = {
   install: "Install",
   start: "Start the service",
   listen: "Turn on remote access",
-  join: "Join the hub",
+  join: "Join its old group",
   identify: "Verify computer identity",
 };
 
@@ -331,24 +331,11 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
                 Port {state.plan.listenPort}, reached only over Tailscale or your private network.
               </span>
             </dd>
-            {state.plan.joins.kind === "direct" ? (
-              <>
-                <dt>Access</dt>
-                <dd>
-                  Verify the computer on the private address. Pair each device separately after
-                  installation.
-                </dd>
-              </>
-            ) : (
-              <>
-                <dt>Joins</dt>
-                <dd>
-                  Your hub, {state.plan.joins.hubName}. Installing also approves this one join, and
-                  only when the comparison code {state.plan.alias} shows matches the one this hub
-                  sees.
-                </dd>
-              </>
-            )}
+            <dt>Access</dt>
+            <dd>
+              Verify the computer on the private address. Pair each device separately after
+              installation.
+            </dd>
           </dl>
           <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
@@ -361,7 +348,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
               }}
               type="button"
             >
-              {state.plan.joins.kind === "direct" ? "Install and verify" : "Install and join"}
+              Install and verify
             </OctantButton>
           </OctantDialogFooter>
         </>
@@ -383,10 +370,6 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             {state.progress.state === "installed" ? (
               <p className="member-install__note">
                 {serverName} is ready. Pair directly from Connections to start working there.
-              </p>
-            ) : state.progress.state === "joined" ? (
-              <p className="member-install__note">
-                {serverName} is now an Octant computer in your hub.
               </p>
             ) : state.progress.state === "failed" ? (
               <p className="member-install__note">Nothing ran after the step that failed.</p>

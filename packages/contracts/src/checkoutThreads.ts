@@ -35,6 +35,7 @@ import {
   CoordinatorStartingChoice,
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
+  MAX_COORDINATOR_START_AFTER,
 } from "./coordinator";
 import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlowNames";
 import { AutoReviewer, ShieldModelChoice } from "./shield";
@@ -490,6 +491,18 @@ export const ThreadCheckoutFields = {
    * can set it.
    */
   coordinatorFlow: Schema.optional(ReviewFlowName),
+  /**
+   * Recorded sibling worker prerequisites this worker waited on (or started
+   * after) when created by its coordinator. Written only by the host at
+   * creation so the dependency graph shows recorded links even after immediate
+   * dispatch and across restarts. No wire command can set it.
+   */
+  coordinatorAfter: Schema.optional(
+    Schema.Array(ThreadId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
+    ),
+  ),
   /**
    * Every merged (or, under the closed rule, closed) pull request the host has
    * already accounted for when it put this thread away, those still visible first, at most 32. A thread a person takes back

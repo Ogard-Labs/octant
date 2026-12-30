@@ -103,7 +103,6 @@ export interface WorkRequestProviderSessionPort {
     readonly sessionId: ProviderSessionId;
     readonly requestId: string;
     readonly approved: boolean;
-    readonly ownerCurrent?: () => boolean;
     /** With an allow on an ask that offered it: the answerer chose Allow for this session. */
     readonly keepForSession?: true;
     /** With a denial: why. */
@@ -407,7 +406,6 @@ export class WorkRequestService {
   /** The user's resolution of a pending approval or user-input request. */
   async resolve(
     command: Extract<WorkRequestCommand, { kind: "resolve-work-request" }>,
-    ownerCurrent?: () => boolean,
     // Who answered, as the route resolved it from the authenticated
     // principal: a paired device's answer is journaled as that device. Absent
     // means the person at this host.
@@ -415,8 +413,6 @@ export class WorkRequestService {
     // Only the authenticated route vouches for a person, never a sibling turn.
     initiator?: "user" | "agent",
   ): Promise<WorkRequestServiceResult> {
-    if (ownerCurrent !== undefined && !ownerCurrent())
-      return failure("stale", "Owner approval target changed.");
     if (this.#userActor.kind !== "local-user") {
       return failure(
         "unauthorized",
@@ -520,18 +516,16 @@ export class WorkRequestService {
       command.declineReason !== undefined &&
       entry.request.detail.kind === "approval" &&
       (entry.request.detail.levelChange === undefined ||
-        entry.request.detail.answers?.reason === true) &&
-      ownerCurrent === undefined
+        entry.request.detail.answers?.reason === true)
         ? command.declineReason
         : undefined;
     // Anyone the route let answer may keep an allow for the session, on an
     // ask that offered it; the runtime reads whether the host still keeps
-    // answers for the session. An owner's unlock answer holds for one call.
+    // answers for the session.
     const keepForSession =
       command.keepForSession === true &&
       entry.request.detail.kind === "approval" &&
-      entry.request.detail.answers?.session !== undefined &&
-      ownerCurrent === undefined;
+      entry.request.detail.answers?.session !== undefined;
     // An approved level change moves the thread before the provider hears
     // the answer, so an agent told "approved" never finds the old level; a
     // change the host cannot make leaves the request pending for the person.
@@ -617,7 +611,6 @@ export class WorkRequestService {
             sessionId: prepared.request.providerSessionId,
             requestId: providerCallbackId(entry),
             approved: command.resolution.approved,
-            ...(ownerCurrent === undefined ? {} : { ownerCurrent }),
             ...(declineReason === undefined ? {} : { reason: declineReason }),
             ...(keepForSession ? { keepForSession: true as const } : {}),
           });

@@ -54,7 +54,6 @@ describe("the phone's list of new devices", () => {
     });
     expect(reading.rows.map((row) => [row.title, row.detail])).toEqual([
       ["Ada's laptop paired with Studio Mac", "192.168.1.20 · paired device"],
-      ["Tablet joined the hub, seen by Laptop", "spoke"],
     ]);
     expect(reading.unanswered).toEqual([]);
   });
@@ -109,10 +108,7 @@ describe("the phone's list of new devices", () => {
       ],
       computerName: () => "Studio Mac",
     });
-    expect(reading.rows.map((row) => [row.kind, row.removesHere, row.deviceId])).toEqual([
-      ["paired-device", true, deviceId],
-      ["hub-member", false, undefined],
-    ]);
+    expect(reading.rows.map((row) => [row.removesHere, row.deviceId])).toEqual([[true, deviceId]]);
 
     const calls: Array<{
       readonly method: string;

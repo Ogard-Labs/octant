@@ -2725,7 +2725,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("persists remembered Browser transfers, origins, and profile sites for an unregistered person-paired deviceId with device attribution while refusing hub-introduced devices", () => {
+  it("persists remembered Browser transfers, origins, and profile sites for an unregistered person-paired deviceId with device attribution while refusing unproved devices", () => {
     const personPairedDeviceId = decodeWindowId("90000000-0000-4000-8000-0000000000d1");
     const hubIntroducedDeviceId = decodeWindowId("90000000-0000-4000-8000-0000000000d2");
     let storedSettings = defaultShellSettings();
@@ -2780,7 +2780,7 @@ describe("ShellService", () => {
       privatePage: true as const,
     };
 
-    // Hub-introduced device is refused before touching ShellService or the journal.
+    // Unproved device is refused before touching ShellService or the journal.
     callbacks.rememberBrowserTransfer(hubIntroducedDeviceId, transfer);
     callbacks.rememberBrowserOrigin(hubIntroducedDeviceId, "https://docs.example");
     callbacks.rememberBrowserProfileSite(hubIntroducedDeviceId, "https://app.example", {
@@ -2814,7 +2814,7 @@ describe("ShellService", () => {
     ).toBe(true);
   });
 
-  it("remembers an Always allow answer only from the person's window or a Full device, and approves one transfer or refuses for a device below Full, hub-introduced or read-only", async () => {
+  it("remembers an Always allow answer only from the person's window or a Full device, and approves one transfer or refuses for a device below Full, unproved or read-only", async () => {
     const fullId = decodeWindowId("90000000-0000-4000-8000-0000000000e1");
     const steerId = decodeWindowId("90000000-0000-4000-8000-0000000000e2");
     const readOnlyId = decodeWindowId("90000000-0000-4000-8000-0000000000e3");
@@ -2923,7 +2923,7 @@ describe("ShellService", () => {
     };
 
     // The device the person paired below Full, and a read-only one, approve this
-    // one transfer and remember nothing; a hub-introduced device the same.
+    // one transfer and remember nothing; an unproved device the same.
     for (const scope of [steerId, readOnlyId, hubId]) {
       expect(await answerAlways(scope)).toEqual({ accepted: true, outcome: "approved" });
       expect(storedSettings.rememberedBrowserTransfers).toEqual([]);

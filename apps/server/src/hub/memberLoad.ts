@@ -7,7 +7,7 @@ import {
 } from "@octant/domain";
 
 /**
- * This member's load level as it reports it beside the roster: sampled from
+ * This computer's load level as it reports it to linked computers: sampled from
  * its memory pressure and its live turns, and changed only once a new
  * reading has held, so placement advice does not flap.
  */

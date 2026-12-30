@@ -5,7 +5,7 @@ import type {
   CodeProjectPullRequestStackMergeOutcome,
   CodeProjectPullRequestStackRebaseOutcome,
 } from "@octant/contracts";
-import { ownerMergeUnlockCopy, type OwnerUnlockNotGiven } from "@octant/client-runtime";
+import { ownerMergeUnlockCopy } from "@octant/client-runtime";
 import { mergeOutcomeCopy } from "./ProjectPullRequestSupport";
 
 /** How a layer is written: `!12` on GitLab, `#12` otherwise. */
@@ -119,7 +119,7 @@ const STACK_REFUSAL: Readonly<
 
 /** What landed, and why it stopped where it did. */
 export function stackMergeOutcomeCopy(
-  outcome: CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven,
+  outcome: CodeProjectPullRequestStackMergeOutcome,
   forge?: CodeProjectPullRequestForge,
 ): string {
   switch (outcome.status) {
@@ -146,7 +146,6 @@ export function stackMergeOutcomeCopy(
       return `${landed === "" ? "Nothing merged. " : landed}Stopped at ${at}. ${stopped}${base}`;
     }
     case "owner-unlock-required":
-    case "owner-unlock-not-given":
       return ownerMergeUnlockCopy(outcome);
   }
 }

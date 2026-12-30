@@ -4,7 +4,6 @@ import {
   assertNoPrincipalIdentityInPayload,
   ClientPrincipalError,
   principalActsAsHostPerson,
-  principalIsHubIntroduced,
   principalIsDirectlyPaired,
   isAgentGrantSession,
   WINDOW_CAPABILITY_HEADER,
@@ -95,9 +94,8 @@ export function boundPrincipalIsThePerson(request: Request): boolean {
 
 /**
  * Whether the caller shares the host person's read state: a local window, or a
- * device the person paired themselves. A hub guest, a device only the hub's
- * roster introduced, an unproved pairing and an agent grant keep their own
- * state on the device (maintainer decision, 2026-12-13). A request with no
+ * device the person paired themselves. An unproved pairing and an agent grant keep
+ * their own state on the device (maintainer decision, 2026-12-13). A request with no
  * bound principal reached its handler on the loopback listener under a window
  * capability, so it is the person's own window.
  */
@@ -108,12 +106,6 @@ export function boundPrincipalSharesReadState(request: Request): boolean {
     principal.kind === "local-window" ||
     principalIsDirectlyPaired(principal)
   );
-}
-
-/** Whether the request's bound principal is a device only the hub introduced. */
-export function boundPrincipalIsHubIntroduced(request: Request): boolean {
-  const principal = boundContexts.get(request)?.principal;
-  return principal !== undefined && principalIsHubIntroduced(principal);
 }
 
 /**

@@ -1080,7 +1080,7 @@ describe("thread finish waits between directly linked computers", () => {
         definition.createdBy.kind === "remote-device" ? deviceAuthorized : true,
     });
 
-    // 1. Authority negatives: hub-introduced device, narrower paired device, agent grant, routine, and peer are refused!
+    // 1. Authority negatives: unproved device, narrower paired device, agent grant, routine, and peer are refused!
     const badPrincipals: ReadonlyArray<ClientPrincipal> = [
       {
         kind: "remote-device",

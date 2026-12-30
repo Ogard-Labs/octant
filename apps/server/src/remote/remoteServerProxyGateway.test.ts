@@ -55,7 +55,6 @@ import {
   PRIVATE_LISTENER_TEST_KEY,
 } from "../privateListener.test-certs";
 import type { RequestTransportFacts, Serve } from "../server";
-import { HUB_ACT_WITHDRAWN_REASON } from "../remoteCredentialLifecycleService";
 import { createRemoteGateway, type RemoteGateway } from "./remoteGateway";
 import { RemotePortForwardService } from "./remotePortForwardService";
 import {
@@ -139,8 +138,6 @@ interface Harness {
     asked: number;
   };
   readonly code: { enabled: boolean };
-  /** The Projects the member's Act item names for a device the hub introduced. */
-  readonly act: { projects: ReadonlyArray<string> };
   /** Holds product requests open while set, to fill the product budget. */
   hold: Promise<void> | undefined;
 }
@@ -218,7 +215,6 @@ async function setup(
     ...(options.socketLimits === undefined ? {} : { socketLimits: options.socketLimits }),
   });
 
-  const act: Harness["act"] = { projects: [projectId] };
   const forwards = new RemotePortForwardService({
     journal,
     hostActor: decodeEventActor({
@@ -228,12 +224,6 @@ async function setup(
     uuid: randomUUID,
     clock: () => nowIso,
     now: () => nowMs,
-    hubActScope: () => ({
-      decide: (named) =>
-        act.projects.includes(named)
-          ? { status: "allowed" }
-          : { status: "refused", kind: "project-not-named" },
-    }),
     threadProjectId: (id) => (String(id) === String(threadId) ? projectId : undefined),
   });
 
@@ -344,7 +334,6 @@ async function setup(
     dispatched,
     holding,
     code,
-    act,
   });
 }
 
@@ -893,18 +882,6 @@ describe("proxy session and grant route on the private listener", () => {
     expect(harness.grants.openCount()).toBe(0);
     expect(closedReasons(harness.connection)).toEqual(["device-revoked"]);
     expect((await openGrant(harness, proxy, 2)).status).toBe(401);
-  });
-
-  it("closes the grants of a device that holds only a proxy session when its sessions are ended", async () => {
-    const harness = await setup();
-    harness.targets.set(listenerKey(1), listed(1));
-    const paired = await pair(harness);
-    const proxy = await session(harness, paired, "server-proxy");
-    result(await openGrant(harness, proxy, 1));
-
-    harness.gateway.endDeviceSessions([paired.deviceId], HUB_ACT_WITHDRAWN_REASON);
-
-    expect(harness.grants.openCount()).toBe(0);
   });
 
   it("closes a device's grants when it signs itself out", async () => {
@@ -1980,18 +1957,6 @@ function digestOf(proxy: Session): string {
   return digestRemoteServerProxySessionId(proxy.sessionId);
 }
 
-/** A device only the hub introduced, admitted from the roster rather than by this host's person. */
-function introduce(harness: Harness, sourceKey = "opaque-lan-source-key"): Paired {
-  const device = deviceKeypair("Laptop");
-  const registration = harness.lifecycle.admitIntroducedDevice({
-    devicePublicKey: device.publicPem,
-    deviceLabel: device.label,
-    origin: ORIGIN,
-    sourceClass: "lan-private",
-  });
-  return { deviceId: registration.deviceId, device, sourceKey };
-}
-
 describe("port forward on the proxy route", () => {
   it("opens a forward for the person's own device and carries a connection's bytes to its loopback port", async () => {
     const harness = await setup();
@@ -2031,7 +1996,7 @@ describe("port forward on the proxy route", () => {
     echo.close();
   });
 
-  it("forwards a hub-introduced device's thread server only, takes the port from the host's listing, and closes the forward at its next connection once Act no longer names the Project", async () => {
+  it("forwards a thread's server only for a device paired at Approve and steer, takes the port from the host's listing, and closes the forward at its next connection once the server is gone", async () => {
     const harness = await setup();
     const echo = createNetServer((socket) => socket.pipe(socket));
     const port = await new Promise<number>((resolve) =>
@@ -2041,7 +2006,16 @@ describe("port forward on the proxy route", () => {
       }),
     );
     harness.targets.set(listenerKey(1), listedAt(1, { port }));
-    const proxy = await session(harness, introduce(harness), "server-proxy");
+    const steering = await pair(harness);
+    harness.gateway.localDeviceAdministration()?.setDeviceAccessLevel({
+      deviceId: steering.deviceId,
+      accessLevel: "approve-and-steer",
+      actor: decodeEventActor({
+        kind: "system",
+        actorId: "33333333-3333-4333-8333-333333333333",
+      }),
+    });
+    const proxy = await session(harness, steering, "server-proxy");
     const ask = async (body: unknown) =>
       decodeRemotePortForwardResult(
         (
@@ -2091,7 +2065,7 @@ describe("port forward on the proxy route", () => {
     await vi.waitFor(() => expect(page.received).toHaveLength(1));
     events.closed(1000, "done");
 
-    harness.act.projects = [];
+    harness.targets.delete(listenerKey(1));
     const refused = await send(
       harness,
       upgradeRequest(proxy, String(opened.forward.forwardId), { path: "" }),

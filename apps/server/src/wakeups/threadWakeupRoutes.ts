@@ -73,7 +73,7 @@ export function createThreadWakeupRouteHandler(deps: ThreadWakeupRouteDependenci
       );
     }
     // A device the host's own person paired is that person; any other device
-    // session (one the hub's roster introduced, an agent grant) is not.
+    // session (an unproved one, an agent grant) is not.
     if (!principalActsAsHostPerson(person))
       return response({ error: "Wake-ups are the host's own person's." }, 403, origin);
     const service = deps.service();

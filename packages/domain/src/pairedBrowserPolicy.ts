@@ -25,7 +25,7 @@ export interface PairedBrowserAdmissionInput {
 
 /**
  * Only a device the host's own person paired (`person-paired-device`) may open
- * or drive a remote Browser lease. Hub-introduced devices, agent grants, and
+ * or drive a remote Browser lease. Unproved devices, agent grants, and
  * unauthenticated callers are refused `remote-control-not-person` before any
  * page state is touched.
  */

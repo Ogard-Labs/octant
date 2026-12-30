@@ -3,9 +3,11 @@ import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { HubMemberId } from "./hubAndSpokes";
 
-// The hub's public entrance: visitor links, webhook deliveries, and the device
-// relay. A spoke owns every link and endpoint; the hub holds only what these
-// shapes carry, which never names a thread, a Project, or a routine.
+// A computer's public entrance: visitor links, webhook deliveries, and the
+// device relay. In these names `hub` is the entrance, which holds only what
+// these shapes carry and never a thread, a Project or a routine, and `spoke` is
+// the part of the same computer that owns every link and endpoint. The split
+// dates from groups of computers and still keeps the internet-facing side blind.
 
 const base64Url = (min: number, max: number) =>
   Schema.String.check(Schema.isPattern(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`)));
@@ -34,13 +36,11 @@ export const VISITOR_LINK_MAX_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
  * member's forward, whole.
  */
 export const VISITOR_PROJECTION_MAX_BYTES = 384 * 1024;
-/** What a spoke's answer to a visitor fetch may take on the private link, the projection and its wrapper. */
-export const VISITOR_FETCH_ANSWER_MAX_BYTES = 448 * 1024;
 export const VISITOR_LINK_REQUESTS_PER_MINUTE = 120;
 
 /**
  * What the spoke that owns a thread signs for one visitor link, and what the
- * hub and standbys keep. It carries no thread id: the spoke maps the link to
+ * hub keeps. It carries no thread id: the spoke maps the link to
  * its thread, so the hub learns which spoke shares something and nothing more
  * (maintainer decision, 2026-11-26). `secretHash` lets the hub turn away a
  * wrong secret before it asks the spoke anything.
@@ -185,9 +185,9 @@ export const PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS = 32;
 export const PUBLIC_ENTRANCE_MAX_HEADER_BYTES = 16 * 1024;
 
 /**
- * A legacy v1 webhook secret sealed to one hub or standby: an ephemeral P-256
- * key, the AES-256-GCM nonce, and the ciphertext with its tag. Kept so hubs
- * continue opening seals from older spokes and persisted state.
+ * A legacy v1 webhook secret sealed to one entrance: an ephemeral P-256
+ * key, the AES-256-GCM nonce, and the ciphertext with its tag. Kept so
+ * stored seals still open.
  */
 export const SealedWebhookSecretV1 = Schema.Struct({
   recipientMemberId: HubMemberId,
@@ -199,7 +199,7 @@ export const SealedWebhookSecretV1 = Schema.Struct({
 export type SealedWebhookSecretV1 = typeof SealedWebhookSecretV1.Type;
 
 /**
- * A v2 webhook secret sealed to one hub or standby with hybrid X-Wing
+ * A v2 webhook secret sealed to one entrance with hybrid X-Wing
  * (X25519 + ML-KEM-768) KEM, HKDF-SHA256 (`octant/webhook-secret/v2|...`), and
  * AES-256-GCM. Only the recipient's hybrid sealing key opens it; the
  * recipient's host identity key is never used for key agreement.
@@ -218,7 +218,7 @@ export const SealedWebhookSecretV2 = Schema.Struct({
 export type SealedWebhookSecretV2 = typeof SealedWebhookSecretV2.Type;
 
 /**
- * A webhook secret sealed to one hub or standby: v2 hybrid X-Wing (preferred
+ * A webhook secret sealed to one entrance: v2 hybrid X-Wing (preferred
  * whenever the recipient published a verified hybrid sealing key) or legacy v1
  * P-256. Only the recipient's sealing key opens it; the recipient's host
  * identity key is never used for key agreement.
@@ -226,7 +226,7 @@ export type SealedWebhookSecretV2 = typeof SealedWebhookSecretV2.Type;
 export const SealedWebhookSecret = Schema.Union([SealedWebhookSecretV2, SealedWebhookSecretV1]);
 export type SealedWebhookSecret = typeof SealedWebhookSecret.Type;
 
-/** What the hub and standbys hold of one endpoint: never the routine it starts. */
+/** What the entrance holds of one endpoint: never the routine it starts. */
 export const HubWebhookEndpoint = Schema.Struct({
   endpointId: WebhookEndpointId,
   spokeMemberId: HubMemberId,
@@ -356,10 +356,6 @@ export const WebhookDeliveryEnvelope = Schema.Struct({
   ),
 });
 export type WebhookDeliveryEnvelope = typeof WebhookDeliveryEnvelope.Type;
-export const decodeWebhookDeliveryEnvelope = Schema.decodeUnknownSync(
-  WebhookDeliveryEnvelope,
-  STRICT_DECODE_OPTIONS,
-);
 
 export const WEBHOOK_REFUSAL_KINDS = [
   "endpoint-off",
@@ -415,116 +411,7 @@ export const decodeHubPublicFrontsRequest = Schema.decodeUnknownSync(
 );
 
 /**
- * A standby's own choice to serve the public entrance while it stands in for
- * the hub (decision H30). Off by default; without it a standing-in standby's
- * entrance keeps forwarding and serves nothing itself.
- */
-export const HubPublicStandbyServeRequest = Schema.Struct({ enabled: Schema.Boolean });
-export const decodeHubPublicStandbyServeRequest = Schema.decodeUnknownSync(
-  HubPublicStandbyServeRequest,
-  STRICT_DECODE_OPTIONS,
-);
-
-/**
- * One delivery a standing-in standby still holds when the hub returns, handed
- * back with its dedupe keys so the hub queues it once. The spoke's own claims
- * stay the final word on whether it runs.
- */
-export const HubWebhookHandback = Schema.Struct({
-  spokeMemberId: HubMemberId,
-  keys: Schema.Array(Schema.String.check(Schema.isMaxLength(320))).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(2),
-  ),
-  bytes: NonNegativeInt,
-  envelope: WebhookDeliveryEnvelope,
-});
-export type HubWebhookHandback = typeof HubWebhookHandback.Type;
-export const decodeHubWebhookHandback = Schema.decodeUnknownSync(
-  HubWebhookHandback,
-  STRICT_DECODE_OPTIONS,
-);
-
-/** The longest path a member's entrance forwards. */
-export const PUBLIC_FORWARD_MAX_PATH_CHARS = 2048;
-
-/** The most raw bytes a forwarded request or its answer carries, before base64: a webhook's largest body. */
-export const PUBLIC_FORWARD_MAX_BODY_BYTES = WEBHOOK_BODY_MAX_BYTES;
-
-/**
- * The most bytes a forwarded request or answer takes on the private link: the
- * largest body as base64 inside its JSON envelope, with room for headers. The
- * route policy and the pinned transport both hold to it, so neither cuts off
- * an answer the other let through.
- */
-export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 1536 * 1024;
-
-/**
- * The most bytes a forwarded request's JSON takes, from its parts: the largest
- * body as base64; the entrance's header, query and path bounds, each doubled
- * because a quote or backslash doubles when escaped; and 16 KiB for the
- * envelope's own fields. A standby reads every request its own entrance took.
- */
-export const PUBLIC_FORWARD_MAX_ENVELOPE_BYTES =
-  Math.ceil(PUBLIC_FORWARD_MAX_BODY_BYTES / 3) * 4 +
-  2 * (PUBLIC_ENTRANCE_MAX_HEADER_BYTES + WEBHOOK_QUERY_MAX_CHARS + PUBLIC_FORWARD_MAX_PATH_CHARS) +
-  16 * 1024;
-
-/**
- * The most bytes one webhook delivery takes on the private link, from the hub
- * to its spoke or from a standby back to the hub: the largest body as base64,
- * every header at its longest, and the query, inside its signed JSON.
- */
-export const WEBHOOK_DELIVERY_MAX_WIRE_BYTES = 2 * 1024 * 1024;
-
-/**
- * The most bytes a spoke's webhook endpoint list takes on the private link:
- * up to 64 endpoints with up to 16 hybrid X-Wing sealed secrets each (the
- * schema ceiling; a spoke sends 1 current plus up to 2 replaced secrets per
- * recipient, about 412 KiB at maximum secret length). Both `remoteRoutePolicy`
- * and `hubLinkRoutes` enforce this bound.
- */
-export const WEBHOOK_ENDPOINTS_MAX_WIRE_BYTES = 2_560 * 1024;
-
-/**
- * A request a member's entrance admitted and hands to the acting hub over the
- * pinned private transport, unchanged except for the headers the entrance
- * never passes on (cookies, credentials, and forwarding claims).
- */
-export const PublicForwardEnvelope = Schema.Struct({
-  method: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
-  path: Schema.String.check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(PUBLIC_FORWARD_MAX_PATH_CHARS),
-  ),
-  /** The query string after `?`; a member forwards it so a webhook's query reaches the hub. */
-  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
-  /** The query passed its bound, so the member left it behind; the hub tells the run. */
-  queryLeftOut: Schema.optionalKey(Schema.Literal(true)),
-  headers: Schema.Record(Schema.String, Schema.String),
-  body: Schema.String,
-});
-export type PublicForwardEnvelope = typeof PublicForwardEnvelope.Type;
-export const decodePublicForwardEnvelope = Schema.decodeUnknownSync(
-  PublicForwardEnvelope,
-  STRICT_DECODE_OPTIONS,
-);
-
-/** The acting hub's answer to a forwarded request, carried back unchanged. */
-export const PublicForwardAnswer = Schema.Struct({
-  // An interim 1xx answer has no place in a forwarded reply.
-  status: Schema.Int.check(Schema.isBetween({ minimum: 200, maximum: 599 })),
-  headers: Schema.Record(Schema.String, Schema.String),
-  body: Schema.String,
-});
-export type PublicForwardAnswer = typeof PublicForwardAnswer.Type;
-export const decodePublicForwardAnswer = Schema.decodeUnknownSync(
-  PublicForwardAnswer,
-  STRICT_DECODE_OPTIONS,
-);
-
-/**
- * A hub's or standby's hybrid X-Wing (X25519 + ML-KEM-768) public key for
+ * The entrance's hybrid X-Wing (X25519 + ML-KEM-768) public key for
  * opening v2 sealed webhook secrets, signed with the host identity key over
  * `octant/sealing-key/v2|<memberId>|xwing|<publicKey>`.
  */
@@ -538,9 +425,9 @@ export const HubHybridSealingKey = Schema.Struct({
 export type HubHybridSealingKey = typeof HubHybridSealingKey.Type;
 
 /**
- * A hub's or standby's key for opening sealed webhook secrets, signed with its
+ * The entrance's key for opening sealed webhook secrets, signed with its
  * host identity key. A spoke takes it only when the signer's fingerprint is
- * the one the roster lists for `memberId`, so the identity key itself is never
+ * this computer's own, so the identity key itself is never
  * used for key agreement. Newer hubs publish both the legacy v1 P-256 key and
  * a v2 hybrid X-Wing key (`hybrid`); spokes seal with v2 when `hybrid` is
  * present and verified, falling back to v1 otherwise.
@@ -553,7 +440,6 @@ export const HubSealingKey = Schema.Struct({
   hybrid: Schema.optionalKey(HubHybridSealingKey),
 });
 export type HubSealingKey = typeof HubSealingKey.Type;
-export const decodeHubSealingKey = Schema.decodeUnknownSync(HubSealingKey, STRICT_DECODE_OPTIONS);
 
 export const HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE = 64;
 
@@ -564,10 +450,6 @@ export const HubWebhookEndpointsUpdate = Schema.Struct({
   ),
 });
 export type HubWebhookEndpointsUpdate = typeof HubWebhookEndpointsUpdate.Type;
-export const decodeHubWebhookEndpointsUpdate = Schema.decodeUnknownSync(
-  HubWebhookEndpointsUpdate,
-  STRICT_DECODE_OPTIONS,
-);
 
 /**
  * What a spoke answers a forwarded delivery. Every answer takes it off the
@@ -587,10 +469,6 @@ export const WebhookDeliveryAnswer = Schema.Union([
   }),
 ]);
 export type WebhookDeliveryAnswer = typeof WebhookDeliveryAnswer.Type;
-export const decodeWebhookDeliveryAnswer = Schema.decodeUnknownSync(
-  WebhookDeliveryAnswer,
-  STRICT_DECODE_OPTIONS,
-);
 
 /** A window on a spoke mints a webhook endpoint for its routines. */
 export const HubWebhookCreateRequest = Schema.Struct({
@@ -628,10 +506,6 @@ export const HubVisitorGrantsUpdate = Schema.Struct({
   grants: Schema.Array(SignedVisitorLinkGrant).check(Schema.isMaxLength(256)),
 });
 export type HubVisitorGrantsUpdate = typeof HubVisitorGrantsUpdate.Type;
-export const decodeHubVisitorGrantsUpdate = Schema.decodeUnknownSync(
-  HubVisitorGrantsUpdate,
-  STRICT_DECODE_OPTIONS,
-);
 
 /**
  * The hub's own public address as an `https` origin: no path, credentials or
@@ -644,10 +518,8 @@ export const HubPublicOrigin = Schema.String.check(
 export type HubPublicOrigin = typeof HubPublicOrigin.Type;
 
 /**
- * The hub's answer to a spoke's grant list. The acting hub names its public
- * origin while visitor links and its entrance are on and it knows that
- * address, so it reaches each spoke over the pinned, signed hub link and never
- * through the public entrance.
+ * The entrance's answer to the list of visitor links. It names its public
+ * origin while visitor links and the entrance are on and that address is known.
  */
 export const HubVisitorGrantsReceipt = Schema.Struct({
   status: Schema.Literal("recorded"),
@@ -655,10 +527,6 @@ export const HubVisitorGrantsReceipt = Schema.Struct({
   publicOrigin: Schema.optional(HubPublicOrigin),
 });
 export type HubVisitorGrantsReceipt = typeof HubVisitorGrantsReceipt.Type;
-export const decodeHubVisitorGrantsReceipt = Schema.decodeUnknownSync(
-  HubVisitorGrantsReceipt,
-  STRICT_DECODE_OPTIONS,
-);
 
 /**
  * What a visitor sees of a thread: its title, whether the owner is deciding
@@ -691,10 +559,6 @@ export const VisitorFetchRequest = Schema.Struct({
   secret: Schema.optional(base64Url(43, 43)),
 });
 export type VisitorFetchRequest = typeof VisitorFetchRequest.Type;
-export const decodeVisitorFetchRequest = Schema.decodeUnknownSync(
-  VisitorFetchRequest,
-  STRICT_DECODE_OPTIONS,
-);
 
 export const VISITOR_FETCH_REFUSAL_KINDS = [
   "public-not-granted",
@@ -720,10 +584,6 @@ export const VisitorFetchAnswer = Schema.Union([
   Schema.Struct({ status: Schema.Literal("refused"), kind: VisitorFetchRefusalKind }),
 ]);
 export type VisitorFetchAnswer = typeof VisitorFetchAnswer.Type;
-export const decodeVisitorFetchAnswer = Schema.decodeUnknownSync(
-  VisitorFetchAnswer,
-  STRICT_DECODE_OPTIONS,
-);
 
 /** A window on a spoke shares one thread with a visitor. */
 export const HubVisitorShareRequest = Schema.Struct({
@@ -803,10 +663,6 @@ export const HubRelayDevicesUpdate = Schema.Struct({
   fingerprints: Schema.Array(digest).check(Schema.isMaxLength(256)),
 });
 export type HubRelayDevicesUpdate = typeof HubRelayDevicesUpdate.Type;
-export const decodeHubRelayDevicesUpdate = Schema.decodeUnknownSync(
-  HubRelayDevicesUpdate,
-  STRICT_DECODE_OPTIONS,
-);
 
 /** A window on the hub turns the device relay on or off; off, `/relay/v1` answers 404. */
 export const HubRelaySwitchRequest = Schema.Struct({ enabled: Schema.Boolean });
@@ -858,10 +714,9 @@ export type RelayAddress = typeof RelayAddress.Type;
 export const decodeRelayAddress = Schema.decodeUnknownSync(RelayAddress, STRICT_DECODE_OPTIONS);
 
 /**
- * The hub's answer to a host's device list. The hub names its relay address
- * while its relay switch is on and it knows its own public address, so the
- * address reaches each host over the pinned, signed hub link and never through
- * the public entrance.
+ * The entrance's answer to the list of devices it may relay. It names its relay
+ * address while the relay switch is on and its public address is known. A device
+ * learns that address on the private network, never through the entrance.
  */
 export const HubRelayDevicesReceipt = Schema.Struct({
   status: Schema.Literal("recorded"),
@@ -869,10 +724,6 @@ export const HubRelayDevicesReceipt = Schema.Struct({
   relay: Schema.optional(RelayAddress),
 });
 export type HubRelayDevicesReceipt = typeof HubRelayDevicesReceipt.Type;
-export const decodeHubRelayDevicesReceipt = Schema.decodeUnknownSync(
-  HubRelayDevicesReceipt,
-  STRICT_DECODE_OPTIONS,
-);
 
 /**
  * The device route that tells a paired device its host's relay address. It

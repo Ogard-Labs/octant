@@ -34,12 +34,10 @@ import type {
 export interface ScriptedWorkflowDeviceReader {
   /** The device's registration is active and has not expired. */
   readonly registrationCurrent: (deviceId: string) => boolean;
-  /** The host's person approved this device's pairing (not a hub introduction). */
+  /** The host's person approved this device's pairing. */
   readonly pairedByPerson: (deviceId: string) => boolean;
   /** The level the person chose for the device; Full when none is recorded. */
   readonly accessLevel: (deviceId: string) => string;
-  /** The host honors this owner device as its person. */
-  readonly ownerDeviceActsAsPerson: (deviceId: string) => boolean;
 }
 
 /**
@@ -190,11 +188,11 @@ function readPrincipal(
   if (principal.kind === "local-user") return { kind: "local-user" };
   const device = required("the device records", sources.device);
   const deviceId = principal.deviceId;
-  // The host's person: a device they paired at Full, or an owner device the host honors.
+  // The host's person: a device they paired at Full.
   const actsAsPerson =
     device.registrationCurrent(deviceId) &&
-    (device.ownerDeviceActsAsPerson(deviceId) ||
-      (device.pairedByPerson(deviceId) && device.accessLevel(deviceId) === "full"));
+    device.pairedByPerson(deviceId) &&
+    device.accessLevel(deviceId) === "full";
   return { kind: "remote-device", deviceId, actsAsPerson };
 }
 

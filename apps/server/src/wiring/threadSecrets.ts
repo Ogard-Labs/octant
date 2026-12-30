@@ -26,7 +26,6 @@ import type { ProviderExecutionPolicy } from "@octant/contracts";
 import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import type { AgentRunChildToolHost } from "../agentRun/agentRunChildTools";
-import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
 import type { DeclineReasonRecorder } from "./workRequestState";
@@ -193,25 +192,14 @@ export function threadSecretReach(
 /**
  * A message sent now on a checkout or folder thread closes that thread's waiting
  * secret cards, when its sender may answer an approval card there. The queue
- * route passes no agent's grant, and a Read only device cannot send; a device
- * only the hub introduced must also be inside its Act item for the thread's
- * Project, which the queue does not check for a Work message.
+ * route passes no agent's grant, and a Read only device cannot send.
  */
-export function closeSecretCardsOnMessage(sources: {
-  readonly service: Pick<ThreadSecretService, "closedByMessage">;
-  readonly threadProjectId: (threadId: string) => string | undefined;
-  readonly hubActScope: () => HubActScopePort | undefined;
-}): (sent: ThreadMessageSentNow) => void {
-  return ({ scope, hubIntroduced }) => {
+export function closeSecretCardsOnMessage(
+  service: Pick<ThreadSecretService, "closedByMessage">,
+): (sent: ThreadMessageSentNow) => void {
+  return ({ scope }) => {
     if (scope.mode !== THREAD_ROUTE.checkout && scope.mode !== THREAD_ROUTE.folder) return;
-    const threadId = String(scope.threadId);
-    if (
-      hubIntroduced &&
-      hubActRefusal(sources.hubActScope(), sources.threadProjectId(threadId), "answer") !==
-        undefined
-    )
-      return;
-    sources.service.closedByMessage(threadId);
+    service.closedByMessage(String(scope.threadId));
   };
 }
 

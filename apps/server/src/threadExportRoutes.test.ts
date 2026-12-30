@@ -185,7 +185,7 @@ describe("tool-call record route", () => {
     expect(readToolCallRecords).not.toHaveBeenCalled();
   });
 
-  it("treats a Full host-person paired device as local for tool-call records while keeping hub-introduced and narrowed devices remote", async () => {
+  it("treats a Full host-person paired device as local for tool-call records while keeping unproved and narrowed devices remote", async () => {
     const { handler, readToolCallRecords } = recordSetup();
     const cases = [
       { kind: "remote-device", admittedBy: "host-person" },
@@ -294,7 +294,7 @@ describe("thread export routes", () => {
     expect(await handler(makeRequest("/api/threads/export", { capability }))).toBeUndefined();
   });
 
-  it("treats a person-paired device as a local person for export while keeping hub-introduced devices remote", async () => {
+  it("treats a person-paired device as a local person for export while keeping unproved devices remote", async () => {
     const windowAuthorityStore = new WindowAuthorityStore();
     windowAuthorityStore.register({ windowId: windowId as never, capability, now: nowMs });
     const exportThread = vi.fn<ThreadExportService["exportThread"]>(

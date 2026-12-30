@@ -411,6 +411,45 @@ describe("waking for a message", () => {
     expect(validateCoordinatorAfter({ after: ["foreign"], ownWorkers }).status).toBe("refused");
     expect(validateCoordinatorAfter({ after: ["w3"], ownWorkers }).status).toBe("refused");
   });
+
+  it("refuses work after a prerequisite that can never settle, and says which and why", () => {
+    const ownWorkers = new Map([
+      ["gone", { id: "gone", lifecycle: "archived", settled: false, ended: "deleted" as const }],
+      [
+        "no",
+        {
+          id: "no",
+          lifecycle: "archived",
+          settled: false,
+          ended: "declined" as const,
+          title: "Build release candidate",
+        },
+      ],
+      [
+        "never",
+        { id: "never", lifecycle: "archived", settled: false, ended: "not-started" as const },
+      ],
+      ["away", { id: "away", lifecycle: "archived", settled: false, ended: "moved" as const }],
+    ]);
+    expect(validateCoordinatorAfter({ after: ["gone"], ownWorkers })).toEqual({
+      status: "refused",
+      reason: "policy",
+      message: "Worker gone was deleted, so work cannot run after it.",
+    });
+    expect(validateCoordinatorAfter({ after: ["no"], ownWorkers })).toEqual({
+      status: "refused",
+      reason: "policy",
+      message: '"Build release candidate" (no) was declined, so work cannot run after it.',
+    });
+    expect(validateCoordinatorAfter({ after: ["never"], ownWorkers })).toMatchObject({
+      status: "refused",
+      message: "Worker never never started, so work cannot run after it.",
+    });
+    expect(validateCoordinatorAfter({ after: ["away"], ownWorkers })).toMatchObject({
+      status: "refused",
+      message: "Worker away moved to another Project, so work here cannot run after it.",
+    });
+  });
 });
 
 describe("the threads tool for a coordinator", () => {

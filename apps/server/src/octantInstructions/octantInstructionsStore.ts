@@ -83,7 +83,7 @@ export interface OctantInstructionsAuthor {
   readonly actor: EventActor;
   /**
    * Whether the principal acts as the host's own person: a window on this host
-   * or a device that person paired. A device a hub roster admitted journals as
+   * or a device that person paired. An unproved device journals as
    * `remote-device` too, so the actor alone cannot tell the two apart.
    */
   readonly actsAsHostPerson: boolean;
@@ -93,7 +93,7 @@ export interface OctantInstructionsAuthor {
  * Only the host's own person writes these texts. A turn's agent, a routine,
  * and the host itself journal as `agent` or `system`, and none of them may
  * change what the person wrote; no tool writes them either. The store checks
- * this itself rather than relying on every caller to keep a hub-paired device
+ * this itself rather than relying on every caller to keep an unproved device
  * out first.
  */
 function actsAsPerson(author: OctantInstructionsAuthor): boolean {
@@ -130,7 +130,7 @@ type InstructionsEvent =
 
 /**
  * The instructions the person wrote for Octant, rebuilt from the journal at
- * start and kept on this host only: no hub or spoke receives them, and no
+ * start and kept on this host only: no other computer receives them, and no
  * thread carries them. Every change journals the whole new text under the
  * record's expected version, so a stale editor is refused, never merged.
  */

@@ -94,7 +94,7 @@ export function childHost(
     readonly attended?: boolean;
     readonly current?: () => boolean;
     readonly ask?: AgentRunChildToolHost["ask"];
-    /** Whether the parent turn also reads hub members on other computers. */
+    /** Whether the parent turn also reads threads on linked computers. */
     readonly parentReadsHub?: boolean;
   } = {},
 ): AgentRunChildToolHost {

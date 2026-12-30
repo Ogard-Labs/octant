@@ -873,7 +873,7 @@ describe("host control from a paired device", () => {
     expect(requestOwnerStop).toHaveBeenCalledOnce();
   });
 
-  it("drains only for the host's person: a window drains, reads and lifts, and a hub-introduced device changes nothing", async () => {
+  it("drains only for the host's person: a window drains, reads and lifts, and an unproved device changes nothing", async () => {
     const drain = new HostDrain({ now: () => nowMs });
     const { handler } = setup({ drain });
     const path = "/api/host-control/drain";
@@ -908,7 +908,7 @@ describe("host control from a paired device", () => {
     expect(drain.refusal()).toBeUndefined();
   });
 
-  it("refuses a hub-introduced device and an unproved pairing every read and change, with no effect", async () => {
+  it("refuses an unproved device and an unproved pairing every read and change, with no effect", async () => {
     const { handler, setWindow, purge, backup, requestOwnerStop, setEnabled } = deviceSetup();
     for (const admittedBy of ["hub-roster", undefined] as const) {
       for (const [path, options] of [

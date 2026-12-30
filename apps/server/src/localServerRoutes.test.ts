@@ -566,7 +566,7 @@ describe("Running services authority", () => {
     expect(stop).toHaveBeenCalledWith({ pid: 9001 });
   });
 
-  it("offers a person-paired device the leftover confirmation and honours it while refusing a hub-introduced device", async () => {
+  it("offers a person-paired device the leftover confirmation and honours it while refusing an unproved device", async () => {
     const { handler, stop } = createRunningRoute({ projectsActive: true });
     const hubListed = await (await handler(remotePost(listRunningCommand, "hub-roster")))?.json();
     expect(hubListed.snapshot.services[1].stop.status).toBe("unavailable");

@@ -83,7 +83,7 @@ export interface PullRequestReviewRouteDependencies {
  * HTTP routes for pull request reviewer settings and status reads.
  *
  * Every mutation route requires `principalActsAsHostPerson(principal)` (a local
- * window or a device paired by the host's own person), refusing hub-introduced
+ * window or a device paired by the host's own person), refusing unproved
  * and restricted devices with 403, and journals the change with
  * `eventActorForPrincipal(principal)`.
  */

@@ -5,7 +5,7 @@ import { readRemoteSessionStanding, type MobileRemoteTransport } from "@octant/c
 import { createMobileAccessActivityClient } from "@octant/client-runtime/access-activity-client";
 import type {
   AccessActivityList,
-  ChangeNotice,
+  ActorChangeNotice,
   ChangeNoticeList,
 } from "@octant/contracts/access-activity";
 import { useTheme } from "../../design-system";
@@ -140,7 +140,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
 
   const run = async (
     action: "undo" | "dismiss" | "revoke",
-    notice: ChangeNotice,
+    notice: ActorChangeNotice,
   ): Promise<void> => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -195,6 +195,8 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
         </Text>
       )}
       {reading?.notices.notices.map((notice) => {
+        // Told in a window on the computer itself, never to a phone.
+        if (notice.kind === "group-ended") return null;
         const description = describeChangeNotice(notice);
         const actions = changeNoticeActions(notice);
         const asking = confirming === notice.noticeId;

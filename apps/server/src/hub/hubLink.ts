@@ -1,10 +1,12 @@
-// How one member authenticates a request to another. Each request is signed
+// How one linked computer authenticates a request to another. Each request is signed
 // with the sender's host identity key over its method, path, body, time, a
-// nonce, and the recipient's member id, so a request cannot be changed or
+// nonce, and the recipient's id, so a request cannot be changed or
 // replayed, nor sent on to a different host. The receiver holds the sender's
-// public key from joining and accepts nothing else.
+// public key from the link and accepts nothing else.
 
 import { createHash, randomBytes } from "node:crypto";
+import type { StableHostId } from "@octant/contracts/remote-access";
+import type { HostSigningPort } from "../remote/remoteProtocolService";
 import { verifySignature } from "./hubCrypto";
 import {
   HubTransportRefused,
@@ -14,11 +16,18 @@ import {
 
 export const HUB_LINK_HEADER = "x-octant-hub-link";
 
+/** This computer as another one knows it: its id, its name and the key it signs with. */
+export interface HubHostIdentity {
+  readonly hostId: StableHostId;
+  readonly displayName: string;
+  readonly signing: HostSigningPort;
+}
+
 /**
- * The sender's identity public key, for a request to a member that holds only
- * the fingerprint the signed roster lists. It is no secret and it proves
- * nothing alone: the receiver accepts it only if its fingerprint is the one
- * the roster lists for the sender, and then checks the signature against it.
+ * The sender's identity public key, for a receiver that holds only its
+ * fingerprint. It is no secret and it proves nothing alone: the receiver
+ * accepts it only if its fingerprint is the one the link names for the sender,
+ * and then checks the signature against it.
  */
 export const HUB_PEER_KEY_HEADER = "x-octant-hub-peer-key";
 
@@ -150,7 +159,7 @@ export type HubLinkAnswer =
   | { readonly status: "unreachable"; readonly timedOut?: true; readonly transportRefused?: true };
 
 /**
- * Sends one signed request to a member's listener over a connection held to
+ * Sends one signed request to a linked computer's listener over a connection held to
  * its pin. The transport reaches only private addresses and never a relay.
  */
 export async function sendHubLinkRequest(input: {

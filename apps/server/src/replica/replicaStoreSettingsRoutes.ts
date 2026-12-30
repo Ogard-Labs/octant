@@ -5,7 +5,7 @@
  * Store setup requires host-person authority (`principalActsAsHostPerson`), so
  * a local window or a Full host-person paired device may reach these routes
  * through the shared authenticated product dispatch while restricted,
- * hub-introduced, and agent-grant sessions are refused.
+ * unproved, and agent-grant sessions are refused.
  *
  * A bucket's key pair arrives in exactly one command and goes straight to the
  * host credential store. No response, refusal, or error message echoes a

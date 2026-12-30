@@ -11,7 +11,6 @@ import {
   createWindowsHostStartup,
   createWindowsListenerTlsFiles,
   createWindowsLogonEntryPolicy,
-  createWindowsRosterSigningKeyFile,
   createWindowsServerIdentityFiles,
   createWindowsSqliteStores,
   decodeKeychainServiceFamily,
@@ -142,14 +141,12 @@ export async function runWindowsForeground(
       const serverIdentityFiles = createWindowsServerIdentityFiles(native, paths);
       const listenerTlsFiles = createWindowsListenerTlsFiles(native, paths);
       const authorityStateFiles = createWindowsAuthorityStateFiles(native, paths);
-      const rosterSigningKeyFile = createWindowsRosterSigningKeyFile(native, paths);
       if (
         startup === undefined ||
         files === undefined ||
         serverIdentityFiles === undefined ||
         listenerTlsFiles === undefined ||
-        authorityStateFiles === undefined ||
-        rosterSigningKeyFile === undefined
+        authorityStateFiles === undefined
       )
         throw new Error("Native Windows host storage is unavailable.");
       const ownedStartup = startup;
@@ -230,7 +227,6 @@ export async function runWindowsForeground(
             serverIdentityFiles,
             listenerTlsFiles,
             authorityStateFiles,
-            rosterSigningKeyFile,
             usageCacheFile: files.usageCache,
             credentialBrokerUrl: ownedBroker.url,
             credentialBrokerToken: ownedBroker.token,

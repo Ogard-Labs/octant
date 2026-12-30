@@ -9,7 +9,7 @@ export type PrivateListenerReading =
       readonly origin: string;
       readonly port: number | undefined;
       readonly sourceClass: "lan-private" | "tailscale";
-      /** The listener's certificate pin as a roster holds it. */
+      /** The listener's certificate pin as a link holds it. */
       readonly pinDigest: string;
       readonly privateNames: ReadonlyArray<string>;
       readonly addresses: ReadonlyArray<string>;
@@ -21,9 +21,9 @@ export type PrivateListenerReading =
 
 /**
  * Whether the host's private listener is serving on a Tailscale, RFC 1918, or
- * IPv6 ULA address, which is the only place hub and spoke traffic is served. A
+ * IPv6 ULA address, which is the only place traffic between computers is served. A
  * listener bound anywhere else, or serving a certificate the person pasted
- * (which has no pin a member can hold it to), is refused.
+ * (which has no pin another computer can hold it to), is refused.
  */
 export function readPrivateListener(status: PrivateListenerHostStatus): PrivateListenerReading {
   if (status.state !== "ready" || status.hostname === null || status.origin === null) {
@@ -47,7 +47,7 @@ export function readPrivateListener(status: PrivateListenerHostStatus): PrivateL
   };
 }
 
-/** Whether a member's listener origin names a private address, as a join code or roster entry must. */
+/** Whether another computer's listener origin names a private address, as a link must. */
 export function originIsPrivate(origin: string): boolean {
   let hostname: string;
   try {

@@ -98,7 +98,7 @@ export function createFolderBrowseRouteHandler(dependencies: FolderBrowseRouteDe
     try {
       // A window, or a device the host's own person paired, which chooses a
       // folder on this computer as that person would (maintainer decision,
-      // 2026-11-20). A hub-introduced device or an agent grant is refused:
+      // 2026-11-20). An unproved device or an agent grant is refused:
       // binding a folder is the person's act.
       const context = authenticateRoutePrincipal({
         request,

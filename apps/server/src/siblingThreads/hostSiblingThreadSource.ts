@@ -78,8 +78,8 @@ export interface HostSiblingThreadsDependencies {
 }
 
 /**
- * Late-binding slot wired in `server.ts` once Code, Work, Active work, and Hub
- * transport all exist. Turns only execute after startup completes.
+ * Late-binding slot wired in `server.ts` once Code, Work, Active work, and the
+ * linked computers all exist. Turns only execute after startup completes.
  */
 export interface HostSiblingThreadsSlot {
   readonly bindHost: (deps: HostSiblingThreadsDependencies) => void;
@@ -87,11 +87,11 @@ export interface HostSiblingThreadsSlot {
   readonly currentHost: () => HostSiblingThreadsDependencies | undefined;
   readonly currentRemote: () => RemoteThreadsPort | undefined;
   readonly currentRemoteActions: () => PeerActionsRecord | undefined;
-  /** Runs when `bindRemote` attaches the hub remote-threads client (or immediately if already bound). */
+  /** Runs when `bindRemote` attaches the remote-threads client (or immediately if already bound). */
   readonly onRemoteBound: (listener: () => void) => () => void;
 }
 
-/** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
+/** The journal side of thread actions between computers, and whether a computer's link still covers a Project. */
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
   readonly requestMove?: SiblingThreadSource["requestMove"];
   readonly linkedWorkers?: LinkedWorkerPort;
@@ -139,7 +139,7 @@ export interface HostSiblingThreadSourceInput {
   readonly widerView: boolean;
   /**
    * True only for person-started turns and a coordinator's own turns: the turn
-   * also reads the threads of hub members on other computers.
+   * also reads the threads of linked computers.
    */
   readonly hubReads: boolean;
   readonly callerProviderInstanceId: ProviderInstance["id"];
@@ -153,7 +153,7 @@ export interface HostSiblingThreadSourceInput {
  *
  * When `widerView` is true, `list` reads every open folder and checkout thread the
  * turn's window can reach on this host (through `activeWorkRow` for rich row
- * facts), and with `hubReads` exposes connected full hub members; `wait` and
+ * facts), and with `hubReads` exposes connected linked computers; `wait` and
  * `read` look up across Work and Code on this host, enforcing the target
  * Project's provider rule and per-Project cross-Project read switch. When
  * `widerView` is false, the turn stays strictly on its own Project and mode.

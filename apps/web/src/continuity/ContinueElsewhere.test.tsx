@@ -7,7 +7,7 @@ import {
   decodeProviderModel,
   decodeProviderModelId,
 } from "@octant/contracts";
-import { memberThreadPage, type PickerGroup } from "@octant/domain";
+import type { PickerGroup } from "@octant/domain";
 import { DesktopContinuationNotice } from "../host/DesktopContinuationNotice";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import ChoosePhone from "./ChoosePhone";
@@ -362,12 +362,5 @@ describe("continuing the same task elsewhere", () => {
     expect(
       readContinuationLink("https://host.example/?continueMode=code&continueThread=/private/file"),
     ).toBeUndefined();
-  });
-  it("opens a moved thread's page on the member it moved to as that member's screen reads a continue link", () => {
-    for (const mode of ["chat", "work", "code"] as const) {
-      const page = memberThreadPage("https://studio.tail1234.ts.net:8443", { mode, threadId: id });
-      expect(page).toBe(continuationLink("https://studio.tail1234.ts.net:8443", mode, id));
-      expect(readContinuationLink(String(page))).toEqual({ mode, threadId: id });
-    }
   });
 });

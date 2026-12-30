@@ -4,6 +4,9 @@ import {
   CHANGE_NOTICE_AGGREGATE_TYPE,
   type AccessActivityEntry,
   type AccessChangeActor,
+  decodeGroupEnded,
+  GROUP_ENDED,
+  GROUP_ENDED_AGGREGATE_TYPE,
   type ChangeNotice,
   type ChangeNoticeActor,
 } from "@octant/contracts/access-activity";
@@ -22,6 +25,7 @@ import { threadAccessRaised } from "@octant/domain/guardrail-policy";
 import { readAgentGrants } from "../persistence/agentAccessProjection";
 import { isPersonApproval } from "../persistence/remoteAccessProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
+import { GROUP_ENDED_REASON } from "../remoteCredentialLifecycleService";
 
 /**
  * Access activity and change notices are read from the journal itself, the
@@ -45,6 +49,8 @@ const JOURNAL_COLUMNS =
 /** How far back the notice reads look; a notice older than this many changes is not shown. */
 const NOTICE_LOOKBACK = 500;
 const MAX_NOTICES = 50;
+/** As many names as the notice may carry; it counts the rest. */
+const NAMED_GROUP_DEVICES = 20;
 const UNNAMED_DEVICE = "Unnamed device";
 
 /** Device added (approved), removed (revoked or expired), and re-levelled, newest first. */
@@ -85,8 +91,8 @@ export function readAccessActivity(
         deviceId,
         deviceLabel: actors.deviceLabel(deviceId),
         accessLevel: isDeviceAccessLevel(level) ? level : DEFAULT_DEVICE_ACCESS_LEVEL,
-        // A device the person let in journals the host's own actor; one the
-        // hub's roster introduced was no person's choice.
+        // A device the person let in journals the host's own actor; one an
+        // earlier group introduced was no person's choice.
         actor: actors.of(
           row,
           isPersonApproval(field(record, "reasonCode")) ? "local-person" : "host",
@@ -135,7 +141,9 @@ export function readAccessActivity(
           ? { kind: "device", deviceId, label: deviceLabel }
           : actors.of(
               row,
-              reason === "host-key-recovered" || reason === "pairing-abandoned"
+              reason === "host-key-recovered" ||
+                reason === "pairing-abandoned" ||
+                stringField(payload, "reasonCode") === GROUP_ENDED_REASON
                 ? "host"
                 : "local-person",
             ),
@@ -147,8 +155,8 @@ export function readAccessActivity(
 /** A change notice with what the host needs to act on it, never sent to a client as is. */
 export interface ChangeNoticeRecord {
   readonly notice: ChangeNotice;
-  /** The paired device or agent grant session that made the change. */
-  readonly actorDeviceId: string;
+  /** The paired device or agent grant session that made the change; absent for this computer's own. */
+  readonly actorDeviceId?: string;
   readonly dismissed: boolean;
   /** For a key added: the key Undo removes. */
   readonly keyId?: string;
@@ -323,18 +331,45 @@ export function readChangeNotices(
     });
   }
 
+  for (const row of newest(connection, "stream = ?", GROUP_ENDED_AGGREGATE_TYPE)) {
+    if (row.event_name !== GROUP_ENDED) continue;
+    const ended = decodeGroupEnded(parse(row.payload_json));
+    records.push({
+      sequence: row.global_sequence,
+      dismissed: dismissed.has(row.event_id),
+      notice: {
+        kind: "group-ended",
+        noticeId: row.event_id,
+        at: row.occurred_at,
+        devices: ended.devices.slice(0, NAMED_GROUP_DEVICES).map((device) => device.label),
+        deviceCount: ended.devices.length,
+        entranceClosed: ended.entranceClosed,
+      },
+    });
+  }
+
   return records
     .sort((left, right) => right.sequence - left.sequence)
     .map(({ sequence: _sequence, ...record }) => record);
 }
 
-/** The notices a viewer sees: not dismissed, and not ones its own device made. */
+/**
+ * The notices a viewer sees: not dismissed, and not ones its own device made.
+ * That a group ended is told in a window on this computer only, because an
+ * older app on a paired device cannot read that notice, nor then the others.
+ */
 export function noticesFor(
   records: ReadonlyArray<ChangeNoticeRecord>,
   viewerDeviceId: string | undefined,
 ): ReadonlyArray<ChangeNoticeRecord> {
   return records
-    .filter((record) => !record.dismissed && record.actorDeviceId !== viewerDeviceId)
+    .filter(
+      (record) =>
+        !record.dismissed &&
+        (record.notice.kind === "group-ended"
+          ? viewerDeviceId === undefined
+          : record.actorDeviceId !== viewerDeviceId),
+    )
     .slice(0, MAX_NOTICES);
 }
 

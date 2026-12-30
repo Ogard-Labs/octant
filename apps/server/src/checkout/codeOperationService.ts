@@ -472,7 +472,7 @@ export type CodeOperationReplay =
 /**
  * How long an operation-events read with nothing to answer waits for the next
  * frame before it answers empty. It stays well inside the shortest channel a
- * read travels: a hub's 8-second link to a spoke and a paired computer's
+ * read travels: the 8-second link between two computers and a paired computer's
  * 30-second request channel.
  */
 export const CODE_OPERATION_READ_WAIT_MS = 5_000;
@@ -6627,8 +6627,8 @@ export class CodeOperationService {
             approvalId: command.approvalId,
             decision: command.decision,
             windowId,
-            // A standing Project answer is the person's alone: a device the
-            // hub introduced answers as an agent and allows only this once.
+            // A standing Project answer is the person's alone: an
+            // unproved device answers as an agent and allows only this once.
             ...(command.rememberForProject === true && byPerson
               ? {
                   rememberedForProjectBy:

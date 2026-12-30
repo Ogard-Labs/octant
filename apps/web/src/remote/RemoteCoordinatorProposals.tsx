@@ -3,8 +3,10 @@ import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-threa
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
+  coordinatorProposalHasPrerequisites,
   declineCoordinatorProposal,
   declineCoordinatorProposalBatch,
+  queueCoordinatorProposal,
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -60,6 +62,16 @@ export function RemoteCoordinatorProposals(props: {
   const approve = (entry: CoordinatorProposalEntry) =>
     decide(async () => {
       if (executePlannerProposal === undefined) return "This computer cannot approve workers.";
+      // This view has no graph, so it cannot tell whether the work a worker
+      // waits for is done. The host can. It holds the approved worker and
+      // starts it once that work settles, at once when it already has.
+      if (coordinatorProposalHasPrerequisites(entry)) {
+        const queued = await queueCoordinatorProposal({ port: { executePlannerProposal }, entry });
+        if (queued.status === "queued") {
+          return "Worker approved. It starts when the work it waits for is done.";
+        }
+        return queued.status === "refused" ? queued.message : "Octant could not queue the worker.";
+      }
       // The worker's first turn goes straight to the host, never through the
       // controller of the coordinator this view has selected.
       const approved = await approveCoordinatorProposal({
@@ -98,15 +110,22 @@ export function RemoteCoordinatorProposals(props: {
         entries,
         coordinator: thread,
       });
+      // Each approved worker is in one of three states, and the reply says
+      // how many are in each, so none reads as started when it is not.
+      const queued = outcome.queued ?? 0;
+      const total = outcome.approved + outcome.notStarted + queued;
+      const states = [
+        ...(outcome.approved > 0 ? [`${String(outcome.approved)} started`] : []),
+        ...(queued > 0 ? [`${String(queued)} waiting for earlier work`] : []),
+        ...(outcome.notStarted > 0 ? [`${String(outcome.notStarted)} need opening to start`] : []),
+      ];
+      const detail = states.length > 0 ? ` (${states.join(", ")})` : "";
       if (outcome.failure !== undefined) {
-        const created = outcome.approved + outcome.notStarted;
-        const notStartedNote =
-          outcome.notStarted > 0 ? ` (${String(outcome.notStarted)} need opening to start)` : "";
-        return `Approved ${String(created)} of ${String(entries.length)}${notStartedNote}: ${outcome.failure}`;
+        return `Approved ${String(total)} of ${String(entries.length)}${detail}: ${outcome.failure}`;
       }
-      return outcome.notStarted > 0
-        ? `Approved ${String(outcome.approved + outcome.notStarted)} workers (${String(outcome.notStarted)} need opening to start).`
-        : `Approved and started ${String(outcome.approved)} workers.`;
+      return queued === 0 && outcome.notStarted === 0
+        ? `Approved and started ${String(outcome.approved)} ${outcome.approved === 1 ? "worker" : "workers"}.`
+        : `Approved ${String(total)} ${total === 1 ? "worker" : "workers"}${detail}.`;
     });
   const declineAll = (entries: ReadonlyArray<CoordinatorProposalEntry>) =>
     decide(async () => {
@@ -199,7 +218,7 @@ export function RemoteCoordinatorProposals(props: {
                 type="button"
                 variant="secondary"
               >
-                Approve and start
+                {coordinatorProposalHasPrerequisites(entry) ? "Approve" : "Approve and start"}
               </OctantButton>
               <OctantButton
                 disabled={busy || props.connected === false}

@@ -1060,7 +1060,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>{t("New devices")}</Text>
               <Text style={styles.help}>
-                {t("Hear when a device joins this computer's hub or pairs with it, with its name.")}
+                {t("Hear when a device pairs with this computer, with its name.")}
               </Text>
             </View>
             <ThemeSwitch

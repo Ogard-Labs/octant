@@ -210,14 +210,10 @@ says what it needs beside its page: **needs the desktop app**, in a browser
 window, or **needs a linked password manager**. A link that still finds no row
 and nothing to stand in for it says so at the top of the page it opened.
 
-One kind is left out of search: the rows of an existing group of computers.
-Nobody can set such a group up any more, and Settings learns that a computer is
-in one only once the page is open, so on every other computer the result led to
-nothing. A link still opens them, and "hub" finds the page, as do the words for
-what linked computers offer without a group: waking one, and asking one to sign
-in (2026-12-29).
+"Hub" finds the page, as do the words for what linked computers offer: waking
+one, and asking one to sign in (2026-12-29).
 Computers & devices has such rows (the steps of the set-up guide, the
-fields of a sign-in, a store or a hub), and so does Orchestration (the six
+fields of a sign-in or a store), and so does Orchestration (the six
 bounds in the Review flows Limits fold).
 
 A page that was renamed keeps its id, and a page that was folded away keeps
@@ -551,9 +547,14 @@ control, and Access was the other half of the question Permissions answers, so
 the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
-with room for a setting of what Canvas mirrors. A backup is put back only while Octant is stopped, so the
-**Restore** row draws no button: it says that only the desktop app can do it, and
-that it offers to on its recovery screen when damaged data stops it from starting. What
+with room for a setting of what Canvas mirrors. A backup is put back only while
+Octant is stopped. In the desktop app that runs this computer's Octant, the
+**Restore** row has **Restart and restore…**, which asks first (the backup's
+date, that everything recorded since is lost, and how many agents would be
+stopped) and then does the whole of it
+([Host lifecycle](host-lifecycle.md#putting-a-backup-back-from-settings)). With
+no backup, in a browser or on another device, and while the background service
+runs Octant, the row has no button and says why. What
 **Create backup** and **Export my data** did is said in their own rows, under
 the button. The purge row names what the
 scope chosen above it covers ("Expired threads on this computer", the
@@ -665,7 +666,11 @@ layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
 threads, other layouts, sidebar and dock preferences. The panes are behind
 Settings, so the row answers "Layout reset." once the reset is saved, and says
-nothing if it failed.
+nothing if it failed. With that answer comes **Undo**, before **Reset**, for as
+long as the page stays open: it opens the same surfaces again in the same
+splits, sizes and order, each as an ordinary open the host checks, and answers
+"Your panes are back.", or "Not every pane could be put back." when one of them
+is gone or something else has been opened there since.
 
 The data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
@@ -1029,7 +1034,7 @@ the list empty.
 Below the list, still on Devices, come the set-up guide, **Pair a device**,
 **Other computers**, **Your servers** and **Projects on your servers**.
 Connections holds **Remote access**, **Octant Connect**, **Public entrance**,
-**Public links**, the map of **Connections** and the hub. Sync & activity holds
+**Public links** and the map of **Connections**. Sync & activity holds
 **Sync**, where new work runs, **Access activity**, **Phones receiving
 notifications** and **Agent access**. When Sync goes [through Octant
 Connect](connect-artifact-library.md#where-it-appears), that has a part of its
@@ -1198,16 +1203,6 @@ answers, and otherwise [Octant Connect](octant-connect.md#reaching-a-computer-wh
 or the computer's public entrance. While a connection is carried the row adds
 **Through Octant Connect** or **Through its public entrance**.
 
-**Hub settings** remain available to existing members in Settings › Computers & devices. Pair each new computer directly. Keep pending approvals, removal and
-exit controls available until the group is gone. A browser can open the
-selected computer’s private address even while it has an older membership.
-On the hub, **Member
-windows** holds the checklist **Projects a member's window may work in**,
-this computer's Projects by name, the same checklist a member's Act item
-shows, with **Save the Projects**; it is the hub's own Act list, read at each
-request, and none ticked leaves a member's window nothing to start here
-([Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
-
 **Public entrance** is the last section of Settings › Experimental. Closed,
 it is the **Open the public entrance** switch alone, the row named for what it
 does under the section's name (titled "Public entrance" too, it repeated the
@@ -1218,11 +1213,8 @@ switch that opens this computer to the internet says so before it is on and
 the single row said nothing else. Once it is open it offers
 **Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
 endpoints** and **Device relay**
-([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
-standalone computer can enable its own entrance without joining a group.
-Visitor links and Device relay each need a separate switch, and the relay
-lists only this computer's paired devices. **Serve the public entrance**
-shows only on a standby the hub named. A window that cannot administer the
+([Linked computers: public entrance](hub-and-spokes.md#public-entrance)). Visitor links and Device relay each need a separate switch, and the relay
+lists only this computer's paired devices. A window that cannot administer the
 entrance keeps the switch's row with the reason. Settings search finds every
 one of these controls, and a link to one that is not drawn lands on the
 switch. Links from the former Public entrance page and its later location with
@@ -2218,7 +2210,7 @@ still running in the thread) is said in the
 section's feedback line and the row stays. With none kept it says so in one
 line; a device the host's own person paired uses the section as a local window
 does, from Permissions in the paired browser's Computer settings (maintainer
-decision, 2026-11-12; the server refuses hub-introduced devices)
+decision, 2026-11-12; the server refuses unproved devices)
 ([rules](../architecture.md#modes-chat-work-and-code)).
 **Cleaned-up worktrees** follows the archived list and appears only when the host has cleaned one up, or when a link or a search result names it, where it then says that none has been: a row per thread with
 the Project, the branch in mono and what state it is in (cleaned up, cleanup
@@ -2228,8 +2220,7 @@ refusal, such as a branch that moved (it names the recorded branch and commit to
 running (it says which), or a folder a cut-short restore left with files the
 branch does not hold (it says to move it away), is said in the feedback line and
 the row stays. Search lists the three Worktrees lists (kept after archiving,
-cleaned up, on this computer) only in a window that draws them. A person-paired device may change these choices and restore; a
-hub-introduced device may not. The same restore is offered in the thread itself
+cleaned up, on this computer) only in a window that draws them. A person-paired device may change these choices and restore; an unproved device may not. The same restore is offered in the thread itself
 (see [Thread view](thread-view.md#cleaned-up-worktree)).
 **Worktrees on this computer** follows it: a first row says when the host last
 scanned ("Not scanned since Octant started" until then) and how many it found,
@@ -2340,7 +2331,7 @@ Install, Start the service, Turn on remote access, Verify computer identity), ea
 Waiting, Running…, Done, Failed with what to fix, or Not run. A refusal shows
 in the alert role, with **Open the private network guide** for a server with
 no private address
-([Hub and spokes](hub-and-spokes.md#adding-a-computer-over-ssh)). A server
+([Linked computers](hub-and-spokes.md#adding-a-computer-over-ssh)). A server
 this computer made an Octant computer reads "Octant computer, version <v>"
 under its open row, and offers **Update** and **Remove Octant** in place of
 that action. Update opens a dialog stating both versions and the ring, the
@@ -2357,14 +2348,13 @@ signed hello) before **Update to <v>** and Cancel, then their states, the
 Drain step saying how many turns were still running when a wait ran out, with
 Roll back to <v> added after a failed drain, swap or confirmation and a
 closing line saying why it was rolled back.
-Remove Octant shows the identity check (or Leave for an old group install), how its user
+Remove Octant shows the identity check, how its user
 service is stopped and removed, what is Deleted and what is Kept, with one
 **Also delete the data folder** checkbox, unticked, that moves the data
 folder from Kept to Deleted with "This cannot be undone." (Deleted always
 names the install and its install and update work folders, and Kept then names
 service logs Octant keeps outside the data folder, with example paths, since
-logs inside it go with it, and files it did not make); it lists Verify computer identity
-(or Leave the hub for older installations), Stop and remove the service, and Delete the install (or the install and
+logs inside it go with it, and files it did not make); it lists Verify computer identity, Stop and remove the service, and Delete the install (or the install and
 the data folder), with **Remove Octant** (or **Remove Octant and its data**)
 and Cancel. The form is Alias, User, Profile, Sign in with
 (Your SSH agent, the default, or A key Octant keeps), Deploy commands (one per

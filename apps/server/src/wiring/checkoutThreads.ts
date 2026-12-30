@@ -12,7 +12,6 @@ import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy
 import { checkoutThreadTurns } from "../checkout/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import { projectReportsReader } from "../checkout/projectReports";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createXcodeDerivedData } from "../apple/xcodeDerivedData";
 import { scanHostWorktrees } from "../checkout/hostWorktreeDiscovery";
 import { octantOwnedWorktreePaths, removeHostWorktree } from "../checkout/hostWorktreeRemoval";
@@ -989,8 +988,6 @@ export type CheckoutThreadDependencies = Pick<ServerStart, "options" | "persiste
   > & {
     /** The model call behind Suggest name in the checkout composer. */
     readonly worktreeBranchSuggestion: CodeWorktreeBranchSuggestionPort;
-    /** The member's Act item, which bounds the checkout Projects a hub-introduced device reads. */
-    readonly hubActScopeSlot: HubActScopeSlot;
     /** Notified after a managed worktree checkout is removed or reclaimed so its caches go too. */
     readonly onCheckoutRemoved?: (checkoutId: string) => void;
   };
@@ -1606,7 +1603,6 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       providerFolderScan,
       listRepositories: listProjectRepositories,
       maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
-      hubActScope: deps.hubActScopeSlot.current,
     });
     const agentProfileService = new AgentProfileService({
       persistence,
@@ -1684,6 +1680,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       codeOperationRuntime: CodeOperationRuntime | undefined,
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
       workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"],
+      queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
@@ -1784,6 +1781,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
+          ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>
             effectiveThreadSettleRules(

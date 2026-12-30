@@ -80,12 +80,9 @@ function filesHolding(directory: string, needle: string): string[] {
   return found;
 }
 
-describe("direct push sender administration on any host", () => {
-  it("works on a standalone non-hub host, starts off, and reports only credential presence", async () => {
+describe("direct push sender administration", () => {
+  it("starts off, and reports only credential presence", async () => {
     const { host, handle } = await setup();
-    // Hub role stays OFF — direct push works on any host now.
-    expect(host.hub.status().enabled).toBe(false);
-
     const before = await handle(statusRequest());
     const enabled = await handle(post(PUSH_SENDER_ROUTES.status, { enabled: true }));
     const environment = await handle(
@@ -109,7 +106,7 @@ describe("direct push sender administration on any host", () => {
       ios: "not-stored",
       android: "not-stored",
     });
-    expect(await host.directPush.pushStatusForPhone(false)).toEqual({
+    expect(await host.directPush.pushStatusForPhone()).toEqual({
       status: "unavailable",
       reason: "no-credentials",
     });
@@ -143,7 +140,7 @@ describe("direct push sender administration on any host", () => {
       statusBody,
     ];
     expect(JSON.parse(statusBody).pushSender).toMatchObject({ ios: "stored", android: "stored" });
-    expect(await host.directPush.pushStatusForPhone(false)).toEqual({
+    expect(await host.directPush.pushStatusForPhone()).toEqual({
       status: "available",
       platforms: { ios: true, android: true },
     });

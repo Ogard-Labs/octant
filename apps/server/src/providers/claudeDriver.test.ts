@@ -3586,7 +3586,7 @@ describe("Claude execution policy", () => {
   });
 
   it.each(["Edit", "Bash"] as const)(
-    "asks again for the same %s call after a one-call owner answer",
+    "asks again for the same %s call after a one-call answer",
     async (toolName) => {
       const f = harness("subscription", "current-session");
       const acquired = await acquire(f.driver);
@@ -3629,13 +3629,6 @@ describe("Claude execution policy", () => {
       };
       const firstCall = await ask("edit-once");
       expect(firstCall.first.kind).toBe("event");
-      const call = acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" });
-      expect(call?.ownerAction).toMatchObject({
-        kind: toolName === "Bash" ? "shell" : "file-edit",
-        tool: toolName,
-        input: JSON.stringify(input),
-        workingDirectory: projectRoot,
-      });
       await Effect.runPromise(
         acquired.connection.answerApproval({
           sessionId,

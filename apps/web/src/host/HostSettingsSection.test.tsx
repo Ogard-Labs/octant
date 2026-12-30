@@ -823,7 +823,7 @@ describe("HostSettingsSection", () => {
     await screen.findByLabelText("Name (optional)");
 
     expect(screen.getByRole("group", { name: "Restore setting" })).toHaveTextContent(
-      "The desktop app offers to put one back when damaged data stops it from starting.",
+      "The desktop app on the Mac or Linux computer that runs Octant can put one back.",
     );
     expect(screen.queryByRole("button", { name: /restore/i })).not.toBeInTheDocument();
   });

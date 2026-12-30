@@ -158,7 +158,6 @@ describe("when the list takes no change", () => {
     expect(isPersonalListComputer({ kind: "remote", state: "ready" })).toBe(true);
     expect(isPersonalListComputer({ kind: "remote", state: "stale" })).toBe(true);
     expect(isPersonalListComputer({ kind: "remote", state: "unavailable" })).toBe(true);
-    expect(isPersonalListComputer({ kind: "remote", state: "ready", through: "hub" })).toBe(false);
     expect(isPersonalListComputer({ kind: "remote", state: "unauthorized" })).toBe(false);
     expect(isPersonalListComputer({ kind: "local", state: "ready" })).toBe(false);
   });

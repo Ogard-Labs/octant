@@ -1,4 +1,4 @@
-// What this host can say about a provider account, for hub-started sign-in. It
+// What this host can say about a provider account, for a sign-in another computer asks for. It
 // only reads: it asks the provider registry whether the provider's own app is
 // signed in, the same probe Settings' "check the connection" runs. It never runs
 // a sign-in, never reads a token, and a probe that cannot answer counts as

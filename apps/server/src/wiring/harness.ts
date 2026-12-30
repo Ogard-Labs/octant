@@ -10,7 +10,6 @@ import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
 import { configureSandboxNetworkSnapshot } from "../process/sandboxRuntimePolicy";
 import { listServerProjectListeners } from "../serverProjects/serverProjectListeners";
 import { proxiedLaunchEnvironment } from "../process/proxiedNetworkEgress";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { activeSandboxPolicy, configureSandboxToolNetwork } from "../process/sandboxRuntimePolicy";
 import { RemoteSetupChecks } from "../serverProjects/remoteSetupChecks";
 import { createRemoteSetupCheckRoutes } from "../serverProjects/remoteSetupCheckRoutes";
@@ -280,17 +279,13 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "folderTurnProjection"
   > &
   Pick<AgentRunsWiring, "spendCeiling"> &
-  Pick<WorkspaceWiring, "projectService"> & {
-    /** The member's Act item for its hub, bound by the hub side after this is built. */
-    readonly hubActScopeSlot: HubActScopeSlot;
-  };
+  Pick<WorkspaceWiring, "projectService">;
 
 export function wireHarness(deps: HarnessDependencies) {
   const {
     readWindowReach,
     hostDrain,
     threadSecrets,
-    hubActScopeSlot,
     resolveThreadStrict,
     resolveProjectStrict,
     safeNetworkStore,
@@ -989,8 +984,6 @@ export function wireHarness(deps: HarnessDependencies) {
   };
   const nativeHarnessSessionRoutes = createNativeHarnessSessionRouteHandler({
     mayAnswerChildFromDevice: agentRunInteractions.mayAnswerFromDevice,
-    hubActScope: hubActScopeSlot.current,
-    threadProjectId,
     answeredElsewhere: turnsAnsweredElsewhere.mark,
     onPersonWrote: (threadId) => deps.liveTurns.personWrote(threadId),
     windowAuthorityStore,

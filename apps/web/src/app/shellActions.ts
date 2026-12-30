@@ -1,7 +1,6 @@
 import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
-import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type {
   CodeBoardQuery,
@@ -179,7 +178,7 @@ export type ShellActions = {
   readonly mergeProjectPullRequest: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestMergeOutcome>;
   readonly moveCheckoutThread: CheckoutThreadController["moveThread"];
   readonly moveProject: ProjectController["move"];
   /**

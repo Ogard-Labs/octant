@@ -86,6 +86,7 @@ export interface ShellSettingsSurfaceProps {
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   readonly onDeepLinkApplied: () => void;
   readonly onResetLayout: () => void | Promise<boolean>;
+  readonly onUndoLayoutReset?: () => Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | void;
@@ -162,8 +163,6 @@ export interface ShellSettingsSurfaceProps {
   readonly extensionClient: ExtensionClient;
   /** Project names by Project id, to head the remembered tool approvals. */
   readonly projectNames?: ReadonlyMap<string, string>;
-  /** The checkout and folder Projects, which the hub grant's Act item can name. */
-  readonly actProjectNames?: ReadonlyMap<string, string>;
 }
 
 export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
@@ -187,9 +186,6 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             ? {}
             : { pickWorktreeFolder: props.pickWorktreeFolder })}
           {...(props.projectNames === undefined ? {} : { projectNames: props.projectNames })}
-          {...(props.actProjectNames === undefined
-            ? {}
-            : { actProjectNames: props.actProjectNames })}
           {...(props.pickLocalPluginFolder === undefined
             ? {}
             : { pickLocalPluginFolder: props.pickLocalPluginFolder })}
@@ -204,6 +200,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.lastPage === undefined ? {} : { lastPage: props.lastPage })}
           onDeepLinkApplied={props.onDeepLinkApplied}
           onResetLayout={props.onResetLayout}
+          {...(props.onUndoLayoutReset === undefined
+            ? {}
+            : { onUndoLayoutReset: props.onUndoLayoutReset })}
           onResetNativeBounds={props.onResetNativeBounds}
           onSearchChange={props.onSearchChange}
           onSettingsChange={props.onSettingsChange}

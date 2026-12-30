@@ -1,12 +1,8 @@
-// A paired computer's half of a port forward (slice 10 of hub and spokes): one
-// port on this computer's own loopback, reached as raw TCP by a paired device
-// for an hour, through that device's proxy session. A device its own person
-// paired may name any port. A device only the hub introduced names a running
-// server of a thread in a Project the member's Act item names, and both the
-// Act item and that server's hold on the port are read again at every
-// connection (maintainer decision, 2026-11-21). Each connection the device
-// opens is a WebSocket carrying binary frames, bridged here to
-// `127.0.0.1:<port>`. The forward is journaled opened and closed with the
+// A paired computer's half of a port forward: one port on this computer's own
+// loopback, reached as raw TCP by a paired device for an hour, through that
+// device's proxy session. A device its own person paired may name any port; an
+// unproved device may forward none. Each connection the device opens is a
+// WebSocket carrying binary frames, bridged here to `127.0.0.1:<port>`. The forward is journaled opened and closed with the
 // device and the port (and, for a thread's server, the thread and Project),
 // never an address or what travels.
 
@@ -47,7 +43,6 @@ import {
   type RemoteServerGrantSource,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { Journal } from "../persistence/journal";
 import type { RemoteThreadServerObservation } from "./remoteServerGrantService";
 import {
@@ -72,14 +67,13 @@ export const FORWARD_WRITE_BUDGET_BYTES = 8 * 1024 * 1024;
 /**
  * Who asks for a forward, read from this computer's own record of the device
  * and session: a device its person paired at Full, one they paired at Approve
- * and steer (a thread's running server only, with no hub Act item over it), a
- * device only the hub introduced (any other device session that is no agent
- * grant's), or an agent grant.
+ * and steer (a thread's running server only), a device whose pairing by that
+ * person nothing here proves, or an agent grant.
  */
 export type RemotePortForwardAsker =
   | "host-person"
   | "steering-device"
-  | "hub-introduced"
+  | "unproved-device"
   | "agent-grant";
 
 /**
@@ -99,7 +93,6 @@ interface LiveForward {
   readonly sessionIdDigest: string;
   readonly port: number;
   readonly expiresAt: number;
-  readonly asker: Exclude<RemotePortForwardAsker, "agent-grant">;
   /** The thread's listed server the port was taken from; absent for a port the person picked. */
   readonly server?: {
     readonly source: RemoteServerGrantSource;
@@ -130,11 +123,6 @@ export interface RemotePortForwardServiceOptions {
   readonly randomBytes?: (size: number) => Uint8Array;
   /** Opens a TCP connection to this computer's loopback; tests stand one in. */
   readonly connect?: (port: number) => Socket;
-  /**
-   * The member's Act item for its hub, read at each open and connection. While
-   * none is bound, a device the hub introduced forwards nothing.
-   */
-  readonly hubActScope?: () => HubActScopePort | undefined;
   /** A checkout thread's Project from this computer's own record; undefined for one it does not hold. */
   readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
@@ -149,11 +137,10 @@ export class RemotePortForwardService {
 
   /**
    * Opens a forward. A device this computer's own person paired may name any
-   * port, or a thread's listed server. A device only the hub introduced must
-   * name a thread's listed server, in a Project the member's Act item names,
-   * and the port is the one the host sees that server hold. An agent grant,
-   * every other case, and a device or host at its limit are refused with a
-   * sentence.
+   * port, or a thread's listed server. One they paired at Approve and steer must
+   * name a thread's listed server, and the port is the one this computer sees
+   * that server hold. An agent grant, any other device, and a device or
+   * computer at its limit are refused with a sentence.
    */
   async open(input: {
     readonly deviceId: string;
@@ -178,10 +165,16 @@ export class RemotePortForwardService {
     if (asker === "agent-grant") {
       return refused("not-the-person", "An agent grant cannot forward this computer's ports.");
     }
+    if (asker === "unproved-device") {
+      return refused(
+        "not-the-person",
+        "Only a device this computer's own person paired can forward its ports.",
+      );
+    }
     let port: number;
     let server: LiveForward["server"];
     if ("source" in request) {
-      const resolved = await this.#resolveServer(asker, request.source, input);
+      const resolved = await this.#resolveServer(request.source, input);
       if (resolved.kind === "refused") return refused(resolved.reason, resolved.message);
       port = resolved.port;
       server = {
@@ -189,12 +182,10 @@ export class RemotePortForwardService {
         threadId: resolved.threadId,
         projectId: resolved.projectId,
       };
-    } else if (asker === "hub-introduced" || asker === "steering-device") {
+    } else if (asker === "steering-device") {
       return refused(
         "source-required",
-        asker === "hub-introduced"
-          ? "A device the hub introduced can forward only a running server of a thread, not a port it names."
-          : "This device's access level forwards only a running server of a thread, not a port it names.",
+        "This device's access level forwards only a running server of a thread, not a port it names.",
       );
     } else {
       port = request.port;
@@ -226,7 +217,6 @@ export class RemotePortForwardService {
       sessionIdDigest: input.sessionIdDigest,
       port,
       expiresAt: this.#options.now() + REMOTE_PORT_FORWARD_LIFETIME_MS,
-      asker,
       ...(server === undefined ? {} : { server }),
       cut: new AbortController(),
       connections: 0,
@@ -259,7 +249,6 @@ export class RemotePortForwardService {
    * and its Project from this computer's own record, or why it is refused.
    */
   async #resolveServer(
-    asker: Exclude<RemotePortForwardAsker, "agent-grant">,
     source: RemoteServerGrantSource,
     input: { readonly observeServer?: ObserveForwardedServer; readonly signal?: AbortSignal },
   ): Promise<
@@ -271,13 +260,6 @@ export class RemotePortForwardService {
       }
     | { readonly kind: "refused"; readonly reason: ForwardRefusal; readonly message: string }
   > {
-    // The Act item before the listing for a named thread: a device the item
-    // does not cover there learns nothing about which servers run in it.
-    if (asker === "hub-introduced" && source.surface === "local-servers") {
-      const refusal = this.#actRefusal(this.#options.threadProjectId?.(source.threadId));
-      if (refusal !== undefined)
-        return { kind: "refused", reason: "outside-act", message: refusal };
-    }
     if (input.observeServer === undefined) {
       return { kind: "refused", reason: "unavailable", message: SERVER_REFUSAL_COPY.unavailable };
     }
@@ -298,46 +280,19 @@ export class RemotePortForwardService {
         message: SERVER_REFUSAL_COPY["thread-unreadable"],
       };
     }
-    if (asker === "hub-introduced") {
-      const refusal = this.#actRefusal(projectId);
-      if (refusal !== undefined)
-        return { kind: "refused", reason: "outside-act", message: refusal };
-    }
     return { kind: "resolved", port: observed.port, threadId: observed.threadId, projectId };
   }
 
   /**
-   * The sentence refusing a device the hub introduced in a Project, or
-   * undefined when Act allows it. A computer in no hub keeps its own rule for
-   * such a device, which forwards nothing, so no hub refuses too.
-   */
-  #actRefusal(projectId: string | undefined): string | undefined {
-    const scope = this.#options.hubActScope?.();
-    const decision = scope?.decide(projectId ?? "");
-    if (decision === undefined || decision.status === "not-in-a-hub") {
-      return "This computer is in no hub, so a device the hub introduced cannot forward ports here.";
-    }
-    return hubActRefusal(scope, projectId, "forward");
-  }
-
-  /**
    * Whether a forward of a thread's server may carry one more connection: the
-   * Act item still names the thread's Project for a device the hub
-   * introduced, and the thread's server still holds the forwarded port. A
-   * forward that fails either is closed, with the reason journaled.
+   * thread's server still holds the forwarded port. A forward that fails this
+   * is closed, with the reason journaled.
    */
   async #confirmServer(
     forward: LiveForward,
     server: NonNullable<LiveForward["server"]>,
     input: { readonly observeServer?: ObserveForwardedServer; readonly signal?: AbortSignal },
   ): Promise<"held" | "closed" | "unavailable"> {
-    const actHolds = () =>
-      forward.asker !== "hub-introduced" ||
-      this.#actRefusal(this.#options.threadProjectId?.(server.threadId)) === undefined;
-    if (!actHolds()) {
-      this.#close(forward, "outside-act");
-      return "closed";
-    }
     if (input.observeServer === undefined) return "unavailable";
     const observed = await input.observeServer(server.source, input.signal);
     if (this.#forwards.get(String(forward.forwardId)) !== forward) return "closed";
@@ -348,11 +303,6 @@ export class RemotePortForwardService {
       observed.port !== forward.port
     ) {
       this.#close(forward, "server-gone");
-      return "closed";
-    }
-    // The item is read again after the look, which may have taken a while.
-    if (!actHolds()) {
-      this.#close(forward, "outside-act");
       return "closed";
     }
     return "held";

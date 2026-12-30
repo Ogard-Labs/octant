@@ -20,10 +20,13 @@ import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { DirectComputerLinks } from "./directComputerLinks";
 import { readDirectMessage, sendDirectMessage, type DirectServiceLink } from "./directServiceLink";
 import type { HubPushHandoffPort } from "./hubPushTransport";
-import { handoffTimeoutMs } from "./pushService";
-import type { SpokePushService } from "./spokePushService";
+import { HUB_LINK_REQUEST_TIMEOUT_MS } from "./hubLink";
 
 const path = "/api/computers/push";
+/** What the phone's own platform may take to answer. */
+const PLATFORM_TIMEOUT_MS = 10_000;
+/** The offer waits while the sender claims it back, sends it to the phone's platform, and answers. */
+const HANDOFF_TIMEOUT_MS = HUB_LINK_REQUEST_TIMEOUT_MS + PLATFORM_TIMEOUT_MS + 8_000;
 type Peer = NonNullable<ReturnType<DirectComputerLinks["pushPeer"]>>;
 const response = (data: unknown) =>
   Response.json(data, { headers: { "cache-control": "no-store" } });
@@ -44,11 +47,10 @@ export function createDirectPush(
     >;
     /** Only the plain send: a Live Activity channel is never another computer's to use. */
     readonly sender: Pick<DirectPushSender, "send">;
-    readonly legacy: Pick<SpokePushService, "granted" | "hand">;
     readonly readHeldSecrets: () => Promise<HeldSecretSnapshot>;
   },
 ) {
-  const { links, local, legacy } = options;
+  const { links, local } = options;
   const recent = new Map<string, readonly number[]>();
   // Only a signed callback from the selected sender can consume a live offer.
   // A lost response after that point is ambiguous, so it must not trigger fallback.
@@ -66,18 +68,17 @@ export function createDirectPush(
     return id ? links.pushPeer(id) : undefined;
   };
   const handoff: HubPushHandoffPort = {
-    granted: () => !!links.pushSender() || legacy.granted(),
+    granted: () => !!links.pushSender(),
     async hand(delivery, current = () => true) {
       const peer = selected();
-      if (!peer) return legacy.hand(delivery, current);
+      if (!peer) return { status: "not-handed" };
       if (
         hostOf(delivery) !== String(options.identity().hostId) ||
         Buffer.byteLength(JSON.stringify(delivery)) > HUB_PUSH_BODY_MAX_BYTES
       )
         return { status: "declined", kind: "malformed" };
       const id = randomUUID();
-      const timeout = handoffTimeoutMs();
-      pending.set(id, { peer, current, delivery, until: options.now() + timeout });
+      pending.set(id, { peer, current, delivery, until: options.now() + HANDOFF_TIMEOUT_MS });
       try {
         const result = await sendDirectMessage(
           options,
@@ -85,7 +86,7 @@ export function createDirectPush(
           path,
           { kind: "offer", id, platform: delivery.platform },
           1024,
-          timeout,
+          HANDOFF_TIMEOUT_MS,
         );
         if (!pending.has(id) && result?.ok) {
           const answer = decodeHubPushAnswer(await result.json());
@@ -108,15 +109,15 @@ export function createDirectPush(
   };
   async function status(): Promise<RemotePushStatusV1> {
     const peer = selected();
-    if (!peer) return local.pushStatusForPhone(legacy.granted());
+    if (!peer) return local.pushStatusForPhone();
     let remote: RemotePushStatusV1 | undefined;
     try {
       const answer = await sendDirectMessage(options, peer, path, { kind: "status" }, 1024);
       if (answer?.ok) remote = decodeRemotePushStatusV1(await answer.json());
     } catch {
-      return local.pushStatusForPhone(false);
+      return local.pushStatusForPhone();
     }
-    const own = await local.pushStatusForPhone(false);
+    const own = await local.pushStatusForPhone();
     if (!peer.current() || remote?.status !== "available" || !remote.platforms) return own;
     if (own.status !== "available") return remote;
     return {

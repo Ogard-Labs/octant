@@ -10,7 +10,6 @@ import type {
   NightlyOctantImportPreview,
   NightlyInstallState,
 } from "@octant/contracts/app-updates";
-import type { DesktopOwnerUnlockPort } from "@octant/client-runtime";
 import type { NativeMenuRequest, NativeMenuOutcome } from "@octant/contracts/shell";
 import type { AgentAccessCommand } from "@octant/contracts";
 
@@ -29,6 +28,8 @@ import type {
   AttentionNotificationRequest,
   BackgroundHostChange,
   BackgroundHostState,
+  BackupRestoreOutcome,
+  BackupRestoreState,
   BoundProjectType,
   DataFolderChoice,
   DataFolderMoveStart,
@@ -59,8 +60,6 @@ import type {
   ForgetPairedComputerOutcome,
   HostCapabilities,
   KeepAwakeStatus,
-  HubWindowIntroductionOutcome,
-  HubWindowIntroductionRequest,
   LocalPluginFolderPickerResult,
   MenuBarNavigatorStatus,
   MenuBarOpenThread,
@@ -99,6 +98,8 @@ export type {
   AttentionNotificationRequest,
   BackgroundHostChange,
   BackgroundHostState,
+  BackupRestoreOutcome,
+  BackupRestoreState,
   DataFolderChoice,
   DataFolderMoveStart,
   DataFolderRefusal,
@@ -252,17 +253,6 @@ export interface PairedComputerRelayBridge {
 }
 
 /**
- * The hub's other members as this desktop window's computers. Present only in
- * the desktop app: main asks this computer's host to have the hub list the
- * window as a guest, and keeps the pins of the members the host names.
- */
-export interface HubComputersBridge {
-  readonly introduceWindowToHub: (
-    request: HubWindowIntroductionRequest,
-  ) => Promise<HubWindowIntroductionOutcome>;
-}
-
-/**
  * The person's own computers, added through Octant Connect without a pairing
  * code. Main keeps the pin from that computer's signed answer; the rest of it
  * is read here with the contract's decoder. Desktop app only.
@@ -364,45 +354,15 @@ export function remoteAccessAdministrationOf(
   };
 }
 
-/** What a window asks of this host's hub role, hub membership and Octant Connect sign-in. */
+/** What a window asks of this host's computer links, public entrance and Octant Connect sign-in. */
 export type HubAdministrationOperation =
   | "computer-links"
   | "status"
   | "usage"
-  | "enable"
-  | "disable"
-  | "join-code"
-  | "remove"
-  | "join"
-  | "join-finish"
-  | "grant"
-  | "leave"
-  | "owners-add"
-  | "owners-remove"
-  | "owners-unlock-requirement"
-  | "window-note"
-  | "confirm-new-members"
-  | "paired-merge-unlock"
-  | "owner-approval-answer-unlock"
-  | "confirm-member"
-  | "alert-dismiss"
-  | "alert-remove"
   | "certificate-status"
   | "certificate"
-  | "standby-order"
-  | "promote"
-  | "wake"
-  | "act-projects"
-  | "read-threads"
-  | "peer-read-threads"
-  | "peer-thread-actions"
-  | "peer-grant-level"
-  | "accept-thread-actions"
-  | "wake-hardware-address"
-  | "push"
   | "public"
   | "public-funnel"
-  | "public-standby"
   | "webhook-create"
   | "webhook-secret"
   | "webhook-rotate"
@@ -427,7 +387,6 @@ export type HubAdministrationOperation =
   | "provision-withdraw"
   | "provision-apply"
   | "provision-dismiss"
-  | "provision-auto-apply"
   | "sign-in-ask"
   | "sign-in-accept"
   | "sign-in-decline"
@@ -504,29 +463,6 @@ export interface ProviderDeviceSignInBridge {
   ) => Promise<{ readonly status: number; readonly body: unknown }>;
 }
 
-/**
- * A Mac owner device's unlock key (Touch ID or the account password). The
- * desktop makes the key and returns only its public half, signs one owner
- * unlock challenge, and forgets the key. Absent outside the desktop app.
- */
-export type OwnerUnlockBridge = DesktopOwnerUnlockPort;
-
-/** The Mac's unlock key when this window is a desktop window, else nothing. */
-export function ownerUnlockOf(bridge: OctantHostBridge | undefined): OwnerUnlockBridge | undefined {
-  if (
-    bridge?.ownerUnlockMakeKey === undefined ||
-    bridge.ownerUnlockSign === undefined ||
-    bridge.ownerUnlockForgetKey === undefined
-  ) {
-    return undefined;
-  }
-  return {
-    ownerUnlockMakeKey: bridge.ownerUnlockMakeKey,
-    ownerUnlockSign: bridge.ownerUnlockSign,
-    ownerUnlockForgetKey: bridge.ownerUnlockForgetKey,
-  };
-}
-
 export type SupportBundleSaveResult =
   | { readonly kind: "cancelled" }
   | { readonly kind: "saved"; readonly fileName: string };
@@ -541,12 +477,10 @@ export interface OctantHostBridge
     Partial<RemoteAccessAdministrationBridge>,
     Partial<PairedComputersBridge>,
     Partial<PairedComputerRelayBridge>,
-    Partial<HubComputersBridge>,
     Partial<ConnectComputersBridge>,
     Partial<HubAdministrationBridge>,
     Partial<AgentAccessAdministrationBridge>,
-    Partial<ProviderDeviceSignInBridge>,
-    Partial<OwnerUnlockBridge> {
+    Partial<ProviderDeviceSignInBridge> {
   /** Isolated, in-memory browser for one verified local SSH attachment. */
   readonly openSshHostSessionBrowser?: (request: {
     readonly port: number;
@@ -793,6 +727,10 @@ export interface OctantHostBridge
   readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
   /** Moves the folder the last move copied from to the Trash. */
   readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
+  /** Whether Settings can put a backup back on this computer; absent on a client of another host. */
+  readonly readBackupRestore?: () => Promise<BackupRestoreState>;
+  /** Stops the host, puts the newest backup back and starts the host again; every window reloads. */
+  readonly restoreBackup?: () => Promise<BackupRestoreOutcome>;
   /**
    * Shows the data folder in Finder; macOS only. It takes no folder: the
    * desktop main process shows the one it runs on.

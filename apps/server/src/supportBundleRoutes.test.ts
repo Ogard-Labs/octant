@@ -276,7 +276,7 @@ describe("support bundle routes", () => {
     ).toMatchObject({ count: 0 });
   });
 
-  it("refuses a restricted device, a hub-introduced device, a device below Full and an agent grant", async () => {
+  it("refuses a restricted device, an unproved device, a device below Full and an agent grant", async () => {
     const { deviceRoutes, builds } = setup();
     const refused = [
       devicePrincipal(),

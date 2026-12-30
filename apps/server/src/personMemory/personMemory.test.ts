@@ -685,7 +685,7 @@ describe("who person memory reaches", () => {
     // A child with tools disabled gets no search tool.
     expect(access.childToolsFor(lead, { tools: false })).toBeUndefined();
 
-    // A child delegated from a hub-introduced device or unknown scope gets neither block nor tool.
+    // A child delegated from an unproved device or unknown scope gets neither block nor tool.
     for (const restrictedWindow of [HUB_DEVICE, undefined]) {
       expect(access.childBlockFor({ ...lead, windowId: restrictedWindow })).toBeUndefined();
       expect(

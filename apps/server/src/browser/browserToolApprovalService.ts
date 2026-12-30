@@ -91,7 +91,7 @@ interface BrowserToolApprovalServiceOptions {
    */
   readonly isLocalWindow?: (windowId: WindowId) => boolean;
   /**
-   * Whether a paired device scope is restricted (hub-introduced or agent grant)
+   * Whether a paired device scope is restricted (unproved or agent grant)
    * rather than paired by the host's own person. Absent, every non-local device
    * scope is treated as restricted.
    */
@@ -323,7 +323,7 @@ export class BrowserToolApprovalService {
     // profile; it never becomes a
     // remembered grant to open the origin. A device the host's own person
     // paired acts as the person, so its answer is remembered as a window's
-    // is; a restricted or hub-introduced device's covers this one transfer.
+    // is; a restricted or unproved device's covers this one transfer.
     const direction =
       pending.view.upload !== undefined
         ? "upload"
@@ -384,7 +384,7 @@ export class BrowserToolApprovalService {
    * host scope.
    */
   #answerableBy(pending: PendingApproval, windowId: WindowId): boolean {
-    // A hub-introduced or restricted device neither sees nor answers a
+    // An unproved or restricted device neither sees nor answers a
     // signed-in profile or script approval. A device the host's own person
     // paired acts as the person and sees and answers profile site approvals
     // and sign-in cards for every thread it can open.

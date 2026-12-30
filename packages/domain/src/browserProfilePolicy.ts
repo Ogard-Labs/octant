@@ -98,7 +98,7 @@ export type BrowserProfileCaller =
   | "person"
   /** A device the host's own person paired; acts as the person on profile pages. */
   | "person-paired-device"
-  /** A hub-introduced or restricted remote device. */
+  /** An unproved or restricted remote device. */
   | "remote-device"
   /** A routine, goal loop, or subagent turn: nobody is at the machine. */
   | "unattended"

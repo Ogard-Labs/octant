@@ -16,7 +16,6 @@ import { visitorViewer } from "./visitorViewer";
 
 const SPOKE = "11111111-1111-4111-8111-111111111111" as HubMemberId;
 const HUB = "22222222-2222-4222-8222-222222222222";
-const STANDBY = "33333333-3333-4333-8333-333333333333";
 const NOW = 1_800_000_000_000;
 
 function memoryState(initial: HubState = {}): HubStatePort {
@@ -92,7 +91,6 @@ function world(spokeReachable = () => true) {
   return {
     spoke,
     hub: makeHub(HUB),
-    standby: makeHub(STANDBY),
     records,
     waitForApproval: () => {
       thread = "waiting";
@@ -173,7 +171,7 @@ async function shareComment(context: ReturnType<typeof world>) {
   return { linkId: link.linkId, secret: link.url.split("#k=")[1] ?? "" };
 }
 
-describe("visitor links on the hub", () => {
+describe("visitor links at the public entrance", () => {
   it("opens with the secret, then streams the thread to the browser that opened it", async () => {
     const context = world();
     const link = await shareComment(context);
@@ -224,12 +222,12 @@ describe("visitor links on the hub", () => {
     expect(second.status).toBe(403);
   });
 
-  it("a revoked link stops on the next fetch, on the hub and the standby", async () => {
+  it("a revoked link stops on the next fetch", async () => {
     const context = world();
     const link = await shareComment(context);
     const visitor = browser();
     await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    const stream = await call(context.standby, "visitor-stream", link.linkId, visitor);
+    const stream = await call(context.hub, "visitor-stream", link.linkId, visitor);
     expect(stream.status).toBe(200);
     if (!(stream.body instanceof ReadableStream)) throw new Error("no stream");
     const reader = stream.body.getReader();
@@ -241,11 +239,11 @@ describe("visitor links on the hub", () => {
       'event: end\ndata: {"reason":"revoked"}\n\n',
     );
     expect((await reader.read()).done).toBe(true);
-    expect(context.standby.status()).toMatchObject({ streams: 0, grants: 0 });
+    expect(context.hub.status()).toMatchObject({ streams: 0, grants: 0 });
     expect((await call(context.hub, "visitor-stream", link.linkId, visitor)).status).toBe(404);
   });
 
-  it("rechecks each link when the spoke returns before its new grants reach the standby", async () => {
+  it("rechecks each link when its owner answers again before the new grants arrive", async () => {
     let reachable = true;
     const context = world(() => reachable);
     const stopped = await shareComment(context);
@@ -255,18 +253,18 @@ describe("visitor links on the hub", () => {
       const opened = await call(context.hub, "visitor-open", linkId, visitor, { secret });
       expect(opened.status).toBe(200);
     }
-    const read = (id: string) => call(context.standby, "visitor-stream", id, visitor);
+    const read = (id: string) => call(context.hub, "visitor-stream", id, visitor);
     reachable = false;
     await context.spoke.stop(stopped.linkId);
     context.edit();
-    expect(context.standby.status().grants).toBe(2);
+    expect(context.hub.status().grants).toBe(2);
     expect((await read(kept.linkId)).status).toBe(503);
 
     reachable = true;
     expect((await read(stopped.linkId)).status).toBe(410);
     expect(await firstEvent(await read(kept.linkId))).toContain("Edit 1");
     await context.spoke.look();
-    expect(context.standby.heldGrants().map(({ grant }) => grant.linkId)).toEqual([kept.linkId]);
+    expect(context.hub.heldGrants().map(({ grant }) => grant.linkId)).toEqual([kept.linkId]);
   });
 
   it("keeps and journals nothing for a grant list that matches the one it holds", async () => {
@@ -280,14 +278,14 @@ describe("visitor links on the hub", () => {
     expect(received()).toBe(before);
     expect(context.hub.heldGrants()).toEqual(held);
 
-    // A spoke without Public sends an empty list whenever the roster moves.
+    // An empty list, and the same one again.
     context.hub.receiveGrants(SPOKE, { grants: [] });
     expect(received()).toBe(before + 1);
     context.hub.receiveGrants(SPOKE, { grants: [] });
     expect(received()).toBe(before + 1);
   });
 
-  it("names its public origin to a spoke only while visitor links are on and it reads as an origin", async () => {
+  it("names its public origin only while visitor links are on and it reads as an origin", async () => {
     let origin: string | undefined = "https://octant.example.com";
     const hub = new HubVisitorService({
       state: memoryState(),
@@ -308,7 +306,7 @@ describe("visitor links on the hub", () => {
     expect(answered()).toEqual({ status: "recorded", count: 0 });
   });
 
-  it("names no public origin to a spoke while remote access is paused", async () => {
+  it("names no public origin while remote access is paused", async () => {
     let paused = false;
     const origin = "https://octant.example.com";
     const hub = new HubVisitorService({
@@ -330,7 +328,7 @@ describe("visitor links on the hub", () => {
     expect(answered()).toEqual({ status: "recorded", count: 0, publicOrigin: origin });
   });
 
-  it("the spoke binds no browser that a hub names without the link's secret", async () => {
+  it("binds no browser named without the link's secret", async () => {
     const context = world();
     const link = await shareComment(context);
     const forged = context.spoke.fetch(
@@ -429,7 +427,7 @@ describe("visitor links on the hub", () => {
     expect(context.hub.status().streams).toBe(0);
   });
 
-  it("answers every visitor route 404 while the hub's visitor switch is off", async () => {
+  it("answers every visitor route 404 while the visitor switch is off", async () => {
     const context = world();
     await context.hub.setEnabled(false, { kind: "local-window" });
     expect(context.hub.handlers()).toEqual({});

@@ -130,39 +130,8 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it.each([
-    ["Act as hub", "hub-role"],
-    ["Wake service", "hub-wake-service"],
-    ["Owner unlock before a phone or browser merges", "hub-paired-merge-unlock"],
-    ["Owner unlock for each approval answer", "hub-owner-approval-answer-unlock"],
-    ["Confirm new members", "hub-confirm-new-members"],
-    ["Push sender", "hub-push-sender"],
-    ["Offers and proposals", "hub-offers"],
-    ["Apply offers automatically", "hub-auto-apply"],
-  ])("leaves %s, a row of an existing group, to links and out of search", (label, setting) => {
-    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(sections, capabilities, label)).not.toContainEqual(
-      expect.objectContaining({ settingId: setting }),
-    );
-    expect(
-      resolveDeepLink(octantSettingsRegistry, capabilities, {
-        section: "remote-access",
-        setting,
-      })?.settingId,
-    ).toBe(setting);
-  });
-
-  it("finds Computers & devices, and no row of a group there, by the word hub", () => {
-    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(
-      searchSettings(sections, capabilities, "hub").filter(
-        (result) => result.sectionId === "remote-access",
-      ),
-    ).toEqual([expect.objectContaining({ kind: "section" })]);
-  });
-
   it.each(["wake on lan", "ask to sign in"])(
-    "finds Computers & devices by “%s”, which linked computers offer without a group",
+    "finds Computers & devices by “%s”, which linked computers offer",
     (query) => {
       const sections = listAvailableSections(octantSettingsRegistry, capabilities);
       expect(searchSettings(sections, capabilities, query)).toContainEqual(
@@ -187,7 +156,6 @@ describe("octantSettingsRegistry", () => {
   it.each([
     ["Public entrance", "hub-public-entrance"],
     ["Tailscale Funnel", "hub-public-entrance"],
-    ["Serve the public entrance", "hub-public-entrance"],
     ["Visitor links", "hub-visitor-links"],
     ["Webhook endpoints", "hub-webhook-endpoints"],
     ["Device relay", "hub-device-relay"],
@@ -390,7 +358,7 @@ describe("octantSettingsRegistry", () => {
       "public-links",
       "sync-store",
       "placement-enabled",
-      "hub-role",
+      "remote-listener",
     ]);
   });
 
@@ -1346,7 +1314,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "agent-access-code",
   "agent-access-edit",
   "agent-access-sign-in-code",
-  "browser-hub-joined",
   // Steps of one Octant Connect sign-in, and questions it asks only at times:
   // search lands on the address above them, or on Sync my profile.
   "connect-email",
@@ -1373,7 +1340,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "sync-restore",
   // The public entrance's choices, found through its switch's row.
   "hub-public-funnel",
-  "hub-public-standby",
   // The code field inside Pair a device, found through that row.
   "remote-pairing-code",
   // The pairing link's network, found through the Pairing link row under it.
@@ -1500,7 +1466,6 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "placement-link-*": "placement-project",
   "person-memory-sync-computer-*": "person-memory-sync-computer",
   "agent-grant-*": "agent-access",
-  "hub-auto-apply-*": "hub-auto-apply",
   "sync-approver-*": "sync-members",
   "sync-connect-computer-*": "sync-connect",
   "sync-join-request-*": "sync-members",

@@ -441,6 +441,35 @@ export interface CoordinatorAfterWorkerFact {
   readonly lifecycle: string;
   readonly settled: boolean;
   readonly branchIntent?: string;
+  /**
+   * Set when the host knows this prerequisite can never settle, and why: its
+   * thread was deleted or moved to another Project, its proposal was declined,
+   * or its queued start ended without a worker. Work named after it is
+   * refused with that reason instead of waiting for good.
+   */
+  readonly ended?: CoordinatorAfterEnded;
+  /** The prerequisite's title, when the host has one, for the refusal text. */
+  readonly title?: string;
+}
+
+export type CoordinatorAfterEnded = "deleted" | "moved" | "declined" | "not-started";
+
+function afterEndedMessage(
+  reference: string,
+  worker: CoordinatorAfterWorkerFact & { readonly ended: CoordinatorAfterEnded },
+): string {
+  const name =
+    worker.title === undefined ? `Worker ${reference}` : `"${worker.title}" (${reference})`;
+  switch (worker.ended) {
+    case "deleted":
+      return `${name} was deleted, so work cannot run after it.`;
+    case "moved":
+      return `${name} moved to another Project, so work here cannot run after it.`;
+    case "declined":
+      return `${name} was declined, so work cannot run after it.`;
+    case "not-started":
+      return `${name} never started, so work cannot run after it.`;
+  }
 }
 
 export type CoordinatorAfterDecision =
@@ -506,6 +535,13 @@ export function validateCoordinatorAfter(input: {
         status: "refused",
         reason: "policy",
         message: `after may only name workers started by this coordinator (${reference} is unknown).`,
+      };
+    }
+    if (worker.ended !== undefined) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: afterEndedMessage(reference, { ...worker, ended: worker.ended }),
       };
     }
     if (worker.lifecycle === "archived" && !worker.settled) {

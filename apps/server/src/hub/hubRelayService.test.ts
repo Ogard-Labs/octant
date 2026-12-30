@@ -1,12 +1,13 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { decodeRelayAddress, relayAdmissionPayload } from "@octant/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubState, type HubStatePort } from "./hubStateStore";
 import { Schema } from "effect";
 
 const decodeHubState = Schema.decodeUnknownSync(HubState);
 import { HubRelayService, hubRelayAddress, type RelayTunnelEnd } from "./hubRelayService";
 import { startPublicEntrance } from "./publicEntrance";
+import { WebSocketEndpoint, type WebSocketLivenessOptions } from "../webSocketRelay";
 
 const HUB = "22222222-2222-4222-8222-222222222222";
 const HOST = "11111111-1111-4111-8111-111111111111";
@@ -34,16 +35,16 @@ function deviceKey() {
   };
 }
 
-async function relay(maxTunnels: number, members?: () => ReadonlyArray<string>) {
+async function relay(maxTunnels: number, liveness?: WebSocketLivenessOptions) {
   const pending: Array<(end: RelayTunnelEnd | undefined) => void> = [];
   const service = new HubRelayService({
     state: memoryState(),
     serving: () => true,
-    ...(members === undefined ? {} : { members }),
     hubMemberId: () => HUB,
     openTunnel: () => new Promise((resolve) => pending.push(resolve)),
     record: () => undefined,
     maxTunnels,
+    ...(liveness === undefined ? {} : { liveness }),
   });
   service.setEnabled(true, window);
   const entrance = await startPublicEntrance({
@@ -70,8 +71,11 @@ function connect(
 ): Promise<{ readonly closeCode: number | undefined; readonly socket: WebSocket }> {
   return new Promise((resolve) => {
     const socket = new WebSocket(url);
+    let answered = false;
     socket.addEventListener("message", (event: MessageEvent) => {
-      if (typeof event.data !== "string") return;
+      // Only the first text is the challenge; the relay says when it opened after it.
+      if (answered || typeof event.data !== "string") return;
+      answered = true;
       const challenge = JSON.parse(event.data) as { challenge: string; hubMemberId: string };
       socket.send(
         JSON.stringify({
@@ -106,6 +110,25 @@ describe("the hub's device relay", () => {
     const forged = { ...deviceKey(), spki: key.spki };
     const refused = await connect(url, forged);
     expect(refused.closeCode).toBe(4401);
+  });
+
+  it("watches both ends of a carried tunnel, so one that went silent is not held open", async () => {
+    const watched = vi.spyOn(WebSocketEndpoint.prototype, "enableLiveness");
+    const liveness = { pingIntervalMs: 1_000, pongTimeoutMs: 500 };
+    const { service, url, pending } = await relay(32, liveness);
+    const key = deviceKey();
+    service.receiveDevices(HOST, { fingerprints: [key.fingerprint] });
+    const admitted = await connect(url, key);
+    expect(watched).not.toHaveBeenCalled();
+    const farEnd = vi.fn();
+    pending[0]?.({
+      endpoint: { start: () => {}, send: () => {}, close: () => {}, enableLiveness: farEnd },
+      head: Buffer.alloc(0),
+    });
+    await vi.waitFor(() => expect(watched).toHaveBeenCalledExactlyOnceWith(liveness));
+    expect(farEnd).toHaveBeenCalledExactlyOnceWith(liveness);
+    admitted.socket.close();
+    watched.mockRestore();
   });
 
   it("holds at most the tunnel cap open at once", async () => {
@@ -144,49 +167,6 @@ describe("the hub's device relay", () => {
     service.receiveDevices(HOST, { fingerprints: [] });
     expect(await closed).toBe(1001);
     expect(service.status().tunnels).toBe(0);
-  });
-
-  it("a host the roster no longer lists keeps no relay, open or new", async () => {
-    let members: ReadonlyArray<string> = [HUB, HOST];
-    const { service, url } = await relay(32, () => members);
-    const key = deviceKey();
-    service.receiveDevices(HOST, { fingerprints: [key.fingerprint] });
-    const open = await connect(url, key);
-    expect(open.closeCode).toBeUndefined();
-    const closed = new Promise<number>((resolve) =>
-      open.socket.addEventListener("close", (event) => resolve(event.code)),
-    );
-    members = [HUB];
-    service.sweep();
-    expect(await closed).toBe(1001);
-    expect(service.status().hosts).toBe(0);
-    expect((await connect(url, key)).closeCode).not.toBeUndefined();
-  });
-
-  it("a former hub that joined another hub keeps its own hosts' keys, and prunes by its own roster once its role is back", () => {
-    let hubRole = true;
-    let members: ReadonlyArray<string> = [HUB, HOST];
-    const OTHER = "33333333-3333-4333-8333-333333333333";
-    const service = new HubRelayService({
-      state: memoryState(),
-      serving: () => hubRole,
-      members: () => members,
-      hubMemberId: () => HUB,
-      openTunnel: async () => undefined,
-      record: () => undefined,
-    });
-    service.setEnabled(false, window);
-    service.receiveDevices(HOST, { fingerprints: [deviceKey().fingerprint] });
-    // Its role off and a member of another hub, whose roster does not list HOST.
-    hubRole = false;
-    members = [OTHER, HUB];
-    service.sweep();
-    expect(service.status().hosts).toBe(1);
-    // Back as hub, with the relay switch still off, its own roster prunes again.
-    hubRole = true;
-    members = [HUB];
-    service.sweep();
-    expect(service.status().hosts).toBe(0);
   });
 
   it("saves and journals a host's device list only when it changes", () => {
@@ -270,14 +250,16 @@ describe("the hub's device relay", () => {
   it("releases tunnel slots and avoids unhandled rejections when admission throws unexpectedly", async () => {
     const key = deviceKey();
     const state = memoryState();
-    let failMembers = false;
+    let failRead = false;
     const service = new HubRelayService({
-      state,
-      serving: () => true,
-      members: () => {
-        if (failMembers) throw new Error("corrupt roster");
-        return [HUB, HOST];
+      state: {
+        load: () => {
+          if (failRead) throw new Error("unreadable state");
+          return state.load();
+        },
+        save: state.save,
       },
+      serving: () => true,
       hubMemberId: () => HUB,
       openTunnel: async () => undefined,
       record: () => undefined,
@@ -285,12 +267,13 @@ describe("the hub's device relay", () => {
     });
     service.setEnabled(true, window);
     service.receiveDevices(HOST, { fingerprints: [key.fingerprint] });
-    failMembers = true;
     const entrance = await startPublicEntrance({
       port: 0,
       role: () => "serve",
       handlers: () => {
         const handler = service.handler();
+        // What it holds cannot be read once the device is answering the challenge.
+        failRead = true;
         return handler === undefined ? {} : { relay: handler };
       },
     });
@@ -300,105 +283,81 @@ describe("the hub's device relay", () => {
     });
     const result = await connect(`ws://127.0.0.1:${entrance.port}/relay/v1`, key);
     expect(result.closeCode).toBe(4503);
+    failRead = false;
     expect(service.status().tunnels).toBe(0);
   });
 });
 
-describe("the relay address a hub hands its hosts", () => {
-  /** A hub whose own roster entry has the tailnet name, with its relay and entrance as given. */
-  function hubState(
-    entrance: HubState["publicEntrance"],
+describe("the relay address this computer tells its devices", () => {
+  const TAILNET_NAME = "mac-mini.tail1234.ts.net";
+  /** This computer, with its relay and entrance as given. */
+  function relayState(
+    entrance: Omit<NonNullable<HubState["publicEntrance"]>, "localHostId"> | undefined,
     relayOn = true,
-    listener: { readonly privateNames: string[]; readonly addresses: string[] } = {
-      privateNames: ["mac-mini.tail1234.ts.net"],
-      addresses: [],
-    },
   ): HubState {
     return decodeHubState({
-      hub: {
-        enabled: true,
-        members: [],
-        joinTickets: [],
-        roster: {
-          roster: {
-            sequence: 1,
-            members: [
-              {
-                memberId: HUB,
-                name: "Mac mini",
-                role: "hub",
-                identityKeyFingerprint: "f".repeat(64),
-                listenerPin: "e".repeat(64),
-                ...listener,
-                owner: false,
-              },
-            ],
-            standbyOrder: [],
-            failoverAfterSeconds: 60,
-          },
-          signedBy: { kind: "hub", memberId: HUB },
-          signature: "signature",
-        },
-      },
       relayHub: { enabled: relayOn, hosts: [] },
-      ...(entrance === undefined ? {} : { publicEntrance: entrance }),
+      ...(entrance === undefined ? {} : { publicEntrance: { ...entrance, localHostId: HUB } }),
     });
   }
 
   it("names its Funnel front on its own tailnet name and port", () => {
-    expect(hubRelayAddress(hubState({ enabled: true, funnel: { port: 443 } }), HUB)).toEqual({
+    expect(
+      hubRelayAddress(relayState({ enabled: true, funnel: { port: 443 } }), HUB, TAILNET_NAME),
+    ).toEqual({
       hubMemberId: HUB,
       relayUrl: "wss://mac-mini.tail1234.ts.net/relay/v1",
     });
     expect(
-      hubRelayAddress(hubState({ enabled: true, funnel: { port: 10000 } }), HUB)?.relayUrl,
+      hubRelayAddress(relayState({ enabled: true, funnel: { port: 10000 } }), HUB, TAILNET_NAME)
+        ?.relayUrl,
     ).toBe("wss://mac-mini.tail1234.ts.net:10000/relay/v1");
   });
 
-  it("names its Funnel front when its private listener is bound to an IP address only", () => {
-    const state = hubState({ enabled: true, funnel: { port: 8443 } }, true, {
-      privateNames: [],
-      addresses: ["100.101.104.1"],
-    });
+  it("names no Funnel front until its tailnet name is known", () => {
+    const state = relayState({ enabled: true, funnel: { port: 8443 } });
     expect(hubRelayAddress(state, HUB)).toBeUndefined();
-    expect(hubRelayAddress(state, HUB, "mac-mini.tail1234.ts.net")?.relayUrl).toBe(
+    expect(hubRelayAddress(state, HUB, "mac-mini.example.com")).toBeUndefined();
+  });
+
+  it("names its Funnel front when its private listener is bound to an IP address only", () => {
+    // The name is the tailnet's own, whatever address the listener has.
+    const state = relayState({ enabled: true, funnel: { port: 8443 } });
+    expect(hubRelayAddress(state, HUB)).toBeUndefined();
+    expect(hubRelayAddress(state, HUB, TAILNET_NAME)?.relayUrl).toBe(
       "wss://mac-mini.tail1234.ts.net:8443/relay/v1",
     );
+  });
+
+  it("names no address for an entrance another computer turned on", () => {
     expect(
-      hubRelayAddress(
-        hubState(
-          { enabled: true, funnel: { port: 443 }, ownFrontOrigin: "https://octant.example.com" },
-          true,
-          { privateNames: [], addresses: ["100.101.104.1"] },
-        ),
-        HUB,
-        "mac-mini.tail1234.ts.net",
-      )?.relayUrl,
-    ).toBe("wss://octant.example.com/relay/v1");
+      hubRelayAddress(relayState({ enabled: true, funnel: { port: 443 } }), HOST, TAILNET_NAME),
+    ).toBeUndefined();
   });
 
   it("names the address the person typed for their own front over Funnel", () => {
     expect(
       hubRelayAddress(
-        hubState({
+        relayState({
           enabled: true,
           funnel: { port: 443 },
           ownFrontOrigin: "https://octant.example.com",
         }),
         HUB,
+        TAILNET_NAME,
       )?.relayUrl,
     ).toBe("wss://octant.example.com/relay/v1");
   });
 
   it("names none while the relay or the entrance is off, or no public address is known", () => {
-    expect(hubRelayAddress(hubState({ enabled: true, funnel: { port: 443 } }, false), HUB)).toBe(
-      undefined,
-    );
-    expect(hubRelayAddress(hubState({ enabled: false, funnel: { port: 443 } }), HUB)).toBe(
-      undefined,
-    );
-    expect(hubRelayAddress(hubState({ enabled: true }), HUB)).toBeUndefined();
-    expect(hubRelayAddress(hubState(undefined), HUB)).toBeUndefined();
+    for (const state of [
+      relayState({ enabled: true, funnel: { port: 443 } }, false),
+      relayState({ enabled: false, funnel: { port: 443 } }),
+      relayState({ enabled: true }),
+      relayState(undefined),
+    ]) {
+      expect(hubRelayAddress(state, HUB, TAILNET_NAME)).toBeUndefined();
+    }
   });
 
   it("tells a host its relay address in the answer to the host's device list", () => {

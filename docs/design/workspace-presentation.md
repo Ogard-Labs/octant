@@ -1939,7 +1939,7 @@ technology.
      is re-read: **Move to Project…** whenever another active Code Project
      exists, **Working folder**, **Paths**, the Project's extra folders,
      **Thread folders and repositories**, and moving or sharing the thread
-     ([Hub and spokes](hub-and-spokes.md#moving-a-thread-screens)).
+     ([Moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation)).
      It opens by itself when a move needs the person, and when a menu or the
      palette asked to move the thread.
      Working folder shows where commands run even in a read-only view: it names
@@ -2262,8 +2262,7 @@ operation said, and across a repository rename. The thread keeps its newest 50
 unlinks; an older one lapses. The page says when the unlink is done or why it
 was refused. Only a person may unlink (maintainer decision,
 2026-11-24), at a window on this computer or on a device they paired at Full; a
-routine, an agent grant, a device paired at a narrower level and a device only
-the hub introduced are refused (maintainer decision, 2026-11-25). A "…" menu beside the row (More for pull request
+routine, an agent grant, a device paired at a narrower level and an unproved device are refused (maintainer decision, 2026-11-25). A "…" menu beside the row (More for pull request
 #N), shown on hover and keyboard focus and always on touch, offers Open on
 GitHub and Copy link. The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
@@ -3949,9 +3948,7 @@ browser's own command).
   desktop-owned host and its child resources. Cancellation leaves both app and
   host running. The session count can include idle sessions kept for another turn;
   the warning names open sessions without claiming they are executing turns.
-  When this host is in a hub and another member can take one of its threads,
-  the confirmation adds **Move threads first…**, which opens Prepare to shut
-  down (above) instead of quitting; Cancel stays the default. The
+  Cancel is the default. The
   confirmation is an in-app dialog centred in a window, not a
   native sheet (maintainer request, 2026-12-10). The window asked is the
   focused one, else the main one, else the first ready one, and only a visible,

@@ -1,7 +1,7 @@
-// The hub's public entrance: a separate HTTP server, bound to loopback, that a
-// front (Tailscale Funnel or the person's own tunnel) carries internet traffic
-// to. For the person's own proxy on another machine it binds the hub's
-// Tailscale address instead, over TLS, and drops any connection whose peer is
+// This computer's public entrance: a separate HTTP server, bound to loopback,
+// that a front (Tailscale Funnel or the person's own tunnel) carries internet
+// traffic to. For the person's own proxy on another machine it binds this
+// computer's Tailscale address instead, over TLS, and drops any connection whose peer is
 // not a listed front before the handshake. It shares nothing with the private listener: its own server, its own
 // closed route table, no cookie, no session, and no principal a private route
 // would accept. Every request that reaches it came from the internet, even
@@ -22,12 +22,8 @@ import {
   OCTANT_TLS_KEY_EXCHANGE_GROUPS,
   PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
   PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE,
-  PUBLIC_FORWARD_MAX_BODY_BYTES,
   WEBHOOK_METHODS,
   publicEntranceDropsHeader,
-  WEBHOOK_QUERY_MAX_CHARS,
-  type PublicForwardAnswer,
-  type PublicForwardEnvelope,
 } from "@octant/contracts";
 
 export type PublicRouteName =
@@ -90,7 +86,7 @@ export function matchPublicRoute(method: string, path: string): PublicRouteMatch
   return { status: "not-found" };
 }
 
-/** Who a public request is, for the journal and the handlers: never local, a device, or a member. */
+/** Who a public request is, for the journal and the handlers: never local, and never a device. */
 export type PublicPrincipal =
   | { readonly kind: "visitor"; readonly linkId: string }
   | { readonly kind: "webhook"; readonly endpointId: string }
@@ -109,8 +105,6 @@ export interface PublicRequest {
   readonly path: string;
   /** The query string after `?`, empty when there is none. */
   readonly query: string;
-  /** The query passed its bound, so a member's entrance left it behind before forwarding. */
-  readonly queryLeftOut?: true;
   /** Lowercase names, without cookies, credentials, or forwarding claims. */
   readonly headers: ReadonlyMap<string, string>;
   readonly principal: PublicPrincipal;
@@ -142,27 +136,19 @@ export interface PublicEntranceHandlers {
   readonly relay?: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 
-/**
- * Whether this host serves the entrance (it is the acting hub), hands each
- * request to the acting hub (it is a member that is not), or turns everything
- * away (paused, or neither).
- */
-export type PublicEntranceRole = "serve" | "forward" | "closed";
+/** Whether this computer serves its entrance, or turns everything away. */
+export type PublicEntranceRole = "serve" | "closed";
 
 export interface PublicEntranceOptions {
   /** 0 asks the system for a free port; the service saves what it got. */
   readonly port: number;
   readonly role: () => PublicEntranceRole;
   readonly handlers: PublicEntranceHandlers | (() => PublicEntranceHandlers);
-  /** Hands an admitted request to the acting hub; undefined when it could not be reached. */
-  readonly forward?: (envelope: PublicForwardEnvelope) => Promise<PublicForwardAnswer | undefined>;
-  /** Hands an admitted `/relay/v1` WebSocket upgrade to the acting hub while `role() === "forward"`. */
-  readonly forwardRelay?: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   readonly requestsPerMinute?: number;
   readonly now?: () => number;
   /**
    * Bind this address over TLS instead of loopback, and serve only peers
-   * `admits` takes. The service passes only the hub's own Tailscale address,
+   * `admits` takes. The service passes only this computer's own Tailscale address,
    * its Tailscale certificate, and the listed fronts.
    */
   readonly tailnet?: {
@@ -174,8 +160,6 @@ export interface PublicEntranceOptions {
 
 export interface PublicEntrance {
   readonly port: number;
-  /** Runs a request another member's entrance forwarded, as if it had arrived here. */
-  readonly dispatchForwarded: (envelope: PublicForwardEnvelope) => Promise<PublicForwardAnswer>;
   readonly close: () => Promise<void>;
 }
 
@@ -193,7 +177,6 @@ const REQUEST_TIMEOUT_MS = 30_000;
 // Room for every visitor stream and relay tunnel the caps allow, plus ordinary
 // requests; a socket that never sends headers counts until its timeout.
 const MAX_CONNECTIONS = 256;
-const MAX_FORWARDS_IN_FLIGHT = 32;
 const MINUTE_MS = 60_000;
 
 /** Request headers a handler may read: the hop-by-hop, cookie, credential and forwarding ones never pass. */
@@ -361,7 +344,7 @@ async function writeAnswer(response: ServerResponse, answer: PublicAnswer): Prom
 }
 
 /**
- * Starts the entrance on 127.0.0.1, or on the hub's Tailscale address for a
+ * Starts the entrance on 127.0.0.1, or on this computer's Tailscale address for a
  * front on another machine. Only the front reaches it there; the service
  * refuses any other bind before it calls this.
  */
@@ -369,74 +352,25 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   const now = options.now ?? Date.now;
   const cap = new MinuteCap(options.requestsPerMinute ?? PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE, now);
   const closing = new AbortController();
-  let forwarding = 0;
   const handlers = () =>
     typeof options.handlers === "function" ? options.handlers() : options.handlers;
 
-  /** The table, the cap, the role, and then a handler; shared by direct and forwarded requests. */
+  /** The table, the cap, the role, and then a handler. */
   const answer = async (input: {
     readonly method: string;
     readonly path: string;
     readonly query: string;
-    readonly queryLeftOut?: true;
     readonly headers: ReadonlyMap<string, string>;
     readonly readBody: PublicRequest["readBody"];
     readonly signal: AbortSignal;
-    readonly forwarded: boolean;
   }): Promise<PublicAnswer> => {
     const match = matchPublicRoute(input.method, input.path);
     if (match.status === "not-found") return notFound;
     if (match.status === "method-not-allowed") {
       return { status: 405, headers: { allow: match.allow }, body: "" };
     }
-    const role = options.role();
-    if (role === "closed") return notFound;
+    if (options.role() === "closed") return notFound;
     if (!cap.take()) return { status: 429, headers: { "retry-after": "60" }, body: "" };
-    if (
-      role === "forward" &&
-      !input.forwarded &&
-      (match.name === "visitor-open" || match.name === "visitor-stream")
-    ) {
-      // A live stream does not cross members yet, and an open forwarded from
-      // here would bind the link to a key this origin keeps, which the hub's
-      // own address could never use again.
-      return { status: 501, headers: {}, body: "" };
-    }
-    if (role === "forward" && !input.forwarded) {
-      // Each forward holds its body in memory twice (raw and base64), so the
-      // number in flight is bounded, not just the number a minute.
-      if (forwarding >= MAX_FORWARDS_IN_FLIGHT) {
-        return { status: 503, headers: { "retry-after": "5" }, body: "" };
-      }
-      forwarding += 1;
-      try {
-        const body = await input.readBody(PUBLIC_FORWARD_MAX_BODY_BYTES);
-        if (body.status === "too-large") return { status: 413, body: "" };
-        if (body.status === "aborted") return { status: 400, body: "" };
-        const reply = await options.forward?.({
-          method: input.method as PublicForwardEnvelope["method"],
-          path: input.path,
-          // A query past the bound is left behind, as the hub leaves it out of a
-          // delivery, and the hub is told so it can tell the run.
-          ...(input.query.length > WEBHOOK_QUERY_MAX_CHARS
-            ? { queryLeftOut: true as const }
-            : input.query === ""
-              ? {}
-              : { query: input.query }),
-          headers: Object.fromEntries(input.headers),
-          body: body.bytes.toString("base64"),
-        });
-        return reply === undefined
-          ? { status: 503, body: "" }
-          : {
-              status: reply.status,
-              headers: reply.headers,
-              body: Buffer.from(reply.body, "base64"),
-            };
-      } finally {
-        forwarding -= 1;
-      }
-    }
     if (match.name === "health") return json(200, { ok: true });
     const handler = handlerFor(handlers(), match.name);
     if (handler === undefined) return notFound;
@@ -446,7 +380,6 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       method: input.method,
       path: input.path,
       query: input.query,
-      ...(input.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
       headers: input.headers,
       principal: principalFor(match),
       readBody: input.readBody,
@@ -474,7 +407,6 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       headers: publicRequestHeaders(incoming.headers),
       readBody: readFrom(incoming),
       signal: request.signal,
-      forwarded: false,
     })
       .catch((): PublicAnswer => ({ status: 500, body: "" }))
       .then((reply) =>
@@ -521,12 +453,16 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = (incoming.url ?? "/").split("?")[0] ?? "/";
     const match = matchPublicRoute(incoming.method ?? "GET", path);
-    const role = options.role();
-    if (match.status !== "route" || match.name !== "relay" || role === "closed" || !cap.take()) {
+    if (
+      match.status !== "route" ||
+      match.name !== "relay" ||
+      options.role() === "closed" ||
+      !cap.take()
+    ) {
       socket.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
       return;
     }
-    const relay = role === "serve" ? handlers().relay : options.forwardRelay;
+    const relay = handlers().relay;
     if (relay === undefined) {
       socket.end("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
       return;
@@ -548,39 +484,6 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
 
   return {
     port,
-    dispatchForwarded: async (envelope) => {
-      const bytes = Buffer.from(envelope.body, "base64");
-      let read = false;
-      const reply = await answer({
-        method: envelope.method,
-        path: envelope.path,
-        query: envelope.query ?? "",
-        ...(envelope.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
-        headers: publicRequestHeaders(envelope.headers),
-        readBody: async (maxBytes) => {
-          if (read) return { status: "aborted" };
-          read = true;
-          return bytes.byteLength > maxBytes ? { status: "too-large" } : { status: "read", bytes };
-        },
-        signal: closing.signal,
-        forwarded: true,
-      });
-      const body = reply.body;
-      // A stream does not cross members in this form; the answer says so, and
-      // cancelling it frees whatever the handler holds for it.
-      if (body !== undefined && !(typeof body === "string" || body instanceof Uint8Array)) {
-        await body.cancel().catch(() => undefined);
-        return { status: 501, headers: {}, body: "" };
-      }
-      if (Buffer.byteLength(body ?? "") > PUBLIC_FORWARD_MAX_BODY_BYTES) {
-        return { status: 502, headers: {}, body: "" };
-      }
-      return {
-        status: reply.status,
-        headers: { ...reply.headers },
-        body: Buffer.from(body ?? "").toString("base64"),
-      };
-    },
     close: () =>
       new Promise<void>((resolve) => {
         closing.abort();

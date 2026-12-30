@@ -4,7 +4,8 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 
 /**
- * The provider accounts the hub can ask a spoke to sign in to: the sign-in a
+ * The provider accounts one computer (`hub` in these names) can ask a linked one
+ * (`spoke`) to sign in to: the sign-in a
  * provider's own app holds. Nothing here is a token, a code, or an address: a
  * request names a kind and nothing else, and the sign-in itself is the
  * provider's own flow on the spoke.

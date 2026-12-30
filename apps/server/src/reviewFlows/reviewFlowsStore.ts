@@ -44,7 +44,7 @@ export interface ReviewFlowsAuthor {
   readonly actor: EventActor;
   /**
    * Whether the principal acts as the host's own person: a window on this host
-   * or a device that person paired. A device a hub roster admitted journals as
+   * or a device that person paired. An unproved device journals as
    * `remote-device` too, so the actor alone cannot tell the two apart.
    */
   readonly actsAsHostPerson: boolean;
@@ -53,8 +53,8 @@ export interface ReviewFlowsAuthor {
 /**
  * Only the host's own person changes the flows. A turn's agent, a routine and
  * the host itself journal as `agent` or `system`, and no tool writes them. The
- * store checks this itself rather than relying on every caller to keep a
- * hub-paired device out first.
+ * store checks this itself rather than relying on every caller to keep an
+ * unproved device out first.
  */
 function actsAsPerson(author: ReviewFlowsAuthor): boolean {
   const kind = author.actor.kind;

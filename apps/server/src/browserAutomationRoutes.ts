@@ -6,10 +6,8 @@ import {
   isAgentGrantSession,
   principalActsAsHostPerson,
   principalAuthorityKind,
-  principalIsHubIntroduced,
   type ClientPrincipal,
 } from "./clientPrincipal";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { eventActorForPrincipal } from "./principalEventActor";
 import {
   authenticateRoutePrincipal,
@@ -232,10 +230,6 @@ export interface BrowserAutomationRouteDependencies {
   ) => boolean;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxRequestBodySize: number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project of a checkout or folder thread; undefined for a thread this host does not hold. */
-  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -312,7 +306,6 @@ export function createBrowserAutomationRouteHandler(
     // A device the host's own person paired, judged as the person where a
     // route says so; it stays the principal and the actor.
     let actsAsHostPerson: boolean;
-    let hubIntroduced: boolean;
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     let actor: EventActor;
@@ -329,7 +322,6 @@ export function createBrowserAutomationRouteHandler(
       callerKind = principal.principal.kind;
       authorityKind = principalAuthorityKind(principal.principal);
       actsAsHostPerson = principalActsAsHostPerson(principal.principal);
-      hubIntroduced = principalIsHubIntroduced(principal.principal);
       actor = eventActorForPrincipal(principal.principal);
       sessionNow = principal.sessionNow;
       routeContext = principal;
@@ -530,7 +522,7 @@ export function createBrowserAutomationRouteHandler(
 
     // A view-only live picture of the thread's headless page, for the
     // person: a local window that may see the thread or a device they paired.
-    // Hub-introduced, restricted and agent-grant callers are refused like
+    // Unproved, restricted and agent-grant callers are refused like
     // every other remote-control route. Frames pass straight through.
     if (url.pathname === "/api/browser/remote-control/watch") {
       const remote = pairedActor();
@@ -586,7 +578,7 @@ export function createBrowserAutomationRouteHandler(
       });
     }
 
-    // A hub-introduced or restricted device sees that a signed-in page exists
+    // An unproved or restricted device sees that a signed-in page exists
     // and nothing it shows; the host's own person (at a local window or on a
     // device they paired) sees the page.
     const shown = (snapshot: BrowserAutomationSnapshot): BrowserAutomationSnapshot =>
@@ -694,9 +686,8 @@ export function createBrowserAutomationRouteHandler(
       }
       if (url.pathname === "/api/browser/credential-use") {
         // A local window, or a device that acts as the person (paired by the
-        // person at Full, or an owner device this host honors) and holds the
-        // page. A narrower device, any other hub member and an agent grant
-        // never reach the service. The host fills the page itself, so no value
+        // person at Full) and holds the page. A narrower device and an agent
+        // grant never reach the service. The host fills the page itself, so no value
         // reaches a device; linking or unlocking the store stays at a window.
         const device = pairedActor();
         const atWindow = callerKind === "local-window" && isLoopbackHostname(url.hostname);
@@ -1029,26 +1020,9 @@ export function createBrowserAutomationRouteHandler(
         }
         const { kind: _kind, ...rawDecision } = decoded.value as Record<string, unknown>;
         const decision = decodeBrowserToolApprovalDecision(rawDecision);
-        // A device only the hub introduced answers a checkout or folder thread's
-        // prompt only in a Project the member's Act item names, read at this
-        // answer. A prompt it may not answer is refused by the service anyway,
-        // and Chat is not held to the Act item.
         const prompt = dependencies.approvals
           .list(windowId)
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
-        if (hubIntroduced) {
-          const refusal =
-            prompt === undefined || prompt.mode === THREAD_ROUTE.text
-              ? undefined
-              : hubActRefusal(
-                  dependencies.hubActScope?.(),
-                  dependencies.workspaceThreadProjectId?.(String(prompt.threadId)),
-                  "answer",
-                );
-          if (refusal !== undefined) {
-            return failure({ category: "unauthorized", message: refusal }, 403, origin);
-          }
-        }
         if (prompt !== undefined && callerKind !== "local-window") {
           dependencies.answeredElsewhere?.(String(prompt.threadId));
         }
@@ -1128,7 +1102,7 @@ export function createBrowserAutomationRouteHandler(
                 ? { reopensPageId: String(input.reopenPageId) }
                 : {}),
               // A signed-in page opens for the host's own person (at a local
-              // window or on a device they paired); a hub-introduced or
+              // window or on a device they paired); an unproved or
               // restricted device is refused before any runtime is asked.
               ...(callerKind === "remote-device"
                 ? {
@@ -1187,7 +1161,7 @@ export function createBrowserAutomationRouteHandler(
             ? dependencies.service.inspectThread(windowId, input.threadId)
             : await dependencies.service.peekThread(windowId, input.threadId, request.signal);
         // The offer is the host's person's: a below-Full, restricted or
-        // hub-introduced device is shown none.
+        // unproved device is shown none.
         const reopenOffer = actsAsHostPerson
           ? await dependencies.pageOffers?.read(windowId, input.threadId)
           : undefined;
@@ -1532,7 +1506,7 @@ export function createBrowserAutomationRouteHandler(
                 // or a device the host's own person paired at Full, which is
                 // that person (maintainer decision, 2026-11-26). Its redirects
                 // are the person's, as in their own browser. A restricted or
-                // hub-introduced device keeps the approved-origin rule.
+                // unproved device keeps the approved-origin rule.
                 ...(actsAsHostPerson && pictured.kind === "navigate"
                   ? { startedBy: "person" as const }
                   : {}),

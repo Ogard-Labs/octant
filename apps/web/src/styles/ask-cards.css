@@ -281,8 +281,10 @@
   min-width: 0;
   padding: 0 var(--oct-space-4) var(--oct-space-4);
 }
-.ask-card__tail > :empty,
-.ask-card__tail:not(:has(> :not(:empty))) {
+/* A slot can hold a section that has nothing to say (a lead's notes with none
+   queued), so a row counts only by what stands inside that section. */
+.ask-card__tail > :not(:has(> * > *)),
+.ask-card__tail:not(:has(> * > * > *)) {
   display: none;
 }
 .ask-card:has(> .ask-card__body + .ask-card__tail:last-child) {
@@ -605,6 +607,12 @@
   display: grid;
   gap: var(--oct-space-4);
   min-width: 0;
+}
+/* "1 of 2" before a question's own header: the next one can lie below the
+   edge the list scrolls at. */
+.questionnaire__place {
+  margin-inline-end: var(--oct-space-2);
+  font-variant-numeric: tabular-nums;
 }
 .questionnaire:not(.canvas-choice .questionnaire) .questionnaire__body {
   max-height: min(45vh, 440px);

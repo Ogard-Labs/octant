@@ -33,8 +33,6 @@ const deploys = {
 function renderSection(options: {
   readonly view: unknown;
   readonly answers?: Partial<Record<HubAdministrationOperation, Answer>>;
-  readonly publicGranted?: boolean;
-  readonly member?: boolean;
 }) {
   const calls: Array<{ operation: HubAdministrationOperation; body: unknown }> = [];
   const request = vi.fn(async (operation: HubAdministrationOperation, sent?: unknown) => {
@@ -45,10 +43,8 @@ function renderSection(options: {
   render(
     <HubWebhooksSection
       body={options.view}
-      member={options.member ?? true}
       now={() => NOW}
       onChanged={onChanged}
-      publicGranted={options.publicGranted ?? true}
       request={request}
     />,
   );
@@ -146,14 +142,6 @@ describe("HubWebhooksSection", () => {
     for (const freed of [make, paste, rotateOther]) expect(freed).toBeEnabled();
   });
 
-  it("says to tick Public before an endpoint can be made", () => {
-    renderSection({ view: body({}), publicGranted: false });
-    expect(
-      screen.getByText("Tick Public in this computer's hub grant to make one."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make endpoint" })).toBeDisabled();
-  });
-
   it("rotates an endpoint only after the person confirms, and shows the new secret", async () => {
     const user = userEvent.setup();
     const { calls } = renderSection({
@@ -181,7 +169,7 @@ describe("HubWebhooksSection", () => {
     expect(await screen.findByText("whsec_rotated")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "The hub has not taken the endpoint yet; this computer tries again shortly.",
+        "The public entrance does not have the endpoint yet; this computer tries again shortly.",
       ),
     ).toBeInTheDocument();
     expect(calls).toContainEqual({
@@ -475,18 +463,14 @@ describe("HubWebhooksSection", () => {
     ]);
   });
 
-  it("shows the hub only its counts, with nothing to make", async () => {
+  it("counts what the public entrance did with deliveries", () => {
     renderSection({
       view: body({ hub: { endpoints: 3, queued: 1, forwarded: 9, refused: 2, expired: 0 } }),
-      member: false,
     });
-    await waitFor(() =>
-      expect(
-        screen.getByText(
-          "As the hub: holding 3 endpoints, 1 queued, 9 forwarded, 2 refused, 0 expired.",
-        ),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByRole("button", { name: "Make endpoint" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "On this computer · 3 endpoints, 1 queued, 9 forwarded, 2 refused, 0 expired.",
+      ),
+    ).toBeInTheDocument();
   });
 });

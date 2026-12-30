@@ -64,6 +64,7 @@ import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import {
   backupPathFor,
   createStoreBackup,
+  newestStoreBackupPath,
   restoreStoreBackup,
   type StoreBackupReceipt,
 } from "./persistence/storeBackup";
@@ -529,7 +530,9 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
         return restoreStoreBackup({
           dataDirectory,
           databasePath,
-          backupPath: manualBackupPath,
+          // The newest backup, whichever name it was given: the one the status
+          // names. With none, the restore refuses over the usual name.
+          backupPath: newestStoreBackupPath(dataDirectory) ?? manualBackupPath,
         });
       },
       removeAll: () => {

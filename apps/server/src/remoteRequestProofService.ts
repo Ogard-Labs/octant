@@ -175,6 +175,11 @@ export interface RemoteRequestProofServiceOptions {
   readonly now?: () => number;
   /** The origins the gateway serves now; absent, a device uses only the origin it registered on. */
   readonly servedOrigins?: () => RemoteServedOrigins;
+  /**
+   * Whether a device is turned away although its registration still stands: one
+   * an ended group let in, whose revoke could not be written yet.
+   */
+  readonly refusesDevice?: (deviceId: string) => boolean;
   readonly randomBytes?: (size: number) => Uint8Array;
   readonly randomUUID?: () => string;
   readonly verifySignature?: (input: {
@@ -205,6 +210,7 @@ export class RemoteRequestProofService {
   readonly #verifySignature: NonNullable<RemoteRequestProofServiceOptions["verifySignature"]>;
   readonly #resolveNegotiation: RemoteRequestProofServiceOptions["resolveNegotiation"];
   readonly #servedOrigins: RemoteRequestProofServiceOptions["servedOrigins"];
+  readonly #refusesDevice: NonNullable<RemoteRequestProofServiceOptions["refusesDevice"]>;
 
   constructor(connection: SqliteConnection, options: RemoteRequestProofServiceOptions = {}) {
     this.#connection = connection;
@@ -214,6 +220,7 @@ export class RemoteRequestProofService {
     this.#verifySignature = options.verifySignature ?? verifyP256Signature;
     this.#resolveNegotiation = options.resolveNegotiation;
     this.#servedOrigins = options.servedOrigins;
+    this.#refusesDevice = options.refusesDevice ?? (() => false);
   }
 
   #mayUse(deviceOrigin: string, origin: string): boolean {
@@ -229,7 +236,7 @@ export class RemoteRequestProofService {
     if (device === undefined || device.hostId !== input.hostId) {
       throw new RemoteRequestProofError("invalid");
     }
-    if (device.state === "revoked") {
+    if (device.state === "revoked" || this.#refusesDevice(input.deviceId)) {
       throw new RemoteRequestProofError("invalid", "revoked");
     }
     const now = this.#now();
@@ -418,7 +425,7 @@ export class RemoteRequestProofService {
   deviceStanding(input: RemoteDeviceStandingInput): RemoteDeviceStanding {
     const device = readDeviceRegistration(this.#connection, input.deviceId);
     if (device === undefined || device.hostId !== input.hostId) return "revoked";
-    if (device.state === "revoked") return "revoked";
+    if (device.state === "revoked" || this.#refusesDevice(input.deviceId)) return "revoked";
     if (device.state === "expired") return "credential-expired";
     if (!beforeRegistrationDeadline(device.expiresAt, this.#now())) return "credential-expired";
     if (device.credentialGeneration !== input.credentialGeneration) return "credential-rotated";
@@ -446,6 +453,7 @@ export class RemoteRequestProofService {
       device === undefined ||
       device.hostId !== input.hostId ||
       device.state !== "active" ||
+      this.#refusesDevice(input.deviceId) ||
       device.credentialGeneration !== input.credentialGeneration ||
       !this.#mayUse(device.origin, input.origin)
     ) {
@@ -523,7 +531,7 @@ export class RemoteRequestProofService {
             : undefined,
       );
     }
-    if (device.state !== "active") {
+    if (device.state !== "active" || this.#refusesDevice(challenge.deviceId)) {
       throw new RemoteRequestProofError(
         "invalid",
         device.state === "expired" ? "expired" : "revoked",
@@ -550,9 +558,15 @@ export class RemoteRequestProofService {
   }
 
   describeSession(sessionId: string): RemoteSessionFacts | undefined {
-    return readCurrentRemoteSession(this.#connection, sessionId, this.#now(), (device, session) =>
-      this.#mayUse(device, session),
+    const session = readCurrentRemoteSession(
+      this.#connection,
+      sessionId,
+      this.#now(),
+      (device, origin) => this.#mayUse(device, origin),
     );
+    return session === undefined || this.#refusesDevice(String(session.deviceId))
+      ? undefined
+      : session;
   }
 
   verifyRequest(input: unknown): RemoteAuthenticatedRequestResultV1 {
@@ -584,6 +598,7 @@ export class RemoteRequestProofService {
       session === undefined ||
       session.state !== "active" ||
       session.device_state !== "active" ||
+      this.#refusesDevice(session.device_id) ||
       !beforeRegistrationDeadline(session.device_expires_at, this.#now()) ||
       session.host_id !== facts.hostId ||
       session.device_id !== facts.deviceId ||

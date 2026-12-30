@@ -286,7 +286,7 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
     const remote = principal.kind !== "local-window";
     // A device the host's person paired directly watches and downloads clips
     // of threads it can open at any access level, without stopping jobs.
-    // Hub-introduced devices and agent grants stay refused.
+    // Unproved devices and agent grants stay refused.
     if (remote && !principalIsDirectlyPaired(principal)) {
       return failure("Video jobs are unavailable.", 404, origin);
     }
