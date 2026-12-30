@@ -130,7 +130,11 @@ describe("reading what a provider lists", () => {
         timedOut: false,
         output: "boom",
       }),
-    ).toMatchObject({ status: "failed", lines: ["boom"] });
+    ).toMatchObject({
+      status: "failed",
+      lines: ["boom"],
+      message: "Claude Code could not list these. Choose Refresh to ask again.",
+    });
     expect(
       readSection({
         provider: "claude",
