@@ -5,6 +5,7 @@
   "exports": {
     "./agent-mentions": "./src/agentMentions.ts",
     "./thread-move-prompt": "./src/threadMovePrompt.ts",
+    "./worktree-move-refusal": "./src/worktreeMoveRefusal.ts",
     "./thread-scope-labels": "./src/threadScopeLabels.ts",
     "./host-export-policy": "./src/hostExportPolicy.ts",
     "./host-resource-policy": "./src/hostResourcePolicy.ts",

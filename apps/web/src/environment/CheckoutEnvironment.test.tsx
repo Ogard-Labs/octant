@@ -1808,6 +1808,16 @@ describe("CheckoutEnvironment branch and move actions", () => {
     expect(mixed).toMatch(/scratch.*move it out.*\.gitignore.*submodule/i);
   });
 
+  it("names the threads at work when they hold back a move", () => {
+    expect(
+      worktreeMoveRefusalMessage("checkout-in-use", undefined, undefined, undefined, [
+        "Fix the flaky search test",
+      ]),
+    ).toBe(
+      "“Fix the flaky search test” is working in this checkout right now. Try again when it finishes.",
+    );
+  });
+
   it("shows a refused move's reason, naming what could not be copied, and claims nothing was copied", async () => {
     const onMoveToWorktree = vi.fn(async () => ({
       status: "refused" as const,

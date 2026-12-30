@@ -2273,6 +2273,8 @@ export const ThreadWorktreeMoveOutcome = Schema.Union([
     nestedRepositoryPaths: Schema.optional(
       Schema.Array(Schema.String).check(Schema.isMaxLength(50)),
     ),
+    /** With `checkout-in-use`: the names of the threads whose turns run there now. */
+    workingThreadTitles: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
   }),
 ]);
 export type ThreadWorktreeMoveOutcome = typeof ThreadWorktreeMoveOutcome.Type;

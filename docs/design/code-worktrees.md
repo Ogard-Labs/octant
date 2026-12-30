@@ -627,7 +627,9 @@ not built). It refuses an archived or completed thread, a thread that already ow
 worktree, a plain folder, a server Project's checkout, Plan, a task working
 in another of the Project's folders (a worktree of the main folder does not
 hold it, so the task would keep editing that folder), a running turn, and
-another thread's running turn on the same checkout, and reads the last
+another thread's running turn on the same checkout, which the refusal names
+(a turn that waits for the person's answer works on nothing, so it does not
+hold the move back), and reads the last
 two again inside the journal unit that records the move, so a turn started
 during the copy refuses it. A second move of the same thread is refused
 while the first runs. It refuses too, naming the paths and which case applies, when a
