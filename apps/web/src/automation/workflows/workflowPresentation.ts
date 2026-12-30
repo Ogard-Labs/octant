@@ -288,6 +288,8 @@ export interface WorkflowRunEndWords {
 /** Why an ended run ended so, or nothing when it completed or its host gave no reason. */
 export function workflowRunEndWords(
   run: Pick<ScriptedWorkflowRouteRunSummary, "outcome" | "reason">,
+  /** The script itself failed: every step is read and none of them did. */
+  scriptFailed: boolean,
 ): WorkflowRunEndWords | undefined {
   const heading = RUN_END_HEADINGS[run.outcome ?? ""];
   if (heading === undefined) return undefined;
@@ -297,7 +299,9 @@ export function workflowRunEndWords(
   return {
     heading,
     reason: run.reason ?? "Octant has no reason recorded for this run.",
-    next: "This run can't go on. Fix the workflow's file, review the change, then start a new run.",
+    next: scriptFailed
+      ? "This run can't go on. Fix the workflow's file, review the change, then start a new run."
+      : "This run can't go on. Fix what stopped it, then start a new run.",
   };
 }
 

@@ -168,7 +168,13 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const answersBelow =
     asks || props.answer.waits.some((wait) => workflowSignalOpen(wait, props.now));
   const overlay = workflowOverlayWords(run, answersBelow);
-  const ending = workflowRunEndWords(run);
+  const { items: steps, next: moreSteps } = props.answer.steps;
+  const ending = workflowRunEndWords(
+    run,
+    moreSteps === undefined &&
+      props.stepsLeftOut === undefined &&
+      steps.every((step) => step.outcome === "done"),
+  );
   const failure = run.outcome === "failed" ? run.reason : undefined;
   // The block under the title says why the run stands still, so the state beside it does not.
   const explained = pause !== undefined || overlay !== undefined;

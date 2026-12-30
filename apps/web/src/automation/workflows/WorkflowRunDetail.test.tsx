@@ -177,6 +177,19 @@ describe("the workflow run detail", () => {
     expect(console).toHaveTextContent(reason);
     unmount();
 
+    // A step that failed may have failed for a reason outside the file.
+    const [step] = failed.steps.items;
+    if (step === undefined) throw new Error("Expected a step");
+    const outside = render(
+      <WorkflowRunDetail
+        {...baseProps({ ...answer, steps: { items: [{ ...step, outcome: "failed" }] } })}
+      />,
+    );
+    const stopped = screen.getByRole("region", { name: "Why it failed" });
+    expect(stopped).toHaveTextContent("Fix what stopped it, then start a new run.");
+    expect(stopped).not.toHaveTextContent("Fix the workflow's file");
+    outside.unmount();
+
     // What it printed stands above the error it ended on.
     renderDetail({ ...answer, log: ["Read 4 issues"] });
     expect(screen.getByRole("region", { name: "Steps" })).not.toHaveTextContent("first step");
