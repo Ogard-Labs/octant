@@ -405,7 +405,10 @@ export function acrossProjectsWithPlanner(
     creation.kind === THREAD_COMMAND.checkout.createManaged
       ? creation.projectId
       : creation.thread.projectId;
+  let unhook: () => void = () => undefined;
   const build = () => {
+    // The service built before hears nothing more, as on a host with one.
+    unhook();
     service = new CoordinatorService(Object.assign(base.ports, stores()));
     planner = new CodePlannerService({
       persistence: {
@@ -472,7 +475,7 @@ export function acrossProjectsWithPlanner(
       cancelQueuedProposalStart: (proposal) => service.cancelQueuedProposalStart(proposal),
       rechooseAsBuilder: (...input) => service.rechooseAsBuilder(...input),
     });
-    journal.subscribeCommitted((append) => service.onCommittedEvents(append.events));
+    unhook = journal.subscribeCommitted((append) => service.onCommittedEvents(append.events));
     threadService = openThreadService();
   };
   // The person's own commands go through the real thread service, which saves

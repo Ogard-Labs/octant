@@ -80,7 +80,7 @@ describe("what the coordinator is told of a thread put under it", () => {
     await h.coordinator().sweep();
     await handBack(h, FIRST);
     const text = roster(h);
-    expect(text).toContain(`- ${FIRST}@${HOME} was taken back by the person`);
+    expect(text.split(`- ${FIRST}@${HOME} was taken back by the person`)).toHaveLength(2);
     expect(text).not.toContain(`${FIRST}@${HOME} became`);
     expect(text).not.toContain(`${FIRST}@${HOME}: `);
     expect(text).toContain(`${SECOND}@${HOME}: `);
@@ -96,23 +96,44 @@ describe("what the coordinator is told of a thread put under it", () => {
       return h;
     };
     const taken = (id: string) => `- ${id}@${HOME} was taken back by the person`;
+    const handBackAll = async (h: DirectionHost) => {
+      await direct(h, [FIRST]);
+      await handBack(h, FIRST);
+    };
+    const times = (text: string, line: string) => text.split(line).length - 1;
+    /** The notes on record, so a second one is seen also where the text shows it once. */
+    const notes = (h: DirectionHost) =>
+      h.connection
+        .prepare("SELECT COUNT(*) AS count FROM event_journal WHERE event_name = ?")
+        .get("coordinator.worker-taken-back@1") as { readonly count: number };
 
     it("still says a thread was taken back, and says so once", async () => {
       const h = withWakes();
       await direct(h, [FIRST, SECOND]);
       await handBack(h, FIRST);
+      expect(notes(h).count).toBe(1);
       h.restart();
-      expect(roster(h)).toContain(taken(FIRST));
+      expect(times(roster(h), taken(FIRST))).toBe(1);
       expect(roster(h)).not.toContain(FIRST);
       await h.coordinator().sweep();
       await handBack(h, SECOND);
+      expect(notes(h).count).toBe(2);
       h.restart();
       h.restart();
       const text = roster(h);
-      expect(text).toContain(taken(SECOND));
+      expect(times(text, taken(SECOND))).toBe(1);
       expect(text).not.toContain(FIRST);
       h.restart();
       expect(roster(h)).not.toContain(SECOND);
+    });
+
+    it("hears each change once in this harness, as on a host", async () => {
+      const h = withWakes();
+      const heard = vi.spyOn(h.coordinator(), "onCommittedEvents");
+      await handBackAll(h);
+      const ids = heard.mock.calls.flatMap(([events]) => events.map(({ eventId }) => eventId));
+      expect(ids).not.toEqual([]);
+      expect(new Set(ids).size).toBe(ids.length);
     });
 
     it("says it again after a turn that never started, also across a restart", async () => {
