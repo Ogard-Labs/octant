@@ -212,8 +212,11 @@
   text-transform: none;
 }
 
+/* The column is the list's, never the longest title's: a row wider than the
+   list pushed its time and its Enter hint out of view. */
 .command-palette__group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
