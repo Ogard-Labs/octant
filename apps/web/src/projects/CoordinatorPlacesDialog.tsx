@@ -115,6 +115,19 @@ export function CoordinatorPlacesDialog(props: {
       left.current = true;
     };
   }, []);
+  // A long refusal takes its room from the bottom of the list. The step keeps
+  // the height it had, so the dialog and every row stay where they are.
+  const list = useRef<HTMLDivElement>(null);
+  const room = useRef("");
+  useLayoutEffect(() => {
+    if (list.current === null) return;
+    if (refusal === undefined) {
+      list.current.style.height = "";
+      room.current = getComputedStyle(list.current).height;
+    } else {
+      list.current.style.height = room.current;
+    }
+  });
   const step = reach === undefined ? "list" : "reach";
   const readStep = useRef(step);
   useEffect(() => {
@@ -226,7 +239,7 @@ export function CoordinatorPlacesDialog(props: {
       {/* The list stays under the second step, out of reach, so Back finds every
           tick and the dialog keeps its size and place. */}
       <div className="coordinator-places-dialog__steps">
-        <div className="coordinator-places-dialog__step" inert={reach !== undefined}>
+        <div className="coordinator-places-dialog__step" inert={reach !== undefined} ref={list}>
           {props.makes === true ? (
             <div className="coordinator-places-dialog__level">
               <span>Workers start at</span>
@@ -334,11 +347,12 @@ export function CoordinatorPlacesDialog(props: {
               {noMatch ? NO_MATCH : ""}
             </p>
           )}
-          {/* One place for the outcome and for a refusal, with the room of either,
-          so a tick or a refused save never moves the answers under it. */}
+          {/* One place for the outcome and for a refusal, so a tick or a refused
+          save never moves the answers under it. */}
           <div
             aria-live="polite"
             className="coordinator-places-dialog__status scroll-fade"
+            data-refused={refusal === undefined ? undefined : ""}
             id={statusId}
             ref={scrollFadeRef}
           >

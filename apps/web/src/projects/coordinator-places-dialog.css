@@ -40,6 +40,7 @@
   flex-direction: column;
   gap: var(--oct-space-3);
   min-height: 0;
+  max-height: 100%;
 }
 
 .coordinator-places-dialog__step > * {
@@ -70,10 +71,10 @@
   list-style: none;
 }
 
-/* The list is what gives way in a low window. The rows' own washes and rings
+/* The list is what gives way in a low window and to a long refusal. The rows' own washes and rings
    reach its edge, so it holds them a step in. */
 .coordinator-places-dialog__step > .coordinator-places-dialog__list {
-  flex: 0 1 auto;
+  flex: 0 99 auto;
   min-height: calc(var(--oct-space-6) * 4);
   max-height: calc(var(--oct-space-6) * 14);
   overflow-y: auto;
@@ -112,13 +113,19 @@
   overflow-wrap: anywhere;
 }
 
-/* The room is the same for a line and for the longest refusal, so no message
-   moves a row. On a phone the longest scrolls in it. */
-.coordinator-places-dialog__status {
+/* The room is the same for a line and for most refusals. A longer one takes
+   what it needs from the list, up to twice that, and then scrolls. */
+.coordinator-places-dialog__step > .coordinator-places-dialog__status {
   display: grid;
+  flex: 0 1 auto;
   align-content: safe center;
-  height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
+  min-height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
+  max-height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
   overflow-y: auto;
+}
+
+.coordinator-places-dialog__step > .coordinator-places-dialog__status[data-refused] {
+  max-height: calc(var(--oct-space-6) * 8 + var(--oct-space-1));
 }
 
 .coordinator-places-dialog__status p {
