@@ -4226,7 +4226,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             </div>
           )}
 
-          <InlineThreadPlan {...(changedFiles === undefined ? {} : { changedFiles })} />
+          <InlineThreadPlan
+            {...(changedFiles === undefined ? {} : { changedFiles })}
+            turnRunning={
+              props.controller.turnStatus === "sending" || props.controller.turnStatus === "running"
+            }
+          />
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (

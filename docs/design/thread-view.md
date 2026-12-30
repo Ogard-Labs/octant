@@ -2605,7 +2605,9 @@ The task visualizer is a compact composer-adjacent chip backed by the thread's
 journaled plan. It appears only when a real plan exists, shows proposed review
 or `Step n / total`, and opens a popover with title, step states, evidence, and
 start/finish/reopen/drop actions when approved. It must not invent progress from
-assistant prose or display an empty plan form. On the phone an approved plan is
+assistant prose or display an empty plan form. An open step shows the loading
+ring only while a turn runs in the thread. Once the turn has ended the chip
+takes the plan's own mark, and the step stays open until it is finished. On the phone an approved plan is
 one line at the end of the transcript that opens a sheet with its steps. A tap
 on a step shows its named actions and changes nothing by itself. A failed read
 keeps the last plan. When the plan is no longer approved the sheet closes, and

@@ -17,6 +17,8 @@ export interface ThreadTaskViewerProps {
    * checkout it omits the summary instead of deriving a count in the browser.
    */
   readonly changedFiles?: ThreadTaskChangedFiles;
+  /** Whether an agent is working in the thread now, which alone draws an open step as under way. */
+  readonly turnRunning: boolean;
 }
 
 export interface ThreadTaskChangedFiles {
@@ -58,7 +60,11 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
       ? `Review ${String(counted.length)}-step plan`
       : `Step ${String(currentStep)} / ${String(counted.length)}`;
   const ProgressIcon =
-    plan.status === "proposed" ? ListChecks : activeIndex === -1 ? CircleCheck : LoaderCircle;
+    plan.status !== "proposed" && activeIndex === -1
+      ? CircleCheck
+      : plan.status !== "proposed" && props.turnRunning
+        ? LoaderCircle
+        : ListChecks;
   const changedFilesLabel =
     props.changedFiles === undefined ? undefined : formatChangedFilesLabel(props.changedFiles);
 
