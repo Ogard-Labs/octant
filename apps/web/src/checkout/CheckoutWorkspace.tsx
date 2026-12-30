@@ -3682,7 +3682,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       ? {}
                                       : { startedAt: message.startedAt })}
                                     step={runningStepTitle(activity)}
-                                    {...(message.failureReason === undefined
+                                    {...(message.failureReason === undefined || levelChanged
                                       ? {}
                                       : { reason: message.failureReason })}
                                   />
@@ -3822,6 +3822,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   {message.assistantTruncated === true ? (
                                     <p className="turn-activity__truncated">
                                       This reply was cut short: only its first parts are kept.
+                                    </p>
+                                  ) : null}
+                                  {/* The person's yes ended the turn, so its sentence
+                            follows the plan it answers. */}
+                                  {levelChanged && message.failureReason !== undefined ? (
+                                    <p className="turn-header__reason turn-header__reason--after">
+                                      {message.failureReason}
                                     </p>
                                   ) : null}
                                   {turnTasks.length === 0 ? null : (

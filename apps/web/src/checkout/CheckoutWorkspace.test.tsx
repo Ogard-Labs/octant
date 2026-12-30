@@ -2542,7 +2542,13 @@ describe("CheckoutWorkspace", () => {
     expect(screen.getByText("Interrupted")).toBeVisible();
 
     rerender(ended(TURN_ENDED_FOR_LEVEL.leavePlan));
-    expect(screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan)).toBeVisible();
+    const approved = screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan);
+    expect(approved).toBeVisible();
+    // Approved after it was written, so the sentence follows the plan.
+    expect(
+      screen.getByText("First the store.").compareDocumentPosition(approved) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByText("Interrupted")).not.toBeInTheDocument();
   });
 
