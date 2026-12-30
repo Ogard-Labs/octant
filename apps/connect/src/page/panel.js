@@ -68,7 +68,7 @@ const SURE = {
   ],
   "delete-account": [
     "Delete this account?",
-    "Its list of computers, passkeys, profile, thread settings, artifact library and public links are gone for good. The address may still sign in.",
+    "Its list of computers, passkeys, profile, thread settings, artifact library, shares and public links are gone for good. The address may still sign in.",
     "Delete account",
   ],
   forget: [
@@ -91,7 +91,7 @@ const SURE = {
   ],
   unused: [
     "Delete accounts that nobody uses?",
-    "Each goes for good with its artifact library, once nobody has used it for so long. The time counts from today at the earliest.",
+    "Each goes for good with its artifact library and what it shares, once nobody has used it for so long. The time counts from today at the earliest.",
     "Save",
   ],
   "sign-out": [
@@ -304,7 +304,7 @@ const NEARLY = {
   sockets: 0.8,
   memory: 0.9,
   disk: 0.85,
-  library: 0.8,
+  kept: 0.8,
   backupMs: 1.25 * DAY,
   certificateMs: 14 * DAY,
 };
@@ -350,8 +350,8 @@ function lookAt(state) {
     "The server's disk is nearly full.",
   );
   look(
-    state.library.takes && share(state.library) > NEARLY.library,
-    "The storage for artifact libraries is nearly full. When it is, new versions wait on people's computers.",
+    state.kept.takes && share(state.kept) > NEARLY.kept,
+    "The storage for artifacts is nearly full. When it is, new versions wait on people's computers.",
   );
   look(server.load > server.processors, "The server has more to do than it can keep up with.");
   look(use.sockets > use.mostSockets * NEARLY.sockets, "Nearly every place is taken.");
@@ -396,7 +396,7 @@ function meter(name, { total, used }, says, looks) {
 const fact = (name, value) => make("div", make("dt", name), make("dd", value));
 
 function showNow(state) {
-  const { at: now, backedUpAt, certificateEndsAt, library, people, server, signUp, use } = state;
+  const { at: now, backedUpAt, certificateEndsAt, kept, people, server, signUp, use } = state;
   const { disk, load, memory, processors, service } = server;
   at("now").replaceChildren(
     stat("People", people.toLocaleString(), `${signUp.today} signed up in the last day`),
@@ -417,15 +417,13 @@ function showNow(state) {
       share(memory) > NEARLY.memory,
     ),
     ...(disk === undefined ? [] : [meter("Disk", disk, of(disk), share(disk) > NEARLY.disk)]),
-    ...(library.takes || library.used > 0
+    ...(kept.takes || kept.used > 0
       ? [
           meter(
-            "Artifact libraries",
-            library,
-            library.takes
-              ? of(library, roomSize)
-              : `${roomSize(library.used)}, and nothing new is taken`,
-            library.takes && share(library) > NEARLY.library,
+            "Artifacts",
+            kept,
+            kept.takes ? of(kept, roomSize) : `${roomSize(kept.used)}, and nothing new is taken`,
+            kept.takes && share(kept) > NEARLY.kept,
           ),
         ]
       : []),
@@ -536,6 +534,11 @@ function showTerms({ terms, unusedMonths }) {
 /** What an account has a number for, by the word the server knows it by, and how a list says it. */
 const NUMBERS = {
   room: ["Room for artifacts", (most) => most, "Any room"],
+  people: [
+    "People to share with",
+    (most) => `${most} ${most === "1" ? "person" : "people"}`,
+    "any number of people",
+  ],
   links: [
     "Public links at once",
     (most) => `${most} ${most === "1" ? "link" : "links"}`,
@@ -866,9 +869,9 @@ async function showPeople(isNews = false) {
     "found",
     answer.people.map((person) => {
       const { addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp } = person;
-      const { accepted: terms, goesAt, libraryBytes, mostBytes, numbers, plan } = person;
+      const { accepted: terms, goesAt, keptBytes, mostBytes, numbers, plan } = person;
       const most = mostBytes === undefined ? "" : ` of ${roomSize(mostBytes)}`;
-      const hasRoom = libraryBytes > 0 || numbers.room !== undefined;
+      const hasRoom = keptBytes > 0 || numbers.room !== undefined;
       const hasOwn = Object.keys(numbers).length > 0;
       const parts = [
         hasAccount && (plans.length > 1 || hasOwn)
@@ -881,7 +884,7 @@ async function showPeople(isNews = false) {
             ? ""
             : `Last used ${when(lastUsedAt)}`,
         hasAccount ? many(apps, "app or computer", "apps and computers") : "Has not signed in",
-        hasRoom ? `Artifacts take ${roomSize(libraryBytes)}${most}, locked` : "",
+        hasRoom ? `Artifacts take ${roomSize(keptBytes)}${most}, locked` : "",
         hasAccount && setBy !== undefined && terms?.from !== setBy.from
           ? "Has not accepted the terms"
           : "",

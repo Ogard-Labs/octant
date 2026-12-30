@@ -4,13 +4,15 @@ import {
   CONNECT_LIBRARY_MAX_SENT_BYTES,
   CONNECT_LIBRARY_ROUTES,
 } from "@octant/contracts/connect-library-store";
+import { CONNECT_SHARED_ROUTES } from "@octant/contracts/connect-shared-store";
 import { handleApi, type ApiContext } from "./api.ts";
 import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
 import { carrierLimits, type CarrierLimits } from "./carrier.ts";
+import { KeptRoom } from "./keptRoom.ts";
 import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
-import { LibraryApi, readBody } from "./libraryApi.ts";
+import { LibraryApi } from "./libraryApi.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
 import { accountStaysMail, sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
@@ -20,6 +22,9 @@ import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
 import { ConnectRelay, isRelayPath, type RelayLimits, type SocketState } from "./relay.ts";
+import { readBody, SignedRequests } from "./signedRequests.ts";
+import { Shares } from "./shared.ts";
+import { SharedApi } from "./sharedApi.ts";
 import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
 import { Tally } from "./tally.ts";
@@ -117,8 +122,22 @@ export function startConnectService(
     tally,
   });
   const network = new NetworkLimits(clock, () => tally.count("network-waits"));
-  const library = new Library({ store, changed: (accountId) => relay.libraryChanged(accountId) });
-  const libraryApi = new LibraryApi({ library, store, proofs, signIn, relay, network, clock });
+  const requests = new SignedRequests({ store, proofs, relay, network, clock });
+  const room = new KeptRoom(store);
+  const library = new Library({
+    store,
+    room,
+    changed: (accountId) => relay.libraryChanged(accountId),
+  });
+  const libraryApi = new LibraryApi({ library, requests, signIn, clock });
+  const shares = new Shares({
+    store,
+    room,
+    clock,
+    changed: (accountId) => relay.sharesChanged(accountId),
+    ...(config.reportTo === undefined ? {} : { reportTo: config.reportTo }),
+  });
+  const sharedApi = new SharedApi({ shares, requests });
   // An account from before its use was written down counts from now.
   store.departures.countFromNow();
   const leaving = new Leaving({
@@ -191,6 +210,11 @@ export function startConnectService(
           const kept = await libraryApi.handle(request, url, client, address);
           if (kept !== undefined) return kept;
         }
+        if (url.pathname.startsWith(CONNECT_SHARED_ROUTES.shares)) {
+          listener.timeout(request, LIBRARY_IDLE_SECONDS);
+          const shared = await sharedApi.handle(request, url, client);
+          if (shared !== undefined) return shared;
+        }
         const bounded = await withBoundedBody(request);
         if (bounded === undefined) return refusal("invalid");
         request = bounded;
@@ -243,7 +267,7 @@ export function startConnectService(
   /** What it could not do now is done the next time, and says nothing about whose it was. */
   const quietly = (
     work: Promise<void>,
-    problem = "The disk with the artifact libraries could not be written.",
+    problem = "The disk with the locked files could not be written.",
   ) => {
     work.catch(() => tally.problem(problem));
   };
@@ -271,11 +295,16 @@ export function startConnectService(
     relay.sweep();
     pulse.beat(relay.use());
     quietly(library.sweep());
+    quietly(shares.sweep());
     leave();
     quietly(telling.sweep(), "What was mailed could not be written down.");
   }, SWEEP_MS);
-  const lookOver = setInterval(() => quietly(library.lookOver()), LOOK_OVER_MS);
-  quietly(library.lookOver());
+  const lookOverAll = () => {
+    quietly(library.lookOver());
+    quietly(shares.lookOver());
+  };
+  const lookOver = setInterval(lookOverAll, LOOK_OVER_MS);
+  lookOverAll();
 
   return {
     address,

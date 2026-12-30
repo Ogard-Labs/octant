@@ -8,7 +8,6 @@
 // asks a folder or a bucket. It never waits for either of them while one of
 // them waits for it. docs/design/connect-artifact-library.md owns the rules.
 
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ConnectLibraryNote } from "@octant/contracts/connect-library";
@@ -25,7 +24,6 @@ import type { ConnectEntryId, ConnectHostRefusalKind } from "@octant/contracts/o
 import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import { isLibraryCodeEnd } from "@octant/domain/connect-library-forms";
 import { libraryListOf } from "@octant/domain/connect-library-rows";
-import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
 import type { CanvasMadeVersion } from "../../canvas/canvasEnclosureCollector";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
@@ -47,8 +45,15 @@ import type {
   ReplicaArtifactReconciler,
   Slot,
 } from "../../replica/replicaMembershipService";
+import { connectKeptName, type ConnectKeptAccount } from "../connectKept";
+import { ConnectTurns } from "../connectTurns";
 import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
-import { LibraryComputer, turnOver, type LibraryPieces } from "./connectLibraryComputer";
+import {
+  LibraryComputer,
+  libraryKnown,
+  turnOver,
+  type LibraryPieces,
+} from "./connectLibraryComputer";
 import {
   LibraryEnclosures,
   libraryVersionWaiting,
@@ -168,7 +173,6 @@ interface On {
 
 const NAMES = {
   on: "on",
-  vault: "vault",
   row: "row",
   deleted: "deleted",
   /** When each recovery code was first seen here. */
@@ -218,8 +222,6 @@ type Outcome = Done | ConnectLibraryHostRefusalKind;
 /** Makes the change that sync asked for, once it is known where in a row that is. */
 type Builds = Parameters<ReplicaArtifactSyncPorts["membership"]["publishArtifact"]>[0]["build"];
 
-/** Somebody waits for it, so what is still being read must not keep them. */
-const PATIENCE_MS = 30_000;
 /** Several ask at once, and one look answers all of them. */
 const LOOKED_JUST_NOW_MS = 5_000;
 /** So that each one that is sent can be read again before more are put in the queue. */
@@ -271,7 +273,7 @@ export class ConnectLibraryService {
   #opened: Opened | undefined;
   /** An account that has no library here, so that its file is not looked for each time. */
   #hasNone: string | undefined;
-  #turn: Promise<unknown> = Promise.resolve();
+  readonly #turns: ConnectTurns<"library-failed">;
   /** Until the library has let go of it, which waits for whatever goes on there right now. */
   readonly #leaving = new Set<Leaving>();
   /** What was not done in every library here yet, which waits for its turn and for the disk. */
@@ -300,6 +302,14 @@ export class ConnectLibraryService {
   constructor(options: ConnectLibraryServiceOptions) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    this.#turns = new ConnectTurns({
+      failed: () => {
+        this.#close();
+        this.#hasFailed = true;
+        return "library-failed";
+      },
+      patienceMs: options.patienceMs,
+    });
     options.enclosures.collector.onMore(() => this.#encloseSoon());
   }
 
@@ -316,15 +326,15 @@ export class ConnectLibraryService {
   /** Once nothing is being read, written or synced for it any more. */
   async idle(): Promise<void> {
     for (;;) {
-      const turn = this.#turn;
-      await turn;
+      const { last } = this.#turns;
+      await last;
       await this.#syncing;
       await Promise.all(this.#collecting);
       await this.#enclosing;
       // What came after the turn is over begins a moment later.
       await turnOver();
       const isBusy = this.#syncing !== undefined || this.#enclosing !== undefined;
-      if (turn === this.#turn && !isBusy) return;
+      if (last === this.#turns.last && !isBusy) return;
     }
   }
 
@@ -355,11 +365,8 @@ export class ConnectLibraryService {
     return this.#opened;
   }
 
-  #pathOf({ address, email }: { readonly address: string; readonly email: string }): string {
-    const name = createHash("sha256")
-      .update(`${address}|${connectEmailKey(email)}`)
-      .digest("hex");
-    return join(this.#options.folder, `${name.slice(0, 32)}.sqlite`);
+  #pathOf(account: ConnectKeptAccount): string {
+    return join(this.#options.folder, `${connectKeptName(account)}.sqlite`);
   }
 
   #client(ask: LibraryAsk): LibraryClient {
@@ -373,29 +380,14 @@ export class ConnectLibraryService {
     const host = this.#host;
     if (credentials === undefined) return "no-key-storage";
     if (host === undefined) return "no-sign-in";
-    let vault: LibraryVault;
-    try {
-      let ref = store.read<string>(NAMES.vault);
-      if (ref !== undefined && !(await credentials.has(ref))) {
-        // Its own keys are gone for good, and what it wrote with them stays. It begins anew.
-        store.together(() => {
-          store.forgetSecrets();
-          store.write(NAMES.row, undefined);
-          store.write(NAMES.vault, undefined);
-        });
-        ref = undefined;
-      }
-      if (ref === undefined) {
-        ref = crypto.randomUUID();
-        // Written down first, so no key is left there that nothing here names.
-        store.write(NAMES.vault, ref);
-        vault = await LibraryVault.make(credentials, ref);
-      } else {
-        vault = await LibraryVault.open(credentials, ref);
-      }
-    } catch {
-      return "no-key-storage";
-    }
+    // Its own keys may be gone for good, and what it wrote with them stays. It begins anew then.
+    const beginsAnew = () =>
+      store.together(() => {
+        store.forgetSecrets();
+        store.write(NAMES.row, undefined);
+      });
+    const vault = await LibraryVault.of(credentials, store, beginsAnew).catch(() => undefined);
+    if (vault === undefined) return "no-key-storage";
     // Another account may sign in while something of this one still goes on.
     const isStill = () => this.#open() === opened;
     const client = this.#client(async (request) =>
@@ -454,60 +446,28 @@ export class ConnectLibraryService {
 
   /** Whatever is still to be forgotten goes first, since it might go out otherwise. */
   #next<A>(run: () => Promise<A>): Promise<A | "library-failed"> {
-    return this.#inTurn(async () => {
+    return this.#turns.take(async () => {
       await this.#forgetOwed();
       return await run();
     });
   }
 
-  #inTurn<A>(run: () => Promise<A>): Promise<A | "library-failed"> {
-    const result = this.#turn.then(async () => {
-      try {
-        return await run();
-      } catch {
-        // What is in memory may be ahead of the disk now, so it is read anew.
-        this.#close();
-        this.#hasFailed = true;
-        return "library-failed" as const;
-      }
-    });
-    this.#turn = result;
-    return result;
-  }
-
-  /** What a person waits for. It does not begin any more once `late` was the answer. */
-  async #inTime<A, B>(late: B, run: () => Promise<A>): Promise<A | B | "library-failed"> {
-    let begun = false;
-    let isLate = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const waited = new Promise<B>((resolve) => {
-      timer = setTimeout(() => {
-        if (begun) return;
-        isLate = true;
-        resolve(late);
-      }, this.#options.patienceMs ?? PATIENCE_MS);
-    });
-    const done = this.#next(async () => {
-      if (isLate) return late;
-      begun = true;
-      return await run();
-    });
-    try {
-      return await Promise.race([done, waited]);
-    } finally {
-      clearTimeout(timer);
-    }
+  /** What a person waits for. */
+  #inTime<A, B>(late: B, run: () => Promise<A>): Promise<A | B | "library-failed"> {
+    return this.#turns.inTime(late, run, () => this.#forgetOwed());
   }
 
   /** Something changed: at the service, on the signed list, or here. */
   soon(): void {
     if (this.#isDue || this.#stopped) return;
     this.#isDue = true;
-    void this.#inTurn(async () => {
-      this.#isDue = false;
-      await this.#forgetOwed();
-      await this.#look();
-    }).then(() => this.#sync());
+    void this.#turns
+      .take(async () => {
+        this.#isDue = false;
+        await this.#forgetOwed();
+        await this.#look();
+      })
+      .then(() => this.#sync());
   }
 
   /**
@@ -592,6 +552,12 @@ export class ConnectLibraryService {
 
   #namesIn(store: LibraryStore | undefined): ReadonlyMap<string, string> {
     return new Map(store?.read<ReadonlyArray<readonly [string, string]>>(NAMES.names));
+  }
+
+  /** The acceptances of the person's other computers that this one knows by the library. */
+  get known(): ReadonlyArray<string> {
+    const opened = this.#open();
+    return opened === undefined ? [] : libraryKnown(opened.store);
   }
 
   /** Whether Connect tells this computer that something is new. Only one that answered may be told. */
@@ -1586,7 +1552,7 @@ export class ConnectLibraryService {
    */
   async #inEachStore(run: ForgetsIn): Promise<boolean> {
     this.#owedInAll.add(run);
-    await this.#inTurn(() => this.#forgetInAll());
+    await this.#turns.take(() => this.#forgetInAll());
     return !this.#owedInAll.has(run) && ![...this.#owed.values()].flat().includes(run);
   }
 

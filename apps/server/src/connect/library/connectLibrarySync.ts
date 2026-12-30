@@ -20,12 +20,8 @@ import {
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import { libraryHasRoomFor } from "@octant/domain/connect-library-enclosures";
 import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
-import {
-  compareConnectCircles,
-  readConnectCircle,
-  type ConnectCircle,
-} from "@octant/domain/octant-connect-circle";
-import { connectCircleCrypto } from "../connectCircleKeeper";
+import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
+import { readNewestCircle } from "../connectCircleKeeper";
 import type { ConnectLibraryClient, LibraryReply } from "./connectLibraryClient";
 import {
   turnOver,
@@ -358,13 +354,8 @@ export class LibrarySync {
     const computer = this.#computer;
     const reply = await this.#client.circle();
     if (reply.status === "refused") return reply.kind;
-    let circle = held;
-    // Only what goes on from the list that the person's computers are on.
-    const theirs = await readConnectCircle(reply.value, connectCircleCrypto);
-    if (theirs?.id === held.id && compareConnectCircles(held, theirs) === "newer") {
-      circle = theirs;
-      this.#options.circleIsNewer();
-    }
+    const { newest: circle, theirs } = await readNewestCircle(held, reply.value);
+    if (circle !== held) this.#options.circleIsNewer();
     if (computer.hasList(circle.id)) await computer.addList(circle.entries);
     computer.goBy(circle);
     const { own } = computer;

@@ -756,24 +756,27 @@ jobs:
           ask https://pages.localhost/healthz
           # Frames have no health page. That 404 is the share service's own.
           test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' https://frames.localhost/healthz)" = 404
-      - name: Back it up twice, with the files of artifact libraries
+      - name: Back it up twice, with the files of artifact libraries and shares
         env:
           CONNECT_DOMAIN: connect.localhost
           FIRST_EMAIL: someone@example.com
         run: |
           export COMPOSE_FILE="$PWD/apps/connect/compose.yaml" BACKUP_DIR="$RUNNER_TEMP/backups"
           inside() { docker compose exec -T connect sh -c "$1" </dev/null; }
-          inside 'mkdir -p /data/library/a/b && cd /data/library/a/b && echo one > 1 && echo two > 2 && echo half > x.part'
+          in_each() { inside "for folder in library shares; do (mkdir -p /data/\$folder/a/b && cd /data/\$folder/a/b && $1) || exit 1; done"; }
+          in_each 'echo one > 1 && echo two > 2 && echo half > x.part'
           apps/connect/backup/octant-connect-backup
           sleep 1
-          inside 'cd /data/library/a/b && rm 1 && echo three > 3'
+          in_each 'rm 1 && echo three > 3'
           apps/connect/backup/octant-connect-backup
-          first="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | head -1)/library/a/b"
-          last="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | tail -1)/library/a/b"
-          test "$(ls "$first" | xargs) / $(ls "$last" | xargs)" = "1 2 / 2 3"
-          test "$(cat "$last/3")" = three
-          # What did not change is there once.
-          test "$first/2" -ef "$last/2"
+          for folder in library shares; do
+            first="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | head -1)/$folder/a/b"
+            last="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | tail -1)/$folder/a/b"
+            test "$(ls "$first" | xargs) / $(ls "$last" | xargs)" = "1 2 / 2 3"
+            test "$(cat "$last/3")" = three
+            # What did not change is there once.
+            test "$first/2" -ef "$last/2"
+          done
       - name: Hold one address to its share of connections
         run: sudo apps/connect/firewall/test.sh
       - if: failure()

@@ -396,7 +396,16 @@ export type HubAdministrationOperation =
   | "connect-command"
   | "connect-account"
   | "connect-library"
-  | "connect-library-command";
+  | "connect-library-command"
+  | "connect-shares"
+  | "connect-shares-command"
+  | "connect-shares-page-get"
+  | "connect-shares-page-history"
+  | "connect-shares-page-design-assets"
+  | "connect-shares-page-look-fonts"
+  | "connect-shares-page-design-run"
+  | "connect-shares-page-video-ticket"
+  | "connect-shares-page-edit";
 
 /**
  * The loopback hub administration, which only a local window reaches. Absent

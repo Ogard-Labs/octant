@@ -11,9 +11,9 @@ computers. [Connect allowances](connect-allowances.md) owns how much room there 
 how many people. [Public links](canvas-public-links.md) stay what they are: a readable copy
 for anyone with the link.
 
-**Specified, not built.** The maintainer decided on 2026-12-28 that an artifact can be shared with
-named people, that the owner lets in each new one, that Octant sets no most number of them, and
-that a link that needs no account stays for viewing only.
+The maintainer decided on 2026-12-28 that an artifact can be shared with named people,
+that the owner lets in each new one, that Octant sets no most number of them, and that a
+link that needs no account stays for viewing only.
 
 ## What it gives
 
@@ -148,8 +148,9 @@ take part.
   account is in a share. It makes a new one after each time that it was accepted on the
   signed list, and when it lost the private half.
 - **It states its card** with its host identity key, in a text that names the list entry that
-  let the computer in. The service takes that from this computer alone. It hands it to the
-  person's own computers and to nobody else.
+  let the computer in and those of its person's others that it [knows](#whom-a-computer-goes-by).
+  When it knows one more, it states the same card once more. The service takes that from this
+  computer alone. It hands it to the person's own computers and to nobody else.
 - **Others see two keys**, and in a book which of them are one person's.
 
 _Rationale, not the signed list itself:_ a person's list says which computers and phones they
@@ -180,9 +181,12 @@ up an Anna, and this is what stops it.
   since.
 - **Two guests of one share have not met.** Each has met the owner alone.
 - **Knowing one of its own person's computers** is what it is in [the
-  library](connect-artifact-library.md#whom-a-computer-knows): the two matched eight digits,
-  or one that it knows says so in a key file. An entry of one that it knows that lets the
-  other in says so too.
+  library](connect-artifact-library.md#whom-a-computer-knows): the two matched eight digits, or
+  one that it knows says so. That one does it in a key file, beside its card, or by an entry that lets
+  the other in. So three that were accepted one on the other all know each other, and some that only
+  know each other prove nothing. What a computer knows it keeps.
+- **What stands beside a card counts only while its computer is in** on the signed list. Nobody can
+  say later whether it was written before that computer was taken off.
 
 ### The book
 
@@ -201,7 +205,8 @@ up an Anna, and this is what stops it.
 
 - **A person has a number** in each share: the owner 0, and the others from 1 in the order
   they were given it. Somebody who is let in again later is a new one.
-- **A card is in once at a time**, for one person, and a person has at most 20 of them in.
+- **A card is in once at a time**, for one person, and a person has at most 20 of them in. The
+  service lets an account be one person at a time in a share, so nobody can be let in twice.
 - **Dropping a person's last card** is the same as leaving, and for the owner the same as
   closing. Nothing comes after a share is closed.
 - **A new key is due** after an `end`, a `left` and a `drop`. No version and no `give` is taken
@@ -212,7 +217,8 @@ up an Anna, and this is what stops it.
 - **A version has no name but its place** in the book, so no two can have the same one.
 - **The newest fifty versions are kept**, with what they show. Older ones go from the service
   and from everybody the artifact is shared with. That can be less than an hour of work, and the
-  list of versions says so. The owner's artifact keeps all its own.
+  list of versions says so. The owner's artifact keeps all its own. The owner's last one stays also
+  when it is older than those, since what was taken out of the artifact is put back from it.
 - **The time in an entry** is what the signer's clock said. The service takes none that is further from its
   own than any request may be. It is shown and decides nothing.
 
@@ -278,8 +284,9 @@ list of what it shows is not the one in the book.
 - **A computer that is in lets in the others of its person's that it knows**, as soon as their
   cards are at the service. So Ben opens on his laptop what he was given on his desktop. When the
   only one that is in is off, the other one says that it waits for that one.
-- **Where the two do not know each other**, waiting does not help. Each says which two they are, and
-  what does: sign one of them out, and accept it on the other with eight digits.
+- **Where the two do not know each other**, and no third one tells them, waiting does not help. Each
+  says which two they are, and what does: sign one of them out, and accept it on the other with eight
+  digits.
 - **It also drops them.** Each time it looks, it reads the book, then its person's cards and then
   their signed list. It drops a card whose statement names an acceptance that is over, and one that
   the same computer has stated a newer one for, whoever let it in. So a computer that was signed out is
@@ -328,7 +335,7 @@ once for each person. The code is written so that no mail or chat program makes 
 - **One invitation is for one person.** It ends when somebody is let in by it, when Anna takes it
   back, or after seven days. The service takes one `give` for each, so two of her computers cannot let
   in two people by one. Each account answers it once, at most twenty in all. One that got a **No** is
-  told so and cannot ask by it again.
+  told so and cannot ask by it again, and the service takes no `give` for that answer any more.
 - **The address is the service's word**, and the name is what Ben wrote. The question says so. The
   others in the share see the name as Anna's computer passed it on.
 - **Without an invitation** Anna can give another artifact only to somebody whose cards are in a
@@ -402,10 +409,11 @@ same cards and the same right. Then it closes the old one, and that says which o
 
 **After a restore.** A service that was put back from a backup lacks the newest entries. It does not
 know who was let go since. So it holds every share that came from the backup: such a share can be read,
-stopped and left, and takes nothing but its `close`. The owner is asked once for all of them whether to go
-on, with each artifact and who is in it, as that computer's own copy of the book says. On a yes each is
-begun anew. Somebody who came in after the backup was made is not known to the service, and the question
-says that they have to be invited again.
+and takes nothing but its `close`. Somebody who wants to be out of it [asks the
+service](#when-it-ends). The owner is asked once for all of them whether to go on, with each artifact
+and who is in it, as that computer's own copy of the book says. On a yes each is begun anew. Somebody who
+came in after the backup was made is not known to the service, and the question says that they have to be
+invited again.
 
 - **A `close` counts** from the owner's card also when the book on this computer goes on further than the
   one it was signed on.
@@ -422,26 +430,27 @@ Names and the parts after them are joined by `|`, digests are SHA-256 in lowerca
 signatures have the one written form that [the library](connect-artifact-library.md#exact-forms)
 gives them, and every text is [canonical](artifact-format.md#canonical-text).
 
-| What                                        | Made with                                                                                | Name and parts                                                                                              |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| A card's name                               | SHA-256                                                                                  | `octant/share-card/v1`, the signing key, the receiving key                                                  |
-| The statement of a card                     | Host identity key                                                                        | `octant/share-card-of/v1`, the digest of the list entry that let the computer in, a number, the card's name |
-| A card's number                             | PBKDF2 with SHA-256 over the card's name, 65,536 rounds, 16 bytes, modulo 10²⁰           | `octant/share-number/v1` as salt                                                                            |
-| An entry                                    | Signing key of the card, Ed25519                                                         | `octant/share-entry/v1`, the digest of its text                                                             |
-| Which key it is                             | 32 bytes from the key                                                                    | `octant/share-key/v1`, share, number of the key                                                             |
-| A key, sealed to a card                     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce                 | `octant/share-seal/v1`, share, number of the key, the public key it is sealed by, the card's name           |
-| The earlier keys                            | AES-256-GCM under a key from the new one, random nonce                                   | `octant/share-ring/v1`, share, number of the key                                                            |
-| A person's name, filled up to 256 bytes     | The same, under the present key                                                          | `octant/share-words/v1`, share, number of the key                                                           |
-| A version's file                            | AES-256-GCM under a key from the present one with 32 random bytes as salt, nonce zero    | `octant/share-text/v1`, share, number of the key                                                            |
-| A thing's description                       | SHA-256                                                                                  | `octant/share-thing/v1`, share, the digest and size of its content, its own 32 random bytes                 |
-| A piece of a thing                          | AES-256-GCM under a key from the thing's own random bytes, nonce zero                    | `octant/share-piece/v1`, share, which piece it is                                                           |
-| The mark of the owner's artifact            | SHA-256                                                                                  | `octant/share-artifact/v1`, share, the artifact's id                                                        |
-| The mark of a version of the owner's        | SHA-256                                                                                  | `octant/share-own-version/v1`, share, the version's id                                                      |
-| The id of a version that was taken in       | The first 16 bytes of a SHA-256, written as an id                                        | `octant/share-taken-in/v1`, share, the digest of the entry                                                  |
-| An id or a path that points home            | The same                                                                                 | `octant/share-place/v1`, share, the artifact's id, what kind it is, what it was                             |
-| An invitation's name of 16 bytes, its key   | From the random bytes                                                                    | `octant/share-invitation-name/v1` and `-key/v1`, the Connect address                                        |
-| The offer, the answer                       | Signing key of the card, then AES-256-GCM under the invitation's key with a random nonce | `octant/share-offer/v1` and `octant/share-answer/v1`, the invitation's name, the digest of the text         |
-| The random bytes, sealed to an own computer | As a key                                                                                 | `octant/share-invitation-seal/v1`, the invitation's name, the public key it is sealed by, the card's name   |
+| What                                        | Made with                                                                                | Name and parts                                                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A card's name                               | SHA-256                                                                                  | `octant/share-card/v1`, the signing key, the receiving key                                                                                                           |
+| The statement of a card                     | Host identity key                                                                        | `octant/share-card-of/v1`, the digest of the list entry that let the computer in, a number, the card's name, and those entries for each other computer that it knows |
+| A card's number                             | PBKDF2 with SHA-256 over the card's name, 65,536 rounds, 16 bytes, modulo 10²⁰           | `octant/share-number/v1` as salt                                                                                                                                     |
+| An entry                                    | Signing key of the card, Ed25519                                                         | `octant/share-entry/v1`, the digest of its text                                                                                                                      |
+| Which key it is                             | 32 bytes from the key                                                                    | `octant/share-key/v1`, share, number of the key                                                                                                                      |
+| A key, sealed to a card                     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce                 | `octant/share-seal/v1`, share, number of the key, the public key it is sealed by, the card's name                                                                    |
+| The earlier keys                            | AES-256-GCM under a key from the new one, random nonce                                   | `octant/share-ring/v1`, share, number of the key                                                                                                                     |
+| A person's name, filled up to 256 bytes     | The same, under the present key                                                          | `octant/share-words/v1`, share, number of the key                                                                                                                    |
+| A version's file                            | AES-256-GCM under a key from the present one with 32 random bytes as salt, nonce zero    | `octant/share-text/v1`, share, number of the key                                                                                                                     |
+| A thing's description                       | SHA-256                                                                                  | `octant/share-thing/v1`, share, the digest and size of its content, its own 32 random bytes                                                                          |
+| A piece of a thing                          | AES-256-GCM under a key from the thing's own random bytes, nonce zero                    | `octant/share-piece/v1`, share, which piece it is                                                                                                                    |
+| The mark of the owner's artifact            | SHA-256                                                                                  | `octant/share-artifact/v1`, share, the artifact's id                                                                                                                 |
+| The mark of a version of the owner's        | SHA-256                                                                                  | `octant/share-own-version/v1`, share, the version's id                                                                                                               |
+| The id of a version that was taken in       | The first 16 bytes of a SHA-256, written as an id                                        | `octant/share-taken-in/v1`, share, the digest of the entry                                                                                                           |
+| The id of two versions put together         | The same                                                                                 | `octant/share-merged/v1`, share, the ids of what both were made from, of the first and of the second                                                                 |
+| An id or a path that points home            | The same                                                                                 | `octant/share-place/v1`, share, the artifact's id, what kind it is, what it was                                                                                      |
+| An invitation's name of 16 bytes, its key   | From the random bytes                                                                    | `octant/share-invitation-name/v1` and `-key/v1`, the Connect address                                                                                                 |
+| The offer, the answer                       | Signing key of the card, then AES-256-GCM under the invitation's key with a random nonce | `octant/share-offer/v1` and `octant/share-answer/v1`, the invitation's name, the digest of the text                                                                  |
+| The random bytes, sealed to an own computer | As a key                                                                                 | `octant/share-invitation-seal/v1`, the invitation's name, the public key it is sealed by, the card's name                                                            |
 
 - **An entry** is a text with its format (`octant.share-entry/1`), the share's name of 16 random
   bytes, its place, the digest of the one before it, the time, the card and what it says. The digest
@@ -471,7 +480,8 @@ What leaves is the artifact as it can be read and worked on, and nothing of wher
   have the artifact's id can test a guess. Others see such a link as its words, and a picture by its content.
 - **Put back for the owner.** What others wrote comes back with the owner's own ids and paths, wherever they
   moved or edited what was around them. What was taken out comes back from the last version of the owner's
-  before it in the book.
+  before it in the book, and what that one does not know, such as a picture in a version somebody went back
+  to, from the owner's earlier ones there.
 - **Everything else in it goes along,** more than with a public link: a presenter's notes, the formulas and
   hidden rows of a sheet, and answers that were chosen beforehand. The dialog says so.
 - **What it last showed stays.** A block that was drawn from a source is sent as what stood there. A
@@ -517,8 +527,10 @@ made from, which it keeps for as long as something waits to be sent.
   changed stand twice. The second one's id is worked out from the first one's and what is in it.
 - A block that one deleted and the other changed stays, as it was changed.
 - The order is the one in the book, unless only the other moved something.
-- The person whose computer did this is told which blocks stand twice. Nobody has to choose between two
-  versions.
+- Where the two cannot stand in one artifact together, such as two decks of the same slides, the one in
+  the book stays.
+- The person whose computer did this is told which blocks stand twice, and which change of theirs is not in
+  it. Nobody has to choose between two versions.
 - When no artifact comes of it that Octant can take, the one in the book stands. The other stays where it was
   made: Ben's as [his own work](#what-a-person-sees), and Anna's as an earlier version of her artifact.
 
@@ -567,9 +579,22 @@ artifact, and for Anna with a version by Ben.
 
 Shares lie in a store of their own on each computer, apart from the event journal and from the
 person's own artifacts: the books, the locked files of the versions as they came, what those show once
-it has been fetched, what was written here for as long as [it is kept](#what-a-person-sees), and the keys,
-[kept as the library's are](connect-artifact-library.md#the-keys). The text of a version is fetched at once
-and what it shows when it is opened.
+it has been fetched, what was written here for as long as [it is kept](#what-a-person-sees), and the keys
+(including attachment keys for drafts, last-sent versions and kept work), [kept as the library's
+are](connect-artifact-library.md#the-keys). The text of a version is fetched at once and what it shows
+when it is opened — with one bounded exception for locally authored guest work: once a guest saves a
+draft, their computer pins already-cached media and fetches small missing media referenced by that
+draft in the background up to an 8 MB aggregate budget per snapshot (respecting the 1 GiB free-space
+reserve), while larger media stays on demand with an explicit **Download media for offline use** option.
+Cached attachment pieces and decoded videos for active shares are pruned alongside version history
+whenever older versions roll past the newest 50.
+
+When a share ends or edit access is removed before large or offline media was fetched, kept work
+preserves the person's text and every verified piece already on this computer. Ordinary **Keep a copy**
+remains atomic and refuses to drop declared media silently; for kept work with missing files, the person
+is shown what is missing and can choose **Keep a copy without missing media**, which replaces missing
+pictures and videos with inert placeholders, falls back safely for missing fonts, preserves outside-content
+marking and disabled prototype networking, and leaves the original 30-day kept work intact.
 
 ## What the service does
 
@@ -580,35 +605,41 @@ computer's own.
 | Request                         | Who may                                                                                               | What it checks beside the [rules of the book](#the-book)                                                                                                                                                                                                                       |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Hear what there is              | A computer that is in on its person's list                                                            | Nothing. It is told of its account's shares, invitations and cards, and of an address only the owner's or, as the owner, those of the others                                                                                                                                   |
-| State a card                    | The same, for itself                                                                                  | The statement, that it names the entry that let this computer in, and that its number is higher than any for that entry                                                                                                                                                        |
+| State a card                    | The same, for itself                                                                                  | The statement, that it names the entry that let this computer in, that its number is higher than any for that entry, and that no other account states the same card                                                                                                            |
 | Read a book, a file or a seal   | A computer whose card is in, each its own seals. Once it is out, the book alone, to where that stands | Nothing                                                                                                                                                                                                                                                                        |
 | Add to a book                   | A computer whose card signs                                                                           | That the files are there, that a seal is there for each card that needs one, that new cards are of the account they are said to be of and why they may be given it, the [room](connect-allowances.md), the number of people, and that the share is not [held](#beginning-anew) |
 | Send a file                     | A computer whose card is in, of the owner or of somebody who can edit                                 | Its size, the room and the limits below                                                                                                                                                                                                                                        |
 | Say that a seal is wrong        | A computer whose card is in, of its own                                                               | Nothing                                                                                                                                                                                                                                                                        |
 | Seal the present key once more  | A computer whose card is in                                                                           | That the card it is for is in and has asked. One from each                                                                                                                                                                                                                     |
 | Make or take back an invitation | A computer of the owner's whose card is in                                                            | The limits below                                                                                                                                                                                                                                                               |
-| Open an invitation, answer it   | Whoever is signed in and says its name                                                                | That it is not the owner's own, and the answer's first time for that account                                                                                                                                                                                                   |
+| Open an invitation, answer it   | A computer that is in on its person's list and says its name. To answer, it has stated its card       | That it is not the owner's own, that the account is not in the share already, and the answer's first time for it                                                                                                                                                               |
 | Stop a share, or ask to be out  | A computer that is in on the list of the owner, or of the guest                                       | Nothing                                                                                                                                                                                                                                                                        |
 
 - **It says that something is new** as for the library, and with nothing about what. It says so to a
   computer that has told it that it knows about shares.
-- **Off until the operator turns it on,** with `octant-connect sharing on`.
+- **Off until the operator turns it on,** with `octant-connect sharing on`. While it is off, it takes no
+  `open`, `give` or `version`, no file, and no new invitation or answer. All the rest goes on, so everybody
+  can still read, leave and end.
 - **A share that is closed** drops its files at once and keeps its book for 90 days. A person who was
   away for longer hears from the service alone that it is over, and [keeps the
   copy](#when-it-ends).
-- **Backups** are as for [the library](connect-artifact-library.md#backup-and-restore). A restore adds
-  the shares that are missing, [holds them](#beginning-anew), and opens none that was closed. A share that is
-  there already stays as it is.
+- **Backups** are as for [the library](connect-artifact-library.md#backup-and-restore), with the files in a
+  folder `shares` beside `library`. A restore adds the shares that are missing, [holds
+  them](#beginning-anew), and opens none that was closed. A share that is there already stays as it is, and
+  no invitation comes back.
 
-| Limit                                                                     | At most                                                                                                                       |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| People an account shares with                                             | As its [allowance](connect-allowances.md) says. Octant sets no number of its own (maintainer decision, 2026-12-28)            |
-| Open shares of one account, those it gives one person, and those it is in | 500, 200, and 2,000                                                                                                           |
-| Computers of one person in a share, and new ones in a day                 | 20, and 10                                                                                                                    |
-| New invitations of one account in a day, and open at once                 | 20, and 50                                                                                                                    |
-| Files one person other than the owner sends in a day, and new keys        | 1,000, and 50                                                                                                                 |
-| What others wrote, in all of an owner's shares                            | Half the owner's room, and one person an eighth                                                                               |
-| Entries in one book                                                       | 50,000, and a quarter of them by one person other than the owner. An `end`, `left`, `drop` and `close` still fit up to 60,000 |
+| Limit                                                                     | At most                                                                                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| People an account shares with                                             | As its [allowance](connect-allowances.md) says. Octant sets no number of its own (maintainer decision, 2026-12-28)                   |
+| Open shares of one account, those it gives one person, and those it is in | 500, 200, and 2,000                                                                                                                  |
+| Computers of one person in a share, and new ones in a day                 | 20, and 10                                                                                                                           |
+| New invitations of one account in a day, and open at once                 | 20, and 50                                                                                                                           |
+| Books kept of one account's shares, those that are over among them        | 10,000                                                                                                                               |
+| One file, and all files in one account's shares                           | 4 KB to 7 MB, and 200,000                                                                                                            |
+| Files one person other than the owner sends in a day, and new keys        | 1,000, and 50                                                                                                                        |
+| Times in a day that one computer says of a share that no seal opens       | 50                                                                                                                                   |
+| What others wrote, in all of an owner's shares                            | Half the owner's room, and one person an eighth                                                                                      |
+| Entries in one book                                                       | 50,000, and a quarter of them by one person other than the owner. An `end`, `left` and `drop` fit up to 60,000, and a `close` always |
 
 - **What many people cost.** After somebody goes, the next computer that writes seals the new key to
   each that stays, at about 250 bytes for one. That is half a megabyte for 1,000 people with two each,
@@ -616,7 +647,8 @@ computer's own.
   at its quickest with tens. For many who only read, a [public link](canvas-public-links.md) costs
   nothing of this.
 - **When the owner's room is full**, new versions, keys and people wait on the computers that made or
-  wanted them, and everybody who can edit is told.
+  wanted them, and nobody who can only view gets to edit. Everybody who can edit is told. The entries of a
+  book count as room too.
 
   _Hard line protected:_ full room never keeps anybody from ending something. An entry that takes away a
   person, a computer or a right, lets a person's own computers in, or closes the share is taken however full it is.
@@ -629,9 +661,10 @@ computer's own.
   share](octant-connect.md#reaching-a-computer-when-away) of what the service carries.
 
 **Misuse.** Whoever runs the service cannot read what is shared, and so cannot look for misuse.
-**Report…** in a shared artifact shows whom to write to, which the operator sets, and what the share is
-called at the service. It sends nothing by itself. The operator can close a share by that name, turn
-sharing off for the whole service, or block the account.
+**Report…** in a shared artifact shows whom to write to — which the operator sets with
+`octant-connect report-to <contact>` (or `OCTANT_CONNECT_REPORT_TO`) — and what the share is
+called at the service. It sends nothing by itself. The operator can end a share by that name, with
+`octant-connect stop-share`, turn sharing off for the whole service, or block the account.
 
 ### What the service keeps
 
@@ -641,7 +674,8 @@ sharing off for the whole service, or block the account.
 | Which account each card in it is of                                                                                | The same, or the account goes                                    |
 | Each locked file                                                                                                   | Nothing that is kept shows it any more, or the share ends        |
 | A computer's card with its statement                                                                               | It has been off the signed list for 90 days, or the account goes |
-| An invitation and its answers, locked, with the accounts they came from                                            | It is answered or ends, seven days at most                       |
+| An invitation and its answers, locked, with the accounts they came from                                            | Somebody is let in by it, or it ends, seven days at most         |
+| Which accounts left a share themselves                                                                             | The book of the share goes, or the account                       |
 | The name of a share that is over, with nothing beside it                                                           | It does not go                                                   |
 
 ### When an account goes
@@ -656,9 +690,17 @@ shares it also:
 - closes no share by a signed entry when it goes in seven days, so the others [keep what they
   have](#when-it-ends).
 
-**The last computer that is in a share** asks first when it signs out, and signs the same, also where the
-person has other computers. Taking it off on another one says that too. Nobody could come back to those
-shares after it.
+**The last computer that is in a share** checks membership authoritatively before signing out, asks
+first, and signs `close` or `left`, also where the person has other computers. If Connect is unreachable
+or closing fails, Octant surfaces the unresolved shares rather than proceeding silently: the person can
+retry or choose **Sign out here anyway**, which deletes local sign-in credentials and warns that other
+people may still have access until another accepted computer stops sharing. Taking a computer off on
+another one checks shares independently of the artifact library — confirming a library warning never
+suppresses a sharing warning — and distinguishes an established empty set from an unavailable check
+(**Take off anyway** may override an unavailable share check, while the signed-list update itself must
+still succeed). For **Sign out everywhere** and immediate account deletion, unresolved share closures
+require explicit acknowledgment before continuing; scheduled seven-day deletion keeps its existing
+non-signed semantics. Nobody could come back to shares after their last computer leaves them.
 
 **What stays on the service** is each book until its 90 days are over, so that the others learn that a
 share is over and can check it. None of it holds an address or a name that anybody outside the share can

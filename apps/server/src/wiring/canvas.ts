@@ -49,7 +49,11 @@ import { copyClaudePageToCanvas } from "../canvas/claudePageCanvasCopy";
 import { createCanvasRouteHandler, resolveCanvasActiveContext } from "../canvasRoutes";
 import { CanvasEventStore } from "../canvas/canvasEventStore";
 import { canvasProjectFileRoot } from "../canvas/canvasProjectFileRoot";
-import { canvasOutsideContentWriters, markCanvasReader } from "../canvas/canvasOutsideContentMark";
+import {
+  canvasOutsideContentWriters,
+  isSharedArtifactWriter,
+  markCanvasReader,
+} from "../canvas/canvasOutsideContentMark";
 import { CanvasVersionImageStore } from "../canvas/canvasVersionImages";
 import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
 import { CanvasService, type CanvasServiceDependencies } from "../canvas/canvasService";
@@ -133,6 +137,7 @@ import { loadChildCanvasWorkspace } from "../canvas/childCanvasWorkspace";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain/agent-run-policy";
 import { canvasVideoName } from "@octant/domain/canvas-enclosures";
 import type { ConnectLibraryService } from "../connect/library/connectLibraryService";
+import type { ConnectSharedService } from "../connect/shared/connectSharedService";
 import { createCanvasPreviewService } from "../canvas/canvasPreviewService";
 import { createPlaywrightCanvasPreviewRenderer } from "../canvas/canvasPreviewRenderer";
 import {
@@ -717,6 +722,8 @@ export function wireCanvas(deps: CanvasDependencies) {
     service?: ReplicaArtifactSyncService;
     /** The library on Octant Connect, where pictures, videos and fonts go along. */
     library?: Pick<ConnectLibraryService, "versionMade">;
+    /** Artifacts shared with other people through Octant Connect. */
+    shares?: Pick<ConnectSharedService, "versionMade">;
     /** Who shares the store that sync uses now: a replica, or the library on Octant Connect. */
     membership?: () => ReplicaMembershipState;
   } = {};
@@ -782,6 +789,12 @@ export function wireCanvas(deps: CanvasDependencies) {
     // Read-only is a promise about the disk as well as the journal, so a
     // Folder or checkout thread in Plan writes no files. Chat has no Plan.
     planMode: (version) => isPlanProvenance(version.definition.provenance),
+    // What lies in a folder has no outside-content mark, so once somebody else
+    // wrote in an artifact through a share, the mirror leaves it out.
+    writtenByOthers: (canvasId) =>
+      canvasOutsideContentWriters(persistence.journal, String(canvasId)).some(
+        isSharedArtifactWriter,
+      ),
     // Taking an edited file back in goes through `revise` — the same path a
     // person or an agent takes — so it is authorized, journaled, and counted
     // as a version like any other. Nothing here can replace a version.
@@ -835,6 +848,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         // every surface's revisions publish the same way.
         void replicaArtifactSync.service?.versionCommitted(version);
         replicaArtifactSync.library?.versionMade(String(version.versionId));
+        replicaArtifactSync.shares?.versionMade(version);
       },
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);
@@ -1691,6 +1705,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       hosts: deps.canvasNetworkOwnHosts?.() ?? [],
     }),
   });
+  const designRunTickets = new CanvasDesignRunTickets();
   const canvasRoutes = createCanvasRouteHandler({
     canvasProjection: persistence.canvasProjection,
     canvasService,
@@ -1755,7 +1770,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     resolveShareImages,
     shareImages: canvasShareImages,
-    designRunTickets: new CanvasDesignRunTickets(),
+    designRunTickets,
     ...(deps.findPublishedSnapshot === undefined
       ? {}
       : { findPublishedSnapshot: deps.findPublishedSnapshot }),
@@ -1801,7 +1816,10 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasService,
     canvasEnclosures,
     canvasEnclosureCollector,
+    canvasEventStore,
+    canvasFontCatalog,
     canvasVersionImages,
+    designRunTickets,
     forgetPurgedCanvasImages,
     replicaArtifactSync,
     resolveCanvasWorkspace,

@@ -15,6 +15,7 @@ import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle
 import type { LibraryEncloses } from "@octant/domain/connect-library-enclosures";
 import type { LibraryFile } from "@octant/domain/connect-library-rows";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
+import { ConnectKept } from "../connectKept";
 import {
   libraryLockedBytes,
   libraryTextDigest,
@@ -72,8 +73,6 @@ export type KeptLibraryFile = KeptKeyFile | KeptLockedFile | KeptShutFile;
 
 const SCHEMA = `
   PRAGMA synchronous = FULL;
-  CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-  CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, locked BLOB NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, entries TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS files (
     row TEXT NOT NULL,
@@ -130,6 +129,7 @@ const versionListed = ({ encloses }: KeptLockedFile): string | undefined =>
 
 export class LibraryStore {
   readonly #database: SqliteConnection;
+  readonly #kept: ConnectKept;
   readonly #files = new Map<string, Map<number, KeptLibraryFile>>();
   /** Versions that the person deleted here for good, and that did not come again since. */
   readonly #forgotten = new Set<string>();
@@ -138,6 +138,7 @@ export class LibraryStore {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#database = openSqlite(path);
     this.#database.exec(SCHEMA);
+    this.#kept = new ConnectKept(this.#database);
     // Only a key file's own text says what counts by it. The others are read when asked for.
     const rows = this.#database.prepare(`
       SELECT row, number, kind, facts, sent, signature, length(text) AS packed,
@@ -164,54 +165,26 @@ export class LibraryStore {
     return this.#database.transaction(body)();
   }
 
-  // Small things that go on between runs, each by a name of its own.
+  // Small things that go on between runs, each by a name of its own, and keys.
 
   read<A>(name: string): A | undefined {
-    const found = this.#database.prepare("SELECT value FROM kept WHERE name = ?").get(name) as
-      | { readonly value: string }
-      | undefined;
-    return found === undefined ? undefined : (JSON.parse(found.value) as A);
+    return this.#kept.read(name);
   }
 
   write(name: string, value: unknown): void {
-    if (value === undefined) {
-      this.#database.prepare("DELETE FROM kept WHERE name = ?").run(name);
-      return;
-    }
-    this.#database
-      .prepare("INSERT INTO kept VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value")
-      .run(name, JSON.stringify(value));
+    this.#kept.write(name, value);
   }
-
-  // Keys. They are read only with the vault that locked them.
 
   addSecret(vault: LibraryVault, name: string, secret: Uint8Array): void {
-    this.#database
-      .prepare("INSERT INTO secrets VALUES (?, ?) ON CONFLICT DO NOTHING")
-      .run(name, vault.lock(name, secret));
+    this.#kept.addSecret(vault, name, secret);
   }
 
-  /** By name without `prefix`. One that does not open was locked by another vault, and is left out. */
   secrets(vault: LibraryVault, prefix: string): ReadonlyMap<string, Buffer> {
-    const found = new Map<string, Buffer>();
-    const rows = this.#database
-      .prepare("SELECT name, locked FROM secrets WHERE substr(name, 1, ?) = ?")
-      .all(prefix.length, prefix) as ReadonlyArray<{
-      readonly name: string;
-      readonly locked: Uint8Array;
-    }>;
-    for (const { locked, name } of rows) {
-      try {
-        found.set(name.slice(prefix.length), vault.open(name, locked));
-      } catch {
-        continue;
-      }
-    }
-    return found;
+    return this.#kept.secrets(vault, prefix);
   }
 
   forgetSecrets(): void {
-    this.#database.prepare("DELETE FROM secrets").run();
+    this.#kept.forgetSecrets();
   }
 
   // Signed lists, each as far as this computer ever had it.

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { rmSync } from "node:fs";
 import { connect as connectTcp } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CONNECT_LIBRARY_BODY_HEADER,
@@ -10,144 +9,42 @@ import {
   decodeConnectLibraryParts,
   decodeConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
-import { CONNECT_PROOF_HEADER, CONNECT_ROUTES } from "@octant/contracts/octant-connect";
-import { connectCircleEntryText } from "@octant/domain/octant-connect-circle";
 import { missingFiles, runAdmin } from "./adminCli.ts";
-import {
-  computerClaim,
-  computerMember,
-  proofFor,
-  registration,
-  signedList,
-  testKey,
-  type TestKey,
-} from "./connect.test-support.ts";
+import { testKey, type TestKey } from "./connect.test-support.ts";
 import { sha256Hex } from "./keys.ts";
 import { lockedFile, rowsAreOver, TestRow } from "./library.test-support.ts";
-import type { Mail } from "./mail.ts";
-import { type ConnectService, startConnectService } from "./server.ts";
+import { bodyDigest, type Sent, TestService } from "./signedService.test-support.ts";
 import { ConnectStore } from "./store.ts";
 
 setDefaultTimeout(30_000);
 
 const ME = "me@example.com";
-const HOST_ID = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
 const MIB = 1024 * 1024;
-let dataDir = "";
-let service: ConnectService | undefined;
-let mails: Mail[] = [];
-const sockets: WebSocket[] = [];
+let service: TestService | undefined;
 
 afterEach(() => {
-  for (const socket of sockets.splice(0)) socket.close();
-  service?.stop();
+  service?.remove();
   service = undefined;
-  rmSync(dataDir, { recursive: true, force: true });
-  mails = [];
 });
 
-function start(accountMegabits = 0): void {
-  dataDir = mkdtempSync(join(tmpdir(), "octant-connect-"));
-  service = startConnectService(
-    {
-      host: "127.0.0.1",
-      port: 0,
-      address: undefined,
-      dataDir,
-      firstEmail: ME,
-      smtp: {
-        host: "mail.example.com",
-        port: 587,
-        security: "starttls",
-        user: undefined,
-        password: undefined,
-        from: "octant@example.com",
-      },
-      provider: undefined,
-      share: undefined,
-      trustProxy: false,
-      accountMegabits,
-      maxSockets: 6_000,
-      panel: undefined,
-    },
-    { sendMail: async (mail) => void mails.push(mail) },
-  );
-}
-
-function admin(...args: string[]) {
-  const store = new ConnectStore(dataDir);
-  try {
-    return runAdmin(args, store);
-  } finally {
-    store.close();
-  }
-}
-
-interface Sent {
-  readonly body?: string | Uint8Array;
-  /** What the request says that its body is, where that is not what it is. */
-  readonly claims?: string | Uint8Array;
-  readonly headers?: Readonly<Record<string, string>>;
-}
-
-const bodyDigest = (body: string | Uint8Array) =>
-  createHash("sha256").update(body).digest("base64url");
-
-/** Signs a request as an app does, whose body may be bytes. */
-function headersFor(method: string, path: string, key: TestKey, sent: Sent) {
-  const claims = sent.claims ?? sent.body ?? "";
-  const address = service?.address ?? "";
-  const request = { method, path, body: claims as string };
-  return {
-    [CONNECT_PROOF_HEADER]: proofFor(key, request, { address, at: Date.now() }),
-    ...(claims === "" ? {} : { [CONNECT_LIBRARY_BODY_HEADER]: bodyDigest(claims) }),
-    ...sent.headers,
-  };
-}
-
-const ask = (method: string, path: string, key: TestKey, sent: Sent = {}): Promise<Response> =>
-  fetch(`${service?.address ?? ""}${path}`, {
-    method,
-    headers: headersFor(method, path, key, sent),
-    ...(sent.body === undefined ? {} : { body: sent.body as string }),
-  });
-
-const askJson = async (method: string, path: string, key: TestKey, value?: unknown) => {
-  const sent = value === undefined ? {} : { body: JSON.stringify(value) };
-  // Tests read whatever came back.
-  return (await (await ask(method, path, key, sent)).json()) as any;
+const start = (accountMegabits = 0): void => {
+  service = new TestService(ME, accountMegabits);
 };
-
-/** Signs in with a code from the server, which shows who the person is. */
-async function signIn(): Promise<TestKey> {
-  const key = testKey();
-  const asked = { registration: registration(key, "computer", "Studio", "macos"), email: ME };
-  const started = await fetch(`${service?.address ?? ""}/v1/sign-in/email`, {
-    method: "POST",
-    body: JSON.stringify(asked),
-  });
-  const { requestId } = (await started.json()) as { requestId: string };
-  const code = admin("code", ME).message.split("\n")[0] ?? "";
-  const done = await askJson("POST", "/v1/sign-in/complete", key, { requestId, code });
-  expect(done.status).toBe("signed-in");
-  return key;
-}
+const its = (): TestService => {
+  if (service === undefined) throw new Error("Not started.");
+  return service;
+};
+const admin = (...args: string[]) => its().admin(...args);
+const ask = (method: string, path: string, key: TestKey, sent?: Sent) =>
+  its().ask(method, path, key, sent);
+const askJson = (method: string, path: string, key: TestKey, value?: unknown) =>
+  its().askJson(method, path, key, value);
 
 /** One computer that is in, with the library turned on by the operator. */
 async function computer() {
   admin("library", "on");
-  const key = await signIn();
-  const identity = testKey();
-  const claim = computerClaim(key, identity, HOST_ID);
-  expect((await askJson("PUT", "/v1/circle/computer", key, claim)).status).toBe("ok");
-  const change = { kind: "start", member: computerMember(identity, HOST_ID) } as const;
-  const entries = signedList(identity, [change], Date.now());
-  const write = { after: 0, entries, startOver: true };
-  expect((await askJson("POST", "/v1/circle", key, write)).status).toBe("ok");
-  const digests = entries.map((entry) => sha256Hex(connectCircleEntryText(entry)));
-  const [entry = ""] = digests;
-  const standing = { identity, list: entry, digests, entry };
-  return { key, identity, standing, row: new TestRow(standing) };
+  const signedIn = await its().computer(ME);
+  return { ...signedIn, row: new TestRow(signedIn.standing) };
 }
 
 const filePath = (row: string, number: number, kind: string) =>
@@ -249,7 +146,7 @@ describe("the artifact library over the wire", () => {
   test("holds every other request to what it was", async () => {
     start();
     const { key, row } = await computer();
-    const { listening = "" } = service ?? {};
+    const { listening } = its();
     const large = "x".repeat(300 * 1024);
     const post = (path: string, body: string | ReadableStream) =>
       fetch(`${listening}${path}`, { method: "POST", body, duplex: "half" } as RequestInit);
@@ -267,14 +164,14 @@ describe("the artifact library over the wire", () => {
     start();
     const { key, row } = await computer();
     expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
-    const { listening = "" } = service ?? {};
+    const { listening } = its();
     const path = filePath(row.row, 2, "change");
     const body = lockedFile(7 * MIB);
     // One of them takes nearly all the room that an account has, until it is gone.
     const wires = [0].map(() => {
       const wire = connectTcp(Number(new URL(listening).port), "127.0.0.1");
       wire.on("error", () => undefined);
-      const headers = headersFor("PUT", path, key, { body });
+      const headers = its().headersFor("PUT", path, key, { body });
       wire.write(
         [
           `PUT ${path} HTTP/1.1`,
@@ -326,30 +223,10 @@ describe("the artifact library over the wire", () => {
   test("tells a computer that keeps one here that there is something new", async () => {
     start();
     const { key, row } = await computer();
-    const body = JSON.stringify({ fingerprints: [], reachable: false, library: true });
-    const path = CONNECT_ROUTES.contact;
-    const address = service?.address ?? "";
-    const socket = new WebSocket(`${address.replace("http", "ws")}${path}`);
-    sockets.push(socket);
-    const heard: string[] = [];
-    const told = new Promise<void>((resolve) => {
-      socket.onmessage = ({ data }) => {
-        heard.push((JSON.parse(String(data)) as { kind: string }).kind);
-        if (heard.at(-1) === "library") resolve();
-      };
-    });
-    const ready = new Promise<void>((resolve, reject) => {
-      socket.onerror = () => reject(new Error("Not let in."));
-      socket.onopen = () => {
-        const proof = proofFor(key, { method: "GET", path, body }, { address, at: Date.now() });
-        socket.send(JSON.stringify({ proof, body }));
-        resolve();
-      };
-    });
-    await ready;
+    const { heard, isTold } = await its().contact(key, { library: true });
     expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
     expect(await put(key, row, 2, lockedFile())).toEqual({ status: "done" });
-    await told;
+    await isTold("library");
     expect(heard.filter((kind) => kind === "library")).toHaveLength(1);
   });
 
@@ -360,7 +237,7 @@ describe("the artifact library over the wire", () => {
     const { order } = CONNECT_LIBRARY_ROUTES;
     expect(await askJson("POST", order, key, {})).toEqual({ status: "done" });
     expect(await askJson("POST", order, key, {})).toEqual({ status: "done" });
-    const about = mails.filter(({ subject }) => subject.includes("will be deleted"));
+    const about = its().mails.filter(({ subject }) => subject.includes("will be deleted"));
     expect(about).toHaveLength(1);
     expect(about[0]?.text).toContain("What is on your computers stays there.");
     expect(await askJson("DELETE", order, key)).toEqual({ status: "done" });
@@ -371,7 +248,7 @@ describe("the artifact library over the wire", () => {
     start(1);
     const { key, row, standing } = await computer();
     expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
-    const waits = await signIn();
+    const waits = await its().signIn(ME);
     const { drop, order, over } = CONNECT_LIBRARY_ROUTES;
     const file = { row: row.row, number: 1 };
     const said = rowsAreOver(standing, [row.row], Date.now());
@@ -398,9 +275,9 @@ describe("the artifact library over the wire", () => {
     const { key, row } = await computer();
     const path = filePath(row.row, 1, "keys");
     const body = row.keys(1);
-    const headers = headersFor("PUT", path, key, { body });
+    const headers = its().headersFor("PUT", path, key, { body });
     const once = async () => {
-      const url = `${service?.address ?? ""}${path}`;
+      const url = `${its().address}${path}`;
       return (await (await fetch(url, { method: "PUT", headers, body: body as never })).json()) as {
         kind?: string;
         status: string;
@@ -433,10 +310,10 @@ describe("the artifact library over the wire", () => {
     const { key, row } = await computer();
     expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
     expect(await put(key, row, 2, lockedFile())).toEqual({ status: "done" });
+    const { dataDir } = its();
     const copy = join(dataDir, "copy.sqlite");
     expect(admin("backup", copy).code).toBe(0);
-    service?.stop();
-    service = undefined;
+    its().stop();
     rmSync(join(dataDir, "library"), { recursive: true });
     const store = new ConnectStore(dataDir);
     try {

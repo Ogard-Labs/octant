@@ -701,7 +701,7 @@ export class Panel {
       )
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
-    const { admissions, allowances, departures, library, operators, terms } = store;
+    const { admissions, allowances, departures, library, operators, shares, terms } = store;
     const current = terms.current();
     const app = operators.authenticator();
     const { allBytes, takes } = library.rules();
@@ -730,7 +730,7 @@ export class Panel {
       server: await readVitals(dataDir),
       certificateEndsAt: await this.#certificate.end(clock()),
       backedUpAt: store.backedUpAt(),
-      library: { takes, used: library.spaceOfAll().bytes, total: allBytes },
+      kept: { takes: takes || shares.takes(), used: store.keptBytesOfAll(), total: allBytes },
       /** The standard is the first of them. */
       plans: allowances.plans().map(({ name, numbers, planId }) => ({
         plan: planId,
@@ -757,7 +757,6 @@ export class Panel {
     const { relay, store } = this.#on;
     const { allowances, departures, terms } = store;
     const online = new Map(relay.use().accounts.map((each) => [each.accountId, each.connections]));
-    const kept = new Map(store.library.accounts().map((each) => [each.accountId, each.bytes]));
     // One more than is shown, to say that there are more.
     const people = store.people(
       find.trim().toLowerCase().slice(0, 320),
@@ -769,7 +768,7 @@ export class Panel {
       more: people.length > PEOPLE_SHOWN,
       people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => {
         if (accountId === undefined) {
-          return { ...person, hasAccount: false, connected: false, libraryBytes: 0, numbers: {} };
+          return { ...person, hasAccount: false, connected: false, keptBytes: 0, numbers: {} };
         }
         const { room } = allowances.of(accountId);
         const held = allowances.heldPlan(accountId);
@@ -777,7 +776,7 @@ export class Panel {
           ...person,
           hasAccount: true,
           connected: online.has(accountId),
-          libraryBytes: kept.get(accountId) ?? 0,
+          keptBytes: store.keptBytes(accountId),
           ...(Number.isFinite(room) ? { mostBytes: room } : {}),
           plan: { plan: held?.planId ?? STANDARD_PLAN, lastDay: held?.lastDay },
           numbers: Object.fromEntries(

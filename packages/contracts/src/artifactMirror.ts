@@ -153,6 +153,7 @@ export const ArtifactMirrorRefusal = Schema.Literals([
   "destination-unauthorized",
   "project-not-bound",
   "plan-mode-is-read-only",
+  "written-by-others",
 ]);
 export type ArtifactMirrorRefusal = typeof ArtifactMirrorRefusal.Type;
 

@@ -22,7 +22,7 @@ const ME = "me@example.com";
 const BEN = "ben@example.org";
 const START = Date.parse("2026-12-28T08:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
-const STANDARD: Allowance = { room: GB, links: 100, "link-days": Infinity };
+const STANDARD: Allowance = { room: GB, people: Infinity, links: 100, "link-days": Infinity };
 
 let folder = "";
 let store: ConnectStore | undefined;
@@ -245,10 +245,11 @@ describe("a plan", () => {
     const [me, ben] = [account(held, ME), account(held, BEN)];
     const plus = plan(held, "Plus", { room: 25 * GB, "link-days": 365 });
     held.allowances.givePlan(ben, { planId: plus, lastDay: "2026-12-29" });
-    expect(held.allowances.of(ben)).toEqual({ room: 25 * GB, links: 100, "link-days": 365 });
+    const plus365 = { ...STANDARD, room: 25 * GB, "link-days": 365 };
+    expect(held.allowances.of(ben)).toEqual(plus365);
     expect(held.allowances.of(me)).toEqual(STANDARD);
-    held.allowances.setStandard({ links: 5, "link-days": 30 });
-    expect(held.allowances.of(ben)).toEqual({ room: 25 * GB, links: 5, "link-days": 365 });
+    held.allowances.setStandard({ people: 5, links: 5, "link-days": 30 });
+    expect(held.allowances.of(ben)).toEqual({ ...plus365, people: 5, links: 5 });
     // Its own number goes before the plan's, also when it is lower.
     held.allowances.setOwn(ben, "room", { most: GB, lastDay: "2026-12-28" });
     expect(held.allowances.of(ben).room).toBe(GB);
@@ -261,7 +262,7 @@ describe("a plan", () => {
     now = Date.parse("2026-12-29T23:59:59.999Z");
     expect(held.allowances.of(ben).room).toBe(25 * GB);
     now += 1;
-    expect(held.allowances.of(ben)).toEqual({ room: GB, links: 5, "link-days": 30 });
+    expect(held.allowances.of(ben)).toEqual({ room: GB, people: 5, links: 5, "link-days": 30 });
     expect(held.allowances.heldPlan(ben)).toBeUndefined();
     expect([...held.allowances.accountsByPlan()]).toEqual([[STANDARD_PLAN, 2]]);
     expect(held.allowances.removePlan(plus)).toEqual([]);
@@ -335,6 +336,7 @@ describe("octant-connect allowance", () => {
       [
         "What each account may have, unless it has a plan or numbers of its own:",
         "room       1 GB",
+        "people     no limit",
         "links      100",
         "link-days  no limit",
       ].join("\n"),
@@ -344,7 +346,7 @@ describe("octant-connect allowance", () => {
     expect(admin(held, "library").message).toContain("Each account may keep 100 MB, and all");
     // The command from before sets the same number.
     admin(held, "library-each 2");
-    expect(held.allowances.standard()).toEqual({ room: 2 * GB, links: 100, "link-days": 30 });
+    expect(held.allowances.standard()).toEqual({ ...STANDARD, room: 2 * GB, "link-days": 30 });
     // Only whole bytes can be told to a computer.
     admin(held, "library-each 0.1");
     admin(held, "library-all 10.1");
@@ -363,16 +365,18 @@ describe("octant-connect allowance", () => {
       message: [
         `${BEN} uses 0 MB, and may have:`,
         "room       25 GB, until 2027-12-31",
+        "people     no limit, the standard",
         "links      100, the standard",
         "link-days  no limit, the standard",
       ].join("\n"),
     });
     expect(admin(held, `allowance ${BEN}`)).toEqual(set);
     expect(admin(held, `allowance ${BEN} links none`).message).toContain("links      no limit\n");
+    expect(admin(held, `allowance ${BEN} people 5`).message).toContain("people     5\n");
     expect(admin(held, `allowance ${BEN} room standard`).message).toContain(
       "room       1 GB, the standard",
     );
-    expect(held.allowances.of(ben)).toEqual({ ...STANDARD, links: Infinity });
+    expect(held.allowances.of(ben)).toEqual({ ...STANDARD, people: 5, links: Infinity });
   });
 
   test("changes nothing when it cannot be read or is about nobody", () => {
@@ -382,7 +386,8 @@ describe("octant-connect allowance", () => {
     const yesterday = new Date(START - DAY).toISOString().slice(0, 10);
     for (const [words, code, says] of [
       ["allowance room", 2, "Octant Connect, on the server"],
-      ["allowance people 5", 2, "Octant Connect, on the server"],
+      ["allowance friends 5", 2, "Octant Connect, on the server"],
+      ["allowance people 0", 2, "a whole number"],
       ["allowance room 5 6", 2, "Octant Connect, on the server"],
       ["allowance room much", 2, "an amount such as 100MB"],
       ["allowance links 0", 2, "a whole number"],
@@ -418,11 +423,13 @@ describe("octant-connect plan", () => {
       message: [
         "Free, for everybody without another plan: 2 accounts",
         "room       1 GB",
+        "people     no limit",
         "links      5",
         "link-days  no limit",
         "",
         "Plus: 0 accounts",
         "room       25 GB",
+        "people     no limit, the standard",
         "links      5, the standard",
         "link-days  no limit, the standard",
       ].join("\n"),
@@ -433,6 +440,7 @@ describe("octant-connect plan", () => {
         `${ME} has Plus until 2027-12-31.`,
         `${ME} uses 0 MB, and may have:`,
         "room       25 GB, by Plus until 2027-12-31",
+        "people     no limit, the standard",
         "links      5, the standard",
         "link-days  no limit, the standard",
       ].join("\n"),
@@ -462,7 +470,7 @@ describe("octant-connect plan", () => {
     for (const [words, code, says] of [
       ["plan Plus", 2, "Octant Connect, on the server"],
       ["plan Plus room", 2, "Octant Connect, on the server"],
-      ["plan Plus people 5", 2, "Octant Connect, on the server"],
+      ["plan Plus friends 5", 2, "Octant Connect, on the server"],
       ["plan Plus room 5 --until 2027-12-31", 2, "Octant Connect, on the server"],
       ["plan Plus room much", 2, "an amount such as 100MB"],
       ["plan Plus links 0", 2, "a whole number"],

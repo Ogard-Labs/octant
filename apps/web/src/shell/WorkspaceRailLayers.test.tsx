@@ -24,7 +24,23 @@ import {
   workShellBootstrap,
   folderThreadId,
 } from "../App.test-fixtures";
-import { decodeCodeProjectPullRequestView, decodeThreadWithFolderGrant } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  LOCAL_HOST_ID,
+  decodeCanvasActor,
+  decodeCanvasBlock,
+  decodeCanvasId,
+  decodeCanvasVersion,
+  decodeCanvasVersionId,
+  decodeCodeProjectPullRequestView,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeThreadWithFolderGrant,
+  decodeUtcTimestamp,
+} from "@octant/contracts";
+import type { ConnectSharedId } from "@octant/contracts/connect-shared";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { OctantHostBridge } from "./hostBridge";
 import {
   automationCheckoutDraftFixture,
   automationDefinitionFixture,
@@ -636,5 +652,148 @@ describe("WorkspaceRailLayers", () => {
       expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
       expect(pane).toBeVisible();
     }
+  });
+
+  it("keeps the reader mounted when opening a shared artifact from Artifacts and returns on Back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ entries: [], runs: [], items: [] })),
+    );
+    const shareId = "a".repeat(32) as ConnectSharedId;
+    const nowIso = decodeUtcTimestamp("2026-12-29T12:00:00.000Z");
+    const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+    const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+    const threadId = decodeThreadId("55555555-5555-4555-8555-555555555555");
+    const sharedStatus = {
+      address: "https://connect.example.org",
+      takes: true,
+      name: "Ben",
+      card: "2".repeat(64),
+      own: [],
+      others: [
+        {
+          share: shareId,
+          title: "Quarterly Plan",
+          from: { name: "Anna", address: "anna@example.org" },
+          may: "view" as const,
+          standing: { kind: "in-step" as const },
+        },
+      ],
+      asks: [],
+      asked: [],
+      work: [],
+    };
+    const hostBridge = {
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      hubAdministrationRequest: vi.fn(async (operation: string) => {
+        if (operation === "connect-shares") {
+          return { status: 200, body: sharedStatus };
+        }
+        if (operation === "connect-shares-page-get") {
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: decodeCanvasVersion({
+                  schemaVersion: CANVAS_SCHEMA_VERSION,
+                  canvasId,
+                  versionId,
+                  sequence: 1,
+                  definition: {
+                    schemaVersion: CANVAS_SCHEMA_VERSION,
+                    title: "Quarterly Plan",
+                    blocks: [
+                      decodeCanvasBlock({
+                        blockId: "intro-1",
+                        schemaVersion: CANVAS_SCHEMA_VERSION,
+                        kind: "rich-text",
+                        text: "Shared roadmap body.",
+                      }),
+                    ],
+                    sourceManifest: [],
+                    provenance: {
+                      mode: THREAD_ROUTE.text,
+                      hostId: LOCAL_HOST_ID,
+                      projectId: null,
+                      threadId,
+                      actor: decodeCanvasActor({
+                        kind: "local-user",
+                        actorId: "00000000-0000-4000-8000-000000000000",
+                      }),
+                      providerInstanceId: decodeProviderInstanceId(
+                        "00000000-0000-4000-8000-000000000003",
+                      ),
+                      modelId: decodeProviderModelId("octant-local"),
+                      createdAt: nowIso,
+                    },
+                  },
+                  createdBy: decodeCanvasActor({
+                    kind: "local-user",
+                    actorId: "00000000-0000-4000-8000-000000000000",
+                  }),
+                  createdAt: nowIso,
+                }),
+              },
+              meta: {
+                share: shareId,
+                may: "view",
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                title: "Quarterly Plan",
+                passedOver: [],
+              },
+            },
+          };
+        }
+        return { status: 404, body: undefined };
+      }),
+    } as unknown as OctantHostBridge;
+
+    const user = userEvent.setup();
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
+        hostBridge={hostBridge}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(folderlessShellBootstrap())}
+      />,
+    );
+
+    await act(() => vi.dynamicImportSettled());
+    await user.click(screen.getByRole("button", { name: "More destinations" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("heading", { name: "Artifacts", level: 1 })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Shared" }));
+    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+
+    // Opening the shared item keeps ReaderPagesContainer mounted and shows SharedArtifactPage.
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await act(() => vi.dynamicImportSettled());
+    const sharedPage = await screen.findByTestId("shared-artifact-page");
+    expect(sharedPage).toBeVisible();
+    expect(
+      await within(sharedPage).findByRole("heading", { name: "Quarterly Plan", level: 1 }),
+    ).toBeVisible();
+    expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
+
+    // Back returns directly to Artifacts without unmounting into the workspace.
+    await user.click(within(sharedPage).getByRole("button", { name: "Back" }));
+    expect(screen.queryByTestId("shared-artifact-page")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Artifacts", level: 1 })).toBeVisible();
   });
 });

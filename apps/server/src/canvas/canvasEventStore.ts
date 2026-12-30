@@ -556,31 +556,62 @@ export class CanvasEventStore {
         if (input.versionIdsOf(canvasId)?.includes(versionId) !== true) continue;
         const recorded = canvasOutsideContentWriters(journal, canvasId);
         if (recorded.includes(versionId)) continue;
-        journal.append({
-          aggregate: {
-            aggregateType: CANVAS_OUTSIDE_CONTENT_AGGREGATE_TYPE,
-            aggregateId: decodeAggregateId(canvasId),
-          },
-          expectedVersion: decodeAggregateVersion(recorded.length),
-          events: [
-            {
-              eventId: decodeEventId(this.#uuid()),
-              eventName: CANVAS_OUTSIDE_CONTENT_CARRIED,
-              eventVersion: 1,
-              correlationId: decodeCorrelationId(this.#uuid()),
-              actor: this.#actor,
-              occurredAt: input.occurredAt,
-              payload: decodeCanvasOutsideContentCarried({
-                canvasId,
-                versionId,
-                writerId: versionId,
-              }),
-            },
-          ],
-        });
+        const { occurredAt } = input;
+        this.#recordWriters({ canvasId, versionId, recorded, writers: [versionId], occurredAt });
       }
       if (page.length < 1_000) return;
     }
+  }
+
+  /**
+   * Records once that somebody who is no thread here wrote in a Canvas. It
+   * comes before what they wrote is appended, so at no moment the Canvas holds
+   * that and does not say so. Throws where it cannot be recorded.
+   */
+  carryOutsideWriter(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: string;
+    readonly writerId: string;
+    readonly occurredAt: UtcTimestamp;
+  }): void {
+    const journal = this.#journal;
+    if (!recordsMarks(journal)) throw unreadableMark();
+    const { canvasId, occurredAt, versionId, writerId } = input;
+    const recorded = canvasOutsideContentWriters(journal, String(canvasId));
+    if (recorded.includes(writerId)) return;
+    this.#recordWriters({ canvasId, versionId, recorded, writers: [writerId], occurredAt });
+  }
+
+  #recordWriters({
+    canvasId,
+    occurredAt,
+    recorded,
+    versionId,
+    writers,
+  }: {
+    readonly canvasId: string;
+    readonly versionId: string;
+    /** Those that it names already. */
+    readonly recorded: ReadonlyArray<string>;
+    readonly writers: ReadonlyArray<string>;
+    readonly occurredAt: UtcTimestamp;
+  }): void {
+    this.#journal.append({
+      aggregate: {
+        aggregateType: CANVAS_OUTSIDE_CONTENT_AGGREGATE_TYPE,
+        aggregateId: decodeAggregateId(canvasId),
+      },
+      expectedVersion: decodeAggregateVersion(recorded.length),
+      events: writers.map((writerId) => ({
+        eventId: decodeEventId(this.#uuid()),
+        eventName: CANVAS_OUTSIDE_CONTENT_CARRIED,
+        eventVersion: 1,
+        correlationId: decodeCorrelationId(this.#uuid()),
+        actor: this.#actor,
+        occurredAt,
+        payload: decodeCanvasOutsideContentCarried({ canvasId, versionId, writerId }),
+      })),
+    });
   }
 
   /**
@@ -624,25 +655,9 @@ export class CanvasEventStore {
     }
     if (marked.length === 0) return commit();
     if (!recordsMarks(journal)) throw unreadableMark();
-    const aggregateId = decodeAggregateId(canvasId);
     return journal.transaction(() => {
-      journal.append({
-        aggregate: { aggregateType: CANVAS_OUTSIDE_CONTENT_AGGREGATE_TYPE, aggregateId },
-        expectedVersion: decodeAggregateVersion(recorded.length),
-        events: marked.map((writerId) => ({
-          eventId: decodeEventId(this.#uuid()),
-          eventName: CANVAS_OUTSIDE_CONTENT_CARRIED,
-          eventVersion: 1,
-          correlationId: decodeCorrelationId(this.#uuid()),
-          actor: this.#actor,
-          occurredAt,
-          payload: decodeCanvasOutsideContentCarried({
-            canvasId,
-            versionId: version.versionId,
-            writerId,
-          }),
-        })),
-      });
+      const versionId = String(version.versionId);
+      this.#recordWriters({ canvasId, versionId, recorded, writers: marked, occurredAt });
       return commit();
     });
   }

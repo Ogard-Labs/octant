@@ -570,7 +570,7 @@ describe("the panel", () => {
     const find = async (more = "") =>
       (await call(`/panel/people?${more}`, { headers: cookie })).body.people;
     const number = (name: string, most: string) => ({ number: name, most });
-    const free = { room: "1 GB", links: "100", "link-days": "none" };
+    const free = { room: "1 GB", people: "none", links: "100", "link-days": "none" };
     expect((await state()).plans).toEqual([
       { plan: "standard", name: "Standard", accounts: 0, numbers: free },
     ]);
@@ -580,7 +580,12 @@ describe("the panel", () => {
       act: "change-plan",
       plan: "standard",
       name: "Free",
-      numbers: [number("room", "100mb"), number("links", "100"), number("link-days", "30")],
+      numbers: [
+        number("room", "100mb"),
+        number("people", "5"),
+        number("links", "100"),
+        number("link-days", "30"),
+      ],
     };
     expect((await act(standard)).status).toBe("ok");
     expect((await act(standard)).kind).toBe("not-found");
@@ -592,7 +597,7 @@ describe("the panel", () => {
         plan: "standard",
         name: "Free",
         accounts: 2,
-        numbers: { room: "100 MB", links: "100", "link-days": "30" },
+        numbers: { room: "100 MB", people: "5", links: "100", "link-days": "30" },
       },
       { plan: plus.plan, name: "Plus", accounts: 0, numbers: {} },
     ]);
@@ -637,7 +642,7 @@ describe("the panel", () => {
       "plan ben@example.org: Plus until 2027-12-31",
       "change-plan Plus: room 25 GB, links none",
       "add-plan Plus",
-      "change-plan Standard, now Free: room 100 MB, link-days 30",
+      "change-plan Standard, now Free: room 100 MB, people 5, link-days 30",
     ]);
   });
 
@@ -685,7 +690,7 @@ describe("the panel", () => {
       [{ ...add, numbers: [number("room", "much")] }, "invalid"],
       [{ ...change, name: "Standard" }, "plan-name-taken"],
       [{ ...change, numbers: [number("links", "8"), number("room", "0")] }, "invalid"],
-      [{ ...change, numbers: [number("people", "8")] }, "invalid"],
+      [{ ...change, numbers: [number("friends", "8")] }, "invalid"],
       [{ ...change, plan: "nothing" }, "not-found"],
       [change, "not-found"],
       [{ ...free, numbers: [number("links", "8"), number("room", "")] }, "invalid"],
@@ -759,7 +764,7 @@ describe("the panel", () => {
       [number("links", "7"), number("room", "5", "2026-12-25")],
       [number("links", "7"), number("room", "5", "2027-02-30")],
       [number("links", "7"), number("room", "", "2027-12-31")],
-      [number("links", "7"), number("people", "5")],
+      [number("links", "7"), number("friends", "5")],
       [],
     ]) {
       expect((await set(numbers)).kind).toBe("invalid");
@@ -906,7 +911,7 @@ describe("the panel", () => {
     expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
     expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
     expect(seen.server.disk.total).toBeGreaterThan(0);
-    expect(seen.library).toEqual({ takes: false, used: 0, total: 10 * GB });
+    expect(seen.kept).toEqual({ takes: false, used: 0, total: 10 * GB });
     expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });
 });

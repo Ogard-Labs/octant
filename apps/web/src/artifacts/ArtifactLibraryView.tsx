@@ -9,7 +9,7 @@ import type {
   ArtifactLibraryTab,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@octant/contracts";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
 import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
@@ -62,6 +62,12 @@ export interface ArtifactLibraryViewProps extends ArtifactStartHandlers {
    * passes `ArtifactLibraryHeader` itself; shown alone, the view draws its own.
    */
   readonly pageHeader?: "own" | "shell";
+  /** People-shared artifacts UI rendered on the Shared tab on a local desktop window. */
+  readonly sharedPeopleContent?: ReactNode;
+  /** Whether the person has any people-shared items or kept work (so the library is not empty). */
+  readonly hasSharedPeopleItems?: boolean;
+  /** Whether Connect sharing is available on this window (shows a way to paste an invitation even when no own artifacts exist yet). */
+  readonly hasConnectShares?: boolean;
 }
 
 /** A Claude type in the kind filter, kept apart from Octant artifact kinds. */
@@ -257,7 +263,8 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
   // With nothing made yet there is nothing to search, sort, or arrange, and the
   // controls would frame one line of text. A filtered or Shared view keeps them,
   // because the way out of an empty result is through them.
-  const nothingMade = !props.busy && isLibraryEmpty(listing, filters);
+  const nothingMade =
+    !props.busy && isLibraryEmpty(listing, filters) && props.hasSharedPeopleItems !== true;
   const canStart = artifactStarts(props).some((start) => start.tile !== undefined);
   const change = (next: Partial<ArtifactLibraryFilters>) =>
     props.onFiltersChange({ ...filters, ...next });
@@ -443,6 +450,10 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         </p>
       )}
 
+      {filters.tab === "shared" && props.sharedPeopleContent !== undefined
+        ? props.sharedPeopleContent
+        : null}
+
       {filters.tab === "by-project" ? (
         <GroupedArtifacts
           entries={entries}
@@ -580,8 +591,24 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       images.length > 0 ||
       videos.length > 0 ||
       synced.length > 0 ||
-      claudePages.length > 0 ? null : nothingMade && canStart ? (
-        <ArtifactStartTiles handlers={props} />
+      claudePages.length > 0 ||
+      (filters.tab === "shared" && props.sharedPeopleContent !== undefined) ? null : nothingMade &&
+        canStart ? (
+        <>
+          <ArtifactStartTiles handlers={props} />
+          {props.hasConnectShares === true ? (
+            <p className="oct-row-detail">
+              Have an invitation to a shared artifact?{" "}
+              <OctantButton
+                onClick={() => props.onFiltersChange({ ...filters, tab: "shared" })}
+                type="button"
+                variant="link"
+              >
+                Open Shared
+              </OctantButton>
+            </p>
+          ) : null}
+        </>
       ) : filters.tab !== "shared" && hasActiveFilters ? (
         <OctantEmpty
           action={

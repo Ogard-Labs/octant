@@ -158,6 +158,16 @@ export const connectCircleCrypto: ConnectCircleCrypto = {
   holds: verifySignature,
 };
 
+/** The list as Connect has it, and the newest one that goes on from what is held here. */
+export async function readNewestCircle(
+  held: ConnectCircle,
+  entries: ReadonlyArray<ConnectCircleEntry>,
+): Promise<{ readonly theirs: ConnectCircle | undefined; readonly newest: ConnectCircle }> {
+  const theirs = await readConnectCircle(entries, connectCircleCrypto);
+  const goesOn = theirs !== undefined && compareConnectCircles(held, theirs) === "newer";
+  return { theirs, newest: goesOn ? theirs : held };
+}
+
 const random = () => randomBytes(32).toString("base64url");
 
 export class ConnectCircleKeeper {

@@ -73,6 +73,7 @@ services:
       OCTANT_CONNECT_SERVER_CODES: ${SERVER_CODES:-}
       OCTANT_CONNECT_ACCOUNT_MEGABITS: ${ACCOUNT_MEGABITS:-}
       OCTANT_CONNECT_MAX_SOCKETS: ${MAX_SOCKETS:-}
+      OCTANT_CONNECT_REPORT_TO: ${OCTANT_CONNECT_REPORT_TO:-${REPORT_TO:-}}
     volumes:
       - connect-data:/data
       - keys:/keys:ro

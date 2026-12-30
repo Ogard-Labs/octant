@@ -7,6 +7,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
+import type { ConnectKept } from "../connectKept";
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
@@ -21,6 +22,9 @@ const Kept = Schema.Struct({
   mark: Schema.optional(Mark),
 });
 const decode = Schema.decodeUnknownSync(Kept);
+
+/** Under which a store has what the credential store calls its vault. */
+const REF = "vault";
 
 export class LibraryVault {
   readonly #credentials: ProviderCredentialStore;
@@ -47,6 +51,27 @@ export class LibraryVault {
     const vault = new LibraryVault(credentials, ref, { key: randomBytes(32) });
     await vault.#save();
     return vault;
+  }
+
+  /**
+   * The one that a store names, or a new one. What another locked is `lost`
+   * for good when the credential store does not have that any more. Throws
+   * where the credential store does not answer.
+   */
+  static async of(
+    credentials: ProviderCredentialStore,
+    kept: Pick<ConnectKept, "read" | "write">,
+    lost: () => void,
+  ): Promise<LibraryVault> {
+    const ref = kept.read<string>(REF);
+    if (ref !== undefined && (await credentials.has(ref))) {
+      return await LibraryVault.open(credentials, ref);
+    }
+    if (ref !== undefined) lost();
+    const made = randomUUID();
+    // Written down first, so no key is left there that nothing here names.
+    kept.write(REF, made);
+    return await LibraryVault.make(credentials, made);
   }
 
   /** Throws where the credential store does not answer or has something else there. */

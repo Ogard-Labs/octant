@@ -1,9 +1,25 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { decodeCanvasId, LOCAL_HOST_ID, type ThreadRoute } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasActor,
+  decodeCanvasId,
+  decodeCanvasVersion,
+  decodeCanvasVersionId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  LOCAL_HOST_ID,
+  type ThreadRoute,
+  type UtcTimestamp,
+} from "@octant/contracts";
+import { sharedArtifactWriter } from "../canvas/canvasOutsideContentMark";
 import { ConnectLibraryService } from "../connect/library/connectLibraryService";
+import { sharedArtifactsOf } from "../connect/shared/connectSharedArtifacts";
+import { ConnectSharedService } from "../connect/shared/connectSharedService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
+import type { VideoRouteHandler } from "../video/videoRoutes";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
   makeConnectKeyBrokerClient,
@@ -54,10 +70,17 @@ export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "canvasCommentService"
     | "canvasEnclosureCollector"
     | "canvasEnclosures"
+    | "canvasEventStore"
+    | "canvasFontCatalog"
+    | "canvasNetworkAccess"
     | "canvasService"
+    | "designRunTickets"
     | "replicaArtifactSync"
     | "resolveCanvasWorkspace"
-  >;
+  > & {
+    readonly folderlessThreadService: Pick<FolderlessThreadService, "execute">;
+    readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
+  };
 
 /**
  * Settings › Computers & devices › Sync: the replica's store settings, membership, artifact sync,
@@ -71,9 +94,15 @@ export function wireReplica(deps: ReplicaDependencies) {
     canvasCommentService,
     canvasEnclosureCollector,
     canvasEnclosures,
+    canvasEventStore,
+    canvasFontCatalog,
+    canvasNetworkAccess,
     canvasService,
+    designRunTickets,
     externalContentIngestionStore,
     folderBrowseService,
+    folderlessThreadService,
+    issueVideoClipTicket,
     options,
     persistence,
     providerDataDirectory,
@@ -428,9 +457,12 @@ export function wireReplica(deps: ReplicaDependencies) {
         },
         project,
       );
-      return adopted.kind === "adopted"
-        ? { kind: "committed", version: adopted.version }
-        : { kind: "denied", message: adopted.message };
+      if (adopted.kind === "adopted") {
+        // What the person allowed before a change from another computer (which may hold another person's edit) is asked again.
+        canvasNetworkAccess.set(canvasId, false);
+        return { kind: "committed", version: adopted.version };
+      }
+      return { kind: "denied", message: adopted.message };
     },
     revise: ({ canvasId, blocks, prompt }) => {
       const entry = persistence.canvasProjection.getById(canvasId);
@@ -504,6 +536,143 @@ export function wireReplica(deps: ReplicaDependencies) {
     service: syncedArtifactService,
     windowAuthorityStore,
   });
+  const sharedArtifacts = sharedArtifactsOf({
+    canvasIds: () => persistence.canvasProjection.snapshot().keys(),
+    canvas: (canvasId) => persistence.canvasProjection.getById(canvasId),
+    synced: () => persistence.replicaArtifactProjection.state(),
+    stays: (version) => {
+      const { mode, projectId, threadId } = version.definition.provenance;
+      const thread = syncedArtifactThreads().find(
+        (candidate) => candidate.threadId === String(threadId),
+      );
+      if (thread === undefined || !thread.facts.active || !thread.facts.workspaceResolved) {
+        return "thread";
+      }
+      if (thread.facts.readOnly) return "plan";
+      if (
+        projectId !== null &&
+        (!thread.facts.projectActive || String(thread.projectId) !== String(projectId))
+      ) {
+        return "thread";
+      }
+      return mode === THREAD_ROUTE.text || thread.facts.projectActive ? undefined : "thread";
+    },
+    takeIn: (canvasId, versionId) => syncedArtifactService.takeIn(canvasId, versionId),
+    resolveNext: (canvasId, parents) => artifactSyncService.resolveNext(canvasId, parents),
+    record: ({ after, content, createdAt, versionId }) => {
+      const { mode, projectId, threadId } = after.definition.provenance;
+      const project = projectId === null ? undefined : projectRecord(String(projectId));
+      const adopted = canvasService.adoptVersion(
+        {
+          canvasId: after.canvasId,
+          versionId: decodeCanvasVersionId(versionId),
+          content,
+          createdAt: createdAt as UtcTimestamp,
+        },
+        {
+          mode,
+          projectId: projectId === null ? null : String(projectId),
+          hostId: String(LOCAL_HOST_ID),
+          originThreadId: String(threadId),
+        },
+        project,
+      );
+      return adopted.kind === "adopted";
+    },
+    noteOthers: (version, share) => {
+      try {
+        canvasEventStore.carryOutsideWriter({
+          canvasId: version.canvasId,
+          versionId: String(version.versionId),
+          writerId: sharedArtifactWriter(share),
+          occurredAt: new Date().toISOString() as UtcTimestamp,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    revokeNetwork: (canvasId) => {
+      if (canvasNetworkAccess.isAllowed(canvasId)) {
+        canvasNetworkAccess.set(canvasId, false);
+      }
+    },
+  });
+  const connectShared = new ConnectSharedService({
+    folder: join(providerDataDirectory, "remote", "connect-shares"),
+    credentials:
+      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+        ? undefined
+        : makeConnectKeyBrokerClient({
+            url: options.credentialBrokerUrl,
+            token: options.credentialBrokerToken,
+          }),
+    artifacts: sharedArtifacts,
+    enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
+    knows: () => connectLibrary.known,
+    fontCatalog: canvasFontCatalog,
+    designRunTickets,
+    ...(issueVideoClipTicket === undefined
+      ? {}
+      : {
+          issueVideoClipTicket: ({ file, principal, sessionNow, windowId }) =>
+            issueVideoClipTicket({
+              windowId,
+              principal,
+              ...(sessionNow === undefined ? {} : { sessionNow }),
+              file,
+            }),
+        }),
+    createCopy: async ({ copyEnclosures, definition, occurredAt, title }) => {
+      const canvasId = decodeCanvasId(randomUUID());
+      const versionId = decodeCanvasVersionId(randomUUID());
+      const enclosureOutcome = await copyEnclosures?.(String(canvasId), String(versionId));
+      if (enclosureOutcome?.status === "failed") return undefined;
+      const created = await folderlessThreadService.execute({
+        kind: THREAD_COMMAND.text.create,
+        title,
+      });
+      if (!("thread" in created) || created.thread === undefined) {
+        canvasEnclosures.forget([String(canvasId)]);
+        return undefined;
+      }
+      const threadId = created.thread.id;
+      const schemaVersion = Math.max(definition.schemaVersion, CANVAS_SCHEMA_VERSION);
+      const version = decodeCanvasVersion({
+        schemaVersion,
+        canvasId,
+        versionId,
+        sequence: 1,
+        definition: {
+          ...definition,
+          schemaVersion,
+          provenance: {
+            mode: THREAD_ROUTE.text,
+            hostId: LOCAL_HOST_ID,
+            projectId: null,
+            threadId,
+            actor: decodeCanvasActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
+            providerInstanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000003"),
+            modelId: decodeProviderModelId("octant-local"),
+            createdAt: occurredAt,
+          },
+        },
+        createdBy: decodeCanvasActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
+        createdAt: occurredAt,
+      });
+      canvasEventStore.appendCreate({
+        canvasId,
+        version,
+        occurredAt,
+        importedPage: true,
+      });
+      persistence.canvasProjection.applyCreated({ canvasId, version });
+      void artifactSyncService.versionCommitted(version);
+      connectLibrary.versionMade(String(versionId));
+      return { canvasId, versionId, threadId, title: version.definition.title };
+    },
+  });
+  replicaArtifactSync.shares = connectShared;
   // Settings › Computers & devices › Sync reads membership from the journal alone: no store call,
   // so opening the page never reaches the store.
   const readReplicaMembershipView = () =>
@@ -550,6 +719,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   return {
     artifactSyncService,
     connectLibrary,
+    connectShared,
     replicaMembershipRoutes,
     replicaMembershipService,
     replicaStoreSettingsRoutes,

@@ -399,6 +399,100 @@ describe("hub administration controls", () => {
     expect(calls).toHaveLength(6);
   });
 
+  it("carries shared artifact operations and accepts larger edit payloads up to 8 MiB", async () => {
+    const share = "a".repeat(32);
+    const canvasId = "22222222-2222-4222-8222-222222222222";
+    const versionId = "33333333-3333-4333-8333-333333333333";
+    const blockId = "11111111-1111-4111-8111-111111111111";
+    const { calls, runtime: controls } = runtime(() => Response.json({ status: "ok" }));
+    await sendHubAdministrationOperation(controls, "connect-shares", undefined);
+    await sendHubAdministrationOperation(controls, "connect-shares-command", {
+      kind: "leave",
+      share,
+    });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-get", {
+      kind: "share",
+      share,
+    });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-history", { share });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-design-assets", {
+      target: { kind: "share", share },
+      blockId,
+    });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-look-fonts", {
+      target: { kind: "share", share },
+    });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-design-run", {
+      target: { kind: "share", share },
+      blockId,
+    });
+    await sendHubAdministrationOperation(controls, "connect-shares-page-video-ticket", {
+      target: { kind: "share", share },
+      blockId,
+    });
+    const largeEdit = await sendHubAdministrationOperation(controls, "connect-shares-page-edit", {
+      share,
+      edit: {
+        kind: "document",
+        command: {
+          kind: "canvas-document-revise",
+          canvasId,
+          versionId,
+          blocks: Array.from({ length: 10 }, (_, index) => ({
+            kind: "rich-text",
+            blockId: `block-${String(index)}`,
+            schemaVersion: 1,
+            text: "x".repeat(8_000),
+          })),
+          actor: { kind: "local-user", actorId: "44444444-4444-4444-8444-444444444444" },
+          expectedSequence: 1,
+          schemaVersion: 1,
+          issuedAt: "2026-04-01T10:00:00.000Z",
+        },
+      },
+    });
+    expect(largeEdit.status).toBe(200);
+    // Large `begin-anew` reviewed payloads (> 64 KiB, e.g. 400 guests with two cards each) also succeed.
+    const largeBeginAnew = await sendHubAdministrationOperation(
+      controls,
+      "connect-shares-command",
+      {
+        kind: "begin-anew",
+        shares: [share],
+        reviewed: [
+          {
+            share,
+            people: Array.from({ length: 400 }, (_, index) => ({
+              person: index + 1,
+              may: "view",
+              cards: [
+                String(index * 2 + 1).padStart(64, "a"),
+                String(index * 2 + 2).padStart(64, "b"),
+              ],
+            })),
+          },
+        ],
+      },
+    );
+    expect(largeBeginAnew.status).toBe(200);
+    expect(calls.map(({ init, url }) => `${init?.method} ${new URL(url).pathname}`)).toEqual([
+      "GET /api/desktop/connect/shares",
+      "POST /api/desktop/connect/shares/command",
+      "POST /api/desktop/connect/shares/page/get",
+      "POST /api/desktop/connect/shares/page/history",
+      "POST /api/desktop/connect/shares/page/design-assets",
+      "POST /api/desktop/connect/shares/page/look-fonts",
+      "POST /api/desktop/connect/shares/page/design-run",
+      "POST /api/desktop/connect/shares/page/video-ticket",
+      "POST /api/desktop/connect/shares/page/edit",
+      "POST /api/desktop/connect/shares/command",
+    ]);
+    expect(
+      await sendHubAdministrationOperation(controls, "connect-shares-command", { kind: "leave" }),
+    ).toMatchObject({ status: 400 });
+    expect(calls).toHaveLength(10);
+  });
+
   it("throws when the host cannot be reached", async () => {
     const { runtime: controls } = runtime(() => {
       throw new Error("connection refused");

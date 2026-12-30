@@ -1,3 +1,4 @@
+import { isConnectSharedId } from "@octant/contracts/connect-shared";
 import { addressKey, readAddress } from "./address.ts";
 import { mintServerCode } from "./keys.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts";
@@ -50,7 +51,12 @@ const USAGE = `Octant Connect, on the server that runs it:
 
   octant-connect library                   whether artifact libraries are kept, and how much there is
   octant-connect library <on|off>          take new versions, or not; what is there stays
-  octant-connect library-all <GB>          how much all accounts may keep together
+  octant-connect library-all <GB>          how much all accounts may keep together, with what they share
+
+  octant-connect sharing                   whether people share artifacts with each other, and how much
+  octant-connect sharing <on|off>          take new shares, people and versions, or not; what is there stays
+  octant-connect report-to [<contact|off>] whom Report… in a shared artifact says to write to
+  octant-connect stop-share <name>         end one share, by the name it has in a report
 
   octant-connect plan                      the plans, what each gives and how many have it
   octant-connect plan add <plan>           a new one, which gives what the standard does so far
@@ -67,7 +73,8 @@ const USAGE = `Octant Connect, on the server that runs it:
                                            a number of its own; standard takes it back
 
     <plan>  its name, in quotes when it has a space; standard is what everybody else has
-    <what>  room (of artifacts), links (public ones at once) or link-days (how long one may last)
+    <what>  room (of artifacts), people (to share them with), links (public ones at once) or
+            link-days (how long one may last)
     <most>  a number, none for no limit, and for room an amount such as 100MB or 5GB
     <day>   the last day it holds, such as 2027-12-31
 
@@ -83,17 +90,27 @@ export interface AdminAnswer {
   readonly message: string;
 }
 
-/** After a restore: says which files of the artifact libraries nobody brought, and forgets those. */
-export async function missingFiles({ library }: ConnectStore): Promise<string> {
+/** After a restore: says which files nobody brought, and forgets those of the artifact libraries. */
+export async function missingFiles({ library, shares }: ConnectStore): Promise<string> {
   let lost = 0;
+  let ofShares = 0;
   try {
     for (const { accountId } of library.accounts()) lost += await library.forgetLost(accountId);
+    for (const share of shares.open()) {
+      ofShares += (await shares.disk.lost(share, shares.files(share))).length;
+    }
   } catch {
-    return "\nThe folder with the artifact libraries could not be read. The service looks at it again within a day.";
+    return "\nThe folders with the locked files could not be read. The service looks at them again within a day.";
   }
-  return lost === 0
-    ? ""
-    : `\n${count(lost, "file")} of the artifact libraries ${lost === 1 ? "is" : "are"} not here. The computers that have them send them again.`;
+  const says = (many: number, of: string, then: string) =>
+    many === 0
+      ? ""
+      : `\n${count(many, "file")} of ${of} ${many === 1 ? "is" : "are"} not here. ${then}`;
+  return `${says(lost, "the artifact libraries", "The computers that have them send them again.")}${says(
+    ofShares,
+    "shared artifacts",
+    "They are there again once the owners begin those shares anew.",
+  )}`;
 }
 
 const done = (message: string): AdminAnswer => ({ code: 0, message });
@@ -134,6 +151,22 @@ function libraryNow({ allowances, library }: ConnectStore): string {
   ].join("\n");
 }
 
+function sharingNow({ shares }: ConnectStore): string {
+  const { held, open } = shares.counts();
+  const { bytes, files } = shares.spaceOfAll();
+  const waits =
+    held === 0
+      ? ""
+      : ` ${String(held)} of them came with a backup, and ${held === 1 ? "waits for its owner to begin it" : "wait for their owners to begin them"} anew.`;
+  return [
+    shares.takes()
+      ? "Sharing is on: people may share artifacts with each other here."
+      : "Sharing is off: nothing new is taken, and what is shared can be read, left and ended.",
+    `${count(open, "share is", "shares are")} open.${waits} ${size(bytes)} in ${count(files, "file")} count as their owners' room.`,
+    "You cannot read any of it. Who shares with whom is kept, and nothing says what.",
+  ].join("\n");
+}
+
 /** Each number on a line of its own: what it is of, how much, and what more there is to say. */
 function numbersNow(lines: ReadonlyArray<readonly [AllowanceNumber, number, string?]>): string {
   return lines
@@ -154,13 +187,16 @@ function standardNow({ allowances }: ConnectStore): string {
 const until = (lastDay: string | undefined, before = ""): string =>
   lastDay === undefined ? "" : `${before} until ${lastDay}`;
 
-function ownNow(email: string, accountId: string, { allowances, library }: ConnectStore): string {
+function ownNow(email: string, accountId: string, store: ConnectStore): string {
+  const { allowances, shares } = store;
   const own = allowances.own(accountId);
   const standard = allowances.standard();
   const held = allowances.heldPlan(accountId);
   const plan = held === undefined ? undefined : allowances.plan(held.planId);
   const has = plan === undefined ? "" : `, by ${plan.name}${until(held?.lastDay)}`;
-  return `${email} uses ${size(library.space(accountId).bytes)}, and may have:\n${numbersNow(
+  const others = shares.guestsOf(accountId).size;
+  const sharing = others === 0 ? "" : ` and shares with ${count(others, "person", "people")}`;
+  return `${email} uses ${size(store.keptBytes(accountId))}${sharing}, and may have:\n${numbersNow(
     ALLOWANCE_NUMBERS.map((number) => {
       const its = own.get(number);
       if (its !== undefined) return [number, its.most, until(its.lastDay, ",")];
@@ -192,6 +228,7 @@ function plansNow({ allowances }: ConnectStore): string {
 
 const NUMBER_IS = {
   room: "That is an amount such as 100MB or 5GB, or none for no limit.",
+  people: "That is a whole number such as 100, or none for no limit.",
   links: "That is a whole number such as 100, or none for no limit.",
   "link-days": "That is a whole number such as 100, or none for no limit.",
 } as const satisfies Readonly<Record<AllowanceNumber, string>>;
@@ -441,6 +478,40 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     store.library.setRules({ takes: argument === "on" });
     return done(libraryNow(store));
   }
+  if (command === "sharing") {
+    if (argument === undefined) return done(sharingNow(store));
+    if (argument !== "on" && argument !== "off") return failed("It is on or off.", 2);
+    store.shares.setTakes(argument === "on");
+    return done(sharingNow(store));
+  }
+  if (command === "report-to") {
+    if (argument === undefined) {
+      const current = store.shares.reportTo();
+      return done(
+        current === undefined
+          ? "No contact is set for reporting shared artifacts."
+          : `Reports in shared artifacts name ${current}.`,
+      );
+    }
+    if (argument === "off") {
+      store.shares.setReportTo(undefined);
+      return done("Cleared the contact for reporting shared artifacts.");
+    }
+    const contact = argument.trim();
+    if (contact.length === 0 || contact.length > 500 || /[\p{Cc}\p{Cf}]/u.test(contact)) {
+      return failed("That contact must be at most 500 plain characters.", 2);
+    }
+    store.shares.setReportTo(contact);
+    return done(`Reports in shared artifacts now name ${contact}.`);
+  }
+  if (command === "stop-share" && argument !== undefined) {
+    if (!isConnectSharedId(argument)) return failed("That is not the name of a share.", 2);
+    if (!store.shares.stop(argument)) return failed("There is no open share of that name.");
+    store.shares.disk.removeFolderNow(argument);
+    return done(
+      "Ended that share and deleted its files. Whoever is in it keeps what they have, and hears that it is no longer kept here.",
+    );
+  }
   if (command === "unused") {
     if (argument === undefined) return done(unusedNow(store));
     const { least, most } = UNUSED_MONTHS;
@@ -481,15 +552,20 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
       return failed("The backup could not be written. The file must not exist yet.");
     }
     return done(
-      `Wrote ${argument}. It holds email addresses, computer names, profiles, thread settings, and the plans and numbers of single accounts, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
+      `Wrote ${argument}. It holds email addresses, computer names, profiles, thread settings, the plans and numbers of single accounts, and who shares with whom. The locked files are not in it. They are in the folders library and shares beside the service's data.`,
     );
   }
   if (command === "restore") {
     const restored = store.restore(argument);
+    const { held } = store.shares.counts();
+    const shares =
+      held === 0
+        ? ""
+        : ` ${count(held, "share takes", "shares take")} nothing new until ${held === 1 ? "its owner begins it" : "their owners begin them"} anew, which Octant asks about.`;
     return restored.status === "refused"
       ? failed(restored.reason)
       : done(
-          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first. If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Computers & devices.`,
+          `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first. If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Computers & devices.${shares}`,
         );
   }
   // One that is here already can be taken off, however it is written.
@@ -545,7 +621,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "delete-account":
       return store.deleteAccount(email)
         ? done(
-            `Deleted the account of ${email}: its list, passkeys, provider links, profile, thread settings and artifact library. The address may sign in again, and starts anew. Pairings on each computer are untouched. Its published links end within a minute, while the service runs.`,
+            `Deleted the account of ${email}: its list, passkeys, provider links, profile, thread settings, artifact library and shares. The address may sign in again, and starts anew. Pairings on each computer are untouched. Its published links end within a minute, while the service runs.`,
           )
         : failed(`${email} has no account.`);
     default:

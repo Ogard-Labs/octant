@@ -31,6 +31,8 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
 import { HostPrivacyExportRow, useHostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { useConnectShares } from "../connect/useConnectShares";
+import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { THREAD_SCOPE_LABELS, THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -907,6 +909,42 @@ function ThreadRetention({
   if (savedWindow !== undefined && !windowChoices.some((choice) => choice.id === savedWindow))
     windowChoices.push({ id: savedWindow, label: `${savedWindow} days` });
 
+  const bridge = getInjectedHostBridge();
+  const connectShares = useConnectShares(
+    bridge?.managedInOctant === true ? undefined : hubAdministrationOf(bridge),
+    { for: "notice" },
+  );
+  const allOwned = connectShares?.status?.own ?? [];
+  const ownedWithPeople = allOwned.filter((item) => item.people > 0);
+  const hasUnverifiedRemoteOwn =
+    allOwned.some((item) => item.canvasId === undefined || item.standing.kind === "waits-for") ||
+    (connectShares?.status?.strangers?.length ?? 0) > 0;
+  const affectedSharedOwn = ownedWithPeople.filter((item) => {
+    if (selectedScope === undefined) return false;
+    if (selectedScope.kind === "host") return item.canvasId !== undefined;
+    if (selectedScope.kind === "project") {
+      return (
+        item.projectId !== undefined && String(item.projectId) === String(selectedScope.projectId)
+      );
+    }
+    return (
+      item.threadId !== undefined &&
+      String(item.threadId) === String(selectedScope.threadId) &&
+      (item.threadMode === undefined || item.threadMode === selectedScope.mode)
+    );
+  });
+  const sharedArtifactsCount = affectedSharedOwn.length;
+  const allOwnedAffected =
+    selectedScope?.kind === "host" &&
+    !hasUnverifiedRemoteOwn &&
+    sharedArtifactsCount === ownedWithPeople.length;
+  const sharedPeopleUnique =
+    sharedArtifactsCount === 1
+      ? affectedSharedOwn[0]?.people
+      : allOwnedAffected
+        ? connectShares?.status?.people?.count
+        : undefined;
+
   const purgeTarget =
     selectedScope === undefined
       ? undefined
@@ -1147,6 +1185,11 @@ function ThreadRetention({
             >
               {purgeTarget.sentence} This cannot be undone. Backups made before it still hold the
               history.
+              {sharedArtifactsCount > 0
+                ? sharedPeopleUnique !== undefined && sharedPeopleUnique > 0
+                  ? ` If any of your ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} in this scope are deleted, ${sharedPeopleUnique === 1 ? "1 person" : `${String(sharedPeopleUnique)} people`} will lose access.`
+                  : ` Deleting ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} in this scope will end access for everyone ${sharedArtifactsCount === 1 ? "it is" : "they are"} shared with.`
+                : ""}
             </OctantConfirmDialog>
           ) : null}
         </OctantDialogPresence>

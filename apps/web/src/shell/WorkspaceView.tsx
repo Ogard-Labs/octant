@@ -3667,12 +3667,21 @@ function renderNonCodeTab(
     }[tab.mode];
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
+    const isLocalCanvas = props.workspace.contextByMode[tab.mode].host === "local";
+    const connectHub =
+      isLocalCanvas && props.hostBridge?.managedInOctant !== true
+        ? hubAdministrationOf(props.hostBridge)
+        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
         <CanvasWorkspaceTab
           key={tab.id}
           agentEditing={agentEditing}
           client={props.canvasClient}
+          {...(connectHub === undefined ? {} : { connectHub })}
+          {...(props.onOpenSettings === undefined
+            ? {}
+            : { onOpenConnectSettings: props.onOpenSettings })}
           {...(props.imageGenerationClient === undefined
             ? {}
             : { imageResults: props.imageGenerationClient })}

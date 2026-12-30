@@ -307,7 +307,7 @@ export type RemoteDependencies = {
   /** The workflow engine, when one is attached: a purge quiets its runs before removal. */
   readonly scriptedWorkflows?: Pick<ScriptedWorkflowAttachment, "quiesce">;
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
-  Pick<ReplicaWiring, "connectLibrary"> &
+  Pick<ReplicaWiring, "connectLibrary" | "connectShared"> &
   Pick<
     HarnessWiring,
     | "observeEveryTurnEnd"
@@ -1397,6 +1397,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     displayName: hostname,
     library: deps.connectLibrary,
+    shares: deps.connectShared,
     platform:
       process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux",
     devices: {
@@ -1484,12 +1485,14 @@ export function wireRemote(deps: RemoteDependencies) {
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());
   backgroundStops.push(() => deps.connectLibrary.stop());
+  backgroundStops.push(() => deps.connectShared.stop());
   backgroundStops.push(() => deps.canvasEnclosures.close());
   const connectHostRoutes = createConnectHostRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     connect,
     library: deps.connectLibrary,
+    shares: deps.connectShared,
   });
   publicEntranceSlot.bindRelays({ hub: hubRelay, spoke: spokeRelay });
   scheduleBackgroundInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS);
@@ -2712,6 +2715,7 @@ export function wireRemote(deps: RemoteDependencies) {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
       deps.connectLibrary.forgetArtifacts(canvasIds);
+      deps.connectShared.purged(canvasIds.map(String));
       deps.canvasEnclosures.forget(canvasIds.map(String));
       // The erase took its comments and the agent's suggestions from the
       // journal; what the services hold of them goes too.

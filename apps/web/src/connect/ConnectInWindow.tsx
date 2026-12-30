@@ -11,6 +11,7 @@ import { OctantToast } from "../ui/base/OctantToast";
 import { useConnectAcceptDialog } from "./ConnectAcceptDialog";
 import { connectComputersInWindow } from "./connectComputersInWindow";
 import { ConnectDataNotices } from "./ConnectTermsAndData";
+import { ConnectSharedInWindow } from "./ConnectSharedPrompts";
 import { connectConfirmWords, connectReplacedWords } from "./connectWindowWords";
 import { useConnectAnswers } from "./useConnectAnswers";
 import {
@@ -105,7 +106,12 @@ export default function ConnectInWindow(props: {
           />
         </>
       )}
-      {signedOut ? null : <ConnectRoomNotice hub={hub} onOpen={props.onOpenRoom} />}
+      {signedOut ? null : (
+        <>
+          <ConnectRoomNotice hub={hub} onOpen={props.onOpenRoom} />
+          <ConnectSharedInWindow hub={hub} />
+        </>
+      )}
     </>
   );
 }

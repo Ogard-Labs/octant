@@ -30,6 +30,7 @@ import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQue
 import { createThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
+import { getInjectedHostBridge, hubAdministrationOf } from "../shell/hostBridge";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { Compass, RotateCw, SquarePen } from "../ui/icons";
@@ -400,6 +401,13 @@ export default function ArtifactsModule(props: Props) {
       [THREAD_ROUTE.folder]: props.folderProviderGroups,
       [THREAD_ROUTE.checkout]: props.checkoutProviderGroups,
     }[resolvedOpen.mode];
+    const isLocalDockHost =
+      subject.hostId === undefined || String(subject.hostId) === String(LOCAL_HOST_ID);
+    const dockBridge = getInjectedHostBridge();
+    const connectHub =
+      isLocalDockHost && dockBridge?.managedInOctant !== true
+        ? hubAdministrationOf(dockBridge)
+        : undefined;
     return (
       <div className="dock-canvas-tool">
         {tab?.kind === "canvas" && canvasClient !== undefined ? (
@@ -415,6 +423,7 @@ export default function ArtifactsModule(props: Props) {
               key={String(resolvedOpen.canvasId)}
               agentEditing={agentEditing}
               client={canvasClient}
+              {...(connectHub === undefined ? {} : { connectHub })}
               revisionKey={effectiveRevisionKey}
               renderArtifactHeader={renderArtifactHeader}
               tab={tab}

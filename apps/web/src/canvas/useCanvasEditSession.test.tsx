@@ -840,4 +840,165 @@ describe("useCanvasEditSession", () => {
     rerender({ value: "Someone else's", sequence: 3 });
     expect(result.current.canUndo).toBe(false);
   });
+
+  it("drains follow-up edits made during an in-flight save when flush({ drain: true }) is awaited", async () => {
+    let resolveFirst: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+    let resolveSecond:
+      | ((
+          value: { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string },
+        ) => void)
+      | undefined;
+    const onCommit = vi.fn((draft: string, expectedSequence: number) => {
+      if (draft === "First" && expectedSequence === 1) {
+        return new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      if (draft === "Second" && expectedSequence === 2) {
+        return new Promise<
+          { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string }
+        >((resolve) => {
+          resolveSecond = resolve;
+        });
+      }
+      return Promise.resolve({ kind: "accepted" as const, nextSequence: expectedSequence + 1 });
+    });
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Start",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("First");
+    });
+    let drainPromise: Promise<boolean> | undefined;
+    act(() => {
+      drainPromise = result.current.flush({ drain: true });
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    // Edit again while the first save is still in flight.
+    act(() => {
+      result.current.edit("Second");
+    });
+
+    // Accept the first save: drainPromise MUST wait for "Second" rather than resolving true early!
+    let settled = false;
+    let drainResult: boolean | undefined;
+    void drainPromise?.then((ok) => {
+      settled = true;
+      drainResult = ok;
+    });
+
+    await act(async () => {
+      resolveFirst?.({ kind: "accepted", nextSequence: 2 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(settled).toBe(false);
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenLastCalledWith("Second", 2);
+
+    // Reject the second save: drainPromise must resolve false and keep the edit dirty with error.
+    await act(async () => {
+      resolveSecond?.({ kind: "denied", message: "Second save failed." });
+      await drainPromise;
+    });
+    expect(settled).toBe(true);
+    expect(drainResult).toBe(false);
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.errorMessage).toBe("Second save failed.");
+  });
+
+  it("discardIfUnchanged only clears the buffer when the draft has not changed", () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Base",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("Draft 1");
+    });
+    const firstSnapshot = result.current.getDraft();
+    act(() => {
+      result.current.edit("Draft 2");
+    });
+
+    // Stale snapshot must NOT clear newer "Draft 2".
+    let cleared = true;
+    act(() => {
+      cleared = result.current.discardIfUnchanged(firstSnapshot);
+    });
+    expect(cleared).toBe(false);
+    expect(result.current.draft).toBe("Draft 2");
+    expect(result.current.dirty).toBe(true);
+
+    // Matching snapshot clears cleanly.
+    const latestSnapshot = result.current.getDraft();
+    act(() => {
+      cleared = result.current.discardIfUnchanged(latestSnapshot);
+    });
+    expect(cleared).toBe(true);
+    expect(result.current.draft).toBe("Base");
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("discardIfUnchanged adopts the latest authoritative base and sequence even when captured before a head update", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+    const { result, rerender } = renderHook(
+      (props: { readonly baseValue: string; readonly baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 1_000,
+        }),
+      { initialProps: { baseValue: "Owner v2", baseSequence: 2 } },
+    );
+
+    act(() => {
+      result.current.edit("Guest draft");
+    });
+    const capturedSnapshot = result.current.getDraft();
+    const capturedDiscard = result.current.discardIfUnchanged;
+
+    // Owner advances head to sequence 3 while the guest draft is still dirty.
+    rerender({ baseValue: "Owner v3", baseSequence: 3 });
+
+    // Calling the previously captured `discardIfUnchanged` MUST adopt "Owner v3" at sequence 3!
+    act(() => {
+      expect(capturedDiscard(capturedSnapshot)).toBe(true);
+    });
+    expect(result.current.draft).toBe("Owner v3");
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.getBaseSequence()).toBe(3);
+
+    // Next edit submits expectedSequence 3, not obsolete 2.
+    act(() => {
+      result.current.edit("Guest edit on v3");
+    });
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(onCommit).toHaveBeenCalledWith("Guest edit on v3", 3);
+  });
 });

@@ -249,19 +249,43 @@ new versions stop when less than 1 GB is free. The panel shows how much each acc
 has. [How it works, and what somebody with your server could
 do](../../docs/design/connect-artifact-library.md).
 
+## Shared artifacts
+
+People who use your service can share an artifact with each other, to read it or to write in
+it together. You cannot read that either, but you do see who shares with whom, so your
+privacy notice has to say it. It is off until you turn it on:
+
+```sh
+connect sharing on                       # take new shares, people and versions
+connect sharing                          # whether it is on, and how much there is
+connect sharing off                      # take nothing new; what is there can be read, left and ended
+connect report-to                        # print the stored reporting contact
+connect report-to abuse@example.com      # set the contact shown by Report… in a shared artifact
+connect report-to off                    # clear the stored override (falls back to OCTANT_CONNECT_REPORT_TO / REPORT_TO)
+connect stop-share <name>                # end one share, by the name it has in a report
+```
+
+What is shared counts as room of whoever shares it, with what the others write in it, and
+`library-all` holds for this and the libraries together. The files are in the `shares` folder
+beside `library`. [How it works, and what somebody with your server could
+do](../../docs/design/connect-shared-artifacts.md).
+
 ## What each account may keep and share
 
-An account may keep 1 GB of artifacts and have 100 public links at once, and a link may
-last as long as its person chooses. That is the standard, which holds for everybody you give
-no other plan. A plan is a name you make up, with what it gives:
+An account may keep 1 GB of artifacts, share them with any number of people and have 100
+public links at once, and a link may last as long as its person chooses. That is the
+standard, which holds for everybody you give no other plan. A plan is a name you make up,
+with what it gives:
 
 ```sh
 connect allowance room 100MB                       # the standard
+connect allowance people 5
 connect allowance links 5
 connect allowance link-days 30
 connect plan rename standard Free                  # what the standard is called
 connect plan add Plus                              # a plan of your own
 connect plan Plus room 25GB
+connect plan Plus people none
 connect plan Plus links 100
 connect plan someone@example.com Plus --until 2027-12-31
 connect plan someone@example.com standard          # take it back
@@ -492,9 +516,9 @@ docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
 To take one every night, install the timer in [`backup/`](backup) on a server
-with systemd. It copies Connect's data, the artifact libraries and the published pages
-while both services run, and deletes backups older than 14 days. A file of an artifact
-library never changes, so each backup takes room only for the new ones:
+with systemd. It copies Connect's data, the files of artifact libraries and shares, and the
+published pages while both services run, and deletes backups older than 14 days. A file of a
+library or a share never changes, so each backup takes room only for the new ones:
 
 ```sh
 cd apps/connect/backup
@@ -513,16 +537,208 @@ copy them to another place too, with something that keeps hard links, such as
 `rsync -aH`. They leave out `.env`, which holds your mail
 password, so keep that where you keep passwords.
 
-To put one back, hand its `library` folder and then its `connect.sqlite` to the
-`connect` service, and restore it. Published pages are put back only on an empty share service, because one that
-was withdrawn since the backup would be public again:
+To put one back, stay in the repository root, point `backup` at the backup folder you want to
+restore, verify `SHA256SUMS`, stage and verify its `library` and `shares` folders against
+`SHA256SUMS` (refusing any missing, corrupted, or conflicting file without overwriting it), and
+then restore `connect.sqlite`. Published pages are put back only on an empty share service,
+because one that was withdrawn since the backup would be public again — leave
+`restore_public_pages=0` unless the share service is empty (setting it to `1` stops `share`,
+verifies emptiness and archive integrity, restores into `/data`, and starts `share` cleanly so
+its in-memory link accounting and capacity limits reload):
 
 ```sh
-tar -C library -cf - . | docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'mkdir -p /data/library && tar -C /data/library --skip-old-files -xf -'
-docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
-connect restore /data/restore.sqlite
-docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
-docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
+(
+  set -eu
+  backup=/var/backups/octant-connect/<timestamp>
+  restore_public_pages=0 # set to 1 only on an empty share service
+  test -f "$backup/SHA256SUMS"
+  test -s "$backup/connect.sqlite"
+  test -s "$backup/share.tar.gz"
+  test -d "$backup/library"
+  test -d "$backup/shares"
+  tmp=$(mktemp -d)
+  stage=""
+  inside=""
+  trap 'rm -rf -- "$tmp"; if [ -n "$stage" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -rf -- "$stage" 2>/dev/null || true; fi; if [ -n "$inside" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside" 2>/dev/null || true; fi' EXIT
+  (
+    cd "$backup"
+    printf '%s\n' connect.sqlite share.tar.gz > "$tmp/expected.raw"
+    find library shares -type f >> "$tmp/expected.raw"
+    LC_ALL=C sort "$tmp/expected.raw" > "$tmp/expected"
+    awk '{
+      if (length($0) < 67 || substr($0, 1, 64) !~ /^[0-9a-fA-F]+$/ || substr($0, 65, 1) != " " || (substr($0, 66, 1) != " " && substr($0, 66, 1) != "*")) exit 1
+      print substr($0, 67)
+    }' SHA256SUMS > "$tmp/listed.raw"
+    LC_ALL=C sort "$tmp/listed.raw" > "$tmp/listed"
+    cmp -s "$tmp/expected" "$tmp/listed"
+    sha256sum -c SHA256SUMS
+  )
+  awk '{ f = substr($0, 67); if (f ~ /^(library|shares)\//) print $0 }' "$backup/SHA256SUMS" > "$tmp/files.sha256"
+  mf_sha_out=$(sha256sum "$tmp/files.sha256")
+  mf_sha=${mf_sha_out%% *}
+  mf_size=$(wc -c < "$tmp/files.sha256" | tr -d '[:space:]')
+  stage_candidate=$(docker compose -f apps/connect/compose.yaml exec -T connect mktemp -d /data/.restore-files.XXXXXX)
+  case $stage_candidate in
+    /data/.restore-files.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) stage=$stage_candidate ;;
+    *) exit 1 ;;
+  esac
+  {
+    if tar -C "$backup" -cf - library shares; then
+      printf '0\n' > "$tmp/tar_status"
+    else
+      printf '1\n' > "$tmp/tar_status"
+    fi
+  } | docker compose -f apps/connect/compose.yaml exec -T connect tar -C "$stage" -xf -
+  test "$(cat "$tmp/tar_status")" = 0
+  docker compose -f apps/connect/compose.yaml exec -T connect bun -e '
+    import { createHash } from "node:crypto";
+    import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+    import { dirname, join } from "node:path";
+    const [stage, wantMfSize, wantMfSha] = process.argv.slice(1);
+    const rawManifest = readFileSync(0);
+    if (String(rawManifest.length) !== wantMfSize) throw new Error("Manifest transfer truncated.");
+    if (createHash("sha256").update(rawManifest).digest("hex") !== wantMfSha) throw new Error("Manifest transfer corrupted.");
+    const expected = new Map();
+    for (const line of rawManifest.toString("utf8").split("\n")) {
+      if (line === "") continue;
+      if (line.length < 67 || !/^[0-9a-fA-F]{64}$/.test(line.slice(0, 64)) || line[64] !== " " || (line[65] !== " " && line[65] !== "*"))
+        throw new Error("Malformed manifest line.");
+      const rel = line.slice(66);
+      if (expected.has(rel)) throw new Error(`Duplicate manifest entry: ${rel}`);
+      expected.set(rel, line.slice(0, 64).toLowerCase());
+    }
+    const shaOf = (p) => {
+      const h = createHash("sha256");
+      const fd = openSync(p, "r");
+      try {
+        const buf = Buffer.allocUnsafe(1024 * 1024);
+        for (;;) { const n = readSync(fd, buf, 0, buf.length, null); if (n === 0) break; h.update(buf.subarray(0, n)); }
+      } finally { closeSync(fd); }
+      return h.digest("hex");
+    };
+    const files = [];
+    const walk = (root, rel) => {
+      for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+        const next = `${rel}/${entry.name}`;
+        const full = join(root, next);
+        const st = lstatSync(full);
+        if (st.isSymbolicLink()) throw new Error(`Refusing symlink: ${next}`);
+        if (st.isDirectory()) walk(root, next);
+        else if (st.isFile()) {
+          const wantSha = expected.get(next);
+          if (wantSha === undefined) throw new Error(`Unexpected staged file: ${next}`);
+          const gotSha = shaOf(full);
+          if (gotSha !== wantSha) throw new Error(`Transferred file corrupted: ${next}`);
+          files.push({ src: full, dst: join("/data", next), size: st.size, sha: wantSha });
+        } else throw new Error(`Refusing non-regular entry: ${next}`);
+      }
+    };
+    for (const top of readdirSync(stage)) {
+      if (top !== "library" && top !== "shares") throw new Error(`Unexpected entry: ${top}`);
+      const st = lstatSync(join(stage, top));
+      if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`Invalid directory: ${top}`);
+      walk(stage, top);
+    }
+    if (files.length !== expected.size) throw new Error("Transferred archive is missing files.");
+    for (const f of files) {
+      if (!existsSync(f.dst)) continue;
+      const st = lstatSync(f.dst);
+      if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+        throw new Error(`Existing file differs from backup: ${f.dst}`);
+    }
+    for (const f of files) {
+      mkdirSync(dirname(f.dst), { recursive: true });
+      try { linkSync(f.src, f.dst); } catch (err) {
+        if (err && typeof err === "object" && "code" in err && err.code === "EEXIST") {
+          const st = lstatSync(f.dst);
+          if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+            throw new Error(`Existing file differs from backup: ${f.dst}`);
+        } else throw err;
+      }
+    }
+    for (const f of files) {
+      const st = lstatSync(f.dst);
+      if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+        throw new Error(`Verification failed: ${f.dst}`);
+    }
+  ' "$stage" "$mf_size" "$mf_sha" < "$tmp/files.sha256"
+  docker compose -f apps/connect/compose.yaml exec -T connect rm -rf -- "$stage"
+  stage=""
+  db_sha_out=$(sha256sum "$backup/connect.sqlite")
+  db_sha=${db_sha_out%% *}
+  db_size=$(wc -c < "$backup/connect.sqlite" | tr -d '[:space:]')
+  candidate=$(docker compose -f apps/connect/compose.yaml exec -T connect mktemp /data/.restore.XXXXXX)
+  case $candidate in
+    /data/.restore.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) inside=$candidate ;;
+    *) exit 1 ;;
+  esac
+  docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > "$1"' sh "$inside" < "$backup/connect.sqlite"
+  docker compose -f apps/connect/compose.yaml exec -T connect bun -e '
+    import { createHash } from "node:crypto";
+    import { closeSync, openSync, readSync, statSync } from "node:fs";
+    const [path, wantSize, wantSha] = process.argv.slice(1);
+    if (String(statSync(path).size) !== wantSize) process.exit(1);
+    const h = createHash("sha256");
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.allocUnsafe(1024 * 1024);
+      for (;;) { const n = readSync(fd, buf, 0, buf.length, null); if (n === 0) break; h.update(buf.subarray(0, n)); }
+    } finally { closeSync(fd); }
+    if (h.digest("hex") !== wantSha) process.exit(1);
+  ' "$inside" "$db_size" "$db_sha"
+  connect restore "$inside"
+  docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside"
+  inside=""
+  if [ "$restore_public_pages" = 1 ]; then
+    tar -tzf "$backup/share.tar.gz" >/dev/null
+    share_sha_out=$(sha256sum "$backup/share.tar.gz")
+    share_sha=${share_sha_out%% *}
+    share_size=$(wc -c < "$backup/share.tar.gz" | tr -d '[:space:]')
+    docker compose -f apps/connect/compose.yaml exec -T share sh -c 'set -eu; found=$(find /data -type f); test -z "$found"'
+    docker compose -f apps/connect/compose.yaml stop share
+    docker compose -f apps/connect/compose.yaml run --rm --no-deps -T share sh -c '
+      set -eu
+      found=$(find /data -type f)
+      test -z "$found"
+      stage=""
+      trap '\''if [ -n "$stage" ]; then rm -rf -- "$stage"; fi'\'' EXIT
+      stage_candidate=$(mktemp -d /data/.restore-share.XXXXXX)
+      case $stage_candidate in
+        /data/.restore-share.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) stage=$stage_candidate ;;
+        *) exit 1 ;;
+      esac
+      cat > "$stage/share.tar.gz"
+      test "$(wc -c < "$stage/share.tar.gz" | tr -d "[:space:]")" = "$1"
+      got_sha=$(sha256sum "$stage/share.tar.gz")
+      test "${got_sha%% *}" = "$2"
+      mkdir "$stage/files"
+      tar -C "$stage/files" -xzf "$stage/share.tar.gz"
+      rm -f -- "$stage/share.tar.gz"
+      bun -e '\''
+        import { lstatSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+        import { dirname, join } from "node:path";
+        const srcRoot = process.argv[1];
+        const walk = (rel) => {
+          const dir = rel ? join(srcRoot, rel) : srcRoot;
+          for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const next = rel ? `${rel}/${entry.name}` : entry.name;
+            const src = join(srcRoot, next);
+            const dst = join("/data", next);
+            const st = lstatSync(src);
+            if (st.isSymbolicLink()) throw new Error(`Refusing symlink: ${next}`);
+            if (st.isDirectory()) { mkdirSync(dst, { recursive: true }); walk(next); }
+            else if (st.isFile()) { mkdirSync(dirname(dst), { recursive: true }); renameSync(src, dst); }
+            else throw new Error(`Refusing non-regular entry: ${next}`);
+          }
+        };
+        walk("");
+      '\'' "$stage/files"
+      rm -rf -- "$stage"
+      stage=""
+    ' sh "$share_size" "$share_sha" < "$backup/share.tar.gz"
+    docker compose -f apps/connect/compose.yaml start share
+  fi
+)
 ```
 
 A backup holds email addresses, computer names, profiles, shared thread settings
@@ -534,12 +750,15 @@ and locked artifacts. After you put one back:
   again.
 - **What came or went since is kept.** What the libraries got since stays, and computers send
   again what is missing. What was deleted since stays deleted, whole accounts too. An account
-  that is newer than the backup stays when it has a library, and has to be added with
+  that is newer than the backup stays when it has a library or a share, and has to be added with
   `connect add <address>` again. What one account may keep and share comes back with the backup,
   unless its address has an account there already.
+- **Shares that come from the backup wait for their owners.** The backup does not say who was let
+  go since. So those can be read, and nothing is written in them until their owners begin them
+  anew, which Octant asks about.
 - **A new server knows less.** Set the rules for everybody again: `connect library on`,
-  `connect library-all`, `connect allowance`, `connect sign-up`, `connect terms` and
-  `connect unused`. It cannot know which accounts were deleted since the backup, so delete those
+  `connect sharing on`, `connect library-all`, `connect allowance`, `connect sign-up`,
+  `connect terms` and `connect unused`. It cannot know which accounts were deleted since the backup, so delete those
   again. Nor can it know that someone signed out everywhere. Ask them to choose **Start over…**
   on one of their computers, in Settings › Computers & devices.
 - **After putting back a copy of the whole disk,** run `connect sign-out-everyone` yourself.
@@ -562,30 +781,31 @@ set `OCTANT_CONNECT_ADDRESS=http://localhost:4110` and
 Leave the address out and it is `http://127.0.0.1:4110`, where passkeys do not
 work.
 
-| Variable                                | Default                      | Meaning                                                                                     |
-| --------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `OCTANT_CONNECT_DATA_DIR`               | required                     | Where it keeps its data.                                                                    |
-| `OCTANT_CONNECT_ADDRESS`                | the loopback address         | The `https://` address apps use. Every request signs it.                                    |
-| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`          | Where it listens.                                                                           |
-| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                        | Added to the list on the first start only.                                                  |
-| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`                 | The mail server.                                                                            |
-| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`                   | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
-| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                        | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
-| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP           | The sender.                                                                                 |
-| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                        | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.               |
-| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend         | The sender, at a domain verified with Resend.                                               |
-| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                        | The sign-in provider.                                                                       |
-| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
-| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host        | What the button says.                                                                       |
-| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
-| `OCTANT_CONNECT_SHARE_REACHED_AT`       | the share origin             | Where Connect itself reaches the share service, such as `http://share:4100`.                |
-| `OCTANT_CONNECT_SERVER_CODES`           | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.          |
-| `OCTANT_CONNECT_TRUST_PROXY`            | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
-| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                        | What one account's connections may carry in a second. `0` for no limit.                     |
-| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                       | How many sockets of signed-in apps and computers may be open.                               |
-| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
-| `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                            |
-| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                   |
+| Variable                                           | Default                      | Meaning                                                                                              |
+| -------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `OCTANT_CONNECT_DATA_DIR`                          | required                     | Where it keeps its data.                                                                             |
+| `OCTANT_CONNECT_ADDRESS`                           | the loopback address         | The `https://` address apps use. Every request signs it.                                             |
+| `OCTANT_CONNECT_HOST`, `_PORT`                     | `127.0.0.1`, `4110`          | Where it listens.                                                                                    |
+| `OCTANT_CONNECT_FIRST_EMAIL`                       | unset                        | Added to the list on the first start only.                                                           |
+| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`                | unset, `587`                 | The mail server.                                                                                     |
+| `OCTANT_CONNECT_SMTP_SECURITY`                     | `starttls`                   | `starttls` or `tls`. `none` only for a mail server on the same computer.                             |
+| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD`            | unset                        | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                                        |
+| `OCTANT_CONNECT_SMTP_FROM`                         | required with SMTP           | The sender.                                                                                          |
+| `OCTANT_CONNECT_RESEND_API_KEY`                    | unset                        | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.                        |
+| `OCTANT_CONNECT_RESEND_FROM`                       | required with Resend         | The sender, at a domain verified with Resend.                                                        |
+| `OCTANT_CONNECT_OIDC_ISSUER`                       | unset                        | The sign-in provider.                                                                                |
+| `OCTANT_CONNECT_OIDC_CLIENT_ID`                    | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                              |
+| `OCTANT_CONNECT_OIDC_NAME`                         | `Google`, or its host        | What the button says.                                                                                |
+| `OCTANT_CONNECT_SHARE_ORIGIN`                      | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key.          |
+| `OCTANT_CONNECT_SHARE_REACHED_AT`                  | the share origin             | Where Connect itself reaches the share service, such as `http://share:4100`.                         |
+| `OCTANT_CONNECT_SERVER_CODES`                      | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.                   |
+| `OCTANT_CONNECT_TRUST_PROXY`                       | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.                 |
+| `OCTANT_CONNECT_ACCOUNT_MEGABITS`                  | `200`                        | What one account's connections may carry in a second. `0` for no limit.                              |
+| `OCTANT_CONNECT_MAX_SOCKETS`                       | `6000`                       | How many sockets of signed-in apps and computers may be open.                                        |
+| `OCTANT_CONNECT_REPORT_TO` (`REPORT_TO` in `.env`) | unset                        | Default contact shown by **Report…** in a shared artifact when none is set with `connect report-to`. |
+| `OCTANT_CONNECT_PANEL_ADDRESS`                     | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.                |
+| `OCTANT_CONNECT_PANEL_EMAIL`                       | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                                     |
+| `OCTANT_CONNECT_PANEL_PORT`                        | `4120`                       | Where the panel listens, on the same host as the service.                                            |
 
 Phone notifications are started apart, with `bun
 apps/connect/src/notifications/main.ts`, and your proxy sends
