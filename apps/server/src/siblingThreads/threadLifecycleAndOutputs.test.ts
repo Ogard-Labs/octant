@@ -4455,11 +4455,39 @@ describe("thread actions for every running turn", () => {
     };
 
     // Archiving cancels a thread's queue as settling does, so it is marked too.
-    expect(await run("archive", false)).toEqual([{ agentUnasked: true }]);
+    expect(await run("archive", false)).toEqual([{ archivedBy: "agent", agentUnasked: true }]);
     // Under Strict the person approved this very action, so it is theirs.
-    expect(await run("archive", true)).toEqual([undefined]);
+    // Who did it is still told, since only the person may end a direction.
+    expect(await run("archive", true)).toEqual([{ archivedBy: "agent" }]);
     expect(await run("settle", true)).toEqual([{ settledBy: "agent" }]);
   });
+
+  it.each([true, false])(
+    "refuses to archive a coordinator that directs threads before anyone is asked, with Strict %s",
+    async (strict) => {
+      const { port, commands, askApproval } = codePort(
+        makeThread({ executionPolicy: "approval-gated" }),
+        { agentEndingRefusal: (id) => (String(id) === siblingThreadId ? "Ask them." : undefined) },
+      );
+      const act = (action: "archive" | "settle") =>
+        port.organize({
+          windowId,
+          callerThreadId: String(threadId),
+          strict,
+          reference: `${String(siblingThreadId)}@${String(projectId)}`,
+          action,
+        });
+      expect(await act("archive")).toMatchObject({
+        isError: true,
+        result: { error: "organize-failed", message: "Ask them." },
+      });
+      expect(askApproval).not.toHaveBeenCalled();
+      expect(commands).toEqual([]);
+      // A settle ends no direction, so it goes on as before.
+      await act("settle");
+      expect(askApproval).toHaveBeenCalledTimes(strict ? 1 : 0);
+    },
+  );
 
   it("a checkout turn's settle and archive run with no card below Full access", async () => {
     const { port, commands, askApproval } = codePort(

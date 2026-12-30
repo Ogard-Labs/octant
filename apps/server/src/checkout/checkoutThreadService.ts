@@ -1132,6 +1132,12 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly agentUnasked?: true;
   /**
+   * Set only by the host when an agent archives a thread, with or without a
+   * person's approval. The approval names no direction the archive would end,
+   * so it does not stand for the person there. No wire command carries it.
+   */
+  readonly archivedBy?: "agent";
+  /**
    * Set only by the host when it puts a worker back on the model a fallback
    * moved it from. A return is not a new choice of model, so the host does
    * not ask whether that provider is ready first, and a worker is not left on
@@ -4817,7 +4823,10 @@ export class CheckoutThreadService {
           current,
           next,
           actor,
-          executionContext?.agentUnasked !== true && !isRoutineHostScope(authenticatedWindowId),
+          executionContext?.agentUnasked !== true &&
+            executionContext?.archivedBy !== "agent" &&
+            executionContext?.settledBy !== "agent" &&
+            !isRoutineHostScope(authenticatedWindowId),
         );
         if (
           next.completedAt !== undefined &&
@@ -6898,28 +6907,24 @@ export class CheckoutThreadService {
   /**
    * Saves a thread's record. A coordinator that ends with it, by Stop, Archive,
    * Done or a move, releases the threads it directs in the same write. Only the
-   * person says who directs a thread, so an ending nobody was asked about is
-   * refused while it directs one.
+   * person says who directs a thread, so an ending that is not their own act is
+   * refused while it directs one, also when they approved an agent's.
    */
   #appendEnding(
     before: ThreadWithCheckout,
     after: ThreadWithCheckout,
     actor: "local-user" | "system" | EventActor = "local-user",
-    /** False when an agent, a routine or the host acts and no person was asked. */
-    personAsked = true,
+    /** False when an agent, a routine or the host acts. */
+    personActs = true,
   ): void {
     this.#inUnit(() => {
       if (endsDirection(before, after)) {
         const byPerson =
-          personAsked &&
+          personActs &&
           actor !== "system" &&
           (actor === "local-user" || (actor.kind !== "agent" && actor.kind !== "system"));
-        if (!byPerson && this.#directsThreads(String(before.id))) {
-          throw this.#failure(
-            "invalid",
-            "This thread coordinates threads a person put under it. Only a person can end this coordinator. Ask them to hand those threads back first.",
-          );
-        }
+        const refusal = byPerson ? undefined : this.agentEndingRefusal(before.id);
+        if (refusal !== undefined) throw this.#failure("invalid", refusal);
         this.#releaseDirected(String(before.id), actor);
       }
       this.#append(
@@ -6931,6 +6936,13 @@ export class CheckoutThreadService {
         actor,
       );
     });
+  }
+
+  /** Why nobody but the person may end this coordinator now; nothing when it directs no thread. */
+  agentEndingRefusal(threadId: ThreadId): string | undefined {
+    return this.#directsThreads(String(threadId))
+      ? "This thread coordinates threads a person put under it. Only a person can end this coordinator. Ask them to hand those threads back first."
+      : undefined;
   }
 
   /** Whether a person put any thread under this coordinator and has not taken it back. */

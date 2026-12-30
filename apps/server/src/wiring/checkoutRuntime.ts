@@ -1825,6 +1825,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                 offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
                   providerRuntimeRegistry.observedState(instanceId),
                 ),
+              agentEndingRefusal: (threadId) => checkoutThreadService.agentEndingRefusal(threadId),
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
                 // The context holds host-only facts about an agent's settle
                 // or archive, and goes through whole.

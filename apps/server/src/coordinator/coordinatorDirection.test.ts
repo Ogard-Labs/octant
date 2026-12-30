@@ -355,6 +355,24 @@ describe("an ending that is not the person's act", () => {
     expect(h.reload().lifecycle).toBe("active");
   });
 
+  // Under Strict the person approved the act and was not told what it ends.
+  it.each([
+    ["archive", archive, { archivedBy: "agent" }],
+    ["Done", { kind: THREAD_COMMAND.checkout.markDone }, { settledBy: "agent" }],
+  ])("refuses an agent's %s the person approved under Strict too", async (_name, command, by) => {
+    const h = host(null);
+    await direct(h, [FIRST], true);
+    const told = h.threadService.agentEndingRefusal(COORDINATOR as never);
+    expect(told).toContain("Ask them to hand those threads back first.");
+    await expect(h.agentUnasked(command, by)).rejects.toMatchObject({
+      failure: { category: "invalid", message: told },
+    });
+    expect(directionOf(h, FIRST)).toBeDefined();
+    await handBack(h, FIRST);
+    expect(h.threadService.agentEndingRefusal(COORDINATOR as never)).toBeUndefined();
+    await h.agentUnasked(command, by);
+  });
+
   it("lets an agent archive a coordinator the person took every thread back from", async () => {
     const h = host(null);
     await direct(h, [FIRST]);

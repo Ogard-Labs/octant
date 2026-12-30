@@ -627,7 +627,10 @@ export function acrossProjectsWithPlanner(
     }
   };
   /** An agent's own act on the coordinator, with Strict off and no card. */
-  const agentUnasked = (command: Record<string, unknown>) =>
+  const agentUnasked = (
+    command: Record<string, unknown>,
+    context: Record<string, unknown> = { agentUnasked: true },
+  ) =>
     threadService.execute(
       windowId,
       {
@@ -636,7 +639,7 @@ export function acrossProjectsWithPlanner(
         ...command,
       } as never,
       undefined,
-      { agentUnasked: true } as never,
+      context as never,
     );
   const preview = async (change: Record<string, unknown>) => {
     const answer = await person({

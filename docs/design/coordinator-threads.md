@@ -658,9 +658,9 @@ history and never changes.
   Only the person ends a direction this way. An agent, a routine and the host
   are refused when they would stop, archive, mark Done or move a coordinator that
   directs threads, and the refusal says to ask the person to hand those threads
-  back first. Under Strict the person approves an agent's act, so it counts as
-  theirs. The hourly archive skips such a coordinator. The hard line is that only
-  the person says who directs a thread, so this holds with Strict off. A met
+  back first. The refusal comes before any approval is asked. The hourly archive
+  skips such a coordinator. The hard line is that only the person says who directs
+  a thread, so this holds with Strict on and off. A met
   **Done when** condition ends no direction, because it only stops the checks and
   leaves the role as it is.
   Making it a coordinator again restores none. A directed thread that moves to

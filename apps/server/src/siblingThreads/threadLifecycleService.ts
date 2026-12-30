@@ -125,10 +125,17 @@ export interface CheckoutThreadLifecycleDeps {
     /**
      * Host-only, never read from the command. `settledBy` is who a Settle is
      * recorded as. `agentUnasked` says no person was asked about a settle or
-     * an archive, so it may not drop work a person approved.
+     * an archive, so it may not drop work a person approved. `archivedBy` says
+     * an agent archives, whoever was asked.
      */
-    context?: { readonly settledBy?: "agent"; readonly agentUnasked?: true },
+    context?: {
+      readonly settledBy?: "agent";
+      readonly archivedBy?: "agent";
+      readonly agentUnasked?: true;
+    },
   ) => Promise<CheckoutThreadCommandResult>;
+  /** Why an agent may not end this coordinator, read before a person is asked about it. */
+  readonly agentEndingRefusal?: (threadId: ThreadId) => string | undefined;
   readonly executeCodeOperation: (
     windowId: WindowId,
     command: CodeOperationCommand,
@@ -927,6 +934,9 @@ export function createCheckoutThreadLifecyclePort(
       const pin = input.action === "pin" || input.action === "unpin";
       if (pin && target.lifecycle !== "active")
         return fail("thread-not-found", "Target thread is not active.");
+      // Nobody is asked to approve what the host then refuses.
+      const refusal = input.action === "archive" ? deps.agentEndingRefusal?.(target.id) : undefined;
+      if (refusal !== undefined) return fail("organize-failed", refusal);
       const gate = await requireApproval(
         input.callerThreadId,
         input.strict,
@@ -999,7 +1009,7 @@ export function createCheckoutThreadLifecyclePort(
           input.action === "settle"
             ? { settledBy: "agent", ...unasked }
             : input.action === "archive"
-              ? unasked
+              ? { archivedBy: "agent", ...unasked }
               : undefined,
         );
       } catch (error) {
