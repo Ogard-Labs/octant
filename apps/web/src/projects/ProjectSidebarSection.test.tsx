@@ -7227,3 +7227,72 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
     ).toBeVisible();
   });
 });
+
+describe("activity row memoization", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("updates a memoized activity row when its fork parent is renamed or its action callbacks change", async () => {
+    const user = userEvent.setup();
+    const firstComplete = vi.fn();
+    const secondComplete = vi.fn();
+    const baseThreads = (parentTitle: string): ReadonlyArray<ThreadNavigationItem> => [
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "parent-thread",
+        title: parentTitle,
+        updatedAt: "2026-08-14T11:00:00.000Z",
+      },
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "child-thread",
+        title: "Follow-up branch",
+        lineageParentThreadId: "parent-thread",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+    const renderSection = (parentTitle: string, onCompleteThread: (threadId: string) => void) => (
+      <ProjectSidebarSection
+        activityMode="all"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[memoryProjectA]}
+        threadActions={{ byMode: { chat: {}, work: {}, code: { onCompleteThread } } }}
+        threads={baseThreads(parentTitle)}
+      />
+    );
+
+    const view = render(renderSection("Original parent", firstComplete));
+    const childRow = screen
+      .getByRole("button", { name: /Follow-up branch/ })
+      .closest(".activity-nav__row");
+    expect(childRow).not.toBeNull();
+    await user.click(
+      within(childRow as HTMLElement).getByRole("button", { name: "Settle thread" }),
+    );
+    expect(firstComplete).toHaveBeenCalledWith("child-thread");
+
+    view.rerender(renderSection("Renamed parent", secondComplete));
+    const updatedChildRow = screen
+      .getByRole("button", { name: /Follow-up branch/ })
+      .closest(".activity-nav__row");
+    expect(updatedChildRow).not.toBeNull();
+    await user.click(
+      within(updatedChildRow as HTMLElement).getByRole("button", { name: "Settle thread" }),
+    );
+    expect(secondComplete).toHaveBeenCalledWith("child-thread");
+    expect(firstComplete).toHaveBeenCalledTimes(1);
+
+    await user.hover(screen.getByRole("button", { name: /Follow-up branch/ }));
+    expect(await screen.findByText("Forked from Renamed parent")).toBeVisible();
+  });
+});
