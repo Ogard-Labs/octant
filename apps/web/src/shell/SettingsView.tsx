@@ -375,6 +375,8 @@ export interface SettingsViewProps {
   readonly providerController?: ProviderController;
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
+  /** Which Projects Requests and Turn health cover, when not all of them. */
+  readonly usageScope?: string | undefined;
   readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   /** Whether the sidebar has Issues and Linear to draw now; absent where nothing can tell. */
   readonly githubIssuesReadAvailable?: boolean;
@@ -1924,6 +1926,7 @@ function ActiveSectionContent({
         <UsageSettingsSection
           client={props.usageClient}
           focusedSetting={focusedSetting}
+          scope={props.usageScope}
           onOpenProviders={openProviders}
           onRowsShownChange={onUsageRowsShownChange}
           settings={props.settings}
@@ -3764,6 +3767,7 @@ interface DiagnosticsReportsSectionProps extends SectionProps {
  */
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
+  readonly scope: string | undefined;
   readonly historyClient?: LocalUsageHistoryClient;
   readonly limits?: ReactNode;
   readonly providers?: ReadonlyArray<ProviderInstance>;
@@ -3817,6 +3821,7 @@ function UsageSettingsSection(props: {
         <TurnDiagnosticsWorkspace
           client={props.client}
           embedded
+          scope={props.scope}
           sourceControl={sourceControl}
           {...(props.providers === undefined ? {} : { providers: props.providers })}
           {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
@@ -3831,7 +3836,12 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          <UsageDashboard client={props.client} showHeading={false} sourceControl={sourceControl} />
+          <UsageDashboard
+            client={props.client}
+            scope={props.scope}
+            showHeading={false}
+            sourceControl={sourceControl}
+          />
           {props.limits}
         </>
       )}

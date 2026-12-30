@@ -40,6 +40,8 @@ export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly showHeading?: boolean;
   readonly sourceControl?: ReactNode;
+  /** Which Projects the numbers cover, when they do not cover them all. */
+  readonly scope?: string | undefined;
 }
 
 type DashboardStatus = "loading" | "ready" | "error";
@@ -308,6 +310,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
       <p className="usage-workspace__note">
         What Octant recorded for the requests it sent. Spending counts other work too.
       </p>
+      {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
 
       <UsageFilters
         key={cleared}
@@ -389,7 +392,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
           ) : props.showHeading === false ? (
             <div className="settings-card-section settings-card-section--open">
               <SettingsEmptyRow>
-                No usage recorded yet. It appears after an agent completes a provider request.
+                {props.scope === undefined
+                  ? "No usage recorded yet. It appears after an agent completes a provider request."
+                  : "No usage from the Projects open in this window."}
               </SettingsEmptyRow>
             </div>
           ) : (
