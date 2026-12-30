@@ -2059,7 +2059,14 @@ is granted in place of what was taken away.
   asks. In the terminal's line mode a bar stands before each further line of
   the call, so no part of it reads as the prompt. A row in a list and the record
   of a thread's answers have no heading, so the same words stand before the call
-  there ("Use the terminal: y") (2026-12-29).
+  there ("Use the terminal: y") (2026-12-29). A provider's own ask above the
+  composer is headed the same way once its well holds the call: "Run this
+  command?", "Change this file?", "Search the files?", "Use the web?", "Start
+  an agent?", and for a connector or a tool Octant does not know the tool's
+  name, "Use create issue (tracker)?", since the well does not say it. What the
+  host puts before the tool (where the call runs, "outside the sandbox") stays
+  in the question, and an agent's own title is the question as it wrote it
+  (2026-12-30).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,
