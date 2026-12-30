@@ -307,7 +307,11 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import { turnWorkedFor, withoutPersonStop } from "@octant/domain/turn-outcome-words";
+import {
+  endedForLevelChange,
+  turnWorkedFor,
+  withoutPersonStop,
+} from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -3418,6 +3422,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                         delivered || reportDelivery || remoteDelivery || questionDelivery;
                       const sentBy = messageSender(message);
                       const stopped = message.stoppedByPerson === true;
+                      const levelChanged = endedForLevelChange({
+                        status: message.status,
+                        text: message.failureReason ?? message.text,
+                      });
                       const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                       // Only the newest turn can stand on the open card; an older
                       // one the host parked waits on nothing the person can answer.
@@ -3657,7 +3665,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 <>
                                   <TurnHeader
                                     outcome={
-                                      stopped ? "cancelled" : turnHeaderOutcome(message.status)
+                                      stopped
+                                        ? "cancelled"
+                                        : levelChanged
+                                          ? "completed"
+                                          : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
                                     {...(message.startedAt === undefined
@@ -3817,6 +3829,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   {(message.status === "failed" ||
                                     message.status === "interrupted") &&
                                   !stopped &&
+                                  !levelChanged &&
                                   !readOnly &&
                                   message.id === newestReplyId &&
                                   turnUserMessage !== undefined &&

@@ -104,6 +104,31 @@ describe("RepositoryTestProcessPort", () => {
     budget.dispose();
   });
 
+  it("takes nothing from a command's own time while a caller that shows the wait waits", async () => {
+    let paused = true;
+    const budget = new HostResourceBudget({
+      policy: () => ({ ...DEFAULT_HOST_RESOURCE_POLICY, mode: paused ? "paused" : "manual" }),
+    });
+    const waits: Array<string | undefined> = [];
+    const port = new RepositoryTestProcessPort(confinedOptions({ resourceBudget: budget }));
+    const pending = port.execute({
+      argv: [process.execPath, "-e", "process.stdout.write('ran')"],
+      cwd: realpathSync(temporaryDirectory()),
+      environment: {},
+      timeoutMs: 1_500,
+      onWaiting: (waitingFor) => waits.push(waitingFor),
+    });
+    await vi.waitFor(() => expect(waits).toEqual(["paused"]));
+    // Longer than the command's own limit, which would have ended it unstarted.
+    await new Promise((resolve) => setTimeout(resolve, 1_600));
+    paused = false;
+    const result = await pending;
+    expect(result).toMatchObject({ termination: "exited", exitCode: 0 });
+    expect(new TextDecoder().decode(result.stdout)).toBe("ran");
+    expect(waits.at(-1)).toBeUndefined();
+    budget.dispose();
+  });
+
   it("cancels a resource wait without spawning a command", async () => {
     const budget = new HostResourceBudget({
       policy: () => ({ ...DEFAULT_HOST_RESOURCE_POLICY, mode: "paused" }),

@@ -1325,9 +1325,14 @@ time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
 person reads it. A worker that asked its coordinator and has no answer yet waits
-too, and is the exception: its turn ended without its work being done, so it
+too, and is an exception: its turn ended without its work being done, so it
 reads Waiting and never Finished
-([Worker escalation](coordinator-threads.md#worker-escalation)). `@octant/contracts`
+([Worker escalation](coordinator-threads.md#worker-escalation)). A thread whose
+own agent still works, or will start by itself (one that waits for a free place
+under the subagent limit, for example), is the other one, for the same reason:
+the host says so beside `waitingSince`, and the sidebar, the Board, Home, Agents,
+Active work, the Inbox and the phone all read Waiting until the last agent is
+back. A watch or a wake-up does not hold a thread back in this way. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the
@@ -3487,10 +3492,14 @@ says that they cover the threads open in this window. Runs stand in three parts,
 Working, Waiting and Ended. When any row offers Acknowledge, every row keeps that
 button's place, so the columns before it line up. A run's Open thread shows while the pointer or focus is on its row and
 always on touch, in the age's place; pressing the row still opens the run's
-detail (maintainer request, 2026-11-16). The detail stands apart from the list by
+detail (maintainer request, 2026-11-16). In Graph a card carries its run's state
+as the list does, mark and word; a thread over several runs is up to two cards
+wide, so its title is whole; and a drawing narrower than the page stands in its
+middle. The detail stands apart from the list by
 a line and room, with its state and why it waits or stopped under the title, then
 its actions, a note to a running agent, and its facts. Escape closes it and puts
-focus back on the run, unless a note is being written. What an action was refused
+focus back on the run, also after a click on its words or on the page around it,
+unless a note is being written. What an action was refused
 names the run. There a live run has **Stop run…**,
 which asks first in the
 [shared confirm](../../DESIGN.md#octantconfirmdialog): "Stop “Summarize the
@@ -3499,7 +3508,8 @@ that work not yet reported is lost and that a stopped run cannot be resumed,
 and the answers are **Cancel** and **Stop run**. The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
-header; it opens a menu of Describe with Octant and Create manually, each with
+header, bright until a form is open: that form ends in a bright Save, so the
+button is outlined beside it. It opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
@@ -3543,8 +3553,14 @@ Project that has no thread in a worktree of its own cannot hold an automation
 yet, and a line under the select names it and says to start one there first.
 While the form is open on a page with no automations, the suggestions step
 aside. With an automation open beside the list, the 30-day totals take their
-own line under the search and the controls, and a calendar entry shows its time
-alone, with the name in its label.
+own line under the search and the controls, a name takes up to two lines, and a
+calendar entry shows its time alone, with the name in its label. The calendar
+draws only what is still to come: a time that has passed would read as a run
+that happened, also on days before the automation was made, and what did run
+stands in its Run history. There a run's first line ends in **Open thread**, and
+whether a notification was sent stands under it. A Webhook source's fields that
+group and skip deliveries say under them what they do and what to write. An
+input folder that is the Project's own folder reads "the Project folder".
 Whether push notifications can be delivered is said once, in Settings ›
 Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
@@ -3839,7 +3855,10 @@ When the person selects computers, it reads, lists and names only those
   Working, Finished, Waiting and Paused,
   newest first, and say the Board's own state: the same derivation, the same
   marks and counts, and beside a title only what its group leaves out (what it
-  asks, that it was cut off, that it is catching up). A heading with no row is
+  asks, that it was cut off, that it is catching up, that it waits for its
+  agents), on a line of its own under the title. A finished thread the Inbox
+  lists because its reply asked something stands under Needs you here too, with
+  what it asks. A heading with no row is
   not drawn. A
   heading's count stands 8px after its name, as a Home section's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row
@@ -3863,7 +3882,9 @@ When the person selects computers, it reads, lists and names only those
   asking window or device already lists there
   ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
-  read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
+  read that run; elsewhere the agents of one thread in one state are one row named
+  by that thread and counted ("3 agents for Check the board papers"), since rows
+  that all read "Agent" could not be told apart. A subagent the host will start by itself is Working, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is under Needs you: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
   paired computer opens in that computer's Code start screen, as under "On your
   other computers"; a Work or Chat thread there cannot be shown by that screen,
@@ -4599,9 +4620,10 @@ composer at its foot told a person nothing (maintainer request, 2026-12-26). Onc
 has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**. The card shows nothing when nothing
-asks and nothing works. Its counts are Active work's own, with one addition: a
-finished thread the Inbox lists because its reply asked something stands under
-**Needs you**, so the two never disagree. These are the facts the window already reads for
+asks and nothing works. Its rows and counts are Active work's own, a finished thread
+whose reply asked something under **Needs you** included, so Navigator, the
+Agents page and the Inbox never disagree. A group that has more rows than it
+shows says how many are left ("1 more in Agents") and opens them. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each asking thread on this computer also offers **Pin**, which

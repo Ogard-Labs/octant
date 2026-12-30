@@ -120,6 +120,26 @@ describe("deriveThreadBoardStatus", () => {
     ).toEqual({ status: "waiting", reason: "interrupted" });
   });
 
+  it("keeps a thread waiting, never finished, while an agent it started still works", () => {
+    for (const deliverySatisfaction of ["pending", "waiting", "done"] as const) {
+      const derived = deriveThreadBoardStatus({
+        ...statusInput({ deliverySatisfaction }),
+        agentsWorking: true,
+      });
+      expect(derived).toEqual({ status: "waiting", reason: "agents-working" });
+      expect(threadBoardGroup(derived)).toBe("waiting");
+    }
+    // A question for the person, or a turn that stopped short, still comes first.
+    expect(
+      deriveThreadBoardStatus({ ...statusInput({ awaitingInput: true }), agentsWorking: true })
+        .reason,
+    ).toBe("awaiting-input");
+    expect(
+      deriveThreadBoardStatus({ ...statusInput({ interrupted: true }), agentsWorking: true })
+        .reason,
+    ).toBe("interrupted");
+  });
+
   it("never derives Done from a delivery target that is still waiting", () => {
     expect(
       deriveThreadBoardStatus(statusInput({ deliverySatisfaction: "waiting" })).status,

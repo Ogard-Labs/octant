@@ -104,6 +104,44 @@ describe("useAutomationCenterController", () => {
     expect(result.current.detail.status).toBe("idle");
   });
 
+  it("follows the run of an opened automation until it ends, without a press", async () => {
+    vi.useFakeTimers();
+    try {
+      let current = automationRunFixture(definition, { lifecycle: "running" });
+      const client = fakeClient({
+        get: vi.fn(async () => ({
+          kind: "automation-detail" as const,
+          automation: definition,
+          runs: [current],
+        })),
+        history: vi.fn(async () => ({
+          kind: "automation-history" as const,
+          automationId: definition.id,
+          runs: [current],
+        })),
+      });
+      const { result } = renderHook(() => useAutomationCenterController({ client }));
+      const lifecycles = () => [
+        result.current.detail.status === "ready" ? result.current.detail.runs[0]?.lifecycle : "",
+        result.current.history.status === "ready" ? result.current.history.runs[0]?.lifecycle : "",
+      ];
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      act(() => result.current.select(String(definition.id)));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => result.current.expandHistory());
+      expect(lifecycles()).toEqual(["running", "running"]);
+
+      current = automationRunFixture(definition, { lifecycle: "completed" });
+      const listed = vi.mocked(client.list).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(lifecycles()).toEqual(["completed", "completed"]);
+      // The list says when it runs next, so it is asked again too.
+      expect(vi.mocked(client.list).mock.calls.length).toBe(listed + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("expands bounded history lazily and appends pages through the opaque cursor", async () => {
     const olderRun = automationRunFixture(definition, {
       id: AUTOMATION_UI_TEST_IDS.otherRun,

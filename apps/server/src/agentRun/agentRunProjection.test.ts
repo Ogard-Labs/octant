@@ -182,6 +182,10 @@ describe("AgentRunProjection", () => {
       childWaiting: 0,
     });
     expect(projection.childActivity(ids.threadOther)).toEqual({ childActive: 0, childWaiting: 0 });
+    // The same judgement decides whether a parent still waits on that run.
+    const workingSince = (own?: (waiting: { readonly id: unknown }) => boolean) =>
+      projection.workingChildrenSinceByParent("work", own).get(String(parent));
+    expect(workingSince(() => true)).toBeDefined();
 
     for (const [version, fromStatus, toStatus, active] of [
       [2, "queued", "starting", 1],

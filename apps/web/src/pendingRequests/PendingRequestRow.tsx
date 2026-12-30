@@ -744,6 +744,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         >
           {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
           approvedOnlyInThread(request) ? (
+            // Opens the thread as Answer… does, so the two look alike.
             <AskAnswer
               disabled={busy}
               movesStep

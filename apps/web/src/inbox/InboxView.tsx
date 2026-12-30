@@ -535,9 +535,12 @@ export function InboxView(props: InboxViewProps) {
           className="inbox-page__toolbar"
           hidden={
             !externalSectionsPresent &&
-            !filtersOpen &&
-            (quiet ||
-              (standingUnder === 0 && visibleSections.length > 0 && !unavailable && !loading))
+            // Finished lists nothing that needs the person, and its rows stand
+            // under headings of their own.
+            (filter === "finished" ||
+              (!filtersOpen &&
+                (quiet ||
+                  (standingUnder === 0 && visibleSections.length > 0 && !unavailable && !loading))))
           }
         >
           <OctantTabsList aria-label="Inbox sections">

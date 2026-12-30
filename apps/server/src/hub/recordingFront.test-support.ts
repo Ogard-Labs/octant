@@ -43,9 +43,12 @@ function decodeWebSocketPayloads(stream: Buffer): Buffer {
   return Buffer.concat(payloads);
 }
 
-/** Everything between the device and the service passes here, as a front would carry it. */
+/**
+ * Everything between the device and the service passes here, as a front would carry it.
+ * It asks where the service listens for each connection, since a restart can move it.
+ */
 export async function recordingFront(
-  targetPort: number,
+  targetPort: () => number,
   cleanups: Array<() => Promise<void> | void>,
 ) {
   const seen: Buffer[] = [];
@@ -54,7 +57,7 @@ export async function recordingFront(
     readonly serverToClient: Buffer[];
   }> = [];
   const server: Server = createTcpServer((inbound) => {
-    const outbound = connectTcp({ host: "127.0.0.1", port: targetPort });
+    const outbound = connectTcp({ host: "127.0.0.1", port: targetPort() });
     const record = { clientToServer: [] as Buffer[], serverToClient: [] as Buffer[] };
     connections.push(record);
     inbound.on("data", (chunk: Buffer) => {

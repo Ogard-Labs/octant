@@ -55,6 +55,27 @@ describe("a routine's event fields", () => {
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 
+  it("says under a Webhook field what to write to group deliveries and to skip repeats", () => {
+    const webhook = {
+      ...source,
+      fields: [
+        { id: "fold-by", label: "Group deliveries by this field", required: false },
+        { id: "replay-key", label: "Skip repeats", required: false },
+      ],
+    };
+    const { unmount } = show({}, [webhook]);
+    expect(screen.getByLabelText("Group deliveries by this field")).toHaveAccessibleDescription(
+      /same value in this field share one run/,
+    );
+    expect(screen.getByLabelText("Skip repeats")).toHaveAccessibleDescription(
+      /like \{\{body\.id\}\}.*within seven days starts nothing/,
+    );
+    unmount();
+    // Another source may use the same ids for something else.
+    show({}, [{ ...webhook, integrationId: "github" }]);
+    expect(screen.queryByText(/share one run/)).toBeNull();
+  });
+
   it("draws the Webhook source's conditions as rows in the place of its numbered fields", () => {
     const conditions = [1, 2].map((index) => ({
       id: `when-${index}`,

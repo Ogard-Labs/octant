@@ -9,7 +9,7 @@ import {
 } from "@octant/client-runtime/checkout-thread-client";
 import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import type { CodeOperationResult } from "@octant/contracts/code-operations";
+import type { CodeRepositoryTestStatus } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { deferredCodeAdapterFor } from "./codeLeafAdapters";
@@ -78,6 +78,8 @@ export default function CodeWorkspaceTab(props: {
   readonly onOpenSettings?: () => void;
   readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
+  /** Opens Settings at Computer resources, which hold a test that waits to start. */
+  readonly onOpenResourceSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
   readonly onThreadHandedOff?: CodeWorkspaceProps["onThreadHandedOff"];
@@ -203,7 +205,7 @@ export default function CodeWorkspaceTab(props: {
       : {
           tests: {
             definitions: testListing.definitions,
-            ...(testResult === undefined ? {} : { result: testResult }),
+            ...testResult,
           },
         }),
     ...(testListing.unreadable === undefined
@@ -296,6 +298,9 @@ export default function CodeWorkspaceTab(props: {
           {...(props.onOpenImageSettings === undefined
             ? {}
             : { onOpenImageSettings: props.onOpenImageSettings })}
+          {...(props.onOpenResourceSettings === undefined
+            ? {}
+            : { onOpenResourceSettings: props.onOpenResourceSettings })}
           {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
           {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
           {...(props.onThreadHandedOff === undefined
@@ -403,10 +408,11 @@ function useCodeTestDefinitions(options: {
   };
 }
 
-type RepositoryTestResult = Extract<
-  CodeOperationResult,
-  { readonly kind: "repository-test-state" }
->;
+/** What the host answers about a checkout's tests: the last result, and a run still going. */
+interface RepositoryTestStanding {
+  readonly result?: NonNullable<CodeRepositoryTestStatus["result"]>;
+  readonly active?: NonNullable<CodeRepositoryTestStatus["active"]>;
+}
 
 /**
  * The newest repository test result the host holds for the tab's checkout.
@@ -421,11 +427,11 @@ function useCodeTestResult(options: {
   readonly enabled: boolean;
   readonly threadId?: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
   readonly checkoutId?: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
-}): RepositoryTestResult | undefined {
+}): RepositoryTestStanding | undefined {
   const [cached, setCached] = useState<{
     readonly threadId: NonNullable<CheckoutThreadController["activeView"]>["thread"]["id"];
     readonly checkoutId: NonNullable<CheckoutThreadController["activeView"]>["checkout"]["id"];
-    readonly result?: RepositoryTestResult;
+    readonly standing?: RepositoryTestStanding;
   }>();
   const { client, enabled, threadId, checkoutId } = options;
 
@@ -447,7 +453,10 @@ function useCodeTestResult(options: {
           setCached({
             threadId,
             checkoutId,
-            ...(status.result === undefined ? {} : { result: status.result }),
+            standing: {
+              ...(status.result === undefined ? {} : { result: status.result }),
+              ...(status.active === undefined ? {} : { active: status.active }),
+            },
           });
       })
       .catch(() => {
@@ -467,5 +476,5 @@ function useCodeTestResult(options: {
   ) {
     return undefined;
   }
-  return cached.result;
+  return cached.standing;
 }

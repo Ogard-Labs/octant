@@ -72,6 +72,10 @@ const suspendedRun = (answer: WorkflowFoundRun): WorkflowFoundRun => {
   return { ...answer, run: { ...run, overlay: "suspended" } };
 };
 
+/** What a paused run says of its buttons then: there is no question to answer. */
+const PRESS_WHILE_OFF =
+  /^You can press .+ now\. Octant keeps your choice, and nothing starts until you turn Workflows on again in Settings\./;
+
 const ANSWER_WHILE_OFF =
   "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
 const WAITS_WHILE_OFF =
@@ -339,7 +343,9 @@ describe("the workflow run detail", () => {
     expect(screen.queryByRole("heading", { name: "Interrupted" })).toBeNull();
     expect(within(block).getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeVisible();
     expect(
-      within(block).getByText(`${ANSWER_WHILE_OFF} A step's time limit counts from your answer.`),
+      within(block).getByText(
+        "You can press Continue or Retry now. Octant keeps your choice, and nothing starts until you turn Workflows on again in Settings. The step's time limit counts from when you press.",
+      ),
     ).toBeVisible();
     expect(buttonNames()).toEqual(["Open Settings", "Continue", "Retry…", "Stop run…"]);
     await user.click(screen.getByRole("button", { name: "Open Settings" }));
@@ -360,9 +366,8 @@ describe("the workflow run detail", () => {
       expect(filledNames()).toEqual(["Open Settings"]);
       // A run that takes no answer is not said to take one.
       const answerable = (answer.run.admits ?? []).some((button) => button !== "cancel");
-      expect(screen.queryAllByText(ANSWER_WHILE_OFF, { exact: false })).toHaveLength(
-        answerable ? 1 : 0,
-      );
+      expect(screen.queryAllByText(PRESS_WHILE_OFF)).toHaveLength(answerable ? 1 : 0);
+      expect(screen.queryByText(/You can answer/)).toBeNull();
     },
   );
 
@@ -377,7 +382,7 @@ describe("the workflow run detail", () => {
         "Turn Workflows on again in Settings, then raise the limit to let the run go on.",
       ),
     ).toBeVisible();
-    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
+    expect(screen.queryByText(/You can (answer|press)/)).toBeNull();
     // Limits shows no workflow limit while Workflows is off, so there is no way there either.
     expect(screen.queryByRole("button", { name: "Open Limits in Settings" })).toBeNull();
     expect(buttonNames()).toEqual(["Open Settings", "Stop run…"]);
@@ -405,7 +410,7 @@ describe("the workflow run detail", () => {
     expect(
       screen.getByText("A step failed. It cannot be tried again. Only Stop run is left."),
     ).toBeVisible();
-    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
+    expect(screen.queryByText(/You can (answer|press)/)).toBeNull();
   });
 
   it("a suspended run set to go on at a reset says when it does", () => {
@@ -421,7 +426,7 @@ describe("the workflow run detail", () => {
         `The run goes on at ${formatAutomationInstant(at)}, or when you turn Workflows on again in Settings if that is later.`,
       ),
     ).toBeVisible();
-    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
+    expect(screen.queryByText(/You can (answer|press)/)).toBeNull();
   });
 
   it("a suspended run takes a signal until its deadline, with Send as the one filled button", async () => {

@@ -23,6 +23,11 @@ export interface TestFileReading {
   readonly duration?: string;
 }
 
+export interface PassedTestReading {
+  readonly name: string;
+  readonly duration?: string;
+}
+
 export interface TestOutputReading {
   readonly passed: number;
   readonly failed: number;
@@ -30,11 +35,13 @@ export interface TestOutputReading {
   readonly duration?: string;
   readonly failures: ReadonlyArray<TestFailureReading>;
   readonly passedFiles: ReadonlyArray<TestFileReading>;
+  /** The tests that passed by name, from a runner that names those. */
+  readonly passedTests: ReadonlyArray<PassedTestReading>;
 }
 
 /** Failures past this are counted and left in the output. */
 const FAILURE_LIMIT = 50;
-const FILE_LIMIT = 200;
+const PASSED_LIMIT = 200;
 
 // The escape character starts every colour code a runner prints.
 const COLOUR_CODES = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "gu");
@@ -197,6 +204,58 @@ function readFailure(heading: Heading, body: ReadonlyArray<string>): TestFailure
   };
 }
 
+/**
+ * The passed tests Node's and Bun's runners name, one to a line. Node writes a
+ * group's own line like a test's, so a name that opened a group is left out.
+ */
+function passedTests(lines: ReadonlyArray<string>): ReadonlyArray<PassedTestReading> {
+  const groups = new Map<string, number>();
+  const found: PassedTestReading[] = [];
+  for (const [index, line] of lines.entries()) {
+    const group = /^(\s*)▶\s+(.+?)(?:\s+\([\d.]+ms\))?$/u.exec(line);
+    if (group?.[2] !== undefined) {
+      const key = `${group[1] ?? ""}${group[2]}`;
+      groups.set(key, (groups.get(key) ?? 0) + 1);
+      continue;
+    }
+    const node = /^(\s*)✔\s+(.+?)\s+\(([\d.]+ms)\)$/u.exec(line);
+    if (node?.[2] !== undefined && node[3] !== undefined) {
+      const key = `${node[1] ?? ""}${node[2]}`;
+      const open = groups.get(key) ?? 0;
+      if (open > 0) groups.set(key, open - 1);
+      else found.push({ name: node[2], duration: roundedMilliseconds(node[3]) });
+      continue;
+    }
+    // To a pipe an older Node writes "ok 1 - name", then what it was.
+    const tap = /^\s*ok \d+ - (.+?)(?:\s+#.*)?$/u.exec(line);
+    if (tap?.[1] !== undefined) {
+      const details = lines.slice(index + 1, index + 6);
+      if (/#\s*(?:SKIP|TODO)\b/iu.test(line)) continue;
+      if (details.some((detail) => /^\s*type: 'suite'/u.test(detail))) continue;
+      const took = details
+        .map((detail) => /^\s*duration_ms: ([\d.]+)/u.exec(detail)?.[1])
+        .find((value) => value !== undefined);
+      found.push({
+        name: tap[1],
+        ...(took === undefined ? {} : { duration: roundedMilliseconds(`${took}ms`) }),
+      });
+      continue;
+    }
+    const bun = /^\s*\(pass\)\s+(.+?)(?:\s+\[([\d.]+m?s)\])?$/u.exec(line);
+    if (bun?.[1] !== undefined) {
+      found.push({ name: bun[1], ...(bun[2] === undefined ? {} : { duration: bun[2] }) });
+    }
+  }
+  return found;
+}
+
+/** Node times a test to the nanosecond, which no reader needs. */
+function roundedMilliseconds(duration: string): string {
+  const value = Number.parseFloat(duration);
+  if (value >= 1000) return `${(value / 1000).toFixed(2)}s`;
+  return value < 1 ? "<1ms" : `${String(Math.round(value))}ms`;
+}
+
 /** The run in numbers and names, or nothing where the output is not a summary this knows. */
 export function readTestOutput(output: string): TestOutputReading | undefined {
   const lines = output.replace(COLOUR_CODES, "").split(/\r?\n/u);
@@ -240,6 +299,7 @@ export function readTestOutput(output: string): TestOutputReading | undefined {
         : countBefore(summary, "skipped"),
     ...(duration === undefined ? {} : { duration }),
     failures: failed === 0 ? [] : [...failures.values()].slice(0, FAILURE_LIMIT),
-    passedFiles: files.slice(0, FILE_LIMIT),
+    passedFiles: files.slice(0, PASSED_LIMIT),
+    passedTests: passedTests(lines).slice(0, PASSED_LIMIT),
   };
 }

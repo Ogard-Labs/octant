@@ -35,6 +35,7 @@ const STATUS_OF = {
   "decision-pending": "waiting",
   interrupted: "waiting",
   recovering: "waiting",
+  "agents-working": "waiting",
   "delivery-waiting": "waiting",
   "idle-unmet-delivery": "ready",
 } as const satisfies Readonly<Record<ThreadBoardReason, ThreadBoardGroupableCard["status"]>>;

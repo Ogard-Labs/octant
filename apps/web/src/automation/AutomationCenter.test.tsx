@@ -866,9 +866,13 @@ describe("AutomationCenter creation and editing", () => {
     await screen.findByRole("list", { name: "Automations" });
     const listCalls = (client.list as ReturnType<typeof vi.fn>).mock.calls.length;
 
-    await userEvent.click(screen.getByRole("button", { name: "New automation" }));
+    // Bright until its form is open, which ends in a bright Save of its own.
+    const create = screen.getByRole("button", { name: "New automation" });
+    expect(create.className).toContain("octant-button-ink");
+    await userEvent.click(create);
     await userEvent.click(await screen.findByRole("menuitem", { name: "Create manually" }));
     const form = await screen.findByRole("form", { name: "New automation" });
+    expect(create.className).not.toContain("octant-button-ink");
 
     await userEvent.type(within(form).getByLabelText("Name"), "Weekly summary");
     await userEvent.type(within(form).getByLabelText("Task for each run"), "Summarize work.");

@@ -61,6 +61,7 @@ const STATUS_REASON_LABELS: Record<ThreadBoardReason, string> = {
   "decision-pending": "Asked you to decide how to continue",
   interrupted: "The agent stopped partway through",
   recovering: "Catching up after a restart",
+  "agents-working": "Waiting for its agents",
   "delivery-waiting": "Finished, not settled yet",
   "idle-unmet-delivery": "Ready for another message",
 };
@@ -100,6 +101,7 @@ export function threadBoardReasonBesideGroup(reason: ThreadBoardReason): string 
     case "decision-pending":
     case "interrupted":
     case "recovering":
+    case "agents-working":
       return STATUS_REASON_LABELS[reason];
     case "delivery-satisfied":
     case "executing":

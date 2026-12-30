@@ -506,7 +506,7 @@ function SourceActions(
             onClick={() => setDiscarding(true)}
           >
             <X aria-hidden="true" size={16} />
-            Discard
+            <span>Discard</span>
           </OctantButton>
           {discarding ? (
             <OctantConfirmDialog

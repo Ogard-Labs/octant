@@ -1681,6 +1681,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
       workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"],
       queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"],
+      threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
@@ -1773,6 +1774,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           runningTerminalCounts: () => codeOperationRuntime?.runningTerminalCounts?.() ?? new Map(),
           ...(threadsWaitingSince === undefined ? {} : { threadsWaitingSince }),
+          ...(threadsWithAgentsAtWork === undefined ? {} : { threadsWithAgentsAtWork }),
           withNavigationSummaries: (read, activity) =>
             codeBoardEventStore.withNavigationSummaries(read, activity),
           rewoundTurnIds: (threadId) => codeBoardEventStore.rewoundTurnIds(threadId),

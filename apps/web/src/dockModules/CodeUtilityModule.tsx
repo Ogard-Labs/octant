@@ -14,6 +14,7 @@ export type CodeUtilityProps = Pick<
   | "checkoutThreadController"
   | "checkoutProviderGroups"
   | "hostBridge"
+  | "onOpenSettings"
   | "projectClient"
   | "projectExtraFolders"
   | "projects"
@@ -88,6 +89,12 @@ export function CodeUtilityModule(
         {...(project === undefined ? {} : { project })}
         {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+        {...(props.onOpenSettings === undefined
+          ? {}
+          : {
+              onOpenResourceSettings: () =>
+                props.onOpenSettings?.({ section: "host", setting: "resource-limits" }),
+            })}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
         tab={tab}
         {...(props.windowCapability === undefined

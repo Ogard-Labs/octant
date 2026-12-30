@@ -828,7 +828,9 @@ and recheck ordinary authority after waiting. The queue has at most
 128 entries. Worker slots are divided across the allowed command concurrency,
 so separate Projects do not each get a full worker pool. A confirmed exit releases
 the reservation; uncertain cleanup retains it until host restart/reconciliation.
-Queue expiry or saturation reports an unavailable launch, never successful work.
+A repository test a person started says that it waits and why, waits until it is
+cancelled, and takes nothing of that wait from its own time limit, which counts
+from when its command starts. Queue expiry or saturation reports an unavailable launch, never successful work.
 Managed helpers also obey the adaptive host ceiling in addition to their existing
 per-thread/host limits; a resource waiter is retried without requiring another
 helper to finish. Settings changes affect subsequent admission, not already

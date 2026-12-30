@@ -164,6 +164,14 @@ describe("automationCenterModel labels", () => {
         automaticStartLimit: 1,
       } as never),
     ).toBe("Starts from new files in Inbox and stops after 1 run");
+    // The Project's own folder is stored as "." and said in words.
+    expect(
+      automationTriggerSummary({
+        kind: "file-arrival",
+        directory: ".",
+        automaticStartLimit: 8,
+      } as never),
+    ).toBe("Starts from new files in the Project folder and stops after 8 runs");
   });
 
   it("names typed block reasons as recoverable plain text", () => {

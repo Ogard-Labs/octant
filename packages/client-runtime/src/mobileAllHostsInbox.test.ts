@@ -264,6 +264,7 @@ describe("listAllHostsMobileInbox", () => {
           limited: { resetsAt },
           waitingSince: later,
           waitingForCoordinator: true,
+          waitingForAgents: true,
         },
       ],
       folderRuntime: [
@@ -316,6 +317,7 @@ describe("listAllHostsMobileInbox", () => {
       limited: { resetsAt },
       waitingSince: later,
       waitingForCoordinator: true,
+      waitingForAgents: true,
     });
     expect(row("Code active")).not.toHaveProperty("latestTurnFailed");
     expect(row("Work active")).toMatchObject({ waitingSince: later, latestTurnFailed: true });

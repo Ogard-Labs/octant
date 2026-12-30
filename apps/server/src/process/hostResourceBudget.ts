@@ -1,6 +1,10 @@
 import type { SystemMemorySample } from "../hostMemorySignal";
 import { availableParallelism, cpus, freemem, loadavg, totalmem } from "node:os";
-import type { HostResourceBudgetSnapshot, HostResourcePolicy } from "@octant/contracts";
+import type {
+  CodeRepositoryTestWait,
+  HostResourceBudgetSnapshot,
+  HostResourcePolicy,
+} from "@octant/contracts";
 import {
   decideHostResourceLimits,
   type HostResourceReading,
@@ -18,6 +22,15 @@ interface Waiter {
   readonly signal: AbortSignal | undefined;
   readonly resolve: (lease: HostResourceLease | undefined) => void;
   readonly clean: () => void;
+  readonly onWaiting: ((reason: CodeRepositoryTestWait) => void) | undefined;
+}
+
+/** Why a command that is not running yet has to wait, in the words a person is told. */
+function waitReason(snapshot: Pick<HostResourceBudgetSnapshot, "commands" | "reason">) {
+  if (snapshot.reason === "paused") return "paused";
+  if (snapshot.reason === "memory-pressure") return "low-memory";
+  // Room for commands that the running ones fill, not a computer that is busy.
+  return snapshot.commands > 0 ? "other-commands" : "computer-busy";
 }
 
 /** One admission budget per host. Only pending work owns a timer; no process scanning. */
@@ -103,13 +116,22 @@ export class HostResourceBudget {
       CMAKE_BUILD_PARALLEL_LEVEL: String(workers),
     };
   }
+  /**
+   * `onWaiting` is told what holds the command each time the queue is looked
+   * at, for a caller that shows a person the wait. It is not called once the
+   * command has its place.
+   */
   acquire(
     signal: AbortSignal | undefined,
     timeoutMs: number,
+    onWaiting?: (reason: CodeRepositoryTestWait) => void,
   ): Promise<HostResourceLease | undefined> {
     if (this.#disposed || signal?.aborted || timeoutMs <= 0) return Promise.resolve(undefined);
     // Bound queued state even if a caller produces commands faster than they finish.
-    if (this.#waiting.length >= 128) return Promise.resolve(undefined);
+    if (this.#waiting.length >= 128) {
+      onWaiting?.(waitReason(this.snapshot()));
+      return Promise.resolve(undefined);
+    }
     return new Promise((resolve) => {
       const cancel = () => {
         const index = this.#waiting.indexOf(waiter);
@@ -127,6 +149,7 @@ export class HostResourceBudget {
       const waiter: Waiter = {
         signal,
         resolve,
+        onWaiting,
         clean: () => {
           if (timeout !== undefined) clearTimeout(timeout);
           signal?.removeEventListener("abort", cancel);
@@ -187,6 +210,7 @@ export class HostResourceBudget {
         },
       });
     }
+    for (const waiter of this.#waiting) waiter.onWaiting?.(waitReason(limits));
     if (this.#waiting.length > 0 || this.#rechecks.size > 0) this.#schedule();
     else if (this.#timer !== undefined) {
       clearTimeout(this.#timer);

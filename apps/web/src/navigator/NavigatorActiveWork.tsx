@@ -1,18 +1,15 @@
 import { decodeZenThreadCatalogRef, type ZenThreadCatalogRef } from "@octant/contracts/zen";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useContext, useSyncExternalStore } from "react";
 import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
+import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import {
   canOpenActiveWork,
   openActiveWork,
   type ActiveWorkOpeners,
 } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
-import { askLine } from "../transcript/approvalAsk";
-
 import { NavigatorStartContext } from "./navigatorStart";
 
 export interface NavigatorActiveWorkProps {
@@ -23,14 +20,8 @@ export interface NavigatorActiveWorkProps {
     readonly read: () => unknown;
   };
   readonly openers: ActiveWorkOpeners;
-  /** The threads the Inbox lists as waiting that their own row does not say wait. */
-  readonly waiting?: ReadonlyArray<{
-    readonly source: ThreadRoute;
-    readonly threadId: string;
-    readonly asks?: string | undefined;
-  }>;
-  /** The requests the Inbox lists, whose words say what a waiting row asks. */
-  readonly requests?: ReadonlyArray<ThreadPendingRequest>;
+  /** What the Inbox lists as waiting, so the two never disagree. */
+  readonly inbox: ActiveWorkWaiting;
   /** Called after a row opened its thread, so the surface showing Navigator can step aside. */
   readonly onOpened: () => void;
   readonly onShowAll: () => void;
@@ -81,23 +72,7 @@ export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
   const desk = props.desk;
   return (
     <ActiveWorkDigest
-      alsoWaiting={(host, row) =>
-        host.hostId === String(LOCAL_HOST_ID) &&
-        row.runId === undefined &&
-        props.waiting?.some(
-          (thread) => thread.source === row.mode && String(thread.threadId) === row.threadId,
-        ) === true
-      }
-      asks={(host, row) => {
-        if (host.hostId !== String(LOCAL_HOST_ID) || row.runId !== undefined) return undefined;
-        const request = props.requests?.find(
-          (candidate) => candidate.mode === row.mode && String(candidate.threadId) === row.threadId,
-        );
-        if (request !== undefined) return askLine(request);
-        return props.waiting?.find(
-          (thread) => thread.source === row.mode && String(thread.threadId) === row.threadId,
-        )?.asks;
-      }}
+      inbox={props.inbox}
       whole={start}
       canOpen={canOpenActiveWork}
       hosts={hosts}

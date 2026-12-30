@@ -5,7 +5,7 @@ import { agentRunRouteLabel, type AgentsCenterThreadTarget } from "./agentsCente
 import { layoutAgentRunForest, type AgentRunGraphBox } from "./layoutAgentRunForest";
 import { agentRunGraphUsageLine, formatAgentRunRecency } from "./agentRunGraphFacts";
 import { modelNameIn, useSubagentProviders } from "./subagentProviders";
-import { subagentRoleWord } from "./subagentStatus";
+import { SubagentStatusIcon, subagentRoleWord } from "./subagentStatus";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function AgentsCenterGraph(props: {
@@ -117,7 +117,8 @@ function GraphCard(props: {
       >
         <span className="agents-center-graph__eyebrow">
           <span>{provider}</span>
-          <span data-lifecycle={box.summary.lifecycleStatus}>
+          <span className="agents-center-graph__state" data-lifecycle={box.summary.lifecycleStatus}>
+            <SubagentStatusIcon lifecycleStatus={box.summary.lifecycleStatus} />
             {RUN_STATUS_PRESENTATION[box.summary.lifecycleStatus].label}
           </span>
         </span>

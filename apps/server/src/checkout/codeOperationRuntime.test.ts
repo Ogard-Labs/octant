@@ -12055,10 +12055,25 @@ describe("CodeOperationRuntime", () => {
       );
       expect(planService.read(String(threadId)).plan?.status).toBe("approved");
       expect(planService.read(String(threadId)).plan?.steps).toHaveLength(2);
-      await Effect.runPromise(
-        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
-      );
+      // The provider reports the call the yes cut off as failed, then ends.
+      for (const event of [
+        providerEvent({
+          kind: "tool-failure",
+          toolCallId: "propose-2",
+          message: "Tool failed.",
+        }),
+        providerEvent({ kind: "interrupted", message: "Stopped." }),
+      ])
+        await Effect.runPromise(Queue.offer(queue, event));
       await vi.waitFor(() => expect(onPlanApproved).toHaveBeenCalledWith(threadId));
+      const proposing = (await operationEvents(fixture.runtime, turn)).filter(
+        (event) => event.kind === "tool-activity" && event.toolCallId === "propose-2",
+      );
+      expect(proposing.at(-1)).toMatchObject({
+        state: "completed",
+        summary: "The plan was approved.",
+      });
+      expect(proposing.map((event) => "state" in event && event.state)).not.toContain("failed");
     } finally {
       fixture.close();
     }

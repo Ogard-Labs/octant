@@ -1188,6 +1188,12 @@ ends as before.
   applied: Code's `approval-answered` and Work's resolved request carry
   `levelChangeApplied`, `in-place` or `next-turn`.
 
+- _A turn ended by a yes is no fault._ The planning turn is recorded as
+  interrupted, since its session was closed, but it did what was asked. The
+  transcript shows its sentence ("The plan was approved and the thread left
+  Plan.") without a failure mark or the word Interrupted, on the desktop and the
+  phone alike. In Code the call that proposed the plan is recorded as completed,
+  "The plan was approved.", whatever the closing session reports for it.
 - _Leaving Plan always ends the turn._ A Plan session holds Plan's tool set
   and a read-only sandbox. No runtime control adds a tool or widens a
   sandbox in place, and Octant never applies inside a session a widening it

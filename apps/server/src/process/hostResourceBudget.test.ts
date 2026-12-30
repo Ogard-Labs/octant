@@ -115,4 +115,34 @@ describe("shared host resource budget", () => {
     lease?.release();
     budget.dispose();
   });
+  it("tells a waiting command what holds it, and nothing once it has its place", async () => {
+    vi.useFakeTimers();
+    let mode: "paused" | "automatic" = "paused";
+    let reading = idle;
+    const budget = new HostResourceBudget({
+      policy: () => ({ ...DEFAULT_HOST_RESOURCE_POLICY, mode, maxCommands: 1 }),
+      read: () => reading,
+    });
+    const told: string[] = [];
+    const pending = budget.acquire(undefined, Infinity, (reason) => told.push(reason));
+    expect(told.at(-1)).toBe("paused");
+    mode = "automatic";
+    reading = { ...idle, availableMemoryBytes: 0 };
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(told.at(-1)).toBe("low-memory");
+    reading = { ...idle, cpuPercent: 99 };
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(told.at(-1)).toBe("computer-busy");
+    reading = idle;
+    await vi.advanceTimersByTimeAsync(8_000);
+    const lease = await pending;
+    expect(lease).toBeDefined();
+    const count = told.length;
+    const next = budget.acquire(undefined, Infinity, (reason) => told.push(reason));
+    expect(told.slice(count)).toEqual(["other-commands"]);
+    lease?.release();
+    (await next)?.release();
+    expect(told).toHaveLength(count + 1);
+    budget.dispose();
+  });
 });

@@ -77,6 +77,8 @@ export interface CodeBoardRuntimeActivity {
    * the thread is settled. It never says that the work is complete.
    */
   readonly latestTurnEnded?: true;
+  /** An agent the thread started still works or will start by itself. */
+  readonly agentsWorking?: true;
 }
 
 export interface CodeBoardRuntimeSource {
@@ -511,6 +513,7 @@ function buildCard(
       activity.interrupted ||
       (activity.stoppedShort !== undefined && deliverySatisfaction !== "done"),
     decisionPending: activity.decisionPending === true,
+    agentsWorking: activity.agentsWorking === true,
     recovering: metadata.recovery.kind === "recovering",
   });
   const blockingReason =

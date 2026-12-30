@@ -275,6 +275,24 @@ describe("AgentHierarchyPanel", () => {
     );
   });
 
+  it("says why no arrows are drawn when no agent waits for another", () => {
+    const live = entries[0] as AgentHierarchyInputEntry;
+    const panel = (dependsOn: ReadonlyArray<string>) => (
+      <AgentHierarchyPanel
+        entries={[
+          { ...live, runId: "a", task: "Read the numbers" },
+          { ...live, runId: "b", task: "Read the plan", dependsOn },
+        ]}
+        onViewChange={vi.fn()}
+        view="graph"
+      />
+    );
+    const { rerender } = render(panel([]));
+    expect(screen.getByText(/None of them waits for another/)).toBeVisible();
+    rerender(panel(["a"]));
+    expect(screen.queryByText(/None of them waits for another/)).toBeNull();
+  });
+
   it("draws provider-started subagents as leaf cards, so a thread with only those offers the graph", () => {
     render(
       <AgentHierarchyPanel

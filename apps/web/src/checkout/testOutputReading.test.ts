@@ -39,6 +39,7 @@ describe("reading a test run's output", () => {
         },
       ],
       passedFiles: [{ file: "src/cart/round.test.ts", tests: 6, duration: "14ms" }],
+      passedTests: [],
     });
   });
 
@@ -133,5 +134,47 @@ describe("reading a test run's output", () => {
       failed: 0,
       duration: "45ms",
     });
+  });
+
+  it("names the tests that passed for a runner that prints no files", () => {
+    const node = [
+      "▶ ranking",
+      "  ✔ ranks by words (0.75ms)",
+      "  ✖ puts the fresher first (2.5ms)",
+      "▶ ranking (4.1ms)",
+      "▶ tags",
+      "  ✔ adds a tag once (12.6ms)",
+      "✔ tags (13.1ms)",
+      "✔ trims a title (1250.4ms)",
+      "ℹ pass 3",
+      "ℹ fail 1",
+    ];
+    expect(readTestOutput(node.join("\n"))?.passedTests).toEqual([
+      { name: "ranks by words", duration: "<1ms" },
+      { name: "adds a tag once", duration: "13ms" },
+      { name: "trims a title", duration: "1.25s" },
+    ]);
+    const piped = [
+      "# Subtest: tags",
+      "    ok 1 - adds a tag once",
+      "      ---",
+      "      duration_ms: 3.2",
+      "      ...",
+      "ok 1 - tags",
+      "  ---",
+      "  duration_ms: 4.2",
+      "  type: 'suite'",
+      "  ...",
+      "ok 2 - later # SKIP",
+      "# pass 1",
+      "# fail 0",
+    ];
+    expect(readTestOutput(piped.join("\n"))?.passedTests).toEqual([
+      { name: "adds a tag once", duration: "3ms" },
+    ]);
+    const bun = ["src/total.test.ts:", "(pass) total > adds [0.20ms]", " 1 pass", " 0 fail"];
+    expect(readTestOutput(bun.join("\n"))?.passedTests).toEqual([
+      { name: "total > adds", duration: "0.20ms" },
+    ]);
   });
 });

@@ -685,7 +685,8 @@ text to open.
 A running action's name and preview use the reading ink at medium weight.
 When available the preview uses the recorded argument, so a progress message
 cannot displace the command or file. A summary that is the call's raw JSON
-arguments is read for the field that names the command, file, search or page,
+arguments is read for the field that names the command, file, search, page or
+title, and a row whose arguments name none of these shows the tool's name alone,
 so the row never shows the JSON; the raw arguments stay in the opened detail.
 A command's preview is set in mono, as the command itself is. A folded group shows its count and up to
 two distinct filenames from recorded reads and edits, then a count of the
@@ -2638,7 +2639,8 @@ panel](workspace-presentation.md#right-dock-and-bottom-panel)). It is never open
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or
 not the turn runs, with the same header and wording rules; a thread whose view
-shows no list says "No task list yet". The Propose plan entry above still adds
+shows no list says "No task list yet", that the agent writes one by itself when
+the work has several steps, and that a person can ask for one. The Propose plan entry above still adds
 nothing to the dock; the Tasks tool is the provider's list, not the plan. Neither this list nor the journaled plan borrows progress,
 completion, or authority from the subagent group.
 
@@ -2928,8 +2930,10 @@ pill above the composer's box (maintainer decisions, 2026-11-26 and 2026-12-26):
 spinner while a task runs, the Agents mark when it waits on agents alone, else a
 clock, then what the thread is doing ("Waiting", "Waiting on 1 wake-up, 1 agent",
 "Running 2 tasks"). A single entry is named after the state, "Waiting Watching pull
-request #372"; several are only counted, and pressing the pill opens **Details**, which
-names each. One inline action ends the pill when it is unambiguous. Four kinds of
+request #372"; an agent's entry is only its task, so there the state names what
+is waited on ("Waiting on 1 agent Check the costs"), and never reads as if the
+agent itself waits. Several are only counted, and pressing the pill opens
+**Details**, which names each. One inline action ends the pill when it is unambiguous. Four kinds of
 entry show:
 
 - **Live tasks** (Work and Code): background work the thread's last turn

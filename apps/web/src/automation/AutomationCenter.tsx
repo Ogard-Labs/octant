@@ -514,7 +514,10 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       New automation
                     </>
                   }
-                  triggerClassName={octantButtonClassName({ variant: "default" })}
+                  // An open form ends in its own bright Save, so this steps back.
+                  triggerClassName={octantButtonClassName({
+                    variant: editor.kind === "closed" ? "default" : "outline",
+                  })}
                   triggerLabel="New automation"
                   value=""
                 />
@@ -1901,6 +1904,11 @@ function AutomationHistoryBody(props: {
                     ? "File arrival"
                     : "Scheduled run"}
               </span>
+              <ThreadLink
+                automationName={props.automationName}
+                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
+                run={run}
+              />
               {run.failure === undefined ? null : (
                 <span className="automation-history__failure">{run.failure.message}</span>
               )}
@@ -1920,11 +1928,6 @@ function AutomationHistoryBody(props: {
                   {deliveryOutcomeLabel(delivery)}
                 </span>
               )}
-              <ThreadLink
-                automationName={props.automationName}
-                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-                run={run}
-              />
               {props.automation.lifecycle === "enabled" &&
               props.automation.targetPolicy === "new-thread" &&
               ["failed", "interrupted", "cancelled"].includes(run.lifecycle) &&

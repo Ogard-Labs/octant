@@ -1576,6 +1576,8 @@ export function startOctantServer(
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.checkout, threadIds) ?? new Map(),
+      threadsWithAgentsAtWork: (threadIds) =>
+        threadWaitsService?.threadsWithAgentsAtWork(THREAD_ROUTE.checkout, threadIds) ?? new Set(),
       windowAuthorityStore,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -2418,7 +2420,11 @@ export function startOctantServer(
             : { status: "refused", message: failed.reason };
         },
         workingManagedSinceByParent: (mode) =>
-          persistence.agentRunProjection.workingChildrenSinceByParent(mode),
+          persistence.agentRunProjection.workingChildrenSinceByParent(
+            mode,
+            agentRunOrchestration.waitsOnItsOwn(),
+          ),
+        waitsOnItsOwn: () => agentRunOrchestration.waitsOnItsOwn(),
         readObservations: (threadId) => {
           const parent = safeParentThreadId(threadId);
           return parent === undefined
