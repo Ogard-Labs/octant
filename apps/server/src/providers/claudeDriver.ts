@@ -6300,25 +6300,33 @@ function makeConnection(
             historyFound = found.status === "found";
           } else {
             let metadata;
+            let unlistedHistory = false;
+            const lookup = {
+              sessionId: input.resumeCursor.value,
+              projectRoot,
+              ...(options.configDirectory === undefined
+                ? {}
+                : { configDirectory: options.configDirectory }),
+            };
             try {
-              metadata = await runSetupEffect(
-                options.sdk.findSession({
-                  sessionId: input.resumeCursor.value,
-                  projectRoot,
-                  ...(options.configDirectory === undefined
-                    ? {}
-                    : { configDirectory: options.configDirectory }),
-                }),
-                signal,
-              );
+              metadata = await runSetupEffect(options.sdk.findSession(lookup), signal);
+              // The runtime's list leaves out a conversation it finds no title
+              // for, and one whose first message opens with Octant's own
+              // context, as a thread begun in Plan does, has none. Its
+              // messages are there all the same.
+              if (metadata === undefined && options.sdk.sessionMessages !== undefined) {
+                unlistedHistory =
+                  (await runSetupEffect(options.sdk.sessionMessages(lookup), signal)).length > 0;
+              }
             } catch {
               if (signal.aborted) throw connectionClosingFailure();
               throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
             }
             historyFound =
-              metadata !== undefined &&
-              metadata.sessionId === input.resumeCursor.value &&
-              metadata.projectRoot === projectRoot;
+              metadata === undefined
+                ? unlistedHistory
+                : metadata.sessionId === input.resumeCursor.value &&
+                  metadata.projectRoot === projectRoot;
           }
           if (!historyFound) {
             try {

@@ -9185,6 +9185,32 @@ describe("Claude exact resume", () => {
     await acquired.close();
   });
 
+  it("resumes a conversation the runtime leaves out of its list, as after a plan is approved", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver);
+    const started = await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "plan" }),
+    );
+    await Effect.runPromise(acquired.connection.stop(sessionId));
+    const { value: sdkSessionId } = started.resumeCursor!;
+    f.sessions.delete(sdkSessionId);
+    const sessionMessages = vi.fn(() =>
+      Effect.succeed([{ type: "user", message: { role: "user", content: "Plan the move" } }]),
+    );
+    Object.assign(f.sdk, { sessionMessages });
+
+    const resumed = await Effect.runPromise(
+      acquired.connection.resume({
+        sessionId,
+        resumeCursor: started.resumeCursor!,
+        executionPolicy: "approval-gated",
+      }),
+    );
+    expect(resumed.resumeCursor?.value).toBe(sdkSessionId);
+    expect(sessionMessages).toHaveBeenCalledWith({ sessionId: sdkSessionId, projectRoot });
+    await acquired.close();
+  });
+
   it("rejects a resumed query that initializes with a different SDK session identity", async () => {
     const f = harness();
     const acquired = await acquire(f.driver);
