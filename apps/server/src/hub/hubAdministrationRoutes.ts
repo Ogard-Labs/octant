@@ -115,6 +115,8 @@ export interface HubAdministrationRouteOptions {
   /** Both halves of the device relay; absent, their routes answer unavailable. */
   readonly relay?: Pick<HubRelayService, "status" | "setEnabled">;
   readonly spokeRelay?: Pick<SpokeRelayService, "view" | "allow">;
+  /** This start could not finish ending the group this computer was in. */
+  readonly groupUnfinished?: boolean;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
 }
@@ -193,6 +195,7 @@ export function createHubAdministrationRouteHandler(
         ...(options.relay === undefined || options.spokeRelay === undefined
           ? {}
           : { relay: { hub: options.relay.status(), devices: options.spokeRelay.view() } }),
+        ...(options.groupUnfinished === true ? { groupUnfinished: true } : {}),
       });
     }
     if (route === HUB_ADMINISTRATION_ROUTES.certificate && request.method === "GET") {
@@ -294,7 +297,9 @@ export function createHubAdministrationRouteHandler(
           );
         }
         case HUB_ADMINISTRATION_ROUTES.provision: {
-          const value = decodeHubProvisionSwitchRequest(parseJson(request, body.text));
+          const sent = parseJson(request, body.text);
+          if (isFormerGroupSwitch(sent)) return groupSwitchGone();
+          const value = decodeHubProvisionSwitchRequest(sent);
           return outcome(options.provision.setEnabled(value.enabled, WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.provisionOffer: {
@@ -399,6 +404,22 @@ function secretsEqual(expected: string, actual: string): boolean {
   const left = createHash("sha256").update(expected, "utf8").digest();
   const right = createHash("sha256").update(actual, "utf8").digest();
   return timingSafeEqual(left, right);
+}
+
+/** An older command or window turning on setups for its whole group, not for linked computers. */
+function isFormerGroupSwitch(value: unknown): boolean {
+  return typeof value === "object" && value !== null && "enabled" in value && !("direct" in value);
+}
+
+function groupSwitchGone(): Response {
+  return Response.json(
+    {
+      category: "invalid",
+      message:
+        "Groups of computers are gone, so nothing was changed. Update Octant, then choose what to send to each linked computer.",
+    },
+    { status: 400 },
+  );
 }
 
 function failure(category: "invalid" | "unauthorized" | "unavailable", status: number): Response {

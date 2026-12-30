@@ -1,12 +1,18 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeAuditActingPrincipal } from "./auditEvents";
 import {
+  HubGrant,
+  SignedHubRoster,
   decodeHubAndSpokesPrincipal,
-  decodeHubGrant,
   decodePeerGrant,
-  decodeSignedHubRoster,
-  encodeSignedHubRoster,
 } from "./hubAndSpokes";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+
+// A state file an earlier group left behind still holds both of these.
+const decodeHubGrant = Schema.decodeUnknownSync(HubGrant, STRICT_DECODE_OPTIONS);
+const decodeSignedHubRoster = Schema.decodeUnknownSync(SignedHubRoster, STRICT_DECODE_OPTIONS);
+const encodeSignedHubRoster = Schema.encodeSync(SignedHubRoster);
 
 const ids = {
   hub: "11111111-1111-4111-8111-111111111111",

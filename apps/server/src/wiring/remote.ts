@@ -1557,6 +1557,7 @@ export function wireRemote(deps: RemoteDependencies) {
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     usage: linkedComputerUsage,
+    groupUnfinished: groupWithdrawal.status === "failed",
     provision: provisionService,
     spokeProvision: spokeProvisionService,
     signIn: signInService,

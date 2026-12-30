@@ -57,6 +57,16 @@ describe("computers a group introduced this window to", () => {
     expect(w.remove).toHaveBeenCalledOnce();
   });
 
+  it("leave the window's group key to a directly paired computer that uses it", async () => {
+    const w = await window([computer(LAPTOP, "window-key")]);
+
+    await forgetGroupComputers({ ...w, deviceKeyStore: { remove: w.remove } });
+
+    expect(w.remove).not.toHaveBeenCalled();
+    expect(await w.registry.get(LAPTOP)).toBeDefined();
+    expect(await w.storage.getItem(IDENTITY)).toBeNull();
+  });
+
   it("keep the window's group key while one of them could not be forgotten, so it is tried again", async () => {
     const w = await window([computer(STUDIO, "introduced", "hub")]);
 

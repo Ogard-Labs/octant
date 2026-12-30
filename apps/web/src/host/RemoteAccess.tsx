@@ -1006,7 +1006,7 @@ export function RemoteAccess({
           {paused === undefined ? null : (
             <SettingRow
               description="Refuses every paired device until you turn it off here."
-              more="Devices stay paired and keep their keys; this computer's own hub links are not affected."
+              more="Devices stay paired and keep their keys. Links to your other computers are not paused."
               focused={focusedSetting === "remote-access-pause"}
               label="Pause remote access"
               scope="host"

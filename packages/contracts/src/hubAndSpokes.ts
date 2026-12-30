@@ -337,14 +337,8 @@ export const DelegationRequestId = Schema.String.pipe(
 );
 export type DelegationRequestId = typeof DelegationRequestId.Type;
 
-export const decodeHubGrant = Schema.decodeUnknownSync(HubGrant, STRICT_DECODE_OPTIONS);
 export const decodePeerGrant = Schema.decodeUnknownSync(PeerGrant, STRICT_DECODE_OPTIONS);
 export const decodeHubAndSpokesPrincipal = Schema.decodeUnknownSync(
   HubAndSpokesPrincipal,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeSignedHubRoster = Schema.decodeUnknownSync(
-  SignedHubRoster,
-  STRICT_DECODE_OPTIONS,
-);
-export const encodeSignedHubRoster = Schema.encodeSync(SignedHubRoster);

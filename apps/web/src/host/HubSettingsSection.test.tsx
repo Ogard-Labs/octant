@@ -336,7 +336,10 @@ describe("HubSettingsSection sign-in requests", () => {
       offerId: "proposal",
     });
     await user.click(screen.getByRole("switch", { name: "Send setup offers" }));
-    expect(calls.find((c) => c.operation === "provision")?.body).toEqual({ enabled: false });
+    expect(calls.find((c) => c.operation === "provision")?.body).toEqual({
+      enabled: false,
+      direct: true,
+    });
   });
 
   it("shows the computer asking and allows a separate request the other way", async () => {

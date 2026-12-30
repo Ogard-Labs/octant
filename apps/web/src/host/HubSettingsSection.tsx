@@ -32,7 +32,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "listener-not-private":
     "Remote access is not on a private network address, so a certificate cannot be used for it.",
   "listener-has-no-pin":
-    "Remote access uses a certificate Octant cannot pin, so a join code cannot name it.",
+    "Remote access uses a certificate Octant cannot pin, so another computer could not check that it reached this one.",
   "acknowledgement-required": "Read the certificate-transparency note and confirm it first.",
   "not-a-tailnet-name": "Remote access is not served at a Tailscale name (*.ts.net).",
   "turned-off": "The Tailscale certificate is off.",
@@ -325,7 +325,7 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
   const setOffers = async (on: boolean) => {
     const reply = await act(
       "provision",
-      { enabled: on },
+      { enabled: on, direct: true },
       "changed",
       on ? "Octant could not turn on offers." : "Octant could not turn off offers.",
     );

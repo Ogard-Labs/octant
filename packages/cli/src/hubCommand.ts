@@ -16,6 +16,7 @@ import {
   type OpenedLocalControlSession,
 } from "./localControl";
 export type HubCliCommand =
+  | { readonly action: "leave" }
   | { readonly action: "setup"; readonly mode: "status" | "on" | "off" }
   | {
       readonly action: "setup";
@@ -112,9 +113,23 @@ export type OfferSource =
   | { readonly kind: "agent-profile" | "model-endpoint" | "routine"; readonly file: string };
 
 /** What an old `octant hub` command prints now that groups of computers are gone. */
-export function groupsEndedNotice(commandName: string): string {
-  return `Groups of computers are gone. Pair each computer directly with \`${commandName} pair\`, then review the link in Settings → Computers & devices → Connections. Existing pairings stay in place.\n`;
+export function groupsEndedNotice(commandName: string, [action]: readonly string[] = []): string {
+  const setup =
+    action !== undefined && FORMER_SETUP_ACTIONS.has(action)
+      ? ` To send a setup to a linked computer, or to apply one, use \`${commandName} setup\`.`
+      : "";
+  return `Groups of computers are gone. Pair each computer directly with \`${commandName} pair\`, then review the link in Settings → Computers & devices → Connections. Existing pairings stay in place.${setup}\n`;
 }
+
+/** The old `octant hub` commands that `octant setup` replaced. */
+const FORMER_SETUP_ACTIONS: ReadonlySet<string> = new Set([
+  "provision",
+  "offer",
+  "offer-withdraw",
+  "apply",
+  "dismiss",
+  "auto-apply",
+]);
 
 /** The parts of `octant hub` that never needed a group, and still answer. */
 const KEPT_HUB_ACTIONS: ReadonlySet<string> = new Set([
@@ -129,6 +144,18 @@ const KEPT_HUB_ACTIONS: ReadonlySet<string> = new Set([
 export function isRetiredHubAction(positional: readonly string[]): boolean {
   const [action] = positional;
   return action !== undefined && !KEPT_HUB_ACTIONS.has(action);
+}
+
+/**
+ * `octant hub leave` still answers, because an older computer runs it here over
+ * SSH before it removes Octant, and goes on only when it is told that this
+ * computer is in no group.
+ */
+export function isLeaveGroupCommand(
+  positional: readonly string[],
+  flags: Readonly<Record<string, unknown>>,
+): boolean {
+  return positional.length === 1 && positional[0] === "leave" && Object.keys(flags).length === 0;
 }
 
 /** A standalone entrance uses the owner's front unless Funnel was requested. */
@@ -391,14 +418,19 @@ type Input = RunHubCliCommandInput;
 export async function runHubCliCommand(input: Input): Promise<number> {
   const { command } = input;
   switch (command.action) {
+    case "leave":
+      return await runLeave(input);
     case "setup":
       if (command.mode === "status") return await printSetupStatus(input);
+      if (!(await hostTakesDirectSetups(input))) return 1;
       if (command.mode === "withdraw") return await runOfferWithdraw(input, command.offerId);
       if (command.mode === "offer") return await runOffer(input, command.offer, command.computerId);
       return await runProvision(input, command.mode === "on");
     case "apply":
+      if (!(await hostTakesDirectSetups(input))) return 1;
       return await runApply(input, command.offerId, command.projectId);
     case "dismiss":
+      if (!(await hostTakesDirectSetups(input))) return 1;
       return await runDismiss(input, command.offerId);
     case "certificate":
       return await runCertificate(input, command.mode, command.acknowledgeTransparency);
@@ -803,6 +835,55 @@ function frontLines(value: unknown): ReadonlyArray<string> {
   return [`  Fronts on another machine  ${value.map(String).join(", ")}`];
 }
 
+const UPDATE_OCTANT_FIRST =
+  "Octant on this computer runs an older version. Update and restart it, then try again.";
+
+/**
+ * Whether the running host takes setups for directly linked computers in this
+ * version's shape. An older one reads the same requests as choices for a whole
+ * group of computers, so nothing is sent to it.
+ */
+async function hostTakesDirectSetups(input: Input): Promise<boolean> {
+  const reply = await input.session.send({ path: "/api/desktop/hub/status", method: "GET" });
+  if (reply.status !== 200) {
+    refusal(input, reply, "Octant could not read setup offers.");
+    return false;
+  }
+  if (typeof field(field(field(reply.body, "provision"), "sent"), "enabled") === "boolean") {
+    return true;
+  }
+  input.stderr.write(`${UPDATE_OCTANT_FIRST} Nothing was changed.\n`);
+  return false;
+}
+
+/**
+ * Says that this computer is in no group, once that is so. The words
+ * `not-a-spoke` are what an older computer looks for.
+ */
+async function runLeave(input: Input): Promise<number> {
+  const reply = await input.session.send({ path: "/api/desktop/hub/status", method: "GET" });
+  if (reply.status !== 200) {
+    return refusal(input, reply, "Octant could not tell whether this computer is in a group.");
+  }
+  if (field(reply.body, "groupUnfinished") === true) {
+    input.stderr.write(
+      "Octant could not finish ending the old group of computers on this one. Restart Octant here, then try again.\n",
+    );
+    return 1;
+  }
+  // Only a host from before groups ended describes its own part in one.
+  const membership = field(field(reply.body, "spoke"), "membership");
+  if (
+    (membership !== undefined && membership !== "none") ||
+    field(field(reply.body, "hub"), "enabled") === true
+  ) {
+    input.stderr.write(`${UPDATE_OCTANT_FIRST} That ends the group on this computer.\n`);
+    return 1;
+  }
+  input.stderr.write("This computer is not in a group of computers. (not-a-spoke)\n");
+  return 0;
+}
+
 async function printSetupStatus(input: Input): Promise<number> {
   const reply = await input.session.send({ path: "/api/desktop/hub/status", method: "GET" });
   if (reply.status !== 200) return refusal(input, reply, "Octant could not read setup offers.");
@@ -811,7 +892,7 @@ async function printSetupStatus(input: Input): Promise<number> {
   const enabled = field(sent, "enabled");
   const proposals = field(field(provision, "received"), "proposals");
   if (typeof enabled !== "boolean" || !Array.isArray(proposals)) {
-    input.stderr.write("This computer does not support setup offers.\n");
+    input.stderr.write(`${UPDATE_OCTANT_FIRST}\n`);
     return 1;
   }
   input.stdout.write(`Send setup offers ${enabled ? "on" : "off"}\n`);
@@ -836,7 +917,7 @@ async function printSetupStatus(input: Input): Promise<number> {
 }
 
 async function runProvision(input: Input, enabled: boolean): Promise<number> {
-  const response = await post(input, "/api/desktop/hub/provision", { enabled });
+  const response = await post(input, "/api/desktop/hub/provision", { enabled, direct: true });
   if (!isOk(response, "changed")) {
     return refusal(input, response, "Octant refused to change offers.");
   }

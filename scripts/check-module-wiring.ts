@@ -748,10 +748,6 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "Only the signed host client in apps/server/src/hub/sharedPullRequests.ts calls this private listener route. Windows use the computer link bridge. Remove when this check counts server-to-server callers.",
   ],
   [
-    "/api/hub/peer/credentials",
-    "The host that holds an API key signs and sends it here over the private listener from apps/server (ownerCredentialCopy.ts), which builds the path itself, against a ticket an owner device made on the receiving host; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-  ],
-  [
     "/api/v1/shares",
     "Served by the public artifact share service (apps/share in this repository, self-hosted by each user) and called by the host's share-service port in apps/server, which builds the address from the configured service URL; no window or device calls it. Remove when the checker counts apps/server as a caller of an external service's routes.",
   ],

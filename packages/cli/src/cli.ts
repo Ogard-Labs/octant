@@ -35,6 +35,7 @@ import {
 } from "./connectCommand";
 import {
   groupsEndedNotice,
+  isLeaveGroupCommand,
   isRetiredHubAction,
   resolveHubCliCommand,
   resolveSetupCliCommand,
@@ -779,8 +780,11 @@ export async function runCli(
     );
   }
   if (args.command === "hub" || args.command === "public" || args.command === "setup") {
+    if (args.command === "hub" && isLeaveGroupCommand(args.positional, args.flags)) {
+      return await runHubFlow(context, { action: "leave" });
+    }
     if (args.command === "hub" && isRetiredHubAction(args.positional)) {
-      process.stderr.write(groupsEndedNotice(context.identity.commandName));
+      process.stderr.write(groupsEndedNotice(context.identity.commandName, args.positional));
       return 1;
     }
     const command =

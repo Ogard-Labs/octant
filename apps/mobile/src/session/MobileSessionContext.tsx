@@ -46,7 +46,7 @@ import {
   type MobileHostRegistry,
   type MobileHostRegistration,
 } from "../hosts/HostRegistry";
-import { forgetGroupHosts } from "../hosts/groupHosts";
+import { createGroupHostCleanup } from "../hosts/groupHosts";
 import { forgetUnlockKey } from "../hosts/forgetUnlockKey";
 import {
   createFullAccessWarningStore,
@@ -338,22 +338,30 @@ function LiveMobileSessionProvider(props: {
       }),
     [computers, connect],
   );
-  // A phone that an older version joined to a group forgets that group once.
-  const groupForgotten = useRef(false);
+  // A phone that an older version joined to a group forgets that group, at the
+  // first open or once the computer it joined says this phone's access ended.
+  const groupCleanup = useMemo(
+    () =>
+      createGroupHostCleanup({
+        storage: registryStorage,
+        registry,
+        deviceKeyStore,
+        removeHost,
+        forgetUnlockKey,
+      }),
+    [deviceKeyStore, registry, registryStorage, removeHost],
+  );
   useEffect(() => {
-    if (groupForgotten.current) return;
-    groupForgotten.current = true;
+    void hubEpoch;
     const signal = lifetime.current.signal;
-    void forgetGroupHosts({
-      storage: registryStorage,
-      registry,
-      deviceKeyStore,
-      removeHost,
-      forgetUnlockKey,
-    })
-      .then((forgot) => (forgot && !signal.aborted ? refreshHosts() : undefined))
-      .catch(() => undefined);
-  }, [deviceKeyStore, refreshHosts, registry, registryStorage, removeHost]);
+    const withdrawn = hub
+      .slots()
+      .filter(({ state }) => state.kind === "unauthorized" && state.reasonCode === "revoked")
+      .map(({ registration }) => registration.hostId);
+    void groupCleanup(withdrawn).then((changed) =>
+      changed && !signal.aborted ? refreshHosts() : undefined,
+    );
+  }, [groupCleanup, hub, hubEpoch, refreshHosts]);
 
   useEffect(() => {
     const next = hub.health();

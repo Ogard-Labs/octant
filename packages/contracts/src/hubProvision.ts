@@ -238,9 +238,14 @@ export type HubProvisionMode = typeof HubProvisionMode.Type;
 export const HubOfferDeliveryResult = Schema.Literals(["proposed", "refused", "unreachable"]);
 export type HubOfferDeliveryResult = typeof HubOfferDeliveryResult.Type;
 
-/** The person turning the offer switch on or off. */
+/**
+ * The person turning on or off whether this computer sends setups to linked
+ * ones. An older version had a second switch for a whole group of computers and
+ * named this one with `direct`, so a request without it is not this choice.
+ */
 export const HubProvisionSwitchRequest = Schema.Struct({
   enabled: Schema.Boolean,
+  direct: Schema.Literal(true),
 });
 export type HubProvisionSwitchRequest = typeof HubProvisionSwitchRequest.Type;
 export const decodeHubProvisionSwitchRequest = Schema.decodeUnknownSync(

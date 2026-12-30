@@ -146,4 +146,17 @@ describe("the main window of a computer that was in a group", () => {
     expect(forgetPairedComputer).toHaveBeenCalledWith(ORIGIN);
     expect(requestPairedComputer).not.toHaveBeenCalled();
   });
+
+  it("lets go of its group key also when no computer of the group is stored", async () => {
+    const identity = "octant.client.hub-window-identity.v1";
+    const storage = createBrowserHostRegistryStorage();
+    await storage.setItem(identity, JSON.stringify({ memberId: "m-1", keyId: "window-key" }));
+
+    const { result } = renderHook(() =>
+      useHostFederationLifecycle({ requestPairedComputer: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    await waitFor(async () => expect(await storage.getItem(identity)).toBeNull());
+  });
 });

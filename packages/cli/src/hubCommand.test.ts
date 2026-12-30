@@ -1,6 +1,8 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import {
+  groupsEndedNotice,
+  isLeaveGroupCommand,
   isRetiredHubAction,
   resolveSetupCliCommand,
   resolvePublicCliCommand,
@@ -29,6 +31,17 @@ describe("octant hub command parsing", () => {
     for (const action of ["public", "webhook", "visitor", "relay", "certificate"])
       expect(isRetiredHubAction([action, "list"]), action).toBe(false);
     expect(isRetiredHubAction([])).toBe(false);
+  });
+
+  it("names the command that replaced each old one", () => {
+    for (const action of ["status", "join", "wake"]) {
+      expect(groupsEndedNotice("octant", [action])).toContain("`octant pair`");
+      expect(groupsEndedNotice("octant", [action])).not.toContain("octant setup");
+    }
+    for (const action of ["provision", "offer", "offer-withdraw", "apply", "dismiss", "auto-apply"])
+      expect(groupsEndedNotice("octant-nightly", [action, "on"]), action).toContain(
+        "`octant-nightly setup`",
+      );
   });
 });
 
@@ -66,6 +79,68 @@ function fixture(
 }
 
 const ok = (body: unknown): LocalControlResponse => ({ status: 200, body });
+const status = "/api/desktop/hub/status";
+
+/** What a host of this version says about setups before one is changed. */
+const setupHost = (
+  responder: Responder,
+  options?: { readonly files?: Readonly<Record<string, string>> },
+) => {
+  const host = fixture(
+    (request) =>
+      request.path === status
+        ? ok({ provision: { targets: [], sent: { enabled: false, offers: [] } } })
+        : responder(request),
+    options,
+  );
+  return { ...host, changes: () => host.sent.filter(({ path }) => path !== status) };
+};
+
+/** Status answers of a host from before groups ended. */
+const olderHost = (hub: boolean, membership: string) =>
+  ok({
+    hub: { enabled: hub },
+    spoke: { membership },
+    provision: {
+      hub: { enabled: false, offers: [] },
+      direct: { enabled: false, offers: [] },
+      targets: [],
+      spoke: { offering: false, autoApply: [], proposals: [] },
+    },
+  });
+
+describe("octant hub leave", () => {
+  it("is read only as the plain command an older computer runs", () => {
+    expect(isLeaveGroupCommand(["leave"], {})).toBe(true);
+    expect(isLeaveGroupCommand(["leave", "now"], {})).toBe(false);
+    expect(isLeaveGroupCommand(["leave"], { force: true })).toBe(false);
+  });
+
+  it("succeeds in the words an older computer looks for when there is no group here", async () => {
+    for (const answer of [ok({}), olderHost(false, "none")]) {
+      const host = fixture(() => answer);
+      expect(await host.run({ action: "leave" })).toBe(0);
+      expect(host.errors()).toContain("(not-a-spoke)");
+      expect(host.sent.map(({ method, path }) => [method, path])).toEqual([["GET", status]]);
+    }
+  });
+
+  it("never says so while a group is still here, or when the host cannot tell", async () => {
+    const cases: ReadonlyArray<readonly [LocalControlResponse, string]> = [
+      [ok({ groupUnfinished: true }), "Restart Octant"],
+      [olderHost(true, "none"), "older version"],
+      [olderHost(false, "member"), "older version"],
+      [olderHost(false, "removed"), "older version"],
+      [{ status: 503, body: {} }, "could not tell"],
+    ];
+    for (const [answer, words] of cases) {
+      const host = fixture(() => answer);
+      expect(await host.run({ action: "leave" })).toBe(1);
+      expect(host.errors()).toContain(words);
+      expect(host.errors()).not.toContain("not-a-spoke");
+    }
+  });
+});
 
 describe("octant setup", () => {
   const OFFER_ID = "55555555-5555-4555-8555-555555555555";
@@ -143,7 +218,7 @@ describe("octant setup", () => {
         : ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }),
     );
     expect(await host.run(send)).toBe(0);
-    expect(host.sent[0]).toMatchObject({
+    expect(host.sent[1]).toMatchObject({
       body: { computerId: OFFER_ID, offer: { kind: "update-channel", channel: "preview" } },
     });
     expect(await host.run(show)).toBe(0);
@@ -153,7 +228,7 @@ describe("octant setup", () => {
   });
 
   it("sends an offer through the window-only route, with a mirrored feed read from its file", async () => {
-    const host = fixture(() => ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }), {
+    const host = setupHost(() => ok({ status: "offered", offerId: OFFER_ID, delivered: 1 }), {
       files: { "feed.json": '{"schemaVersion":1}' },
     });
 
@@ -166,7 +241,7 @@ describe("octant setup", () => {
       }),
     ).toBe(0);
 
-    expect(host.sent[0]).toMatchObject({
+    expect(host.changes()[0]).toMatchObject({
       path: "/api/desktop/hub/provision/offers",
       body: {
         computerId: COMPUTER_ID,
@@ -178,7 +253,7 @@ describe("octant setup", () => {
   });
 
   it("puts the kind on the fields of a profile, endpoint, or routine file, and reports a file it cannot read", async () => {
-    const host = fixture(() => ok({ status: "offered", offerId: OFFER_ID, delivered: 0 }), {
+    const host = setupHost(() => ok({ status: "offered", offerId: OFFER_ID, delivered: 0 }), {
       files: { "endpoint.json": '{"displayName":"Gateway"}', "bad.json": "[1]" },
     });
 
@@ -187,38 +262,62 @@ describe("octant setup", () => {
     // The other computer did not take it, so the command says so.
     expect(await send({ kind: "model-endpoint", file: "endpoint.json" })).toBe(1);
     expect(host.errors()).toContain("could not be delivered");
-    expect(host.sent[0]).toMatchObject({
+    expect(host.changes()[0]).toMatchObject({
       body: { offer: { kind: "model-endpoint", displayName: "Gateway" } },
     });
     expect(await send({ kind: "routine", file: "bad.json" })).toBe(1);
     expect(await send({ kind: "routine", file: "none.json" })).toBe(1);
-    expect(host.sent).toHaveLength(1);
+    expect(host.changes()).toHaveLength(1);
     expect(host.errors()).toContain("could not read that offer file");
   });
 
   it("turns offers on and off, and applies and dismisses through window-only routes", async () => {
-    const applied = fixture(() => ok({ status: "applied" }));
+    const applied = setupHost(() => ok({ status: "applied" }));
     expect(await applied.run({ action: "apply", offerId: OFFER_ID, projectId: "p" })).toBe(0);
-    expect(applied.sent[0]).toMatchObject({
+    expect(applied.changes()[0]).toMatchObject({
       path: "/api/desktop/hub/provision/apply",
       body: { offerId: OFFER_ID, projectId: "p" },
     });
-    const dismissed = fixture(() => ok({ status: "dismissed" }));
+    const dismissed = setupHost(() => ok({ status: "dismissed" }));
     expect(await dismissed.run({ action: "dismiss", offerId: OFFER_ID })).toBe(0);
     for (const mode of ["on", "off"] as const) {
-      const host = fixture(() => ok({ status: "changed" }));
+      const host = setupHost(() => ok({ status: "changed" }));
       expect(await host.run({ action: "setup", mode })).toBe(0);
-      expect(host.sent[0]).toMatchObject({
+      expect(host.changes()[0]).toMatchObject({
         path: "/api/desktop/hub/provision",
-        body: { enabled: mode === "on" },
+        body: { enabled: mode === "on", direct: true },
       });
     }
-    const waiting = fixture(() => ({
+    const waiting = setupHost(() => ({
       status: 409,
       body: { status: "refused", kind: "needs-person" },
     }));
     expect(await waiting.run({ action: "apply", offerId: OFFER_ID })).toBe(1);
     expect(waiting.errors()).toContain("needs-person");
+  });
+
+  it("changes nothing on a host that only knows setups for a whole group", async () => {
+    const commands: ReadonlyArray<HubCliCommand> = [
+      { action: "setup", mode: "on" },
+      { action: "setup", mode: "off" },
+      { action: "setup", mode: "withdraw", offerId: OFFER_ID },
+      {
+        action: "setup",
+        mode: "offer",
+        computerId: COMPUTER_ID,
+        offer: { kind: "update-channel", channel: "preview" },
+      },
+      { action: "apply", offerId: OFFER_ID },
+      { action: "dismiss", offerId: OFFER_ID },
+    ];
+    for (const command of commands) {
+      const host = fixture(() => olderHost(true, "none"));
+      expect(await host.run(command)).toBe(1);
+      expect(host.sent.map(({ method, path }) => [method, path])).toEqual([["GET", status]]);
+      expect(host.errors()).toBe(
+        "Octant on this computer runs an older version. Update and restart it, then try again. Nothing was changed.\n",
+      );
+    }
   });
 });
 

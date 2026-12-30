@@ -282,20 +282,16 @@ const NOT_SYNCING = library({
 const SIGNING_IN: typeof ANSWERS = {
   ...ANSWERS,
   status: () => ({
-    hub: { enabled: false },
-    spoke: { membership: "none" },
     provision: {
-      hub: { enabled: false, offers: [] },
-      direct: { enabled: true, offers: [] },
       targets: [{ memberId: "studio", name: "Studio" }],
-      spoke: { offering: false, autoApply: [], proposals: [] },
+      sent: { enabled: true, offers: [] },
+      received: { offering: false, proposals: [] },
     },
     signIn: {
-      hub: [],
       targets: [],
-      spoke: {
+      sent: [],
+      received: {
         accepting: true,
-        direct: true,
         requests: [
           {
             from: "Studio",

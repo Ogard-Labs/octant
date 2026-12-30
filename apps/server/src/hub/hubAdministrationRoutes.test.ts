@@ -215,7 +215,14 @@ describe("these settings over the loopback channel", () => {
     );
     expect(unauthenticated?.status).toBe(401);
 
-    await handle(post(HUB_ADMINISTRATION_ROUTES.provision, { enabled: true }));
+    // An older command's switch for its whole group turns nothing on here.
+    const forGroup = await handle(post(HUB_ADMINISTRATION_ROUTES.provision, { enabled: true }));
+    expect(forGroup?.status).toBe(400);
+    expect(await forGroup?.json()).toMatchObject({
+      message: expect.stringContaining("Groups of computers are gone, so nothing was changed."),
+    });
+    expect(host.provision.status().enabled).toBe(false);
+    await handle(post(HUB_ADMINISTRATION_ROUTES.provision, { enabled: true, direct: true }));
     const retired = await handle(
       post(HUB_ADMINISTRATION_ROUTES.provisionOffer, { offer: legacy, computerId }),
     );

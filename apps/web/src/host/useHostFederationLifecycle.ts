@@ -140,7 +140,12 @@ export function useHostFederationLifecycle(
     const { saved, ...stackOnly } = built;
     // Groups of computers are gone: what only one introduced leaves with it.
     const forgetGroup = async (): Promise<void> => {
-      if (!(await saved.list()).some((host) => host.through === "hub")) return;
+      // The window's own group key can be left without any of its computers.
+      if (
+        !(await saved.list()).some((host) => host.through === "hub") &&
+        (await built.storage.getItem("octant.client.hub-window-identity.v1")) === null
+      )
+        return;
       const { forgetGroupComputers } =
         await import("@octant/client-runtime/group-introduced-computers");
       await forgetGroupComputers({

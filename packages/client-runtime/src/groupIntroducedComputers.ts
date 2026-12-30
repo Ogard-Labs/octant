@@ -43,7 +43,8 @@ export async function forgetGroupComputers(input: ForgetGroupComputersInput): Pr
   const identity = await input.storage.getItem(IDENTITY_KEY);
   if (identity !== null) {
     const keyId = keyIdOf(identity);
-    if (keyId !== undefined) await input.deviceKeyStore.remove(keyId);
+    const inUse = (await input.registry.list()).some((host) => host.credential?.keyId === keyId);
+    if (keyId !== undefined && !inUse) await input.deviceKeyStore.remove(keyId);
     await input.storage.deleteItem(IDENTITY_KEY);
   }
   if ((await input.storage.getItem(DISMISSED_KEY)) !== null)

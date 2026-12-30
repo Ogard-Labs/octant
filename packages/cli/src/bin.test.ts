@@ -126,7 +126,7 @@ describe("server lifecycle CLI output", () => {
         ["hub", "promote", "--confirm"],
         ["hub", "read-threads", "project"],
         ["hub", "status"],
-        ["hub", "leave"],
+        ["hub", "leave", "now"],
         ["hub", "disable", "--remove-service"],
       ]) {
         expect(await runCli(args, desktopIdentity("stable"))).toBe(1);
