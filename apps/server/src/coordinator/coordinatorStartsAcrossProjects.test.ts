@@ -155,7 +155,7 @@ describe("starting a worker in another Project", () => {
         coordinatorStartingByProject: { [asks]: "propose-for-approval" },
       } as CheckoutSettings;
       await start(h, { projectId: AWAY });
-      expect(h.executed).toEqual([]);
+      expect(creations(h)).toEqual([]);
     }
   });
 

@@ -4161,8 +4161,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
       // Use Builder instead re-runs the coordinator's model choice; the
       // coordinator service is wired just below.
-      rechooseAsBuilder: (coordinatorThreadId, filters) =>
-        coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters),
+      rechooseAsBuilder: (coordinatorThreadId, filters, destinationId) =>
+        coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters, destinationId),
+      approvedCreation: (input) => coordinatorService.approvedCreation(input),
       validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
       queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
       cancelQueuedProposalStart: (proposal) =>
@@ -4636,12 +4637,13 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             : { checksHeadSha: cachedRemote.checksHeadSha }),
         };
       },
-      propose: (coordinatorThreadId, draft, workerOptions, assignmentId) => {
+      propose: (coordinatorThreadId, draft, workerOptions, assignmentId, destinationId) => {
         const outcome = codePlannerService.proposeForCoordinator(
           coordinatorThreadId,
           draft,
           workerOptions,
           assignmentId,
+          destinationId,
         );
         return outcome.status === "proposed"
           ? { status: "proposed", proposalId: String(outcome.proposal.id) }

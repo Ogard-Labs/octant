@@ -279,6 +279,13 @@ home Project alone, as every coordinator did before scopes existed.
   remote come from the destination's own checkout, and the host refuses either
   one from the caller. A review, and a branch taken from another worker, stay in
   that worker's Project.
+- **Proposals elsewhere.** A proposal belongs to the Project its work goes to and
+  shows that Project's base branch and the chosen folder. Approving, editing or
+  declining it needs a window that shows that Project, and the scope does not
+  widen that. The host asks again whether the work may go there. It then takes
+  the base branch and remote from the Project and ignores what the approving
+  client sent for them. The worker always gets a worktree of its own there. An
+  approval the host refuses leaves the proposal undecided.
 - **A last look.** The host checks the destination again just before it makes the
   worktree, and again in the step that records the worker. If the person removed
   the Project, removed and added it again, closed it or stopped the coordinator

@@ -50,6 +50,7 @@ import {
 import {
   readsAsCoordinator,
   validateCoordinatorAfter,
+  workerBelongsToCoordinator,
   type CoordinatorAfterWorkerFact,
   validateCoordinatorProposalConfig,
 } from "@octant/domain";
@@ -67,7 +68,10 @@ import {
   readCodePlannerProposals,
 } from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { CheckoutThreadServiceExecutionContext } from "./checkoutThreadService";
+import {
+  CheckoutThreadServiceError,
+  type CheckoutThreadServiceExecutionContext,
+} from "./checkoutThreadService";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -125,6 +129,7 @@ export interface CodePlannerServiceOptions {
   readonly rechooseAsBuilder?: (
     coordinatorThreadId: string,
     filters: { readonly needsImages?: boolean; readonly reviewedProviderKind?: string },
+    destinationId?: ProjectId,
   ) =>
     | {
         readonly status: "chosen";
@@ -155,6 +160,27 @@ export interface CodePlannerServiceOptions {
         readonly reason: CodePlannerProposalRefusalReason;
         readonly message: string;
       };
+  /**
+   * The creation an approval runs: the host places a coordinator's worker in
+   * the Project and folder the person let it into, and gives a check that is
+   * read again as the thread is recorded. Absent, a proposal runs as sent.
+   */
+  readonly approvedCreation?: (input: {
+    readonly windowId: WindowId;
+    readonly proposal: CodePlannerWorkProposal;
+    readonly creation: CheckoutPlannerThreadCreation;
+  }) => Promise<
+    | {
+        readonly status: "ok";
+        readonly creation: CheckoutPlannerThreadCreation;
+        readonly creationRefusal?: () => string | undefined;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      }
+  >;
   /**
    * Durably queues an approved coordinator proposal whose prerequisites are
    * not yet settled, without creating a worker thread or worktree yet.
@@ -215,6 +241,7 @@ export class CodePlannerService {
   readonly #isMarkedWithOutsideContent: CodePlannerServiceOptions["isMarkedWithOutsideContent"];
   readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
+  readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
   readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
   readonly #cancelQueuedProposalStart: CodePlannerServiceOptions["cancelQueuedProposalStart"];
   readonly #creating = new Set<string>();
@@ -229,6 +256,7 @@ export class CodePlannerService {
     this.#isMarkedWithOutsideContent = options.isMarkedWithOutsideContent;
     this.#rechooseAsBuilder = options.rechooseAsBuilder;
     this.#validateProposalForHost = options.validateProposalForHost;
+    this.#approvedCreation = options.approvedCreation;
     this.#queueStagedProposal = options.queueStagedProposal;
     this.#cancelQueuedProposalStart = options.cancelQueuedProposalStart;
   }
@@ -503,6 +531,8 @@ export class CodePlannerService {
       readonly fixedWorkerLevel?: true;
     },
     assignmentId?: string,
+    /** The Project the host let the work into; absent is the coordinator's own. */
+    destinationId?: ProjectId,
   ):
     | { readonly status: "proposed"; readonly proposal: CodePlannerWorkProposal }
     | { readonly status: "refused"; readonly message: string } {
@@ -524,8 +554,9 @@ export class CodePlannerService {
     ) {
       return { status: "refused", message: "Only a coordinator thread may propose a worker." };
     }
+    const projectId = destinationId ?? thread.projectId;
     if (
-      countPendingCodePlannerProposals(this.#persistence.connection, thread.projectId) >=
+      countPendingCodePlannerProposals(this.#persistence.connection, projectId) >=
       MAX_PENDING_CODE_PLANNER_PROPOSALS
     ) {
       return {
@@ -535,7 +566,7 @@ export class CodePlannerService {
     }
     const proposal: CodePlannerWorkProposal = {
       id: decodeCodePlannerProposalId(assignmentId ?? this.#uuid()),
-      projectId: thread.projectId,
+      projectId,
       plannerThreadId: coordinatorThreadId,
       title: draft.title,
       intent: draft.intent,
@@ -712,6 +743,7 @@ export class CodePlannerService {
       if (dispatchCheck.status === "refused") return dispatchCheck;
     }
 
+    const coordinator = this.#persistence.readThreadWithCheckout(decision.proposal.plannerThreadId);
     const proposedAfter = decision.proposal.workerOptions?.after;
     let dependencyBaseBranch: string | undefined;
     const resolvedAfterThreadIds: ThreadId[] = [];
@@ -726,8 +758,7 @@ export class CodePlannerService {
           const siblingProposal = this.#readProposalByIdSafe(rawDepId);
           const sameCoordinator =
             siblingProposal !== undefined &&
-            String(siblingProposal.plannerThreadId) === String(decision.proposal.plannerThreadId) &&
-            String(siblingProposal.projectId) === String(decision.proposal.projectId);
+            String(siblingProposal.plannerThreadId) === String(decision.proposal.plannerThreadId);
           if (siblingProposal?.status === "confirmed") {
             depId = String(siblingProposal.createdThreadId);
             dep = this.#persistence.readThreadWithCheckout(siblingProposal.createdThreadId);
@@ -751,8 +782,8 @@ export class CodePlannerService {
         effectiveAfterIds.push(depId);
         if (
           dep !== undefined &&
-          String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
-          String(dep.projectId) === String(decision.proposal.projectId)
+          coordinator !== undefined &&
+          workerBelongsToCoordinator(dep, coordinator)
         ) {
           ownWorkers.set(String(dep.id), {
             id: String(dep.id),
@@ -814,10 +845,17 @@ export class CodePlannerService {
         admittedAt: decodeTimestamp(this.#clock()),
       },
     };
+    const approved = await this.#approvedCreation?.({
+      windowId: authenticatedWindowId,
+      proposal: decision.proposal,
+      creation: command.creation,
+    });
+    if (approved?.status === "refused") return approved;
     const creationWithOptions = this.#withProposedModelOptionValues(
       decision.proposal,
-      command.creation,
+      approved?.creation ?? command.creation,
     );
+    let unwanted: string | undefined;
     const creationCommand: CheckoutPlannerThreadCreation =
       dependencyBaseBranch !== undefined &&
       creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
@@ -831,6 +869,9 @@ export class CodePlannerService {
       ...this.#inheritedMarkFor(decision.proposal),
       ...this.#choiceFor(decision.proposal, creationCommand),
       ...(resolvedAfterThreadIds.length === 0 ? {} : { coordinatorAfter: resolvedAfterThreadIds }),
+      ...(approved?.creationRefusal === undefined
+        ? {}
+        : { creationRefusal: () => (unwanted = approved.creationRefusal?.()) }),
     };
     this.#creating.add(key);
     let admittedVersion: number | undefined;
@@ -855,23 +896,12 @@ export class CodePlannerService {
               "A submitted thread exists. Inspect it; this approval did not start its first message.",
           };
         }
-        this.#appendProposal(
-          {
-            ...admitted,
-            creationAttempt: {
-              threadId: submittedId,
-              status: "failed",
-              admittedAt: admitted.creationAttempt?.admittedAt ?? decodeTimestamp(this.#clock()),
-              message: `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
-            },
-          },
+        return this.#creationFailed(
+          admitted,
           admittedVersion,
+          `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
+          creation.failure.message,
         );
-        return {
-          status: "refused",
-          reason: "creation-not-started",
-          message: creation.failure.message,
-        };
       }
       if (
         (creation.kind !== "thread-created" && creation.kind !== "managed-thread-created") ||
@@ -893,6 +923,17 @@ export class CodePlannerService {
       this.#appendProposal(confirmed, admittedVersion, actor);
       return { status: "confirmed", proposal: this.#requireProposal(confirmed.id), creation };
     } catch (error) {
+      if (
+        admittedVersion !== undefined &&
+        unwanted !== undefined &&
+        error instanceof CheckoutThreadServiceError &&
+        error.failure.category === "unauthorized" &&
+        this.#persistence.readThreadWithCheckout(submittedId) === undefined
+      ) {
+        // The host took the worktree back before it recorded a thread, so the
+        // outcome is known and the person may decide again.
+        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted);
+      }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
       if (error instanceof ConcurrencyConflict) {
         return {
@@ -905,6 +946,22 @@ export class CodePlannerService {
     } finally {
       this.#creating.delete(key);
     }
+  }
+
+  /** Records that an approval made no thread, so the person may decide again. */
+  #creationFailed(
+    admitted: CodePlannerWorkProposal,
+    version: number,
+    recorded: string,
+    message: string,
+  ): CodePlannerProposalOutcome {
+    const attempt = admitted.creationAttempt;
+    if (attempt === undefined) throw this.#unavailable();
+    this.#appendProposal(
+      { ...admitted, creationAttempt: { ...attempt, status: "failed", message: recorded } },
+      version,
+    );
+    return { status: "refused", reason: "creation-not-started", message };
   }
 
   /**
@@ -957,12 +1014,16 @@ export class CodePlannerService {
       };
     }
     const kept = proposal.workerOptions;
-    const rechosen = this.#rechooseAsBuilder(String(proposal.plannerThreadId), {
-      ...(kept.needsImages === true ? { needsImages: true } : {}),
-      ...(kept.reviewedProviderKind === undefined
-        ? {}
-        : { reviewedProviderKind: kept.reviewedProviderKind }),
-    });
+    const rechosen = this.#rechooseAsBuilder(
+      String(proposal.plannerThreadId),
+      {
+        ...(kept.needsImages === true ? { needsImages: true } : {}),
+        ...(kept.reviewedProviderKind === undefined
+          ? {}
+          : { reviewedProviderKind: kept.reviewedProviderKind }),
+      },
+      proposal.projectId,
+    );
     if (rechosen.status === "refused") {
       return { status: "refused", reason: "builder-unavailable", message: rechosen.message };
     }

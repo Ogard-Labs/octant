@@ -11,6 +11,7 @@ import {
   MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   SIBLING_THREAD_EVENT_NAMES,
   type AggregateVersion,
+  type CheckoutPlannerThreadCreation,
   type CheckoutThreadCommand,
   type CheckoutThreadCommandResult,
   type CodePlannerProposalRefusalReason,
@@ -136,7 +137,11 @@ import {
 } from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender, workerWake } from "../messageSender/messageSender";
-import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
+import {
+  approvedWorkingFolderChoices,
+  approvedWorkingFolderId,
+  approvedWorkingFolderRoot,
+} from "../approvedWorkingFolders";
 import { projectDeliveryTarget } from "../checkout/projectDeliveryTarget";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
@@ -387,6 +392,8 @@ export interface CoordinatorServicePorts {
       readonly fixedWorkerLevel?: true;
     },
     assignmentId?: string,
+    /** The Project the work goes to; absent is the coordinator's own. */
+    destinationId?: ProjectId,
   ) =>
     | { readonly status: "proposed"; readonly proposalId: string }
     | { readonly status: "refused"; readonly message: string };
@@ -626,6 +633,8 @@ export function continuedOnFallbackPrompt(input: {
   const why = input.stop === "usage-limit" ? "hit its usage limit" : "was unavailable";
   return `Octant moved this thread from ${input.from} (${input.fromAccount}) to ${input.to} (${input.toAccount}) because ${input.from} ${why}; your role's fallback list allows this. Inspect the saved conversation and any work already performed, then continue where you left off. Do not blindly repeat operations that may already have taken effect. Ask again for any approval or answer still needed.`;
 }
+
+type BoundCheckoutProject = Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 /** A Project, and a folder chosen in it, a worker may start in. */
 interface WorkerPlace {
@@ -1971,11 +1980,16 @@ export class CoordinatorService {
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
     }
-    const waits = afterDecision.status === "wait";
-    if (String(place.projectId) !== String(caller.projectId) && (willPropose || waits)) {
+    const away = String(place.projectId) !== String(caller.projectId);
+    if (away && !willPropose && afterDecision.status === "wait") {
       return refusedAnswer("unavailable", "Work in another Project cannot wait to start yet.");
     }
     if (willPropose) {
+      const shown = await this.#proposedPlace(input.windowId, caller, project, place);
+      if (shown.status === "refused") return shown.answer;
+      // Reading the other Project's checkout took a moment. The scope may have changed in it.
+      const still = this.#decideDestination(caller, place, [resolved]);
+      if (still.status !== "ok") return this.#destinationRefusal(place, still);
       this.#ports.counts.recordStart(input.callerThreadId, now);
       const modelNamed =
         resolved.choice !== undefined ||
@@ -2008,14 +2022,13 @@ export class CoordinatorService {
           ...(call.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
           ...(call.task === undefined ? {} : { task: call.task }),
           ...(call.size === undefined ? {} : { size: call.size }),
-          ...(caller.deliveryTarget.proposedBaseBranch === undefined
-            ? {}
-            : { branchBase: caller.deliveryTarget.proposedBaseBranch }),
+          ...shown.options,
           ...(caller.coordinatorWorkerLevel === undefined
             ? {}
             : { fixedWorkerLevel: true as const }),
         },
         input.assignmentId,
+        ...(away ? [place.projectId] : []),
       );
       return proposed.status === "proposed"
         ? {
@@ -2090,6 +2103,172 @@ export class CoordinatorService {
       afterDecision.dependencyIds,
       destination.entryId,
     );
+  }
+
+  /** The base branch and folder a proposal shows the person, from its own Project. */
+  async #proposedPlace(
+    windowId: WindowId,
+    coordinator: ThreadWithCheckout,
+    project: BoundCheckoutProject,
+    place: WorkerPlace,
+  ): Promise<
+    | {
+        readonly status: "ok";
+        readonly options: { readonly branchBase?: string; readonly destinationFolder?: string };
+      }
+    | { readonly status: "refused"; readonly answer: ToolAnswer }
+  > {
+    // The proposal keeps the folder by its path, which its Project turns back
+    // into the folder a person approved when the work is approved.
+    const folder =
+      place.folderId === undefined ? undefined : approvedWorkingFolderRoot(project, place.folderId);
+    if (folder !== undefined && folder.length > 512) {
+      return {
+        status: "refused",
+        answer: refusedAnswer("policy", "That folder's path is too long for a proposal to show."),
+      };
+    }
+    let branchBase: string | undefined = coordinator.deliveryTarget.proposedBaseBranch;
+    if (String(place.projectId) !== String(coordinator.projectId)) {
+      const target = await this.#destinationTarget(
+        this.#ports.hostDispatchWindowId ?? windowId,
+        place.projectId,
+        project,
+      );
+      if (target === undefined) {
+        return {
+          status: "refused",
+          answer: refusedAnswer("unavailable", "The Project's checkout could not be prepared."),
+        };
+      }
+      branchBase = target.deliveryTarget.proposedBaseBranch;
+    }
+    return {
+      status: "ok",
+      options: {
+        ...(branchBase === undefined ? {} : { branchBase }),
+        ...(folder === undefined ? {} : { destinationFolder: folder }),
+      },
+    };
+  }
+
+  /** The base, remote and binding of a worker in another Project, read from that Project now. */
+  async #destinationTarget(
+    windowId: WindowId,
+    projectId: ProjectId,
+    project: { readonly name: string },
+  ) {
+    const prepared = await this.#ports
+      .executeCode(
+        windowId,
+        decodeCheckoutThreadCommand({ kind: "prepare-code-project-checkout", projectId }),
+        {},
+      )
+      .catch(() => undefined);
+    if (prepared?.kind !== "checkout-prepared") return undefined;
+    return {
+      bindingRevisionId: prepared.bindingRevisionId,
+      deliveryTarget: projectDeliveryTarget(
+        project,
+        prepared.checkout.head,
+        decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+      ),
+    };
+  }
+
+  /** Where an approved proposal's work goes: its Project, and the folder its path still names there. */
+  #placeOfProposal(proposal: CodePlannerWorkProposal): WorkerPlace | "folder-gone" {
+    const path = proposal.workerOptions?.destinationFolder;
+    if (path === undefined) return { projectId: proposal.projectId };
+    const project = this.#ports.readProject(proposal.projectId);
+    const folderId =
+      project?.type === THREAD_ROUTE.checkout ? approvedWorkingFolderId(project, path) : undefined;
+    return folderId === undefined ? "folder-gone" : { projectId: proposal.projectId, folderId };
+  }
+
+  /**
+   * The creation a person's approval of a coordinator's proposal runs. Work in
+   * another Project begins from that Project's own branch and remote, whatever
+   * the approving client sent. The returned check stops the worker when the
+   * scope changes while it is made.
+   */
+  async approvedCreation(input: {
+    readonly windowId: WindowId;
+    readonly proposal: CodePlannerWorkProposal;
+    readonly creation: CheckoutPlannerThreadCreation;
+  }): Promise<
+    | {
+        readonly status: "ok";
+        readonly creation: CheckoutPlannerThreadCreation;
+        readonly creationRefusal?: () => string | undefined;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      }
+  > {
+    const { proposal, creation } = input;
+    const refused = (message: string) =>
+      ({ status: "refused", reason: "creation-not-started", message }) as const;
+    const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
+    if (proposal.fromCoordinator !== true || coordinator?.coordinatorScope === undefined) {
+      return coordinator !== undefined &&
+        String(coordinator.projectId) !== String(proposal.projectId)
+        ? refused(
+            this.#destinationMessage({ projectId: proposal.projectId }, { status: "out-of-scope" }),
+          )
+        : { status: "ok", creation };
+    }
+    const place = this.#placeOfProposal(proposal);
+    if (place === "folder-gone") {
+      return refused(
+        this.#destinationMessage({ projectId: proposal.projectId }, { status: "folder-gone" }),
+      );
+    }
+    const managed = creation.kind === THREAD_COMMAND.checkout.createManaged ? creation : undefined;
+    const model =
+      creation.kind === THREAD_COMMAND.checkout.createManaged ? creation : creation.thread;
+    const decision = this.#decideDestination(coordinator, place, [model]);
+    if (decision.status !== "ok") return refused(this.#destinationMessage(place, decision));
+    const creationRefusal = () =>
+      this.#creationRefusal({
+        coordinatorId: String(coordinator.id),
+        place,
+        entryId: decision.entryId,
+        model,
+        unasked: false,
+      });
+    const away = String(place.projectId) !== String(coordinator.projectId);
+    if (!away && place.folderId === undefined) return { status: "ok", creation, creationRefusal };
+    if (managed === undefined) {
+      return refused("This worker needs a worktree of its own. Choose a new worktree for it.");
+    }
+    const { workingDirectory: _directory, ...rest } = managed;
+    const placed =
+      place.folderId === undefined ? rest : { ...rest, workingFolderId: place.folderId };
+    if (!away) return { status: "ok", creation: placed, creationRefusal };
+    const project = this.#ports.readProject(place.projectId);
+    const target =
+      project === undefined
+        ? undefined
+        : await this.#destinationTarget(input.windowId, place.projectId, project);
+    if (target === undefined) return refused("The Project's checkout could not be prepared.");
+    const { sourceRevision: _revision, remoteName: _remote, ...own } = placed;
+    return {
+      status: "ok",
+      creation: {
+        ...own,
+        bindingRevisionId: target.bindingRevisionId,
+        deliveryTarget: {
+          ...target.deliveryTarget,
+          branchIntent: managed.deliveryTarget.branchIntent,
+        },
+        sourceBranch: target.deliveryTarget.proposedBaseBranch,
+        startFromOrigin: false,
+      },
+      creationRefusal,
+    };
   }
 
   /** Each id with the Project its thread is in; one with no thread yet stands beside the start. */
@@ -2278,12 +2457,15 @@ export class CoordinatorService {
   rechooseAsBuilder(
     coordinatorThreadId: string,
     filters: { readonly needsImages?: boolean; readonly reviewedProviderKind?: string } = {},
+    /** The Project the proposed work goes to; absent is the coordinator's own. */
+    destinationId?: ProjectId,
   ):
     | { readonly status: "chosen"; readonly resolved: ResolvedWorkerModel }
     | { readonly status: "refused"; readonly message: string } {
     const caller = this.#ports.readThread(coordinatorThreadId);
-    const project = caller === undefined ? undefined : this.#ports.readProject(caller.projectId);
-    const roles = caller === undefined ? undefined : this.#rolesFor(caller);
+    const project =
+      caller === undefined ? undefined : this.#ports.readProject(destinationId ?? caller.projectId);
+    const roles = caller === undefined ? undefined : this.#rolesFor(caller, destinationId);
     if (caller === undefined || project === undefined || roles === undefined) {
       return { status: "refused", message: "This proposal's roles are unavailable." };
     }
@@ -4878,11 +5060,31 @@ export class CoordinatorService {
       input.proposal.workerOptions?.providerInstanceId ??
       coordinator.providerInstanceId;
     const modelId = input.modelId ?? input.proposal.workerOptions?.modelId ?? coordinator.modelId;
-    const fact = this.#ports.candidateFacts?.(project, {
+    const place = this.#placeOfProposal(input.proposal);
+    const destination =
+      place === "folder-gone"
+        ? ({ status: "folder-gone" } as const)
+        : this.#decideDestination(coordinator, place, [
+            { providerInstanceId: String(providerId), modelId: String(modelId) },
+          ]);
+    if (destination.status !== "ok") {
+      return {
+        status: "refused",
+        reason:
+          destination.status === "closed" && destination.reason === "provider-rule"
+            ? "model-unavailable"
+            : "creation-not-started",
+        message: this.#destinationMessage(
+          place === "folder-gone" ? { projectId: input.proposal.projectId } : place,
+          destination,
+        ),
+      };
+    }
+    const fact = this.#candidateFact(coordinator, project, {
       providerInstanceId: providerId,
       modelId,
     });
-    const roles = this.#rolesFor(coordinator);
+    const roles = this.#rolesFor(coordinator, input.proposal.projectId);
     const reviewedKind = input.proposal.workerOptions?.reviewedProviderKind;
     let otherProviderAvailableForReview: boolean | undefined;
     if (reviewedKind !== undefined && roles !== undefined) {
@@ -4959,16 +5161,9 @@ export class CoordinatorService {
           message: `This coordinator already has ${String(openLimit)} open or queued workers. Wait for one to settle before dispatching more.`,
         };
       }
-      const spend = this.#ports.spendCeilingAvailable?.({
-        projectId: project.id,
-        threadId: coordinator.id,
-      });
-      if (spend !== undefined && !spend.ok) {
-        return {
-          status: "refused",
-          reason: "spend-ceiling-exceeded",
-          message: spend.message,
-        };
+      const overspent = this.#spendRefusal(coordinator, input.proposal.projectId);
+      if (overspent !== undefined) {
+        return { status: "refused", reason: "spend-ceiling-exceeded", message: overspent };
       }
     }
     return {

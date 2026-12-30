@@ -4,17 +4,27 @@ import {
   type CheckoutSettings,
   type CheckoutThreadCommand,
   type Project,
+  type ThreadId,
   type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MIGRATIONS } from "../persistence/migrations";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { CodePlannerService } from "../checkout/codePlannerService";
+import { readCodePlannerProposals } from "../persistence/checkoutThreadProjection";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import type { PersistenceService } from "../persistence/persistenceService";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
+import { createCoordinatorStagedStartJournal } from "./coordinatorStagedJournal";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { CoordinatorTurn } from "./workerOutcome";
 
 /** A coordinator whose home is one Project and whose scope may name two others. */
@@ -224,4 +234,106 @@ export function acrossProjects(
       rmSync(directory, { force: true, recursive: true });
     },
   });
+}
+
+/**
+ * The same coordinator with the proposals a person approves and the queue of
+ * approved starts, over one real journal. `restart` builds both services
+ * again from that journal, as a host does when it starts.
+ */
+export function acrossProjectsWithPlanner(
+  scope: unknown = AWAY_SCOPE,
+  extra: Partial<CoordinatorServicePorts> = {},
+) {
+  const directory = mkdtempSync(join(tmpdir(), "octant-across-planner-"));
+  const connection = openSqlite(join(directory, "events.sqlite3"));
+  applyMigrations(connection, MIGRATIONS, () => NOW);
+  const runtime = createPhase1RuntimeRegistries();
+  const journal = new Journal({
+    connection,
+    registry: runtime.events,
+    projections: runtime.projections,
+    clock: () => NOW,
+  });
+  const staged = () =>
+    createCoordinatorStagedStartJournal({ journal, connection, clock: () => NOW });
+  let service: CoordinatorService;
+  let planner: CodePlannerService;
+  const base = acrossProjects(scope, {
+    hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
+    stagedStarts: staged(),
+    readProposals: (projectId) => readCodePlannerProposals(connection, projectId),
+    readAssignmentProposal: (id) => planner.assignmentProposal(id),
+    proposalStarted: (id, workerId) => planner.markQueuedProposalStarted(id, workerId as ThreadId),
+    propose: (coordinatorId, draft, options, assignmentId, destinationId) => {
+      const outcome = planner.proposeForCoordinator(
+        coordinatorId,
+        draft,
+        options,
+        assignmentId,
+        destinationId,
+      );
+      return outcome.status === "proposed"
+        ? { status: "proposed", proposalId: String(outcome.proposal.id) }
+        : outcome;
+    },
+    ...extra,
+  });
+  /** Projects the person's window shows. */
+  const shown = new Set([HOME, AWAY, ELSEWHERE]);
+  const build = () => {
+    service = new CoordinatorService({ ...base.ports, stagedStarts: staged() });
+    planner = new CodePlannerService({
+      persistence: {
+        connection,
+        journal,
+        readProject: (id: string) => base.projects.get(String(id)),
+        readThreadWithCheckout: (id: string) => base.threads.get(String(id)),
+        readThreadsWithCheckout: () => [...base.threads.values()],
+      } as unknown as PersistenceService,
+      uuid: randomUUID,
+      clock: () => NOW,
+      canAccessProject: (_window, projectId) => shown.has(String(projectId)),
+      isMarkedWithOutsideContent: () => false,
+      createThread: async (callerWindow, creation, _signal, context) => {
+        try {
+          await base.ports.executeCode(
+            callerWindow,
+            creation as CheckoutThreadCommand,
+            context as never,
+          );
+        } catch (error) {
+          throw new CheckoutThreadServiceError({
+            category: "unauthorized",
+            message: error instanceof Error ? error.message : "refused",
+          });
+        }
+        const id =
+          creation.kind === THREAD_COMMAND.checkout.createManaged
+            ? creation.threadId
+            : creation.thread.id;
+        return { kind: "managed-thread-created", thread: base.threads.get(String(id)) } as never;
+      },
+      approvedCreation: (input) => service.approvedCreation(input),
+      validateProposalForHost: (input) => service.validateProposalForHost(input),
+      queueStagedProposal: (input) => service.queueApprovedProposalStart(input),
+      cancelQueuedProposalStart: (proposal) => service.cancelQueuedProposalStart(proposal),
+      rechooseAsBuilder: (...input) => service.rechooseAsBuilder(...input),
+    });
+  };
+  build();
+  return {
+    base,
+    connection,
+    journal,
+    shown,
+    coordinator: () => service,
+    planner: () => planner,
+    restart: build,
+    close: () => {
+      base.close();
+      connection.close();
+      rmSync(directory, { force: true, recursive: true });
+    },
+  };
 }
