@@ -517,9 +517,13 @@ open Model roles in Settings:
   those two the menu item opens the same dialog with every role said in those
   words and no control that would be held: its line at the top says the models are
   changed in Settings, and Review flows and Default flow are words with their source
-  under them. _Why:_ a held select and two ticked
+  under them. Where no review flow is made, Review flows says that and not **On**. _Why:_ a held select and two ticked
   boxes for each of eleven roles drew one form eleven times over, and hid the
   one row that differed.
+- **What runs with nothing chosen.** With no Builder model in force, a line over
+  the roles says that workers run on the conversation's own model and that models
+  are chosen in Settings. Review flows and Default flow each keep one line under
+  their name on what they are.
 - **Edit in Settings** at the dialog's foot opens Model roles.
 - **The dialog's size.** It keeps one height from its loading rows on. Its rows
   scroll between the title and the answers as a form dialog's do, and rows that

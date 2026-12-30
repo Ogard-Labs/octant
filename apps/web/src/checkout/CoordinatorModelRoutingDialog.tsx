@@ -49,6 +49,11 @@ const CHOOSE = "coordinator";
 const FLOWS_OFF = "off";
 /** The select's value for Settings' own default flow; a flow's name is never empty. */
 const SETTINGS_DEFAULT = "";
+/** The Builder role's id, whose list every empty role uses. */
+const BUILDER = "default";
+const REVIEW_FLOWS_MEANING =
+  "The checks a finished change goes through, one after the other, before it is done.";
+const DEFAULT_FLOW_MEANING = "Suggested for work that names no other flow.";
 const STALE_MESSAGE = "Changed elsewhere. Reloaded; make your change again.";
 /** A coordinator that never chose: every part follows the Project. */
 const NO_CHOICES: CoordinatorChoices = {};
@@ -396,6 +401,26 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
     });
   };
 
+  // With no Builder every worker runs on the coordinator's own model, which the
+  // empty rows alone never said.
+  const noBuilder = () => {
+    if (loaded === undefined) return null;
+    const builder = modelRoleListInForceWithSource(BUILDER, {
+      host: loaded.host.configuration,
+      ...(loaded.project === null ? {} : { project: loaded.project.configuration }),
+    });
+    const own = readOnly
+      ? undefined
+      : choices.modelRoles?.find((entry) => String(entry.id) === BUILDER);
+    if ((own ?? builder?.slot)?.candidates.length) return null;
+    return (
+      <p className="coordinator-model-routing__note">
+        No Builder model is chosen, so workers run on the same model as this conversation. To give
+        each kind of work its own model, choose them in Settings.
+      </p>
+    );
+  };
+
   const flows = () => {
     if (loaded === undefined) return null;
     if (loaded.flows === undefined) {
@@ -406,16 +431,21 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
     if (readOnly) {
       // A thread that keeps no choices has none to hold: each row says what is
       // in force, in words.
+      const noFlows = document.flows.length === 0;
       const rows = [
         {
           name: "Review flows",
-          value: props.projectReviewFlowsOff ? "Off" : "On",
-          source: "From the Project",
+          meaning: REVIEW_FLOWS_MEANING,
+          // On with no flow to use reads as if something were reviewed.
+          ...(noFlows && !props.projectReviewFlowsOff
+            ? { value: "None made yet", source: "They are made in Settings" }
+            : { value: props.projectReviewFlowsOff ? "Off" : "On", source: "From the Project" }),
         },
         {
           name: "Default flow",
+          meaning: DEFAULT_FLOW_MEANING,
           value: settingsDefault?.name ?? "None",
-          source: document.flows.length === 0 ? "Settings has no review flows." : "From Settings",
+          source: noFlows ? undefined : "From Settings",
         },
       ];
       return rows.map((row) => (
@@ -425,10 +455,15 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
           key={row.name}
           role="group"
         >
-          <span>{row.name}</span>
+          <span>
+            {row.name}
+            <span className="oct-row-detail">{row.meaning}</span>
+          </span>
           <span>
             {row.value}
-            <span className="model-role__source">{row.source}</span>
+            {row.source === undefined ? null : (
+              <span className="model-role__source">{row.source}</span>
+            )}
           </span>
         </div>
       ));
@@ -444,28 +479,26 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
     const reviewFlowsDetailId = `${flowsHeadingId}-review-flows`;
     const defaultFlowDetailId = `${flowsHeadingId}-default-flow`;
     const reviewFlowsDetail =
-      !off && props.projectReviewFlowsOff ? "This Project has review flows off." : undefined;
+      !off && props.projectReviewFlowsOff
+        ? "This Project has review flows off."
+        : REVIEW_FLOWS_MEANING;
     const defaultFlowDetail =
       document.flows.length === 0
-        ? "Settings has no review flows."
+        ? "No review flows are made yet. They are made in Settings."
         : gone
           ? `No flow is named “${stored}” any more, so ${settingsDefaultLabel} is used.`
-          : undefined;
+          : DEFAULT_FLOW_MEANING;
     return (
       <>
         <div className="coordinator-model-routing__row">
           <span>
             Review flows
-            {reviewFlowsDetail === undefined ? null : (
-              <span className="oct-row-detail" id={reviewFlowsDetailId}>
-                {reviewFlowsDetail}
-              </span>
-            )}
+            <span className="oct-row-detail" id={reviewFlowsDetailId}>
+              {reviewFlowsDetail}
+            </span>
           </span>
           <OctantSelectField
-            {...(reviewFlowsDetail === undefined
-              ? {}
-              : { "aria-describedby": reviewFlowsDetailId })}
+            aria-describedby={reviewFlowsDetailId}
             aria-label="Review flows for this coordinator"
             className="coordinator-model-routing__choice"
             disabled={saving}
@@ -485,16 +518,12 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
         <div className="coordinator-model-routing__row">
           <span>
             Default flow
-            {defaultFlowDetail === undefined ? null : (
-              <span className="oct-row-detail" id={defaultFlowDetailId}>
-                {defaultFlowDetail}
-              </span>
-            )}
+            <span className="oct-row-detail" id={defaultFlowDetailId}>
+              {defaultFlowDetail}
+            </span>
           </span>
           <OctantSelectField
-            {...(defaultFlowDetail === undefined
-              ? {}
-              : { "aria-describedby": defaultFlowDetailId })}
+            aria-describedby={defaultFlowDetailId}
             aria-label="Default flow for this coordinator"
             className="coordinator-model-routing__choice"
             disabled={saving || document.flows.length === 0}
@@ -561,6 +590,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
               <h3 className="coordinator-model-routing__heading" id={rolesHeadingId}>
                 Model roles
               </h3>
+              {noBuilder()}
               {roles()}
             </section>
             <section
