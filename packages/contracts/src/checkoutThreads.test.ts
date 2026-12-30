@@ -1678,6 +1678,20 @@ describe("Code managed thread creation contracts", () => {
       expectedVersion: 2,
     });
 
+    const scopeCommand = (fields: object) =>
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        ...fields,
+      });
+    const places = { projectIds: [ids.project], folders: [] };
+    expect(scopeCommand({ places })).toMatchObject({ places });
+    // The host writes entry ids and dates, so a client cannot name them.
+    expect(() => scopeCommand({ places: { ...places, removed: [] } })).toThrow();
+    expect(() => scopeCommand({ places: { projectIds: [ids.project, ids.project] } })).toThrow();
+    expect(() => scopeCommand({ places, previewDigest: "seen" })).toThrow();
+
     expect(() => codeContracts.decodeCoordinatorDoneWhen({ items: [] })).toThrow();
     expect(() =>
       codeContracts.decodeCoordinatorDoneWhen({

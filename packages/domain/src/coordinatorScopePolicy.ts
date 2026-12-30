@@ -1,4 +1,9 @@
-import type { CoordinatorScope } from "@octant/contracts";
+import {
+  MAX_COORDINATOR_SCOPE_REMOVED,
+  type CoordinatorPlaces,
+  type CoordinatorScope,
+  type CoordinatorScopeProject,
+} from "@octant/contracts";
 
 /**
  * Where a coordinator may send work (docs/design/coordinator-threads.md,
@@ -49,6 +54,78 @@ export type CoordinatorDestinationDecision =
       readonly projectId: string;
     }
   | { readonly status: "folder-gone" };
+
+/** Whether a set of places holds a destination. The home Project itself always does. */
+export function placesHold(
+  homeProjectId: string,
+  places: CoordinatorPlaces,
+  destination: { readonly projectId: string; readonly folderId?: string | undefined },
+): boolean {
+  const projectId = String(destination.projectId);
+  return (
+    (projectId === String(homeProjectId) || places.projectIds.some((id) => id === projectId)) &&
+    (destination.folderId === undefined ||
+      places.folders.some(
+        (folder) =>
+          String(folder.projectId) === projectId &&
+          String(folder.folderId) === destination.folderId,
+      ))
+  );
+}
+
+/** The places a coordinator's record holds now, the way a person names them. */
+export function coordinatorPlaces(scope: CoordinatorScope | undefined): CoordinatorPlaces {
+  return {
+    projectIds: (scope?.projects ?? []).map((entry) => entry.projectId),
+    folders: scope?.folders ?? [],
+  };
+}
+
+/**
+ * The record after a person saves their places. A Project that stays keeps its
+ * entry. One that is added gets a new entry, also when it was removed before,
+ * so nothing queued under the old one counts as approved. A removed Project
+ * stays on record while there is room: one with an open worker is kept before
+ * one without, and then the newest.
+ */
+export function nextCoordinatorScope(input: {
+  readonly current: CoordinatorScope | undefined;
+  readonly places: CoordinatorPlaces;
+  readonly newEntryId: () => CoordinatorScopeProject["entryId"];
+  readonly now: CoordinatorScopeProject["addedAt"];
+  readonly openWorkerProjectIds: ReadonlyArray<string>;
+}): CoordinatorScope | undefined {
+  const { current, places } = input;
+  const before = current?.projects ?? [];
+  const wanted = new Set(places.projectIds.map(String));
+  const projects = places.projectIds.map(
+    (projectId) =>
+      before.find((entry) => entry.projectId === projectId) ?? {
+        projectId,
+        entryId: input.newEntryId(),
+        addedAt: input.now,
+      },
+  );
+  const removed = [
+    ...(current?.removed ?? []).filter((entry) => !wanted.has(String(entry.projectId))),
+    ...before
+      .filter((entry) => !wanted.has(String(entry.projectId)))
+      .map(({ projectId, entryId }) => ({ projectId, entryId, removedAt: input.now })),
+  ];
+  const busy = new Set(input.openWorkerProjectIds.map(String));
+  while (removed.length > MAX_COORDINATOR_SCOPE_REMOVED) {
+    const idle = removed.findIndex((entry) => !busy.has(String(entry.projectId)));
+    removed.splice(Math.max(idle, 0), 1);
+  }
+  if (projects.length === 0 && places.folders.length === 0 && removed.length === 0) {
+    return undefined;
+  }
+  return {
+    projects,
+    ...(places.folders.length === 0 ? {} : { folders: places.folders }),
+    ...(removed.length === 0 ? {} : { removed }),
+  };
+}
 
 /** Whether a person lets this coordinator work outside its home Project now. */
 export function coordinatorSpansProjects(place: CoordinatorPlace): boolean {

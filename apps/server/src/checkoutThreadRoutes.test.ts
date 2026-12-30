@@ -1195,6 +1195,47 @@ describe("Code routes", () => {
     );
   });
 
+  it.each([
+    { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places: { projectIds: [], folders: [] } },
+    { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change: { kind: "stop" } },
+  ])("lets only the host's person send $kind", async (command) => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated" }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
+    const send = (device?: object) => {
+      const sent = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...command, threadId, expectedVersion: 1 }),
+      });
+      if (device === undefined) return route(sent);
+      bindPrincipalRouteContext(sent, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000942" as never,
+          ...device,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return route(sent);
+    };
+    for (const device of [
+      {},
+      { admittedBy: "hub-roster" },
+      { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      expect((await send(device))?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+    expect((await send())?.status).toBe(200);
+    expect((await send({ admittedBy: "host-person" }))?.status).toBe(200);
+  });
+
   it("lets only a local window or a device its person paired at Full unlink a pull request from a thread", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

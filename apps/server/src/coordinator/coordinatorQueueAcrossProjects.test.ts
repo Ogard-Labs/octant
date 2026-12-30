@@ -161,20 +161,24 @@ describe("work queued for another Project", () => {
     expect(creations(h)).toEqual([]);
   });
 
-  it("holds approved work the person removed the Project from, also after adding it again", async () => {
-    const h = host();
-    await queue(h, true);
-    settle(h, HOME_WORKER);
+  it("hands approved work back once its Project left the scope, also after adding it again", async () => {
     for (const scope of [AWAY_REMOVED, { projects: [scopeEntry(AWAY, ELSEWHERE)] }]) {
+      const h = host();
+      const id = await queue(h, true);
+      settle(h, HOME_WORKER);
       setScope(h, scope);
       h.restart();
       await h.coordinator().sweep();
+      await h.coordinator().sweep();
       expect(creations(h)).toEqual([]);
-      expect(stagedNode(h)?.waitingReason?.message).toContain("scope");
+      expect(h.planner().assignmentProposal(id)).toMatchObject({
+        status: "pending",
+        held: { reason: expect.stringContaining("scope") },
+      });
     }
   });
 
-  it("holds approved work when the scope changes as its worker is made", async () => {
+  it("hands approved work back when the scope changes as its worker is made", async () => {
     const h = host();
     const id = await queue(h, true);
     settle(h, HOME_WORKER);
@@ -182,8 +186,10 @@ describe("work queued for another Project", () => {
     await h.coordinator().sweep();
     await h.coordinator().sweep();
     expect(h.base.threads.has(id)).toBe(false);
-    expect(h.planner().assignmentProposal(id)?.status).toBe("queued");
-    expect(stagedNode(h)?.waitingReason?.message).toContain("scope");
+    expect(h.planner().assignmentProposal(id)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("scope") },
+    });
   });
 
   it("waits for room under the other Project's spend ceiling", async () => {

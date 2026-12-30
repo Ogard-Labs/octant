@@ -503,6 +503,46 @@ export class CodePlannerService {
     this.#confirmQueuedProposal(projected.proposal, projected.proposalVersion, threadId);
   }
 
+  /**
+   * Holds a proposal because the person took its place out of the coordinator's
+   * scope or stopped the coordinator. An approval that had not started is
+   * taken back, so the work needs a fresh decision. Host-only, inside the unit
+   * that saves the person's change. Answers false when the proposal is
+   * decided, started or being created.
+   */
+  holdForReview(proposalId: string, reason: string, actor: EventActor | undefined): boolean {
+    const projected = readCodePlannerProposal(
+      this.#persistence.connection,
+      decodeCodePlannerProposalId(proposalId),
+    );
+    const proposal = projected?.proposal;
+    if (
+      projected === undefined ||
+      proposal === undefined ||
+      this.#creating.has(String(proposal.id)) ||
+      (proposal.status !== "queued" && proposal.status !== "pending") ||
+      proposal.creationAttempt?.status === "creating"
+    ) {
+      return false;
+    }
+    const {
+      stagedStartId: _staged,
+      waitingFor: _waiting,
+      resolvedAt: _resolved,
+      ...undecided
+    } = { stagedStartId: undefined, waitingFor: undefined, resolvedAt: undefined, ...proposal };
+    this.#appendProposal(
+      decodeCodePlannerWorkProposal({
+        ...undecided,
+        status: "pending",
+        held: { heldAt: this.#clock(), reason: reason.slice(0, 240) },
+      }),
+      projected.proposalVersion,
+      actor ?? { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
+    );
+    return true;
+  }
+
   proposeForCoordinator(
     coordinatorThreadId: ThreadId,
     draftInput: { readonly title: string; readonly intent: string },

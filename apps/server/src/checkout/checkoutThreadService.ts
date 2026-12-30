@@ -25,6 +25,8 @@ import type { ExternalLinkedWorktreeStore } from "./externalLinkedWorktreeStore"
 import { sameHostPath } from "./hostPaths";
 import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
+import type { CoordinatorChange, CoordinatorScope } from "@octant/contracts";
+import type { CoordinatorChangePlan } from "../coordinator/coordinatorService";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeImageGenerationScopeId,
@@ -1204,6 +1206,15 @@ export interface CheckoutThreadServiceOptions {
    * either.
    */
   readonly queuedCoordinatorStarts?: (threadId: string) => "approved" | "own" | undefined;
+  /**
+   * What a scope change or Stop coordinating does to work already given out.
+   * Absent, no scope can be set and Stop touches the thread alone.
+   */
+  readonly coordinatorChangePlan?: (
+    windowId: WindowId,
+    coordinator: ThreadWithCheckout,
+    change: CoordinatorChange,
+  ) => CoordinatorChangePlan;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1780,6 +1791,7 @@ type CoordinatorEdit = CommandOf<
   | typeof THREAD_COMMAND.checkout.setCoordinatorBounds
   | typeof THREAD_COMMAND.checkout.setCoordinatorChoices
   | typeof THREAD_COMMAND.checkout.setCoordinatorDoneWhen
+  | typeof THREAD_COMMAND.checkout.setCoordinatorScope
   | typeof THREAD_COMMAND.checkout.setMessageWake
   | typeof THREAD_COMMAND.checkout.setCoordinatorWake
 >;
@@ -1974,6 +1986,7 @@ export class CheckoutThreadService {
   readonly #unfinishedWork: ((threadId: string) => ThreadUnfinishedWork | undefined) | undefined;
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
   readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
+  readonly #coordinatorChangePlan: CheckoutThreadServiceOptions["coordinatorChangePlan"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2092,6 +2105,7 @@ export class CheckoutThreadService {
     this.#unfinishedWork = options.unfinishedWork;
     this.#openFollowUps = options.openFollowUps;
     this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
+    this.#coordinatorChangePlan = options.coordinatorChangePlan;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -4338,6 +4352,15 @@ export class CheckoutThreadService {
         );
       }
       if (
+        (command.kind === THREAD_COMMAND.checkout.setCoordinatorScope ||
+          command.kind === THREAD_COMMAND.checkout.previewCoordinatorChange) &&
+        (isRoutineHostScope(authenticatedWindowId) ||
+          actor?.kind === "agent" ||
+          actor?.kind === "system")
+      ) {
+        throw this.#failure("unauthorized", "Only a person can change where a coordinator works.");
+      }
+      if (
         command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices &&
         (isRoutineHostScope(authenticatedWindowId) ||
           actor?.kind === "agent" ||
@@ -4425,10 +4448,14 @@ export class CheckoutThreadService {
           return this.#cancelUsageResume(current, command, actor);
         case THREAD_COMMAND.checkout.rebindCheckout:
           return await this.#rebindCheckout(authenticatedWindowId, current, command, actor);
+        case THREAD_COMMAND.checkout.previewCoordinatorChange:
+          return this.#planCoordinatorChange(authenticatedWindowId, current, command.change)
+            .preview;
         case THREAD_COMMAND.checkout.setCoordinator:
         case THREAD_COMMAND.checkout.setCoordinatorBounds:
         case THREAD_COMMAND.checkout.setCoordinatorChoices:
         case THREAD_COMMAND.checkout.setCoordinatorDoneWhen:
+        case THREAD_COMMAND.checkout.setCoordinatorScope:
         case THREAD_COMMAND.checkout.setMessageWake:
         case THREAD_COMMAND.checkout.setCoordinatorWake:
           return this.#updateCoordinator(authenticatedWindowId, current, command, actor);
@@ -6474,7 +6501,30 @@ export class CheckoutThreadService {
     actor: EventActor | undefined,
   ): CheckoutThreadCommandResult {
     const updatedAt = decodeTimestamp(this.#clock());
-    const next = this.#coordinatorSwitches(current, command, updatedAt);
+    const change: CoordinatorChange | undefined =
+      command.kind === THREAD_COMMAND.checkout.setCoordinatorScope
+        ? { kind: "scope", places: command.places }
+        : command.kind === THREAD_COMMAND.checkout.setCoordinator &&
+            !command.coordinator &&
+            current.coordinator === true &&
+            this.#coordinatorChangePlan !== undefined
+          ? { kind: "stop" }
+          : undefined;
+    const plan =
+      change === undefined
+        ? undefined
+        : this.#planCoordinatorChange(authenticatedWindowId, current, change);
+    // A save acts only on what the person saw. A Stop from a client that shows
+    // no preview works as it always did.
+    const seen = "previewDigest" in command ? command.previewDigest : undefined;
+    if (
+      plan !== undefined &&
+      seen !== plan.preview.digest &&
+      (seen !== undefined || (change?.kind === "scope" && plan.preview.effects.length > 0))
+    ) {
+      throw this.#failure("stale", "What this change affects is different now. Review it again.");
+    }
+    const next = this.#coordinatorSwitches(current, command, updatedAt, plan?.scope);
     // Setting the role to what it already is changes nothing: appending
     // the unchanged record at the next version would disagree with its
     // own version and fail in the projection.
@@ -6496,11 +6546,39 @@ export class CheckoutThreadService {
         },
         actor,
       );
+      plan?.apply(actor);
     });
     return {
       kind: "thread-updated",
       thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
     };
+  }
+
+  #planCoordinatorChange(
+    authenticatedWindowId: WindowId,
+    current: ThreadWithCheckout,
+    change: CoordinatorChange,
+  ): Extract<CoordinatorChangePlan, { readonly status: "ready" }> {
+    if (current.coordinator !== true) {
+      throw this.#failure("invalid", "This thread is not a coordinator.");
+    }
+    if (change.kind === "scope") {
+      const unavailable = coordinatorChoicesUnavailable({
+        coordinator: true,
+        projectConversation:
+          projectConversationId(this.#persistence.journal, current.projectId) === current.id,
+        designatedPlanner: this.#isDesignatedPlanner(current),
+      });
+      if (unavailable !== undefined) {
+        throw this.#failure("invalid", "This coordinator stays with its own Project.");
+      }
+    }
+    const plan = this.#coordinatorChangePlan?.(authenticatedWindowId, current, change);
+    if (plan === undefined) {
+      throw this.#failure("unavailable", "Coordinators cannot be changed on this host.");
+    }
+    if (plan.status === "refused") throw this.#failure("invalid", plan.message);
+    return plan;
   }
 
   /**
@@ -8468,6 +8546,7 @@ export class CheckoutThreadService {
     current: ThreadWithCheckout,
     command: CoordinatorEdit,
     updatedAt: UtcTimestamp,
+    scope: CoordinatorScope | undefined,
   ): ThreadWithCheckout {
     // Every field of the role stays as it is unless a command names it, so a
     // field added to the role is never lost by a command that predates it.
@@ -8497,6 +8576,11 @@ export class CheckoutThreadService {
       const choices = storedCoordinatorChoices(command.choices);
       if (isDeepStrictEqual(current.coordinatorChoices, choices)) return current;
       return edited({ coordinatorChoices: choices });
+    }
+    if (command.kind === THREAD_COMMAND.checkout.setCoordinatorScope) {
+      return isDeepStrictEqual(current.coordinatorScope, scope)
+        ? current
+        : edited({ coordinatorScope: scope });
     }
     if (command.kind === THREAD_COMMAND.checkout.setCoordinatorBounds) {
       if (current.coordinator !== true) {

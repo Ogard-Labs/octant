@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { MAX_COORDINATOR_SCOPE_REMOVED } from "@octant/contracts";
 import {
+  coordinatorPlaces,
   coordinatorRuleProjects,
   coordinatorScopeProjects,
   coordinatorSpansProjects,
   decideCoordinatorDestination,
+  nextCoordinatorScope,
+  placesHold,
   workerBelongsToCoordinator,
   type CoordinatorPlace,
   type CoordinatorScopeProjectFacts,
@@ -109,6 +113,64 @@ describe("coordinator destinations", () => {
       status: "out-of-scope",
     });
     expect(coordinatorSpansProjects(withFolder)).toBe(false);
+  });
+});
+
+describe("the record after a person saves their places", () => {
+  const id = (group: string, n: number) =>
+    `${group}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const next = (current: unknown, projectIds: string[], open: string[] = []) => {
+    let entries = 0;
+    return nextCoordinatorScope({
+      current: current as never,
+      places: { projectIds, folders: [] } as never,
+      newEntryId: () => id("9", (entries += 1)) as never,
+      now: at as never,
+      openWorkerProjectIds: open,
+    });
+  };
+
+  it("keeps an entry that stays, and gives one that comes back a new one", () => {
+    const first = next(undefined, [AWAY]);
+    expect(next(first, [AWAY, THIRD])?.projects[0]).toEqual(first?.projects[0]);
+    const removed = { projects: [], removed: [{ projectId: AWAY, entryId: ENTRY, removedAt: at }] };
+    expect(next(removed, [AWAY])).toEqual({
+      projects: [{ projectId: AWAY, entryId: id("9", 1), addedAt: at }],
+    });
+  });
+
+  it("is left out with nothing in it, and names no Project at once in scope and removed", () => {
+    expect(next(undefined, [])).toBeUndefined();
+    expect(next(next(undefined, [AWAY]), [])).toMatchObject({
+      projects: [],
+      removed: [{ projectId: AWAY }],
+    });
+  });
+
+  it("forgets the oldest removed Project first, but not one with an open worker", () => {
+    const removed = Array.from({ length: MAX_COORDINATOR_SCOPE_REMOVED }, (_, n) => ({
+      projectId: id("4", n),
+      entryId: id("5", n),
+      removedAt: at,
+    }));
+    const current = { ...next(undefined, [AWAY]), removed };
+    const after = next(current, [], [id("4", 0)])?.removed?.map((entry) => String(entry.projectId));
+    expect(after).toHaveLength(MAX_COORDINATOR_SCOPE_REMOVED);
+    expect(after).toContain(id("4", 0));
+    expect(after).not.toContain(id("4", 1));
+    expect(after?.at(-1)).toBe(AWAY);
+  });
+
+  it("holds a folder only beside its own Project", () => {
+    const places = {
+      projectIds: [AWAY],
+      folders: [{ projectId: AWAY, folderId: FOLDER }],
+    } as never;
+    expect(placesHold(HOME, places, { projectId: HOME })).toBe(true);
+    expect(placesHold(HOME, places, { projectId: AWAY, folderId: FOLDER })).toBe(true);
+    expect(placesHold(HOME, places, { projectId: HOME, folderId: FOLDER })).toBe(false);
+    expect(placesHold(HOME, places, { projectId: THIRD })).toBe(false);
+    expect(coordinatorPlaces(undefined)).toEqual({ projectIds: [], folders: [] });
   });
 });
 

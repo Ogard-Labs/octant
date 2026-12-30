@@ -3814,6 +3814,14 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
         (threadId) => queuedStartsStanding(coordinatorStagedStarts.openFor(threadId)),
+        (windowId, coordinator, change) =>
+          coordinatorService.planChange({
+            coordinator,
+            change,
+            canRead: (projectId) =>
+              canAccessCheckoutProject(windowId, projectId) ||
+              personReadsScopedWorker(windowId, projectId),
+          }),
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;
@@ -4549,6 +4557,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             };
       },
       readAssignmentProposal: (id) => codePlannerService.assignmentProposal(id),
+      holdProposal: (proposalId, reason, actor) =>
+        codePlannerService.holdForReview(proposalId, reason, actor),
+      inUnit: (body) => persistence.journal.transaction(body),
       proposalStarted: (proposalId, workerThreadId) =>
         codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
       readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),

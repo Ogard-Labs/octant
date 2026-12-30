@@ -165,6 +165,8 @@ export const WIRE_THREAD_COMMAND = {
     setCoordinatorBounds: `set-${checkout}-coordinator-bounds`,
     setCoordinatorChoices: `set-${checkout}-coordinator-choices`,
     setCoordinatorDoneWhen: `set-${checkout}-coordinator-done-when`,
+    setCoordinatorScope: `set-${checkout}-coordinator-scope`,
+    previewCoordinatorChange: `preview-${checkout}-coordinator-change`,
     selectFolder: `select-${checkout}-folder`,
     readRepositories: `read-${checkout}-repositories`,
     selectRepository: `select-${checkout}-repository`,

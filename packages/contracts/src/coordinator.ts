@@ -194,6 +194,68 @@ export const CoordinatorScope = Schema.Struct({
 export type CoordinatorScope = typeof CoordinatorScope.Type;
 
 /**
+ * Where the person wants a coordinator to work beside its home Project's main
+ * folder. The host writes the entry ids, the dates and the removed Projects.
+ */
+export const CoordinatorPlaces = Schema.Struct({
+  projectIds: Schema.Array(ProjectId).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_PROJECTS),
+    Schema.makeFilter((ids) => new Set(ids).size === ids.length, {
+      message: "A Project may be named once.",
+    }),
+  ),
+  folders: Schema.Array(CoordinatorScopeFolder).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_FOLDERS),
+    Schema.makeFilter(
+      (folders) => new Set(folders.map((entry) => entry.folderId)).size === folders.length,
+      { message: "A folder may be named once." },
+    ),
+  ),
+});
+export type CoordinatorPlaces = typeof CoordinatorPlaces.Type;
+
+/** A change to a coordinator that can reach work already given out. */
+export const CoordinatorChange = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("scope"), places: CoordinatorPlaces }),
+  Schema.Struct({ kind: Schema.Literal("stop") }),
+]);
+export type CoordinatorChange = typeof CoordinatorChange.Type;
+
+/** SHA-256 of the change and what it reaches, so a save acts on what the person saw. */
+export const CoordinatorChangeDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
+/** One piece of work a change reaches, and what happens to it. */
+export const CoordinatorChangeEffect = Schema.Struct({
+  kind: Schema.Literals([
+    /** A running worker goes on, outside the scope or without its coordinator. */
+    "worker-goes-on",
+    /** A start the person approved goes back to its proposal, on hold. */
+    "approval-held",
+    /** A proposal waiting for the person is put on hold. */
+    "proposal-held",
+    /** A start the coordinator queued on its own is cancelled. */
+    "start-cancelled",
+    /** A Done when item stays unmet while its worker is out of scope. */
+    "done-when-unmet",
+    /** The Done when condition goes with the role. */
+    "done-when-cleared",
+  ]),
+  projectId: ProjectId,
+  /** The worker's thread, the proposal, the queued start or the coordinator. */
+  subjectId: AggregateId,
+  /** Left out where the viewer may not read that Project. */
+  title: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+});
+export type CoordinatorChangeEffect = typeof CoordinatorChangeEffect.Type;
+
+export const CoordinatorChangePreviewed = Schema.Struct({
+  kind: Schema.Literal("coordinator-change-previewed"),
+  digest: CoordinatorChangeDigest,
+  effects: Schema.Array(CoordinatorChangeEffect),
+});
+export type CoordinatorChangePreviewed = typeof CoordinatorChangePreviewed.Type;
+
+/**
  * One model role as a coordinator keeps it for itself: the role's models in
  * order with their reasoning levels, and the role's two choices. It has the
  * fields of a role's list in Settings that a person edits per role, so the

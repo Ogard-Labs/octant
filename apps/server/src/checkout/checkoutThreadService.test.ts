@@ -7293,6 +7293,59 @@ describe("CheckoutThreadService commands", () => {
       ).rejects.toMatchObject(refused);
     });
 
+    it("is changed only by a person, and only on a coordinator", async () => {
+      const commands = [
+        {
+          kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+          places: { projectIds: [], folders: [] },
+        },
+        { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change: { kind: "stop" } },
+      ].map((command) => ({ ...command, threadId: ids.thread, expectedVersion: 1 }));
+      const actorId = "00000000-0000-4000-8000-0000000010f1" as never;
+      for (const command of commands) {
+        const fixture = serviceFixture({ threads: [scoped()] });
+        for (const [windowId, actor] of [
+          [ROUTINE_HOST_SCOPE_ID, undefined],
+          [ids.window, { kind: "system", actorId }],
+          [
+            ids.window,
+            { kind: "agent", actorId, providerInstanceId: ids.provider, threadId: ids.thread },
+          ],
+        ] as const) {
+          await expect(
+            fixture.service.execute(windowId, command as never, undefined, { actor } as never),
+          ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+        }
+        await expect(
+          serviceFixture().service.execute(ids.window, command as never),
+        ).rejects.toMatchObject({ failure: { message: "This thread is not a coordinator." } });
+        expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      }
+
+      // One that belongs to its Project stays there.
+      const planner = serviceFixture({ threads: [scoped()] });
+      Object.assign(planner.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
+      const conversation = serviceFixture({ threads: [scoped()] });
+      conversation.persistence.journal.replayAggregate.mockImplementation(((query: {
+        readonly aggregateType: string;
+      }) =>
+        query.aggregateType === "code-project-conversation"
+          ? [
+              {
+                eventName: "checkout.project-conversation-bound@1",
+                payload: { projectId: ids.project, threadId: ids.thread },
+              },
+            ]
+          : []) as never);
+      for (const fixture of [planner, conversation]) {
+        await expect(
+          fixture.service.execute(ids.window, commands[0] as never),
+        ).rejects.toMatchObject({
+          failure: { message: "This coordinator stays with its own Project." },
+        });
+      }
+    });
+
     it("drops it with the role at Stop coordinating", async () => {
       const fixture = serviceFixture({ threads: [scoped()] });
       await fixture.service.execute(ids.window, {

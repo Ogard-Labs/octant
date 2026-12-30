@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
+  AggregateId,
   decodeAgentMessageSent,
   decodeCheckoutThreadCommand,
   decodeThreadId,
@@ -21,6 +23,11 @@ import {
   type ThreadId,
   type CoordinatorAutomaticRoutingRecord,
   type CoordinatorBounds,
+  type CoordinatorChange,
+  type CoordinatorChangeEffect,
+  type CoordinatorChangePreviewed,
+  type CoordinatorPlaces,
+  type CoordinatorScope,
   type CoordinatorDoneWhen,
   type CoordinatorDoneWhenConditionEvidence,
   type CoordinatorFallbackCommand,
@@ -52,6 +59,7 @@ import {
   type WindowId,
   type WorkerWake,
 } from "@octant/contracts";
+import { Schema } from "effect";
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
 import {
@@ -67,7 +75,10 @@ import {
   coordinatorNoticeFor,
   coordinatorProjectClosed,
   coordinatorRuleProjects,
+  coordinatorPlaces,
   coordinatorScopeProjects,
+  nextCoordinatorScope,
+  placesHold,
   coordinatorSpansProjects,
   coordinatorStartingFor,
   crossProjectThreadsOpen,
@@ -397,6 +408,17 @@ export interface CoordinatorServicePorts {
   ) =>
     | { readonly status: "proposed"; readonly proposalId: string }
     | { readonly status: "refused"; readonly message: string };
+  /**
+   * Puts a proposal on hold for the person, and takes one they approved back
+   * to undecided. Answers false when it is decided, started or starting.
+   */
+  readonly holdProposal?: (
+    proposalId: string,
+    reason: string,
+    actor: EventActor | undefined,
+  ) => boolean;
+  /** Runs several journal writes as one unit. Absent, each stands alone. */
+  readonly inUnit?: (body: () => void) => void;
   /** Start, wake, and hop counts in host storage, so a restart keeps the bounds. */
   readonly counts: CoordinatorCounts;
   /** The journal record of each wake, so a restart finds one that never started its turn. */
@@ -510,6 +532,22 @@ function isOwnWorker(
 ): thread is ThreadWithCheckout {
   return thread !== undefined && workerBelongsToCoordinator(thread, coordinator);
 }
+
+const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
+const REMOVED_REASON = "You removed this place from the coordinator before the work started.";
+const STOPPED_REASON = "You stopped the coordinator before the work started.";
+
+/** What a scope change or a Stop does, worked out before anything is written. */
+export type CoordinatorChangePlan =
+  | { readonly status: "refused"; readonly message: string }
+  | {
+      readonly status: "ready";
+      /** The record to save; nothing when the coordinator works at home alone. */
+      readonly scope: CoordinatorScope | undefined;
+      readonly preview: CoordinatorChangePreviewed;
+      /** Holds and cancels the queued work, in the unit that saves the thread. */
+      readonly apply: (actor: EventActor | undefined) => void;
+    };
 
 /** Why an item of a done-when condition cannot count from where its thread is. */
 const DONE_WHEN_PLACE_REASON = {
@@ -3322,6 +3360,8 @@ export class CoordinatorService {
       return;
     }
     const threadId = String(thread.id);
+    // Making it a coordinator again before the next sweep brings no wake back.
+    if (!this.#readsAsCoordinator(thread)) this.#owedWakes.settle(threadId);
     for (const escalation of this.#ports.escalations?.open() ?? []) {
       if (escalation.workerThreadId !== threadId && escalation.coordinatorThreadId !== threadId)
         continue;
@@ -5382,7 +5422,9 @@ export class CoordinatorService {
     const allOwnWorkers = this.#ports
       .readThreads()
       .filter((thread) => String(thread.coordinatorThreadId) === String(coordinator.id));
-    const stagedHistory = this.#historyStagedFor(coordinatorThreadId);
+    const stagedHistory = this.#historyStagedFor(coordinatorThreadId).filter(
+      (item) => !this.#supersededStaged(item),
+    );
     const referencedArchivedIds = new Set<string>();
     for (const staged of stagedHistory) {
       for (const depId of staged.after) referencedArchivedIds.add(depId);
@@ -5738,6 +5780,197 @@ export class CoordinatorService {
     return canViewProject === undefined
       ? snapshot
       : redactCoordinatorGraphForViewer(snapshot, canViewProject, hiddenWorkerIds);
+  }
+
+  /**
+   * What a person's change to the scope, or their Stop, does to work already
+   * given out. The preview and the save both ask here. Nothing is written until
+   * the save calls `apply`, and nothing runs in between.
+   */
+  planChange(input: {
+    readonly coordinator: ThreadWithCheckout;
+    readonly change: CoordinatorChange;
+    /** Whether the person's window may read facts of a Project. */
+    readonly canRead: (projectId: ProjectId) => boolean;
+  }): CoordinatorChangePlan {
+    const { coordinator, change, canRead } = input;
+    const coordinatorId = String(coordinator.id);
+    const openWorkers = this.#openWorkers(coordinator).filter((worker) =>
+      isOwnWorker(worker, coordinator),
+    );
+    let scope: CoordinatorScope | undefined;
+    if (change.kind === "scope") {
+      scope = nextCoordinatorScope({
+        current: coordinator.coordinatorScope,
+        places: change.places,
+        newEntryId: () => decodeAggregateId(this.#ports.uuid()),
+        now: decodeUtcTimestamp(new Date(this.#ports.now()).toISOString()),
+        openWorkerProjectIds: openWorkers.map((worker) => String(worker.projectId)),
+      });
+      const message = this.#scopeRefusal(coordinator, change.places, scope, openWorkers, canRead);
+      if (message !== undefined) return { status: "refused", message };
+    }
+    const keeps = (projectId: string, folderId?: string) =>
+      change.kind === "scope" &&
+      placesHold(String(coordinator.projectId), change.places, { projectId, folderId });
+    const effects: CoordinatorChangeEffect[] = [];
+    const add = (
+      kind: CoordinatorChangeEffect["kind"],
+      projectId: ProjectId | string,
+      subjectId: string,
+      title: string | undefined,
+    ) => {
+      const shown = canRead(projectId as ProjectId) ? optionalBoundedText(title, 256) : undefined;
+      effects.push({
+        kind,
+        projectId: projectId as ProjectId,
+        subjectId: decodeAggregateId(subjectId),
+        ...(shown === undefined ? {} : { title: shown }),
+      });
+    };
+    // A Project already out of scope is not reached a second time.
+    const now = new Set(coordinatorScopeProjects(coordinator));
+    const leaves = (projectId: string) => now.has(projectId) && !keeps(projectId);
+    for (const worker of openWorkers) {
+      if (change.kind === "stop" || leaves(String(worker.projectId))) {
+        add("worker-goes-on", worker.projectId, String(worker.id), worker.title);
+      }
+    }
+    const reason = change.kind === "stop" ? STOPPED_REASON : REMOVED_REASON;
+    const writes: Array<(actor: EventActor | undefined) => void> = [];
+    for (const item of this.#openStagedFor(coordinatorId)) {
+      if (keeps(item.projectId, item.call.workingFolderId)) continue;
+      // Work whose worker is made, or being made now, is settled by the start
+      // itself: the last look before the worker is recorded refuses it.
+      if (
+        this.#dispatchingStaged.has(item.stagedStartId) ||
+        (item.assignmentId !== undefined && this.#ports.readThread(item.assignmentId) !== undefined)
+      ) {
+        continue;
+      }
+      const approved = item.approvedFromProposal === true;
+      add(
+        approved ? "approval-held" : "start-cancelled",
+        item.projectId,
+        approved ? (item.assignmentId ?? item.stagedStartId) : item.stagedStartId,
+        item.call.title,
+      );
+      writes.push((actor) => {
+        if (this.#returnApproved(item, reason, actor)) return;
+        this.#settleStagedStart(coordinatorId, item.stagedStartId, "cancelled", { reason });
+      });
+    }
+    for (const { proposal } of this.#ownProposals(coordinator)) {
+      const place = this.#placeOfProposal(proposal);
+      const home = String(proposal.projectId) === String(coordinator.projectId);
+      if (
+        proposal.status !== "pending" ||
+        proposal.held !== undefined ||
+        proposal.creationAttempt?.status === "creating" ||
+        (change.kind === "stop" && home) ||
+        (place === "folder-gone"
+          ? keeps(String(proposal.projectId))
+          : keeps(String(place.projectId), place.folderId))
+      ) {
+        continue;
+      }
+      add("proposal-held", proposal.projectId, String(proposal.id), proposal.title);
+      writes.push((actor) => {
+        this.#ports.holdProposal?.(String(proposal.id), reason, actor);
+      });
+    }
+    const items = coordinator.coordinatorDoneWhen?.items ?? [];
+    if (change.kind === "stop") {
+      if (items.length > 0) {
+        add("done-when-cleared", coordinator.projectId, coordinatorId, undefined);
+      }
+    } else {
+      for (const item of items) {
+        const worker =
+          item.kind === "thread-done"
+            ? this.#ports.readThread(String(item.threadId))
+            : this.#matchingWorkerPullRequest(coordinator, item)?.worker;
+        if (isOwnWorker(worker, coordinator) && leaves(String(worker.projectId))) {
+          add("done-when-unmet", worker.projectId, String(worker.id), worker.title);
+        }
+      }
+    }
+    const digest = createHash("sha256")
+      .update(
+        JSON.stringify([
+          change,
+          effects.map(({ kind, projectId, subjectId }) => [kind, projectId, subjectId]),
+        ]),
+      )
+      .digest("hex");
+    return {
+      status: "ready",
+      scope,
+      preview: { kind: "coordinator-change-previewed", digest, effects },
+      apply: (actor) => {
+        for (const write of writes) write(actor);
+      },
+    };
+  }
+
+  /**
+   * Why the person cannot save these places. Only what they add is checked. A
+   * place that closed since is refused each time it is used, and it never keeps
+   * them from taking another place out.
+   */
+  #scopeRefusal(
+    coordinator: ThreadWithCheckout,
+    places: CoordinatorPlaces,
+    scope: CoordinatorScope | undefined,
+    openWorkers: ReadonlyArray<ThreadWithCheckout>,
+    canRead: (projectId: ProjectId) => boolean,
+  ): string | undefined {
+    const before = coordinatorPlaces(coordinator.coordinatorScope);
+    if (places.projectIds.some((id) => String(id) === String(coordinator.projectId))) {
+      return "The home Project is always part of the scope.";
+    }
+    const held = new Set(before.projectIds.map(String));
+    const added = places.projectIds.filter((id) => !held.has(String(id)));
+    for (const projectId of added) {
+      const facts = canRead(projectId) ? this.#scopeProjectFacts(projectId) : undefined;
+      const closed = coordinatorProjectClosed(facts);
+      if (closed === "project-unavailable") {
+        return "Choose an active Code Project on this computer.";
+      }
+      if (closed !== undefined) {
+        const name = this.#ports.readProject(projectId)?.name ?? "That Project";
+        return `${name} keeps agents in other Projects out. Its Project settings can let them in.`;
+      }
+    }
+    const heldFolders = new Set(before.folders.map((folder) => String(folder.folderId)));
+    for (const folder of places.folders) {
+      const { projectId, folderId } = folder;
+      if (!placesHold(String(coordinator.projectId), places, { projectId, folderId })) {
+        return "A folder can be chosen only with its Project.";
+      }
+      if (heldFolders.has(String(folderId))) continue;
+      const approved = this.#scopeProjectFacts(projectId)?.approvedFolderIds ?? [];
+      if (!approved.includes(String(folderId))) {
+        return "That folder is not approved in its Project.";
+      }
+    }
+    if (added.length === 0) return undefined;
+    // A worker being made now was let through under the old scope, so its
+    // model was not checked against the Projects being added.
+    if (this.#startsInFlight.has(String(coordinator.id))) {
+      return "A worker is starting now. Try again in a moment.";
+    }
+    const refusal = coordinatorModelRefusal({
+      projectIds: coordinatorRuleProjects(
+        { ...coordinator, coordinatorScope: scope },
+        openWorkers.map((worker) => String(worker.projectId)),
+      ),
+      models: [coordinator, ...openWorkers].map(modelOf),
+      admits: (projectId, model) => this.#projectAdmits(projectId, model),
+    });
+    if (refusal === undefined) return undefined;
+    const name = this.#ports.readProject(refusal.projectId as ProjectId)?.name ?? "A Project";
+    return `The provider rule of ${name} does not allow ${refusal.model.modelId}, which this coordinator or one of its open workers uses. Every model must be allowed in all of its Projects.`;
   }
 
   /**
@@ -6795,6 +7028,38 @@ export class CoordinatorService {
   }
 
   /** Why work queued under one scope entry may not run under the Project's entry now. */
+  /** An earlier try of approved work that the person has in hand again, or queued anew. */
+  #supersededStaged(item: CoordinatorStagedStartRecord): boolean {
+    if (item.status !== "cancelled" || item.approvedFromProposal !== true) return false;
+    const proposal =
+      item.assignmentId === undefined
+        ? undefined
+        : this.#ports.readAssignmentProposal?.(item.assignmentId);
+    return (
+      proposal?.status === "pending" ||
+      (proposal?.status === "queued" && proposal.stagedStartId !== item.stagedStartId)
+    );
+  }
+
+  /** Takes a start a person approved out of the queue and back to them, on hold. */
+  #returnApproved(item: QueuedCoordinatorStart, reason: string, actor?: EventActor): boolean {
+    const { holdProposal, inUnit = (body: () => void) => body() } = this.#ports;
+    const proposalId = item.assignmentId;
+    if (item.approvedFromProposal !== true || proposalId === undefined || !holdProposal) {
+      return false;
+    }
+    let held = false;
+    inUnit(() => {
+      held = holdProposal(proposalId, reason, actor);
+      if (held) {
+        this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
+          reason,
+        });
+      }
+    });
+    return held;
+  }
+
   #entryChanged(item: QueuedCoordinatorStart, entryId: string | undefined): string | undefined {
     return item.scopeEntryId === entryId
       ? undefined
@@ -6810,7 +7075,7 @@ export class CoordinatorService {
   #stagedPlaceWait(
     coordinator: ThreadWithCheckout,
     item: QueuedCoordinatorStart,
-  ): { readonly kind: "wait" | "end"; readonly reason: string } | undefined {
+  ): { readonly kind: "wait" | "end" | "return"; readonly reason: string } | undefined {
     if (coordinator.coordinatorScope === undefined) return undefined;
     const place = {
       projectId: item.projectId as ProjectId,
@@ -6829,7 +7094,12 @@ export class CoordinatorService {
         : this.#destinationMessage(place, decision);
     if (reason === undefined) return undefined;
     return {
-      kind: item.approvedFromProposal === true || decision.status === "closed" ? "wait" : "end",
+      kind:
+        decision.status === "closed"
+          ? "wait"
+          : item.approvedFromProposal === true
+            ? "return"
+            : "end",
       reason,
     };
   }
@@ -6934,6 +7204,7 @@ export class CoordinatorService {
     // (`A -> B -> C`) waiting cleanly while `B` is still queued or running, and
     // resolve `B` to its real worker thread once `B` dispatches and settles.
     for (const staged of this.#historyStagedFor(String(caller.id))) {
+      if (this.#supersededStaged(staged)) continue;
       const keys = [
         staged.stagedStartId,
         ...(staged.assignmentId === undefined ? [] : [staged.assignmentId]),
@@ -7083,6 +7354,13 @@ export class CoordinatorService {
           String(coordinator.projectId) !== item.projectId) ||
         !this.#readsAsCoordinator(coordinator)
       ) {
+        if (
+          coordinator?.lifecycle === "active" &&
+          !coordinatorDone &&
+          this.#returnApproved(item, STOPPED_REASON)
+        ) {
+          continue;
+        }
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
           reason: coordinatorDone
             ? "Coordinator is marked Done."
@@ -7098,6 +7376,7 @@ export class CoordinatorService {
         continue;
       }
       if (place !== undefined) {
+        if (place.kind === "return" && this.#returnApproved(item, place.reason)) continue;
         this.#stagedCapacityWaits.set(item.stagedStartId, place.reason);
         continue;
       }

@@ -27,7 +27,11 @@ import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } fro
 import {
   CoordinatorAutoReviewByProject,
   CoordinatorBounds,
+  CoordinatorChange,
+  CoordinatorChangeDigest,
+  CoordinatorChangePreviewed,
   CoordinatorChoices,
+  CoordinatorPlaces,
   CoordinatorScope,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
@@ -1484,6 +1488,23 @@ export const CheckoutThreadCommand = Schema.Union([
     coordinator: Schema.Boolean,
     /** Fixes every worker's level; accepted only while making the coordinator. */
     workerLevel: Schema.optional(CoordinatorWorkerLevel),
+    /** From the preview of Stop coordinating; the host refuses a Stop that would reach other work. */
+    previewDigest: Schema.optional(CoordinatorChangeDigest),
+  }) /**
+   * The other Projects and the folders a coordinator may send work to; only a
+   * person sets them. They replace the stored ones. A change that reaches work
+   * already given out needs the digest of its preview.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorScope),
+    ...CheckoutThreadCommandFields,
+    places: CoordinatorPlaces,
+    previewDigest: Schema.optional(CoordinatorChangeDigest),
+  }) /** Lists the work a scope change or Stop coordinating reaches. Changes nothing. */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.previewCoordinatorChange),
+    ...CheckoutThreadCommandFields,
+    change: CoordinatorChange,
   }) /**
    * A coordinator's wake, round and start bounds; only a person at a local
    * window. The bounds replace the stored ones, so a field left out returns
@@ -2444,6 +2465,7 @@ export const CodeProjectReportPage = Schema.Struct({
 export type CodeProjectReportPage = typeof CodeProjectReportPage.Type;
 
 export const CheckoutThreadCommandResult = Schema.Union([
+  CoordinatorChangePreviewed,
   ThreadRepositoryResult,
   CodeProjectReportPage,
   Schema.Struct({

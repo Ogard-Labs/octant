@@ -88,9 +88,10 @@ unanswered request until the person answers it.
   `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
+  `set-code-thread-coordinator-scope`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
   `set-code-thread-coordinator-wake`), a stale version is refused, and the Code
-  commands route refuses all six from anything but a local window or a device
+  commands route refuses all of them from anything but a local window or a device
   the host's own person paired. A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
@@ -227,7 +228,33 @@ home Project alone, as every coordinator did before scopes existed.
   every time it is added. A new thread's creation command may not carry the
   field, and an older client drops it when it reads the thread.
 - **Who changes it.** Only the host's person changes the scope. An agent, a
-  routine or a peer cannot.
+  routine or a peer cannot. The hard line is that only the person chooses where
+  a coordinator's work reaches, so this holds with Strict off.
+- **Saving it.** `set-code-thread-coordinator-scope` names the whole scope and
+  replaces the stored one under the thread's expected version. The host writes
+  the entry ids, the dates and the list of removed Projects. A Project can be
+  added while it is an active Code Project on this computer and lets agents in
+  other Projects in, a folder while it is approved in its Project. Every
+  Project in the new scope must allow the models of the coordinator and of its
+  open workers, home workers included. No Project is added while a worker is
+  being started. Only what is added is checked, so a Project that closed later
+  never keeps the person from taking another one out.
+- **What a change reaches.** `preview-code-thread-coordinator-change` lists the
+  work a scope change or **Stop coordinating** reaches and changes nothing. A
+  save that reaches any work carries the digest of that list, and the host
+  refuses it when the list is different by then. Stop checks the digest a client
+  sends and works without one. A Project closed to reading keeps its workers'
+  titles out of the list.
+- **Taking a place out.** Removing a Project stops new starts there. Its running
+  workers go on and still belong to the coordinator, which may send them
+  revisions until they finish. Work a person approved that has not started goes
+  back to its proposal, on hold, and so do proposals waiting for them. A start
+  the coordinator queued on its own is cancelled with a reason. The thread, the
+  queue and the proposals are saved in one step. Taking out a folder does the
+  same to work bound for it. Adding the place back approves nothing again: the
+  person resumes each proposal and approves it anew. The worker takes the
+  proposal's id, and the closed queue entry stays closed, so the work starts
+  once.
 - **What it grants.** Scope says where the coordinator may send work. It grants
   no access.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
@@ -301,6 +328,11 @@ home Project alone, as every coordinator did before scopes existed.
   destination that fails is never swapped for another. The hard line is that
   nothing leaves unless the person sent it or chose where it goes, so this holds
   with Strict off.
+- **Stopping it.** **Stop coordinating** clears the role, the scope, the queue,
+  the wakes the host still owed and the Done when condition in one step.
+  Approved work that had not started goes back to its proposal, on hold.
+  Workers go on, and **Wake when a message arrives** stays as it is. Making the
+  thread a coordinator again brings none of it back.
 - **After Stop coordinating.** A former worker in another Project and its former
   coordinator can no longer reach each other, whatever their windows show, and
   a request the worker left open goes to the person. The hard line is that only

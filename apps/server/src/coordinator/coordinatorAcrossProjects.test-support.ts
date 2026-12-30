@@ -3,6 +3,7 @@ import {
   decodeWindowId,
   type CheckoutSettings,
   type CheckoutThreadCommand,
+  type CoordinatorChange,
   type Project,
   type ThreadId,
   type ThreadWithCheckout,
@@ -13,9 +14,15 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import {
+  CheckoutThreadService,
+  CheckoutThreadServiceError,
+} from "../checkout/checkoutThreadService";
 import { CodePlannerService } from "../checkout/codePlannerService";
-import { readCodePlannerProposals } from "../persistence/checkoutThreadProjection";
+import {
+  readCodePlannerProposals,
+  readThreadWithCheckout,
+} from "../persistence/checkoutThreadProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -264,6 +271,8 @@ export function acrossProjectsWithPlanner(
     stagedStarts: staged(),
     readProposals: (projectId) => readCodePlannerProposals(connection, projectId),
     readAssignmentProposal: (id) => planner.assignmentProposal(id),
+    holdProposal: (id, reason, actor) => planner.holdForReview(id, reason, actor),
+    inUnit: (body) => journal.transaction(body),
     proposalStarted: (id, workerId) => planner.markQueuedProposalStarted(id, workerId as ThreadId),
     propose: (coordinatorId, draft, options, assignmentId, destinationId) => {
       const outcome = planner.proposeForCoordinator(
@@ -322,8 +331,93 @@ export function acrossProjectsWithPlanner(
     });
   };
   build();
+  // The person's own commands go through the real thread service, which saves
+  // the coordinator's record in the same journal as the queue and proposals.
+  const LOCAL = { kind: "local-user" as const, actorId: randomUUID() as never };
+  journal.append({
+    aggregate: { aggregateType: "thread.checkout", aggregateId: COORDINATOR },
+    expectedVersion: 0,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "thread.created@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: LOCAL,
+        occurredAt: NOW,
+        payload: { kind: "thread-created", thread: base.threads.get(COORDINATOR) },
+      },
+    ],
+  } as never);
+  journal.subscribeCommitted((append) => service.onCommittedEvents(append.events));
+  const reload = () => {
+    const saved = readThreadWithCheckout(connection, COORDINATOR as ThreadId);
+    if (saved === undefined) throw new Error("The coordinator is not on record.");
+    base.threads.set(COORDINATOR, saved);
+    return saved;
+  };
+  const threadService = new CheckoutThreadService({
+    persistence: {
+      connection,
+      journal,
+      readProject: (id: string) => base.projects.get(String(id)),
+      readThreadWithCheckout: (id: string) => base.threads.get(String(id)),
+      readThreadsWithCheckout: () => [...base.threads.values()],
+    },
+    access: {
+      canBrowseProject: () => true,
+      canAccessProject: (_window: WindowId, id: string) => shown.has(String(id)),
+    },
+    coordinatorChangePlan: (
+      _window: WindowId,
+      coordinator: ThreadWithCheckout,
+      change: CoordinatorChange,
+    ) =>
+      service.planChange({
+        coordinator,
+        change,
+        canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
+      }),
+    uuid: randomUUID,
+    clock: () => NOW,
+  } as unknown as ConstructorParameters<typeof CheckoutThreadService>[0]);
+  /** One of the person's commands on the coordinator, at the version it has now. */
+  const person = async (command: Record<string, unknown>) => {
+    const expectedVersion = base.threads.get(COORDINATOR)?.version;
+    try {
+      return await threadService.execute(
+        windowId,
+        { threadId: COORDINATOR, expectedVersion, ...command } as never,
+        undefined,
+        { actor: LOCAL } as never,
+      );
+    } finally {
+      reload();
+    }
+  };
+  const preview = async (change: Record<string, unknown>) => {
+    const answer = await person({
+      kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
+      change,
+    });
+    if (answer.kind !== "coordinator-change-previewed") throw new Error("No preview.");
+    return answer;
+  };
   return {
     base,
+    person,
+    preview,
+    reload,
+    /** Previews and saves the places, as the person does. */
+    saveScope: async (projectIds: ReadonlyArray<string>, folders: ReadonlyArray<unknown> = []) => {
+      const places = { projectIds, folders };
+      const { digest } = await preview({ kind: "scope", places });
+      return person({
+        kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+        places,
+        previewDigest: digest,
+      });
+    },
     connection,
     journal,
     shown,
