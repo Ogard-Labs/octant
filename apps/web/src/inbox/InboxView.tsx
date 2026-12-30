@@ -66,7 +66,6 @@ import {
   assignedWorkSeenKey,
   groupInboxByProject,
   inboxAskItem,
-  inboxAttentionMeta,
   inboxAttentionState,
   inboxFilterCounts,
   inboxRequestItem,
@@ -781,7 +780,7 @@ export function InboxView(props: InboxViewProps) {
                               </span>
                               <span className="page-row__meta">
                                 <StatusMark state={inboxAttentionState(item.item)} />
-                                <span>{inboxAttentionMeta(item.item)}</span>
+                                <span>{inboxAttentionState(item.item).label}</span>
                               </span>
                             </OctantButton>
                           </div>

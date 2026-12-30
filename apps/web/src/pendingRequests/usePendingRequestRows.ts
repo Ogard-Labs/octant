@@ -8,6 +8,7 @@ import type {
 } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  answeredOnlyInThread,
   answerPendingRequest,
   answerWaitingAsk,
   NOT_DELIVERED,
@@ -185,7 +186,9 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
       try {
         return await source.pendingRequestClient.defer({
           key: request.deferralKey,
-          ...(request.kind === "decision" && request.historical
+          // Named, the thread's read also finds an earlier choice and a Project
+          // this window has not opened.
+          ...((request.kind === "decision" && request.historical) || answeredOnlyInThread(request)
             ? { threadId: request.threadId }
             : {}),
           until: until === null ? null : decodeUtcTimestamp(until),

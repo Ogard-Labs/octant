@@ -44,13 +44,6 @@ export function inboxAttentionState(item: InboxAttentionItem): StatusPresentatio
   return ATTENTION_REASONS[item.signal.reason];
 }
 
-/** The meta line under a row: why it is here, then where the thread lives. */
-export function inboxAttentionMeta(item: InboxAttentionItem): string {
-  return [inboxAttentionState(item).label, item.projectName]
-    .filter((part) => part !== undefined)
-    .join(" · ");
-}
-
 export function buildInboxAttentionItems(
   signals: ReadonlyArray<ThreadAttentionSignal>,
   projectNames: ReadonlyMap<string, string>,

@@ -273,6 +273,7 @@ import {
   CodeOperationService,
   CodeOperationServiceError,
   type CodeOperationAuthorityPort,
+  type CodeProjectReach,
   type CodeOperationEvidencePort,
   type CodeOperationExecuteOptions,
   type CodeOperationGitPort,
@@ -677,6 +678,8 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly windowAccess: {
     readonly canAccessProject: CodeOperationAuthorityPort["canAccessProject"];
+    /** What a list may name; absent, only what the window has open is listed. */
+    readonly canBrowseProject?: CodeOperationAuthorityPort["canBrowseProject"];
     /** Existing host authority read synchronously at fresh capture publication; absent means unavailable. */
     readonly currentProjectAccess?: CodeOperationAuthorityPort["currentProjectAccess"];
     /**
@@ -1733,8 +1736,13 @@ export interface CodeOperationRuntime {
   /**
    * Every approval and question a running turn is waiting on that this window
    * could answer through `execute`, under the same scope those answers pass.
+   * With `onUnopened`, also those in Projects it may browse but has not opened,
+   * each named to that callback, whose answers `execute` refuses.
    */
-  pendingRequests?(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>>;
+  pendingRequests?(
+    windowId: WindowId,
+    onUnopened?: (request: PendingRequest) => void,
+  ): Promise<ReadonlyArray<PendingRequest>>;
   /**
    * Passive, synchronous, side-effect-free lookup of live pending approvals and
    * questions for one thread. Never triggers second-opinion model calls.
@@ -1747,10 +1755,14 @@ export interface CodeOperationRuntime {
    * archive is one of the ways they end.
    */
   withdrawThreadAsks?(threadId: string): void;
-  /** Whether this window's `start-provider-turn` would pass its scope on the thread's checkout. */
+  /**
+   * Whether this window's `start-provider-turn` would pass its scope on the
+   * thread's checkout; with `browsed`, whether it would once the window opens it.
+   */
   admitsTurn?(
     windowId: WindowId,
     thread: Pick<ThreadWithCheckout, "id" | "checkoutId">,
+    projectReach?: CodeProjectReach,
   ): Promise<boolean>;
   /**
    * Whether the thread's running turn waits on an approval or a question that
@@ -2002,6 +2014,9 @@ export function createCodeOperationRuntime(
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
     canAccessProject: options.windowAccess.canAccessProject,
+    ...(options.windowAccess.canBrowseProject === undefined
+      ? {}
+      : { canBrowseProject: options.windowAccess.canBrowseProject }),
     ...(options.cleanedUpWorktree === undefined
       ? {}
       : { cleanedUpWorktree: options.cleanedUpWorktree }),
@@ -3473,11 +3488,12 @@ export function createCodeOperationRuntime(
     revokeTerminalStreams: (windowId) => service.revokeTerminalStreams(windowId),
     raiseHarnessQuestion: (input) => turns.raiseHarnessQuestion(input),
     withdrawHarnessQuestion: (input) => turns.withdrawHarnessQuestion(input),
-    pendingRequests: (windowId) => service.listPendingForWindow(windowId),
+    pendingRequests: (windowId, onUnopened) => service.listPendingForWindow(windowId, onUnopened),
     passivePendingRequestsForThread: (threadId) =>
       turns.pendingRequests().filter((request) => String(request.threadId) === threadId),
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
-    admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
+    admitsTurn: (windowId, thread, projectReach) =>
+      service.admitsTurn(windowId, thread, projectReach),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,
     hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) => {
       const active = ownership.active.get(threadId);

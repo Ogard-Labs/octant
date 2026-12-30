@@ -682,6 +682,14 @@ export const PendingRequestList = Schema.Struct({
     Schema.Array(DecisionSuggestion).check(Schema.isMaxLength(MAX_PENDING_REQUESTS)),
   ),
   offerHostRun: Schema.optional(GuidString),
+  /**
+   * The `deferralKey` of each question or decision whose Project this window
+   * has not opened. It can be read and snoozed here; the thread takes the
+   * answer, since opening it is what gives the window the Project.
+   */
+  answerInThread: Schema.optional(
+    Schema.Array(DecisionKey).check(Schema.isMaxLength(MAX_PENDING_REQUESTS)),
+  ),
 });
 export type PendingRequestList = typeof PendingRequestList.Type;
 

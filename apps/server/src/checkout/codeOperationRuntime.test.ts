@@ -7737,6 +7737,31 @@ describe("CodeOperationRuntime", () => {
     // A window without this checkout Project's access is offered nothing.
     fixture.access.mockResolvedValue(false);
     expect(await fixture.runtime.pendingRequests?.(windowId)).toEqual([]);
+    // The person's own window may find them, and still answers neither.
+    const unopened = vi.fn();
+    expect(await fixture.runtime.pendingRequests?.(windowId, unopened)).toEqual(listed);
+    expect(unopened.mock.calls).toEqual(listed.map((request) => [request]));
+    await expect(
+      fixture.runtime.execute(
+        windowId,
+        {
+          kind: "answer-provider-input",
+          operationId: operationId(97),
+          threadId,
+          checkoutId,
+          requestId: question.answer.requestId,
+          response: fixture.response,
+        },
+        { initiator: "user" },
+      ),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    // Nor does it find what waits in a Project no window may browse.
+    fixture.browse.mockReturnValue(false);
+    expect(await fixture.runtime.pendingRequests?.(windowId, unopened)).toEqual([]);
+    fixture.browse.mockReturnValue(true);
     fixture.access.mockResolvedValue(true);
 
     await expect(
@@ -19108,6 +19133,7 @@ function runtimeFixture(options: {
       observedAt: now,
     });
   const hostAccess = options.codeProjectAccess;
+  const browse = vi.fn((_projectId: string) => true);
   const access = vi.fn(async (accessWindowId: WindowId, projectId: string) => {
     const granted =
       hostAccess !== undefined
@@ -19299,6 +19325,7 @@ function runtimeFixture(options: {
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
     windowAccess: {
       canAccessProject: access,
+      canBrowseProject: browse,
       retainProjectAccess: (scope) => hostAccess?.retain(scope),
       currentProjectAccess: (scope, project) => {
         if (options.hunkCurrent !== undefined) return options.hunkCurrent();
@@ -19683,6 +19710,7 @@ function runtimeFixture(options: {
     runtime,
     feedback,
     access,
+    browse,
     prompt,
     response,
     evidenceValues,

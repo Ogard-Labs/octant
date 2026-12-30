@@ -64,6 +64,26 @@ describe("a worker's request as a waiting row", () => {
     expect(decodePendingRequestList({ requests, truncated: false }).requests).toHaveLength(1);
   });
 
+  it("is found, and named as such, in a Project the window has not opened", async () => {
+    const closed = { ...ports, admitsTurn: async () => false };
+    const unopened: unknown[] = [];
+    const note = (request: unknown) => void unopened.push(request);
+    const rows = await listEscalationsForWindow(
+      { ...closed, admitsTurnOnceOpened: async () => true },
+      windowId,
+      note,
+    );
+    expect(rows).toMatchObject([{ text: "Which format?" }]);
+    expect(unopened).toEqual(rows);
+    expect(
+      await listEscalationsForWindow(
+        { ...closed, admitsTurnOnceOpened: async () => false },
+        windowId,
+        note,
+      ),
+    ).toEqual([]);
+  });
+
   it("reaches no window that could not open the worker or start its turn", async () => {
     expect(await listEscalationsForWindow({ ...ports, threads: async () => [] }, windowId)).toEqual(
       [],

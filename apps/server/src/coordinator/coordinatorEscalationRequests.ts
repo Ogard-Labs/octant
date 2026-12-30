@@ -30,6 +30,11 @@ export interface CoordinatorEscalationRequestPorts {
   readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   /** Whether the window could start the worker's next turn, which an answer may do. */
   readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
+  /** Whether it could, once the window opens the worker's thread. */
+  readonly admitsTurnOnceOpened?: (
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+  ) => Promise<boolean>;
 }
 
 const requestIdOf = Schema.decodeUnknownSync(ProviderRequestId);
@@ -42,10 +47,14 @@ function choiceLabels(escalation: OpenCoordinatorEscalation): ReadonlyArray<stri
     : labels.map((label, index) => `${String(index + 1)}. ${label}`);
 }
 
-/** The requests this window may answer, each as the question row a turn's own question takes. */
+/**
+ * The requests this window may answer, each as the question row a turn's own
+ * question takes, and with `onUnopened` also those it may only find.
+ */
 export async function listEscalationsForWindow(
   ports: CoordinatorEscalationRequestPorts,
   windowId: WindowId,
+  onUnopened?: (request: PendingRequest) => void,
 ): Promise<ReadonlyArray<PendingRequest>> {
   const waiting = ports.waiting();
   if (waiting.length === 0) return [];
@@ -55,8 +64,14 @@ export async function listEscalationsForWindow(
   const rows: PendingRequest[] = [];
   for (const { escalation } of waiting) {
     const worker = listed.get(escalation.workerThreadId);
-    if (worker === undefined || !(await ports.admitsTurn(windowId, worker))) continue;
-    rows.push({
+    if (worker === undefined) continue;
+    const opened = await ports.admitsTurn(windowId, worker);
+    if (
+      !opened &&
+      (onUnopened === undefined || (await ports.admitsTurnOnceOpened?.(windowId, worker)) !== true)
+    )
+      continue;
+    const row: PendingRequest = {
       mode: THREAD_ROUTE.checkout,
       kind: "question",
       projectId: worker.projectId,
@@ -70,7 +85,9 @@ export async function listEscalationsForWindow(
         checkoutId: worker.checkoutId,
         requestId: requestIdOf(escalation.escalationId),
       },
-    });
+    };
+    rows.push(row);
+    if (!opened) onUnopened?.(row);
   }
   return rows;
 }

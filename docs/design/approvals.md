@@ -2060,7 +2060,11 @@ is granted in place of what was taken away.
   `answer-provider-input` pass first (thread and checkout identity, the window's
   bound Code Project, an available checkout, an active thread); Chat lists a
   question on an active, listed thread filed under no Project or an active Chat
-  Project. A disabled Chat or Work mode is not asked. Each item carries the
+  Project. A disabled Chat or Work mode is not asked. A request in a Code
+  Project the window may browse but has not opened is listed only for the
+  person's own local window, without its answers, and its `deferralKey` stands
+  in `answerInThread`: the window may show and snooze it, and the host refuses
+  its answer until the window opens the thread. Each item carries the
   handle its mode's existing answer command takes. The one exception is a
   workflow question: a scripted workflow waiting on the person's choice is a
   `workflow-question` row, which belongs to a run and carries no `threadId` or

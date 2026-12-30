@@ -63,6 +63,12 @@ export interface DecisionHistoryRead {
   readonly threadId?: string;
   readonly answeringKey?: string;
   readonly suggestions: DecisionSuggestion[];
+  /**
+   * Told of each request in a Project the window may browse but has not opened.
+   * Present only for the person's own window, which lists those to be found;
+   * the answer commands still refuse until the window opens the thread.
+   */
+  readonly onUnopened?: (request: PendingRequest) => void;
   /** A reader about to hide the thread needs to distinguish an unreadable reply from no ask. */
   readonly onUnreadable?: () => void;
 }
