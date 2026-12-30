@@ -324,6 +324,8 @@ export function acrossProjectsWithPlanner(
         return { kind: "managed-thread-created", thread: base.threads.get(String(id)) } as never;
       },
       approvedCreation: (input) => service.approvedCreation(input),
+      prerequisiteInReach: (coordinatorId, workerId) =>
+        service.prerequisiteInReach(coordinatorId, workerId),
       validateProposalForHost: (input) => service.validateProposalForHost(input),
       queueStagedProposal: (input) => service.queueApprovedProposalStart(input),
       cancelQueuedProposalStart: (proposal) => service.cancelQueuedProposalStart(proposal),

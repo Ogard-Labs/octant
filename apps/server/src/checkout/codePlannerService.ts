@@ -182,6 +182,11 @@ export interface CodePlannerServiceOptions {
       }
   >;
   /**
+   * Whether the coordinator may hear of this worker of its now. Work never
+   * starts on what happened in a Project that is closed to it.
+   */
+  readonly prerequisiteInReach?: (coordinatorThreadId: string, workerThreadId: string) => boolean;
+  /**
    * Durably queues an approved coordinator proposal whose prerequisites are
    * not yet settled, without creating a worker thread or worktree yet.
    */
@@ -242,6 +247,7 @@ export class CodePlannerService {
   readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
+  readonly #prerequisiteInReach: CodePlannerServiceOptions["prerequisiteInReach"];
   readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
   readonly #cancelQueuedProposalStart: CodePlannerServiceOptions["cancelQueuedProposalStart"];
   readonly #creating = new Set<string>();
@@ -257,6 +263,7 @@ export class CodePlannerService {
     this.#rechooseAsBuilder = options.rechooseAsBuilder;
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#approvedCreation = options.approvedCreation;
+    this.#prerequisiteInReach = options.prerequisiteInReach;
     this.#queueStagedProposal = options.queueStagedProposal;
     this.#cancelQueuedProposalStart = options.cancelQueuedProposalStart;
   }
@@ -825,6 +832,25 @@ export class CodePlannerService {
           coordinator !== undefined &&
           workerBelongsToCoordinator(dep, coordinator)
         ) {
+          if (
+            decision.proposal.workerOptions?.baseFromDependency === true &&
+            String(dep.projectId) !== String(decision.proposal.projectId)
+          ) {
+            return {
+              status: "refused",
+              reason: "creation-not-started",
+              message:
+                "This worker branches from a worker in another Project, which has no such branch here. Decline it and ask for work without that base.",
+            };
+          }
+          if (this.#prerequisiteInReach?.(String(coordinator.id), String(dep.id)) === false) {
+            return {
+              status: "refused",
+              reason: "creation-not-started",
+              message:
+                "A prerequisite worker is in a Project that is closed to the coordinator. Approve once it opens.",
+            };
+          }
           ownWorkers.set(String(dep.id), {
             id: String(dep.id),
             lifecycle: dep.lifecycle,

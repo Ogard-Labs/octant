@@ -1,6 +1,7 @@
 import type { CheckoutSettings } from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { approvedWorkingFolderId } from "../approvedWorkingFolders";
 import {
   acrossProjectsWithPlanner,
   AWAY,
@@ -190,6 +191,51 @@ describe("work queued for another Project", () => {
       status: "pending",
       held: { reason: expect.stringContaining("scope") },
     });
+  });
+
+  it.each([
+    ["in another Project", {}],
+    ["at home", { projectId: HOME }],
+  ])("ends no approved work as failed when Stop overtakes its start %s", async (_name, fields) => {
+    const h = host();
+    const id = await queue(h, true, fields);
+    settle(h, HOME_WORKER);
+    h.base.whileCreating = () =>
+      change(h, COORDINATOR, { coordinator: undefined, coordinatorScope: undefined });
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(h.planner().assignmentProposal(id)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("stopped the coordinator") },
+    });
+  });
+
+  it("cancels unasked work when Stop overtakes its start", async () => {
+    const h = host();
+    await queue(h, false);
+    settle(h, HOME_WORKER);
+    const before = h.base.threads.size;
+    h.base.whileCreating = () =>
+      change(h, COORDINATOR, { coordinator: undefined, coordinatorScope: undefined });
+    await h.coordinator().sweep();
+    expect(h.base.threads.size).toBe(before);
+    change(h, COORDINATOR, { coordinator: true });
+    expect(stagedNode(h)).toMatchObject({ status: "cancelled" });
+  });
+
+  it("hands approved work back when its folder was the last place taken out", async () => {
+    const root = "/repos/shared-docs";
+    const project = codeProject(HOME, { extraFolders: [{ canonicalRoot: root, addedAt: NOW }] });
+    const folderId = String(approvedWorkingFolderId(project as never, root));
+    const h = host({ projects: [], folders: [{ projectId: HOME, folderId }] });
+    h.base.projects.set(HOME, project);
+    const id = await queue(h, true, { projectId: HOME, workingFolderId: folderId });
+    settle(h, HOME_WORKER);
+    h.base.whileCreating = () => setScope(h, undefined);
+    await h.coordinator().sweep();
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(h.planner().assignmentProposal(id)).toMatchObject({ status: "pending", held: {} });
   });
 
   it("waits for room under the other Project's spend ceiling", async () => {

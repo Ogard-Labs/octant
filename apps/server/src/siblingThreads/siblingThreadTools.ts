@@ -114,6 +114,7 @@ import {
   CHECKOUT_REQUIRED_MESSAGE,
   type CrossProjectLaunch,
   WORK_LAUNCH_LEVELS,
+  WORKER_MODEL_REFUSED,
   type ThreadLaunchLevel,
   type ThreadLaunchSpec,
   type ThreadLifecycleToolOutcome,
@@ -149,8 +150,6 @@ const REMOTE_WAIT_POLL_MS = 2_000;
 /** `SiblingThreadTitle` and a transcript entry's text bounds in the contract. */
 const MAX_TITLE_CHARACTERS = 400;
 /** Only a worker in the coordinator's own Project is closed past the ordinary rule. */
-const WORKER_MODEL_REFUSED =
-  "The provider rule of a Project in your scope refuses this worker's model or yours, so nothing was sent.";
 const MAX_ENTRY_CHARACTERS = 4_000;
 /** The source label the reader's mark names; it says which channel, never which thread. */
 const SOURCE_LABEL = "sibling-thread";

@@ -287,7 +287,10 @@ home Project alone, as every coordinator did before scopes existed.
   ordinary rule ([Agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
   The host checks the pair as a message is sent and again as it is delivered,
   so an instruction that waited while the Project closed is held in the worker's
-  queue and never goes out by itself.
+  queue and never goes out by itself. A message, an attached file, an answer or
+  an edit of a queued message that a person is asked about first is checked
+  again after they answer. The coordinator cannot fork a worker there or merge a
+  fork back, because a new thread in that Project comes only through `start`.
 - **One set of models.** In an assignment that spans Projects, the provider rule
   of every Project in it must admit the coordinator's model and the worker's,
   home workers included, before the coordinator may send that worker anything.
@@ -305,7 +308,7 @@ home Project alone, as every coordinator did before scopes existed.
   Strict, and never starts above the coordinator's level. Its base branch and
   remote come from the destination's own checkout, and the host refuses either
   one from the caller. A review, and a branch taken from another worker, stay in
-  that worker's Project.
+  that worker's Project, also when the call names a queued start or a proposal.
 - **Proposals elsewhere.** A proposal belongs to the Project its work goes to and
   shows that Project's base branch and the chosen folder. Approving, editing or
   declining it needs a window that shows that Project, and the scope does not
@@ -315,7 +318,8 @@ home Project alone, as every coordinator did before scopes existed.
   approval the host refuses leaves the proposal undecided.
 - **Work that waits.** A start may name `after` workers in any of its
   coordinator's Projects. A worker in a closed Project reads as unfinished, so
-  nothing starts on what happened there until the Project opens. A queued start
+  nothing starts on what happened there until the Project opens. That holds when
+  a person approves the start directly too. A queued start
   whose own Project is closed waits, says why and goes out once it opens. Each
   queued start keeps the entry id its Project had in the scope. When that entry
   is gone, a start the coordinator queued on its own ends with a reason, and a
@@ -324,7 +328,10 @@ home Project alone, as every coordinator did before scopes existed.
 - **A last look.** The host checks the destination again just before it makes the
   worktree, and again in the step that records the worker. If the person removed
   the Project, removed and added it again, closed it or stopped the coordinator
-  meanwhile, the host takes the worktree back and records no worker. A
+  meanwhile, the host takes the worktree back and records no worker. Work a
+  person approved goes back to its proposal, on hold. This look is for a
+  coordinator with a scope, at home too. A coordinator in one Project that is
+  stopped while a start is under way still gets that worker. A
   destination that fails is never swapped for another. The hard line is that
   nothing leaves unless the person sent it or chose where it goes, so this holds
   with Strict off.

@@ -4227,6 +4227,114 @@ describe("thread actions for every running turn", () => {
     return { port, commands, askApproval };
   }
 
+  describe("a coordinator and its own worker", () => {
+    const reference = `${String(siblingThreadId)}@${String(projectId)}`;
+    const base = { windowId, callerThreadId: String(threadId), strict: false, reference };
+    const question = {
+      mode: "code",
+      threadId: siblingThreadId,
+      kind: "question",
+      text: "Which one?",
+      requestedAt: "2026-12-08T00:00:00.000Z",
+      answer: { requestId: "q1" },
+    };
+    const paired = (reach: () => "directs" | "closed" | undefined) => {
+      const delivered: string[] = [];
+      const made = codePort(makeThread({ title: "Coordinator" }), {
+        coordinatorReach: reach,
+        readProjectRoot: () => process.cwd(),
+        readCheckoutPath: async () => undefined,
+        readCompletedOperations: () => [
+          { operationId: String(completedOpId), status: "completed" },
+        ],
+        askApproval: async () => "approved",
+        executeCodeOperation: async (_w, command) => {
+          delivered.push(command.kind);
+          return { kind: "operation-accepted" } as never;
+        },
+        queue: {
+          read: async () => ({ version: 1, paused: false, items: [] }) as never,
+          execute: async (command) => {
+            delivered.push(command.kind);
+            return { status: "applied" } as never;
+          },
+        },
+        pendingRequests: {
+          listForWindow: async () => [question as never],
+          answerQuestion: async () => {
+            delivered.push("answer");
+            return { status: "answered" };
+          },
+        },
+      });
+      return { ...made, delivered };
+    };
+    const messageId = "24000000-0000-4000-8000-000000000001";
+    const content = {
+      send: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.sendDirect({ ...base, strict, message: "Hi", mode: "auto" }),
+      queue: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.sendDirect({ ...base, strict, message: "Hi", mode: "queue" }),
+      attach: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.attach({ ...base, strict, paths: ["package.json"] }),
+      edit: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.queue({ ...base, strict, action: "edit", queuedId: messageId, text: "New" }),
+      answer: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.pendingRequests({
+          ...base,
+          strict,
+          action: "respond",
+          requestId: "q1",
+          answers: { q1: "A" },
+        }),
+    };
+
+    it.each(Object.entries(content))(
+      "carries content only while the pair is open: %s",
+      async (_name, act) => {
+        const open = paired(() => undefined);
+        expect(await act(open.port, false)).toMatchObject({ isError: false });
+        expect(open.delivered).toHaveLength(1);
+
+        const closed = paired(() => "closed");
+        expect(await act(closed.port, false)).toMatchObject({
+          isError: true,
+          result: { error: "worker-closed" },
+        });
+        expect(closed.delivered).toEqual([]);
+      },
+    );
+
+    it.each(Object.entries(content))(
+      "sends nothing once the scope changed while the person was asked: %s",
+      async (_name, act) => {
+        for (const after of ["closed", undefined] as const) {
+          let reach: "directs" | "closed" | undefined = "directs";
+          const pair = paired(() => reach);
+          const outcome = act(pair.port, true);
+          reach = after;
+          expect(await outcome).toMatchObject({ result: { error: "worker-closed" } });
+          expect(pair.delivered).toEqual([]);
+        }
+      },
+    );
+
+    it("makes no fork of a worker in another Project, and still forks one at home", async () => {
+      const transfer = (port: ReturnType<typeof codePort>["port"], action: "fork" | "merge-back") =>
+        port.transfer({ ...base, action });
+      const away = paired(() => "directs");
+      for (const action of ["fork", "merge-back"] as const) {
+        expect(await transfer(away.port, action)).toMatchObject({
+          result: { error: "cross-project-refused" },
+        });
+      }
+      expect(away.commands).toEqual([]);
+      const home = paired(() => undefined);
+      expect(await transfer(home.port, "fork")).toMatchObject({ isError: false });
+      expect(home.commands).toHaveLength(1);
+    });
+  });
+
   it("an agent's settle of a checkout thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
     const contexts: Array<unknown> = [];
     const commands: Array<Record<string, unknown>> = [];

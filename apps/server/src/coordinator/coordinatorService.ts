@@ -1472,6 +1472,34 @@ export class CoordinatorService {
     ];
   }
 
+  /** Whether what happened to this worker may count toward work that waits for it. */
+  prerequisiteInReach(coordinatorThreadId: string, workerThreadId: string): boolean {
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    const worker = this.#ports.readThread(workerThreadId);
+    return (
+      coordinator !== undefined && worker !== undefined && this.#workerInReach(coordinator, worker)
+    );
+  }
+
+  /**
+   * The Project of a worker this coordinator named, by the worker's own id or
+   * by the queued start or proposal it comes from.
+   */
+  #projectOfWork(coordinator: ThreadWithCheckout, reference: string): string | undefined {
+    const worker = this.#ownWorker(coordinator, reference);
+    if (worker !== undefined) return String(worker.projectId);
+    if (coordinator.coordinatorScope === undefined) return undefined;
+    const id = reference.split("@")[0] ?? reference;
+    const staged = this.#historyStagedFor(String(coordinator.id)).find(
+      (item) => item.stagedStartId === id || item.assignmentId === id,
+    );
+    if (staged !== undefined) return staged.projectId;
+    const entry = this.#ownProposals(coordinator).find(
+      ({ proposal }) => String(proposal.id) === id,
+    );
+    return entry === undefined ? undefined : String(entry.proposal.projectId);
+  }
+
   /** The proposals this coordinator made, wherever their work was to go. */
   #ownProposals(coordinator: ThreadWithCheckout) {
     return this.#workProjects(coordinator).flatMap((projectId) =>
@@ -1692,7 +1720,7 @@ export class CoordinatorService {
     }
     const elsewhere = [call.reviews, call.baseFromDependency === true ? call.after?.[0] : undefined]
       .map((reference) =>
-        reference === undefined ? undefined : this.#ownWorker(caller, reference)?.projectId,
+        reference === undefined ? undefined : this.#projectOfWork(caller, reference),
       )
       .find((id) => id !== undefined && String(id) !== String(place.projectId));
     if (elsewhere !== undefined) {
@@ -2036,9 +2064,24 @@ export class CoordinatorService {
     if (willPropose) {
       const shown = await this.#proposedPlace(input.windowId, caller, project, place);
       if (shown.status === "refused") return shown.answer;
-      // Reading the other Project's checkout took a moment. The scope may have changed in it.
-      const still = this.#decideDestination(caller, place, [resolved]);
-      if (still.status !== "ok") return this.#destinationRefusal(place, still);
+      if (away) {
+        // Reading the other Project's checkout took a moment. The person may
+        // have stopped the coordinator or changed its scope in it.
+        const live = this.#ports.readThread(String(caller.id));
+        if (live === undefined || !this.#readsAsCoordinator(live) || this.#isCoordinatorDone(live))
+          return refusedAnswer(
+            "unavailable",
+            "The coordinator stopped before the work was proposed.",
+          );
+        const still = this.#decideDestination(live, place, [resolved]);
+        if (still.status !== "ok") return this.#destinationRefusal(place, still);
+        if (still.entryId !== destination.entryId) {
+          return refusedAnswer(
+            "unavailable",
+            "The person removed that Project from the scope before the work was proposed.",
+          );
+        }
+      }
       this.#ports.counts.recordStart(input.callerThreadId, now);
       const modelNamed =
         resolved.choice !== undefined ||
@@ -2426,7 +2469,7 @@ export class CoordinatorService {
     const coordinator = this.#ports.readThread(input.coordinatorId);
     if (coordinator === undefined) return "The coordinator is gone.";
     const away = String(input.place.projectId) !== String(coordinator.projectId);
-    if (away && (!this.#readsAsCoordinator(coordinator) || this.#isCoordinatorDone(coordinator))) {
+    if (!this.#readsAsCoordinator(coordinator) || (away && this.#isCoordinatorDone(coordinator))) {
       return "The coordinator stopped before the worker was made.";
     }
     const decision = this.#decideDestination(coordinator, input.place, [input.model]);
@@ -7076,7 +7119,13 @@ export class CoordinatorService {
     coordinator: ThreadWithCheckout,
     item: QueuedCoordinatorStart,
   ): { readonly kind: "wait" | "end" | "return"; readonly reason: string } | undefined {
-    if (coordinator.coordinatorScope === undefined) return undefined;
+    if (
+      coordinator.coordinatorScope === undefined &&
+      item.call.workingFolderId === undefined &&
+      item.projectId === String(coordinator.projectId)
+    ) {
+      return undefined;
+    }
     const place = {
       projectId: item.projectId as ProjectId,
       folderId: item.call.workingFolderId,
@@ -7446,6 +7495,20 @@ export class CoordinatorService {
           continue;
         }
         const live = this.#ports.readThread(item.coordinatorThreadId);
+        if (
+          answer.isError &&
+          live?.lifecycle === "active" &&
+          !this.#isCoordinatorDone(live) &&
+          !this.#readsAsCoordinator(live)
+        ) {
+          // The person stopped the coordinator while the worker was being made.
+          if (!this.#returnApproved(item, STOPPED_REASON)) {
+            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
+              reason: STOPPED_REASON,
+            });
+          }
+          continue;
+        }
         if (answer.isError && live !== undefined && this.#readsAsCoordinator(live)) {
           // The person changed the scope, or the Project closed, while the
           // worker was being made. The next pass decides what that means.

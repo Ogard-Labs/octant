@@ -1822,6 +1822,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                 return await stage(targetWindowId, targetThreadId, text);
               },
               readTranscript: readCheckoutTranscript,
+              coordinatorReach: (callerId, targetId) =>
+                coordinatorWorkersHolder.reach?.(callerId, targetId),
               ...(deps.threadQueueSlot === undefined
                 ? {}
                 : {
@@ -4172,6 +4174,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       rechooseAsBuilder: (coordinatorThreadId, filters, destinationId) =>
         coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters, destinationId),
       approvedCreation: (input) => coordinatorService.approvedCreation(input),
+      prerequisiteInReach: (coordinatorThreadId, workerThreadId) =>
+        coordinatorService.prerequisiteInReach(coordinatorThreadId, workerThreadId),
       validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
       queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
       cancelQueuedProposalStart: (proposal) =>

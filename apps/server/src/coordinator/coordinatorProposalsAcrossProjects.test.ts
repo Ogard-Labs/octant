@@ -217,6 +217,84 @@ describe("a proposal for work in another Project", () => {
     expect(creations(h)[0]).toMatchObject({ workingFolderId: folderId });
   });
 
+  it.each([
+    ["stopped the coordinator", { coordinator: undefined, coordinatorScope: undefined }],
+    ["removed the Project", { coordinatorScope: AWAY_REMOVED }],
+    [
+      "removed the Project and added it again",
+      { coordinatorScope: { projects: [scopeEntry(AWAY, HOME)] } },
+    ],
+  ])("is not made when the person %s as its checkout was read", async (_name, fields) => {
+    let h: Host;
+    const ports: Host["base"]["ports"][] = [];
+    h = host(AWAY_SCOPE, {
+      executeCode: async (...input) => {
+        h.base.threads.set(COORDINATOR, { ...h.base.threads.get(COORDINATOR), ...fields } as never);
+        return ports[0]?.executeCode(...input) as never;
+      },
+    });
+    const plain = host();
+    ports.push(plain.base.ports);
+    const answer = await h.coordinator().start({
+      callerThreadId: COORDINATOR,
+      windowId,
+      fields: { operation: "start", title: "Fix it", prompt: "Fix.", projectId: AWAY },
+      profileAllowsStart: true,
+    });
+    expect(answer.isError).toBe(true);
+    expect(h.planner().readView(windowId, AWAY).proposals).toEqual([]);
+  });
+
+  it("does not start on a worker whose Project closed, though it settled", async () => {
+    const h = host();
+    const id = await propose(h, { projectId: HOME, after: [AWAY_WORKER] });
+    h.base.threads.set(AWAY_WORKER, {
+      ...h.base.threads.get(AWAY_WORKER),
+      completedAt: NOW,
+    } as never);
+    h.base.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
+    expect(await approve(h, id)).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("closed to the coordinator"),
+    });
+    expect(creations(h)).toEqual([]);
+    h.base.projects.set(AWAY, codeProject(AWAY));
+    expect((await approve(h, id)).status).toBe("confirmed");
+  });
+
+  it("takes no branch from work in another Project, named by its proposal too", async () => {
+    const h = host();
+    const first = await propose(h);
+    const from = (projectId: string) =>
+      h.coordinator().start({
+        callerThreadId: COORDINATOR,
+        windowId,
+        fields: {
+          operation: "start",
+          title: "Next",
+          prompt: "Next.",
+          projectId,
+          after: [first],
+          baseFromDependency: true,
+        },
+        profileAllowsStart: true,
+      });
+    expect(await from(HOME)).toMatchObject({ result: { reason: "policy" } });
+    const same = await from(AWAY);
+    expect(same).toMatchObject({ result: { status: "proposed" } });
+    // The prerequisite's worker ends up in another Project than the proposal's own.
+    const id = (same.result as { proposalId: string }).proposalId;
+    expect((await approve(h, first)).status).toBe("confirmed");
+    h.base.threads.set(NEW_THREAD, {
+      ...h.base.threads.get(NEW_THREAD),
+      projectId: HOME,
+      completedAt: NOW,
+    } as never);
+    expect(
+      await approve(h, id, { threadId: "20000000-0000-4000-8000-0000000000ab" }),
+    ).toMatchObject({ status: "refused", message: expect.stringContaining("another Project") });
+  });
+
   it("waits for workers in any of its coordinator's Projects", async () => {
     for (const [projectId, prerequisite] of [
       [AWAY, HOME_WORKER],

@@ -42,6 +42,7 @@ import {
   parseSiblingThreadReference,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
+  type CoordinatorReach,
   type OfferedProviderModels,
 } from "@octant/domain";
 import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
@@ -53,6 +54,7 @@ import type {
 } from "../context/externalContentIngestionStore";
 import { senderComputer } from "../messageSender/messageSender";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import { WORKER_MODEL_REFUSED } from "./threadLifecyclePort";
 import type {
   ThreadLaunchSpec,
   ThreadLifecycleToolOutcome,
@@ -176,6 +178,8 @@ export interface CheckoutThreadLifecycleDeps {
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+  /** How a coordinator and its own worker stand to each other now; see `CoordinatorReach`. */
+  readonly coordinatorReach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
   readonly onUnreadMarked?: (threadId: ThreadId) => Promise<void> | void;
   readonly regenerateTitle?: (
     windowId: WindowId,
@@ -435,6 +439,22 @@ export function createCheckoutThreadLifecyclePort(
     return { ok: true, caller, target };
   };
 
+  /**
+   * Why a coordinator may not send this worker anything now. Reads the pair
+   * once here and again at each call, since the person can change the scope
+   * while an approval is open or a file is read.
+   */
+  const contentCheck = (caller: ActingCaller, target: ThreadWithCheckout) => {
+    const read = () => deps.coordinatorReach?.(caller.id, String(target.id));
+    const before = read();
+    return (): ThreadLifecycleToolOutcome | undefined => {
+      const now = read();
+      return now === "closed" || (before === "directs" && now !== "directs")
+        ? fail("worker-closed", WORKER_MODEL_REFUSED)
+        : undefined;
+    };
+  };
+
   const recordTargetProvenance = (
     caller: ActingCaller,
     target: ThreadWithCheckout,
@@ -652,6 +672,7 @@ export function createCheckoutThreadLifecyclePort(
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
+      const closed = contentCheck(caller, target);
       if (input.freshContext === true && (input.mode === "queue" || input.mode === "steer")) {
         return fail(
           "fresh-context-requires-direct-turn",
@@ -695,6 +716,8 @@ export function createCheckoutThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
+      const refused = closed();
+      if (refused !== undefined) return refused;
 
       const prepared = prepareAgentAuthoredPrompt({
         caller,
@@ -730,6 +753,8 @@ export function createCheckoutThreadLifecyclePort(
       ) {
         const scope = queueScopeOf(target.id);
         const snap = await deps.queue.read(scope);
+        const refusedNow = closed();
+        if (refusedNow !== undefined) return refusedNow;
         const messageId = decodeQueueMessageId(deps.uuid());
         const queued = await deps.queue.execute(
           {
@@ -754,6 +779,8 @@ export function createCheckoutThreadLifecyclePort(
       }
 
       const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
+      const refusedNow = closed();
+      if (refusedNow !== undefined) return refusedNow;
       // Again after the awaits above: a step may have claimed the thread meanwhile.
       if (input.outputSchema !== undefined && deps.structuredOutputs?.isHeld(String(target.id))) {
         return fail(
@@ -812,6 +839,8 @@ export function createCheckoutThreadLifecyclePort(
         ) {
           const scope = queueScopeOf(target.id);
           const snap = await deps.queue.read(scope);
+          const refusedLate = closed();
+          if (refusedLate !== undefined) return refusedLate;
           const messageId = decodeQueueMessageId(deps.uuid());
           const queued = await deps.queue.execute(
             {
@@ -1178,7 +1207,13 @@ export function createCheckoutThreadLifecyclePort(
       }
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
-      const { target } = resolved;
+      const { caller, target } = resolved;
+      if (deps.coordinatorReach?.(caller.id, String(target.id)) === "directs") {
+        return fail(
+          "cross-project-refused",
+          "A worker in another Project cannot be forked or merged back from here. Start new work there with operation start.",
+        );
+      }
       const resolveCompletedOperationId = (
         threadId: ThreadId,
         requestedId: string | undefined,
@@ -1311,6 +1346,7 @@ export function createCheckoutThreadLifecyclePort(
           : resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
       const caller = scoped !== undefined && scoped.ok ? scoped.caller : undefined;
+      const closed = caller === undefined ? undefined : contentCheck(caller, target);
       const scope = queueScopeOf(target.id);
       const snapshot = await deps.queue.read(scope);
       if (input.action === "list") {
@@ -1372,6 +1408,8 @@ export function createCheckoutThreadLifecyclePort(
         if (input.text === undefined || input.text.trim().length === 0) {
           return fail("invalid-input", "text is required for queue edit.");
         }
+        const refused = closed?.();
+        if (refused !== undefined) return refused;
         const editedPrompt =
           caller === undefined
             ? input.text
@@ -1466,6 +1504,7 @@ export function createCheckoutThreadLifecyclePort(
           : resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
       const caller = scoped !== undefined && scoped.ok ? scoped.caller : undefined;
+      const closed = caller === undefined ? undefined : contentCheck(caller, target);
       const all = await deps.pendingRequests.listForWindow(input.windowId);
       // Security hard line: agents NEVER see or approve permission/approval cards here — ONLY user questions ("question" / "decision").
       const questions = all
@@ -1524,6 +1563,8 @@ export function createCheckoutThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
+      const refused = closed?.();
+      if (refused !== undefined) return refused;
       if (caller !== undefined) {
         const provenanceError = recordTargetProvenance(caller, target, "agent-question-answer");
         if (provenanceError !== undefined) return provenanceError;
@@ -1543,6 +1584,7 @@ export function createCheckoutThreadLifecyclePort(
       const resolved = resolveTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
+      const closed = contentCheck(caller, target);
       const attachLines = [
         `Attach ${input.paths.length} file(s) and send a turn to "${target.title}"?`,
         ...input.paths.map((entry) => `- ${entry}`),
@@ -1557,6 +1599,8 @@ export function createCheckoutThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
+      const refused = closed();
+      if (refused !== undefined) return refused;
       const checkout = await deps.readCheckoutPath(target.checkoutId, {
         windowId: input.windowId,
         thread: target,
@@ -1622,6 +1666,8 @@ export function createCheckoutThreadLifecyclePort(
       });
       if (!prepared.ok) return prepared.response;
       const prompt = await deps.stagePrompt(input.windowId, target.id, prepared.text);
+      const refusedNow = closed();
+      if (refusedNow !== undefined) return refusedNow;
       const started = await deps.executeCodeOperation(
         input.windowId,
         {
