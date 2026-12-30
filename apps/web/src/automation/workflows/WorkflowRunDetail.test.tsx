@@ -344,7 +344,7 @@ describe("the workflow run detail", () => {
     expect(within(block).getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeVisible();
     expect(
       within(block).getByText(
-        "You can press Continue or Retry now. Octant keeps your choice, and nothing starts until you turn Workflows on again in Settings. A step's time limit counts from then.",
+        "You can press Continue or Retry now. Octant keeps your choice, and nothing starts until you turn Workflows on again in Settings. The step's time limit counts from when you press.",
       ),
     ).toBeVisible();
     expect(buttonNames()).toEqual(["Open Settings", "Continue", "Retry…", "Stop run…"]);

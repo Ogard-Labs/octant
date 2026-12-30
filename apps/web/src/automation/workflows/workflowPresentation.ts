@@ -249,7 +249,7 @@ function suspendedWords(
           ? undefined
           : pause.seq === undefined
             ? answer
-            : `${answer} A step's time limit counts from then.`,
+            : `${answer} The step's time limit counts from ${asks ? "your answer" : "when you press"}.`,
   };
 }
 
