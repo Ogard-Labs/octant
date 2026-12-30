@@ -47,7 +47,9 @@
   macOS, and on Linux it binds the root filesystem writable (maintainer
   request, 2026-12-13). A terminal launch may read metadata, never data, on
   each exact ancestor of its own shell-state directory, so other threads'
-  histories stay unreadable. A macOS launch whose egress is `allow` may reach the system
+  histories stay unreadable. On macOS it may also read the two xcode-select
+  links, literally, or `/usr/bin/git`, `make` and `cc` say no developer tools
+  are installed. A macOS launch whose egress is `allow` may reach the system
   trust daemon and the system keychain roots so TLS verifies; user keychains
   and offline launches stay denied.
   The child runs `--unshare-all`, regains the network only when egress

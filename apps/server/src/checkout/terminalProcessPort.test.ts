@@ -314,6 +314,9 @@ describe("TerminalProcessPort", () => {
     expect(profile).toContain("(deny default)");
     expect(profile).toContain('(allow file-ioctl (regex #"^/dev/ttys[0-9]+$"))');
     expect(profile).toContain("(allow pseudo-tty)");
+    // `/usr/bin/git` finds the developer tools through these two links.
+    expect(profile).toContain('(allow file-read* (literal "/private/var/select/developer_dir"))');
+    expect(profile).toContain('(allow file-read* (literal "/private/var/db/xcode_select_link"))');
     expect(profile).toContain(`(allow file-write* (subpath "${realpathSync(stateDirectory)}"))`);
     expect(profile).not.toContain("(allow network*)");
   });
