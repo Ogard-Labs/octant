@@ -97,8 +97,8 @@ extension selected outside a Project needs to be selected again.
 For a thread with a folder, open **Move to Project…** from its row.
 For a checkout, the same dialog is available from the Environment folder
 row when another active Project uses the same repository folder.
-Each option shows a name and folder. Ineligible Projects show the reason
-and cannot be selected. The only eligible Project starts selected.
+Each option names the Project and its folder. An ineligible Project says why and
+cannot be selected. The only eligible Project starts selected.
 
 During a turn, **Move after this turn** queues a single move for that
 thread and turn. Closing the dialog drops the request and a newer turn
@@ -601,24 +601,23 @@ Forgetting retires the marker and leaves it readable.
   rebuilds the conversation reads them from the copies.
 - **Rewind to here** on a person's message removes that turn and every later
   one; on a reply it removes the turns after it. The person chooses
-  conversation, files, or both, and is asked once, in a dialog that reads
-  `preview-code-rewind` first and shows how many turns leave, which files
-  differ from the checkpoint in the working tree or index, and whether the
-  provider continues a copy of its own session or a text handoff. On desktop
-  and phone, **Changed during this thread’s turns** lists the files selected
-  by default. **Other edits** stay in place. This includes later saves, other
-  threads’ changes and files the host cannot match. A checkout change alone
+  conversation, files, or both, and is asked once. The question reads
+  `preview-code-rewind` first and
+  says how many turns leave and which files differ from the checkpoint in the
+  working tree or index. On desktop and phone the files changed during this
+  thread’s turns are selected by default. Other edits stay in place. This
+  includes later saves, other threads’ changes and files the host cannot match.
+  A checkout change alone
   never selects a file. The host must also confirm a matching file-change
   event from the turn and the same file version at its end.
   Symlinks and other paths that cannot be restored individually
-  stay in **Other edits**. **Restore the whole folder** is available even when
+  count as other edits. **Restore the whole folder** is available even when
   every file matches. It starts off and explicitly warns that it also replaces
   other work. An empty selection never expands to the folder. Conversation
-  only remains available, and is what the desktop's dialog starts on when no
-  file matches. Each group's line ends with what happens to its files (Goes
-  back or Stays), and when the choice restores nothing the footer says why
-  beside its answers. The dialog mentions the provider's session only when the
-  next message starts a fresh one. A runtime
+  only remains available, and is what the desktop starts on when no
+  file matches. The person can see which files go back and which stay, and why
+  when the choice restores nothing. The provider's session is mentioned only when
+  the next message starts a fresh one. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.
@@ -679,20 +678,23 @@ Forgetting retires the marker and leaves it readable.
 - **On the phone.** The Android and iOS client offers Fork from here and
   Rewind to here on every message of a thread it can open,
   through the same host routes and commands, and gains no authority from it.
-  A paired device's checkout operation is the person's, as a local window's is
+  A paired device's checkout operation is to be the person's, as a local window's is
   (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
-  rewind that puts files back are all offered, and the device answers the
+  rewind that puts files back all offered, with the device answering the
   in-place restore approval the host asks under Ask first and Accept
-  edits. Without a checkout the phone explains that a rewind only changes
+  edits. That is not built yet. **Today** a checkout operation from a paired
+  device is gated as an agent's and approvals are taken only at a window on the
+  computer (`/api/desktop/*` never reaches a phone), so the phone offers files
+  only for a checkout thread with Full access whose preview says files can come
+  back, and otherwise offers the conversation only and says why. Without a
+  checkout the phone explains that a rewind only changes
   the conversation. The client hides these actions while a turn starts, runs
-  or waits, or while the host is stale. The host refuses the same cases. The removed message returns to the phone's composer above
-  any draft. Not built yet: today a checkout operation from a paired device is
-  gated as an agent's and approvals are taken only at a window on the computer
-  (`/api/desktop/*` never reaches a phone), so the phone offers files only for
-  a checkout thread with Full access whose preview says files can come back, and
-  otherwise offers the conversation only and says why in the sheet.
+  or waits, or while the host is stale. The host refuses the same cases. The
+  removed message returns to the phone's composer and keeps
+  any draft.
 
-  Rationale: the narrower choice keeps the existing boundary. Giving a phone
+  Rationale for today's narrower choice: it keeps the existing boundary. Giving
+  a phone
   its own way to approve a file restore would be a new approval path for a
   destructive effect, and the phone cannot know the host's session grants, so
   it offers files only where the thread's own posture asks nothing and shows
@@ -778,7 +780,9 @@ The host derives each thread's state from its binding. Every list
 shows it as Needs you, Working, Finished, Waiting or Paused
 ([the state table](../../DESIGN.md#colour-roles-and-surfaces)). The optional
 [Board](workspace.md#boards-and-integrations) combines folder and checkout threads.
-Threads without a folder appear in the shared list and Inbox without a synthetic card. The Agents page's
+Threads without a folder appear in the shared list, and in the Inbox when they
+ask for something. The Board holds none, so an ended one is not in the Inbox's
+[Finished list](workspace.md#what-finished-means). The Agents page's
 [Active work](workspace.md#active-work) lists what is not settled, in the same
 states. Work in progress, questions, interruptions and recovery take precedence
 over a historical Done mark, which an idle thread shows as Settled. An idle
@@ -871,10 +875,10 @@ turn on its own. When the evidence is complete, the host journals
 `thread.finished-receipt-recorded@1` (`thread-finished-receipt` aggregate).
 The receipt appears at the end of the turn, grouped with matching file changes
 for a complete, verified checkout result as specified in [Thread view](thread-view.md).
-It retains the full "Finished, with proof" card above the last reply on the Review page (whose Send back prefills any
-failed or claimed items), and places a compact "Finished" mark with the proven
-check count on the board card without changing its column and without adding
-folder threads to **To review**. Any later file-change journal event marks the
+The Review page shows it in full, and its Send back prefills any
+failed or claimed items. The board card names the proven check count, without
+changing its column and without adding folder threads to **To review**. Any
+later file-change journal event marks the
 receipt `stale` (ordered strictly by journal sequence) and clears the board
 mark. Historical marks can still carry a receipt reference until reopened.
 Recording a report never settles the thread. The host can settle eligible

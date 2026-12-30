@@ -1550,28 +1550,26 @@ or through a service; `packages/push-sender` takes no other readable message.
 
 ### Live status start
 
-- **Default.** Live status follows a computer when the person turned it on.
-  While they have made no choice, an iPhone that shows Live Activities follows
-  every computer, also one that cannot send (maintainer request, 2026-12-27).
-  The phone alone draws that card while Octant is open, registers nothing and
-  says in the computer's settings that it cannot be updated afterwards. It
-  reads out of date after ten minutes. An Android phone follows a computer
-  that can send to it, with Octant's notifications allowed. Android rechecks
-  that permission when the app comes forward and when preferences change.
-  A saved on choice survives a denial, but the phone stops following, clears
-  the computer's live registration and withholds its token until allowed again.
-  Both need a build
-  with push. The **Live status** switch
-  stores the person's own on or off. **Turn off for this computer** stores
-  off, because no choice would mean on again, and marks that off as going
-  with the notifications. **Turn on for this computer** takes back only a
-  marked off; an off chosen with the switch stays. A computer that signs the
-  phone out takes its **Show thread names** consent and an on with it, and
-  leaves an off the person chose, so live status does not come back on when
-  the pairing returns. A computer the phone does not follow is told to drop
-  its registration once a connection. A computer that sends the phone its
-  alerts and follows no live status for it says so in its status answer
-  (`liveStatus: false`), and the phone treats it as one that cannot send.
+- **Choice per computer.** Only switching on **Live status** permits a
+  card or token registration. Pairing, turning ordinary alerts on and
+  **Show thread names** are separate choices. Keep a saved yes or no,
+  including a yes from the earliest preferences. Missing, unreadable or
+  cleared choices grant nothing. **Turn off for this computer** turns off
+  Live status too. Restoring ordinary alerts leaves it off. Signing out
+  removes a yes and the choice to show names. Pairing again needs a new yes.
+  The phone tells a computer it does not follow to drop its registration on
+  connection and retries a failed clear. Until it reconnects an older
+  registration may still deliver. The native list on each platform starts
+  empty on upgrade and is rebuilt from explicit choices. The iPhone ends
+  other cards when it sees them. Android checks the list before posting
+  or redrawing, including after restart.
+- **Delivery after opt-in.** An iPhone can draw a card locally even when
+  the computer cannot send. It registers nothing with such a computer and
+  the card reads out of date after ten minutes. Android needs a computer
+  that can send and system notification permission. It rechecks permission
+  on foreground and preference changes. Denial pauses a saved yes, clears
+  registration and withholds the token. A computer can send alerts while
+  reporting that it cannot follow this card (`liveStatus: false`).
 - **Who starts the card.** An iPhone on iOS 18 or later hands a followed
   computer its push-to-start token. A computer that sends with its own Apple key
   then makes an Apple broadcast channel for that phone's card and answers the

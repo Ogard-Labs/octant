@@ -23,6 +23,12 @@ writes, and [Settings](settings.md) for the pages.
 [What each slice updated](#what-each-slice-updated) names every specification
 the build changed.
 
+## Decided
+
+- The feature is called Review flows, and its page in Settings is Orchestration (2026-12-23).
+- A Settings page named for the built-in harness holds only what configures that harness. A capability that works on every provider is never placed there (2026-12-23).
+- The settings for coordinators stand on Orchestration (2026-12-23). The Orchestration text stays on Instructions, beside Your instructions (2026-12-17).
+
 ## Why
 
 [Model roles](model-endpoints.md#model-roles) say which model does a job.
@@ -110,8 +116,8 @@ default the person can change, with no ceiling, as the playbook bounds are
 | What                                    | Default          | Why it has one                                                   |
 | --------------------------------------- | ---------------- | ---------------------------------------------------------------- |
 | Flows                                   | 12               | An agent chooses among them from one line each                   |
-| Steps in a flow                         | 8                | The strip stays readable in Settings                             |
-| Stages in a step                        | 3                | A step is one column of the strip                                |
+| Steps in a flow                         | 8                | A flow is read at a glance                                       |
+| Stages in a step                        | 3                | A step is read at a glance                                       |
 | Other checks                            | 8                | As for flows                                                     |
 | The whole block as a thread receives it | 6,000 characters | Between Orchestration's 4,000 and the 8,000 of Your instructions |
 | Fixes after a failed check              | 1                | A second failure more often needs the person than another round  |
@@ -129,12 +135,11 @@ default the person can change, with no ceiling, as the playbook bounds are
 - **The sixth is a sentence.** It is how many times the block tells a builder
   to fix and rerun a check that failed, from 0, which reports the failure at
   once. The host counts nothing: it is guidance like the rest of the block.
-- **The block's size** shows beside the section's title once it passes half
-  its bound.
+- **The block's size** is shown in Settings once it passes half its bound.
 
 Fixed sizes and their reasons. Each protects stored data or the turn's context,
 not a hard line: a flow's, stage's or check's name is at most 40 characters,
-because it is shown in a stage box and a row label and a flow's name is
+because it is shown as a label and a flow's name is
 journaled on every worker started with it; a "when" line is at most 120
 characters and a stage's note 160, because each is journaled with every save
 and carried in the block of every session that reads it.
@@ -436,9 +441,7 @@ The block follows the rules the person's texts follow
   with its `why`.
 - **It is recorded.** The host journals the name on the worker with the model
   choice, and the worker's block is built from it. A proposal carries it and
-  starts the worker with it. The proposal's card does not change, because
-  [cards above the composer](../../DESIGN.md#cards-above-the-composer) are a
-  locked family (maintainer decision, 2026-12-23): the coordinator says which
+  starts the worker with it. The proposal's card does not show it. The coordinator says which
   flow it chose, and the Workers panel shows it on the worker's row. It is a
   name the person chose, so it marks nothing.
 - **Refusals.** `start` gains two reasons. `flow-unknown`: the name matches no
@@ -487,17 +490,15 @@ implementation, review, custom) and an explicit provider and model,
 
 A coordinator keeps its own choice of models and flows, over the Project's and
 Settings' (maintainer decision, 2026-12-23). **Model routing…** in its
-**Coordinator** menu opens a dialog for this coordinator, where it used to
-open Model roles in Settings:
+**Coordinator** menu opens a dialog for this coordinator:
 
 - **The role card, for the person.** The worker roles (Builder, Quick edit,
   Hard problems, Reviewer) and every role a flow's stage names, each with its
   models in order and their state as the model tags show it (ready, at a usage
   limit until a time, not signed in). It is the picture the coordinator's agent
   gets each turn, with the person's controls.
-- **Per role.** Each role is **Use the Project's** (the default; the row says
-  the list in force in words, the main model and "then" what takes over after
-  it, whether it comes from the Project or from Settings, and only the facts
+- **Per role.** Each role is **Use the Project's** (the default; the dialog says which models are in force and in which order,
+  whether they come from the Project or from Settings, and only the facts
   that differ from the usual: no fallback, asks before using, pauses if the
   model stops, a model that is not ready) or **Choose for this coordinator**, which starts from that list
   and lets the person remove and reorder models, set the reasoning level, and
@@ -514,20 +515,14 @@ open Model roles in Settings:
   choice per role is already the Project conversation's own, and a planner
   holds no bounds of its own either
   ([Coordinator threads](coordinator-threads.md#what-a-coordinator-is)). On
-  those two the menu item opens the same dialog with every role said in those
-  words and no control that would be held: its line at the top says the models are
-  changed in Settings, and Review flows and Default flow are words with their source
-  under them. Where no review flow is made, Review flows says that and not **On**. _Why:_ a held select and two ticked
-  boxes for each of eleven roles drew one form eleven times over, and hid the
-  one row that differed.
-- **What runs with nothing chosen.** With no Builder model in force, a line over
-  the roles says that workers run on the conversation's own model and that models
-  are chosen in Settings. Review flows and Default flow each keep one line under
-  their name on what they are.
-- **Edit in Settings** at the dialog's foot opens Model roles.
-- **The dialog's size.** It keeps one height from its loading rows on. Its rows
-  scroll between the title and the answers as a form dialog's do, and rows that
-  have gone past the title pass under a hairline there too.
+  those two the menu item opens the same dialog to read, with no control that
+  would be held. It says that the models are changed in Settings, and where the
+  choices for Review flows and Default flow come from. Where no review flow is made,
+  Review flows says that and not **On**.
+- **What runs with nothing chosen.** With no Builder model in force, the dialog
+  says that workers run on the conversation's own model and that models
+  are chosen in Settings.
+- **Edit in Settings** opens Model roles.
 - **What the build settled.** The default flow is guidance: the coordinator's
   block marks it, and a `start` that names no flow still starts a worker with
   none. A role whose own list is emptied returns to the Project's. The Project
@@ -560,23 +555,19 @@ Agents.
   **Agents in threads you start**. A choice stored on a thread is kept while
   the switch is off and is not read, so no thread behaves by a choice the
   person cannot see; turning the switch on again restores it.
-- **The row.** **Agents** is a row in the picker's footer, above the model's
-  own settings, in the footer's row pattern: the name, then the value and a
-  chevron, opening a menu
-  ([Thread view: Model picker](thread-view.md#model-picker)). The row is the
-  thread's and not the model's. A model with no settings of its own has no
-  footer while the switch is off, and with the switch on it shows the footer
-  with this row alone. Its choices:
+- **The row.** **Agents** stands in the
+  [model picker](thread-view.md#model-picker). It is the
+  thread's and not the model's, so it is offered for a model with no settings of
+  its own too. Its choices:
   - **Use Settings** (the default), named with what Settings says now, as "Use
     Settings (the thread's model)";
   - **The thread's model**: helpers follow the thread's provider, model and
     options, also after the person changes the thread's model;
   - **Model roles**, offered once roles are set up: a helper is routed by the
     role for its job, with a Project's choice per role first;
-  - **Choose a model…**: the picker's list opens titled "Agents' model" with a
-    Back control, and choosing a row returns to the footer. The row then names
-    that model and its reasoning level, which is set in that list's own
-    footer. It holds one provider account, one model and a reasoning level, as
+  - **Choose a model…**: the picker's list opens for the agents'
+    model, with a way back. The row then names
+    that model and its reasoning level, which is set there too. It holds one provider account, one model and a reasoning level, as
     a role's candidate does.
 - **What wins.** A helper started with a named model (a tag, or the person's
   words) runs on that model. Otherwise the thread's choice applies, and
@@ -609,8 +600,8 @@ Agents.
   run a helper is refused as `delegate-picked-model-unavailable`, and
   `capabilities` names it (`targetSelection.unnamed` is `picked-model`, with
   the model). A reasoning level the agent asks for wins over the picked one.
-  In the "Agents' model" list Escape returns to the footer, and a second
-  Escape closes the picker. A start screen's choice is held for that start
+  In the list for the agents' model Escape returns to the thread's own picker, and
+  a second Escape closes it. A start screen's choice is held for that start
   screen and cleared once the thread is created.
 
 ## A Project's choice
@@ -654,86 +645,39 @@ change is journaled with its principal, as the Project's start setting is.
 
 ### Settings pages
 
-A page named for the built-in harness holds only what configures that harness.
-A capability that works on every provider is never placed there (maintainer
-decision, 2026-12-23). Of the settings the Octant Harness page held, only the Advisor
-is the harness's own, so every setting moved and the page is gone (maintainer
-decision, 2026-12-23):
+[Settings](settings.md) owns the name, place and order of each page. What
+each holds for this topic:
 
-| Was on Octant Harness                                     | Where it is now                          |
-| --------------------------------------------------------- | ---------------------------------------- |
-| Model roles, without the Advisor                          | Orchestration                            |
-| Agents: helper agents on or off, and five more settings   | Orchestration                            |
-| Coordinator playbooks: three bounds                       | Orchestration                            |
-| Navigator: its default model                              | Navigator & background tasks             |
-| Automatic model calls: thread titles and three other jobs | Navigator & background tasks             |
-| The Advisor                                               | Providers & Models, with Model endpoints |
-
-- **Orchestration** is a page in the Threads group, after Instructions, since
-  it says how a thread splits its work ([Settings](settings.md)). Its line
-  under the title says: "How threads split work between agents, and the checks a
-  change gets.", short enough to show whole in a narrow window, where a page's
-  line is cut to one row. It holds, in order, Coordinators, Model roles, Review
-  flows, Agents, Waiting for agents, Coordinator playbooks, Stalled turns and
-  Automations.
-- **Coordinators** holds Starting workers, Show workers, Open workers per
-  coordinator and Coordinators per Project
-  ([Coordinator threads: The start setting](coordinator-threads.md#the-start-setting)).
-  It was never on Octant Harness, and stands here so that a coordinator's settings
-  are on one page. The Orchestration text stays on Instructions with Your
-  instructions (maintainer decision, 2026-12-17); the section links to it.
-- **Navigator & background tasks** is a page in the Models group, after
-  Providers & Models. Its line
-  says: "The models for Navigator and for Octant's background tasks." It
-  holds Navigator and Automatic model calls as they are.
-  Neither is orchestration, and neither configures the harness: Navigator
+- **Orchestration** says how a thread splits its work: the coordinators'
+  settings ([Coordinator threads: The start setting](coordinator-threads.md#the-start-setting)),
+  Model roles, Review flows and the settings for agents. It links to the
+  Orchestration text on Instructions.
+- **Navigator & background tasks** holds Navigator and Automatic model calls. Navigator
   chats on the model the person picks for it, and each automatic job runs on
   the model the person picks for it, on any provider. Left alone, Octant
   Shield's reviewer and memory use the smallest model of the thread's own
   provider, thread titles use the first message and call no model, and the
   second opinion is off.
-- **The Advisor** joins
-  [Model endpoints on Providers & Models](model-endpoints.md#model-endpoints-on-providers--models),
-  in a group of its own under the endpoints, and in the page's Advanced fold
-  while there is no endpoint. Only a thread on one of those
-  endpoints has an Advisor, so it sits with the models it works beside. It
-  leaves the roles table, over the same record and saved through the model
-  roles' command.
-- **The Octant Harness page goes.** The Advisor alone is below the size at
-  which a page is folded into the page that asks the same question
-  ([Settings](settings.md)). The harness's compaction
-  rules stay on Compaction, which holds every account's.
-- **Nothing else changes.** Each setting moves as it is: its value, journal
-  record, route and authority are the same.
+- **The Advisor** is set with
+  [Model endpoints on Providers & Models](model-endpoints.md#model-endpoints-on-providers--models).
+  Only a thread on one of those endpoints has an Advisor. It is stored in the
+  same record as the roles and saved through the model roles' command.
 - **Old links keep working.** A link, a search result or a remote client that
   names a moved setting on its old page lands on it on the new one, as other
   moved settings do, and one that names the Octant Harness page alone opens
-  Orchestration. Words that name the old place (the refusal when helper
-  agents are off, an empty state, the guide) change in the same slice.
-- **A paired computer.** The Computer selector the Octant Harness page had is
-  on both new pages, and Providers & Models already had it. With another computer
+  Orchestration.
+- **A paired computer.** Both pages, and Providers & Models, have a Computer
+  selector. With another computer
   selected, Orchestration shows that computer's Model roles, Review flows,
   Agents and Stalled turns, and Navigator & background tasks shows both its
-  sections, as the Octant Harness page showed them. Coordinators, Waiting for
+  sections. Coordinators, Waiting for
   agents, Coordinator playbooks and Automations are this computer's only. While
-  another computer is selected those sections and their section links are not
-  shown.
-- **The pages follow** [DESIGN.md: Settings page](../../DESIGN.md#settings-page).
-  Orchestration carries the row of section links a page of four sections or
-  more has.
-
-Rationale: most threads run on a provider's own runtime, and a person looking
-for which model reviews their coordinator's work does not look on a page named
-after a harness they are not using. The page's own line read "Which model does
-each job, and how agents and playbooks run", which does not describe the
-harness. Keeping the page for the Advisor alone was considered: it would be
-the one place named for the harness, and would need an exception to the fold
-rule for a single row.
+  another computer is selected those sections are not shown.
 
 ### Model roles
 
-The section's line under its title says what uses the roles: coordinators,
-their workers and the agents of both. It gains two rows:
+The section says what uses the roles: coordinators,
+their workers and the agents of both. Two of its settings belong to this topic:
 
 - **Agents in threads you start**, with the select **Thread's model**
   or **Model roles**. Its sentence says an agent there otherwise runs on
@@ -749,55 +693,33 @@ start, never from a call.
 
 ### Review flows
 
-Orchestration holds **Review flows** after Model roles, since a stage names a
-role. Its note says what it is and that it is not enforced:
-"Which checks a change gets, and which role does each. Coordinators and their
-workers follow them as guidance." The page's contents and controls follow
-[DESIGN.md: Settings page](../../DESIGN.md#settings-page).
+The section says what flows are and that they are guidance, which nothing enforces.
 
-- **A flow.** Each flow is one block in the section's group, divided from the
-  next by the group's hairline. Its first line is the name at the row label's
-  size with the "when" line beside it in the secondary ink, and "Default" after
-  the name of the default flow. Under it is the strip of its stages.
-- **The strip.** Stages are boxes in step order with a chevron between steps.
-  The stages of one step stack in one column. A box shows the stage's name and,
-  under it, what does it: for a role, its main model's provider mark and short
-  name and its reasoning level in the secondary ink; for the lead, "By the lead
-  thread" inside a dashed outline. The Build box carries the group's fill so the
-  work reads apart from its checks. A role with no model reads "Same as
-  Builder", as its chooser does in Model roles. On a narrow panel the strip
-  wraps onto further lines and never scrolls sideways.
-- **Opening a stage.** A box is a button. Pressing it marks it selected and
-  opens the stage under the strip, one stage at a time across the section;
-  Escape closes it and returns focus to the box. The opened stage shows:
+- **A flow** shows its name, when it applies, whether it is the default, and
+  its stages in order, with what does each: a role and the model it runs on, or
+  the lead thread. A role with no model says that it is the same as Builder's.
+- **Opening a stage.** One stage is open at a time across the section.
+  Escape closes it and returns focus to the stage. The opened stage shows:
   - its name, what does it (a select of the roles, then **The lead thread**,
     then **New role…**), and its note;
   - for a role, one line naming the role and where else it is used ("**Builder**
-    is one role. A change here also applies in Trivial, Security, UI."), then
-    the role's models as Model roles lists them: each with its place (Main,
-    Fallback 1, …), a model chooser, a reasoning level when the model declares
-    one, its tags, and a menu with Move up, Move down and Remove, with **Add
-    fallback** under them. It is the same list over the same record, saved through the
+    is one role. A change here also applies in Trivial, Security, UI."), then the role's models as Model roles lists them, where the person can choose,
+    add, move and remove models and set a reasoning level when the model declares
+    one. It is the same list over the same record, saved through the
     model roles' command, so the two places cannot disagree.
-- **Editing a flow.** A flow's menu holds Rename, Make default, Move up, Move
-  down and Delete…. Rename's **Save** waits for a changed name or "when" line. **Add stage** after a step adds a step; **Add beside** on a
-  stage adds one to its step. Build cannot be removed or doubled, and moves
+- **Editing a flow.** A person can rename a flow, make it the default, move it
+  up or down, and delete it. Rename's **Save** waits for a changed name or "when" line. A
+  stage can be added as a step of its own or beside another in its step. Build cannot be removed or doubled, and moves
   among the steps like any stage. No action needs a pointer.
-- **Outside the flows.** A second group under the flows, with the line "Used
-  when one applies, whatever the flow." Each check is a stage box with its
-  "when" line beside it, and opens as a stage does.
-- **Use flows in.** A row with the select **Coordinator threads** or **Every
+- **Other checks** stand apart from the flows, each with its "when" line, and
+  open as a stage does.
+- **Use flows in** is **Coordinator threads** or **Every
   Code thread**. Its sentence says that checks run as agents and use
   model requests, and that a thread you start reads flows only while its
   helpers use model roles.
-- **Limits.** A fold at the section's foot, **Limits**, holds the six bounds
-  as steppers. Each names its default beside it once changed, and its closed
-  line says "Defaults" or how many were changed.
-- **Adding a flow.** **Add flow** is the group's last row, as on the other
-  pages that add to a list. While the flows load, skeleton rows stand under the
-  section's heading.
-- **Empty.** With no flow the group is one row, the grey line "No flows
-  yet." with **Start from examples…** and **Add flow** at its end. The examples are a
+- **Limits** holds the six bounds. A changed one names its default.
+- **Empty.** With no flow the section offers **Start from examples…** and **Add
+  flow**. The examples are a
   preview the person accepts or cancels, as Suggest all is for model roles;
   nothing is saved until **Use these flows**. They name built-in roles only:
 
@@ -812,9 +734,8 @@ workers follow them as guidance." The page's contents and controls follow
   command. A save against a version another window changed is refused, says
   so, and the section rereads. A problem with a field is said under that
   field.
-- **Agents off.** While agents are off, an `OctantAlert` at the group's
-  width says checks by a role do not run, with **Open Agents**, which leads to
-  the setting on the same page.
+- **Agents off.** While agents are off, the section says that checks by a role
+  do not run, and leads to the setting for agents.
 - **Read-only.** A window that cannot change the flows shows them read-only. A
   paired computer's Orchestration page shows that computer's flows under the
   rule its model roles follow: its own person at Full access reads and changes
@@ -910,17 +831,12 @@ Each slice moved its rules into the specifications that own them:
 The design and the build take the first option in each (maintainer decision,
 2026-12-23). The second is what was set aside.
 
-1. **The names.** Review flows for the feature, and Orchestration and Navigator
-   & background tasks for the pages; or others.
-2. **New roles from the flows editor.** A named role made from a stage, saved
+1. **New roles from the flows editor.** A named role made from a stage, saved
    in model roles; or flows limited to the built-in roles until Model roles
    gets its own way to add one.
-3. **Hosts that already set up roles.** Their ordinary threads' helpers return
+2. **Hosts that already set up roles.** Their ordinary threads' helpers return
    to the thread's model when slice 4 lands; or such a host starts at
    **Model roles** and only a new host starts at the thread's model.
-4. **The Coordinators section.** It moves to Orchestration; or it stays on
-   Threads, since the rule for Octant Harness does not require the
-   move.
 
 ## Verification
 
@@ -972,20 +888,14 @@ When built:
   host's paired person are refused a change to the flows, to a Project's
   choice and to a coordinator's choices, and an agent grant's session a read
   of the flows.
-- Settings pages: Orchestration holds Coordinators, Model roles, Review flows,
-  Agents, Waiting for agents, Coordinator playbooks, Stalled turns and
-  Automations; Navigator & background tasks holds
-  Navigator and Automatic model calls; the Octant Harness page is gone, and a
-  link to it opens Orchestration; the Advisor is set on Providers & Models
+- Settings pages: an old link to the Octant Harness page opens Orchestration; the Advisor is set on Providers & Models
   under Model endpoints and resolves as before; a link, a search and a remote
   client that name a moved setting on its old page land on it; with a paired
   computer selected the new pages edit that computer's settings and leave out
-  Coordinators, Waiting for agents, Coordinator playbooks and Automations; no
-  page holds more than thirty
-  settings.
-- Web: the Review flows section renders the strip, opens a stage, saves each
+  Coordinators, Waiting for agents, Coordinator playbooks and Automations.
+- Web: the Review flows section shows each flow's stages, opens a stage, saves each
   edit, rereads on a stale version, edits a role through the model roles'
-  command, shows the examples as a preview, changes a bound in its Limits fold,
+  command, shows the examples as a preview, changes a bound,
   and reads read-only where the window cannot change it. The Model routing
   dialog shows the role card, saves a coordinator's choice, refuses a model
   Settings does not list, uses Settings' default where its default flow is
@@ -993,5 +903,5 @@ When built:
   is gone after Stop coordinating. The model picker shows the Agents row only
   with the switch on and only on a thread the person started, on a start
   screen and for a model with no settings of its own, saves each choice, and
-  opens and leaves the "Agents' model" list by keyboard. Render all three at
+  opens and leaves the list for the agents' model by keyboard. Render all three at
   desktop and narrow widths, with a keyboard-only pass.

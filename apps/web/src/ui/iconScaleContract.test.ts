@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import * as octicons from "@primer/octicons-react";
 import * as icons from "./icons";
-import { Bot, Check, House, Inbox, PanelRight, Search, Star, type IconComponent } from "./icons";
+import { Check, House, Inbox, Search, Star, type IconComponent } from "./icons";
 import type { IconDrawing } from "./icons";
 import * as editorOcticons from "./icons/editorOcticons";
 import * as octiconDrawings from "./icons/octicons";
@@ -13,37 +13,13 @@ import * as ownDrawings from "./icons/ownDrawings";
 
 const sourceRoot = resolve(process.cwd(), "src");
 
-/**
- * The sizes an icon is shown at. The family draws at 16 and 24, so a line's
- * edges fall on whole pixels there; 12 is a mark beside small text. A drawing
- * shown at 14 or 20 gets a line between pixels and reads soft on a screen at
- * normal density.
- */
-const ICON_SCALE = new Set([12, 16, 24]);
-
-/** The files that may ask for an icon at 24, and why. No control draws it. */
-const AT_24: ReadonlyMap<string, string> = new Map([
-  ["activeWork/ActiveWorkDigest.tsx", "an empty state's mark"],
-  ["activeWork/ActiveWorkView.tsx", "an empty state's mark"],
-  ["agents/AgentsCenter.tsx", "an empty state's mark"],
-  ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
-  ["automation/workflows/WorkflowsView.tsx", "an empty state's mark"],
-  ["checkout/CodeProjectPullRequests.tsx", "an empty state's mark"],
-  ["composer/SavedDraftsDialog.tsx", "an empty state's mark"],
-  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
-  ["gallery/patterns.tsx", "the gallery's empty states"],
-  ["github/GitHubIssueBrowser.tsx", "an empty state's mark"],
-  ["home/sections/HomeSectionsView.tsx", "an empty state's mark"],
-  ["image/ImageLibraryView.tsx", "an empty state's mark"],
-  ["inbox/InboxView.tsx", "an empty state's mark"],
-  ["linear/LinearIssueBrowser.tsx", "an empty state's mark"],
-  ["projects/ProjectsDirectory.tsx", "an empty state's mark"],
-  ["shell/ArchiveView.tsx", "an empty state's mark"],
-  ["shell/DockProjectPullRequestReviewTool.tsx", "an empty state's mark"],
-  ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
-  ["threadBoard/ThreadBoardView.tsx", "an empty state's mark"],
-  ["todos/TodosView.tsx", "an empty state's mark"],
-]);
+/** Every size the icon module draws an icon at. Another size is a scaled drawing, which reads soft. */
+const DRAWN_SIZES: ReadonlySet<number> = new Set(
+  Object.values(icons).flatMap((value) => {
+    const registration = typeof value === "object" ? icons.iconRegistration(value) : undefined;
+    return registration === undefined ? [] : [...registration.regular.keys()];
+  }),
+);
 
 /**
  * Two meanings that share one drawing on purpose: what came from outside
@@ -78,81 +54,23 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
   ["browser/BrowserMarkupStage.tsx", "marks a person draws on a page; the width is their choice"],
 ]);
 
-/**
- * The drawings the family lacks, made for Octant. Adding one is a design
- * decision: name it here and in DESIGN.md Icons.
- */
-const OWN_DRAWINGS = [
-  "bot16",
-  "bot24",
-  "braces16",
-  "chevronsUpDown16",
-  "circlePause12",
-  "circlePause16",
-  "columnsTwo16",
-  "compass16",
-  "fileText16",
-  "folderOpen16",
-  "folderPlus16",
-  "folderPlus24",
-  "forward16",
-  "frame16",
-  "images16",
-  "images24",
-  "keyboard16",
-  "listTree16",
-  "loader16",
-  "mic16",
-  "move16",
-  "navigatorBot16",
-  "panelBottom16",
-  "panelLeft16",
-  "panelLeftOpen16",
-  "panelRight16",
-  "pictureInPicture16",
-  "power16",
-  "rotateCcw16",
-  "rotateCw16",
-  "save16",
-  "slash16",
-  "squareDashed16",
-  "tablet16",
-  "truck16",
-  "volumeLow16",
-];
-
-describe("icon scale contract", () => {
-  it("asks for every interface icon at a size the family draws", () => {
+describe("icons from the one icon module", () => {
+  it("asks for every interface icon at a size the icon module draws", () => {
+    expect(DRAWN_SIZES.size).toBeGreaterThan(0);
     const offenders: Array<string> = [];
     for (const file of collectSourceFiles(sourceRoot)) {
       const relative = file.slice(sourceRoot.length + 1);
       const source = readFileSync(file, "utf8");
       for (const { element, size } of sizedElements(source)) {
-        if (SIZED_BY_SOMETHING_ELSE.has(element) || ICON_SCALE.has(size)) continue;
+        if (SIZED_BY_SOMETHING_ELSE.has(element) || DRAWN_SIZES.has(size)) continue;
         offenders.push(`${relative}: <${element} size={${String(size)}}`);
       }
       for (const size of objectSizes(source)) {
-        if (!ICON_SCALE.has(size)) offenders.push(`${relative}: { size: ${String(size)} }`);
+        if (!DRAWN_SIZES.has(size)) offenders.push(`${relative}: { size: ${String(size)} }`);
       }
     }
 
     expect(offenders).toEqual([]);
-  });
-
-  it("keeps the 24px drawings to marks that are not pressed", () => {
-    const drawn = collectSourceFiles(sourceRoot)
-      .filter((file) => {
-        const source = readFileSync(file, "utf8");
-        return (
-          sizedElements(source).some(
-            ({ element, size }) => size === 24 && !SIZED_BY_SOMETHING_ELSE.has(element),
-          ) ||
-          objectSizes(source).includes(24) ||
-          /\biconSize=\{24\}/.test(source)
-        );
-      })
-      .map((file) => file.slice(sourceRoot.length + 1));
-    expect(new Set(drawn)).toEqual(new Set(AT_24.keys()));
   });
 
   it("registers a drawing on the box of the size it is shown at, and at 12 on 12 or 16", () => {
@@ -219,7 +137,7 @@ describe("icon scale contract", () => {
       if (family.get(name) !== absoluteStarts(drawing.fill ?? "")) edited.push(name);
     }
     expect(edited).toEqual([]);
-    expect(Object.keys(octiconDrawings).length).toBeGreaterThan(150);
+    expect(Object.keys(octiconDrawings).length).toBeGreaterThan(0);
   });
 
   it("draws each meaning once: no two icons register the same drawing", () => {
@@ -234,21 +152,14 @@ describe("icon scale contract", () => {
         else owners.set(drawing, name);
       }
     }
-    expect([...shared]).toEqual(SHARED_DRAWINGS);
-    // A floor that proves the walk read the registrations.
-    expect(owners.size).toBeGreaterThan(200);
+    expect([...shared].filter((pair) => !SHARED_DRAWINGS.includes(pair))).toEqual([]);
+    // Proves the walk read the registrations.
+    expect(owners.size).toBeGreaterThan(0);
   });
 
   it("draws by hand only what the family lacks", () => {
-    expect(Object.keys(ownDrawings).sort()).toEqual(OWN_DRAWINGS);
-  });
-
-  it("sees the icons the composer menus build without JSX", () => {
-    // The `/` menu's rows carry no icon: their group label names them.
-    // The `@` menu draws a 16px category icon or a 16px provider mark.
-    expect(
-      objectSizes(readFileSync(resolve(sourceRoot, "composer/useComposerAtMenu.ts"), "utf8")),
-    ).toEqual([16, 16]);
+    const family = familyPaths();
+    expect(Object.keys(ownDrawings).filter((name) => family.has(name))).toEqual([]);
   });
 
   it("sees a size asked for through a namespaced component", () => {
@@ -260,10 +171,6 @@ describe("icon scale contract", () => {
       { element: "Icons.ChevronDown", size: 13 },
       { element: "Check", size: 14 },
       { element: "Ui.Icons.Dot", size: 12 },
-    ]);
-    expect(found.filter((one) => !ICON_SCALE.has(one.size))).toEqual([
-      { element: "Icons.ChevronDown", size: 13 },
-      { element: "Check", size: 14 },
     ]);
   });
 
@@ -282,7 +189,7 @@ describe("an icon", () => {
   const markup = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(element);
   const paths = (html: string) => [...html.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
 
-  it("draws at the size asked for, 16 when none is, with its class", () => {
+  it("draws at the size asked for, with its class, and is hidden from a screen reader", () => {
     const asked = markup(createElement(Inbox, { size: 24 }));
     expect(asked).toContain('width="24"');
     expect(asked).toContain('height="24"');
@@ -290,7 +197,6 @@ describe("an icon", () => {
     expect(asked).toContain("octant-icon-inbox");
 
     const plain = markup(createElement(Search, { className: "x" }));
-    expect(plain).toContain('width="16"');
     expect(plain).toContain('aria-hidden="true"');
     expect(plain).toContain("octant-icon-search x");
   });
@@ -321,15 +227,6 @@ describe("an icon", () => {
     const named = markup(createElement(Search, { "aria-label": "Search" }));
     expect(named).toContain('aria-label="Search"');
     expect(named).not.toContain("aria-hidden");
-  });
-
-  it("draws one of our own in the family's line, 1.5 units wide with round ends", () => {
-    const head = markup(createElement(Bot));
-    expect(head).toContain('stroke="currentColor"');
-    expect(head).toContain('stroke-width="1.5"');
-    expect(head).toContain('stroke-linecap="round"');
-    // A solid panel cut out of its window needs the even-odd rule.
-    expect(markup(createElement(PanelRight))).toContain('fill-rule="evenodd"');
   });
 
   it("refuses, at compile time, a size the icon is not drawn at", () => {

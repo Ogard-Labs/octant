@@ -80,6 +80,7 @@ function connection(computer: {
   delivery?: "starts" | "updates" | "none";
   /** Whether it takes a clear of the live status registration. */
   clears?: boolean;
+  clearError?: number;
   /** It follows no live status for this phone and refuses the registration. */
   refuses?: boolean;
   /** It answers a registration only once `answer` is called. */
@@ -98,6 +99,7 @@ function connection(computer: {
       }
       if (path !== LIVE_STATUS_PATH) return new Response(null, { status: 404 });
       if (method === "DELETE") {
+        if (computer.clearError) return new Response(null, { status: computer.clearError });
         return computer.clears === false
           ? new Response(null, { status: 503 })
           : Response.json({ result: "cleared", occurredAt });
@@ -280,12 +282,95 @@ async function open(
   return { show, preferences };
 }
 
+async function openFollowing(
+  permission: MobileNotificationPermissionPort,
+  first: Shown,
+  registrations?: PushRegistrationBook,
+) {
+  const preferences = createLiveStatusPreferencesStore(memoryStorage());
+  await preferences.set(hostId, { liveStatus: true });
+  return open(permission, first, preferences, registrations);
+}
+
 describe("live status with no choice made", () => {
+  it.each(["ios", "android"] as const)(
+    "keeps %s off across pairing, notifications and token changes",
+    async (platform) => {
+      const computer = connection({ push: CAN_SEND, delivery: "starts" });
+      const device = phone(platform, { startToken: "start-token-1", ownCard: "old-card" });
+      const getDevicePushToken = vi.fn(device.permission.getDevicePushToken);
+      const book = createPushRegistrationBook(memoryStorage());
+      const { show, preferences } = await open(
+        { ...device.permission, getDevicePushToken },
+        computer,
+        undefined,
+        book,
+      );
+      await act(async () => {
+        await book.record({ hostId, deviceId: "device", tokenDigest: "digest" });
+        await preferences.set(hostId, { threadTitles: true });
+        device.events.activityToken?.({ hostId, token: "late" });
+        device.events.startToken?.("new-start");
+      });
+      await show(computer);
+      expect(device.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+      expect(device.updateLiveStatus).not.toHaveBeenCalled();
+      expect(getDevicePushToken).not.toHaveBeenCalled();
+      expect(computer.statusReads()).toBe(0);
+      expect(computer.registrations).toEqual([]);
+      expect(computer.clears()).toBe(1);
+      const again = connection({ push: CAN_SEND });
+      await show(again);
+      expect(again.clears()).toBe(1);
+      expect(again.registrations).toEqual([]);
+      await act(async () => {
+        await preferences.set(hostId, { liveStatus: true });
+      });
+      await settle();
+      expect(again.registrations).toHaveLength(1);
+      expect(device.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+    },
+  );
+
+  it("suspends a saved yes while preferences cannot be read and checks again on foreground", async () => {
+    const iphone = phone("ios", { startToken: "start" });
+    const computer = connection({ push: CAN_SEND });
+    const { preferences } = await openFollowing(iphone.permission, computer);
+    const list = vi.spyOn(preferences, "list").mockRejectedValueOnce(new Error("locked"));
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(list).toHaveBeenCalled();
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+    expect(computer.clears()).toBe(1);
+    const count = computer.registrations.length;
+    await act(async () => {
+      iphone.events.activityToken?.({ hostId, token: "late" });
+    });
+    expect(computer.registrations).toHaveLength(count);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+    expect(computer.registrations).toHaveLength(count + 1);
+  });
+
+  it("starts no local iPhone card without a choice even when the computer cannot send", async () => {
+    const iphone = phone("ios");
+    await open(iphone.permission, connection({ push: CANNOT_SEND }));
+    expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([]);
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("live status the person turned on", () => {
   it("is followed where the computer can send to this phone", async () => {
     const computer = connection({ push: CAN_SEND });
     const android = phone("android");
 
-    await open(android.permission, computer);
+    await openFollowing(android.permission, computer);
 
     expect(computer.statusReads()).toBe(1);
     expect(computer.registrations).toEqual([
@@ -300,7 +385,7 @@ describe("live status with no choice made", () => {
     const computer = connection({ push: CANNOT_SEND });
     const android = phone("android");
 
-    const { show } = await open(android.permission, computer);
+    const { show } = await openFollowing(android.permission, computer);
     await show(computer);
 
     expect(computer.registrations).toEqual([]);
@@ -308,7 +393,7 @@ describe("live status with no choice made", () => {
     expect(android.endLiveStatus).not.toHaveBeenCalled();
     // A registration the computer kept from earlier would go on sending.
     expect(computer.clears()).toBe(1);
-    // Only a choice to turn it off takes a computer off the followed list.
+    // The saved choice survives loss of delivery capability.
     expect(android.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
 
     const reconnected = connection({ push: CANNOT_SEND });
@@ -317,11 +402,23 @@ describe("live status with no choice made", () => {
     expect(computer.clears()).toBe(1);
   });
 
+  it("keeps a saved local iPhone card without push capability and never shares a token", async () => {
+    const computer = connection({ push: CAN_SEND });
+    const iphone = phone("ios");
+    await openFollowing({ ...iphone.permission, available: false }, computer);
+    expect(iphone.updateLiveStatus).toHaveBeenCalledWith(hostId, expect.any(String));
+    await act(async () => {
+      iphone.events.activityToken?.({ hostId, token: "local" });
+    });
+    expect(computer.statusReads()).toBe(0);
+    expect(computer.registrations).toEqual([]);
+  });
+
   it("is drawn by the iPhone itself where the computer cannot send, and nothing is registered", async () => {
     const computer = connection({ push: CANNOT_SEND });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
-    const { show, preferences } = await open(iphone.permission, computer);
+    const { show, preferences } = await openFollowing(iphone.permission, computer);
 
     expect(iphone.updateLiveStatus).toHaveBeenCalledWith(hostId, expect.any(String));
     act(() => iphone.events.activityToken?.({ hostId, token: "card-token-1" }));
@@ -339,7 +436,7 @@ describe("live status with no choice made", () => {
 
   it("is handed to the computer once it can send", async () => {
     const iphone = phone("ios", { startToken: "start-token-1" });
-    const { show } = await open(iphone.permission, connection({ push: CANNOT_SEND }));
+    const { show } = await openFollowing(iphone.permission, connection({ push: CANNOT_SEND }));
     expect(iphone.updateLiveStatus).toHaveBeenCalled();
 
     const sends = connection({ push: CAN_SEND, delivery: "starts" });
@@ -355,7 +452,7 @@ describe("live status with no choice made", () => {
     const computer = connection({ push: CANNOT_SEND });
     const iphone = phone("ios");
 
-    await open({ ...iphone.permission, liveStatusSupported: false }, computer);
+    await openFollowing({ ...iphone.permission, liveStatusSupported: false }, computer);
 
     expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
     expect(computer.registrations).toEqual([]);
@@ -418,7 +515,7 @@ describe("live status with no choice made", () => {
     const startedAt = Date.parse(occurredAt);
     clock.mockReturnValue(startedAt);
 
-    const { show } = await open(android.permission, computer);
+    const { show } = await openFollowing(android.permission, computer);
     await show(computer);
 
     expect(computer.statusReads()).toBe(1);
@@ -443,7 +540,7 @@ describe("live status with no choice made", () => {
     const computer = connection(answers);
     const android = phone("android");
 
-    await open(android.permission, computer);
+    await openFollowing(android.permission, computer);
     expect(computer.statusReads()).toBe(1);
     expect(computer.registrations).toEqual([]);
 
@@ -478,26 +575,37 @@ describe("live status the person turned off", () => {
     expect(liveStatusStarts.get(hostId)).toBeUndefined();
   });
 
+  it.each([403, 404, 405])(
+    "does not keep retrying a refused or unsupported clear (%i)",
+    async (clearError) => {
+      const computer = connection({ push: CAN_SEND, clearError });
+      vi.useFakeTimers();
+      try {
+        await open(phone("ios").permission, computer);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(90_000);
+        });
+        expect(computer.clears()).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("tells the computer again after a clear it did not take, once the wait is over", async () => {
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
     await preferences.set(hostId, { liveStatus: false });
     const answers = { push: CAN_SEND as unknown, clears: false };
     const computer = connection(answers);
     const android = phone("android");
-    const clock = vi.spyOn(Date, "now");
-    const startedAt = Date.parse(occurredAt);
-    clock.mockReturnValue(startedAt);
-
+    vi.useFakeTimers();
     const { show } = await open(android.permission, computer, preferences);
     expect(computer.clears()).toBe(1);
-
     answers.clears = true;
-    clock.mockReturnValue(startedAt + 29_999);
-    await show(computer);
-    expect(computer.clears()).toBe(1);
-
-    clock.mockReturnValue(startedAt + 30_000);
-    await show(computer);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    vi.useRealTimers();
     expect(computer.clears()).toBe(2);
     await show(computer);
     expect(computer.clears()).toBe(2);
@@ -509,7 +617,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const computer = connection({ push: CAN_SEND, delivery: "starts" });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
-    const { preferences } = await open(iphone.permission, computer);
+    const { preferences } = await openFollowing(iphone.permission, computer);
 
     expect(computer.registrations).toEqual([
       { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: false },
@@ -549,7 +657,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const book = createPushRegistrationBook(memoryStorage());
     const record = { hostId, deviceId: "device-1", tokenDigest: "digest" };
 
-    await open(iphone.permission, reached, undefined, book);
+    await openFollowing(iphone.permission, reached, book);
     // The phone draws its own card meanwhile, which nobody else hears of.
     expect(iphone.updateLiveStatus).toHaveBeenCalledWith(hostId, expect.any(String));
     expect(reached.registrations).toEqual([]);
@@ -575,7 +683,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const computer = connection({ push: CAN_SEND, delivery: "updates" });
     const iphone = phone("ios", { startToken: "start-token-1", ownCard: "activity-token-0" });
 
-    await open(iphone.permission, computer);
+    await openFollowing(iphone.permission, computer);
 
     expect(computer.registrations).toEqual([
       {
@@ -592,14 +700,14 @@ describe("an iPhone a computer can start the Live Activity on", () => {
 
   it.each([
     { what: "only updates the card", delivery: "updates" as const },
-    { what: "cannot send to it", delivery: "none" as const },
+    { what: "declines delivery when registering", delivery: "none" as const },
     { what: "predates the answer", delivery: undefined },
   ])("draws its own card for a computer that $what", async ({ delivery }) => {
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
     // Turned on by the person, so it is followed whatever the computer can send.
     await preferences.set(hostId, { liveStatus: true });
     const computer = connection({
-      push: delivery === "none" ? CANNOT_SEND : CAN_SEND,
+      push: CAN_SEND,
       ...(delivery === undefined ? {} : { delivery }),
     });
     const iphone = phone("ios", { startToken: "start-token-1" });
@@ -634,9 +742,11 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const computer = connection({ push: CAN_SEND, delivery: "starts" });
     const iphone = phone("ios", { startToken: "start-token-1", hostsWritten: () => written });
 
-    const { show } = await open(iphone.permission, computer);
+    const { show } = await openFollowing(iphone.permission, computer);
     const failed = iphone.setLiveStatusHosts.mock.calls.length;
     expect(failed).toBeGreaterThan(0);
+    expect(computer.registrations).toEqual([]);
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
 
     written = true;
     await show(computer);
@@ -656,7 +766,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
       { hostId: laptop, label: "Laptop" },
     ];
 
-    const { show } = await open(iphone.permission, { ...computer, hosts: both });
+    const { show } = await openFollowing(iphone.permission, { ...computer, hosts: both });
     // A name goes on the card as a card shows it, without what could reorder it.
     expect(iphone.setComputerNames).toHaveBeenLastCalledWith({
       [hostId]: "Studio Mac",
@@ -725,7 +835,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const computer = connection({ push: CAN_SEND, delivery: "starts" });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
-    const { show } = await open(iphone.permission, computer);
+    const { show } = await openFollowing(iphone.permission, computer);
     expect(computer.registrations).toHaveLength(1);
 
     await show({ ...computer, hosts: [] });
@@ -746,7 +856,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     const computer = connection({ push: CAN_SEND, delivery: "updates" });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
-    const { show } = await open(iphone.permission, computer);
+    const { show } = await openFollowing(iphone.permission, computer);
     // It could only update the card, so the phone drew one.
     expect(iphone.updateLiveStatus).toHaveBeenCalled();
 
@@ -766,7 +876,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
 
   it("keeps the card of a computer in reach when names are hidden: the computer redraws it without them", async () => {
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
-    await preferences.set(hostId, { threadTitles: true });
+    await preferences.set(hostId, { liveStatus: true, threadTitles: true });
     const computer = connection({ push: CAN_SEND, delivery: "starts" });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
@@ -786,7 +896,7 @@ describe("an iPhone a computer can start the Live Activity on", () => {
 
   it("ends the cards of a computer out of reach when names are hidden from it, until it hears", async () => {
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
-    await preferences.set(hostId, { threadTitles: true });
+    await preferences.set(hostId, { liveStatus: true, threadTitles: true });
     const answers = { push: CAN_SEND as unknown, delivery: "starts" as const, holds: false };
     const computer = connection(answers);
     const iphone = phone("ios", { startToken: "start-token-1" });
@@ -822,7 +932,7 @@ describe("a card the phone draws itself", () => {
     const computer = connection({ push: CAN_SEND, delivery: "updates" });
     const android = phone("android");
 
-    const { show } = await open(android.permission, { ...computer, rows: failedRun });
+    const { show } = await openFollowing(android.permission, { ...computer, rows: failedRun });
     // The work rested long ago, so a card left from before the app closed goes.
     expect(android.endLiveStatus).toHaveBeenCalledExactlyOnceWith(hostId);
     android.endLiveStatus.mockClear();
@@ -850,7 +960,7 @@ describe("a card the phone draws itself", () => {
     const computer = connection({ push: CAN_SEND, delivery: "none" });
     const iphone = phone("ios");
 
-    const { show } = await open(iphone.permission, computer);
+    const { show } = await openFollowing(iphone.permission, computer);
     expect(iphone.updateLiveStatus).toHaveBeenCalled();
 
     // The work finishes a minute in. The card says so and stays for its quiet time.
@@ -890,7 +1000,7 @@ describe("a card the phone draws itself", () => {
     const computer = connection({ push: CANNOT_SEND });
     const iphone = phone("ios");
 
-    const { show } = await open(iphone.permission, { ...computer, rows: finished });
+    const { show } = await openFollowing(iphone.permission, { ...computer, rows: finished });
     expect(countsOf(iphone.updateLiveStatus.mock.calls.at(-1))).toMatchObject({
       working: 0,
       done: 1,
@@ -902,7 +1012,7 @@ describe("a card the phone draws itself", () => {
     // With no card left, the phone looks for one once.
     const none = phone("ios", { draws: ({ working: run, needsYou }) => run + needsYou > 0 });
     clock.mockReturnValue(rested + 60_000);
-    const later = await open(none.permission, { ...computer, rows: finished });
+    const later = await openFollowing(none.permission, { ...computer, rows: finished });
     await later.show({ ...computer, rows: failedRun });
     await later.show({ ...computer, rows: finished });
     expect(none.updateLiveStatus).toHaveBeenCalledOnce();
@@ -915,7 +1025,7 @@ describe("a card the phone draws itself", () => {
     const computer = connection({ push: CAN_SEND, delivery: "updates" });
     const android = phone("android");
 
-    const { show } = await open(android.permission, computer);
+    const { show } = await openFollowing(android.permission, computer);
     await show({ ...computer, rows: finished });
     clock.mockReturnValue(startedAt + LIVE_STATUS_LIMITS.idleEndAfterMs - 60_000);
     await show(computer);
@@ -933,7 +1043,7 @@ describe("a card the phone draws itself", () => {
   it("ends on its own clock, to the second, when nothing else happens on the phone", async () => {
     const computer = connection({ push: CAN_SEND, delivery: "none" });
     const android = phone("android");
-    const { show } = await open(android.permission, computer);
+    const { show } = await openFollowing(android.permission, computer);
 
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "Date"],
@@ -963,7 +1073,7 @@ describe("a card the phone draws itself", () => {
     // new one only for work that is running or waiting.
     const android = phone("android", { draws: (counts) => counts.working + counts.needsYou > 0 });
 
-    const { show } = await open(android.permission, computer);
+    const { show } = await openFollowing(android.permission, computer);
     const whileWorking = android.updateLiveStatus.mock.calls.length;
     await show({ ...computer, rows: finished });
     expect(android.updateLiveStatus).toHaveBeenCalledTimes(whileWorking + 1);
@@ -988,7 +1098,11 @@ describe("the widget's rows", () => {
     const iphone = phone("ios");
     const opening = { ...computer, health: "connecting" as const, listed: false };
 
-    const { show } = await open(iphone.permission, { ...opening, rows: [], keptListRead: false });
+    const { show } = await openFollowing(iphone.permission, {
+      ...opening,
+      rows: [],
+      keptListRead: false,
+    });
     expect(iphone.writeWidgetSnapshot).not.toHaveBeenCalled();
 
     await show(opening);
@@ -1005,7 +1119,7 @@ describe("the widget's rows", () => {
   it("go with a computer that signed this phone out", async () => {
     const computer = connection({ push: CANNOT_SEND });
     const iphone = phone("ios");
-    const { show } = await open(iphone.permission, computer);
+    const { show } = await openFollowing(iphone.permission, computer);
     await show({ ...computer, health: "unauthorized" });
     expect(hostsOf(iphone.writeWidgetSnapshot.mock.calls.at(-1))).toEqual([]);
   });
@@ -1017,7 +1131,7 @@ describe("a computer's answer about who starts the card", () => {
     const second = connection({ push: CAN_SEND, delivery: "updates" });
     const iphone = phone("ios", { startToken: "start-token-1" });
 
-    const { show } = await open(iphone.permission, first);
+    const { show } = await openFollowing(iphone.permission, first);
     expect(first.registrations).toHaveLength(1);
 
     // The computer reconnects before it answered. Its registration stands, so
@@ -1079,7 +1193,7 @@ describe("a computer's answer about who starts the card", () => {
     });
     const android = phone("android");
 
-    await open(android.permission, computer);
+    await openFollowing(android.permission, computer);
 
     expect(computer.registrations).toEqual([]);
     expect(android.updateLiveStatus).not.toHaveBeenCalled();
@@ -1372,6 +1486,7 @@ describe("Android native eligibility with notification rotation", () => {
     const book = createPushRegistrationBook(memoryStorage());
     const preferences = createLiveStatusPreferencesStore(memoryStorage());
 
+    await preferences.set(hostId, { liveStatus: true });
     const { reopen } = await mountBoth({
       permission: android.permission,
       book,
@@ -1570,6 +1685,13 @@ describe("Android native eligibility with notification rotation", () => {
       transport: computer.transport,
       health: "ready",
     });
+    // Pairing again is not permission to send Live status.
+    expect(android.allowCalls).not.toContain(hostId);
+    expect(computer.liveRegistrations).toEqual([]);
+    await act(async () => {
+      await preferences.set(hostId, { liveStatus: true });
+    });
+    await settle();
     expect(android.allowCalls).toContain(hostId);
     expect(android.forgottenHosts.has(hostId)).toBe(false);
     expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
@@ -1608,8 +1730,7 @@ describe("Android native eligibility with notification rotation", () => {
     });
     android.allowCalls.length = 0;
 
-    // Removing the computer deletes the live-status preference (which would
-    // otherwise fall back to default-on) and removes the book entry before
+    // Removing the computer deletes the live-status preference and book entry before
     // React's hosts prop updates.
     await act(async () => {
       await forgetPhoneNotificationsForHost({

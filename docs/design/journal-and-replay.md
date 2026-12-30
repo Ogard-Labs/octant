@@ -1316,7 +1316,7 @@ flowchart LR
   a playbook run, a helper that a later turn sent words to, and who settled a
   worker or set a Done when condition. A missing or unreadable record means no
   origin. Purging the thread takes its records
-  ([The scope](coordinator-threads.md)).
+  ([Projects and folders](coordinator-threads.md#projects-and-folders)).
 
   Coordinator wake restart recovery starts the wakes the previous host decided
   but never started a turn for. Each wake is journaled on the woken thread's

@@ -29,6 +29,10 @@ step's thread.
 [Outside content](#outside-content) is built: a run that takes in outside
 content is marked, and each later agent thread gets a receipt before its send.
 
+## Decided
+
+- On the Workflows page a file offers its next step as one button. The rest waits in the row's menu (2026-12-27).
+
 ## Principles
 
 - **The run is a journal aggregate, not a library's workflow.** Run state is an
@@ -1783,22 +1787,18 @@ The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
 - **Where it works.** A Project select lists the Work and Code Projects, and the
-  tabs Runs and Definitions share it. They are plain tabs over a hairline, like
-  the Inbox's, so the header's Automations and Workflows switch is the page's
-  one segmented control. On the tabs' row stand the search field, one
-  **Filter** (Workflow and Status, on Runs), the Project select and
-  **Describe a workflow**. That button starts a new thread in the Project with
+  tabs Runs and Definitions share it. Runs can be searched and filtered by
+  workflow and status. **Describe a workflow** starts a new thread in the Project with
   a draft that asks the agent to use the
   [writing-workflows skill](#authoring-skill); nothing is sent until the person
   sends it, and it is absent while Workflows is off. Filter is answered by the
   host, so it reaches runs not read yet. Search looks through the rows read so
-  far, by every word a row says, and with more to read its empty line says so.
+  far, and with more to read an empty result says so.
   A request to open a run (from a Needs you
   row or a step's thread) selects that run's Project and the run, once. On a
   narrow window the Runs tab shows one pane at a time, the list or the run.
   Opening a row there focuses **Back to runs**, which stays available while
-  the run loads and if the read fails, and the search and Filter leave with the
-  list they narrow. Going back focuses that row, or the
+  the run loads and if the read fails. Going back focuses that row, or the
   search field if the row has left the list. Resizing between panes follows
   the same rule when the focused control disappears. A refresh that removes
   the focused row returns focus to the search field. Both leave focus on
@@ -1809,33 +1809,18 @@ workflow client over `/api/workflows`.
   that answers `workflows-unavailable` shows "Workflows is not running yet".
   A window reads only the Projects it holds. The page starts on one of those,
   and for another it says the Project is not open in this window and offers
-  **Open** with its name, in place of both tabs. "This computer refused to read
-  the runs." gave neither the reason nor a way on.
-  With no files and no runs the page says what a workflow is for ("A workflow
-  runs the same steps every time, such as sorting each new issue, and asks you
-  where you want a say."), that the files live in `.octant/workflows` in the
-  Project's folder, and offers **Describe a workflow**. "The Project's workflows
-  folder" sent people looking for a folder no page named. Under it **Suggested
-  workflows** holds three starters in the cards Automations uses (Triage new
-  issues, Review a pull request in stages, Update dependencies), each the same
-  draft with its task written in. It shows no tabs then, and the
-  Project select only when there is more than one Project. While the switch is
-  off that empty state says to turn Workflows on and carries Open Settings as
-  its one button, in place of the starters and of the notice, which stands only
-  over runs or files
-  (two calls to the same switch on one empty screen read as two faults).
-- **Runs.** The list is a page table with the shared cells
-  ([DESIGN.md](../../DESIGN.md#lists-and-rows)): Run, State, Started and
-  Duration. A row's name is the row label of every other table, with a quiet
-  line under it: the workflow, when the run has a title of its own, and what
-  started it, when that was not the person. A run without a title says the last
-  six characters of its id there ("#4c5d6e"), since its name is the workflow's
-  and nothing else tells two of them apart. Started is the app's short age with
-  the exact time on hover; Duration is how long an ended run took, or how long a
-  live one has run so far. State has a second line only for what the word leaves
-  out: what the run waits for, or which kind of pause it is. A run about an issue
-  or a pull request ends in a link to it. In a narrow list Duration
-  gives way first, then Started. The list refreshes
+  **Open** with its name.
+  With no files and no runs the page says what a workflow is for, that the files
+  live in `.octant/workflows` in the Project's folder, and offers **Describe a
+  workflow** and a few starters, each the same draft with its task written in.
+  While the switch is off that empty state says to turn Workflows on and offers
+  Open Settings instead.
+- **Runs.** A row says the run's name, its state, when it started and how long
+  it took or has run so far. It also says which workflow it is, when the run has
+  a title of its own, what started it, when that was not the person, and what
+  the run waits for or which kind of pause it is. Two runs of one workflow
+  without titles can be told apart, today by the last characters of the run's
+  id. A run about an issue or a pull request links to it. The list refreshes
   every five seconds while the page is visible and a run is not ended. Each list (runs, a
   run's steps, definition files) has one reader: it reads the first page,
   follows cursors until it holds as many items as the person has asked for, and
@@ -1845,129 +1830,88 @@ workflow client over `/api/workflows`.
   the newest answer is shown. An item too large to show, on the first page or
   a later one, is left out and the read goes on from the `skip` cursor past it
   (without one the list ends there); while the list on screen leaves items out,
-  a note under it says how many ("1 run is too large to show here and is left
-  out."). A later page, or the page past a skipped item, that the host refuses
+  a note says how many. A later page, or the page past a skipped item, that the host refuses
   or fails to give (`bad-cursor` means the item its cursor names left the list
   between two requests) makes the read start over from the first page once. If that read stops too, the pages it
   read are shown with Show more at the page that failed. After a Show more, the
-  person sees why under the list and later reads stop at what it reached, until
+  person sees why and later reads stop at what it reached, until
   a later read gets past that point or the list has no next page. After a poll
   or refresh there is no message, and the next poll or Show more reads the full
   width again.
   A first page that fails keeps the last good list. The next poll waits until
   the current read has finished. A run reads from its
   status, overlay and pause, in the marks and words of the
-  [state table](../../DESIGN.md#colour-roles-and-surfaces) (Working, Input,
-  Waiting for what, Paused, Finished, Failed), as an agent and an automation run do: Revoked and Suspended come from the overlay, a
+  [state table](../../DESIGN.md#colour-roles-and-surfaces), as an agent and an automation run do: Revoked and Suspended come from the overlay, a
   pause reads as Paused with its reason, and a running run says what it waits
   on. The host names the overlay for every run, but one that has ended or is
-  being stopped waits for nothing, so it reads as that (2026-12-28: every finished
-  run read Suspended while Workflows was off). A `turn` wait reads Needs you in its thread only when the window's pending
+  being stopped waits for nothing, so it reads as that (2026-12-28). A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
-- **Run detail.** It stands beside the list in the page's own 960px column,
-  behind one plain line and with no box, so opening a run moves neither the
-  title nor the list. It reads from what the person came for to what a developer
-  needs: the name with the state beside it, one line of facts (what started it,
-  its link, "Started 2h ago", "Took 4m" or "4m so far"), the open question, why
-  it stands still, its buttons, the steps on one line down their marks, with their agent position and thread
-  (a step without an outcome stands where its run does: Working, Input,
-  Waiting, Paused or Suspended, and Not finished once the run has ended),
-  what it printed, and a folded **Details** with the run id, the workflow
-  revision and the count of agent turns. Neither id appears above it. A run that
-  printed nothing says so inside Details. Why a run is paused is said once, in
-  one block under a heading of five: "Needs your answer", "Needs permission
-  again", "Hit a limit", "Interrupted" and "A step failed". A Revoked run says
-  its own reason under "Needs permission again", and a pause that lies under it
-  is not said beside it. A Suspended run stands under "Workflows is off", and the
-  same block says why it is paused too, because the host takes the answer while
+- **Run detail.** Opening a run moves neither the title nor the list. The detail
+  goes from what the person came for to what a developer needs: the state and
+  what the run needs from the person, then its steps with their agent position and thread,
+  what it printed, and last the run id, the workflow
+  revision and the count of agent turns. A step without an outcome has its run's
+  state, and reads Not finished once the run has ended. Why a run is paused is
+  said once and in plain words: it needs an answer, needs permission again, hit
+  a limit, was interrupted, or a step failed. A Revoked run says
+  its own reason, and a pause that lies under it
+  is not said beside it. A Suspended run says that Workflows is off and
+  why it is paused too, because the host takes the answer while
   Workflows is off. It says once what an answer does then: Octant keeps it,
   nothing starts until Workflows is on, and a step's time limit counts from it.
-  **Open Settings** comes first there and is the filled button, the answers the
-  host admits stand outlined after it, and Stop run comes last (2026-12-28: a
-  filled Continue there did nothing a person could see, and a page without it hid
-  answers the host takes). An open signal wait counts as an answer until its
-  deadline, and beside it, as beside a question, Open Settings is outlined and
-  Send is the filled button. A run with nothing to answer says only that nothing
+  **Open Settings** is the main answer there, and the answers the
+  host admits stay offered beside it (2026-12-28). An open signal wait counts as an answer until its
+  deadline, and there, as at a question, the answer is the main action. A run with nothing to answer says only that nothing
   new starts in it until Workflows is on, because that ends no sleep or wait. At
   a limit the block says to turn Workflows on and then raise the limit, which
   Settings shows only while Workflows is on, and offers no Continue: the host
-  keeps one, and the run then stops at the same limit (2026-12-28). While that run is
-  open the page's own "Workflows is off" line is not drawn above it. The state beside the
-  name then adds no reason, a host message that only repeats the heading is left
-  out, and a button has a line of its own only when it does something its name
-  does not say (a retry that may repeat work). Buttons are drawn only from the run's
+  keeps one, and the run then stops at the same limit (2026-12-28). A button that does
+  something its name does not say, such as a retry that may repeat work, says
+  so. Buttons come only from the run's
   `admits`; the page adds none, and leaves out only that Continue. A button that answers a pause sends the
   pause's `version` as `pausedAt`; Stop run (the `cancel` command) sends none. Run
   again, and Retry on a cut-off turn, ask first, because what they start may
-  repeat work. Stop run asks first too, because an ended run cannot go on: "Stop
-  run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
-  and **Cancel**. Reauthorize opens the sheet below. A paused run fills
-  exactly one button, the first action the table above lists for its reason
-  (Continue where it is offered), and outlines the rest; at a limit that is
+  repeat work. Stop run asks first too, because an ended run cannot go on, and says
+  that nothing more of it runs. Reauthorize opens the sheet below. A paused run has
+  one main action, the first the table above lists for its reason
+  (Continue where it is offered); at a limit that is
   **Open Limits in Settings**, since the limit has to be raised first
-  (2026-12-28). A Revoked run fills Reauthorize, whatever pause lies under it. On a run that only goes on,
-  or waits for its question, Stop run is an outlined button at the head's end,
-  and the run has no row of buttons; on a paused run it stands last,
-  apart from them and a `ghost`, whatever order the host lists; it is never
-  filled, so a pause that offers it alone fills none. An open question is answered in place with one of its
-  choices, and the first choice is the page's one filled button; a choice that needs a reason is off until
-  it has one, and the field says which choice it is for ("Reason, needed for
-  “Hold”"). An open signal wait
+  (2026-12-28). For a Revoked run it is Reauthorize, whatever pause lies under it.
+  Stop run is offered on any run that has not ended, apart from the others, and is never the
+  main action. An open question is answered in place with one of its
+  choices; a choice that needs a reason is off until
+  it has one, and the field says which choice it is for. An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A pull-request wait names its condition and
   links to its pinned PR when resolved. A `limit` pause links to the limit in
   Settings, and offers Stop run alone at the maximum.
-- **Definitions.** The files are a page table as well: Workflow, State and Last
-  run, with one button at the row's end and one line under the table
-  that says where the files live. Last run is the age of the newest run among
-  the latest page of runs, and a dash for a file with none there.
-  A file Octant cannot use reads Invalid with a short reason
-  under it: "File missing", "File is a link" (which
-  Octant does not follow), "File too large" (past the size Octant
-  reads), "File unreadable" and "File is not text". A folder
-  that cannot be listed says why in the empty state instead. The page shows no
-  further line for a file, so these words are the whole message. Each file shows its state and its next step as one outlined
-  button: Review for a file that needs review or changed since review, Start for
+- **Definitions.** The page says where the files live. Each file shows its state
+  and its last run, the newest among the latest page of runs.
+  A file Octant cannot use reads Invalid with a short reason: it is missing, is a
+  link (which Octant does not follow), is too large (past the size Octant
+  reads), is unreadable or is not text. A folder
+  that cannot be listed says why. Each file offers its next step:
+  Review for a file that needs review or changed since review, Start for
   an enabled one, Review again for a disabled one. The rest (Review, Triggers,
-  **Disable…**) waits in the row's "…" menu at the row's end, whose place is kept
-  on a row without one, and the buttons start on one line as the cells before
-  them do (maintainer decision, 2026-12-27: three buttons on a row read before the
-  workflow's name, and buttons that ended before an empty menu's place read as
-  uneven). Review stays available so the person can pick up
+  **Disable…**) is in the row's menu. Review stays available so the person can pick up
   an edited Project action without revoking active runs. Review opens a sheet
   that leads with what the workflow may do, in sentences: its description,
-  each kind of call site as a count ("Starts an agent turn from 2 places in
-  the file."; places in the file, not a limit on how often each runs), each
+  each kind of call site as a count (places in the file, and the sheet says that
+  this is not a limit on how often each runs), each
   reviewed command with where it runs, what it reads from the environment and
   its time limit, and the run's agent-turn limit. The trigger, the level and
-  models to choose and any change since the last review follow. The sheet's
-  head is the workflow's name alone; the file's path, the source, the file
-  digest, the declaration and the facts sit under one **Details** disclosure,
-  folded when the sheet opens (a path in mono under the title asked a person
-  to read a file name first). Lists of what it may do and of changes are
-  bulleted, as in a message. A changed region shows its removed lines over its
-  added ones, each line marked − or + in a gutter so old and new differ in more
-  than tint; the marks are drawn, so a copy keeps the file's own lines. The two
-  blocks are one bordered block, the tints meeting with no gap (two boxes 8px
-  apart read as two files), and take the shared diff's tints, one strength of each diff ink (13% in
-  light, 20% in dark): on the soft danger and success washes the removed block
-  read clearly stronger than the added one in dark. A digest
-  or revision id shows its
-  first eight characters, the whole value in its tooltip. The Reauthorize
-  sheet follows the same order: what the run was approved for as named fields
+  models to choose and any change since the last review follow. The file's path, the source, the file
+  digest, the declaration and the facts are in the sheet's **Details**. A changed
+  region shows its removed and its
+  added lines, told apart by a mark as well as by colour, and a copy keeps the
+  file's own lines. The whole of a digest
+  or revision id can be read. The Reauthorize
+  sheet follows the same order: what the run was approved for
   (level, models, who it runs as, each fact), then one sentence per change
   since (a fact, the file, the level or the default model), with the sources
-  and declarations under **Details**. A model reads by the name the Project
-  offers it under, and only one no longer offered shows its id in the meta
-  ink; a fact that is a switch reads On or Off. Both sheets are as tall as
-  what they hold, up to the window, and scroll their body past that, so the
-  foot sits under the last section. A window 960px wide or narrower gives them
-  a 16px margin and their corners rather than the whole window: filling it, a
-  short review left half the window blank under Details. A wider window holds
-  both at the large dialog's width ([OctantDialog](../../DESIGN.md#octantdialog)),
-  as a review reads as one column of sentences, and the level and models stack one to a
-  row, at most 24rem wide. It re-reads the facts for
+  and declarations in **Details**. A model reads by the name the Project
+  offers it under, and only one no longer offered shows its id. The sheet re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it
@@ -2530,9 +2474,7 @@ engine reads them when it decides, never from a copy.
 - **Where it shows.** Settings › Experimental › Workflows holds the switch.
   A link to its former place on This computer opens it here. On Windows
   the switch is disabled and says workflows are unsupported. While enabled,
-  Settings › Limits shows all four limits under Workflows. The runs-at-once
-  row shares the steps row's search words because the page is capped at
-  thirty searchable settings. Turning Workflows off hides these rows and
+  Settings › Limits shows all four limits under Workflows. Turning Workflows off hides these rows and
   their search results while keeping the saved limits. A link to a hidden
   limit opens the Workflows switch.
 

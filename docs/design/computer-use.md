@@ -33,10 +33,8 @@ ignored; the composers drop it from a restored draft with a note.
   without one, Computer acts on this Mac, or on a screenless host's one running
   desktop of the thread.
 
-Dropping the chip widens what an agent may _ask_ for, since any eligible turn
-can request control, including one that has read hostile content. The
-selection used to be the person's intent for each send; these rules put that
-intent at the moment of action instead:
+Any eligible turn can request control, including one that has read hostile
+content. These rules put the person's intent at the moment of action:
 
 - Outside Strict, Computer use requires no first-action approval at any
   level (maintainer decisions, 2026-11-19 and 2026-12-07: Octant's own tools
@@ -132,25 +130,24 @@ verifies the driver-reported host bundle identity and its protocol and binary
 versions; a failed check refuses admission.
 
 On Apple Silicon macOS, Electron main owns the official CuaDriver SDK and its
-private embedded child. The authenticated loopback broker is available only
-to Octant's host process; its credentials never enter provider children.
-Settings and first-run capability discovery share a guided Computer use setup.
-Set up Computer use persists enablement and pending setup before asking macOS
-for permissions. Skip for now clears only pending setup; it does not revoke
-an existing setting or permission. Pending setup returns to the first-run
-readiness view after relaunch while onboarding remains unfinished. After a
-completed or skipped onboarding, the local desktop instead opens Computer use
-Settings once on launch, without changing that onboarding outcome. Settings exposes plugin enablement, separate
-Accessibility and Screen Recording shortcuts (each sentence naming its place in
-System Settings as one unbroken unit, since beside the status and the button
-it broke inside "Privacy & Security"), the driver version and update
-controls. Both surfaces refresh permissions on focus and visibility changes.
-If Octant cannot load its native permission checker, Settings reports that it
-couldn’t check either permission and computer control remains unavailable.
-Enabled, permissions granted and verified working are separate facts. Only an
-explicit successful test reports Verified working. Driver restart/replacement,
-disablement, permission loss or an unreadable driver permission answer clears
-verification; a saved setup choice never stands in for a live test.
+private embedded child. The authenticated loopback broker is available only to
+Octant's host process; its credentials never enter provider children. Settings
+and first-run capability discovery share a guided Computer use setup. Set up
+Computer use persists enablement and pending setup before asking macOS for
+permissions. Skip for now clears only pending setup; it does not revoke an
+existing setting or permission. Pending setup returns to the first-run readiness
+view after relaunch while onboarding remains unfinished. After a completed or
+skipped onboarding, the local desktop instead opens Computer use Settings once
+on launch, without changing that onboarding outcome. Settings exposes plugin
+enablement, separate Accessibility and Screen Recording shortcuts (each naming
+its place in System Settings), the driver version and update controls. Both
+surfaces refresh permissions on focus and visibility changes. If Octant cannot
+load its native permission checker, Settings reports that it couldn’t check
+either permission and computer control remains unavailable. Enabled, permissions
+granted and verified working are separate facts. Only an explicit successful
+test reports Verified working. Driver restart/replacement, disablement,
+permission loss or an unreadable driver permission answer clears verification; a
+saved setup choice never stands in for a live test.
 
 The test is local desktop administration, unavailable to agents, remote clients
 and Nightly clients. A native confirmation authorizes capture and one background
@@ -197,10 +194,8 @@ compares the pin with upstream's newest release, its contract and the published
 schemas of the tools Octant calls, and moves the pin on one branch. If GitHub
 policy blocks opening the draft pull request, the run summary warns and
 provides a link to create it.
-Other errors fail the run. A person runs the live Computer use check before
-the pull request merges. In November 2026 the pin sat on 0.38.0 (contract 0.8)
-while upstream, and the driver Cua Spaces ships, moved to contract 0.9, and
-every in-app update was downloaded and then refused at the handshake.
+Other errors fail the run. A person runs the live Computer use check before the
+pull request merges.
 
 Driver 0.86.0 introduced contract 0.10. Octant uses the same driver session
 for each window read and its input because the snapshot's `element_token`
@@ -218,15 +213,13 @@ the driver Cua Spaces ships, on its own socket and profile. Plan refuses
 computer-use control.
 
 A session running for a thread the window is not showing is one card in the
-window's notice stack, at the window's top centre, with Approve, Deny, Stop and
-Open thread (maintainer request, 2026-12-10); it is not a panel of its own in a
-corner.
+window's notice stack, where the person can approve, deny, stop or open the
+thread.
 
 A window lists, inspects, answers and stops the Computer use sessions its own
-turns started (`/api/computer-use/*`). A device the host's own person paired
-is that person, so it lists and stops every session on the host, whichever
-window's turn started it, naming the session by its exact thread and
-authority; the stop is recorded as the person's from a device they paired
-(maintainer decision, 2026-11-16; built). Its approval answers stay with the
-sessions its own turns started. An unproved device, an
-agent grant and a caller with no session are refused.
+turns started (`/api/computer-use/*`). A device the host's own person paired is
+that person, so it lists, inspects, answers and stops every session on the host,
+whichever window's turn started it, naming the session by its exact thread and
+authority; an answer and a stop are recorded as the person's from a device they
+paired (maintainer decision, 2026-11-16; built). An unproved device, an agent
+grant and a caller with no session are refused.

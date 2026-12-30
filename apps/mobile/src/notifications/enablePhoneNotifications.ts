@@ -548,8 +548,7 @@ interface ForgetPhoneNotificationsInput {
   /**
    * What becomes of the live status and thread name choices. A computer that
    * is removed has them forgotten. One that stays paired has live status
-   * turned off: with no choice it would be on again wherever the computer can
-   * send to this phone.
+   * turned off with notifications until the person chooses it again.
    */
   readonly liveStatusChoice?: "forget" | "off";
   readonly transport?: MobileRemoteTransport | undefined;
@@ -893,10 +892,8 @@ export async function allowAndroidLiveStatusHost(input: {
 }
 
 /**
- * Turns live status off along with a computer's notifications, since with no
- * choice it would be on again wherever the computer can send. An off the
- * person chose with the switch stays theirs; any other is marked as going
- * with the notifications, so turning them on again gives back only that.
+ * Mark an off that goes with ordinary alerts so their prompt stays dismissed.
+ * Clearing the mark later does not grant permission for live status.
  */
 async function turnLiveStatusOffWithNotifications(
   preferences: LiveStatusPreferencesStore | undefined,
@@ -918,6 +915,15 @@ async function clearNotifications(
   input: ForgetPhoneNotificationsInput,
   hostGeneration?: number | undefined,
 ) {
+  // Commit the off choice first. Otherwise a storage failure could leave a
+  // saved yes that silently registers again after reporting success.
+  if (input.liveStatusChoice === "off") {
+    await turnLiveStatusOffWithNotifications(input.liveStatusPreferences, input.hostId).catch(
+      () => {
+        throw new Error(t("Could not change live status."));
+      },
+    );
+  }
   let clearedOnComputer = false;
   if (input.transport !== undefined) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -949,11 +955,11 @@ async function clearNotifications(
   } catch {
     localCleared = false;
   }
-  await (
-    input.liveStatusChoice === "off"
-      ? turnLiveStatusOffWithNotifications(input.liveStatusPreferences, input.hostId)
-      : input.liveStatusPreferences?.remove(input.hostId)
-  )?.catch(() => undefined);
+  if (input.liveStatusChoice !== "off") {
+    await input.liveStatusPreferences?.remove(input.hostId).catch(() => {
+      localCleared = false;
+    });
+  }
   if (localCleared) {
     await input.book
       .clearPendingNativeForget?.(input.hostId, hostGeneration)

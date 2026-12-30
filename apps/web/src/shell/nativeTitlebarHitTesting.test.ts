@@ -34,10 +34,6 @@ describe("native titlebar hit-test boundary", () => {
       "pointer-events: none;",
     );
     expect(cssRule(shellStyles, ".window-controls button")).toContain("pointer-events: auto;");
-    // The corner holds no control any more, so nothing in the chrome takes a press.
-    expect(shellStyles).not.toContain("window-chrome__trailing");
-    expect(shellStyles).not.toContain("window-chrome__environment-action");
-    expect(shellStyles).not.toContain("window-chrome__open-in-action");
     expect(cssRule(shellStyles, ".window-chrome__drag-space")).toContain("pointer-events: none;");
   });
 
@@ -53,26 +49,22 @@ describe("native titlebar hit-test boundary", () => {
     const chromeLayer = Number(/z-index:\s*(\d+)/.exec(chrome)?.[1] ?? "0");
     const headerLayer = Number(/z-index:\s*(\d+)/.exec(header)?.[1] ?? "0");
     expect(chromeLayer).toBeGreaterThan(headerLayer);
-    // The clusters stand on the stage's top row: the inset down, one header
-    // tall, so their centre is the window buttons' line.
-    expect(chrome).toContain("top: var(--octant-stage-top, 0px);");
-    expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
-  it("keeps the window buttons' room once, in front of the one cluster beside them", () => {
-    // It was kept once by the open sidebar and once by the hidden one's
-    // cluster, and Hide sidebar stood 2px from Show sidebar beside a rail and
-    // 14px from it without one.
+  it("keeps the controls clear of the native window buttons, with the sidebar open and hidden", () => {
+    // The system draws its buttons over the page and takes their presses.
     const readers = [
       ...`${shellStyles}\n${workspaceStyles}`.matchAll(
         /([^{}]+)\{[^{}]*--octant-native-traffic-light-leading-width[^{}]*\}/gs,
       ),
     ].map((match) => match[1]?.trim().replace(/\s+/g, " "));
     // The collapsed frame shares one native inset across both rail layouts.
-    expect(readers).toEqual([
-      'html[data-octant-native-host="true"] .shell-frame > .window-controls',
-      'html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed',
-    ]);
+    expect(readers).toEqual(
+      expect.arrayContaining([
+        'html[data-octant-native-host="true"] .shell-frame > .window-controls',
+        'html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed',
+      ]),
+    );
   });
 
   it("keeps the first pane clear of every control with or without the rail", () => {

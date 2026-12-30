@@ -243,44 +243,35 @@ A to-do may be started again; each start adds a link.
 - **Rail and sidebar.** To-dos starts under More, or in the account menu if
   More is disabled. In Settings › Sidebar › Sidebar destinations the person
   can show a dedicated row, return it to the menu or hide it entirely.
-  Its mark is a checked box. The sidebar row counts
-  open to-dos that have yet to start. The rail shows this total in the tooltip
-  and accessible name, with no unread dot for the total alone.
-- **Page.** Flat on the page, like the other list pages: no card. The large
-  title "To-dos", one sentence of state under it in the words of the page's
-  parts ("4 open, 1 with an agent", or "Nothing is open." when every to-do is
-  done or dropped), and one column at the shared list measure: quick add, then
-  the parts. A list that holds no to-do has no sentence and no Filter, only
-  quick add and the empty state; that is true while the first read is out and
-  for an empty last list shown after a failed read, whose note then does not
-  promise a list below it.
-- **Parts.** The page shows where each to-do stands instead of asking for it
-  with a switch: **Open** (no thread started from it), **With an agent**
-  (started), **Done**, and **Dropped** while Show dropped is on. Each part
-  has its name and count over a line; an empty part is left out. Done stays
-  folded to that one line until it is opened, since the page is for what is
-  left.
-- **Quick add.** A single 48px field at the top of the page, with "# tag" and
-  "@ Project" at its end until something is typed, and Add there after. Enter adds the to-do on
-  top. `#word` adds a tag and `@name` picks a Project by name: the Project
-  whose name, without spaces and ignoring case, is the word, or the only one
-  that starts with it. A name written with its spaces (`@Board papers`) is
-  taken whole. A word that names no Project or several stays in the
-  title. Both show as chips before the to-do is added, and removing a chip
-  removes its words.
-- **Filters.** One **Filter** menu in the page's header. It holds a Project
-  group (this list's Projects and No Project), a Tag group once the list has a
-  tag, and Show dropped. Filter shows how many of those choices are on, and
-  "Reset filters" clears them. The filter is held by the open page.
-- **Rows.** 48px before Density's step: a round check and the title, and at the row's end its tags,
-  its Projects and, once started, how far the newest thread has come, which
-  opens that thread. The Projects stand in one 152px column down the list, so
-  a tag never takes their place. A narrow column puts the tags and Projects
-  under the title. Start (Start again for a started to-do, Tick off once its thread is
-  settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
-  Delete, each with its icon, and Drop and Delete with a line saying what becomes of
-  the to-do) appear at the end on hover and keyboard focus, in room the row keeps
-  for them so the Projects' column never moves. Selecting a row
+  The sidebar row counts open to-dos that have yet to start. The rail says this
+  total in the accessible name, with no unread mark for the total alone.
+- **Page.** The title, one sentence of state in the words of the page's parts
+  ("4 open, 1 with an agent", or "Nothing is open." when every to-do is done or
+  dropped), quick add, then the parts. A list that holds no to-do has no
+  sentence and no Filter, only quick add and the empty state; that is true while
+  the first read is out and for an empty last list shown after a failed read,
+  whose note then does not promise a list below it.
+- **Parts.** The page shows where each to-do stands: **Open** (no thread started
+  from it), **With an agent** (started), **Done**, and **Dropped** while Show
+  dropped is on. An empty part is left out. Done stays folded until it is
+  opened, since the page is for what is left.
+- **Quick add.** Enter adds the to-do on
+- **Quick add.** A single 48px field at the top of the page, with "# tag" and "@
+  Project" at its end until something is typed, and Add there after. Enter adds
+  the to-do on top. `#word` adds a tag and `@name` picks a Project by name: the
+  Project whose name, without spaces and ignoring case, is the word, or the only
+  one that starts with it. A name written with its spaces (`@Board papers`) is
+  taken whole. A word that names no Project or several stays in the title. Both
+  show before the to-do is added, and removing one removes its words.
+- **Filters.** One **Filter** menu holds a Project group (this list's Projects
+  and No Project), a Tag group once the list has a tag, and Show dropped. It
+  says how many of those choices are on, and "Reset filters" clears them. The
+  filter is held by the open page.
+- **Rows.** A row shows the check, the title, its tags, its Projects and, once
+  started, how far the newest thread has come, which opens that thread. Its
+  actions are Start (Start again for a started to-do, Tick off once its thread
+  is settled), Edit, Move up, Move down, Drop or Bring back, and Delete; Drop
+  and Delete say what becomes of the to-do. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
   link to another host's Project is kept as it is. Rows drag to reorder within
   their part, and Move up and Move down do the same from the keyboard. Delete asks first and
@@ -288,11 +279,9 @@ A to-do may be started again; each start adds a link.
   reads each linked thread's own navigation row, including an existing
   authorized read from a paired host, keyed by that host's id; the list host
   does not project another computer's thread state.
-- **Everywhere else.** The command palette offers New to-do, and To-dos under Go to.
-  New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick
-  add in a dialog over the current page, titled New to-do, with Cancel and
-  Add in its footer 16px under the field, the space New plan keeps (at 24px
-  the footer read as apart from its one field). The phone app shows the
+- **Everywhere else.** The command palette offers New to-do, and To-dos under Go
+  to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
+  in a dialog over the current page. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
   then those done and a quick add line (title only). Only the checkbox
@@ -309,22 +298,19 @@ A to-do may be started again; each start adds a link.
   empty list. Quick-add text stays in the field across refusal and explicit
   host or pairing changes; mutations wait for a successful read, and switching
   never sends the draft automatically.
-- **Empty.** A list that was read and holds no to-do draws no toolbar: under
-  quick add the page shows the shared empty state centred, with the To-dos
-  mark, "No to-dos yet", one sentence saying a to-do can be handed to an
-  agent, and no button: the add field directly above is the way in, and a
-  second control for the same thing read as two ways to do it. Under that line,
+- **Empty.** A list that was read and holds no to-do offers quick add and says
+  that a to-do can be handed to an agent (maintainer request, 2026-11-16).
   **Suggested** lists up to three to-dos made from what the Board already holds,
-  newest first: "Review pull request #12: …" for a thread's open pull request, and
-  "Continue: …" for a paused thread, at most two of the first while there is one
-  of the second. Each names its Project and why it is there (a thread whose last turn
-  failed says **Failed thread**), and its **Add**
-  puts it on the list as it stands. Nothing is added until then, no request is
-  made that the Board does not make, and a list the window may only read offers
-  none. The suggestions stay until the person leaves the page, so the second can
-  be added after the first, and focus returns to the add field. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
-  toolbar stays and one quiet line reads "No to-do matches these filters."
-  (maintainer request, 2026-11-16).
+  newest first: "Review pull request #12: …" for a thread's open pull request,
+  and "Continue: …" for a paused thread, at most two of the first while there is
+  one of the second. Each names its Project and why it is there (a thread whose
+  last turn failed says **Failed thread**), and its **Add** puts it on the list
+  as it stands. Nothing is added until then, no request is made that the Board
+  does not make, and a list the window may only read offers none. The
+  suggestions stay until the person leaves the page, so the second can be added
+  after the first, and focus returns to the add field. When to-dos exist but the
+  filters hide them, the page says "No to-do matches these filters." and keeps
+  the filters.
 
 ## Constraints
 

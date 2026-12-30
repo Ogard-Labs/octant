@@ -69,102 +69,103 @@ this sense too.
 ## Where it is used
 
 - **Work and Code turns.** Every turn in a Work or Code Project with a design
-  system carries a standing instruction to follow it for anything a person
-  sees (interface code, styles, components, and every Canvas document, deck,
-  design, or diagram), to use its tokens rather than invent values, that the
-  nearest `DESIGN.md` governs, and to change the file only when asked. The
-  instruction lists every other design system by path. The Project's own file
-  follows as keyed standing context (`project-design-system`), read from the
-  folder on every turn, so a runtime that keeps its own conversation is sent it
-  again only when it changed ([Held standing context](provider-sessions.md#held-standing-context)).
-  A file longer than 16,000 characters is cut there with a note to read the
-  rest from the file. A Code turn reads from the folder its runtime works in,
-  so a worktree's own `DESIGN.md` is the one it follows. A server Project's
-  folder is on another machine, so the host adds nothing and the runtime reads
-  the file there. Octant reads it as product context. Each runtime loads its
-  own [Project instruction files](provider-runtimes.md) independently.
-- **Canvas designs.** `describe` returns `designSystem` (path, name, and
-  tokens as `brand`) when the Project's own `DESIGN.md` carries at least one
-  token, with guidance to author every design with `theme: "brand"` and those
-  tokens: documents, slide decks and the deck block that presents them,
-  websites, app screens, UI kits, and flow screens. From Canvas schema
-  version 38 a design that runs script takes the brand the same way, and the
-  host writes it into the running page
-  ([Canvas: The library kit](canvas.md#the-library-kit)). A design keeps its own copy of the tokens, so shares, public
-  links, and exports draw them identically.
-- **Canvas typed blocks.** A Canvas may follow a design system
-  (`designSystem` on its definition: a name, the path a person reads, and the
-  tokens; Canvas schema version 28). Its charts, tables, metrics, treemaps,
-  and diagrams then draw their series colours from it: `color-chart-1` to
-  `color-chart-6` when the file names a chart palette, else its primary colour
-  as series 1 and its secondary as series 2, with the theme's own colours for
-  any series it leaves unnamed; its primary colour is also the accent
-  (callout edges, diagram strokes, and highlighted marks). Status tones (success, warning,
-  danger) and text stay the reader's theme, because they are tuned for
-  contrast on the reader's light or dark scheme and a brand's usually suit
-  one; colour never stands alone, since every mark keeps its dash, shape, or
-  label ([Canvas visuals](canvas-visuals.md)). A design system whose tokens
-  name `color-scheme` is a [look](canvas.md#looks): its scheme is known and
-  its roles are drawn together, so typed blocks take every role it sets,
-  status tones, text, ground, and faces included. The renderer writes the
-  colours as custom properties on the document (`canvasDesignSystemProperties`, which
-  repeats the brand rule on every value) and on a deck's Present view, which
-  opens outside it; the HTML file export draws its charts and treemaps with
-  the same palette. A public share draws typed blocks as data tables and
-  carries a design system only when it is a look, at share version 22
-  ([Canvas public links](canvas-public-links.md)).
-- **A Canvas created in the Project follows it.** When an agent creates a
-  Canvas in a Project whose own design system carries tokens, the host stamps
-  that design system on it; the model never names one. A revision keeps
-  whatever the Canvas follows. The Canvas carries its own copy, so a later
-  edit to the file changes the Canvas only when someone applies it again.
-- **Swapping a Canvas's design system.** The Canvas's More menu offers
-  **Look…** on the head version of a Canvas. It lists Octant's looks
-  ([Canvas: Looks](canvas.md#looks)) and, for a Canvas that belongs to a
-  Project, the Project's design systems (`GET
-  /api/canvas/design-systems`), and switches to one or to none
-  (`POST /api/canvas/design-system-apply`, command
+  system carries a standing instruction to follow it for anything a person sees
+  (interface code, styles, components, and every Canvas document, deck, design,
+  or diagram), to use its tokens rather than invent values, that the nearest
+  `DESIGN.md` governs, and to change the file only when asked. The instruction
+  lists every other design system by path. The Project's own file follows as
+  keyed standing context (`project-design-system`), read from the folder on
+  every turn, so a runtime that keeps its own conversation is sent it again only
+  when it changed ([Held standing
+  context](provider-sessions.md#held-standing-context)). A file longer than
+  16,000 characters is cut there with a note to read the rest from the file. A
+  Code turn reads from the folder its runtime works in, so a worktree's own
+  `DESIGN.md` is the one it follows. A server Project's folder is on another
+  machine, so the host adds nothing and the runtime reads the file there. Octant
+  reads it as product context. Each runtime loads its own [Project instruction
+  files](provider-runtimes.md) independently.
+- **Canvas designs.** `describe` returns `designSystem` (path, name, and tokens
+  as `brand`) when the Project's own `DESIGN.md` carries at least one token,
+  with guidance to author every design with `theme: "brand"` and those tokens:
+  documents, slide decks and the deck block that presents them, websites, app
+  screens, UI kits, and flow screens. From Canvas schema version 38 a design
+  that runs script takes the brand the same way, and the host writes it into the
+  running page ([Canvas: The library kit](canvas.md#the-library-kit)). A design
+  keeps its own copy of the tokens, so shares, public links, and exports draw
+  them identically.
+- **Canvas typed blocks.** A Canvas may follow a design system (`designSystem`
+  on its definition: a name, the path a person reads, and the tokens; Canvas
+  schema version 28). Its charts, tables, metrics, treemaps, and diagrams then
+  draw their series colours from it: `color-chart-1` to `color-chart-6` when the
+  file names a chart palette, else its primary colour as series 1 and its
+  secondary as series 2, with the theme's own colours for any series it leaves
+  unnamed; its primary colour is also the accent (callout edges, diagram
+  strokes, and highlighted marks). Status tones (success, warning, danger) and
+  text stay the reader's theme, because they are tuned for contrast on the
+  reader's light or dark scheme and a brand's usually suit one; colour never
+  stands alone, since every mark keeps its dash, shape, or label ([Canvas
+  visuals](canvas-visuals.md)). A design system whose tokens name `color-scheme`
+  is a [look](canvas.md#looks): its scheme is known and its roles are drawn
+  together, so typed blocks take every role it sets, status tones, text, ground,
+  and faces included. The renderer writes the colours as custom properties on
+  the document (`canvasDesignSystemProperties`, which repeats the brand rule on
+  every value) and on a deck's Present view, which opens outside it; the HTML
+  file export draws its charts and treemaps with the same palette. A public
+  share draws typed blocks as data tables and carries a design system only when
+  it is a look, at share version 22 ([Canvas public
+  links](canvas-public-links.md)).
+- **A Canvas created in the Project follows it.** When an agent creates a Canvas
+  in a Project whose own design system carries tokens, the host stamps that
+  design system on it; the model never names one. A revision keeps whatever the
+  Canvas follows. The Canvas carries its own copy, so a later edit to the file
+  changes the Canvas only when someone applies it again.
+- **Swapping a Canvas's design system.** An artifact's More menu offers
+  **Look…** on its newest version. It lists Octant's looks ([Canvas:
+  Looks](canvas.md#looks)) and, for a Canvas that belongs to a Project, the
+  Project's design systems (`GET /api/canvas/design-systems`), and switches to
+  one or to none (`POST /api/canvas/design-system-apply`, command
   `canvas-design-system-apply` naming a look, a location, or `null`). The host
-  reads the chosen file under the Canvas's own Project, never one the window names,
-  refuses a file it cannot read as `unavailable`, and journals the switch as a
-  new version recorded as the host's person, like a deck proposal: the
+  reads the chosen file under the Canvas's own Project, never one the window
+  names, refuses a file it cannot read as `unavailable`, and journals the switch
+  as a new version recorded as the host's person, like a deck proposal: the
   Canvas follows the new design system and every design drawn in a brand is
   redrawn in it, while a design in the workspace theme or its own palette is
   left as made. Switching to none leaves brand designs their brand. The switch
   shows in history, so switching back undoes it. Both routes answer a paired
-  device as they do a local window (maintainer decision, 2026-11-12; the
-  server refuses unproved devices). A browser the host's own person paired
-  offers the switch on a Canvas; any other paired browser does not.
+  device as they do a local window (maintainer decision, 2026-11-12; the server
+  refuses unproved devices). A browser the host's own person paired offers the
+  switch on a Canvas; any other paired browser does not.
 - **Design Studio components.** The Canvas listing of the Project's design
-  systems carries the primary system's `components` catalog. Design Studio
-  lists it under **Components** in **Assets**. The catalog names components
-  but holds no markup, so choosing one asks the owning thread's agent, as the
-  person's ordinary message, to define it in the design's own `components`
-  in the system's tokens and place one instance after the selected layer
-  ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
-- **Precedence.** A design system with tokens takes the place of the
-  Project's brand kit: code and documents then share one palette. A Project
-  whose design system carries no tokens, that has none, or that turned them
-  off keeps its brand kit as before.
+  systems carries the primary system's `components` catalog. Design Studio lists
+  it under **Components** in **Assets**. The catalog names components but holds
+  no markup, so choosing one asks the owning thread's agent, as the person's
+  ordinary message, to define it in the design's own `components` in the
+  system's tokens and place one instance after the selected layer ([Canvas:
+  Design
+  Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
+- **Precedence.** A design system with tokens takes the place of the Project's
+  brand kit: code and documents then share one palette. A Project whose design
+  system carries no tokens, that has none, or that turned them off keeps its
+  brand kit as before.
 
 ## The Design system panel
 
 The Project overview's Context group has a **Design system** row on Work and
 Code Projects. It lists every `DESIGN.md` (name and path, the Project's own
-marked), opens one, and draws it: colour swatches, a type sample per font
-stack, radius and spacing samples, the notes for adjusted tokens, the tokens
-Canvas does not use and why, front-matter keys left for reading, and the
-sections. A line says which design system the Project follows (or that the
-chosen file is missing, or that design systems are off); **Use for this
-Project** on any other file makes it the Project's own, **Follow the top-level
-file** returns to the automatic rule, and **Turn off design systems** sets
-`none`. **Edit** opens the file's text; **Save** writes it only over the exact
-revision it opened (a SHA-256 of the text), so a change made meanwhile in an
-editor or by an agent is refused as `stale` and the draft is kept with a
-**Reload from disk**. **Create DESIGN.md** writes a starter (a palette, three
-font stacks, radius and spacing scales, and Principles, Colour, Typography,
-Layout, Components, and Voice sections) at the top of the Project or in a named
-existing folder, and refuses to replace a file that exists.
+marked), opens one, and draws its colours, type, radii and spacing. It says
+which tokens were adjusted, which ones an artifact does not use and why, and
+which front-matter keys are left for reading, and lists the sections. It says
+which design system the Project follows (or that the chosen file is missing, or
+that design systems are off); **Use for this Project** on any other file makes
+it the Project's own, **Follow the top-level file** returns to the automatic
+rule, and **Turn off design systems** sets `none`. **Edit** opens the file's
+text; **Save** writes it only over the exact revision it opened (a SHA-256 of
+the text), so a change made meanwhile in an editor or by an agent is refused as
+`stale` and the draft is kept with a **Reload from disk**. **Create DESIGN.md**
+writes a starter (a palette, three font stacks, radius and spacing scales, and
+Principles, Colour, Typography, Layout, Components, and Voice sections) at the
+top of the Project or in a named existing folder, and refuses to replace a file
+that exists.
 
 ## Constraints
 

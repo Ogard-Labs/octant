@@ -27,6 +27,11 @@ counts that survive a restart are built. None of it has run against a real
 provider or on the desktop app; whether each runtime's own tools honour
 Strict's read-only gate is a maintainer live check.
 
+## Decided
+
+- A coordinator's workers are not in the thread list or on the Board unless the person turns on **Show workers**, which is a view preference with no authority (2026-11-15).
+- What a worker asks is also seen, and can be answered, in the coordinator's own conversation (2026-11-14).
+
 ## Project-owned conversation
 
 Each active Code Project has one lasting conversation. The host binds the
@@ -183,19 +188,12 @@ make changes itself.
   the rounds nor the hourly count stops the next wake. That is advice: `wait`
   stays offered. The roster explains other computers only while one is linked or
   holds a worker of its.
-- **It is set apart in the workspace, and its workers live inside it.** Inside
-  an expanded active Code or Work Project, rows sit in one compact list with no
-  sub-heading. **Project conversation** comes first, then named single-Project
-  coordinators, then ordinary threads. A named coordinator whose recorded scope
-  spans more than one Project appears once in a collapsible **Across Projects**
-  section above the Projects tree, hidden when empty
-  ([Workspace: Coordinators](workspace.md#coordinators)). Its workers are
-  not part of the thread list: by default they are not listed in the sidebar or
+- **Its workers live inside it.** How the sidebar lists a coordinator is in
+  [Workspace: Coordinators](workspace.md#coordinators). By default its workers
+  are not listed in the sidebar or
   on the board, and a person reaches them from the coordinator's Workers panel,
-  the worker cards in its transcript, and Needs you. The **Show workers**
-  setting lists them in the sidebar, on the board, or both, outside the
-  coordinator, as a view preference with no authority (maintainer decision,
-  2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
+  its transcript, and Needs you. The **Show workers**
+  setting lists them in the sidebar, on the board, or both. A worker is
   still an ordinary Code thread on its own worktree, with its own branch and
   review, and a person can open it from the panel and stop, settle, or archive
   it as any other thread. On local host-started turns of a
@@ -220,7 +218,7 @@ review, which the person already knows how to check and settle.
 A named Code coordinator has one home Project and may span other active Code
 Projects on the same computer. Its home Project is where its thread lives and is
 never listed in the scope. A coordinator with no scope recorded works in its
-home Project alone, as every coordinator did before scopes existed.
+home Project alone.
 
 - **The record.** One field on the coordinator's own thread record,
   `coordinatorScope`, holds up to 16 other Projects, up to 32 chosen folders and
@@ -385,8 +383,8 @@ home Project alone, as every coordinator did before scopes existed.
   the Project. A device that already reaches those Projects reads them too. The
   recorded scope is what widens the read, and it covers nothing else in the
   Project. It is a read only. Answering a worker's request or approving a
-  replacement model for it still needs a window that shows its Project, so the panel
-  offers to open the worker. An agent turn gains nothing. Archiving the Project
+  replacement model for it still needs a window that shows its Project, so the person
+  is offered to open the worker there. An agent turn gains nothing. Archiving the Project
   hides the worker's details and its graph at the next read.
 - **What it does with them.** Between two threads in different Projects the host
   asks for the wider view and a window that shows the other Project. For a
@@ -427,8 +425,8 @@ home Project alone, as every coordinator did before scopes existed.
   harness turn use models chosen for the host, so the thread's own Project's rule
   does not hold there. A change to a
   model that one of these Projects refuses is refused at once and names that
-  Project. The role card shows
-  a model that any of these Projects refuses as not allowed. A coordinator in one
+  Project. Where roles are
+  chosen, a model that any of these Projects refuses is said to be not allowed. A coordinator in one
   Project keeps that Project's rule alone. The shared rule ends with the
   assignment. That is after **Stop coordinating**, once a person moves a worker
   to a Project outside the scope, once a person hands a directed thread back,
@@ -494,13 +492,12 @@ home Project alone, as every coordinator did before scopes existed.
   case, such as a lost answer, an approval already under way, or a thread
   the host did not confirm, so nobody starts the same work twice. A request the host
   turns away as invalid or not allowed wrote nothing, so it unlocks the window as well.
-- **Where a person meets it.** A card above the composer of the coordinator's
-  thread and the row in the Project overview name the Project the work goes to,
-  its folder and its base branch. **Review and approve** opens a review of its
-  own for work in another Project. The window prepares nothing there, so the
-  review shows what the coordinator asked for and offers no other checkout. It
-  closes the approval when the proposal changes under it. Whenever Approve is
-  unavailable, the card, the row and the review say why. A proposal on hold
+- **What a person is told before they approve.** The proposal names the Project
+  the work goes to, its folder and its base branch, in the coordinator's thread
+  and in the Project overview. The window prepares nothing in another Project, so
+  **Review and approve** shows what the coordinator asked for there and offers no
+  other checkout. The approval closes when the proposal changes under it. Whenever
+  it cannot be approved, the proposal says why, in the review too. A proposal on hold
   gives its reason and offers **Resume**. Holding one that is on hold changes
   nothing and keeps the reason it had. One left by a thread that no longer
   coordinates, or whose place was taken out, can only be declined, and says so.
@@ -508,8 +505,8 @@ home Project alone, as every coordinator did before scopes existed.
   one the work goes to. Any other reader hears only that it can't be approved now.
   A refusal is saved without the name of the Project whose provider rule it came
   from, and only a reader who may see that Project is told the name.
-  The thread keeps the cards it left after **Stop coordinating**, without the
-  delegation plan. The Project overview lists them also when that thread is Done
+  After **Stop coordinating** the thread keeps the proposals it left, without a
+  Delegation preview. The Project overview lists them also when that thread is Done
   or archived.
 - **Which window sends the first message.** The answer to an approval says when
   the host sent it. A window that reads that it was sent sends nothing. Any other
@@ -605,13 +602,13 @@ history and never changes.
   version, and takes all or none. A refusal names the threads it was for, and the
   review marks them. The review stays open until the host answers, and when the
   last coordinator goes meanwhile it says so.
-- **Where a person chooses it.** **Coordinate…** is in a thread's menus, in the
-  menu of a selection of threads, and answers a thread dropped on a
-  coordinator. Each opens the same review and grants nothing by itself. A drop
-  never saves. The review names the coordinator, lists the threads that will be
-  coordinated and the ones that stay as they are with the reason, and says what
-  follows. It offers **Wake automatically**, off each time it opens.
-  ([Workspace: Coordinators](workspace.md#coordinators))
+- **How a person chooses it.** **Coordinate…** takes one thread or several, and
+  so does dropping a thread on a coordinator, one at a time. Each opens the same
+  review and grants nothing by itself. A drop never saves. Before the person
+  confirms, the review names the coordinator, the threads that will be coordinated
+  and the ones that stay as they are with the reason, and says what follows. It
+  offers **Wake automatically**, off each time it opens
+  ([Workspace: Coordinators](workspace.md#coordinators)).
 - **Waking.** Direction never wakes either side unless the person chose **Wake
   automatically**. The one choice covers both ways, and it can be granted only
   while the coordinator's **Wake when a message arrives** is on. The hard line is
@@ -647,11 +644,10 @@ history and never changes.
   change what threads in one Project may already do with each other. An Undo of it
   is a new direction with a new id and every check again, at the version the
   thread had when it was handed back. A thread that changed since stays as it
-  is. One Undo shows at a time, so the Undo of a handback that follows another
-  covers both. What a handback was refused for stays on screen until the person
-  closes it. In the Workers panel a row handed back with the pointer keeps its
-  place until the pointer leaves the panel, so the next press takes no other
-  row. The wake permission returns only if the review still allows it, and the
+  is. The Undo of a handback that follows another covers both while the
+  first can still be undone. A refused handback says why until the person closes
+  it. After a handback with the pointer, a second press in the same place never
+  hands back another thread. The wake permission returns only if the review still allows it, and the
   person is told when it does not. The Undo of **Coordinate** hands back the
   directions that save made and no later one.
 - **When the coordinator ends.** **Stop coordinating**, Archive and Done on the
@@ -950,9 +946,7 @@ them are in that design. This section holds what `start` does with a name.
 - **A proposal carries it.** A proposed start keeps the name
   (`workerOptions.flow`), and approving it starts the worker with it. **Use
   Builder instead** changes the model and keeps the flow. The proposal's card
-  does not show it, because
-  [cards above the composer](../../DESIGN.md#cards-above-the-composer) are a
-  locked family: the coordinator says which flow it chose, and the Workers
+  does not show it. The coordinator says which flow it chose, and the Workers
   panel shows it on the worker's row.
 - **`flow-unavailable`.** The start cannot take a flow, and the message says
   which case: the worker is a [linked worker](#workers-on-linked-computers),
@@ -1017,7 +1011,7 @@ on). The person's fallback list is their consent (maintainer decision,
 - **Disclosure.** The provider change records the reason on the thread's
   hand-off record, and the transcript shows "Octant moved this thread:
   <reason>" after the turn that stopped, whether or not the continuing turn
-  was admitted. The worker row shows "fallback: <reason>", and the
+  was admitted. The worker's row says that it runs on a fallback and why, and the
   coordinator gets a `continued-on-fallback` notice (below). The transcript
   line follows the thread's latest hand-off, so a later move or a person's
   model change replaces it; every move stays in the thread's journal and in
@@ -1090,14 +1084,14 @@ on). The person's fallback list is their consent (maintainer decision,
 - **Automatic worker review.** Off by default. A person turns it on in Settings
   › Orchestration › Coordinators › **Automatic worker review**, and a Code
   Project's overview has the same choice with **Use Settings**, **On** and
-  **Off**, its own section after Starting workers. While it is on, a
+  **Off**. While it is on, a
   coordinator under Start without asking starts a cross-provider
   `task: "review"` worker by itself once a non-review worker finishes with
   observed file changes or an open PR, under all normal open-worker, hourly,
   Strict, and Reviewer ask-first bounds. Nothing starts while the model roles
   hold no Builder, or no model on another provider that can run, and the
   setting's details say so. While Settings has no Builder, **Choose a Builder
-  first** stands beside the choice in both places and opens Model roles
+  first** is offered with the choice in both places and opens Model roles
   (2026-12-28). A Project with a Builder of its own starts the review with that
   one, so its overview leaves the link out. When
   the reviewed worker is in another Project, the review runs in that Project
@@ -1136,7 +1130,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer". Work for another Project names that Project, its folder and its base branch there too, or reads "another Project" when the device cannot see it. Approving it prepares no checkout, and the client sends the first message unless the host says it already did. A proposal on hold gives its reason and offers **Resume**. One a stopped coordinator left gives the reason and offers only **Decline**. **Approve all** counts only what can be approved.
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer". Work for another Project names that Project, its folder and its base branch there too, or says only that it is another Project when the device cannot see it. Approving it prepares no checkout, and the client sends the first message unless the host says it already did. A proposal on hold gives its reason and offers **Resume**. One a stopped coordinator left gives the reason and offers only **Decline**. **Approve all** counts only what can be approved.
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started
@@ -1455,9 +1449,8 @@ workers itself.
   carrying only closed-set host facts for the unmet items (never PR titles,
   comments, check logs, or agent-written thread titles, so checking does not
   mark the coordinator). The host never starts or proposes workers itself.
-- **Controls.** A running Code coordinator keeps **Workers** in its pane
-  header. **Coordinator → Limits and Done when…** shows the configured count where
-  available and opens **Coordinator limits** where the person views, adds, removes, or clears done-when items
+- **Controls.** **Coordinator → Limits and Done when…** in a running Code
+  coordinator opens **Coordinator limits**, where the person views, adds, removes, or clears done-when items
   alongside the coordinator's bounds.
 
 ## Playbooks
@@ -1526,9 +1519,8 @@ each step's helper through `octant_agents` and drives the run with
   the person, not a host ask, so it is not on the
   [Full access rule's](approvals.md#guardrail-levels-and-strict) list. The
   question lives in the run's journal, not in a turn, so it survives a restart
-  with its deadline. The person answers or withdraws it: the choices stand
-  together as one group, and **Withdraw**, which ends the question without an
-  answer, stands apart from them at the row's far end. An agent may too, only
+  with its deadline. The person answers or withdraws it. **Withdraw** ends the question without an
+  answer, and is kept apart from the choices. An agent may too, only
   at Full access and only on a step whose author allowed agents; Octant Shield
   and a provider's reviewer never answer one. A withdrawn question, or one past
   its author's timeout, is recorded unanswered, and the coordinator decides what
@@ -1660,8 +1652,8 @@ reaches the person through the coordinator they are already talking to.
   inside the composer ([Thread view](thread-view.md#transcript)). The person
   answers them there or in the worker; both answer the same request.
 - **In the coordinator's thread view** (maintainer decision, 2026-11-14). Each
-  pending ask also shows as a request row at the end of the coordinator's
-  transcript, oldest first, naming the worker (which opens it) with the same
+  pending ask also shows in the coordinator's
+  transcript, naming the worker (which opens it) with the same
   answers the card above the composer offers. It is the same request through the same answer
   path, so answering it anywhere settles every copy. A row whose request
   leaves the list stays until the thread view closes and reads its outcome:
@@ -1677,20 +1669,18 @@ reaches the person through the coordinator they are already talking to.
 - **In the worker's own thread.** What a worker escalated to the person is a
   question card in the stack above the worker's composer, the card its turn's
   own questions take, answered through the same command as its Needs you row.
-- **Needs you.** A worker's request stays a Needs you row naming the worker,
-  with the worker mark and "via" its coordinator beside it, in Needs you and the
-  Inbox, whatever the Show workers setting says: requests are never hidden. The
-  board's and Review's embedded rows show no thread title, and a board card
-  names the coordinator itself.
+- **Needs you.** A worker's request stays a Needs you row naming the worker and
+  its coordinator, in Needs you and the
+  Inbox, whatever the Show workers setting says: requests are never hidden.
 - **Where the card and the rows come from.** The window's existing
   pending-requests read, filtered to the coordinator's workers in the window's
   thread list, so a window sees no request it could not already see. The card
   above the composer shows one request at a time with a choice between them;
-  the thread view shows every one as its own row. A finished turn's decision
+  the thread view shows every one. A finished turn's decision
   stays in Needs you and the worker, since it is not the worker waiting.
 - **On the phone.** A coordinator's waiting-worker bar presents one waiting
   worker's eligible approvals, questions, and person-addressed escalations at a
-  time with position controls (`1 of N`, Previous/Next) and **Open worker**,
+  time, with a way to the others and **Open worker**,
   reusing the existing mobile approval and question cards against the original
   worker request and device identity so the coordinator agent never participates
   in human approvals. Host, worker, request revision, pairing, and permissions
@@ -1704,7 +1694,7 @@ reaches the person through the coordinator they are already talking to.
 
 ## Seeing workers' subagents
 
-A coordinator's Agents dock lists its workers and, in Graph, draws each
+A coordinator's Agents dock lists its workers, and its graph shows each
 worker's subagents under it ([Workspace: Coordinators](workspace.md#coordinators)).
 
 - **The workers come from the window.** The rows are the workers in the
@@ -1743,8 +1733,8 @@ widening that shows the orchestration (maintainer request, 2026-11-11).
 
 ## Delegation preview
 
-Both named coordinators and permanent Project conversations present an
-expandable **Delegation preview** above the composer whenever workers are
+Both named coordinators and permanent Project conversations present a
+**Delegation preview** above the composer whenever workers are
 proposed for approval, an automatic-start routing record is available, or a
 first-turn replacement model requires consent.
 
@@ -1833,7 +1823,7 @@ first-turn replacement model requires consent.
   place in the queue still reads there as a name it does not know. Queueing
   the approval instead resolves every name.
 - **Automatic-start read-only record.** Under Start without asking, recorded
-  routing decisions and actual destinations appear in an expandable read-only
+  routing decisions and actual destinations appear in a read-only
   **Delegation record** without pausing work, adding prompts, or permitting
   retroactive edits.
 - **First-turn fallback review.** When a worker's first turn fails with an
@@ -1889,19 +1879,18 @@ first-turn replacement model requires consent.
 
 ## Live worker dependency graph
 
-Both named coordinators and permanent Project conversations offer
-**Workers -> Graph** beside the existing **Workers -> List** view, with a
-**Full pane** mode that overlays the pane without unmounting the conversation
-so returning preserves both the selected assignment and any unsent composer
-draft. The existing per-worker subagent hierarchy remains separate in the
-Agents dock.
+Both named coordinators and permanent Project conversations offer their workers
+as a list and as a graph (**Workers -> Graph**). The graph can fill the pane, and
+returning preserves both the selected assignment and any unsent composer
+draft. It shows workers. The agents a worker started are in the
+Agents dock ([Seeing workers' subagents](#seeing-workers-subagents)).
 
 - **Recorded facts only.** `GET /api/code/coordinator/graph` returns a
   read-only snapshot built strictly from host-recorded assignment facts
   (proposals, durable staged starts, created workers with recorded
   `coordinatorAfter` links, earlier spend, fallback reviews, and `Done when`
-  evidence). Directed prerequisite edges (`prerequisite -> dependent`) are
-  drawn exclusively from recorded `after` facts and are never inferred from
+  evidence). Directed prerequisite edges (`prerequisite -> dependent`) come
+  exclusively from recorded `after` facts and are never inferred from
   names, launch order, timestamps, or ownership. Opening, navigating, or
   refreshing the graph starts no work.
 - **Stable identity and clear states.** Every assignment keeps a stable
@@ -1930,9 +1919,8 @@ Agents dock.
   form that says nothing. The conditions that name it and its share of
   earlier spend are left out too. A condition on a thread that left the coordinator's Project
   shows neither its title nor its pending request. Every status and directed
-  edge has text equivalents alongside full keyboard navigation and responsive
-  narrow/full-pane layouts. `Done when` conditions render in a separate section
-  linked to their matching worker and original PR/check or settlement evidence.
+  edge has text equivalents alongside full keyboard navigation, in a
+  narrow pane too. `Done when` conditions are shown with links to their matching worker and original PR/check or settlement evidence.
 
 ## Model roles
 
@@ -2014,11 +2002,11 @@ edits them is described in
   again starts with none.
 - **The menu.** **Model routing…** in the pane header's **Coordinator** menu
   opens the dialog for this coordinator and returns focus to the menu's button
-  when it closes; **Edit in Settings** at its foot closes it and opens Model
+  when it closes; **Edit in Settings** closes it and opens Model
   roles. On a designated planner the item opens the same dialog read-only. The
-  Project conversation's pane header carries a **Coordinator** menu with that
+  Project conversation's **Coordinator** menu has that
   item, which opens it read-only for the Project's own choices, and **Limits
-  and Done when…** before it. After
+  and Done when…**. After
   **Stop coordinating** the menu, the item and an open dialog are gone.
 
 Not built: the choices on a Work Project's coordinator, and changing them from
@@ -2038,8 +2026,8 @@ a phone or the CLI.
 When this is built, the tests that matter are the authority edges: `start`
 refused for a non-coordinator, a worker, Plan, and a profile without
 `octant_threads.start`; the level ceiling and, under Strict, the Full access cap for a marked coordinator; **Propose for approval** creating nothing until a person confirms;
-the start setting and the role refused from an agent, a routine, and a paired
-device; a marked coordinator's worker starting marked, and a mark that cannot be
+the start setting and the role refused from an agent, a routine, and a device
+the host's own person did not pair; a marked coordinator's worker starting marked, and a mark that cannot be
 journaled refusing the start; the open-worker and hourly bounds; state notices
 not marking the coordinator; the hop count stopping a coordinator and worker
 after the round bound; a worker's change while the coordinator works, or while
@@ -2204,7 +2192,7 @@ does not lower a fixed level (maintainer request, 2026-11-12). The planner below
 coordinator whose starts always need approval: the designated planner's turns
 take the coordinator's roster and, under Strict, its read-only gate, its `start` proposes through
 the planner's proposal path whatever the start setting, and designation also
-refuses a worker or a fifth coordinator in the Project. The Code navigation and
+refuses a worker, or a coordinator past the number the Project allows. The Code navigation and
 bootstrap reads carry `plannerThreadIds`, derived from the designation, so the
 renderer lists the planner among coordinators. The board read leaves the
 planner out like any coordinator, so the planner's own `board` read no longer
@@ -2233,12 +2221,12 @@ start needs approval, whatever the ordinary worker start setting. The designatio
 is independent of the Project conversation and the Planner model role.
 The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
-client-runtime transport implement it. On the Code Project overview, the
-**Board survey** part of the **Coordinator and workers** row lets a person choose an
+client-runtime transport implement it. On the Code Project overview,
+**Board survey** lets a person choose an
 existing same-Project thread (**Use this thread**), inspect proposals, approve or
 decline them, and end the designation (**Stop using it**). Designation is the word
-of the code and of these documents; the window, the phone and the host's refusals
-never say it (2026-12-28). A paired
+of the code and of these documents, and never of the screen or a refusal
+([the app's words](../../DESIGN.md#voice-and-words)). A paired
 browser and phone approve or decline a coordinator's proposed worker as it was
 asked for (a new managed worktree from the coordinator's base branch, on the
 named provider and model, at the requested level), journaled as the device;
@@ -2282,8 +2270,7 @@ CLI designation or resolution are not added. The rules are:
 - **Review and execution.** The overview shows the proposal's title, exact
   intent, rationale and current status. **Review and approve** opens the ordinary
   Code creation controls for provider/model, checkout and access, with the Project
-  and proposal text fixed, under a heading that names the decision rather than
-  the start screen's new-task question. **Approve and start described task** sends the current
+  and proposal text fixed, under a heading that names the decision. **Approve and start described task** sends the current
   proposal version and ordinary creation command, then starts the exact intent
   as the first message only after confirmed creation, through the normal thread
   authority path. An unavailable selected provider prevents approval. Created

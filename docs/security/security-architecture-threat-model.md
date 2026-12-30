@@ -258,7 +258,7 @@ projection must preserve the history without treating these records as
 runtime authority. The host must ignore retired contributions and report
 the provider unavailable before any launch, credential lookup or network
 request. An old manifest that names a bundled component cannot take its
-identity. See [retired packages and replay](../design/extensions.md#retired-packages-and-replay).
+identity. See [retired packages and replay](../design/extensions.md#extensions-and-skills).
 
 ### AC7 — A trusted package source supplies a hostile update
 
@@ -809,7 +809,7 @@ crosses a server authority or sandbox boundary without additional local compromi
 | Live-grant-derived child clamping and Code worktree children         | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, Code receipt port              |
 | Extension quarantine, activation ladder, supervised processes        | Exists          | `packages/plugin-host/src/activation.ts`, `apps/server/src/extensions/`                          |
 | Declared-capability ceiling enforced at call resolution              | Newly specified | policy engine + extension manifest data                                                          |
-| Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#retired-packages-and-replay)               |
+| Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#extensions-and-skills)                     |
 | Remote principal separation, closed action catalog, clamps           | Exists          | `remoteAccessPolicy.ts`, `clientPrincipal.ts`, `remoteRoutePolicy.ts`, `checkoutThreadPolicy.ts` |
 | Consolidated audit taxonomy with principal attribution               | Newly specified | `packages/contracts/src/events.ts` or audit payload schemas + owning services                    |
 | Escape suite fixtures and exit gate                                  | Newly specified | `apps/server/src/security/escapeSuite/` (new) + domain policy tests                              |
