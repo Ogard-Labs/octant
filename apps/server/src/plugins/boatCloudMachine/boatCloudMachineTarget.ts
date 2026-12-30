@@ -53,6 +53,7 @@ const DEFAULT_RESUME_TIMEOUT_MS = 60_000;
 const DEFAULT_DESTROY_POLL_TIMEOUT_MS = 10_000;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const TRIAL_FALLBACK_TTL_SECONDS = 7_200;
+const MAX_SEARCH_PAGES = 20;
 const MACHINE_LABEL = "octantCloudMachine";
 const REQUEST_LABEL = "octantRequest";
 /** Boat answers these when an earlier request with the same key may have made the machine. */
@@ -249,22 +250,30 @@ export function createBoatCloudMachineTarget(
     query: ReadonlyArray<readonly [string, string]>,
     handle: CloudCredentialHandle,
   ): Promise<ReadonlyArray<Record<string, unknown>>> {
-    const search = new URLSearchParams([["limit", "50"]]);
-    for (const [name, value] of query) search.append(name, value);
-    const answer = await api({ method: "GET", path: `/sandboxes?${search.toString()}`, handle });
-    const sandboxes = answer.body?.sandboxes;
-    if (answer.httpStatus !== 200 || !Array.isArray(sandboxes)) {
-      throw new Error(
-        errorDetail(answer.body) ?? `Boat.dev returned HTTP ${answer.httpStatus} on list.`,
-      );
+    const listed: Array<Record<string, unknown>> = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
+      const search = new URLSearchParams([["limit", "50"]]);
+      for (const [name, value] of query) search.append(name, value);
+      if (cursor !== undefined) search.append("cursor", cursor);
+      const answer = await api({ method: "GET", path: `/sandboxes?${search.toString()}`, handle });
+      const sandboxes = answer.body?.sandboxes;
+      if (answer.httpStatus !== 200 || !Array.isArray(sandboxes)) {
+        throw new Error(
+          errorDetail(answer.body) ?? `Boat.dev returned HTTP ${answer.httpStatus} on list.`,
+        );
+      }
+      for (const sandbox of sandboxes.map(asRecord)) {
+        if (sandbox !== undefined && sandbox.state !== "cancelled") listed.push(sandbox);
+      }
+      const pageInfo = asRecord(answer.body?.pageInfo);
+      cursor = stringField(pageInfo?.nextCursor) || undefined;
+      const more = pageInfo?.hasMore ?? cursor !== undefined;
+      if (more !== true) return listed;
+      if (cursor === undefined) break;
     }
-    if (asRecord(answer.body?.pageInfo)?.hasMore === true) {
-      throw new Error("Boat.dev listed more machines than this search can tell apart.");
-    }
-    return sandboxes
-      .map(asRecord)
-      .filter((sandbox) => sandbox !== undefined)
-      .filter((sandbox) => sandbox.state !== "cancelled");
+    // A partial list must never read as "there is no such machine".
+    throw new Error("Boat.dev did not return the whole list of machines.");
   }
 
   return {

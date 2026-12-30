@@ -351,6 +351,28 @@ describe("Boat.dev cloud machine target", () => {
       expect(calls.some((call) => call.path.endsWith("/sshkey"))).toBe(false);
     });
 
+    it.each([{ hasMore: true }, {}])(
+      "reads later pages before saying there is no machine (%o)",
+      async (flag) => {
+        const { https } = recordedHttps((req) => {
+          if (req.path !== "/sandboxes") return { status: 500 };
+          const last = req.query.get("cursor") === "page-2";
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              sandboxes: last ? [{ id: "bx_late", state: "stopped", labels }] : [],
+              pageInfo: last ? { nextCursor: null } : { ...flag, nextCursor: "page-2" },
+            },
+          };
+        });
+        expect(await createBoatCloudMachineTarget({ https }).find(lookup)).toMatchObject({
+          status: "accepted",
+          machine: { providerMachineId: "bx_late" },
+        });
+      },
+    );
+
     it("does not claim there is no machine when it cannot tell", async () => {
       const older = boat([
         { id: "bx_old", name: "Box", state: "ready", labels: { octantCloudMachine: "true" } },
@@ -368,6 +390,13 @@ describe("Boat.dev cloud machine target", () => {
       const paged = boat([], undefined, true);
       await expect(
         createBoatCloudMachineTarget({ https: paged.https }).find(lookup),
+      ).rejects.toThrow();
+      const endless = recordedHttps(() => ({
+        status: 200,
+        body: { ok: true, sandboxes: [], pageInfo: { hasMore: true, nextCursor: "again" } },
+      }));
+      await expect(
+        createBoatCloudMachineTarget({ https: endless.https }).find(lookup),
       ).rejects.toThrow();
       const failing = recordedHttps(() => ({ status: 503 }));
       await expect(
