@@ -93,7 +93,7 @@ describe("dashboard layout", () => {
     expect(screen.getByRole("button", { name: "Comment on Release 4.2 health" })).toBeVisible();
     const region = screen.getByRole("region", { name: "Release 4.2 health" });
     const blockMarkers = region.querySelectorAll(
-      ".canvas-dashboard__cell > .canvas-block > .canvas-block__comment-marker",
+      ".canvas-dashboard__cell > .canvas-block > .canvas-block__card-control > .canvas-block__comment-marker",
     );
     expect(blockMarkers).toHaveLength(releaseHealthBoardExampleBlocks().length - 1);
   });

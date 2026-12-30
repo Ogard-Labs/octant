@@ -93,4 +93,27 @@ describe("a sheet's grid", () => {
 
     expect(off).toContain(".canvas-spreadsheet__grid td");
   });
+
+  it("keeps the sheet to its panel's width, whatever stands in it", () => {
+    const css = read("styles/canvas.css");
+    for (const part of ["canvas-spreadsheet", "canvas-spreadsheet__summary"]) {
+      expect(css).toMatch(
+        new RegExp(`\\.${part} \\{[^}]*grid-template-columns: minmax\\(0, 1fr\\);`),
+      );
+    }
+    expect(css).toMatch(/\.canvas-spreadsheet__summary-scroll \{\s*overflow-x: auto;/);
+  });
+});
+
+describe("a card's controls", () => {
+  it("stand across the card's top edge, never over its label or figure", () => {
+    // 28px high from 16px over the edge ends 12px in: a card's own padding.
+    const css = read("styles/canvas.css");
+    expect(css).toMatch(
+      /\.canvas-block__card-control \{\s*position: absolute;[^}]*top: calc\(-1 \* var\(--oct-space-4\)\);/,
+    );
+    expect(css).toMatch(
+      /\.canvas-block__metric \{[^}]*padding: var\(--oct-space-3\) var\(--oct-space-4\);/,
+    );
+  });
 });

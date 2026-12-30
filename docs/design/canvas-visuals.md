@@ -246,7 +246,8 @@ own positions. The dashboard is a region named by its title, set in
 `--oct-text-base` at the strong weight. A metric keeps its own tile; every other
 cell takes the same face (a faint ring at `--oct-radius-sm` and
 `--oct-space-3` padding), so the grid reads as one surface of tiles, and a
-cell's comment marker sits in its corner rather than past its edge. A one-line
+cell's comment marker and pin stand across its top edge rather than past its
+side ([a card's controls](canvas.md#preview-and-placement-in-the-thread)). A one-line
 status or progress keeps its own height beside a taller chart instead of
 stretching into an empty panel. The grid answers its own width rather than the
 window's, because a Canvas in a dock column sits in a wide window: below 36rem

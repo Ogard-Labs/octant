@@ -84,13 +84,6 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* A block's comment marker usually hangs past its right edge, which in the
-   grid is the gap or the next cell; inside a cell it sits in the corner. */
-.canvas-dashboard__cell > .canvas-block > .canvas-block__comment-marker {
-  top: var(--oct-space-1);
-  right: var(--oct-space-1);
-}
-
 @container canvas-dashboard (min-width: 36rem) {
   .canvas-dashboard__grid:not([data-columns="1"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1281,7 +1281,8 @@ and the envelope, refused every sheet with a cell.
   its second column's groups in the order they first appear within it, a
   blank as `(blank)` and last at each level, each value headed as its total
   ("Total of Cost", "Average of Hours") in its column's format, and an
-  **All rows** row that totals every row it reads. A summary with no title is named
+  **All rows** row that totals every row it reads. A summary wider than its
+  document scrolls inside itself, so it never widens the sheet above it. A summary with no title is named
   for what it measures ("Cost by Team"). A computed title or heading longer
   than a label's 512 characters ends in an ellipsis, so the grid, the
   exports, and a share read the same words. It is computed from
@@ -1472,7 +1473,8 @@ marker and **Pin to Home** are 28px ghost icon buttons, painted by the shared
 button with the accent on the glyph alone when a block has comments or is
 pinned, in the gutter right of the block, 4px past its edge, and a Canvas that takes comments keeps that gutter
 40px wide, so they stand 8px inside the pane (at 20 by 28 they hung 4px from
-a side panel's edge).
+a side panel's edge). On a card (a metric, or a dashboard's cell) they and the
+grip stand across the card's top edge instead, clear of its label and figure.
 
 ## Charts and dashboards
 
