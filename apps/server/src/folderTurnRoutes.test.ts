@@ -1,5 +1,8 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeWindowId, HELD_STREAM_MEDIA_TYPE } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { MAX_HELD_STREAM_BLANK_LINES } from "./heldStream";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createFolderTurnRouteHandler } from "./folderTurnRoutes";
@@ -528,6 +531,96 @@ describe("Folder transcript window route", () => {
 
     expect(response?.status).toBe(401);
     expect(transcriptWindow).not.toHaveBeenCalled();
+  });
+});
+
+describe("Who sent a Folder turn", () => {
+  it("reserves the dispatch wait for a local window, trusts typed input only from the person and names an outside agent", async () => {
+    const startFirstTurn = vi.fn(
+      async (_window: unknown, _command: unknown, _options?: unknown) => ({
+        kind: "accepted" as const,
+        turn: {},
+      }),
+    );
+    const route = routeFixture({ startFirstTurn });
+    const remoteDeviceId = "00000000-0000-4000-8000-0000000009e0";
+    const turn = (typedByPerson: boolean) =>
+      JSON.stringify({
+        kind: THREAD_COMMAND.folder.startTurn,
+        ...(typedByPerson ? { typedByPerson: true } : {}),
+      });
+    const post = (body: string) =>
+      request("/api/work/turns", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+    const from = (
+      body: string,
+      {
+        agentName,
+        ...principal
+      }: {
+        readonly origin: string;
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly agentName?: string;
+      },
+    ) => {
+      const remote = post(body);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-0000000009e1" as never,
+          ...principal,
+        }),
+        scopeId: remoteDeviceId as never,
+        ...(agentName === undefined ? {} : { agentName }),
+      });
+      return remote;
+    };
+    const sent = async (message: Request) => {
+      await route(message);
+      return startFirstTurn.mock.lastCall?.[2] as
+        | {
+            readonly typedByPerson?: true;
+            readonly waitForDispatch?: true;
+            readonly sender?: { readonly kind: string; readonly name?: string };
+          }
+        | undefined;
+    };
+    const paired = { origin: "https://octant.invalid", admittedBy: "host-person" } as const;
+
+    const localStart = post(turn(false));
+    localStart.headers.set("x-octant-wait-for-dispatch", "1");
+    expect((await sent(localStart))?.waitForDispatch).toBe(true);
+    const pairedStart = from(turn(false), paired);
+    pairedStart.headers.set("x-octant-wait-for-dispatch", "1");
+    expect((await sent(pairedStart))?.waitForDispatch).toBeUndefined();
+    expect((await sent(post(turn(false))))?.waitForDispatch).toBeUndefined();
+    expect((await sent(post(turn(true))))?.typedByPerson).toBe(true);
+    expect((await sent(from(turn(true), paired)))?.typedByPerson).toBe(true);
+    for (const outsider of [
+      { origin: "https://octant.invalid", admittedBy: "hub-roster" },
+      { origin: "https://octant.invalid" },
+      { origin: AGENT_ACCESS_ORIGIN, admittedBy: "host-person" },
+    ] as const) {
+      expect((await sent(from(turn(true), outsider)))?.typedByPerson).toBeUndefined();
+    }
+    expect((await sent(post(turn(false))))?.typedByPerson).toBeUndefined();
+
+    // Only an outside agent's message is named: the person's own window and
+    // device send their words.
+    expect((await sent(post(turn(false))))?.sender).toBeUndefined();
+    expect((await sent(from(turn(false), paired)))?.sender).toBeUndefined();
+    const agent = { origin: AGENT_ACCESS_ORIGIN, agentName: "Release bot" } as const;
+    expect((await sent(from(turn(false), agent)))?.sender).toEqual({
+      kind: "outside-agent",
+      name: "Release bot",
+    });
   });
 });
 

@@ -1,12 +1,13 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { decodeRelayAddress, relayAdmissionPayload } from "@octant/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubState, type HubStatePort } from "./hubStateStore";
 import { Schema } from "effect";
 
 const decodeHubState = Schema.decodeUnknownSync(HubState);
 import { HubRelayService, hubRelayAddress, type RelayTunnelEnd } from "./hubRelayService";
 import { startPublicEntrance } from "./publicEntrance";
+import { WebSocketEndpoint, type WebSocketLivenessOptions } from "../webSocketRelay";
 
 const HUB = "22222222-2222-4222-8222-222222222222";
 const HOST = "11111111-1111-4111-8111-111111111111";
@@ -34,7 +35,7 @@ function deviceKey() {
   };
 }
 
-async function relay(maxTunnels: number) {
+async function relay(maxTunnels: number, liveness?: WebSocketLivenessOptions) {
   const pending: Array<(end: RelayTunnelEnd | undefined) => void> = [];
   const service = new HubRelayService({
     state: memoryState(),
@@ -43,6 +44,7 @@ async function relay(maxTunnels: number) {
     openTunnel: () => new Promise((resolve) => pending.push(resolve)),
     record: () => undefined,
     maxTunnels,
+    ...(liveness === undefined ? {} : { liveness }),
   });
   service.setEnabled(true, window);
   const entrance = await startPublicEntrance({
@@ -105,6 +107,25 @@ describe("the hub's device relay", () => {
     const forged = { ...deviceKey(), spki: key.spki };
     const refused = await connect(url, forged);
     expect(refused.closeCode).toBe(4401);
+  });
+
+  it("watches both ends of a carried tunnel, so one that went silent is not held open", async () => {
+    const watched = vi.spyOn(WebSocketEndpoint.prototype, "enableLiveness");
+    const liveness = { pingIntervalMs: 1_000, pongTimeoutMs: 500 };
+    const { service, url, pending } = await relay(32, liveness);
+    const key = deviceKey();
+    service.receiveDevices(HOST, { fingerprints: [key.fingerprint] });
+    const admitted = await connect(url, key);
+    expect(watched).not.toHaveBeenCalled();
+    const farEnd = vi.fn();
+    pending[0]?.({
+      endpoint: { start: () => {}, send: () => {}, close: () => {}, enableLiveness: farEnd },
+      head: Buffer.alloc(0),
+    });
+    await vi.waitFor(() => expect(watched).toHaveBeenCalledExactlyOnceWith(liveness));
+    expect(farEnd).toHaveBeenCalledExactlyOnceWith(liveness);
+    admitted.socket.close();
+    watched.mockRestore();
   });
 
   it("holds at most the tunnel cap open at once", async () => {
@@ -294,6 +315,15 @@ describe("the relay address this computer tells its devices", () => {
     const state = relayState({ enabled: true, funnel: { port: 8443 } });
     expect(hubRelayAddress(state, HUB)).toBeUndefined();
     expect(hubRelayAddress(state, HUB, "mac-mini.example.com")).toBeUndefined();
+  });
+
+  it("names its Funnel front when its private listener is bound to an IP address only", () => {
+    // The name is the tailnet's own, whatever address the listener has.
+    const state = relayState({ enabled: true, funnel: { port: 8443 } });
+    expect(hubRelayAddress(state, HUB)).toBeUndefined();
+    expect(hubRelayAddress(state, HUB, TAILNET_NAME)?.relayUrl).toBe(
+      "wss://mac-mini.tail1234.ts.net:8443/relay/v1",
+    );
   });
 
   it("names no address for an entrance another computer turned on", () => {

@@ -150,6 +150,27 @@ describe("routine reminders between independent computers", () => {
     expect(owner.schedulerPokes.count).toBe(1);
   });
 
+  it("starts nothing for a routine turned off or removed since it was reported, and withdraws its time", async () => {
+    for (const change of ["off", "removed"] as const) {
+      const network = new HubTestNetwork();
+      const clock = makeClock();
+      const owner = await start(network, clock, "Laptop", 62, { now: clock.now });
+      const sender = await start(network, clock, "Studio", 63, { now: clock.now });
+      await allow(owner, sender, { useWake: "nudge" });
+      await allow(sender, owner, { offerWake: "nudge" });
+      const routine = { id: "local", enabled: true, nextDueAt: iso(clock.now() + 45_000) };
+      owner.routines.push(routine);
+      await owner.reminders.report();
+      if (change === "off") owner.routines[0] = { ...routine, enabled: false };
+      else owner.routines.length = 0;
+      await sender.reminders.tick();
+      expect(owner.schedulerPokes.count, change).toBe(0);
+      await owner.reminders.report();
+      const held = sender.connection.prepare("SELECT * FROM direct_wake_report").all();
+      expect(held, change).toEqual([]);
+    }
+  });
+
   it("restores unchanged times after a new sender grant and withdraws them on owner revocation", async () => {
     const network = new HubTestNetwork();
     const clock = makeClock();
