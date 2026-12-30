@@ -105,7 +105,9 @@ message in its composer's pill: "This thread is archived." with
 outside the stack of cards that ask, because it asks nothing. The composer
 stays readable, its message box takes nothing and says "Restore this thread to
 send a message.", and sending waits until the thread is restored. A thread
-archived while it asked says "Archived while waiting for your answer.", and its question's card returns with Restore. Restore sends the thread's own mode's lifecycle command
+archived while it asked says "Archived while waiting for your answer.", and its question's card returns with Restore. That holds
+for a question the provider asked. Archiving withdraws what Octant itself asked, so nothing is left to answer: the thread
+only says it is archived, and the notice after Archive says the question was withdrawn. Restore sends the thread's own mode's lifecycle command
 with `active`; once the host accepts it the message goes, the thread is back in
 its list and the composer works, and the person may Undo it for five seconds
 ([Workspace: Undo](workspace.md#thread-visibility-and-completion)). A refusal

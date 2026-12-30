@@ -2560,6 +2560,12 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
   awaitingInput: Schema.optional(Schema.Literal(true)),
   /** What the person is asked. Absent from an older host, which only reported an approval. */
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),
+  /**
+   * Octant itself asked what waits here, so archiving the thread withdraws it
+   * and Restore brings no card back. Absent when a provider's own request
+   * waits, which Restore returns to, and from an older host.
+   */
+  askEndsOnArchive: Schema.optional(Schema.Literal(true)),
   checkoutChip: Schema.optional(
     Schema.Struct({
       checkoutKind: Schema.Literals(["existing-worktree", "managed-worktree"]),

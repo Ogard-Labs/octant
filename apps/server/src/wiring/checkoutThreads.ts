@@ -1783,6 +1783,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
+          turnAsksEndOnArchive: (threadId) =>
+            codeOperationRuntime?.turnAsksEndOnArchive?.(threadId) === true,
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),

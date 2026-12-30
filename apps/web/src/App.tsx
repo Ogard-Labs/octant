@@ -7830,6 +7830,7 @@ function LaunchedShell(
             awaitingInput: thread.awaitingInput === true,
             activity: checkoutThreadActivity(thread),
             ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
+            ...(thread.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
             ...(thread.turnStartedAt === undefined ? {} : { turnStartedAt: thread.turnStartedAt }),
             ...(thread.liveStep === undefined ? {} : { liveStep: thread.liveStep }),
             ...(thread.limited === undefined ? {} : { limited: thread.limited }),

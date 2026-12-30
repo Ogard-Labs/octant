@@ -4329,6 +4329,12 @@ describe("CodeOperationRuntime", () => {
         await turn.call("tap", { x: 6, y: 6 });
         await turn.asked(2);
         expect(turn.sent).toEqual(["tap"]);
+        // Octant's own ask goes with the archive, so nothing is left to answer.
+        expect(turn.fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(true);
+        turn.fixture.runtime.withdrawThreadAsks?.(String(threadId));
+        await vi.waitFor(() =>
+          expect(turn.fixture.runtime.turnAwaiting?.(String(threadId))).toBeUndefined(),
+        );
       } finally {
         await turn.close();
       }
@@ -7659,6 +7665,8 @@ describe("CodeOperationRuntime", () => {
     });
     expect(result).toMatchObject({ kind: "provider-turn-state", failure: { category: "invalid" } });
     expect(fixture.runtime.turnAwaitsPerson?.(String(threadId))).toBe(true);
+    // The harness withdraws its own question when the thread is archived.
+    expect(fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(true);
     expect(answerQuestion).toHaveBeenCalledOnce();
     fixture.close();
   });
@@ -7698,6 +7706,10 @@ describe("CodeOperationRuntime", () => {
       const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 20);
       expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
     });
+    // A provider's own ask outlives an archive, so Restore returns to it.
+    expect(fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(false);
+    fixture.runtime.withdrawThreadAsks?.(String(threadId));
+    expect(fixture.runtime.turnAwaiting?.(String(threadId))).toBe("approval");
     expect(
       fixture.runtime.raiseHarnessQuestion?.({
         threadId: String(threadId),

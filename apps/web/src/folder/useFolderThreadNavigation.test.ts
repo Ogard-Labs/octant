@@ -466,12 +466,21 @@ describe("buildFolderThreadNavigation rest and attention", () => {
     expect(
       buildFolderThreadNavigation(
         [active],
-        [{ threadId, executing: true, awaitingInput: true, awaitingKind: "approval" }],
+        [
+          {
+            threadId,
+            executing: true,
+            awaitingInput: true,
+            awaitingKind: "approval",
+            askEndsOnArchive: true,
+          },
+        ],
       ),
     ).toEqual([
       expect.objectContaining({
         activity: "attention",
         awaitingKind: "approval",
+        askEndsOnArchive: true,
       }),
     ]);
   });

@@ -1780,6 +1780,8 @@ export interface CodeOperationRuntime {
   }): boolean;
   /** What that turn asks: an approval stops it before any question it also asked. */
   turnAwaiting?(threadId: string): "approval" | "user-input" | undefined;
+  /** Whether archiving the thread withdraws everything that turn asks. */
+  turnAsksEndOnArchive?(threadId: string): boolean;
   /** Shows one Octant Shield decision on the thread's running turn. */
   recordShieldReview?(input: {
     readonly threadId: string;
@@ -3514,6 +3516,7 @@ export function createCodeOperationRuntime(
       );
     },
     turnAwaiting: (threadId) => turns.awaiting(threadId),
+    turnAsksEndOnArchive: (threadId) => turns.asksEndOnArchive(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
     settleCutOffOperation: async (threadId, operationId, settle) =>
@@ -7260,6 +7263,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (active.approvals.size > 0 || active.toolApprovals.size > 0 || active.levelChanges.size > 0)
       return "approval";
     return active.questions.size > 0 ? "user-input" : undefined;
+  }
+
+  /**
+   * Whether every ask the running turn waits on is Octant's own, which
+   * archiving withdraws (`withdrawThreadAsks` and the harness's own stores). A
+   * provider's approval or question outlives the archive and Restore returns to it.
+   */
+  asksEndOnArchive(threadId: string): boolean {
+    if (this.awaiting(threadId) === undefined) return false;
+    const active = this.#ownership.active.get(threadId);
+    return (
+      active !== undefined &&
+      active.approvals.size === 0 &&
+      [...active.levelChanges.values()].every((change) => change.finishTool !== undefined) &&
+      [...active.questions].every((id) => active.harnessQuestions.has(id))
+    );
   }
 
   /**

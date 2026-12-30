@@ -274,6 +274,8 @@ export interface CheckoutThreadNavigationItem {
   readonly awaitingInput?: boolean;
   /** What the person is asked. Absent from an older host, which only reported an approval. */
   readonly awaitingKind?: "approval" | "user-input";
+  /** Archiving withdraws what the thread asks, so Restore brings no question back. */
+  readonly askEndsOnArchive?: true;
   /** When the running turn began and its latest step; absent outside a live turn. */
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
@@ -3043,6 +3045,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       {
         readonly executing: boolean;
         readonly awaitingKind?: "approval" | "user-input";
+        readonly askEndsOnArchive?: true;
         readonly checkoutChip?: NonNullable<CheckoutThreadNavigationRuntime["checkoutChip"]>;
         readonly checkWaitSupported?: true;
         readonly checkWait?: CodeCheckWait;
@@ -3071,6 +3074,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       byThread.set(String(entry.threadId), {
         executing: entry.executing,
         ...(entry.awaitingInput === true ? { awaitingKind: entry.awaitingKind ?? "approval" } : {}),
+        ...(entry.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
         ...(entry.turnProgress === undefined ? {} : { turnProgress: entry.turnProgress }),
@@ -3204,6 +3208,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.awaitingKind === undefined
               ? {}
               : { awaitingInput: true, awaitingKind: runtime.awaitingKind }),
+            ...(runtime?.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
             ...(runtime?.turnStartedAt === undefined
               ? {}
               : { turnStartedAt: runtime.turnStartedAt }),

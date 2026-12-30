@@ -54,6 +54,7 @@ export type ThreadRestRow = Pick<
   ThreadNavigationItem,
   | "title"
   | "awaitingKind"
+  | "askEndsOnArchive"
   | "markedDone"
   | "workDone"
   | "completedAt"
