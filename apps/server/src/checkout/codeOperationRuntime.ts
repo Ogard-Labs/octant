@@ -10227,6 +10227,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 active.providerClaimedChanges = true;
                 if (this.#captureIdentityCurrent(active, false))
                   this.#reviewScheduler(active).request();
+                // A folder without Git has no answer to wait for, so asking
+                // would only read as Git failing to give one.
+                if (
+                  this.#options.persistence.readCodeCheckout(active.thread.checkoutId)?.kind ===
+                  "plain-folder"
+                ) {
+                  return {
+                    status: "not-confirmed" as const,
+                    summary: "The folder has no Git to check the change against.",
+                  };
+                }
                 const observation = await this.#git.observe(active.checkoutRoot);
                 if (
                   claim.kind === "file-change" &&

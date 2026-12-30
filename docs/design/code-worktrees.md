@@ -1258,6 +1258,11 @@ unmerged index cannot be silently overwritten. The host journals the exact
 selection with the undo point. Undo restores only these paths, refuses newer
 versions and preserves the staged and unstaged split.
 
+A turn that reports a file change ends as **Failed** when the host's Git should
+have answered for the checkout and did not. Where there is no Git here to ask,
+in a plain folder or a server Project's checkout, the change is recorded as not
+confirmed and the turn ends as the agent ended it.
+
 An in-place restore (`restore-git-checkpoint`, sent by both Restore files to
 this point and Undo restore) overwrites a checkout other threads may share, so
 the host refuses it, as a `conflict` before Git is touched and before any undo

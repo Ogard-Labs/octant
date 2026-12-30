@@ -7997,6 +7997,50 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("completes a turn that changed a file in a folder without Git", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      gitObservation: { status: "unavailable" },
+      checkoutIdentity: decodeCodeCheckoutIdentity({
+        id: checkoutId,
+        repositoryId: thread().repositoryId,
+        kind: "plain-folder",
+        availability: "available",
+        head: { kind: "none" },
+        observedAt: now,
+      }),
+    });
+    const startOperation = operationId(27);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({ kind: "file-change", path: "notes.txt", change: "created" }),
+        ),
+      );
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(async () =>
+        expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({
+          kind: "operation-state",
+          state: "completed",
+        }),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("journals what changed while a turn ran, before the turn reads as settled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

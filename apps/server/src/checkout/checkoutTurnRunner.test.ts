@@ -1364,6 +1364,39 @@ describe("CheckoutTurnRunner", () => {
     expect(observed).not.toContainEqual(expect.objectContaining({ category: "completion" }));
   });
 
+  it("completes the turn when its file change is somewhere no Git can check", async () => {
+    const connection = fakeConnection({
+      subscribe: Effect.succeed(
+        Stream.fromIterable([
+          event({ kind: "file-change", path: "notes.txt", change: "created" }),
+          event({ kind: "completed" }),
+        ]),
+      ),
+    });
+    const outcomes: CheckoutTurnOutcome[] = [];
+    const observed: CheckoutTurnEvent[] = [];
+
+    await Effect.runPromise(
+      Effect.scoped(
+        new CheckoutTurnRunner().run(
+          input({
+            provider: { acquire: () => Effect.succeed(connection) },
+            reconcileObservation: () =>
+              Effect.succeed({
+                status: "not-confirmed",
+                summary: "The folder has no Git to check the change against.",
+              }),
+            persistEvent: (next) => Effect.sync(() => observed.push(next)),
+            persistOutcome: (next) => Effect.sync(() => outcomes.push(next)),
+          }),
+        ),
+      ),
+    );
+
+    expect(outcomes).toEqual(["completed"]);
+    expect(observed).toContainEqual(expect.objectContaining({ category: "completion" }));
+  });
+
   it("bounds normalized provider payloads and fails closed at the discrete event budget", async () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(
