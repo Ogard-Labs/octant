@@ -1,13 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { decodeProjectId, decodeWindowId, type CheckoutSettings } from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentMessageBodyStore } from "../agentMessage/agentMessageBodyStore";
-import { AgentMessageProjection } from "../agentMessage/agentMessageProjection";
-import { AgentMessageService } from "../agentMessage/agentMessageService";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import {
@@ -27,6 +20,7 @@ import {
   endTurn,
   HOME,
   HOME_WORKER,
+  mailboxOf,
   NOW,
   PROVIDER,
   windowId,
@@ -59,31 +53,8 @@ const origins = [
   ["nobody's with the scope", undefined],
 ] as const;
 
-/** The mailbox over the same journal, so a message sent wakes as on the host. */
-function mailbox(h: ReturnType<typeof acrossProjectsWithPlanner>) {
-  const root = mkdtempSync(join(tmpdir(), "octant-origin-mail-"));
-  closing.push(() => rmSync(root, { recursive: true, force: true }));
-  return new AgentMessageService({
-    journal: h.journal,
-    connection: h.connection,
-    uuid: randomUUID,
-    clock: () => NOW,
-    actor: { kind: "local-user", actorId: randomUUID() },
-    projection: new AgentMessageProjection(),
-    bodyStore: new AgentMessageBodyStore(root),
-    resolveEndpoint: (id) => {
-      const thread = h.base.threads.get(id);
-      return thread && { mode: "code", projectId: String(thread.projectId), terminal: false };
-    },
-    coordinatorReach: (from, to) => h.coordinator().coordinatorReach(from, to),
-    scopeOriginStands: (origin) => turnHoldsCoordinatorScope(origin, facts),
-    recordExternalContentIngestion: () => ({
-      kind: "recorded",
-      taint: { externalContentIngested: true, ingestedSources: ["agent-message"] },
-    }),
-    openModes: ["chat", "work", "code"],
-  } as ConstructorParameters<typeof AgentMessageService>[0]);
-}
+const mailbox = (h: ReturnType<typeof acrossProjectsWithPlanner>) =>
+  opened(mailboxOf(h, (origin) => turnHoldsCoordinatorScope(origin, facts))).mail;
 
 describe("a chain that a device's message started", () => {
   it.each([

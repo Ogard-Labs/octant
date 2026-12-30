@@ -1,4 +1,7 @@
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
+import { AgentMessageBodyStore } from "../agentMessage/agentMessageBodyStore";
+import { AgentMessageProjection } from "../agentMessage/agentMessageProjection";
+import { AgentMessageService } from "../agentMessage/agentMessageService";
 import { scopeOriginUnder } from "../turnScope";
 import { createCoordinatorScopeOrigins, type ScopedWork } from "./coordinatorScopeOrigins";
 import {
@@ -697,4 +700,33 @@ export function acrossProjectsWithPlanner(
       rmSync(directory, { force: true, recursive: true });
     },
   };
+}
+
+/** The mailbox over the same journal, so a message sent wakes as on the host. */
+export function mailboxOf(
+  h: ReturnType<typeof acrossProjectsWithPlanner>,
+  scopeOriginStands: (origin: CoordinatorScopeOrigin | undefined) => boolean = () => true,
+) {
+  const root = mkdtempSync(join(tmpdir(), "octant-coordinator-mail-"));
+  const mail = new AgentMessageService({
+    journal: h.journal,
+    connection: h.connection,
+    uuid: randomUUID,
+    clock: () => NOW,
+    actor: { kind: "local-user", actorId: randomUUID() },
+    projection: new AgentMessageProjection(),
+    bodyStore: new AgentMessageBodyStore(root),
+    resolveEndpoint: (id) => {
+      const thread = h.base.threads.get(id);
+      return thread && { mode: "code", projectId: String(thread.projectId), terminal: false };
+    },
+    coordinatorReach: (from, to) => h.coordinator().coordinatorReach(from, to),
+    scopeOriginStands,
+    recordExternalContentIngestion: () => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["agent-message"] },
+    }),
+    openModes: ["chat", "work", "code"],
+  } as ConstructorParameters<typeof AgentMessageService>[0]);
+  return { mail, close: () => rmSync(root, { recursive: true, force: true }) };
 }

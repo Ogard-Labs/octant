@@ -4132,15 +4132,13 @@ export class CoordinatorService {
         sender: { kind: "coordinator", threadId: sender },
       });
       const from = this.#ports.readThread(sender);
-      const direction = chosenDirection(from);
       const sets =
-        from !== undefined && String(direction?.coordinatorThreadId) === recipient
+        from !== undefined && String(chosenDirection(from)?.coordinatorThreadId) === recipient
           ? this.#setsOff(from)
           : undefined;
-      // The person's choice about waking covers the request itself, and what a
-      // turn from before the direction still says wakes nobody.
-      if (sets?.wake === false && (this.#escalating.has(sender) || direction?.wake === true))
-        continue;
+      // The person's choice about waking covers a request and a message alike,
+      // and a turn someone else began before the direction wakes nobody.
+      if (sets?.wake === false) continue;
       void this.#maybeWake(recipient, sender, this.#hopFrom(sender), {
         kind: "message",
         scopeOrigin: sets?.origin === false ? undefined : sent.coordinatorScopeOrigin,
@@ -7635,7 +7633,11 @@ export class CoordinatorService {
         !this.#wakeAllowed(cause.notice))
     )
       return;
-    if (cause.kind === "message" && this.coordinatorReach(senderId, recipientId) === "closed")
+    if (
+      cause.kind === "message" &&
+      (this.coordinatorReach(senderId, recipientId) === "closed" ||
+        this.#wakesWithheld(senderId, recipientId))
+    )
       return;
     const now = this.#ports.now();
     const decision = decideMessageWake({
@@ -7689,6 +7691,22 @@ export class CoordinatorService {
     if (!this.isCoordinator(senderId)) return undefined;
     const direction = chosenDirection(recipient);
     return direction === undefined || direction.wake === true ? directorOf(recipient) : undefined;
+  }
+
+  /**
+   * Whether a person put one of the two threads under the other and did not
+   * let them wake each other. That holds whatever a thread's own switch says.
+   */
+  #wakesWithheld(oneId: string, otherId: string): boolean {
+    const under = (threadId: string, coordinatorId: string) => {
+      const direction = chosenDirection(this.#ports.readThread(threadId));
+      return (
+        direction !== undefined &&
+        String(direction.coordinatorThreadId) === coordinatorId &&
+        direction.wake !== true
+      );
+    };
+    return under(oneId, otherId) || under(otherId, oneId);
   }
 
   /** Whether one of the two threads directs the other now. */
@@ -7795,7 +7813,8 @@ export class CoordinatorService {
       recipient === undefined ||
       decision?.status !== "wake" ||
       (wake.cause === "message" &&
-        this.coordinatorReach(wake.senderThreadId, wake.threadId) === "closed") ||
+        (this.coordinatorReach(wake.senderThreadId, wake.threadId) === "closed" ||
+          this.#wakesWithheld(wake.senderThreadId, wake.threadId))) ||
       (wake.notice !== undefined &&
         (wake.notice.workerThreadId !== wake.senderThreadId ||
           !this.#readsAsCoordinator(recipient) ||

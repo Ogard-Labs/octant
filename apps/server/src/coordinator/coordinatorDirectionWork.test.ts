@@ -9,6 +9,7 @@ import {
   endTurn,
   HOME,
   HOME_WORKER,
+  mailboxOf,
   NOW,
   PROVIDER,
 } from "./coordinatorAcrossProjects.test-support";
@@ -28,8 +29,9 @@ import { createCoordinatorWakeJournal } from "./coordinatorWakeJournal";
 const EARLIER = "2026-12-30T11:00:00.000Z";
 const LATER = "2026-12-30T12:00:01.000Z";
 const opened: DirectionHost[] = [];
+const boxes: Array<ReturnType<typeof mailboxOf>> = [];
 afterEach(() => {
-  for (const host of opened.splice(0)) host.close();
+  for (const { close } of [...opened.splice(0), ...boxes.splice(0)]) close();
 });
 const host = (...input: Parameters<typeof directionHost>) => {
   const h = directionHost(...input);
@@ -394,6 +396,81 @@ describe("a message between a coordinator and a thread put under it", () => {
       await message(h, FIRST, COORDINATOR);
       expect(h.base.hostTurns.map(({ scopeOrigin }) => ({ scopeOrigin }))).toEqual(expected);
     }
+  });
+
+  /** Both threads with their own switch on, and a mailbox that wakes as on the host. */
+  const bothSwitchesOn = async () => {
+    const h = host();
+    const box = mailboxOf(h);
+    boxes.push(box);
+    await on(h, FIRST, { kind: THREAD_COMMAND.checkout.setMessageWake, wake: true });
+    expect([COORDINATOR, FIRST].map((id) => threadOf(h, id).messageWake)).toEqual([true, true]);
+    const send = async (from: string, to: string) => {
+      const [answer] = await box.mail.send({
+        senderThreadId: from,
+        recipients: [{ threadId: to }],
+        body: "The parser is ready.",
+        coordinatorScopeOrigin: {},
+      } as never);
+      expect(answer?.status).toBe("sent");
+      await h.coordinator().sweep();
+    };
+    return { h, send, mail: box.mail };
+  };
+  const BOTH_WAYS = [
+    ["the thread to the coordinator", FIRST, COORDINATOR],
+    ["the coordinator to the thread", COORDINATOR, FIRST],
+  ] as const;
+
+  it.each(BOTH_WAYS)(
+    "from %s waits for the next turn without the person's choice, whatever the switch there says",
+    async (_n, from, to) => {
+      const { h, send, mail } = await bothSwitchesOn();
+      await direct(h, [FIRST]);
+      begin(h, from, LATER, true);
+      await send(from, to);
+      expect(h.base.hostTurns).toEqual([]);
+      expect(await mail.carryIntoTurn(to)).toMatchObject([
+        { text: expect.stringContaining("The parser is ready.") },
+      ]);
+    },
+  );
+
+  it.each(BOTH_WAYS)("from %s wakes it with the person's choice", async (_n, from, to) => {
+    const { h, send } = await bothSwitchesOn();
+    await direct(h, [FIRST], true);
+    begin(h, from, LATER, true);
+    await send(from, to);
+    expect(h.base.hostTurns).toMatchObject([{ threadId: to }]);
+  });
+
+  it.each(BOTH_WAYS)("from %s follows the switch there with no direction", async (_n, from, to) => {
+    const { h, send } = await bothSwitchesOn();
+    await send(from, to);
+    expect(h.base.hostTurns).toMatchObject([{ threadId: to }]);
+  });
+
+  it("from another thread still follows the switch of one put under a coordinator", async () => {
+    const { h, send } = await bothSwitchesOn();
+    await direct(h, [FIRST]);
+    await send(SECOND, FIRST);
+    expect(h.base.hostTurns).toMatchObject([{ threadId: FIRST }]);
+  });
+
+  it.each(
+    BOTH_WAYS.flatMap(([name, from, to]) => [
+      [name, "drops", false, from, to] as const,
+      [name, "continues", true, from, to] as const,
+    ]),
+  )("from %s: a restart %s its wake where the choice is %s", async (_n, _k, wake, from, to) => {
+    const { h } = await bothSwitchesOn();
+    await direct(h, [FIRST], wake);
+    h.restart();
+    const open = { wakeId: randomUUID(), threadId: to, cause: "message", senderThreadId: from };
+    expect(
+      await h.coordinator().continueWakeAfterRestart({ ...open, hop: 0 } as never),
+    ).toMatchObject({ kind: wake ? "dispatched" : "superseded" });
+    expect(h.base.hostTurns).toHaveLength(wake ? 1 : 0);
   });
 });
 
