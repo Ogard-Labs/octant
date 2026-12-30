@@ -392,7 +392,7 @@ function LevelChangePrompt(props: {
       detail={
         entering
           ? "If you switch, the agent stops here. From your next message it plans and changes nothing."
-          : `If you approve, the agent stops here. It can start on the plan from your next message, at ${level}.`
+          : `If you approve, planning ends and the agent carries out the plan at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
       kind="permission"

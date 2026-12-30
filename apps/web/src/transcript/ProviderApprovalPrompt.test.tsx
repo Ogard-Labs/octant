@@ -202,7 +202,7 @@ describe("provider approval prompt", () => {
       expect(screen.getByRole("button", { name: "Approve plan · Auto" })).toBeVisible();
       expect(
         screen.getByText(
-          "If you approve, the agent stops here. It can start on the plan from your next message, at Auto.",
+          "If you approve, planning ends and the agent carries out the plan at Auto.",
         ),
       ).toBeVisible();
     }
