@@ -89,6 +89,8 @@ export interface SharedGuestDraft {
   readonly shows: ReadonlyArray<SharedKeptShown>;
   readonly since: number;
   readonly last: number;
+  /** Wall-clock timestamp (`now()`) of the latest edit in this draft. */
+  readonly writtenAt?: number;
   /** Uncached bytes already auto-pinned for this draft snapshot (persisted across restarts). */
   readonly autoPinnedBytes?: number;
 }

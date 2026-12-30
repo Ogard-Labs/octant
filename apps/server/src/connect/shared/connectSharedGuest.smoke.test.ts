@@ -2940,4 +2940,152 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
       b2: "Block 2 updated by Anna",
     });
   }, 25_000);
+
+  it("advances guest sequence floor when retiring unsent drafts and refuses auto-merge on colliding draft/book sequences", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Retire Floor", {
+      shows: [paragraph("b1", "Block 1 v1"), paragraph("b2", "Block 2 v1")],
+    });
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask1 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask1.invitation,
+      answer: ask1.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // 1. Ben creates unsent drafts through sequence 5 without sending.
+    const got0 = await ben.shares.pageGet({ kind: "share", share });
+    if (got0.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(got0.outcome.version.canvasId);
+    let seq = got0.outcome.version.sequence;
+    for (let i = 1; i <= 4; i += 1) {
+      const edit = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, seq, [
+          paragraph("t1", "Retire Floor"),
+          paragraph("b1", `Ben unsent ${String(i)}`),
+          paragraph("b2", "Block 2 v1"),
+        ]),
+      );
+      if (edit.result.kind !== "accepted" || !("sequence" in edit.result)) {
+        throw new Error("expected accepted");
+      }
+      seq = edit.result.sequence;
+    }
+    const draftSeq = seq;
+
+    // 2. Anna independently advances the book to place >= draftSeq, editing Block 2.
+    for (let i = 2; i <= draftSeq; i += 1) {
+      await anna.has.write("Retire Floor", {
+        canvasId,
+        shows: [paragraph("b1", "Block 1 v1"), paragraph("b2", `Anna Block 2 v${String(i)}`)],
+      });
+      await anna.passes(70_000);
+      await anna.looks();
+    }
+    const finalAnnaBlock2 = `Anna Block 2 v${String(draftSeq)}`;
+
+    // 3. Anna downgrades Ben (retiring his unsent draft) and then restores edit rights.
+    const { list } = await anna.does({ kind: "list", share });
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+
+    // 3a. A colliding preserve-work using `draftSeq` has ambiguous provenance (draft vs book place)
+    //     and must be saved without a merge base so delayed readmission never overwrites Anna's Block 2!
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(cid, draftSeq, [
+        paragraph("t1", "Retire Floor"),
+        paragraph("b1", "Ben ambiguous preserve"),
+        paragraph("b2", "Block 2 v1"),
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+
+    // 3b. Restore edit rights: Ben's stale direct edit at `draftSeq` MUST be denied (`stale-version`)!
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "edit" });
+    await ben.looks();
+    const staleDirect = await ben.shares.pageEdit(
+      share,
+      docEdit(cid, draftSeq, [
+        paragraph("t1", "Retire Floor"),
+        paragraph("b1", "Ben stale overwrite"),
+        paragraph("b2", "Block 2 v1"),
+      ]),
+    );
+    expect(staleDirect.result.kind).toBe("denied");
+    if (staleDirect.result.kind === "denied") {
+      expect(staleDirect.result.denialCode).toBe("stale-version");
+    }
+
+    // 4. Delayed readmission after `begin-anew` must keep the ambiguous preserved work manual
+    //    and preserve Anna's Block 2 completely!
+    anna.instead.add = async (request) => {
+      if (
+        request.share !== share &&
+        request.entries.some(
+          (entry) => (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+        )
+      ) {
+        return { status: "not-taken", why: "no-card" };
+      }
+      return await anna.service.add(request);
+    };
+    const { list: list2 } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list2?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+    delete anna.instead.add;
+    await ben.looks();
+
+    const invite = await anna.does({
+      kind: "share",
+      canvasId: canvasId as typeof got0.outcome.version.canvasId,
+      may: "edit",
+      name: "Anna",
+    });
+    await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask2 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask2.invitation,
+      answer: ask2.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await ben.passes(70_000);
+    await anna.looks();
+
+    expect(ben.status.work?.some((w) => w.workId === preserved.workId)).toBe(true);
+    expect(texts(anna.head(canvasId).definition)).toEqual({
+      t1: "Retire Floor",
+      b1: "Block 1 v1",
+      b2: finalAnnaBlock2,
+    });
+  }, 25_000);
 });

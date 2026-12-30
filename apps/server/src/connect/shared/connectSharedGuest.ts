@@ -392,18 +392,38 @@ export class SharedGuest {
 
       let nextDraft = guest.draft;
       let nextLastSent = guest.lastSent;
+      let nextFloor = guest.floor;
       if (nextDraft !== undefined && (isOver || lostEdit)) {
+        const retiredSequence = nextDraft.sequence;
+        // Record `draftSequence` only when no book version already collides with the retired draft's
+        // sequence; otherwise a later `preserve-work` with that sequence has ambiguous provenance.
+        const hasBookCollision = book.versions.some(
+          (version) =>
+            this.#sequenceOf(kept, version) === retiredSequence ||
+            version.place === retiredSequence,
+        );
         this.#saveWork({
           share,
           kind: "unsent",
           from,
-          writtenAt: new Date(nextDraft.last).toISOString(),
+          writtenAt: new Date(nextDraft.writtenAt ?? at).toISOString(),
           keptAt: atIso,
           artifact: nextDraft.artifact,
           shows: nextDraft.shows,
           base: nextDraft.base,
-          draftSequence: nextDraft.sequence,
+          ...(hasBookCollision ? {} : { draftSequence: retiredSequence }),
         });
+        // Advance the guest sequence floor past the retired draft so future edits (or restored edit
+        // rights) never reuse the retired draft's sequence number on a book version.
+        const latest = book.versions.at(-1);
+        const latestSequence = latest === undefined ? 0 : this.#sequenceOf(kept, latest);
+        const floorSequence =
+          Math.max(latestSequence, nextFloor?.sequence ?? 0, retiredSequence) + 1;
+        nextFloor = {
+          entry: latest?.entry ?? "",
+          place: latest?.place ?? 0,
+          sequence: floorSequence,
+        };
         nextDraft = undefined;
       }
       if (nextLastSent !== undefined) {
@@ -426,15 +446,17 @@ export class SharedGuest {
       if (
         nextDraft !== guest.draft ||
         nextLastSent !== guest.lastSent ||
+        nextFloor !== guest.floor ||
         (isOver && guest.both !== undefined)
       ) {
-        // Keep `floor` (so post-end preserve-work never collides synthetic sequences with book places)
-        // and `carriedFrom` (so superseded predecessor drafts never resurface after unsigned stop/leave).
+        // Keep `floor` (so post-end preserve-work and restored edit rights never collide synthetic
+        // sequences with book places) and `carriedFrom` (so superseded predecessor drafts never
+        // resurface after unsigned stop/leave).
         const next: SharedGuestKept = {
           ...(nextDraft === undefined ? {} : { draft: nextDraft }),
           ...(nextLastSent === undefined ? {} : { lastSent: nextLastSent }),
           ...(guest.both === undefined || isOver ? {} : { both: guest.both }),
-          ...(guest.floor === undefined ? {} : { floor: guest.floor }),
+          ...(nextFloor === undefined ? {} : { floor: nextFloor }),
           ...(guest.carriedFrom === undefined ? {} : { carriedFrom: guest.carriedFrom }),
         };
         computer.setGuest(share, compactGuestKept(next));
@@ -566,7 +588,7 @@ export class SharedGuest {
             share,
             kind: "merge-aside",
             from,
-            writtenAt: new Date(draft.last).toISOString(),
+            writtenAt: new Date(draft.writtenAt ?? now()).toISOString(),
             keptAt: new Date(now()).toISOString(),
             artifact: draft.artifact,
             shows: draft.shows,
@@ -1301,6 +1323,7 @@ export class SharedGuest {
       shows: checked.shows,
       since: existingDraft?.since ?? goesNow,
       last: goesNow,
+      writtenAt: nowMs,
       autoPinnedBytes: existingDraft?.autoPinnedBytes ?? 0,
     };
     const { both: _clearBoth, ...restGuest } = kept.guest ?? {};
@@ -1744,16 +1767,19 @@ export class SharedGuest {
       | undefined;
 
     const expectedSequence = command.expectedSequence;
-    const matchingWork = [...store.works.values()].findLast(
+    const matchingWorks = [...store.works.values()].filter(
       (entry) =>
         entry.share === share &&
         entry.kind === "unsent" &&
         entry.draftSequence !== undefined &&
         entry.draftSequence === expectedSequence,
     );
+    const matchingWork = matchingWorks.length === 1 ? matchingWorks[0] : undefined;
+    const latestMatching = matchingWorks.at(-1);
 
     if (kept !== undefined && kept.isMet === true) {
       from = people.who(kept, SHARED_OWNER);
+      const versions = (kept.end?.before ?? kept.book).versions;
       const standing = computer.standing(kept).standing;
       if (standing.kind === "stands") {
         beforeArtifact = standing.text.artifact;
@@ -1765,19 +1791,34 @@ export class SharedGuest {
       if (kept.guest?.draft !== undefined) {
         beforeArtifact = kept.guest.draft.artifact;
         baseSequence = kept.guest.draft.sequence;
+        const collidesWithBook = versions.some(
+          (version) =>
+            this.#sequenceOf(kept, version) === expectedSequence ||
+            version.place === expectedSequence,
+        );
         baseArtifact =
-          kept.guest.draft.sequence === expectedSequence ? kept.guest.draft.base : undefined;
+          kept.guest.draft.sequence === expectedSequence &&
+          matchingWorks.length === 0 &&
+          !collidesWithBook
+            ? kept.guest.draft.base
+            : undefined;
         for (const shown of kept.guest.draft.shows) availableShows.set(shown.name, shown);
-      } else if (matchingWork !== undefined) {
-        beforeArtifact = matchingWork.artifact;
+      } else if (latestMatching !== undefined) {
+        beforeArtifact = latestMatching.artifact;
         baseSequence = expectedSequence;
-        baseArtifact = matchingWork.base;
-        for (const shown of matchingWork.shows) availableShows.set(shown.name, shown);
+        const collidesWithBook = versions.some(
+          (version) =>
+            this.#sequenceOf(kept, version) === expectedSequence ||
+            version.place === expectedSequence,
+        );
+        baseArtifact =
+          matchingWork !== undefined && !collidesWithBook ? matchingWork.base : undefined;
+        for (const shown of latestMatching.shows) availableShows.set(shown.name, shown);
       } else {
         // Resolve the guest-visible book version via `#sequenceOf`, refusing versions below an
         // established synthetic sequence floor where an earlier shift could make the sequence ambiguous.
         const floor = kept.guest?.floor;
-        const matches = (kept.end?.before ?? kept.book).versions.filter(
+        const matches = versions.filter(
           (version) =>
             (floor === undefined || version.place >= floor.place) &&
             this.#sequenceOf(kept, version) === expectedSequence,
@@ -1803,7 +1844,7 @@ export class SharedGuest {
       const sourceWork = matchingWork ?? existingWork;
       if (sourceWork !== undefined) {
         beforeArtifact = sourceWork.artifact;
-        if (sourceWork === matchingWork) baseArtifact = sourceWork.base;
+        if (sourceWork === matchingWork && kept === undefined) baseArtifact = sourceWork.base;
         from ??= sourceWork.from;
         for (const shown of sourceWork.shows) availableShows.set(shown.name, shown);
       }
@@ -2256,11 +2297,12 @@ export class SharedGuest {
   }
 
   #carryOverToNext(oldKept: KeptShare, nextKept: KeptShare, afterPlace: number): boolean {
-    const { computer, goesAt } = this.#options;
+    const { computer, goesAt, now } = this.#options;
     const oldGuest = oldKept.guest;
     if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return false;
     const nextShare = nextKept.book.share;
     const nowMs = goesAt();
+    const wallMs = now();
     const carriedSequence =
       Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
 
@@ -2281,6 +2323,7 @@ export class SharedGuest {
           shows: carried.shows,
           since: nowMs,
           last: nowMs,
+          writtenAt: draft.writtenAt ?? wallMs,
           autoPinnedBytes: 0,
         },
       });
@@ -2318,6 +2361,7 @@ export class SharedGuest {
           shows: carried.shows,
           since: nowMs,
           last: nowMs,
+          writtenAt: wallMs,
           autoPinnedBytes: 0,
         },
       });
@@ -2333,7 +2377,7 @@ export class SharedGuest {
     nextKept: KeptShare,
     afterPlace: number,
   ): "carried" | "waits" | "manual-only" {
-    const { computer, goesAt, store } = this.#options;
+    const { computer, goesAt, now, store } = this.#options;
     if (nextKept.guest?.draft !== undefined) return "waits";
     const nextShare = nextKept.book.share;
     let baseArtifact: ConnectSharedArtifact | undefined;
@@ -2365,6 +2409,7 @@ export class SharedGuest {
     }
     const carried = this.#remapCarriedToNext(nextKept, work.shows, baseArtifact, work.artifact);
     const nowMs = goesAt();
+    const parsedWrittenAt = Date.parse(work.writtenAt);
     const carriedSequence =
       Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
     computer.setGuest(nextShare, {
@@ -2381,6 +2426,7 @@ export class SharedGuest {
         shows: carried.shows,
         since: nowMs,
         last: nowMs,
+        writtenAt: Number.isFinite(parsedWrittenAt) ? parsedWrittenAt : now(),
         autoPinnedBytes: 0,
       },
     });
