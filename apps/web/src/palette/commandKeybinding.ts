@@ -8,6 +8,7 @@ import type { OctantKeybindingActionId } from "@octant/domain";
  * displays the chord that is actually in effect.
  */
 const COMMAND_KEYBINDING_ACTIONS: Readonly<Partial<Record<string, OctantKeybindingActionId>>> = {
+  "destination:home": "home",
   "thread:new": "new-thread",
   "thread:new:coordinator": "new-coordinator",
   "thread:next-waiting": "next-waiting-thread",

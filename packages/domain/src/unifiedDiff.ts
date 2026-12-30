@@ -606,6 +606,28 @@ export function diffSourceLines(
   );
 }
 
+/** The unchanged lines a comparison leaves out, by the empty model row that stands for them. */
+export function diffModelGaps(
+  file: ParsedDiffFile,
+  side: "original" | "modified",
+): ReadonlyArray<{ readonly row: number; readonly unchanged: number }> {
+  const gaps: Array<{ readonly row: number; readonly unchanged: number }> = [];
+  let rows = 0;
+  let previousEnd = 1;
+  for (const hunk of file.hunks) {
+    if (rows > 0) {
+      rows++;
+      const unchanged = hunk.oldStart - previousEnd;
+      if (unchanged > 0) gaps.push({ row: rows, unchanged });
+    }
+    rows += hunk.lines.filter(
+      (line) => (side === "original" ? line.oldNumber : line.newNumber) !== undefined,
+    ).length;
+    previousEnd = hunk.oldStart + hunk.oldLines;
+  }
+  return gaps;
+}
+
 /**
  * The source line behind each reconstructed model row, indexed by row. The
  * parser writes one empty gap row between hunks on a side that already has

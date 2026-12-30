@@ -72,12 +72,12 @@ export function requestSlotAnswers(
 
 /**
  * A waiting request or ask as one row of Home: its mark, the
- * thread over one line, and its answers at the row's end in a slot of fixed
- * width, so every row's words end at one edge. The line says what is asked;
- * a refusal or how the request left takes its place, so the row never grows
- * a line. Answers are full 28px buttons at least 72px wide. A line the row has
- * to cut gets no answer here: what was cut off may be the part that decides it,
- * so the row offers Answer… and the thread says the whole of it.
+ * thread over what is asked, in up to two lines, and its answers at the row's
+ * end. The words take all the room the answers leave. A refusal or how the
+ * request left takes their place and keeps their height, so nothing below
+ * moves. Answers are full 28px buttons at least 72px wide. Words the row still
+ * has to cut get no answer here: what was cut off may be the part that decides
+ * it, so the row offers Answer… and the thread says the whole of it.
  */
 export function PendingRequestSlot(props: {
   readonly label: string;
@@ -92,7 +92,7 @@ export function PendingRequestSlot(props: {
   readonly answers: ReadonlyArray<SlotAnswer>;
   readonly busy: boolean;
 }) {
-  const { line, cut } = useCutLine(props.line, props.lineIsStatus);
+  const { line, end, cut, held } = useCutLine(props.line, props.lineIsStatus);
   const answers: ReadonlyArray<SlotAnswer> =
     cut && props.answers.length > 0
       ? [{ words: "Answer…", tone: "way-out", select: props.onOpenThread }]
@@ -119,13 +119,18 @@ export function PendingRequestSlot(props: {
         <span
           className="oct-meta pending-request__slot-line"
           ref={line}
+          style={{ minHeight: props.lineIsStatus ? held.height : undefined }}
           title={props.line}
           {...(props.lineIsStatus ? { role: "status" } : {})}
         >
           {props.line}
         </span>
       </span>
-      <span className="pending-request__slot-answers">
+      <span
+        className="pending-request__slot-answers"
+        ref={end}
+        style={{ minWidth: cut ? held.width : undefined }}
+      >
         {answers.map((answer) => (
           <OctantButton
             disabled={props.busy}
@@ -149,24 +154,36 @@ export function PendingRequestSlot(props: {
 }
 
 /**
- * Whether the row had to cut the line that says what is asked. The answers'
- * slot has a fixed width, so changing them never changes the line's room. A
- * status line leaves the last finding standing.
+ * Whether the row had to cut the words that say what is asked. A cut row keeps
+ * the width its own answers had, so Answer… in their place never gives the
+ * words the room that would bring the answers back. A status line leaves the
+ * last finding standing and keeps the height the words had.
  */
 function useCutLine(words: string, isStatus: boolean) {
   const line = useRef<HTMLSpanElement>(null);
+  const end = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
+  const [held, setHeld] = useState<{ readonly height?: number; readonly width?: number }>({});
   useLayoutEffect(() => {
     const element = line.current;
     if (element === null || isStatus) return;
-    const measure = () => setCut(element.scrollWidth > element.clientWidth);
+    let height = element.clientHeight;
+    const measure = () => {
+      height = element.clientHeight;
+      const overflows = element.scrollHeight > element.clientHeight;
+      if (overflows) setHeld((last) => ({ width: last.width ?? end.current?.offsetWidth ?? 0 }));
+      setCut(overflows);
+    };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      setHeld((last) => ({ ...last, height }));
+    };
   }, [words, isStatus]);
-  return { line, cut };
+  return { line, end, cut, held };
 }
 
 /** What this row's own answer did, for the line once it is given. */

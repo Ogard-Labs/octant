@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-grant-tools": "./src/agentGrantTools.ts",
     "./agent-mentions": "./src/agentMentions.ts",
     "./thread-move-prompt": "./src/threadMovePrompt.ts",
+    "./worktree-move-refusal": "./src/worktreeMoveRefusal.ts",
     "./thread-scope-labels": "./src/threadScopeLabels.ts",
     "./host-export-policy": "./src/hostExportPolicy.ts",
     "./host-resource-policy": "./src/hostResourcePolicy.ts",
@@ -271,7 +273,12 @@
     "./connect-library-rights": "./src/connectLibraryRights.ts",
     "./connect-library-rows": "./src/connectLibraryRows.ts",
     "./connect-library-standing": "./src/connectLibraryStanding.ts",
-    "./connect-library-writing": "./src/connectLibraryWriting.ts"
+    "./connect-library-writing": "./src/connectLibraryWriting.ts",
+    "./connect-shared-artifact": "./src/connectSharedArtifact.ts",
+    "./connect-shared-book": "./src/connectSharedBook.ts",
+    "./connect-shared-forms": "./src/connectSharedForms.ts",
+    "./connect-shared-meeting": "./src/connectSharedMeeting.ts",
+    "./connect-shared-merge": "./src/connectSharedMerge.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

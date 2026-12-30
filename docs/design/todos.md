@@ -278,7 +278,8 @@ A to-do may be started again; each start adds a link.
   a tag never takes their place. A narrow column puts the tags and Projects
   under the title. Start (Start again for a started to-do, Tick off once its thread is
   settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
-  Delete) appear at the end on hover and keyboard focus, in room the row keeps
+  Delete, each with its icon, and Drop and Delete with a line saying what becomes of
+  the to-do) appear at the end on hover and keyboard focus, in room the row keeps
   for them so the Projects' column never moves. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
   link to another host's Project is kept as it is. Rows drag to reorder within
@@ -316,7 +317,8 @@ A to-do may be started again; each start adds a link.
   **Suggested** lists up to three to-dos made from what the Board already holds,
   newest first: "Review pull request #12: …" for a thread's open pull request, and
   "Continue: …" for a paused thread, at most two of the first while there is one
-  of the second. Each names its Project and why it is there, and its **Add**
+  of the second. Each names its Project and why it is there (a thread whose last turn
+  failed says **Failed thread**), and its **Add**
   puts it on the list as it stands. Nothing is added until then, no request is
   made that the Board does not make, and a list the window may only read offers
   none. The suggestions stay until the person leaves the page, so the second can

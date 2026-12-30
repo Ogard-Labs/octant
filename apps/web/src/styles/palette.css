@@ -233,6 +233,13 @@
   overflow-y: auto;
 }
 
+/* A row and the space over a group's heading are taller than the shared 24px, so
+   that fade could fall on empty ground and leave a whole row last. This one
+   always reaches a row. */
+.command-palette__results.scroll-fade:is([data-more="end"], [data-more="both"]) {
+  --scroll-fade-end: var(--oct-space-12);
+}
+
 /* No match: one line where the rows were, at the rows' words. */
 .command-palette__empty {
   flex: none;
@@ -328,9 +335,10 @@
   visibility: visible;
 }
 
-/* A row with its own shortcut ends with it on the Enter column; only the
-   active row adds the Enter chip after it. */
-.command-palette__shortcut + .command-palette__result-hint:not([data-visible="true"]) {
+/* A row with its own shortcut or a thread's age ends with it on the Enter
+   column; only the active row adds the Enter chip after it. */
+:is(.command-palette__shortcut, .command-palette__age)
+  + .command-palette__result-hint:not([data-visible="true"]) {
   display: none;
 }
 

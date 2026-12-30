@@ -192,6 +192,9 @@ const MAX_STUDIO_ZOOM = 3;
 /** Height kept free under the frame for the floating tool bar. */
 const FLOATING_BAR_ROOM = 56;
 
+/** A frame's caption and the gap under it, in the board's own pixels, which the zoom scales. */
+const FRAME_CAPTION_ROOM = 32;
+
 export function computeFitView(
   viewport: { readonly width: number; readonly height: number } | undefined,
   frameDims: { readonly width: number; readonly height: number },
@@ -211,15 +214,18 @@ export function computeFitView(
   const availW = Math.max(120, viewport.width - padX * 2);
   const availH = Math.max(120, viewport.height - padY * 2 - FLOATING_BAR_ROOM);
   const widthFit = availW / frameDims.width;
-  const heightFit = availH / frameDims.height;
+  const height = frameDims.height + FRAME_CAPTION_ROOM;
+  const heightFit = availH / height;
   // Where the width decides, a frame among others leaves a little less than
   // the gap between them at its sides: with more, a strip of the next one showed.
   const besideFit = viewport.width / (frameDims.width + STAGE_GAP * 1.8);
-  const byWidth = hasNeighbours ? Math.max(widthFit, besideFit) : widthFit;
+  // No fit goes over 100%: a phone frame with room to spare at its sides is
+  // not a long page, and its foot stands clear of the tools.
+  const byWidth = Math.min(1, hasNeighbours ? Math.max(widthFit, besideFit) : widthFit);
   const rawZoom = heightFit < byWidth * 0.6 ? byWidth : Math.min(byWidth, heightFit);
   const zoom = Math.max(MIN_STUDIO_ZOOM, Math.min(1, Math.floor(rawZoom * 1000) / 1000));
   const scaledW = frameDims.width * zoom;
-  const scaledH = frameDims.height * zoom;
+  const scaledH = height * zoom;
   const x = Math.round(
     (scaledW <= viewport.width ? (viewport.width - scaledW) / 2 : padX) - frameOffsetX * zoom,
   );

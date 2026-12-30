@@ -92,7 +92,7 @@ import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
 import { FolderPlus, Monitor } from "../ui/icons";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
-import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
+import { requestInlineMove, THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { checkoutThreadCoordinatorActions } from "./checkoutThreadCoordinatorActions";
 import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
@@ -581,7 +581,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           <OctantContextMenuItem
             className="thread-row-context-menu__item"
             label="Move to another computer…"
-            onClick={reviewMove}
+            onClick={() => {
+              if (!requestInlineMove(surface.threadId)) reviewMove();
+            }}
           >
             <MenuContent icon={Monitor}>Move to another computer…</MenuContent>
           </OctantContextMenuItem>
@@ -920,6 +922,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           <AgentProfileNamesProvider profiles={agentProfiles}>
             <SelectionThreadStarterContext.Provider value={startThreadFromSelection}>
               <ThreadStatsProvider
+                modelGroups={
+                  activeMode === THREAD_ROUTE.text
+                    ? folderlessProviderGroups
+                    : activeMode === THREAD_ROUTE.folder
+                      ? folderProviderGroups
+                      : checkoutProviderGroups
+                }
                 subjectKey={contextSubject?.aggregateId}
                 summary={threadStatsSummary}
               >
@@ -1530,6 +1539,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onOpenImageSettings={() =>
                         void openSettings({ section: "voice", setting: "custom-image-sources" })
                       }
+                      onOpenConnectorSettings={() => void openSettings({ section: "connectors" })}
                       onOpenSettings={() => void openSettings()}
                       onOpenOrchestrationSettings={openModelRouting}
                     />

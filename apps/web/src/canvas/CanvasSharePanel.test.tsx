@@ -156,7 +156,7 @@ describe("CanvasSharePanel", () => {
     expect(String(request.audience.ownerActorId)).toBe(ownerId);
     expect(request.hostId).toBe("local");
     expect(request.expiresAt).toBe("2026-08-01T22:00:00.000Z");
-    expect(await screen.findByTestId("canvas-share-status")).toHaveTextContent("Snapshot shared.");
+    expect(await screen.findByTestId("canvas-share-status")).toHaveTextContent("Snapshot kept.");
   });
 
   it("asks for a third acknowledgement before sharing a Canvas that holds a design, and sends it", async () => {
@@ -821,10 +821,8 @@ describe.each(HOSTS)("CanvasSharePanel on a $hostPlatform host", (host) => {
       </HostPlatformContext.Provider>,
     );
 
-    const description = screen.getByText(/^Keeps a read-only snapshot/);
-    expect(description).toHaveTextContent(
-      `on ${host.computer}. Nothing is uploaded, and there is no link.`,
-    );
+    const description = screen.getByText(/^Give somebody a copy/);
+    expect(description).toHaveTextContent(`keep a snapshot on ${host.computer} for yourself.`);
     expect(description.textContent).not.toMatch(host.elsewhere);
   });
 });

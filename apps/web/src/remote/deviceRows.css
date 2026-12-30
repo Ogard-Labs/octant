@@ -100,11 +100,23 @@ html[data-octant-increased-contrast="true"] .device-rows {
   width: min(100%, 21rem);
 }
 
+.device-row__controls .device-row__field {
+  width: 100%;
+}
+
 .device-row__controls .device-row__level {
   flex: none;
   width: 100%;
   height: auto;
   min-height: round(2rem, 2px);
+}
+
+/* Beside its label the menu takes what is left of the line: held to the whole
+   of it, its end ran under the buttons. */
+.device-row__controls .device-row__field .device-row__level {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }
 
 /* In a Settings row the level is the width of the other selects there, on one

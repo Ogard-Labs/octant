@@ -535,7 +535,8 @@ export function classifyProductAction(request: Request): string | undefined {
       (path === "/api/extensions/inspect" ||
         path === "/api/extensions/preview" ||
         path === "/api/extensions/snapshot" ||
-        path === "/api/extensions/state")
+        path === "/api/extensions/state" ||
+        path === "/api/extensions/thread-diagnostics")
     ) {
       return "settings.read-non-secret";
     }

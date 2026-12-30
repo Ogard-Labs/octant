@@ -149,6 +149,8 @@ interface PreparedTargetLaunch {
 }
 
 export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
+  readonly target: AgentPluginMcpSessionTarget;
+  readonly connectedAt: string;
   readonly serverName: string;
   readonly session: AgentPluginMcpSession;
   readonly tools: ReadonlyArray<PreparedMcpTool>;
@@ -191,6 +193,28 @@ export interface ExtensionToolCall {
   readonly mcpToolName: string;
   readonly inputJson: string;
   readonly signal?: AbortSignal;
+}
+
+/**
+ * Scope-isolated, strictly read-only inspection of one server component inside
+ * one authority scope. Never connects, probes, authenticates, or prunes caches.
+ */
+export interface McpScopeComponentInspection {
+  readonly extensionId: string;
+  readonly packageId: string;
+  readonly componentId: string;
+  readonly runtimeState: "live-connected" | "connecting" | "cached-deferred" | "cold" | "failed";
+  readonly toolsSource: "live" | "cached" | "unknown";
+  readonly toolNames: ReadonlyArray<string>;
+  /**
+   * Provider-facing tool definitions currently live or cached for this scope,
+   * read passively without pruning or starting any server.
+   */
+  readonly toolDefinitions?: ReadonlyArray<ProviderToolDefinition>;
+  readonly observedAt?: string;
+  readonly cachedAt?: string;
+  readonly expiresAt?: string;
+  readonly failureSignInOffered?: true;
 }
 
 /** What the manager last saw of one server, for the Settings connection listing. */
@@ -622,6 +646,117 @@ export class AgentPluginMcpSessionManager {
           authorityScopeKey(record.scope) === requestedScope,
       ),
     );
+  }
+
+  /**
+   * Scope-isolated, 100% read-only runtime inspection for one authority scope.
+   * Checks exact `authorityScopeKey(scope)`, package identity (`extensionId`,
+   * `packageId`, `componentId`, `version`, `digest`), desired target, current
+   * auth generation, unexpired cache & cache digest, and policy without ever
+   * pruning caches, aborting controllers, connecting, or starting processes.
+   * Sibling threads/scopes never bleed into this result.
+   */
+  inspectScope(
+    scope: ExtensionEffectiveSnapshot["scope"],
+    targets: ReadonlyArray<{
+      readonly extensionId: string;
+      readonly packageId: string;
+      readonly componentId: string;
+      readonly version: string;
+      readonly digest: string;
+    }>,
+  ): ReadonlyArray<McpScopeComponentInspection> {
+    const requestedScope = authorityScopeKey(scope);
+    const nowMs = this.#now().getTime();
+    return targets.map((target): McpScopeComponentInspection => {
+      const matchesIdentity = (candidate: AgentPluginMcpSessionKey): boolean =>
+        authorityScopeKey(candidate.scope) === requestedScope &&
+        candidate.extensionId === target.extensionId &&
+        candidate.packageId === target.packageId &&
+        candidate.componentId === target.componentId &&
+        candidate.version === target.version &&
+        candidate.digest === target.digest;
+
+      // 1. Live connected session in this exact scope & identity.
+      for (const [key, record] of this.#sessions) {
+        if (!matchesIdentity(record)) continue;
+        if (!this.#currentRecord(key, record)) continue;
+        if (!this.#policyMatchesTarget(record.target)) continue;
+        const offeredTools = record.tools.filter((tool) => offeredTo(tool.listed, "model"));
+        return {
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "live-connected",
+          toolsSource: "live",
+          toolNames: offeredTools.map((tool) => tool.listed.name),
+          toolDefinitions: offeredTools.map((tool) => tool.providerDefinition),
+          observedAt: record.connectedAt,
+        };
+      }
+
+      // 2. Active connection attempt in flight for this exact scope & identity.
+      for (const connection of this.#connections.values()) {
+        if (!matchesIdentity(connection.target)) continue;
+        if (connection.generation !== this.#authenticationGeneration(connection.target)) continue;
+        if (!this.#policyMatchesTarget(connection.target)) continue;
+        return {
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "connecting",
+          toolsSource: "unknown",
+          toolNames: [],
+        };
+      }
+
+      // 3. Deferred stdio session backed by an unexpired, matching cache entry in this exact scope.
+      for (const [key, deferred] of this.#deferredSessions) {
+        if (!matchesIdentity(deferred)) continue;
+        if (!this.#desiredMatches(key, deferred.target)) continue;
+        if (deferred.authenticationGeneration !== this.#authenticationGeneration(deferred))
+          continue;
+        if (!this.#policyMatchesTarget(deferred.target)) continue;
+        if (!this.#isDeferredFresh(deferred, nowMs)) continue;
+        const offeredTools = deferred.tools.filter((tool) => offeredTo(tool.listed, "model"));
+        return {
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "cached-deferred",
+          toolsSource: "cached",
+          toolNames: offeredTools.map((tool) => tool.listed.name),
+          toolDefinitions: offeredTools.map((tool) => tool.providerDefinition),
+          cachedAt: new Date(deferred.cachedAtMs).toISOString(),
+          expiresAt: new Date(deferred.expiresAtMs).toISOString(),
+        };
+      }
+
+      // 4. Failure recorded specifically for this scope & identity.
+      for (const failure of this.#failures.values()) {
+        if (!matchesIdentity(failure.target)) continue;
+        return {
+          extensionId: target.extensionId,
+          packageId: target.packageId,
+          componentId: target.componentId,
+          runtimeState: "failed",
+          toolsSource: "unknown",
+          toolNames: [],
+          observedAt: failure.at,
+          ...(failure.signInOffered === true ? { failureSignInOffered: true as const } : {}),
+        };
+      }
+
+      // 5. Cold cache / not yet connected in this scope.
+      return {
+        extensionId: target.extensionId,
+        packageId: target.packageId,
+        componentId: target.componentId,
+        runtimeState: "cold",
+        toolsSource: "unknown",
+        toolNames: [],
+      };
+    });
   }
 
   createToolExecutionPort(): ExtensionToolExecutionPort {
@@ -2735,6 +2870,8 @@ export class AgentPluginMcpSessionManager {
       if (prepared !== undefined) tools.push(prepared);
     }
     const record: AgentPluginMcpSessionRecord = {
+      target,
+      connectedAt: this.#now().toISOString(),
       extensionId: target.extensionId,
       packageId: target.packageId,
       componentId: target.componentId,
@@ -2799,8 +2936,10 @@ export class AgentPluginMcpSessionManager {
         "MCP server tool definition changed when the server started. Refresh this task's extension tools before trying again; no tool call was sent.",
       );
     }
+    const connectedAt = this.#now().toISOString();
+    const promotedRecord: AgentPluginMcpSessionRecord = { ...record, connectedAt };
     this.#deferredSessions.delete(key);
-    this.#sessions.set(key, record);
+    this.#sessions.set(key, promotedRecord);
     connectedSession = session;
     if (session.transport === "stdio" && stdioCacheKey !== undefined) {
       this.#storeStdioToolCatalog({
@@ -2811,13 +2950,13 @@ export class AgentPluginMcpSessionManager {
         version: target.version,
         digest: target.digest,
         serverName: launch.name,
-        reach: record.reach,
+        reach: promotedRecord.reach,
         tools: tools.map((preparedTool) => preparedTool.listed),
       });
     }
     this.#lastConnected.set(authenticationKey(target), {
       target,
-      at: this.#now().toISOString(),
+      at: connectedAt,
     });
     this.#touchIdle(key);
     this.#reindex();

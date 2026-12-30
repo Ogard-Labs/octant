@@ -125,9 +125,18 @@ export function TurnHeader(props: TurnHeaderProps) {
  * back to the composer, to change or send as it is. It never sends by itself,
  * since the turn may have done part of the work.
  */
-export function TurnResendAction(props: { readonly onResend: () => void }) {
+export function TurnResendAction(props: {
+  readonly onResend: () => void;
+  /** Given when the account stopped the turn: sending again would only fail again. */
+  readonly onOpenProviders?: (() => void) | undefined;
+}) {
   return (
     <p className="turn-header__resend">
+      {props.onOpenProviders === undefined ? null : (
+        <OctantButton onClick={props.onOpenProviders} size="sm" type="button" variant="secondary">
+          Provider settings
+        </OctantButton>
+      )}
       <OctantButton onClick={props.onResend} size="sm" type="button" variant="secondary">
         Edit and resend
       </OctantButton>

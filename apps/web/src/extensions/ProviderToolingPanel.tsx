@@ -119,12 +119,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
     }
   }, [account, props.accounts]);
 
+  // Settings hands over a new account object each time it draws. Only another
+  // account may read the list again and close what the person has open.
+  const selectedId = account?.id;
   const refresh = useCallback(async () => {
-    if (account === undefined || !props.localHost) return;
+    if (selectedId === undefined || !props.localHost) return;
     const current = ++generation.current;
     setLoaded({ kind: "loading" });
     try {
-      const result = await client.list(account.id as never);
+      const result = await client.list(selectedId as never);
       if (current !== generation.current) return;
       setLoaded(
         result.status === "listed"
@@ -138,7 +141,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
         message: "Octant could not reach this computer. Leave Settings and open it again to retry.",
       });
     }
-  }, [account, client, props.localHost]);
+  }, [client, props.localHost, selectedId]);
 
   useEffect(() => {
     planRequest.current += 1;
@@ -351,15 +354,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
               type="button"
               variant="secondary"
             >
-              Open Run as itself
+              Open account settings
             </OctantButton>
           }
           className="provider-tooling__reach"
           tone={runsAsItself ? "neutral" : "warning"}
         >
           {runsAsItself
-            ? "This account runs as itself, so threads in Octant use what you add here."
-            : `This account does not run as itself. ${product} gets what you add here, but threads in Octant do not use it.`}
+            ? "Threads in Octant use what you add here, because Run as itself is on for this account."
+            : `${product} gets what you add here, but threads in Octant use it only once you turn on Run as itself for this account.`}
         </OctantAlert>
       </SettingsSection>
 
@@ -738,7 +741,7 @@ function ConfirmCommand(props: {
           </li>
         ) : null}
         {plan.runsAsItself ? null : (
-          <li>Octant threads on this account will not load it until the account runs as itself.</li>
+          <li>Threads in Octant use it only once Run as itself is on for this account.</li>
         )}
       </ul>
       <div className="endpoint-flow__actions">

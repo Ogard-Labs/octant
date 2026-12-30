@@ -349,6 +349,7 @@ export function threadStats(input: ThreadStatsInput): ReadonlyArray<ThreadStat> 
       text: `cache ${share}`,
       value: share,
       label: `${share} of input served from the prompt cache`,
+      hint: "Text sent before that the provider kept ready, at a lower price.",
     });
   }
   const rate =

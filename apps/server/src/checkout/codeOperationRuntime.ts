@@ -216,7 +216,11 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import {
+  agentStoppedEarly,
+  STOPPED_BY_ANOTHER,
+  TURN_ENDED_FOR_LEVEL,
+} from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -309,7 +313,7 @@ import { isCoordinatorHostTurn } from "../wiring/threadSecrets";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
-import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   decodeAgentRunAdmittedContext,
   MAX_SHIELD_REASON_LENGTH,
@@ -423,6 +427,7 @@ import type { PlanService } from "../plan/planService";
 import {
   approveRecordedThreadPlan,
   createPlanProposalTools,
+  PROPOSE_PLAN_TOOL_NAME,
   formatProviderProposedPlan,
   isRecordedThreadPlanCurrent,
   recordProviderProposedThreadPlan,
@@ -1562,6 +1567,7 @@ export interface CodeOperationRuntimeOptions {
   readonly resolveProfileSkills?: CodeOperationServiceOptions["resolveProfileSkills"];
   readonly resolveSelectedExtensions?: CodeOperationServiceOptions["resolveSelectedExtensions"];
   readonly pinnedExtensionIds?: CodeOperationServiceOptions["pinnedExtensionIds"];
+  readonly suppressedExtensionIds?: CodeOperationServiceOptions["suppressedExtensionIds"];
   /**
    * Where a curated scaffold runs. Absent on a host that offers none, which
    * refuses the operation rather than running a generator nobody configured.
@@ -2453,6 +2459,9 @@ export function createCodeOperationRuntime(
     ...(options.pinnedExtensionIds === undefined
       ? {}
       : { pinnedExtensionIds: options.pinnedExtensionIds }),
+    ...(options.suppressedExtensionIds === undefined
+      ? {}
+      : { suppressedExtensionIds: options.suppressedExtensionIds }),
     ...(options.resolveProfileSkills === undefined
       ? {}
       : { resolveProfileSkills: options.resolveProfileSkills }),
@@ -4673,6 +4682,8 @@ interface ActiveTurn {
   readonly computerUseDestination?: ComputerUseDestinationSelection;
   /** The selected MCP servers' tools, resolved when the turn was accepted. */
   readonly extensionTools?: AppManagedToolSet;
+  /** Frozen MCP servers attached when this turn started. */
+  readonly attachedMcpServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
   /**
    * A server Project's turn: the harness's tools on the server, bound when
    * the turn was taken on. They are the turn's whole tool set; nothing of
@@ -6160,6 +6171,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(forkMerges.records.length === 0 ? {} : { pendingForkMerges: forkMerges.records }),
       ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
       ...(input.extensionTools === undefined ? {} : { extensionTools: input.extensionTools }),
+      ...(input.attachedMcpServers === undefined
+        ? {}
+        : { attachedMcpServers: input.attachedMcpServers }),
       // A server thread's runtime runs on its server, where this host's
       // attachments folder is not.
       ...(input.attachmentsFolder === undefined || remoteThread
@@ -8587,9 +8601,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return answeredTurnState(active.state);
     const lostText = this.#flushBeforeStop(active);
     const ended =
-      change.to === "plan"
-        ? "The thread moved to Plan at the agent's request. Its next turn runs in Plan, read-only."
-        : "The plan was approved and the thread left Plan. Its next turn carries the plan out.";
+      change.to === "plan" ? TURN_ENDED_FOR_LEVEL.enterPlan : TURN_ENDED_FOR_LEVEL.leavePlan;
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
     if (change.to !== "plan") {
       active.planApproved = true;
@@ -10109,10 +10121,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.liveTurns === undefined
             ? {}
             : {
-                liveTurn: this.#options.liveTurns.tracker(
-                  String(active.thread.id),
-                  THREAD_NAVIGATION_TOPIC.checkout,
-                ),
+                liveTurn: (() => {
+                  const tracker = this.#options.liveTurns.tracker(
+                    String(active.thread.id),
+                    THREAD_NAVIGATION_TOPIC.checkout,
+                  );
+                  const snapshotServers = active.attachedMcpServers ?? [];
+                  return {
+                    ...tracker,
+                    begin: (startedAt: string) => {
+                      tracker.begin(startedAt);
+                      tracker.setMcpSnapshot?.(snapshotServers);
+                    },
+                  };
+                })(),
               }),
           ...(this.#options.nativeHarness === undefined
             ? {}
@@ -10254,6 +10276,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 active.providerClaimedChanges = true;
                 if (this.#captureIdentityCurrent(active, false))
                   this.#reviewScheduler(active).request();
+                // A folder without Git has no answer to wait for, so asking
+                // would only read as Git failing to give one.
+                if (
+                  this.#options.persistence.readCodeCheckout(active.thread.checkoutId)?.kind ===
+                  "plain-folder"
+                ) {
+                  return {
+                    status: "not-confirmed" as const,
+                    summary: "The folder has no Git to check the change against.",
+                  };
+                }
                 const observation = await this.#git.observe(active.checkoutRoot);
                 if (
                   claim.kind === "file-change" &&
@@ -10715,7 +10748,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#bufferDelta(active, event.category, event.text ?? " ");
       return;
     }
-    const operationEvent = normalizedOperationEvent(
+    const normalized = normalizedOperationEvent(
       event,
       active,
       this.#options.evidence,
@@ -10723,7 +10756,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       planRef,
       formattedPlan,
     );
-    if (operationEvent === undefined) return;
+    if (normalized === undefined) return;
+    const operationEvent = approvedPlanCall(active, normalized);
     // The provider's cancellation or failure that answers the shutdown's own
     // interrupt is not how the turn ended: like the outcome, it is left out,
     // so the turn reads as a crash leaves it. Journaled, it read as a
@@ -11861,6 +11895,20 @@ const RESTART_FAILURE = {
   // of its turn reads as one.
   cause: "restart",
 } as const;
+
+/**
+ * The call that proposed a plan, once the person approved it. Approving closes
+ * the session, so the call is cut off and reported as cancelled or failed, but
+ * it did what it was for.
+ */
+function approvedPlanCall(active: ActiveTurn, event: CodeOperationEvent): CodeOperationEvent {
+  return active.planApproved === true &&
+    event.kind === "tool-activity" &&
+    event.state === "failed" &&
+    event.toolName.endsWith(PROPOSE_PLAN_TOOL_NAME)
+    ? { ...event, state: "completed", summary: "The plan was approved." }
+    : event;
+}
 
 function normalizedOperationEvent(
   event: CheckoutTurnEvent,

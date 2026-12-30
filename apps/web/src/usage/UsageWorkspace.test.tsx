@@ -325,7 +325,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument(),
     );
     const summary = screen.getByRole("region", { name: "Summary" });
-    expect(within(summary).getByText("2 exact · 1 unavailable")).toBeVisible();
+    expect(within(summary).getByText("2 exact · 1 not counted")).toBeVisible();
     expect(within(summary).getByText(/never counted as zero/)).toBeInTheDocument();
   });
 

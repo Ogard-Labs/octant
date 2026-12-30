@@ -145,6 +145,7 @@ export function SettingsSearchResults({
                         label={sectionLabels[result.sectionId] ?? result.sectionId}
                         words={queryWords}
                       />
+                      {result.through === undefined ? null : ` · ${result.through}`}
                       {needWords(result.needs, inBrowser)}
                     </span>
                   )}

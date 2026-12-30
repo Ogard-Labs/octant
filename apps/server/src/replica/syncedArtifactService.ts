@@ -226,30 +226,43 @@ export class SyncedArtifactService {
   catchUp(): number {
     let appended = 0;
     const local = this.#ports.membership().local;
-    for (const artifact of replicaArtifactsWithQueued(this.#ports.artifacts(), local)) {
-      const state = this.#standing(artifact.canvasId);
-      if (state?.local === undefined || state.standing.ahead === undefined) continue;
-      const ahead = state.standing.ahead;
-      const synced = state.artifact.versions.find((version) => same(version.versionId, ahead));
-      if (synced === undefined) continue;
-      if (!this.#boundThreadTakes(state.local)) continue;
-      const threadId = String(state.local.currentVersion.definition.provenance.threadId);
-      const candidate: Candidate = {
-        versionId: ahead,
-        definition: synced.bundle.definition,
-        computerName: synced.writtenBy.displayName,
-        thisComputer: synced.local,
-      };
-      if (!this.#ingested(state.artifact, threadId, candidate)) continue;
-      const committed = this.#ports.adopt({
-        canvasId: artifact.canvasId,
-        versionId: ahead as CanvasVersionId,
-        content: this.#withOriginSources(state.artifact, synced.bundle.definition),
-        createdAt: synced.bundle.octant.createdAt,
-      });
-      if (committed.kind === "committed") appended += 1;
+    for (const { canvasId } of replicaArtifactsWithQueued(this.#ports.artifacts(), local)) {
+      const state = this.#standing(canvasId);
+      const ahead = state?.standing.ahead;
+      if (state !== undefined && ahead !== undefined && this.#takesIn(state, ahead)) appended += 1;
     }
     return appended;
+  }
+
+  /**
+   * Appends one version that sync knows to an artifact open here, also where
+   * another stands beside it. Sharing with other people knows which comes
+   * next, and puts the two together itself.
+   */
+  takeIn(canvasId: CanvasId, versionId: string): boolean {
+    const state = this.#standing(canvasId);
+    return state !== undefined && this.#takesIn(state, versionId);
+  }
+
+  #takesIn({ artifact, local }: Standing, versionId: string): boolean {
+    const synced = artifact.versions.find((version) => same(version.versionId, versionId));
+    if (synced === undefined || local === undefined || !this.#boundThreadTakes(local)) return false;
+    const { definition, octant } = synced.bundle;
+    const threadId = String(local.currentVersion.definition.provenance.threadId);
+    const candidate: Candidate = {
+      versionId,
+      definition,
+      computerName: synced.writtenBy.displayName,
+      thisComputer: synced.local,
+    };
+    if (!this.#ingested(artifact, threadId, candidate)) return false;
+    const committed = this.#ports.adopt({
+      canvasId: artifact.canvasId,
+      versionId: versionId as CanvasVersionId,
+      content: withOriginSources(artifact, definition),
+      createdAt: octant.createdAt,
+    });
+    return committed.kind === "committed";
   }
 
   /** The name this computer goes by in its replica, or plainly "This computer". */
@@ -480,25 +493,10 @@ export class SyncedArtifactService {
     return this.#ports.adopt({
       canvasId: state.artifact.canvasId,
       versionId: candidate.versionId as CanvasVersionId,
-      content: this.#withOriginSources(state.artifact, candidate.definition),
+      content: withOriginSources(state.artifact, candidate.definition),
       createdAt: synced?.bundle.octant.createdAt ?? this.#ports.clock(),
       threadId: thread.threadId,
     });
-  }
-
-  /**
-   * A source names a file, thread, or artifact on the computer that wrote it.
-   * Its host identity stays that computer's, so a refresh or an Open here is
-   * refused rather than resolving the reference against this computer.
-   */
-  #withOriginSources(artifact: ReplicaSyncedArtifact, definition: CanvasDefinition) {
-    return {
-      ...definition,
-      sourceManifest: definition.sourceManifest.map((source) => ({
-        ...source,
-        hostId: artifact.originHostId as HostId,
-      })),
-    };
   }
 
   /**
@@ -685,7 +683,7 @@ export class SyncedArtifactService {
           versionId,
           content: chosen.thisComputer
             ? chosen.definition
-            : this.#withOriginSources(state.artifact, chosen.definition),
+            : withOriginSources(state.artifact, chosen.definition),
           createdAt: now,
         });
       } finally {
@@ -828,6 +826,22 @@ export class SyncedArtifactService {
     return this.#opened(canvasId, merged.omitted);
   }
 }
+
+/**
+ * A source names a file, thread, or artifact on the computer that wrote it.
+ * Its host identity stays that computer's, so a refresh or an Open here is
+ * refused rather than resolving the reference against this computer.
+ */
+export const withOriginSources = (
+  { originHostId }: Pick<ReplicaSyncedArtifact, "originHostId">,
+  definition: CanvasDefinition,
+): CanvasDefinition => ({
+  ...definition,
+  sourceManifest: definition.sourceManifest.map((source) => ({
+    ...source,
+    hostId: originHostId as HostId,
+  })),
+});
 
 /**
  * What the library says about a Canvas held here: the computer that wrote

@@ -1144,7 +1144,7 @@ the library.
 ## What this leaves out
 
 - **Named people.** An artifact that is shared is kept apart from the library, as [Connect shared
-  artifacts](connect-shared-artifacts.md) describes. It is not built yet.
+  artifacts](connect-shared-artifacts.md) describes.
 - **Locking a folder or a bucket.** The locked file would work there. Their
   [membership](artifact-replica-sync.md#membership-as-wired-today) stays as it is, and what their
   artifacts show stays on the computer that has it.

@@ -51,8 +51,9 @@ moved the reference app into this repository for one-command deploys. On
 review, and Chat offers the same item in Thread actions. Both first open a
 dialog that leads with one line, that nothing leaves the computer until the
 person shares the copy, then numbers three steps: what the copy holds (the
-newest messages, without files or tool records), reviewing it, and where the
-public link is made (Export, then Public link, in the Canvas); one paragraph
+newest messages, without files or tool records), reviewing it, and
+where the public link is made (Share, then Make a public link, in the Canvas, with
+where public links are turned on, since they are off until the person does); one paragraph
 holding all of it was read past. Its confirm reads **Make a private
 copy**, so the menu item never makes or publishes anything by itself. The row's
 item made the Canvas at once until the two were made to agree. A Full paired browser offers
@@ -73,10 +74,13 @@ draws that word as a small label above the message; read as plain Markdown
 the line folded into the message's first sentence ("You Why does…"), and the
 stored text stays as it is so existing copies and public links are unchanged. It excludes file, image, browser, tool,
 artifact and provenance records. Code adds paths and excerpts of final
-turn captures, newest first, under **Changes**. Only the turn's own
+turn captures, newest first, under **Changes to files**. Only the turn's own
 evidence can supply a diff. The host redacts the text before truncating
 and caps the section's source text at 40 KiB. Missing evidence, incomplete
-reads and omitted or truncated messages are marked in the document.
+reads and omitted or truncated messages are marked in the document, in words a
+reader who never saw the thread understands: with nothing to show there is no
+heading, only a sentence that file changes are not in the copy or that none were
+recorded.
 Each text block fits 32,768 characters. The host checks the finished share
 projection including title, summary and JSON escaping against 262,144 UTF-8
 bytes and the Canvas limit of 128 blocks. It drops older groups first and
@@ -84,8 +88,8 @@ refuses a copy that still cannot fit. An absolute path in a message or a diff
 can stay in the private draft for review. The public-link checks still
 refuse it until the person removes it.
 
-Preparation makes no external request. In the Canvas, **Export → Public link**
-shows the configured service and payload. The ordinary approval, revision,
+Preparation makes no external request. In the Canvas, **Make a public link…** in
+Share, or **Export** with **Public link** chosen, shows the configured service and payload. The ordinary approval, revision,
 expiry and revocation rules below apply. Cancelling or losing the connection
 keeps the private document. Further turns never change an existing link.
 
@@ -430,6 +434,9 @@ Canvas version number last published there. When a newer version exists,
 show its number beside the published version, even while the person reads
 an older version in history. Opening **Share** reads the links again.
 Only the latest read for this Canvas can supply the rows and their actions.
+While public links are on, **Make a public link…** opens Export with that
+destination chosen. While they are off, Share and Export both say so and name
+where they are turned on, as the destination is then missing from the list.
 
 **Copy link** stays available until revocation completes. Owners can
 **Revoke** an active or expired link from any version. Creating a snapshot

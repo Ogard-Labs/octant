@@ -3,7 +3,7 @@ import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingAnchor,
@@ -18,6 +18,8 @@ import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBri
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { useConnectAcceptDialog } from "./ConnectAcceptDialog";
@@ -34,6 +36,7 @@ import { ConnectDataRows, ConnectGoesRow, ConnectTermsRow } from "./ConnectTerms
 import { connectSignedOutWords } from "./connectWindowWords";
 import { useConnectAccount, type ConnectAccountParts } from "./useConnectAccount";
 import { useConnectPage, type ConnectHost } from "./useConnectHost";
+import { useConnectShares } from "./useConnectShares";
 
 /**
  * Octant Connect on Settings › Computers & devices: sign this computer in to a
@@ -151,7 +154,7 @@ export function OctantConnect(
                 scope="host"
                 settingId="connect-account"
               >
-                <SignOutButton connect={connect} onSignedOut={setEnded} />
+                <SignOutButton connect={connect} hub={props.hub} onSignedOut={setEnded} />
               </SettingRow>
             )}
           </div>
@@ -274,14 +277,73 @@ function Accept(
 
 function SignOutButton(props: {
   readonly connect: ConnectHost;
+  readonly hub: HubAdministrationBridge;
   /** Then nobody is left to accept it again. */
   readonly onlyComputer?: boolean;
   /** What is left to say once nothing is signed in. */
   readonly onSignedOut: (reason: string | undefined) => void;
 }) {
   const { connect } = props;
+  const shares = useConnectShares(props.hub, { for: "notice" });
   const [asking, setAsking] = useState(false);
+  const [confirmSharesLast, setConfirmSharesLast] = useState(false);
+  const [recovery, setRecovery] = useState<"shares-incomplete" | "shares-unchecked">();
+  const [recoveryRequiresConfirm, setRecoveryRequiresConfirm] = useState(false);
+  const recoveryTitleId = useId();
+  const recoveryDescId = useId();
   const opener = useRef<HTMLElement | null>(null);
+  const openSharesCount = (shares?.status?.own.length ?? 0) + (shares?.status?.others.length ?? 0);
+  // Only omit the share-closure disclosure when sharing is confirmed off with zero open shares.
+  const sharesConfirmedEmpty =
+    shares !== undefined &&
+    shares.status?.lookedAt !== undefined &&
+    shares.status.takes === false &&
+    shares.status.problem === undefined &&
+    openSharesCount === 0;
+
+  const attemptSignOut = async (options?: {
+    readonly sharesAnyway?: true;
+    readonly confirmShares?: false;
+  }) => {
+    const sharesAnyway = options?.sharesAnyway === true;
+    const command = sharesAnyway
+      ? ({ kind: "sign-out", sharesAnyway: true } as const)
+      : options?.confirmShares === false
+        ? ({ kind: "sign-out", confirmShares: false } as const)
+        : ({ kind: "sign-out" } as const);
+    const outcome = await connect.run(command);
+    if (outcome.status?.signedIn !== undefined && outcome.kind === "shares-last") {
+      setRecovery(undefined);
+      setRecoveryRequiresConfirm(false);
+      setConfirmSharesLast(true);
+      return;
+    }
+    if (
+      outcome.status?.signedIn !== undefined &&
+      (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked")
+    ) {
+      setConfirmSharesLast(false);
+      setRecoveryRequiresConfirm(options?.confirmShares === false);
+      setRecovery(outcome.kind);
+      return;
+    }
+    setConfirmSharesLast(false);
+    setRecoveryRequiresConfirm(false);
+    setRecovery(undefined);
+    const left = connectSignedOutWords(outcome);
+    if (sharesAnyway) {
+      const shareNote =
+        "Some shared artifacts could not be closed or left first; other people may still have access until you stop sharing from another accepted computer.";
+      props.onSignedOut(
+        left === undefined
+          ? `Signed out here. ${shareNote}`
+          : `Signed out here. ${shareNote} ${left}`,
+      );
+      return;
+    }
+    props.onSignedOut(left === undefined ? undefined : `Signed out here. ${left}`);
+  };
+
   return (
     <>
       <OctantButton
@@ -289,6 +351,7 @@ function SignOutButton(props: {
         disabled={connect.busy}
         onClick={(event) => {
           opener.current = event.currentTarget;
+          void shares?.refresh();
           setAsking(true);
         }}
         size="sm"
@@ -305,10 +368,7 @@ function SignOutButton(props: {
             onCancel={() => setAsking(false)}
             onConfirm={() => {
               setAsking(false);
-              void connect.run({ kind: "sign-out" }).then((outcome) => {
-                const left = connectSignedOutWords(outcome);
-                props.onSignedOut(left === undefined ? undefined : `Signed out here. ${left}`);
-              });
+              void attemptSignOut(sharesConfirmedEmpty ? { confirmShares: false } : undefined);
             }}
             restoreFocus={opener}
             title="Sign this computer out?"
@@ -318,7 +378,77 @@ function SignOutButton(props: {
             {props.onlyComputer === true
               ? "This is the only computer on your list. If you sign in again, it starts a new list, and you accept your other devices again."
               : "If you sign in again, you accept it again."}
+            {!sharesConfirmedEmpty
+              ? " Any shared artifact where this is your only computer will be closed or left, and nobody can come back to those shares afterwards."
+              : ""}
           </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {!confirmSharesLast ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Close shares and sign out"
+            destructive
+            onCancel={() => setConfirmSharesLast(false)}
+            onConfirm={() => {
+              setConfirmSharesLast(false);
+              void attemptSignOut();
+            }}
+            restoreFocus={opener}
+            title="Close shared artifacts and sign out?"
+          >
+            This is your only computer in one or more shared artifacts. Signing out here will close
+            or leave them, and nobody can come back to those shares afterwards.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {recovery === undefined ? null : (
+          <OctantDialog
+            describedBy={recoveryDescId}
+            label="Sign out without finishing shares"
+            labelledBy={recoveryTitleId}
+            onClose={() => setRecovery(undefined)}
+            open
+          >
+            <OctantDialogHeader
+              description="Octant could not finish closing or leaving your shared artifacts. If you sign out here, other people may still have access, and you may need another accepted computer to stop sharing."
+              descriptionId={recoveryDescId}
+              onClose={() => setRecovery(undefined)}
+              title="Sign out without finishing shares?"
+              titleId={recoveryTitleId}
+            />
+            <OctantDialogFooter>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => setRecovery(undefined)}
+                type="button"
+                variant="outline"
+              >
+                Cancel
+              </OctantButton>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() =>
+                  void attemptSignOut(
+                    recoveryRequiresConfirm ? { confirmShares: false } : undefined,
+                  )
+                }
+                type="button"
+                variant="secondary"
+              >
+                Try again
+              </OctantButton>
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => void attemptSignOut({ sharesAnyway: true })}
+                type="button"
+                variant="destructive"
+              >
+                Sign out here anyway
+              </OctantButton>
+            </OctantDialogFooter>
+          </OctantDialog>
         )}
       </OctantDialogPresence>
     </>
@@ -378,6 +508,7 @@ function SignedIn(
         >
           <SignOutButton
             connect={connect}
+            hub={props.hub}
             onSignedOut={props.onSignedOut}
             onlyComputer={props.account?.onlyComputer === true}
           />

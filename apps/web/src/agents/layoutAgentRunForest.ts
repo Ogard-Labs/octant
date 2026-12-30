@@ -4,6 +4,8 @@ import type { AgentRunForest, AgentRunForestRun, AgentRunForestThread } from "@o
 export const AGENT_RUN_GRAPH_RUN_CARD_WIDTH = 260;
 export const AGENT_RUN_GRAPH_RUN_CARD_HEIGHT = 168;
 export const AGENT_RUN_GRAPH_THREAD_CARD_WIDTH = 260;
+/** A thread over several runs is as wide as two of them, so its whole title fits. */
+export const AGENT_RUN_GRAPH_THREAD_CARD_MAX_WIDTH = 548;
 export const AGENT_RUN_GRAPH_THREAD_CARD_HEIGHT = 72;
 export const AGENT_RUN_GRAPH_HORIZONTAL_GAP = 28;
 export const AGENT_RUN_GRAPH_VERTICAL_GAP = 56;
@@ -98,7 +100,8 @@ function placeThread(
 } {
   const contentWidth = Math.max(AGENT_RUN_GRAPH_THREAD_CARD_WIDTH, subtreeRowWidth(thread.roots));
   const threadId = threadGraphId(thread.parentThreadId);
-  const threadX = left + Math.round((contentWidth - AGENT_RUN_GRAPH_THREAD_CARD_WIDTH) / 2);
+  const threadWidth = Math.min(contentWidth, AGENT_RUN_GRAPH_THREAD_CARD_MAX_WIDTH);
+  const threadX = left + Math.round((contentWidth - threadWidth) / 2);
   const boxes: AgentRunGraphBox[] = [
     {
       kind: "thread",
@@ -106,7 +109,7 @@ function placeThread(
       thread,
       x: threadX,
       y: top,
-      width: AGENT_RUN_GRAPH_THREAD_CARD_WIDTH,
+      width: threadWidth,
       height: AGENT_RUN_GRAPH_THREAD_CARD_HEIGHT,
     },
   ];
@@ -125,7 +128,7 @@ function placeThread(
         {
           x: threadX,
           y: top,
-          width: AGENT_RUN_GRAPH_THREAD_CARD_WIDTH,
+          width: threadWidth,
           height: AGENT_RUN_GRAPH_THREAD_CARD_HEIGHT,
         },
         placed.box,

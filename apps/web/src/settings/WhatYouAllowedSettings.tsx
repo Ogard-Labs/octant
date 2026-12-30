@@ -5,7 +5,7 @@ import { browserProfileKey } from "@octant/domain";
 import { useState } from "react";
 import { RememberedToolApprovalsPanel } from "../extensions/RememberedToolApprovalsPanel";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
 
 export interface WhatYouAllowedSettingsProps {
   readonly settings: ShellSettings;
@@ -181,11 +181,16 @@ function RememberedWebsites(props: {
     >
       {/* The closed line already says none are remembered, so an empty list
           is one line on how a site gets there. */}
-      <p className="oct-meta">
-        {count === 0
-          ? "A site is listed here when you choose “Always allow” as Browser asks."
-          : "You chose “Always allow” or “Allow all sites in this profile” when Browser asked. Forget one and Browser asks you again next time."}
-      </p>
+      {count === 0 ? (
+        <SettingsState kind="empty">
+          Choose “Always allow” when Browser asks and the site is listed here.
+        </SettingsState>
+      ) : (
+        <p className="oct-meta">
+          You chose “Always allow” or “Allow all sites in this profile” when Browser asked. Forget
+          one and Browser asks you again next time.
+        </p>
+      )}
       {count === 0 ? null : (
         <div className="setgroup">
           {props.profileSites.map((site, index) => {

@@ -28,7 +28,9 @@ import { keyFingerprint, sha256Hex } from "./keys.ts";
 import { LibraryDisk } from "./libraryDisk.ts";
 import { LIBRARY_ACCOUNTS, LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
 import type { Clock } from "./limits.ts";
+import { LockedFiles } from "./lockedFiles.ts";
 import { Operators, OPERATOR_TABLES } from "./operators.ts";
+import { SHARED_ACCOUNTS, SHARED_TABLES, SharedRecords } from "./sharedRecords.ts";
 import { Terms, TERMS_TABLES } from "./terms.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 
@@ -104,6 +106,7 @@ const TABLES = `
   ${ALLOWANCE_TABLES}
   ${OPERATOR_TABLES}
   ${LIBRARY_TABLES}
+  ${SHARED_TABLES}
   ${TERMS_TABLES}
   ${DEPARTURE_TABLES}
 `;
@@ -333,6 +336,7 @@ export class ConnectStore {
   readonly allowances: Allowances;
   readonly operators: Operators;
   readonly library: LibraryRecords;
+  readonly shares: SharedRecords;
   readonly terms: Terms;
   readonly departures: Departures;
 
@@ -343,8 +347,9 @@ export class ConnectStore {
     this.#db = new Database(path, { create: true, strict: true });
     if (fresh) chmodSync(path, 0o600);
     this.#clock = clock;
-    this.#db.exec("PRAGMA journal_mode = WAL");
+    // First, so that every command after it waits for a process that still closes the data.
     this.#db.exec("PRAGMA busy_timeout = 5000");
+    this.#db.exec("PRAGMA journal_mode = WAL");
     this.#db.exec("PRAGMA foreign_keys = ON");
     this.#db.exec("PRAGMA secure_delete = ON");
     const version = this.#db.query<{ user_version: number }, []>("PRAGMA user_version").get();
@@ -358,6 +363,7 @@ export class ConnectStore {
     this.allowances = new Allowances(this.#db, clock);
     this.operators = new Operators(this.#db, clock);
     this.library = new LibraryRecords(this.#db, new LibraryDisk(dataDir), clock);
+    this.shares = new SharedRecords(this.#db, new LockedFiles(join(dataDir, "shares")), clock);
     this.terms = new Terms(this.#db, clock);
     this.departures = new Departures(this.#db, clock);
     this.#orderCircles();
@@ -365,6 +371,15 @@ export class ConnectStore {
 
   close(): void {
     this.#db.close();
+  }
+
+  /** What an account's library and shares take together, which its room is measured by. */
+  keptBytes(accountId: string): number {
+    return this.library.space(accountId).bytes + this.shares.space(accountId).bytes;
+  }
+
+  keptBytesOfAll(): number {
+    return this.library.spaceOfAll().bytes + this.shares.spaceOfAll().bytes;
   }
 
   /** Changes when another process wrote, so the service notices its commands. */
@@ -564,11 +579,14 @@ export class ConnectStore {
    * Where `first` or `also` throws, nothing was done.
    */
   #deleteWith(email: string, also: () => void, first: () => void = () => {}): boolean {
+    let stopped: ReadonlyArray<string> = [];
     const accountId = this.#db.transaction(() => {
       first();
       const held = this.accountId(email);
       if (held !== undefined) {
         this.departures.noteDeleted(held);
+        // Their books stay without it, so that whoever was in them learns that they are over.
+        stopped = this.shares.stopAllOf(held);
         this.#db.query("DELETE FROM accounts WHERE account_id = ?").run(held);
       }
       also();
@@ -579,6 +597,7 @@ export class ConnectStore {
     if (accountId === undefined) return false;
     try {
       this.library.disk.removeAccount(accountId);
+      for (const share of stopped) this.shares.disk.removeFolderNow(share);
     } catch {
       // Nothing names it any more, so it goes when the disk is looked over.
     }
@@ -1219,9 +1238,9 @@ export class ConnectStore {
    * what is here, and brings no key or passkey back: everyone signs in again,
    * so a device signed out since the backup stays out. What this service has
    * of the circles since then is kept, and sign-up is closed. An account that
-   * came since is kept when it has an artifact library, which nobody else may
-   * have. Whoever runs this lists its address again to let that person in. One
-   * that was deleted stays deleted.
+   * came since is kept when it has an artifact library or a part in a share,
+   * which nobody else may have. Whoever runs this lists its address again to let
+   * that person in. One that was deleted stays deleted.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -1250,11 +1269,12 @@ export class ConnectStore {
       this.#db.transaction(() => {
         const known = this.#db.query<CircleRow, []>(NAMED_CIRCLES).all().map(namedCircleOf);
         this.#db.exec("CREATE TEMP TABLE kept_order AS SELECT * FROM main.circle_order");
-        // With a library in it, or begun by somebody who had deleted the one that the backup has.
+        // With a library or a share, or begun by somebody who had deleted the one that the backup has.
         this.#db.exec(
           `CREATE TEMP TABLE kept_accounts AS SELECT * FROM main.accounts
-           WHERE account_id IN (${LIBRARY_ACCOUNTS}) OR email IN (
-             SELECT email FROM backup.accounts JOIN main.deleted_accounts USING (account_id))`,
+           WHERE account_id IN (${LIBRARY_ACCOUNTS}) OR account_id IN (${SHARED_ACCOUNTS})
+             OR email IN (
+               SELECT email FROM backup.accounts JOIN main.deleted_accounts USING (account_id))`,
         );
         this.#db.exec("CREATE TEMP TABLE here AS SELECT email FROM main.accounts");
         this.#db.exec(
@@ -1266,6 +1286,7 @@ export class ConnectStore {
            FROM main.account_plans JOIN main.accounts USING (account_id)`,
         );
         const library = this.library.setAside();
+        const shares = this.shares.setAside();
         const terms = this.terms.setAside();
         const departures = this.departures.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
@@ -1349,6 +1370,7 @@ export class ConnectStore {
         this.#orderCircles();
         for (const circle of known) this.#keepAfterRestore(circle);
         library.putBack(tables);
+        shares.putBack(tables);
         terms.putBack(tables);
         departures.putBack(tables);
         // Whoever puts a backup back looks at it first, and then lets new people in.

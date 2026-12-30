@@ -1299,4 +1299,182 @@ describe("HostSettingsSection", () => {
       });
     }
   });
+
+  it("scopes purge confirmation shared-artifact warnings to the selected target without double-counting guests", async () => {
+    const user = userEvent.setup();
+    const projectA = "11111111-1111-4111-8111-111111111111";
+    const threadInA = "22222222-2222-4222-8222-222222222222";
+    const unrelatedThread = "33333333-3333-4333-8333-333333333333";
+    const canvas1 = "44444444-4444-4444-8444-444444444444";
+    const canvas2 = "55555555-5555-4555-8555-555555555555";
+    const share1 = "a".repeat(32);
+    const share2 = "b".repeat(32);
+
+    const prevBridge = (window as { octantHost?: unknown }).octantHost;
+    (window as { octantHost?: unknown }).octantHost = {
+      managedInOctant: false,
+      setProviderCredential: vi.fn(),
+      providerCredentialStatus: vi.fn(),
+      clearProviderCredential: vi.fn(),
+      listProviderApiKeys: vi.fn(),
+      addProviderApiKey: vi.fn(),
+      hubAdministrationRequest: async (operation: string) => {
+        if (operation === "connect-shares") {
+          return {
+            status: 200,
+            body: {
+              people: { count: 1 },
+              own: [
+                {
+                  share: share1,
+                  canvasId: canvas1,
+                  threadId: threadInA,
+                  projectId: projectA,
+                  threadMode: "chat",
+                  title: "Shared One",
+                  people: 1,
+                  standing: { kind: "in-step" },
+                },
+                {
+                  share: share2,
+                  canvasId: canvas2,
+                  threadId: threadInA,
+                  projectId: projectA,
+                  threadMode: "chat",
+                  title: "Shared Two",
+                  people: 1,
+                  standing: { kind: "in-step" },
+                },
+              ],
+              others: [],
+              asks: [],
+              asked: [],
+            },
+          };
+        }
+        return { status: 200, body: {} };
+      },
+    };
+    try {
+      render(
+        <HostDataSettingsSection
+          client={makeClient()}
+          threads={[
+            { id: threadInA, title: "Shared thread", mode: "chat" },
+            { id: unrelatedThread, title: "Unrelated thread", mode: "chat" },
+          ]}
+        />,
+      );
+      // Wait for Connect shares status to load, then check host-scope purge: 2 artifacts, 1 unique person (NOT 2!).
+      await user.click(await screen.findByRole("button", { name: "Purge thread history" }));
+      const hostDialog = await screen.findByRole("dialog");
+      await waitFor(() =>
+        expect(hostDialog).toHaveTextContent(
+          /2 shared artifacts in this scope are deleted, 1 person will lose access/,
+        ),
+      );
+      await user.click(within(hostDialog).getByRole("button", { name: "Cancel" }));
+
+      // Switching to the unrelated thread shows NO shared-artifact warning at all!
+      await user.click(screen.getByLabelText("Scope"));
+      await user.click(await screen.findByRole("option", { name: "One thread" }));
+      await user.type(screen.getByLabelText("Find a thread"), "Unrelated");
+      await user.click(
+        screen.getByRole("button", { name: "Unrelated thread (Text conversations)" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Purge thread history" }));
+      const unrelatedDialog = await screen.findByRole("dialog");
+      expect(unrelatedDialog).not.toHaveTextContent(/shared artifact/i);
+    } finally {
+      if (prevBridge === undefined) {
+        delete (window as { octantHost?: unknown }).octantHost;
+      } else {
+        (window as { octantHost?: unknown }).octantHost = prevBridge;
+      }
+    }
+  });
+
+  it("omits the account-wide guest count in host purge confirmation when remote shares await admission", async () => {
+    const user = userEvent.setup();
+    const projectA = "11111111-1111-4111-8111-111111111111";
+    const threadInA = "22222222-2222-4222-8222-222222222222";
+    const canvas1 = "44444444-4444-4444-8444-444444444444";
+    const canvas2 = "55555555-5555-4555-8555-555555555555";
+    const share1 = "a".repeat(32);
+    const share2 = "b".repeat(32);
+    const remoteShare = "c".repeat(32);
+
+    const prevBridge = (window as { octantHost?: unknown }).octantHost;
+    (window as { octantHost?: unknown }).octantHost = {
+      managedInOctant: false,
+      setProviderCredential: vi.fn(),
+      providerCredentialStatus: vi.fn(),
+      clearProviderCredential: vi.fn(),
+      listProviderApiKeys: vi.fn(),
+      addProviderApiKey: vi.fn(),
+      hubAdministrationRequest: async (operation: string) => {
+        if (operation === "connect-shares") {
+          return {
+            status: 200,
+            body: {
+              people: { count: 2 },
+              own: [
+                {
+                  share: share1,
+                  canvasId: canvas1,
+                  threadId: threadInA,
+                  projectId: projectA,
+                  threadMode: "chat",
+                  title: "Shared One",
+                  people: 1,
+                  standing: { kind: "in-step" },
+                },
+                {
+                  share: share2,
+                  canvasId: canvas2,
+                  threadId: threadInA,
+                  projectId: projectA,
+                  threadMode: "chat",
+                  title: "Shared Two",
+                  people: 1,
+                  standing: { kind: "in-step" },
+                },
+                {
+                  share: remoteShare,
+                  people: 0,
+                  standing: { kind: "waits-for", computers: [] },
+                },
+              ],
+              others: [],
+              asks: [],
+              asked: [],
+            },
+          };
+        }
+        return { status: 200, body: {} };
+      },
+    };
+    try {
+      render(
+        <HostDataSettingsSection
+          client={makeClient()}
+          threads={[{ id: threadInA, title: "Shared thread", mode: "chat" }]}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Purge thread history" }));
+      const hostDialog = await screen.findByRole("dialog");
+      await waitFor(() =>
+        expect(hostDialog).toHaveTextContent(
+          /Deleting 2 shared artifacts in this scope will end access for everyone they are shared with/,
+        ),
+      );
+      expect(hostDialog).not.toHaveTextContent(/2 people/);
+    } finally {
+      if (prevBridge === undefined) {
+        delete (window as { octantHost?: unknown }).octantHost;
+      } else {
+        (window as { octantHost?: unknown }).octantHost = prevBridge;
+      }
+    }
+  });
 });

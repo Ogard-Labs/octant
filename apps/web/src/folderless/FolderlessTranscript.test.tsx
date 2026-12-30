@@ -1127,6 +1127,42 @@ describe("FolderlessTranscript", () => {
     expect(screen.queryByRole("button", { name: /Retry cancelled/i })).not.toBeInTheDocument();
   });
 
+  it("offers Retry on the newest of two failed attempts only, and says when no reason was given", () => {
+    const [first, second] = viewFixture().turns[0]!.attempts;
+    render(
+      <FolderlessTranscript
+        onRetryAttempt={vi.fn()}
+        view={viewFixture({
+          turns: [
+            {
+              ...viewFixture().turns[0]!,
+              attempts: [
+                { ...first!, outcome: "failed" },
+                { ...second!, outcome: "failed" },
+              ],
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: "Retry failed response" })).toHaveLength(1);
+    expect(screen.getAllByText(/^This reply failed, and no reason was given\./)).toHaveLength(2);
+  });
+
+  it("offers example questions in an empty conversation and hands the pressed one over", async () => {
+    const onUseExample = vi.fn();
+    render(
+      <FolderlessTranscript
+        emptyConversation={{ title: "Ask", detail: "Anything.", examples: ["What is left to do?"] }}
+        onUseExample={onUseExample}
+        view={viewFixture({ turns: [] })}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "What is left to do?" }));
+    expect(onUseExample).toHaveBeenCalledWith("What is left to do?");
+  });
+
   it("records a parked attempt's limit and its reset in one line, leaving Resume now to the strip", () => {
     const parked = viewFixture().turns[0]!.attempts[0]!;
     render(
@@ -2225,7 +2261,8 @@ describe("FolderlessTranscript", () => {
     expect(screen.getByText("Before the rewrite")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Checkpoint" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Forget" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry interrupted response" })).toBeVisible();
+    // Its answer came on the next try, so there is nothing left to retry.
+    expect(screen.queryByRole("button", { name: "Retry interrupted response" })).toBeNull();
     expect(screen.getByText("Interrupted")).toBeVisible();
     expect(screen.queryByText("Completed")).not.toBeInTheDocument();
 

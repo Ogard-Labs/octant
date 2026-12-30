@@ -22,6 +22,8 @@ export interface CanvasPublicLinksSectionProps {
   ) => Promise<CanvasPublicShareRevokeResult>;
   /** Opens the export dialog on the Public link destination to replace a link's content. */
   readonly onUpdate?: (url: string) => void;
+  /** Opens the export dialog on the Public link destination to make a link. */
+  readonly onCreate?: () => void;
   /** Changes when the list should be read again, such as after an export. */
   readonly revision?: number;
   /** Writes text to the clipboard; defaults to the browser's. */
@@ -151,7 +153,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
         <p className="canvas-share__note">Public links are off on this computer.</p>
       )}
       {list.shares.length === 0 ? (
-        <p className="canvas-share__note">No public link is published from this artifact.</p>
+        <p className="canvas-share__note">Anybody with a public link can open it in a browser.</p>
       ) : (
         <ul className="canvas-share__list">
           {list.shares.map((share) => (
@@ -230,6 +232,17 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
             </li>
           ))}
         </ul>
+      )}
+      {!list.enabled || props.onCreate === undefined ? null : (
+        <OctantButton
+          className="canvas-public-links__make"
+          onClick={props.onCreate}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Make a public link…
+        </OctantButton>
       )}
       {notice === undefined ? null : (
         <p className="canvas-share__note" role="status">

@@ -26,6 +26,15 @@ export const PANE_TOOL_OPENED_EVENT = "octant-pane-tool-opened";
  */
 export const THREAD_MOVE_ASKED_EVENT = "octant-thread-move-asked";
 
+/** Only the active composer for this thread can claim the request. Frozen
+ * threads and windows without the card still open recovery in Environment. */
+export const INLINE_MOVE_EVENT = "octant-inline-move";
+export function requestInlineMove(threadId: string) {
+  return !window.dispatchEvent(
+    new CustomEvent(INLINE_MOVE_EVENT, { detail: threadId, cancelable: true }),
+  );
+}
+
 /**
  * Sent up from one of the card's rows when Escape is pressed there. The rows
  * belong to the thread's page and only stand in the card, so their keys reach

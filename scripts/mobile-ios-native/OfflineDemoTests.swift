@@ -418,17 +418,19 @@ final class OfflineDemoTests: XCTestCase {
         enrollFace()
         app.launch()
         tap(element("mobile-entry-connect"))
-        // The app comes with an address, so it asks for the email first.
-        let another = element("mobile-connect-change-address")
-        unlock(to: another)
+        // The first question offers both services, before any address or email is asked for.
+        let own = element("mobile-connect-use-own")
+        unlock(to: own)
+        XCTAssertTrue(element("mobile-connect-use-octants").exists)
+        XCTAssertFalse(element("mobile-connect-email").exists)
         let address = element("mobile-connect-address")
-        gesture("connect-another-server", until: address) { tap(another) }
+        XCTAssertFalse(address.exists)
+        gesture("connect-own-server", until: address) { tap(own) }
         let question = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Where is your Octant Connect?")
         ).firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 15))
-        // The email's keyboard leaves with it. One still on its way out would
-        // pass for the address's own.
+        // The choice does not open a keyboard; the address tap must open it.
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 15))
         let atRest = settledTop(question)

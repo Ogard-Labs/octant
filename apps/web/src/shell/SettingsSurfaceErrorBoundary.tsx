@@ -1,5 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Component, type ReactNode } from "react";
+import { windowRecovery } from "./windowRecovery";
 
 export interface SettingsSurfaceErrorBoundaryProps {
   readonly children: ReactNode;
@@ -25,9 +26,11 @@ export class SettingsSurfaceErrorBoundary extends Component<
     return (
       <main className="shell-boundary">
         <OctantEmpty
-          action={{ label: "Reload Octant", onClick: this.props.onReload }}
+          {...windowRecovery(
+            "Reload Octant to retry loading the Settings surface.",
+            this.props.onReload,
+          )}
           eyebrow="Settings"
-          message="Reload Octant to retry loading the Settings surface."
           layout="page"
           role="alert"
           state="warning"

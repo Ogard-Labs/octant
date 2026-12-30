@@ -142,6 +142,7 @@ describe("grouping the board by state", () => {
     expect(threadBoardGroupNote("paused")).toBe("Ready for another message");
     expect(threadBoardReasonBesideGroup("delivery-waiting")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("idle-unmet-delivery")).toBeUndefined();
+    expect(threadBoardReasonBesideGroup("delivery-waiting", true)).toBe("Waiting for its agents");
     expect(threadBoardReasonBesideGroup("interrupted")).toBe("The agent stopped partway through");
     expect(threadBoardReasonBesideGroup("recovering")).toBe("Catching up after a restart");
     expect(threadBoardStatusReasonLabel("awaiting-input")).toBe("Waiting for a decision or answer");

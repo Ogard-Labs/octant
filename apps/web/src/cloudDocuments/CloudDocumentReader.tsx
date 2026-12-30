@@ -186,12 +186,17 @@ function CheckedNotice(props: {
   readonly notice: CheckedSave["notice"];
   /** Another draft or check is on the page, so the line says which save it means. */
   readonly earlier?: boolean;
+  /** The original stands on the page and takes edits, so the change can be made again. */
+  readonly editable?: boolean;
 }) {
   const { notice } = props;
   if (isConflictNotice(notice) || isRefusedNotice(notice)) {
     return (
       <OctantAlert layout="row" tone={isRefusedNotice(notice) ? "danger" : "warning"}>
         {notice}
+        {notice === conflictNotice && props.editable === true && props.earlier !== true ? (
+          <span> This is the original as it is now. Make your change again here.</span>
+        ) : null}
       </OctantAlert>
     );
   }
@@ -592,7 +597,11 @@ function Selection(
   const outcomeParts = (
     <>
       {checked && !describedByDraft && (
-        <CheckedNotice earlier={draft !== undefined || pending} notice={checked.notice} />
+        <CheckedNotice
+          earlier={draft !== undefined || pending}
+          editable={editable}
+          notice={checked.notice}
+        />
       )}
       {pending ? (
         <>
@@ -634,6 +643,13 @@ function Selection(
                               },
                               ...(proposal && edit.kind !== "bytes" && { draft: proposal }),
                             }
+                          : {}),
+                        // The words still at hand stand beside the current version.
+                        ...(proposal &&
+                        result.outcome === "conflict" &&
+                        !checkingCopy &&
+                        edit.kind !== "bytes"
+                          ? { draft: { ...proposal, outcome: "conflict" as const } }
                           : {}),
                         ...(proposal && result.outcome === "write-refused"
                           ? {
@@ -1008,13 +1024,13 @@ function NativeSelection(props: {
     <>
       <form
         noValidate
-        className="flex min-w-0 items-end gap-2"
+        className="flex min-w-0 items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (!disabled && anchor.trim()) props.onSelect(anchor.trim());
         }}
       >
-        <OctantField className="min-w-0 flex-1">
+        <OctantField className="cloud-document-address min-w-0 flex-1">
           <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
           <OctantInput
             id={id + "-anchor"}

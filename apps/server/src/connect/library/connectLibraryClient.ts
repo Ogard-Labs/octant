@@ -14,77 +14,47 @@ import {
   type ConnectLibraryPart,
   type ConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
-import {
-  decodeConnectRefusal,
-  type ConnectHostRefusalKind,
-} from "@octant/contracts/octant-connect";
-import {
-  CONNECT_CIRCLE_ROUTES,
-  decodeConnectCircleState,
-  type ConnectCircleEntry,
-} from "@octant/contracts/octant-connect-circle";
-import type { ConnectBytes } from "../connectClient";
+import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import type { ConnectReply } from "@octant/domain";
+import { ConnectAsker, connectJson, type ConnectAsk, type ConnectRequest } from "../connectAsker";
 import type { LibraryFilePoint, LibraryOutgoing } from "./connectLibraryComputer";
 
-/** Sends one signed request, or says why this computer cannot. */
-export type LibraryAsk = (request: {
-  readonly method: "GET" | "POST" | "PUT" | "DELETE";
-  readonly path: string;
-  readonly body?: Uint8Array<ArrayBuffer>;
-  readonly mostBytes: number;
-  readonly timeoutMs?: number;
-}) => Promise<ConnectBytes | ConnectHostRefusalKind>;
-
-export type LibraryReply<A> =
-  | { readonly status: "ok"; readonly value: A }
-  | { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
+export type LibraryAsk = ConnectAsk;
+export type LibraryReply<A> = ConnectReply<A>;
 
 const MIB = 1024 * 1024;
 /** 20,000 rows and as many that are over. */
 const MOST_STATE_BYTES = 32 * MIB;
-const MOST_LIST_BYTES = 4 * MIB;
 /** The service hands out as much at a time as its largest file, and heads around it. */
 const MOST_FILES_BYTES = 2 * CONNECT_LIBRARY_MAX_SENT_BYTES;
-/** The slowest network that a file is still sent and read over, as the service has it. */
-const BYTES_PER_MS = 32;
-const LEAST_MS = 20_000;
-/** A timer takes whole milliseconds only. */
-const longEnoughFor = (bytes: number): number => LEAST_MS + Math.ceil(bytes / BYTES_PER_MS);
-/** Told to wait, it does so this often and no longer than this before it gives up for now. */
-const WAITS = 6;
-const LONGEST_WAIT_MS = 15_000;
 
 const refused = (kind: ConnectHostRefusalKind) => ({ status: "refused", kind }) as const;
-const bytesOf = (value: unknown): Uint8Array<ArrayBuffer> =>
-  new Uint8Array(Buffer.from(JSON.stringify(value), "utf8"));
 
 export class ConnectLibraryClient {
-  readonly #ask: LibraryAsk;
-  readonly #wait: (ms: number) => Promise<void>;
+  readonly #asker: ConnectAsker;
 
   constructor(options: {
     readonly ask: LibraryAsk;
     readonly wait?: (ms: number) => Promise<void>;
   }) {
-    this.#ask = options.ask;
-    this.#wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.#asker = new ConnectAsker(options);
   }
 
   async state(): Promise<LibraryReply<ConnectLibraryState>> {
     const path = CONNECT_LIBRARY_ROUTES.library;
-    return await this.#json({ method: "GET", path }, decodeConnectLibraryState, MOST_STATE_BYTES);
+    return await this.#asker.json({ method: "GET", path }, decodeConnectLibraryState, {
+      mostBytes: MOST_STATE_BYTES,
+    });
   }
 
-  /** The signed list as the service has it now, which may be ahead of what this computer read. */
   async circle(): Promise<LibraryReply<ReadonlyArray<ConnectCircleEntry>>> {
-    const path = CONNECT_CIRCLE_ROUTES.circle;
-    const reply = await this.#json({ method: "GET", path }, decodeConnectCircleState);
-    return reply.status === "ok" ? { status: "ok", value: reply.value.entries } : reply;
+    return await this.#asker.circle();
   }
 
   async list(id: string): Promise<LibraryReply<ReadonlyArray<ConnectCircleEntry>>> {
     const path = `${CONNECT_LIBRARY_ROUTES.list}?id=${id}`;
-    const reply = await this.#json({ method: "GET", path }, decodeConnectLibraryListCopy);
+    const reply = await this.#asker.json({ method: "GET", path }, decodeConnectLibraryListCopy);
     return reply.status === "ok" ? { status: "ok", value: reply.value.entries } : reply;
   }
 
@@ -94,15 +64,10 @@ export class ConnectLibraryClient {
     after: number,
   ): Promise<LibraryReply<ReadonlyArray<ConnectLibraryPart>>> {
     const path = `${CONNECT_LIBRARY_ROUTES.files}?row=${row}&after=${String(after)}`;
-    const answer = await this.#exchange({
-      method: "GET",
-      path,
-      mostBytes: MOST_FILES_BYTES,
-      timeoutMs: longEnoughFor(MOST_FILES_BYTES),
-    });
-    if (typeof answer === "string") return refused(answer);
+    const reply = await this.#asker.bytes(path, MOST_FILES_BYTES);
+    if (reply.status === "refused") return reply;
     try {
-      return { status: "ok", value: decodeConnectLibraryParts(answer.bytes) };
+      return { status: "ok", value: decodeConnectLibraryParts(reply.value) };
     } catch {
       return refused("not-connect");
     }
@@ -129,7 +94,7 @@ export class ConnectLibraryClient {
     return await this.#say({
       method: "POST",
       path: CONNECT_LIBRARY_ROUTES.over,
-      body: bytesOf(said),
+      body: connectJson(said),
     });
   }
 
@@ -141,7 +106,7 @@ export class ConnectLibraryClient {
     return await this.#say({
       method: "POST",
       path: CONNECT_LIBRARY_ROUTES.drop,
-      body: bytesOf(asked),
+      body: connectJson(asked),
     });
   }
 
@@ -149,67 +114,18 @@ export class ConnectLibraryClient {
   async order(goes: boolean): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
     const path = CONNECT_LIBRARY_ROUTES.order;
     return await this.#say(
-      goes ? { method: "POST", path, body: bytesOf({}) } : { method: "DELETE", path },
+      goes ? { method: "POST", path, body: connectJson({}) } : { method: "DELETE", path },
     );
   }
 
   async #say(
-    request: {
-      readonly method: "POST" | "PUT" | "DELETE";
-      readonly path: string;
-      readonly body?: Uint8Array<ArrayBuffer>;
-    },
-    goesOn?: () => boolean,
+    request: ConnectRequest,
+    goesOn: () => boolean = () => true,
   ): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
-    const reply = await this.#json(request, decodeConnectLibraryAnswer, MOST_LIST_BYTES, goesOn);
+    const reply = await this.#asker.json(request, decodeConnectLibraryAnswer, { goesOn });
     if (reply.status === "refused") return reply;
     const { value } = reply;
     if (value.status === "refused") return refused(value.kind);
     return { status: "ok", value: value.status === "done" ? "done" : value.why };
-  }
-
-  async #json<A>(
-    request: {
-      readonly method: "GET" | "POST" | "PUT" | "DELETE";
-      readonly path: string;
-      readonly body?: Uint8Array<ArrayBuffer>;
-    },
-    decode: (value: unknown) => A,
-    mostBytes = MOST_LIST_BYTES,
-    goesOn?: () => boolean,
-  ): Promise<LibraryReply<A>> {
-    const sent = request.body?.byteLength ?? 0;
-    const timeoutMs = longEnoughFor(sent);
-    const answer = await this.#exchange({ ...request, mostBytes, timeoutMs }, goesOn);
-    if (typeof answer === "string") return refused(answer);
-    try {
-      return { status: "ok", value: decode(JSON.parse(answer.bytes.toString("utf8"))) };
-    } catch {
-      return refused("not-connect");
-    }
-  }
-
-  /** What came back when it was no refusal. One that says to wait is asked once more. */
-  async #exchange(
-    request: Parameters<LibraryAsk>[0],
-    goesOn: () => boolean = () => true,
-  ): Promise<ConnectBytes | ConnectHostRefusalKind> {
-    for (let waits = 0; ; waits += 1) {
-      const answer = await this.#ask(request);
-      if (typeof answer === "string") return answer;
-      if (answer.status < 400) return answer;
-      let refusal: ReturnType<typeof decodeConnectRefusal>;
-      try {
-        refusal = decodeConnectRefusal(JSON.parse(answer.bytes.toString("utf8")));
-      } catch {
-        // The proxy in front answers for a service that is down, in its own words.
-        return answer.status >= 500 ? "unavailable" : "not-connect";
-      }
-      const waitMs = (refusal.retryAfterSeconds ?? 1) * 1_000;
-      const mayWait = refusal.kind === "too-many" && waits < WAITS && waitMs <= LONGEST_WAIT_MS;
-      if (!mayWait) return refusal.kind;
-      await this.#wait(waitMs);
-      if (!goesOn()) return refusal.kind;
-    }
   }
 }

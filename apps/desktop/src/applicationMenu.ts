@@ -84,6 +84,44 @@ export function chordAccelerator(chord: string | undefined): string | undefined 
   ].join("+");
 }
 
+export type WorktreeMenu =
+  | { readonly kind: "bundled"; readonly select: () => void }
+  | {
+      readonly kind: "preview";
+      readonly name: string;
+      readonly newBuild: boolean;
+      readonly reload: () => void;
+      readonly restore: () => void;
+    };
+
+function worktreeItems(options: ApplicationMenuOptions): MenuItemConstructorOptions[] {
+  const menu = options.worktree;
+  if (menu === undefined) return [];
+  const whenActive = (run: () => void) => () => {
+    if (!options.pageIsInert?.()) run();
+  };
+  if (menu.kind === "bundled") {
+    return [
+      { label: "Preview Worktree Frontend…", click: whenActive(menu.select) },
+      { type: "separator" },
+    ];
+  }
+  return [
+    {
+      label: `Worktree Preview — ${menu.name}${menu.newBuild ? " (New build ready)" : ""}`,
+      enabled: false,
+    },
+    {
+      label: "Reload Worktree Frontend",
+      accelerator: "CmdOrCtrl+R",
+      click: whenActive(menu.reload),
+    },
+    // This escape must also work when a renderer question is stuck.
+    { label: "Restore Bundled UI", click: menu.restore },
+    { type: "separator" },
+  ];
+}
+
 function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
   const shortcuts = options.viewShortcuts ?? DEFAULT_VIEW_MENU_SHORTCUTS;
   const sidebarAccelerator = chordAccelerator(shortcuts["toggle-sidebar"]);
@@ -100,7 +138,8 @@ function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
       command("toggle-terminal", "Show or hide the terminal", terminalAccelerator),
       command("toggle-environment", "Show or hide Environment"),
       { type: "separator" },
-      ...(options.developerTools
+      ...worktreeItems(options),
+      ...(options.developerTools && options.worktree?.kind !== "preview"
         ? ([
             { role: "reload" },
             { role: "forceReload" },
@@ -112,13 +151,14 @@ function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
       { role: "zoomIn" },
       { role: "zoomOut" },
       { type: "separator" },
-      { role: "togglefullscreen" },
+      ...(options.worktree?.kind === "preview" ? [] : [{ role: "togglefullscreen" } as const]),
     ],
   };
 }
 
 export interface ApplicationMenuOptions {
   readonly appName: string;
+  readonly worktree?: WorktreeMenu;
   readonly onOpenSettings: () => void;
   /** `viaShortcut` is true only when the ⌘Q key press chose Quit. */
   readonly onQuit: (request: { readonly viaShortcut: boolean }) => void;

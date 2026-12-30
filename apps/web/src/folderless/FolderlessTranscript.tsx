@@ -104,6 +104,8 @@ import type {
 export interface EmptyConversation {
   readonly title: string;
   readonly detail: string;
+  /** Questions to start from. Pressing one writes it in the message box and never sends it. */
+  readonly examples?: ReadonlyArray<string>;
 }
 
 const NEW_CONVERSATION: EmptyConversation = {
@@ -114,6 +116,8 @@ const NEW_CONVERSATION: EmptyConversation = {
 export interface FolderlessTranscriptProps {
   readonly readOnly?: boolean;
   readonly emptyConversation?: EmptyConversation;
+  /** Puts an example question in the message box. Without it no example is offered. */
+  readonly onUseExample?: ((question: string) => void) | undefined;
   /** A sent attachment's bytes, through the thread's own attachment route. */
   readonly readAttachment?: (attachment: FolderlessAttachment) => Promise<Blob>;
   readonly readAttachmentThumbnail?: (attachment: FolderlessAttachment) => Promise<Blob>;
@@ -243,7 +247,13 @@ function AttemptFailureNotice(props: { readonly attempt: FolderlessAttempt }) {
     if (code !== undefined && seen.current === undefined) setAnnounce(true);
     seen.current = code;
   }, [code]);
-  if (failure === undefined) return null;
+  if (failure === undefined) {
+    return props.attempt.outcome === "failed" ? (
+      <p className="conversation-transcript__failure">
+        This reply failed, and no reason was given. Try again, or send a new message.
+      </p>
+    ) : null;
+  }
   return (
     <p
       className="conversation-transcript__failure"
@@ -534,6 +544,27 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
           {props.readOnly === true ? null : <p>{empty.detail}</p>}
+          {props.readOnly === true || props.onUseExample === undefined
+            ? null
+            : empty.examples?.map((question) => (
+                <OctantButton
+                  key={question}
+                  onClick={(event) => {
+                    // The question is a start to write on, so the keyboard goes to the
+                    // message box first and the caret then follows the words in.
+                    event.currentTarget
+                      .closest(".conversation-workspace")
+                      ?.querySelector<HTMLElement>('[role="textbox"]')
+                      ?.focus();
+                    props.onUseExample?.(question);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {question}
+                </OctantButton>
+              ))}
           <ResultSourceNotice
             key={String(props.view.thread.id)}
             missing
@@ -891,6 +922,9 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                       )}
                       providerGroups={props.providerGroups}
                       citations={citationsByAttempt.get(String(attempt.id)) ?? NO_CITATIONS}
+                      superseded={turn.attempts
+                        .slice(index + 1)
+                        .some((later) => later.outcome !== "cancelled")}
                       tailAttempt={
                         detached === undefined &&
                         String(turn.id) === String(turns.at(-1)?.id) &&
@@ -1276,6 +1310,8 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   readonly providerGroups: FolderlessTranscriptProps["providerGroups"];
   /** This attempt is the conversation's tail — the only stop a resume can continue. */
   readonly tailAttempt: boolean;
+  /** The same turn was tried again after this attempt. */
+  readonly superseded: boolean;
   readonly threadUsageResume: FolderlessThreadView["thread"]["usageResume"];
   /** Drawn under the call that made them, before the words that follow: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
@@ -1342,10 +1378,12 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.
+  // An attempt that was already tried again offers nothing: its newer one does.
   const canRetry =
-    props.attempt.outcome === "failed" ||
-    props.attempt.outcome === "interrupted" ||
-    (props.attempt.outcome === "waiting" && usageLimit !== undefined && !props.tailAttempt);
+    !props.superseded &&
+    (props.attempt.outcome === "failed" ||
+      props.attempt.outcome === "interrupted" ||
+      (props.attempt.outcome === "waiting" && usageLimit !== undefined && !props.tailAttempt));
   // A completed attempt may run again: the person is asking for a different
   // answer to the same prompt. The server decides whether the turn may.
   const canRegenerate = props.attempt.outcome === "completed" && props.onRetryAttempt !== undefined;
@@ -1501,9 +1539,6 @@ const AttemptBlock = memo(function AttemptBlock(props: {
               : { usageResume: props.threadUsageResume })}
           />
         )}
-        {props.attempt.outcome === "failed" || props.attempt.failure !== undefined ? (
-          <SupportReferenceControl reference={String(props.attempt.id)} />
-        ) : null}
         {props.citations.length > 0 ? <CitationList citations={props.citations} /> : null}
         {/* A viewer who cannot answer reads the question here; one who can
             answers it in the card docked above the composer. */}
@@ -1525,20 +1560,29 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           : props.attempt.answeredQuestions!.map((question) => (
               <AnsweredQuestionRow key={question.requestId} question={question} />
             ))}
-        {canRetry && props.onRetryAttempt !== undefined ? (
-          <OctantButton
-            onClick={() => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Retry{" "}
-            {usageLimit === undefined
-              ? turnOutcomeWord(props.attempt.outcome).toLowerCase()
-              : "limited"}{" "}
-            response
-          </OctantButton>
-        ) : null}
+        <AttemptWaysOn
+          retry={
+            canRetry && props.onRetryAttempt !== undefined ? (
+              <OctantButton
+                onClick={() => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Retry{" "}
+                {usageLimit === undefined
+                  ? turnOutcomeWord(props.attempt.outcome).toLowerCase()
+                  : "limited"}{" "}
+                response
+              </OctantButton>
+            ) : null
+          }
+          supportReference={
+            props.attempt.outcome === "failed" || props.attempt.failure !== undefined
+              ? String(props.attempt.id)
+              : undefined
+          }
+        />
         <TurnLiveLine
           outcome={props.attempt.outcome}
           held={held}
@@ -1685,19 +1729,28 @@ function QuoteableAssistantBody(props: {
 }
 
 /** A failed answer's reference, to give to whoever helps; its value says nothing to the person. */
-function SupportReferenceControl({ reference }: { readonly reference: string }) {
+/** What to do about an attempt that did not finish, in one row: try again first. */
+function AttemptWaysOn(props: {
+  readonly retry: ReactNode;
+  readonly supportReference: string | undefined;
+}) {
+  const { retry, supportReference } = props;
+  if (retry === null && supportReference === undefined) return null;
   return (
-    <div className="conversation-transcript__support-reference">
-      <OctantButton
-        onClick={() => {
-          void navigator.clipboard?.writeText(reference);
-        }}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        Copy support reference
-      </OctantButton>
+    <div className="conversation-transcript__ways-on">
+      {retry}
+      {supportReference === undefined ? null : (
+        <OctantButton
+          onClick={() => {
+            void navigator.clipboard?.writeText(supportReference);
+          }}
+          size="sm"
+          type="button"
+          variant={retry === null ? "secondary" : "ghost"}
+        >
+          Copy support reference
+        </OctantButton>
+      )}
     </div>
   );
 }

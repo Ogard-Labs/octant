@@ -1,7 +1,12 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeCheckoutId, CodeTestRunId } from "@octant/contracts/checkout-threads";
-import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
+import type {
+  CodeOperationId,
+  CodeOperationResult,
+  CodeRepositoryTestStatus,
+  CodeRepositoryTestWait,
+} from "@octant/contracts/code-operations";
 import type {
   CodeRepositoryTestConcern,
   CodeRepositoryTestDefinition,
@@ -14,6 +19,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { StatusMark } from "../ui/StatusMark";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import {
@@ -33,16 +39,34 @@ type TestResult = Extract<CodeOperationResult, { readonly kind: "repository-test
  * `running` is the submitted run the host is executing. `cancelling` is a
  * cancellation the pane is waiting on; the run itself still owns the verdict,
  * so the pane keeps the run's identity until its own call settles.
+ *
+ * `followed` is a run this pane has no open call for: it was started before the
+ * pane opened, or the call was lost. The host's status ends that one.
  */
 type ActiveTestRun = {
-  readonly operationId: CodeOperationId;
   readonly testRunId: CodeTestRunId;
   readonly definitionName: string;
   readonly state: "approval" | "running" | "cancelling";
+  readonly followed?: true;
+  /** What holds the command that has not started yet, as the host says it. */
+  readonly waitingFor?: CodeRepositoryTestWait;
 };
 
+/** How often the host is asked what a run is doing, while one is going. */
+const STATUS_INTERVAL_MS = 1_000;
+/** The first looks come closer together, so a run that must wait says so at once. */
+const FIRST_STATUS_MS = 250;
+const FIRST_LOOKS = 4;
+/** Looks at a run the host no longer holds, while its result is being written. */
+const ENDED_LOOKS = 5;
+
 export interface CodeTestPaneProps {
-  readonly client: Pick<CheckoutThreadClient, "executeOperation" | "operationContent">;
+  /** The run the host was already on when the pane opened. */
+  readonly active?: CodeRepositoryTestStatus["active"];
+  readonly client: Pick<
+    CheckoutThreadClient,
+    "executeOperation" | "operationContent" | "readTestStatus"
+  >;
   readonly createOperationId: () => CodeOperationId;
   readonly createTestRunId: () => CodeTestRunId;
   readonly definitions: ReadonlyArray<CodeRepositoryTestDefinition>;
@@ -50,6 +74,8 @@ export interface CodeTestPaneProps {
   /** The checkout's folder by name, so a test that runs at its top says where. */
   readonly folderName?: string;
   readonly onOpenModeMenu?: () => void;
+  /** Opens Settings where this computer's limits on new work, and the pause, are. */
+  readonly onOpenResourceSettings?: () => void;
   /** Opens a failure's file, named from the checkout's top. */
   readonly onOpenFile?: (relativePath: string) => void;
   /** Adds a request about one failure to the thread's unsent message, which the person sends. */
@@ -93,6 +119,90 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     return () => void (active = false);
   }, [props.client, props.scope.threadId, result]);
 
+  const { client, definitions } = props;
+  const { checkoutId, threadId } = props.scope;
+  const reported = props.active;
+  useEffect(() => {
+    if (reported === undefined || activeRunRef.current !== undefined) return;
+    const definition = definitions.find((candidate) => candidate.id === reported.definitionId);
+    if (definition !== undefined) setSelectedId(definition.id);
+    const found: ActiveTestRun = {
+      testRunId: reported.testRunId,
+      definitionName: definition?.name ?? "test",
+      state: "running",
+      followed: true,
+      ...(reported.waitingFor === undefined ? {} : { waitingFor: reported.waitingFor }),
+    };
+    activeRunRef.current = found;
+    setActiveRun(found);
+  }, [definitions, reported]);
+
+  // While a run is going the host says whether its command has started, and
+  // what holds it when it has not. A read that fails says nothing about the
+  // run, so the last words stand until the next one.
+  const followedRunId =
+    activeRun === undefined || activeRun.state === "approval" ? undefined : activeRun.testRunId;
+  useEffect(() => {
+    if (followedRunId === undefined || client.readTestStatus === undefined) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let endedLooks = 0;
+    let looks = 0;
+    const look = async () => {
+      looks += 1;
+      try {
+        const status = await client.readTestStatus?.(threadId, checkoutId, controller.signal);
+        const current = activeRunRef.current;
+        if (controller.signal.aborted || current?.testRunId !== followedRunId) return;
+        if (status?.active?.testRunId === followedRunId) {
+          endedLooks = 0;
+          const { waitingFor } = status.active;
+          if (waitingFor !== current.waitingFor) {
+            const { waitingFor: _before, ...rest } = current;
+            const next = waitingFor === undefined ? rest : { ...rest, waitingFor };
+            activeRunRef.current = next;
+            setActiveRun(next);
+          }
+        } else if (current.followed === true) {
+          endedLooks += 1;
+          const finished = status?.result?.testRunId === followedRunId ? status.result : undefined;
+          if (finished !== undefined || endedLooks >= ENDED_LOOKS) {
+            activeRunRef.current = undefined;
+            setActiveRun(undefined);
+            if (finished !== undefined) setResult(finished);
+            else setFailure("The test's result could not be read. Run it again.");
+            return;
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      timer = setTimeout(
+        () => void look(),
+        looks < FIRST_LOOKS ? FIRST_STATUS_MS : STATUS_INTERVAL_MS,
+      );
+    };
+    timer = setTimeout(() => void look(), FIRST_STATUS_MS);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [checkoutId, client, followedRunId, threadId]);
+
+  /** Keeps to a run the host still has when its own call was lost, as over a dropped connection. */
+  const followLostRun = async (run: ActiveTestRun): Promise<boolean> => {
+    try {
+      const status = await client.readTestStatus?.(threadId, checkoutId);
+      const current = activeRunRef.current;
+      if (status?.active?.testRunId !== run.testRunId || current?.testRunId !== run.testRunId)
+        return false;
+      beginRun({ ...current, followed: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const beginRun = (run: ActiveTestRun): void => {
     activeRunRef.current = run;
     setActiveRun(run);
@@ -116,7 +226,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     } as const;
     setFailure(undefined);
     if (decidesCodeEffectsByApproval(props.executionPolicy)) {
-      beginRun({ operationId, testRunId, definitionName: selected.name, state: "approval" });
+      beginRun({ testRunId, definitionName: selected.name, state: "approval" });
       let approved = false;
       try {
         approved = (await props.requestApproval?.({ command })) === true;
@@ -130,16 +240,21 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         return;
       }
     }
-    beginRun({ operationId, testRunId, definitionName: selected.name, state: "running" });
+    const submitted: ActiveTestRun = {
+      testRunId,
+      definitionName: selected.name,
+      state: "running",
+    };
+    beginRun(submitted);
     try {
       const next = await props.client.executeOperation(command);
       if (next.kind === "repository-test-state") setResult(next);
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
+      if (await followLostRun(submitted)) return;
       setFailure("Repository test command failed. Reconnect and retry.");
-    } finally {
-      endRun();
     }
+    endRun();
   };
 
   const cancel = async () => {
@@ -158,12 +273,12 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     // Entering the cancelling phase before the approval prompt keeps a second
     // click from raising a second cancellation; a refusal puts the run back.
     beginRun({ ...current, state: "cancelling" });
-    const isStillThisRun = () => activeRunRef.current?.operationId === current.operationId;
+    const isStillThisRun = () => activeRunRef.current?.testRunId === current.testRunId;
     const resumeRunning = () => {
       const after = activeRunRef.current;
       if (
         after !== undefined &&
-        after.operationId === current.operationId &&
+        after.testRunId === current.testRunId &&
         after.state === "cancelling"
       ) {
         beginRun({ ...after, state: "running" });
@@ -258,22 +373,25 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   }
   const reading =
     activeRun !== undefined || evidence === undefined ? undefined : readTestOutput(evidence);
+  // A run stopped before it printed anything keeps an empty output, which is
+  // nothing to show rather than an empty box.
+  const printed =
+    activeRun !== undefined || evidence === undefined || evidence.trim() === ""
+      ? undefined
+      : withoutLeadingBlankLines(evidence);
   const passedWhole = result?.state === "completed" && result.verdict === "passed";
   // The host's verdict decides a run. A suite that never loaded, or a run that
   // was stopped, is in no count, so the counts alone would call it a pass.
   const countsSayAll = result === undefined || countsSayOutcome(result, reading);
-  const place =
-    selected === undefined
-      ? undefined
-      : `${selected.argv.join(" ")} in ${runFolder(selected.cwd, props.folderName)}`;
+  const mark = activeRun === undefined ? outcomeMark(result) : undefined;
   return (
     <section aria-label="Repository tests" className="code-delivery-pane code-test-pane">
       <h2 className="visually-hidden">Repository tests</h2>
       <div className="tool-pane code-test-pane__body">
         <ToolHead
-          {...(activeRun === undefined && passedWhole
-            ? { lead: <StatusMark state={{ glyph: "check", tone: "positive" }} /> }
-            : {})}
+          {...(mark === undefined
+            ? {}
+            : { lead: <StatusMark className="code-test-pane__mark" state={mark} /> })}
           actions={
             selected === undefined ? undefined : (
               <>
@@ -294,10 +412,12 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           }
           live
           note={
-            <>
-              {place}
-              {reading?.duration === undefined ? null : `, ${reading.duration}`}
-            </>
+            selected === undefined ? undefined : (
+              <>
+                {ranLine(selected, props.folderName)}
+                {reading?.duration === undefined ? null : ` · ${reading.duration}`}
+              </>
+            )
           }
           title={headline(activeRun, result, reading, selected)}
         />
@@ -315,6 +435,21 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 variant="outline"
               >
                 Change access
+              </OctantButton>
+            )}
+          </div>
+        )}
+        {activeRun?.waitingFor === undefined || activeRun.state === "cancelling" ? null : (
+          <div className="code-test-pane__waiting">
+            <p>{waitingCopy(activeRun.waitingFor)}</p>
+            {props.onOpenResourceSettings === undefined ? null : (
+              <OctantButton
+                onClick={props.onOpenResourceSettings}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Open Settings
               </OctantButton>
             )}
           </div>
@@ -381,6 +516,26 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             </ul>
           </ToolPart>
         )}
+        {/* A runner that prints its tests and not its files is listed by test. */}
+        {reading === undefined ||
+        reading.passedFiles.length > 0 ||
+        reading.passedTests.length === 0 ? null : (
+          <ToolPart count={reading.passed} label="Passed">
+            <ul className="tool-rows">
+              {reading.passedTests.map((test, index) => (
+                <li className="tool-row" key={`${String(index)}:${test.name}`}>
+                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <span className="tool-row__name" title={test.name}>
+                    {test.name}
+                  </span>
+                  {test.duration === undefined ? null : (
+                    <span className="tool-row__meta">{test.duration}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </ToolPart>
+        )}
         {selected === undefined || selected.artifactPaths.length === 0 ? null : (
           <ToolPart label="Artifacts">
             <ul className="tool-rows">
@@ -392,15 +547,15 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             </ul>
           </ToolPart>
         )}
-        {activeRun !== undefined || evidence === undefined ? null : reading === undefined ? (
-          <pre className="tool-well">{withoutLeadingBlankLines(evidence)}</pre>
+        {printed === undefined ? null : reading === undefined ? (
+          <pre className="tool-well">{printed}</pre>
         ) : (
           <TestOutput
             open={
               reading.failed > reading.failures.length || (!passedWhole && reading.failed === 0)
             }
           >
-            {withoutLeadingBlankLines(evidence)}
+            {printed}
           </TestOutput>
         )}
       </div>
@@ -457,9 +612,12 @@ function headline(
   selected: CodeRepositoryTestDefinition | undefined,
 ): string {
   if (activeRun !== undefined) {
-    return activeRun.state === "approval"
-      ? `Waiting for approval to run ${activeRun.definitionName}…`
-      : `${activeRun.state === "cancelling" ? "Cancelling" : "Running"} ${activeRun.definitionName}…`;
+    if (activeRun.state === "approval")
+      return `Waiting for approval to run ${activeRun.definitionName}…`;
+    if (activeRun.state === "cancelling") return `Cancelling ${activeRun.definitionName}…`;
+    return activeRun.waitingFor === undefined
+      ? `Running ${activeRun.definitionName}…`
+      : `Waiting to start ${activeRun.definitionName}`;
   }
   if (result === undefined)
     return selected === undefined ? "Tests" : definitionLabel(selected.name);
@@ -473,6 +631,50 @@ function headline(
     return parts.filter((part) => part !== undefined).join(", ");
   }
   return resultLabel(result);
+}
+
+/** What the run came to as a mark, for an ending that is a pass or a failure. */
+function outcomeMark(
+  result: TestResult | undefined,
+): Pick<StatusPresentation, "glyph" | "tone"> | undefined {
+  if (result?.state === "failed") return { glyph: "x-circle", tone: "negative" };
+  if (result?.state !== "completed") return undefined;
+  if (result.verdict === "passed") return { glyph: "check", tone: "positive" };
+  return result.verdict === "failed" ? { glyph: "x-circle", tone: "negative" } : undefined;
+}
+
+/** The command and, where it says something, the folder it ran in. */
+function ranLine(definition: CodeRepositoryTestDefinition, folderName: string | undefined): string {
+  const command = definition.argv.join(" ");
+  const atTop = definition.cwd.replace(/^\.\/?/, "").replace(/\/$/, "") === "";
+  return atTop && folderName === undefined
+    ? command
+    : `${command} in ${runFolder(definition.cwd, folderName)}`;
+}
+
+/** Why the test has not started, and that it needs nothing more to start. */
+function waitingCopy(waitingFor: CodeRepositoryTestWait): string {
+  switch (waitingFor) {
+    case "paused":
+      return "New work is paused on this computer. The test starts by itself when you press Resume in Settings › This computer.";
+    case "computer-busy":
+      return "This computer is busy, and other apps count too. The test starts by itself when there is room. The limit is in Settings › This computer.";
+    case "low-memory":
+      return "This computer is low on memory, and other apps count too. The test starts by itself when there is room. The limit is in Settings › This computer.";
+    case "other-commands":
+      return "Other commands are running first. The test starts by itself when one of them finishes. How many may run at once is in Settings › This computer.";
+  }
+}
+
+/** The same reasons, said of a run that ended while it waited. */
+function neverStartedCopy(waitingFor: CodeRepositoryTestWait): string {
+  const held: Record<CodeRepositoryTestWait, string> = {
+    paused: "new work was paused in Settings › This computer",
+    "computer-busy": "this computer was busy",
+    "low-memory": "this computer was low on memory",
+    "other-commands": "other commands were running first",
+  };
+  return `The test never started: ${held[waitingFor]}. Run it again when you are ready.`;
 }
 
 /** Whether the counted tests already show how the run ended: passed, or with a failure named. */
@@ -607,6 +809,7 @@ function definitionLabel(name: string): string {
 
 function resultLabel(result: TestResult | undefined): string {
   if (result === undefined) return "Not run";
+  if (result.neverStarted !== undefined) return "Not started";
   if (result.state === "completed")
     return result.verdict.slice(0, 1).toUpperCase() + result.verdict.slice(1);
   return result.state.slice(0, 1).toUpperCase() + result.state.slice(1);
@@ -618,6 +821,7 @@ function resultLabel(result: TestResult | undefined): string {
  * inconclusive one all need different words to be distinguishable.
  */
 function outcomeCopy(result: TestResult): string {
+  if (result.neverStarted !== undefined) return neverStartedCopy(result.neverStarted);
   switch (result.state) {
     case "completed":
       switch (result.verdict) {

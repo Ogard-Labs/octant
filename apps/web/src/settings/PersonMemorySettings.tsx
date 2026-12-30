@@ -209,7 +209,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           {entries.length === 0 ? (
             <SettingsEmptyRow>
               {settings.enabled
-                ? "Nothing is remembered yet."
+                ? "Nothing yet. Notes come after threads finish, when one said something worth keeping."
                 : "Memory is off, so nothing is learned from your threads."}
             </SettingsEmptyRow>
           ) : (

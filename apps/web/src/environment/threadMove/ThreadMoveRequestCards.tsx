@@ -9,10 +9,13 @@ import type {
   ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
 import { accessLevelName } from "@octant/domain/access-level-names";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../../ui/base/OctantApprovalCard";
+import { INLINE_MOVE_EVENT } from "../../shell/environmentCardHost";
 import { useThreadMovePrompt } from "./ThreadMovePromptScope";
+
+const InlineMoveCard = lazy(() => import("./InlineMoveCard"));
 
 /**
  * A thread's computer-link card above its composer: the agent's request to
@@ -72,60 +75,80 @@ export function ThreadMoveRequestCards(props: {
     await reload();
   };
 
+  const open = prompt?.transfer?.openInline;
+  useEffect(() => {
+    if (!open || !props.onReviewMove) return;
+    const ask = (event: Event) => {
+      if (event.defaultPrevented || !(event instanceof CustomEvent) || event.detail !== threadId)
+        return;
+      event.preventDefault();
+      if (!prompt?.transfer?.inline) open();
+    };
+    window.addEventListener(INLINE_MOVE_EVENT, ask);
+    return () => window.removeEventListener(INLINE_MOVE_EVENT, ask);
+  }, [open, props.onReviewMove, prompt?.transfer?.inline, threadId]);
+
   const link = read?.link;
   const move = read?.move;
-  if (!move && !link) return null;
+  const inline = prompt?.transfer?.inline ? (
+    <Suspense fallback={null}>
+      <InlineMoveCard mode={mode} computers={prompt.computers} transfer={prompt.transfer} />
+    </Suspense>
+  ) : null;
+  if (!inline && !move && !link) return null;
   const reviewMove = () => {
     if (move?.destination && prompt)
       prompt.review({
         target: { memberId: move.destination },
         continuing: move.suggestContinuation === true,
       });
+    else if (prompt?.transfer?.openInline) prompt.transfer.openInline();
     else props.onReviewMove?.();
   };
   return (
     <>
-      {move && (
-        <OctantApprovalCard
-          kind="proposal"
-          label="Move a thread"
-          summary={`Move this thread to ${move.name ?? "another computer"}${move.suggestContinuation ? " and continue" : ""}?`}
-          detail={
-            move.destination
-              ? "Finish or stop this turn, then review the move in Environment. Nothing moves until you confirm."
-              : "Finish or stop this turn, then choose a computer in Environment. You’ll review the move before anything leaves here."
-          }
-          context={
-            <AskWell
-              label={move.fromDevice ? "Requested on a paired device" : "Why the agent asks"}
-              text={move.reason}
-            />
-          }
-          error={error}
-          actions={
-            <>
-              <AskAnswer
-                disabled={busy}
-                tone="way-out"
-                onClick={() =>
-                  void answer({
-                    kind: "dismiss-move",
-                    thread: props.thread,
-                    requestId: move.requestId,
-                  })
-                }
-              >
-                Keep here
-              </AskAnswer>
-              {props.onReviewMove && (
-                <AskAnswer disabled={busy} tone="proceed" onClick={reviewMove}>
-                  Review move
+      {inline ??
+        (move && (
+          <OctantApprovalCard
+            kind="proposal"
+            label="Move a thread"
+            summary={`Move this thread to ${move.name ?? "another computer"}${move.suggestContinuation ? " and continue" : ""}?`}
+            detail={
+              move.destination
+                ? "Finish or stop this turn, then review the move here. Nothing moves until you confirm."
+                : "Finish or stop this turn, then choose a computer here. You’ll review the move before anything leaves here."
+            }
+            context={
+              <AskWell
+                label={move.fromDevice ? "Requested on a paired device" : "Why the agent asks"}
+                text={move.reason}
+              />
+            }
+            error={error}
+            actions={
+              <>
+                <AskAnswer
+                  disabled={busy}
+                  tone="way-out"
+                  onClick={() =>
+                    void answer({
+                      kind: "dismiss-move",
+                      thread: props.thread,
+                      requestId: move.requestId,
+                    })
+                  }
+                >
+                  Keep here
                 </AskAnswer>
-              )}
-            </>
-          }
-        />
-      )}
+                {props.onReviewMove && (
+                  <AskAnswer disabled={busy} tone="proceed" onClick={reviewMove}>
+                    Review move
+                  </AskAnswer>
+                )}
+              </>
+            }
+          />
+        ))}
       {link && (
         <OctantApprovalCard
           actions={

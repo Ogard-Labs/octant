@@ -125,6 +125,11 @@ export interface CanvasDesignRunGrant {
    */
   readonly sharedAssets?: ReadonlyArray<CanvasDesignAssetResolution>;
   /**
+   * The fonts a shared artifact's design carries, resolved from the share's
+   * own enclosed pieces and bundled faces.
+   */
+  readonly sharedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  /**
    * The values of the tables and sheets the design reads, taken when the
    * ticket was issued from the same version (or snapshot) the reader was
    * allowed to read. The page holds them and asks for nothing more.

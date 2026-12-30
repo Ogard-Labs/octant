@@ -313,7 +313,7 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
     },
     {
       id: "fold-by",
-      label: "Wait only for deliveries with the same",
+      label: "Group deliveries by this field",
       required: false,
       placeholder: "body.pull_request.number",
     },
@@ -325,7 +325,7 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
     },
     {
       id: "replay-key",
-      label: "Skip repeats within seven days, told apart by",
+      label: "Skip repeats for seven days, by this value",
       required: false,
       placeholder: "{{body.id}}",
     },
@@ -1472,7 +1472,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-octant-connect-signed-out",
     render: () => <OctantConnectScene state="signed-out" />,
-    settled: drawn('[data-setting-id="connect-email"]'),
+    settled: drawn('[data-setting-id="connect-address"]'),
   },
   {
     id: "settings-octant-connect-terms",

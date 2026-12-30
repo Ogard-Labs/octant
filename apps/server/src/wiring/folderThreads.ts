@@ -253,6 +253,7 @@ import {
 } from "../folder/folderBoardService";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createThreadFolderTools } from "../threadFolders/threadFolderTools";
+import { createConnectorsAgentTools } from "../extensions/connectorsAgentTools";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
@@ -442,6 +443,9 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "verifyModelToolsOnFirstUse"
     | "resolveSelectedExtensions"
     | "pinnedExtensionIds"
+    | "suppressedExtensionIds"
+    | "readThreadMcpDiagnostics"
+    | "connectorOfferProposals"
     | "newThreadOfferIds"
   > &
   Pick<
@@ -590,6 +594,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     resolveCanvasWorkspace,
     resolveSelectedExtensions,
     pinnedExtensionIds,
+    suppressedExtensionIds,
+    readThreadMcpDiagnostics,
+    connectorOfferProposals,
     roots,
     routeCheckoutThreadService,
     runningFolderTurns,
@@ -1554,6 +1561,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       contextHarness,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
       spendCeiling,
       onTurnRequested: (threadId) => folderThreadService.noteTurnRequested(threadId),
       onReportAdmitted: (threadId) => folderThreadService.noteReportAdmitted(threadId),
@@ -2479,6 +2487,29 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         // names it anyway is refused by name; a restricted device sees neither.
         const workflowsHostRun =
           input.routineRun !== undefined || isRoutineHostScope(input.windowId);
+        const connectorsTools = createConnectorsAgentTools({
+          windowId: input.windowId,
+          mode: THREAD_ROUTE.folder,
+          threadId: String(input.thread.id),
+          projectId: String(input.thread.projectId),
+          isHostRun: workflowsHostRun,
+          isRestrictedDevice: isRestrictedDeviceScope(input.windowId),
+          inspectThread: () =>
+            readThreadMcpDiagnostics(
+              { mode: THREAD_ROUTE.folder, threadId: String(input.thread.id) },
+              { actsAsHostPerson: false },
+            ),
+          proposals: connectorOfferProposals,
+          inPlan: () => runningLevel().posture === "plan",
+          fullAccess: () =>
+            runningFolderTurns.get(String(input.thread.id))?.access === "full-access",
+          allowed: () =>
+            turnScopeCurrent(input.windowId, {
+              registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+              isPairedDeviceScope,
+              isRestrictedDeviceScope,
+            }),
+        });
         const workflowScopeCurrent = (windowId: typeof input.windowId) =>
           turnScopeCurrent(windowId, {
             registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
@@ -2655,6 +2686,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           terminalTools === undefined &&
           planProposalTools === undefined &&
           threadFolderTools === undefined &&
+          connectorsTools === undefined &&
           native === undefined &&
           browser === undefined &&
           sideTaskTools === undefined &&
@@ -2696,6 +2728,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               terminalTools,
               planProposalTools,
               threadFolderTools,
+              connectorsTools,
               workflowOutputTools,
               documentTools,
               workflowTools,

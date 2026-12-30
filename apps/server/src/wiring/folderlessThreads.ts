@@ -116,6 +116,10 @@ import { supportsConversationInput } from "./conversationInputs";
 import { providerToolCallPauseLimitMs, stalledTurnLimitMs } from "../providers/turnBudget";
 import { requireJournalHydration } from "../persistence/journalHydration";
 import {
+  readExtensionInstallInfo,
+  readThreadCreatedSequence,
+} from "../persistence/extensionProjection";
+import {
   makeConfiguredAccountSessionCarrier,
   makeConfiguredProviderDriver,
   type ProvidersWiring,
@@ -1001,6 +1005,11 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         toolExecution:
           options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
         connectorOff: deps.connectorOff,
+        extensionInstallInfo: (extensionId) =>
+          readExtensionInstallInfo(persistence.connection, extensionId),
+        threadCreatedSequence: (threadId) =>
+          readThreadCreatedSequence(persistence.connection, threadId),
+        inspectScope: (scope, targets) => agentPluginMcpSessionManager.inspectScope(scope, targets),
       }),
     });
     const projectMentionLabel = (projectId: string) =>

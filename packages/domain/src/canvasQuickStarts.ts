@@ -85,6 +85,9 @@ const SLIDE_STYLES = [
  */
 export const CANVAS_DOCUMENT_STARTER_TEXT = "Start writing here.";
 
+/** The words on a recipe board's one note, a hint until someone writes over them. */
+export const CANVAS_BOARD_STARTER_TEXT = "Write the first idea here, or add a note.";
+
 /**
  * The blocks a quick start opens with. A document is one line to write over,
  * under the title the page itself draws, a sheet is an empty grid named for the Canvas, and a

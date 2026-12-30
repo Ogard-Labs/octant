@@ -952,7 +952,7 @@ describe("extended routine proposals and management", () => {
       "Only when: body.pull_request.merged is present",
       "Wait and start one run for all that come within: 1 second",
       "Skip deliveries older than: 60 minutes",
-      "Skip repeats within seven days, told apart by: {{body.pull_request.number}}",
+      "Skip repeats for seven days, by this value: {{body.pull_request.number}}",
       "Taken away:",
       'Only when: body.action is "opened"',
     ]);
@@ -1002,7 +1002,7 @@ describe("extended routine proposals and management", () => {
     expect(shown.at(-1)?.split("\n").slice(1)).toEqual([
       "Which deliveries start a run changes.",
       "New:",
-      "Skip repeats within seven days, told apart by: {{body.id}}",
+      "Skip repeats for seven days, by this value: {{body.id}}",
       "32 other rules stay as they are.",
     ]);
     // Too much to show whole: the way out is the person's own form.

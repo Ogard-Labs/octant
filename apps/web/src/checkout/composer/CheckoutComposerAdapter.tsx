@@ -718,6 +718,13 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
       (preferredRemote.status === "selected"
         ? preferredRemote.remoteName
         : (props.remoteName ?? "origin")));
+  const [worktreeRefs, setWorktreeRefs] = useState<ReadonlyArray<CodeWorktreeRef>>();
+  const checkoutBranch = useMemo(() => {
+    const current =
+      worktreeRefs?.find((ref) => ref.isCurrent === true && ref.kind === "local") ??
+      worktreeRefs?.find((ref) => ref.isCurrent === true);
+    return current === undefined ? undefined : String(current.name);
+  }, [worktreeRefs]);
   /**
    * The base branch as a value, not a guess.
    *
@@ -725,7 +732,13 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
    * for itself what to show. The strip says "Default branch" and the source
    * preview waits for a branch.
    */
-  const resolvedBaseBranch = withoutGit || baseBranch.trim() === "" ? undefined : baseBranch.trim();
+  const pickedBaseBranch = withoutGit || baseBranch.trim() === "" ? undefined : baseBranch.trim();
+  // A branch picked for a new worktree waits there: a thread in this checkout
+  // runs on the branch the folder is on.
+  const resolvedBaseBranch =
+    workspace === "current-checkout" && !isServer && checkoutBranch !== undefined
+      ? checkoutBranch
+      : pickedBaseBranch;
   /**
    * The contract requires a non-empty branch, so a host that cannot list refs
    * still needs one. This is the only place a name is assumed rather than
@@ -839,7 +852,6 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
 
   // Server-authoritative ref catalog for the branch selector, fetched lazily
   // the first time the selector opens.
-  const [worktreeRefs, setWorktreeRefs] = useState<ReadonlyArray<CodeWorktreeRef>>();
   const [refsLoading, setRefsLoading] = useState(false);
   const projectId = props.projectId;
   const execute = props.execute;
@@ -958,12 +970,8 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   }, [loadWorktreeRefs, projectId]);
   useEffect(() => {
     if (baseBranchChosen.current || worktreeRefs === undefined) return;
-    const current =
-      worktreeRefs.find((ref) => ref.isCurrent === true && ref.kind === "local") ??
-      worktreeRefs.find((ref) => ref.isCurrent === true);
-    if (current === undefined) return;
-    setBaseBranch(String(current.name));
-  }, [worktreeRefs]);
+    if (checkoutBranch !== undefined) setBaseBranch(checkoutBranch);
+  }, [checkoutBranch, worktreeRefs]);
   const handleSelectRef = useCallback(
     (ref: CodeWorktreeRef) => {
       baseBranchChosen.current = true;
@@ -1462,7 +1470,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
       plainFolder,
       worktreeFromDefault,
       baseRepository,
-      baseBranch,
+      resolvedBaseBranch,
       worktreeBranch,
       startFromOrigin,
       resolvedWorktreeRemote,
@@ -1629,7 +1637,8 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
           {...(props.startFromOpen === true ? { startOpen: true } : {})}
           baseBranchPicker={branchPicker}
           sourceControl={sourceControl}
-          branch={resolvedBaseBranch ?? "Default branch"}
+          branch={pickedBaseBranch ?? "Default branch"}
+          checkoutBranch={isServer || withoutGit ? undefined : checkoutBranch}
           onWorkspaceChange={setWorkspaceOverride}
           worktreeBranch={worktreeBranch}
           branchNameControl={

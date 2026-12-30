@@ -24,9 +24,12 @@ export const MB = 1024 * 1024;
 export const GB = 1024 * MB;
 
 /** What an account has a number for, by the word that whoever runs the service types. */
-export const ALLOWANCE_NUMBERS = ["room", "links", "link-days"] as const;
+export const ALLOWANCE_NUMBERS = ["room", "people", "links", "link-days"] as const;
 export type AllowanceNumber = (typeof ALLOWANCE_NUMBERS)[number];
-/** Bytes of room, public links that are live at once, and days that one may last. Infinity is no limit. */
+/**
+ * Bytes of room, others that it shares with at once, public links that are live
+ * at once, and days that one may last. Infinity is no limit.
+ */
 export type Allowance = Readonly<Record<AllowanceNumber, number>>;
 
 /** A number that one account has instead of its plan's, through its last day where it has one. */
@@ -56,7 +59,7 @@ const PLAN_NAME_MOST = 40;
 /** Numbers to change, where one without a number is the standard's again. */
 export type AllowanceChange = ReadonlyMap<AllowanceNumber, number | undefined>;
 
-const STANDARD: Allowance = { room: GB, links: 100, "link-days": Infinity };
+const STANDARD: Allowance = { room: GB, people: Infinity, links: 100, "link-days": Infinity };
 
 /** Infinity has no form of its own in the database or in JSON. */
 const kept = (most: number): number | null => (Number.isFinite(most) ? most : null);

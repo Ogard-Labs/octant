@@ -250,7 +250,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("goes straight to the email address at the service Octant comes with, or to another server", async () => {
+  it("asks which Connect to use before either service is contacted", async () => {
     octant.address = "https://connect.octant.example";
     const { commands, hub, operations } = connectHub({
       status: connectStatus(),
@@ -264,6 +264,12 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       }),
     });
     show({ hub });
+    const cloud = await screen.findByRole("button", { name: "Octant Cloud" });
+    expect(screen.getByRole("button", { name: "Use your own Connect" })).toBeVisible();
+    expect(screen.queryByLabelText("Email address")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(operations.filter((operation) => operation !== "connect-status")).toEqual([]);
+    await userEvent.click(cloud);
     await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
     expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
     expect(screen.getByText("connect.octant.example mails you an eight-digit code.")).toBeVisible();
@@ -275,7 +281,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(
       screen.getByText(/Phone notifications still go through connect.octant.example/),
     ).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Use connect.octant.example" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use Octant Cloud" }));
     await userEvent.click(screen.getByRole("button", { name: "Send code" }));
     expect(await screen.findByText(/If ada@example.com may sign in/)).toBeVisible();
     expect(commands).toEqual([
@@ -1353,6 +1359,82 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(commands.slice(2)).toEqual([{ kind: "take-off", member: "cd".repeat(32) }]);
   });
 
+  it("keeps library and sharing take-off confirmations independent and offers forced local sign-out recovery", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [{ member: "cd".repeat(32), computer: true, acceptedAt: minutesAgo(5) }],
+      }),
+      answer: (command, status) => {
+        if (command.kind === "take-off") {
+          if (command.anyway !== true) {
+            return { status: "refused", kind: "library-last", connect: status };
+          }
+          if (command.sharesAnyway !== true) {
+            return { status: "refused", kind: "shares-unchecked", connect: status };
+          }
+          return { status: "ok", connect: status };
+        }
+        if (command.kind === "sign-out") {
+          if (command.sharesAnyway !== true) {
+            return { status: "refused", kind: "shares-incomplete", connect: status };
+          }
+          return { status: "ok", connect: connectStatus({}) };
+        }
+        return { status: "ok", connect: status };
+      },
+    });
+    show({ hub });
+
+    // Confirming the library warning sends `anyway: true` ONLY, then surfaces the separate sharing warning.
+    await userEvent.click(await screen.findByRole("button", { name: "Take off Earlier computer" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Take Earlier computer off?" })).getByRole(
+        "button",
+        { name: "Take off" },
+      ),
+    );
+    const libWarn = await screen.findByRole("dialog", {
+      name: "Take Earlier computer off anyway?",
+    });
+    await userEvent.click(within(libWarn).getByRole("button", { name: "Take off anyway" }));
+
+    // Now the separate `shares-unchecked` prompt appears with Try again + Take off anyway.
+    const shareWarn = await screen.findByRole("dialog", {
+      name: "Take Earlier computer off anyway?",
+    });
+    expect(within(shareWarn).getByRole("button", { name: "Try again" })).toBeVisible();
+    await userEvent.click(within(shareWarn).getByRole("button", { name: "Take off anyway" }));
+    await waitFor(() =>
+      expect(commands.slice(0, 3)).toEqual([
+        { kind: "take-off", member: "cd".repeat(32) },
+        { kind: "take-off", member: "cd".repeat(32), anyway: true },
+        { kind: "take-off", member: "cd".repeat(32), anyway: true, sharesAnyway: true },
+      ]),
+    );
+
+    // Local sign-out dialog discloses last-computer shares even before shares are cached,
+    // and failure offers Try again and Sign out here anyway.
+    await userEvent.click(screen.getByRole("button", { name: "Sign out…" }));
+    const signOutConfirm = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+    expect(signOutConfirm).toHaveTextContent(
+      /Any shared artifact where this is your only computer will be closed or left/,
+    );
+    await userEvent.click(within(signOutConfirm).getByRole("button", { name: "Sign out" }));
+    const recovery = await screen.findByRole("dialog", {
+      name: "Sign out without finishing shares?",
+    });
+    expect(within(recovery).getByRole("button", { name: "Try again" })).toBeVisible();
+    await userEvent.click(within(recovery).getByRole("button", { name: "Sign out here anyway" }));
+    await waitFor(() =>
+      expect(commands.slice(3)).toEqual([
+        { kind: "sign-out" },
+        { kind: "sign-out", sharesAnyway: true },
+      ]),
+    );
+  });
+
   it("says when a device it signed out may still be accepted by the others", async () => {
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
@@ -1637,6 +1719,9 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(button).toHaveAttribute("data-variant", "destructive");
     await userEvent.click(button);
     const question = await screen.findByRole("dialog", { name: "Sign everything out?" });
+    expect(question).toHaveTextContent(
+      /Any artifacts you shared with other people will be closed, and you will leave artifacts others shared with you\./,
+    );
     expect(commands).toEqual([]);
     await userEvent.click(within(question).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(commands).toEqual([{ kind: "sign-out-everywhere" }]));
@@ -1827,6 +1912,63 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub });
     expect(await screen.findByText(/signed in from the command line/)).toBeVisible();
     expect(operations).not.toContain("connect-account");
+  });
+
+  it("preserves confirmShares: false on Try again when initial sign-out omitted the share disclosure", async () => {
+    let calls = 0;
+    const signed = connectStatus({ signedIn: signedInAs() });
+    const { commands, hub } = connectHub({
+      status: signed,
+      account: () => account,
+      shares: {
+        address: CONNECT_ADDRESS,
+        takes: false,
+        lookedAt: minutesAgo(1) as never,
+        own: [],
+        others: [],
+        asks: [],
+        asked: [],
+      } as never,
+      answer: (command) => {
+        if (command.kind !== "sign-out") return { status: "ok", connect: signed };
+        calls += 1;
+        if (calls === 1) return { status: "refused", kind: "shares-unchecked", connect: signed };
+        if (calls === 2) return { status: "refused", kind: "shares-last", connect: signed };
+        return { status: "ok", connect: connectStatus() };
+      },
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out…" }));
+    const first = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+    expect(first).not.toHaveTextContent(/shared artifact/i);
+    await userEvent.click(within(first).getByRole("button", { name: "Sign out" }));
+
+    const recovery = await screen.findByRole("dialog", {
+      name: "Sign out without finishing shares?",
+    });
+    expect(commands).toEqual([{ kind: "sign-out", confirmShares: false }]);
+
+    // Clicking Try again MUST keep confirmShares: false instead of silently closing shares.
+    await userEvent.click(within(recovery).getByRole("button", { name: "Try again" }));
+    const confirmLast = await screen.findByRole("dialog", {
+      name: "Close shared artifacts and sign out?",
+    });
+    expect(screen.queryByRole("dialog", { name: "Sign out without finishing shares?" })).toBeNull();
+    expect(commands).toEqual([
+      { kind: "sign-out", confirmShares: false },
+      { kind: "sign-out", confirmShares: false },
+    ]);
+
+    await userEvent.click(
+      within(confirmLast).getByRole("button", { name: "Close shares and sign out" }),
+    );
+    await waitFor(() =>
+      expect(commands).toEqual([
+        { kind: "sign-out", confirmShares: false },
+        { kind: "sign-out", confirmShares: false },
+        { kind: "sign-out" },
+      ]),
+    );
   });
 
   it("leaves signing in to the computer itself in a paired browser", () => {

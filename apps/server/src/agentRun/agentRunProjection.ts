@@ -422,16 +422,21 @@ export class AgentRunProjection implements Projection {
 
   /**
    * Earliest start time of any working managed subagent (`queued`, `starting`,
-   * or `running`) per parent thread for the given mode. One in-memory pass.
+   * `running`, or a wait the host ends by itself) per parent thread for the
+   * given mode. One in-memory pass.
    */
-  workingChildrenSinceByParent(mode: ThreadRoute): ReadonlyMap<string, string> {
+  workingChildrenSinceByParent(
+    mode: ThreadRoute,
+    startsWithoutPerson: (run: AgentRun) => boolean = () => false,
+  ): ReadonlyMap<string, string> {
     const earliest = new Map<string, string>();
     for (const run of this.#byId.values()) {
       if (run.workspaceReceipt.mode !== mode) continue;
       if (
         run.lifecycleStatus !== "queued" &&
         run.lifecycleStatus !== "starting" &&
-        run.lifecycleStatus !== "running"
+        run.lifecycleStatus !== "running" &&
+        !(run.lifecycleStatus === "waiting" && startsWithoutPerson(run))
       ) {
         continue;
       }

@@ -497,6 +497,12 @@ export type CanvasSheetCheck =
 // or "SKU" are headers.
 const PLACEHOLDER_HEADER = /^(?:column\s*\d*|col\s*\d+|untitled|new column)$/iu;
 
+/** Whether a column is still named by its letters or a placeholder, not by a person. */
+export function spreadsheetColumnIsUnnamed(label: string, colIndex: number): boolean {
+  const written = label.trim();
+  return written === indexToColumnLetters(colIndex) || PLACEHOLDER_HEADER.test(written);
+}
+
 function sheetChecks(block: CanvasSpreadsheetBlock): ReadonlyArray<CanvasSheetCheck> {
   const checks: CanvasSheetCheck[] = [];
   for (const sheet of block.sheets) {
@@ -524,13 +530,12 @@ function sheetChecks(block: CanvasSpreadsheetBlock): ReadonlyArray<CanvasSheetCh
       });
     }
     sheet.columns.forEach((column, colIndex) => {
-      const letters = indexToColumnLetters(colIndex);
-      if (column.label.trim() === letters || PLACEHOLDER_HEADER.test(column.label.trim())) {
+      if (spreadsheetColumnIsUnnamed(column.label, colIndex)) {
         checks.push({
           kind: "sheet-column-without-header",
           blockId: String(block.blockId),
           sheet: sheet.name,
-          column: letters,
+          column: indexToColumnLetters(colIndex),
         });
       }
     });

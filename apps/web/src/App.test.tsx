@@ -2482,6 +2482,51 @@ describe("App", () => {
     }
   });
 
+  it.each(["ready", "disconnected"])(
+    "reports worktree frontend readiness only after committing a usable shell (%s)",
+    async (result) => {
+      const bootstrap = deferred<ShellBootstrap>();
+      const ready = vi.fn(() => document.querySelector(".shell-frame"));
+      const shell = client();
+      shell.bootstrap.mockImplementation(() => bootstrap.promise);
+      render(
+        <App
+          checkoutThreadClient={codes()}
+          folderlessThreadClient={chats()}
+          hostBridge={{
+            ...credentialHostOperations(),
+            close: vi.fn(),
+            maximizeOrRestore: vi.fn(),
+            minimize: vi.fn(),
+            projectWindowCapability,
+            resetBounds: vi.fn(),
+            selectProjectRoot: vi.fn(),
+            setSidebarMaterialPreference: vi.fn(),
+            subscribeResolvedMaterial: vi.fn(() => () => undefined),
+            windowChrome: "system-frame",
+            worktreeFrontendReady: ready,
+          }}
+          launch={{ serverUrl: "http://127.0.0.1:13774", windowId }}
+          projectClient={projects()}
+          providerClient={providers()}
+          shellClient={shell}
+        />,
+      );
+      expect(await screen.findByText("Loading Octant workspace")).toBeVisible();
+      expect(ready).not.toHaveBeenCalled();
+      if (result === "disconnected") {
+        bootstrap.reject(new Error("No host"));
+        expect(await screen.findByText("Octant is disconnected")).toBeVisible();
+        expect(ready).not.toHaveBeenCalled();
+        return;
+      }
+      bootstrap.resolve(checkoutShellBootstrap());
+      await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
+      expect(ready.mock.results[0]?.value).toBeInTheDocument();
+      expect(document.documentElement).not.toHaveAttribute("data-octant-native-host");
+    },
+  );
+
   it("fails closed before rendering the shell when an injected capability is invalid", () => {
     render(
       <App
@@ -5296,7 +5341,7 @@ describe("App", () => {
     await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
     expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
     expect(popover).toHaveTextContent("Free space79680%");
-    expect(popover).toHaveTextContent(/Tools2 loaded · 6 deferred/);
+    expect(popover).toHaveTextContent(/Tools2 loaded · 6 when needed/);
     expect(inspect.mock.calls.length).toBe(inspectCalls);
     // The focused thread's compaction state is read from the host for its subject.
     expect(readCompaction).toHaveBeenCalledWith(

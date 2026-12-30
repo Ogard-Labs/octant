@@ -202,7 +202,7 @@ describe("UsageDashboard", () => {
     );
     const { rerender } = render(pane(true));
     expect(await screen.findByText("Model ••••")).toHaveAttribute("title", "Model ••••");
-    expect(screen.getByText(/1 unavailable/)).toBeVisible();
+    expect(screen.getByText(/1 not counted/)).toBeVisible();
     expect(document.body.innerHTML).not.toMatch(/54\.32|zero cost/);
     rerender(pane(false));
     expect(screen.getByText("Model $54.32")).toHaveAttribute("title", "Model $54.32");
@@ -340,6 +340,22 @@ describe("UsageDashboard", () => {
     expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
+  it("names the Projects it covers instead of saying that nothing was recorded", async () => {
+    const scope = "Requests are not counted here, because this window has no Project open.";
+    render(
+      <UsageDashboard
+        client={createMockClient(emptyResponse())}
+        scope={scope}
+        showHeading={false}
+      />,
+    );
+    expect(
+      await screen.findByText("No usage from the Projects open in this window."),
+    ).toBeVisible();
+    expect(screen.getByText(scope)).toBeVisible();
+    expect(screen.queryByText(/No usage recorded yet/)).toBeNull();
+  });
+
   it("shows an empty state when no records match", async () => {
     const client = createMockClient(emptyResponse());
     render(<UsageDashboard client={client} />);
@@ -370,7 +386,7 @@ describe("UsageDashboard", () => {
   it("always says how many readings are unavailable and never hides them as zero", async () => {
     const client = createMockClient(unavailableResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByText(/\b1 unavailable\b/)).toBeInTheDocument();
+    expect(await screen.findByText(/\b1 not counted\b/)).toBeInTheDocument();
     expect(
       screen.getByText(
         /Some usage is unavailable or estimated. It is labelled as such, never shown as zero cost./,

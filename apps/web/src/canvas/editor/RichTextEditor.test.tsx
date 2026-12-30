@@ -87,6 +87,20 @@ describe("RichTextEditor", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it("puts the hint back, never an empty text, when what was typed over it is deleted", async () => {
+    const HINT = "Start writing here";
+    const { content, onChange } = setup("", { placeholder: HINT });
+    const write = async (text: string, saved: string) => {
+      content.innerHTML = `<p>${text === "" ? "<br>" : text}</p>`;
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(saved));
+    };
+    await write("Budget", "Budget");
+    await write("", HINT);
+    expect(onChange).not.toHaveBeenCalledWith("");
+    expect(content).toHaveAttribute("data-placeholder", HINT);
+    expect(screen.queryByText(/Empty text is not saved/)).toBeNull();
+  });
+
   it("draws a task's box as a checkbox beside its text, and ticks the task with it", async () => {
     const { content, onChange } = setup("- [ ] Draft\n- [x] Sent");
     const [first, second] = within(content).getAllByRole("checkbox", { name: "Checklist item" });
@@ -143,6 +157,11 @@ describe("RichTextEditor", () => {
     // Any step in the editor reads what was typed before the caret.
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     const menu = await screen.findByRole("listbox", { name: "Insert" });
+    // The two kinds of table are told apart by what each is for.
+    expect(within(menu).getByText("In the text")).toBeInTheDocument();
+    expect(within(menu).getByText("Below the text")).toBeInTheDocument();
+    expect(within(menu).getByRole("option", { name: "Simple table" })).toBeInTheDocument();
+    expect(within(menu).getByRole("option", { name: /To sort and filter/ })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("option", { name: /Callout/ }));
     expect(onInsertBlock).toHaveBeenCalledWith("callout");
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("Intro."));

@@ -464,7 +464,6 @@ export function wireHarness(deps: HarnessDependencies) {
             targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
             hosts: () => BOAT_CLOUD_MACHINE_HOSTS,
           }),
-          idempotencyKey: randomUUID,
         });
   const cloudMachines = new CloudMachineService({
     journal: persistence.journal,

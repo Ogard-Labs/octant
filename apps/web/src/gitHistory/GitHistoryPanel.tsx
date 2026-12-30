@@ -333,7 +333,13 @@ function BoundHistory(props: GitHistoryPanelProps) {
                         <span className="git-history__commit-subject">{commit.subject}</span>
                         <span className="git-history__meta">
                           {(page?.refs ?? [])
-                            .filter((ref) => ref.oid === commit.oid && !isWorkingBranch(ref.name))
+                            .filter(
+                              (ref) =>
+                                ref.oid === commit.oid &&
+                                !isWorkingBranch(ref.name) &&
+                                // The remote's pointer to its own main branch, listed beside it.
+                                !/^refs\/remotes\/[^/]+\/HEAD$/.test(ref.name),
+                            )
                             .map((ref) => (
                               <span className="git-history__ref" key={ref.name} title={ref.name}>
                                 {ref.name.replace(/^refs\/(heads|remotes|tags)\//, "")}

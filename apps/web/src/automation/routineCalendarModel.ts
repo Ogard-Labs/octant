@@ -88,7 +88,7 @@ export function buildRoutineCalendarMonth(input: BuildRoutineCalendarInput): Rou
     // Only an enabled routine has a future to draw. Showing a paused, archived,
     // or exhausted one would promise runs that will not happen.
     if (routine.lifecycle !== "enabled") continue;
-    const placed = placeRoutine(routine, rangeStart, rangeEnd, input.timeZone);
+    const placed = placeRoutine(routine, rangeStart, rangeEnd, nowMs, input.timeZone);
     truncated = truncated || placed.truncated;
     for (const entry of placed.entries) {
       const bucket = byDate.get(entry.date) ?? [];
@@ -144,6 +144,7 @@ function placeRoutine(
   routine: AutomationSummary,
   rangeStart: number,
   rangeEnd: number,
+  nowMs: number,
   timeZone: string,
 ): {
   readonly entries: ReadonlyArray<{ readonly date: string; readonly entry: RoutineCalendarEntry }>;
@@ -160,7 +161,7 @@ function placeRoutine(
   if (isSubDaily(trigger)) {
     // Enumerating a fifteen-minute routine would bury the day it sits on. The
     // cadence is the useful sentence, and it is true on every day it runs.
-    const from = Math.max(rangeStart, Date.parse(trigger.anchorAt));
+    const from = Math.max(rangeStart, nowMs, Date.parse(trigger.anchorAt));
     const entries: { readonly date: string; readonly entry: RoutineCalendarEntry }[] = [];
     for (let day = alignToLocalDay(from, timeZone); day < rangeEnd; day += DAY_MS) {
       entries.push({
@@ -177,7 +178,9 @@ function placeRoutine(
   }
 
   const entries: { readonly date: string; readonly entry: RoutineCalendarEntry }[] = [];
-  let cursor = new Date(rangeStart).toISOString();
+  // From now on: a time that has passed would read as a run that happened, also
+  // on days before the routine was made. The run history says what did.
+  let cursor = new Date(Math.max(rangeStart, nowMs)).toISOString();
   let inclusive = true;
   while (entries.length < MAX_OCCURRENCES_PER_ROUTINE) {
     // The resolver rejects rather than returns for input it cannot read. A

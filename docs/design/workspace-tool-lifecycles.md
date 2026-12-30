@@ -486,11 +486,19 @@ doing on it.
 **Tests** runs the one command a person chose from what the folder defines, and
 reads what it printed. The head is the result ("1 failed, 19 passed") over the
 command, its folder and the time it took, with **Run** at the end and a bar of
-the two shares under it. Each failure stands first with the place it failed and
+the two shares under it. The line under the head names the folder only when it
+has a name, and the time stands apart from it with a dot. A run that has to wait
+says so in place of "Running": the head is "Waiting to start test", the sentence
+under it says what holds it (new work is paused, other commands run, memory is
+low, the computer is busy) and that it starts by itself, and **Open Settings**
+leads to This computer, where the limits and Resume are. Leaving the panel stops
+nothing: opening it again finds the run. A run cancelled before its command
+started reads "Not started", never as a failed or empty result. Each failure stands first with the place it failed and
 the two values it compared; **Ask the agent to fix it** adds the failure to the
 thread's unsent message for the person to read and send, and **Open file** opens
-its line. A pass carries a green check before the head, and no second sentence
-repeats it. The files that passed follow, then the artifacts and the whole
+its line. A pass carries a green check before the head and a failure a red cross,
+both in line with its first line, and no second sentence repeats either. The
+tests that passed follow by name where the runner names them, else the files that passed, then the artifacts and the whole
 output, folded. The reader (`testOutputReading.ts`) knows the plain reports of
 the common JavaScript and Python runners, Node's own among them, and never
 guesses: output it cannot read
@@ -503,7 +511,9 @@ icon alone, and its field asks "Ask in Side Chat…" once the conversation has b
 never taken for the thread's own. It reads that thread's
 conversation, current state, files, and subagent results, and changes none of
 them ([authority](../architecture.md#security-and-authority)). Its notice says
-what the source offers once the host names the source's mode. Document shows the
+what the source offers once the host names the source's mode. Before the first
+question it offers three to start from; pressing one writes it in the message box
+and sends nothing. Document shows the
 Markdown or text file the Code thread's turn most recently wrote, read through
 the host-authorized file open. **Open in editor** opens that file in the
 thread's editor for revision. A new path clears the previous preview and its
@@ -644,7 +654,7 @@ the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
 program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](workspace-presentation.md#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Alt+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
+A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](workspace-presentation.md#cycling-between-terminals)), the pane says in words how to leave while it has focus ("Press ⌘ Esc to leave the terminal", one chord, with Escape by name), and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Alt+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
 
 **An agent's Browser session.** While an agent's Browser session is live, the
 host announces it and the side panel opens the thread's shared Browser page as
@@ -931,7 +941,9 @@ agent collects its result. The tool opens with how the agents stand ("3 working,
 Waiting and Finished, and last the session itself: its model, turns and usage,
 its network rules, its task list, its routing and its advisor. Routing says a
 job left on the thread's own model as "Implementer: this thread's model", and a
-line that repeats once, with its count. The agents are what a person opens it
+line that repeats once, with its count. The session's state is a chip only while
+there is something to report: a session with no turn running shows none, since
+its agents may still work. The agents are what a person opens it
 for, and the numbers are what they read least. A row is one button of two lines:
 the status mark, the task and how long it has run, and under them what the agent
 is doing, or what it found, then the model. The task has the first line to
@@ -963,7 +975,8 @@ role, and the state in words, which reads "Waiting on N" while the host holds
 the run for N unfinished runs. The task takes up to three lines, and the model and
 the state wrap to a second line rather than being cut. A card opens the page a row opens, and Back returns
 to the graph. Runs with no links between them wrap onto more
-rows in a narrow dock; a linked row wider than the dock scrolls sideways.
+rows in a narrow dock, and a line under them says that none waits for another,
+so the missing arrows are explained; a linked row wider than the dock scrolls sideways.
 Provider-observed children have no such links and stay a list above the graph.
 The host names a run another run waits for only when the window may read that
 run. A row opens

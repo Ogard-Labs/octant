@@ -274,6 +274,8 @@ export const ConnectCircleContactMessage = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("circle") }),
   /** There may be something new in the artifact library, for a computer that said it keeps one. */
   Schema.Struct({ kind: Schema.Literal("library") }),
+  /** The same in what people share with each other, for a computer that said it knows about that. */
+  Schema.Struct({ kind: Schema.Literal("shares") }),
   Schema.Struct({
     kind: Schema.Literal("introduction"),
     introductionId: GuidString,

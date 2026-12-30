@@ -586,23 +586,21 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
 function leaveHint(keybindings: OctantKeybindings): string {
   const apple = isApplePlatform();
   // A chord another action already owns does nothing here, so naming it would
-  // send the user to a key that does not leave.
+  // send the user to a key that does not leave. Few people know the sign for
+  // Escape, so the key is named as the keyboard names it.
   const working = (id: "terminal-focus-next" | "terminal-focus-previous") => {
     const chord = keybindings.bindings.get(id);
     return chord === undefined || isShadowedKeybinding(keybindings, id)
       ? undefined
-      : describeChord(chord, apple);
+      : describeChord(chord, apple).replace("⎋", " Esc");
   };
-  const next = working("terminal-focus-next");
-  const previous = working("terminal-focus-previous");
+  // One chord is enough to leave; the second is only named when it is the one that works.
+  const leaves = working("terminal-focus-next") ?? working("terminal-focus-previous");
   const palette = keybindings.bindings.get("command-palette");
-  if (next !== undefined) {
-    return `${previous === undefined ? next : `${next} or ${previous}`} leaves the terminal`;
-  }
-  const taken = `The chord that leaves the terminal is taken by another action${
+  if (leaves !== undefined) return `Press ${leaves} to leave the terminal`;
+  return `The chord that leaves the terminal is taken by another action${
     palette === undefined ? "" : `; ${describeChord(palette, apple)} opens the command palette`
   }`;
-  return previous === undefined ? taken : `${taken} · ${previous} still leaves it`;
 }
 
 function runTerminalAction(

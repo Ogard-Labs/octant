@@ -28,7 +28,8 @@ Rules every provider driver keeps, whatever its kind:
   named shell startup files, byte-bounded, through the discovery filesystem
   port, never sourcing or executing them.
 - A Project's data tags (`eu`, `zdr`) are labels the person maintains, not
-  verified residency or retention. Renderer filtering by provider policy is
+  verified residency or retention, so a label that is off reads as something to
+  add (a plus before it) and one that is on carries a check. Renderer filtering by provider policy is
   advisory and cannot grant what the host refused; an unavailable provider
   never starts a turn, listed or tagged.
 

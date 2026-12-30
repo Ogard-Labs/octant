@@ -318,6 +318,8 @@ export interface CheckoutThreadNavigationItem {
   readonly waitingSince?: string;
   /** The wait is for the thread's coordinator, so its ended turn is no finished one. */
   readonly waitingForCoordinator?: true;
+  /** Its own agents still work or will start by themselves, so neither is this one. */
+  readonly waitingForAgents?: true;
   readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Running terminals owned by this thread; absent when zero. */
   readonly runningTerminalCount?: number;
@@ -3105,6 +3107,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly stopId?: string;
         readonly waitingSince?: string;
         readonly waitingForCoordinator?: true;
+        readonly waitingForAgents?: true;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
         readonly coordinatorProgress?: CoordinatorProgressLine;
@@ -3126,6 +3129,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
+        ...(entry.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
         ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
@@ -3229,8 +3233,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             followUp: followUpAwaitsPerson(followUps.get(String(thread.id))?.followUp),
             unread: (() => {
               // Unread says Finished, which a worker that asked its coordinator
-              // is not; the read position is kept, so it is unread again after.
-              if (runtime?.waitingForCoordinator === true) return false;
+              // is not, nor a thread whose agents still work. The read position
+              // is kept, so it is unread again after.
+              if (runtime?.waitingForCoordinator === true || runtime?.waitingForAgents === true)
+                return false;
               return readState.isUnread(
                 String(thread.id),
                 readableActivitySequence({
@@ -3264,6 +3270,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.waitingForCoordinator === true
               ? { waitingForCoordinator: true as const }
               : {}),
+            ...(runtime?.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             codeVersion: thread.version,
             ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),

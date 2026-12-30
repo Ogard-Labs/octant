@@ -283,8 +283,8 @@ describe("Automatic model calls", () => {
         providerSnapshot={snapshot}
       />,
     );
-    expect(await screen.findByText(/goes to Team key\./)).toBeVisible();
-    expect(screen.getByText(/goes to Local\./)).toBeVisible();
+    expect(await screen.findByText(/finished threads, using Team key\./)).toBeVisible();
+    expect(screen.getByText(/threads on Auto, using Local\./)).toBeVisible();
     // The section's note is one line; that nothing switches waits behind the
     // first row's More.
     expect(screen.getByText(/never moves a job to another account by itself/)).not.toBeVisible();
@@ -326,10 +326,12 @@ describe("Automatic model calls", () => {
     });
     await vi.waitFor(() => expect(field).toBeEnabled());
     expect(field).toHaveTextContent("Off");
-    expect(screen.getByText(/while it is off, nothing is sent\./i)).toBeVisible();
-    // What it would send waits behind the row's More.
+    expect(screen.getByText(/what another model would choose/)).toBeVisible();
+    // That nothing is sent while it is off, and what it would send, wait behind the row's More.
     await userEvent.setup().click(screen.getByLabelText("More about Second opinion on decisions"));
-    expect(screen.getByText(/at most 3,000 characters/)).toBeVisible();
+    expect(
+      screen.getByText(/while it is off, nothing is sent\..+at most 3,000 characters/i),
+    ).toBeVisible();
     await chooseSelectFieldOption(userEvent.setup(), field, "Team key (API key) · Key mini");
     expect(change).toHaveBeenCalledWith({
       kind: "change-person-memory-settings",

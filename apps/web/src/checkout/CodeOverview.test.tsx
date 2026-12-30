@@ -909,6 +909,14 @@ describe("CodeOverview", () => {
             statusReason: "interrupted",
             executing: false,
           }),
+          boardCard({
+            threadId: "10000000-0000-4000-8000-000000000007" as never,
+            title: "Update the dependencies",
+            status: "waiting",
+            statusReason: "interrupted",
+            latestTurnFailed: true,
+            executing: false,
+          }),
         ]),
       ),
     } as never;
@@ -921,7 +929,7 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("6 threads · 3 need you · 1 finished")).toBeVisible();
+    expect(await screen.findByText("7 threads · 3 need you · 1 finished")).toBeVisible();
     expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent(
       "Needs you",
     );
@@ -933,6 +941,10 @@ describe("CodeOverview", () => {
     );
     expect(screen.getByText("Restore interrupted run").closest("article")).toHaveTextContent(
       "Interrupted",
+    );
+    // An archived Project's threads have no sidebar row, and a failed one says Failed there too.
+    expect(screen.getByText("Update the dependencies").closest("article")).toHaveTextContent(
+      "Failed",
     );
     // The repository is the page's, stated once in its header; the list
     // carries no copy of it and no lecture about what the page may grant.

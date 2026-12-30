@@ -23,6 +23,7 @@ import {
 } from "./connect.test-support.ts";
 import { copyOf } from "./copy.ts";
 import { monthsFrom, UNUSED_TOLD_MS } from "./departures.ts";
+import { KeptRoom } from "./keptRoom.ts";
 import { sha256Hex } from "./keys.ts";
 import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
@@ -326,7 +327,7 @@ function parts(mailsAtAll = true) {
       return true;
     },
   };
-  const library = new Library({ store, changed: () => {} });
+  const library = new Library({ store, room: new KeptRoom(store), changed: () => {} });
   const circles = new Circles({
     store,
     clock,
@@ -569,6 +570,12 @@ const SHOWN: Readonly<Record<string, ReadonlyArray<string>>> = {
   past_circles: ["circle_id", "replaced_at"],
   profiles: ["updated_at"],
   provider_links: ["issuer", "subject", "name"],
+  shared_answers: ["invitation", "at"],
+  shared_books: ["share_id"],
+  shared_invitations: ["invitation", "until"],
+  shared_left: ["share_id"],
+  shared_people: ["share_id", "since", "out_at"],
+  shared_statements: ["entry", "card"],
   signed_up: ["at"],
   thread_settings: ["settings"],
   told: ["what", "at"],
@@ -689,6 +696,42 @@ describe("the copy of what is kept", () => {
     // One that was deleted from a phone, which signs for nothing.
     put("library_over", { ...its, row_id: `unsigned ${seed}`, entry: null, statement: null });
     put("deleted_accounts", { account_id: `gone ${seed}`, at: next(), links_ended: 1 });
+    const share = { share_id: `share ${seed}` };
+    const card = { signs: `signs ${seed}`, receives: `receives ${seed}` };
+    const statement = { card, entry: `entry ${seed}`, number: 1, signature: "s" };
+    put("shared_statements", {
+      ...its,
+      entry: statement.entry,
+      number: 1,
+      card: `card ${seed}`,
+      statement: JSON.stringify(statement),
+      off_since: null,
+    });
+    put("shared_books", {
+      ...share,
+      owner_id: accountId,
+      book: "{}",
+      place: 1,
+      last: `last ${seed}`,
+      key_number: 1,
+      begun_at: next(),
+      changed_at: next(),
+      bytes: 70_000 + seed.length,
+    });
+    put("shared_people", {
+      ...its,
+      ...share,
+      person: 0,
+      may: "own",
+      since: next(),
+      out_at: next(),
+    });
+    put("shared_left", { ...its, ...share });
+    const invitation = `invitation ${seed}`;
+    const offer = { card: "c", offer: "o", seals: "[]", until: next() };
+    put("shared_invitations", { ...its, ...share, invitation, ...offer });
+    const answer = { digest: `answer ${seed}`, answer: "a", at: next() };
+    put("shared_answers", { ...its, invitation, ...answer });
     db.close();
     store.departures.toldTerms(accountId, FIRST.from);
     return accountId;
@@ -701,7 +744,7 @@ describe("the copy of what is kept", () => {
         .query<{ name: string }, []>(
           `SELECT DISTINCT tables.name FROM sqlite_master AS tables
              JOIN pragma_table_info(tables.name) AS columns
-           WHERE tables.type = 'table' AND columns.name IN ('account_id', 'email')
+           WHERE tables.type = 'table' AND columns.name IN ('account_id', 'owner_id', 'email')
            ORDER BY tables.name`,
         )
         .all()
@@ -724,10 +767,16 @@ describe("the copy of what is kept", () => {
     }
   }
   const rowsOf = (accountId: string, email: string) => {
-    const [byAccount, byEmail] = [tables("account_id", accountId), tables("email", email)];
+    const [byAccount, ...others] = [
+      tables("account_id", accountId),
+      tables("owner_id", accountId),
+      tables("email", email),
+    ];
     return byAccount.map(({ name, rows }, index) => ({
       name,
-      rows: rows.length > 0 ? rows : (byEmail[index]?.rows ?? []),
+      rows:
+        [rows, ...others.map((each) => each[index]?.rows ?? [])].find((each) => each.length > 0) ??
+        [],
     }));
   };
   const written = (value: string | number | null | undefined): ReadonlyArray<string> =>

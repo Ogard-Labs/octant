@@ -1,4 +1,10 @@
-import type { CodeCheckoutId, CodeRepositoryTestRun, ThreadId } from "@octant/contracts";
+import type {
+  CodeCheckoutId,
+  CodeRepositoryTestDefinition,
+  CodeRepositoryTestRun,
+  CodeRepositoryTestWait,
+  ThreadId,
+} from "@octant/contracts";
 import type {
   CodeOperationRepositoryTestPort,
   CodeOperationServerTestPort,
@@ -7,7 +13,7 @@ import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoverySer
 
 type RunRequest = Omit<
   Parameters<CodeOperationRepositoryTestPort["run"]>[0],
-  "checkoutRevision" | "signal"
+  "checkoutRevision" | "signal" | "onWaiting"
 >;
 type Target =
   | {
@@ -24,14 +30,18 @@ export type RepositoryTestPassedListener = (input: {
   readonly runId: string;
 }) => Promise<void> | void;
 
-type RunOutcome =
+type RunOutcome = (
   | { readonly status: "ran"; readonly run: CodeRepositoryTestRun }
   | { readonly status: "interrupted" }
   | {
       readonly status: "refused";
       readonly category: "unauthorized" | "unavailable" | "stale";
       readonly message: string;
-    };
+    }
+) & {
+  /** What the run was still waiting for when it ended, for one whose command never started. */
+  readonly neverStarted?: CodeRepositoryTestWait;
+};
 
 /** A single owner from revision lookup through process cleanup, on either computer. */
 export class RepositoryTestRuns {
@@ -41,6 +51,8 @@ export class RepositoryTestRuns {
       readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly controller: AbortController;
+      readonly definitionId: CodeRepositoryTestDefinition["id"];
+      waitingFor: CodeRepositoryTestWait | undefined;
       finished: boolean;
       readonly done: Promise<void>;
     }
@@ -71,9 +83,13 @@ export class RepositoryTestRuns {
       threadId: input.threadId,
       checkoutId: input.checkoutId,
       controller,
+      definitionId: input.definition.id,
+      waitingFor: undefined as CodeRepositoryTestWait | undefined,
       done: done.promise,
       finished: false,
     };
+    const ended = <T extends RunOutcome>(outcome: T): T =>
+      active.waitingFor === undefined ? outcome : { ...outcome, neverStarted: active.waitingFor };
     this.#active.set(input.runId, active);
     try {
       const revision = target.kind === "server" ? await target.tests.head(signal) : target.revision;
@@ -107,12 +123,20 @@ export class RepositoryTestRuns {
           message: "Repository test definition was not discovered in this checkout.",
         };
       }
-      const run = await target.tests.run({ ...input, checkoutRevision: revision, signal });
+      const run = await target.tests.run({
+        ...input,
+        checkoutRevision: revision,
+        signal,
+        onWaiting: (waitingFor) => {
+          active.waitingFor = waitingFor;
+        },
+      });
       active.finished = true;
       // A stopped lookup can answer unavailable, and a process can race its
       // stop. Neither answer supersedes an accepted cancellation. Keep any
       // genuine cancellation evidence returned by the runner.
-      if (signal.aborted && run.termination !== "cancelled") return { status: "interrupted" };
+      if (signal.aborted && run.termination !== "cancelled")
+        return ended({ status: "interrupted" });
       if (
         run.id !== input.runId ||
         run.threadId !== input.threadId ||
@@ -146,14 +170,35 @@ export class RepositoryTestRuns {
           }
         }
       }
-      return { status: "ran", run };
+      return ended({ status: "ran", run });
     } catch (error) {
-      if (signal.aborted) return { status: "interrupted" };
+      if (signal.aborted) return ended({ status: "interrupted" });
       throw error;
     } finally {
       this.#active.delete(input.runId);
       done.resolve();
     }
+  }
+
+  /** The newest run still going in a thread's checkout, and what holds it if it has not started. */
+  active(input: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId }):
+    | {
+        readonly testRunId: string;
+        readonly definitionId: CodeRepositoryTestDefinition["id"];
+        readonly waitingFor?: CodeRepositoryTestWait;
+      }
+    | undefined {
+    const found = [...this.#active].findLast(
+      ([, run]) =>
+        !run.finished && run.threadId === input.threadId && run.checkoutId === input.checkoutId,
+    );
+    if (found === undefined) return undefined;
+    const [testRunId, run] = found;
+    return {
+      testRunId,
+      definitionId: run.definitionId,
+      ...(run.waitingFor === undefined ? {} : { waitingFor: run.waitingFor }),
+    };
   }
 
   cancel(input: {

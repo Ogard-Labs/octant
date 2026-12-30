@@ -1032,6 +1032,14 @@
   margin-top: 0;
 }
 
+/* That third track pulled a name with no sentence above the middle of its
+   control, so with nothing refused the name spans the row. */
+.setrow:has(> .setrow-control > .setadd):not(:has(.setadd > [data-slot="field-error"]))
+  > .setrow-label:has(+ .setrow-hint:empty) {
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
 /* The reason is as wide as the line and starts at the field's edge: the
    error line adds nothing to the control column's width, and at the line's
    end it stood 0px wide, one word to a line. */
@@ -1995,24 +2003,6 @@
   line-height: var(--oct-line-detail);
 }
 
-/* What a row says beyond its one sentence waits behind the details mark, one
-   quiet glyph at the end of the sentence's last line. The note holds both in
-   the sentence's cell; the control spans the row's first two lines only, so
-   opening it adds height below the sentence and leaves the control where it was. */
-.setrow-note {
-  grid-column: 1;
-  min-width: 0;
-  margin-top: 2px;
-  color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
-}
-
-.setrow-note > .setrow-hint {
-  display: inline;
-}
-
 /* A field of several lines stands taller than the label and its sentence.
    The grid shares that height between its two rows and centres each line in
    its own, which pulled the label and the sentence under it 8px apart beside
@@ -2025,46 +2015,6 @@
 
 .setrow:has(> .setrow-control > textarea) > :is(.setrow-hint, .setrow-note) {
   align-self: start;
-}
-
-.setrow-more {
-  display: inline;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-}
-
-/* A pointer target of 24px, 44px on touch, without growing the line: the
-   summary's own padding makes the height and the margin gives it back. 24px is
-   the least it takes: some carry words, which a fixed width broke over three
-   lines on top of the sentence beside them. */
-.setrow-more__summary {
-  display: inline-flex;
-  min-width: 24px;
-  min-height: 24px;
-  justify-content: center;
-  margin-block: -5px;
-  margin-inline: -4px 0;
-  border-radius: var(--oct-radius-sm);
-  vertical-align: middle;
-}
-
-.setrow-more__summary:hover,
-.setrow-more[open] > .setrow-more__summary {
-  color: var(--oct-fg);
-}
-
-.setrow-more__body {
-  display: block;
-  padding-top: var(--oct-space-1);
-  color: var(--oct-meta);
-}
-
-.setrow-more__body > :is(p, ul) {
-  margin: 0;
-}
-
-.setrow-more__body > * + * {
-  margin-top: var(--oct-space-1);
 }
 
 /* The default a setting had, named beside its control once the value differs.
@@ -2797,6 +2747,7 @@ textarea.settings-view__text-input {
 .settings-view .profile-editor__field > .profile-editor__label {
   grid-area: 1 / 1;
   font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-view .profile-editor__field > input {
@@ -5317,14 +5268,6 @@ html[data-octant-increased-contrast="true"]
   width: 104px;
   font-family: var(--oct-font-mono);
   font-variant-numeric: tabular-nums;
-}
-
-/* Touch keeps the 16px dot but widens the hit area to the 44px target. */
-@media (pointer: coarse) {
-  .setrow-more__summary {
-    min-height: 44px;
-    margin-block: -14px;
-  }
 }
 
 @media (pointer: coarse) {

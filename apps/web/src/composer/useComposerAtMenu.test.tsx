@@ -1,6 +1,6 @@
 import type { AgentMentionCatalog } from "@octant/contracts/agent-mentions";
 import type { ReadAgentMentions } from "@octant/client-runtime/agent-mentions";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -776,6 +776,52 @@ describe("@model in the composer", () => {
       </>
     );
   }
+
+  it("names each kind over its first rows and lists a provider's default model once", async () => {
+    const [group] = groups;
+    const [section] = group!.sections;
+    const user = userEvent.setup();
+    render(
+      <ModelHarness
+        availableGroups={[
+          {
+            ...group!,
+            sections: [
+              {
+                ...section!,
+                models: [
+                  {
+                    model: model("default", "Default (GPT-5)", []),
+                    badges: [],
+                    toolCapable: true,
+                  },
+                  ...section!.models,
+                ],
+              },
+            ],
+          },
+        ]}
+        files={{
+          open: true,
+          candidates: [{ path: "README.md", kind: "file" }] as never,
+          choose: vi.fn(),
+        }}
+      />,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@");
+    const list = await screen.findByRole("listbox");
+    expect([...list.children].map((row) => row.textContent)).toEqual([
+      "Agents",
+      "GPT-5Team Codex",
+      "Team CodexProvider",
+      "GPT-5 miniTeam Codex",
+      "Files",
+      "README.mdFile",
+    ]);
+    await user.type(message, "gpt");
+    expect(within(list).queryByText("Agents")).not.toBeInTheDocument();
+  });
 
   const member = "db74042e-f9f5-429a-8141-b06961f23a1d";
   const project = "0eca8218-cf17-4ed6-9bca-c52a07db674a";

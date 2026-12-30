@@ -19,6 +19,7 @@ import {
   MAX_REPOSITORY_TEST_ARTIFACT_BYTES,
   MAX_REPOSITORY_TEST_OUTPUT_BYTES,
   decodeProjectAction,
+  type CodeRepositoryTestWait,
   type ProjectAction,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -306,6 +307,13 @@ export interface RepositoryTestProcessInput extends OwnedCommandLaunch {
    * bounded capture, for a caller that reads output while the command runs.
    */
   readonly onOutput?: (chunk: Uint8Array) => void;
+  /**
+   * Told what holds this launch while it waits for room on the computer, and
+   * `undefined` once it has its place. A caller that names one shows the wait
+   * and can cancel it, so `timeoutMs` counts from the start of the command and
+   * the wait takes nothing from it.
+   */
+  readonly onWaiting?: (waitingFor: CodeRepositoryTestWait | undefined) => void;
   /**
    * Which end of an output over the port's bound the result keeps: the first
    * bytes (the default), or the newest. A log read is the caller for
@@ -696,12 +704,14 @@ export class RepositoryTestProcessPort {
     if (this.#resourceBudget === undefined)
       return this.#launchAdmitted(input, validated, signal, proxied, cloudCli);
     const started = Date.now();
-    const timedFromSpawn = input.operationId !== undefined;
+    const timedFromSpawn = input.operationId !== undefined || input.onWaiting !== undefined;
     const lease = await this.#resourceBudget.acquire(
       signal,
       timedFromSpawn ? Infinity : input.timeoutMs,
+      input.onWaiting,
     );
     if (lease === undefined) return signal?.aborted ? cancelledBeforeSpawn() : unavailable(false);
+    input.onWaiting?.(undefined);
     let released = false;
     try {
       const result = await this.#launchAdmitted(

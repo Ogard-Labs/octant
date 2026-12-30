@@ -256,7 +256,7 @@ export function contextWindowModel(snapshot: ContextInspectorSnapshot): ContextW
   segments.push({
     key: "reserved",
     kind: "reserved",
-    label: "Reserved",
+    label: "Reserved for the reply",
     ...shareOf(reservedTokens, totalTokens),
     tokens: reservedTokens,
   });
@@ -659,7 +659,7 @@ export function providerWindowModel(input: {
     segments.push({
       key: "reserved",
       kind: "reserved",
-      label: "Reserved",
+      label: "Reserved by the agent",
       percent: share(heldReservedTokens),
       tokens: heldReservedTokens,
       accuracy: "provider-reported",

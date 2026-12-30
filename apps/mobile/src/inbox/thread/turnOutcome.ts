@@ -1,6 +1,7 @@
 import type { FolderlessAttempt, ProviderUsageLimit, FolderTurnState } from "@octant/contracts";
 import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import {
+  endedForLevelChange,
   folderlessAttemptFailureSentence,
   stoppedByPerson,
   withoutPersonStop,
@@ -48,6 +49,7 @@ export function folderTurnOutcome(turn: FolderTurnState): TurnOutcome | undefine
 export function checkoutTurnOutcome(turn: MobileCheckoutConversationTurn): TurnOutcome | undefined {
   if (turn.status !== "failed" && turn.status !== "interrupted") return undefined;
   const text = turn.failure?.message ?? "";
+  if (endedForLevelChange({ status: turn.status, text })) return undefined;
   return stoppedByPerson({ status: turn.status, stopRequested: turn.stopRequested, text })
     ? ended("stopped", withoutPersonStop(text), turn.reply)
     : ended(turn.status, text, turn.reply);

@@ -964,7 +964,7 @@ describe("ThreadExportService", () => {
     expect(text).toContain("Reply 130");
     expect(text).toContain("src/entry.ts");
     expect(text).toContain("+captured change");
-    expect(text).toContain("Final captures unavailable");
+    expect(text).toMatch(/Changes from \d+ turns are not in this copy\./);
     expect(text).not.toContain("sk-ant-api03-");
     expect(text).not.toContain("captured-diff");
   });

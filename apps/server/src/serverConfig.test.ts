@@ -343,3 +343,40 @@ describe("parseCredentialBrokerConfig", () => {
     }
   });
 });
+
+describe("Nightly renderer registration", () => {
+  const environment = {
+    OCTANT_PACKAGED_RUNTIME: "1",
+    ELECTRON_RUN_AS_NODE: "1",
+    OCTANT_HOST_SERVICE_MODE: "desktop",
+    OCTANT_DESKTOP_PARENT_WATCH: "1",
+    OCTANT_KEYCHAIN_SERVICE_FAMILY: "octant-nightly-test-data",
+    OCTANT_SERVER_PORT: "13774",
+    OCTANT_ARTIFACT_VERSION: "0.1.0-preview.20261230.1",
+    OCTANT_DESKTOP_BRIDGE_SECRET: "A".repeat(43),
+    OCTANT_WEB_URL: "http://127.0.0.1:5173",
+  };
+  const parse = (
+    overrides: Record<string, string | undefined>,
+    platform: NodeJS.Platform = "darwin",
+  ) => parseServerLaunchConfig({ ...environment, ...overrides }, { platform, execPath: "/app" });
+
+  it("enables only the packaged desktop test host and keeps the dev server closed", () => {
+    for (const platform of ["darwin", "linux"] as const) {
+      expect(parse({}, platform)).toMatchObject({
+        nightlyWorktreePreview: true,
+        allowedRendererHttpOrigin: null,
+      });
+    }
+    expect(parse({}, "win32").nightlyWorktreePreview).toBeUndefined();
+    for (const key of Object.keys(environment).filter((name) => name !== "OCTANT_WEB_URL")) {
+      expect(parse({ [key]: undefined }).nightlyWorktreePreview, key).toBeUndefined();
+    }
+    for (const version of ["0.1.0", "0.1.0-candidate.20261230.1", "dev-preview.fake"]) {
+      expect(parse({ OCTANT_ARTIFACT_VERSION: version }).nightlyWorktreePreview).toBeUndefined();
+    }
+    expect(
+      parse({ OCTANT_KEYCHAIN_SERVICE_FAMILY: "octant" }).nightlyWorktreePreview,
+    ).toBeUndefined();
+  });
+});

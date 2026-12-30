@@ -52,6 +52,27 @@ function makeBlock() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** The room the sheet is drawn in, which jsdom never measures. */
+function stubSheetWidth(width: number): void {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #report: ResizeObserverCallback;
+      constructor(report: ResizeObserverCallback) {
+        this.#report = report;
+      }
+      observe() {
+        this.#report(
+          [{ contentRect: { width, height: 600 } } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
 describe("SpreadsheetBlock", () => {
   it("renders evaluated formula cells, conditional formatting badges, and switches sheets", () => {
     const { getByRole, getByText } = render(<SpreadsheetBlock block={makeBlock()} />);
@@ -125,24 +146,27 @@ describe("SpreadsheetBlock", () => {
     expect(cell("A1")).toHaveFocus();
   });
 
+  it("reads a number typed with its thousands set apart as that number", async () => {
+    const onUpdateBlock = vi.fn();
+    const user = userEvent.setup();
+    for (const [typed, value] of [
+      ["1 320", 1320],
+      ["-1,320,000.5", -1320000.5],
+      ["1,32", "1,32"],
+      ["0,125", "0,125"],
+      ["-0,250", "-0,250"],
+    ] as const) {
+      const view = render(<SpreadsheetBlock block={makeBlock()} editRuntime={{ onUpdateBlock }} />);
+      await user.click(view.container.querySelector('[data-cell="B1"]') as HTMLElement);
+      await user.keyboard(`${typed}{Enter}`);
+      const written = onUpdateBlock.mock.lastCall?.[0] as CanvasSpreadsheetBlock;
+      expect(written.sheets[0].rows[0]?.cells[1]).toBe(value);
+      view.unmount();
+    }
+  });
+
   it("keeps what works on the selected cells in one menu where the sheet is narrow", async () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        readonly #report: ResizeObserverCallback;
-        constructor(report: ResizeObserverCallback) {
-          this.#report = report;
-        }
-        observe() {
-          this.#report(
-            [{ contentRect: { width: 288, height: 600 } } as ResizeObserverEntry],
-            this as unknown as ResizeObserver,
-          );
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
+    stubSheetWidth(540);
     const updates: CanvasSpreadsheetBlock[] = [];
     const editRuntime = {
       onUpdateBlock: (block: CanvasBlock) => {
@@ -156,6 +180,28 @@ describe("SpreadsheetBlock", () => {
     await user.click(view.getByRole("button", { name: "More sheet actions" }));
     await user.click(await view.findByRole("menuitem", { name: "Delete row 1" }));
     expect(updates.at(-1)?.sheets[0].rows).toHaveLength(1);
+  });
+
+  it("shares the room of a wide sheet to edit among the columns nobody set a width for", () => {
+    stubSheetWidth(1488);
+    const base = makeBlock();
+    const [sheet] = base.sheets;
+    const [first, ...rest] = sheet.columns;
+    const block: CanvasSpreadsheetBlock = {
+      ...base,
+      sheets: [{ ...sheet, columns: [{ ...first, widthPx: 90 }, ...rest] }],
+    };
+    const widths = (view: { readonly container: HTMLElement }) =>
+      [...view.container.querySelectorAll("col")].slice(1).map((col) => col.style.width);
+    const editing = render(
+      <SpreadsheetBlock block={block} editRuntime={{ onUpdateBlock: vi.fn() }} />,
+    );
+    expect(widths(editing)).toEqual(["90px", ...rest.map(() => "240px")]);
+    editing.unmount();
+    expect(widths(render(<SpreadsheetBlock block={block} />))).toEqual([
+      "90px",
+      ...rest.map(() => "120px"),
+    ]);
   });
 
   it("names the one row Delete row takes, with a cell and with several rows selected", () => {

@@ -1,5 +1,10 @@
 import { useId } from "react";
-import type { AutomationEventSourceChoice } from "@octant/contracts";
+import {
+  AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
 import {
   routineEventFieldNote,
   routineEventOwnItem,
@@ -24,6 +29,14 @@ const OWN_ITEM_NOTES = {
   "pull-request": "Left off, a pull request it opens itself can start its next run.",
   "merge-request": "Left off, a merge request it opens itself can start its next run.",
 } as const;
+
+/** What a delivery's own fields can do for a run, which a label alone does not say. */
+const WEBHOOK_FIELD_NOTES: Readonly<Record<string, string>> = {
+  [AUTOMATION_WEBHOOK_FOLD_BY_FILTER]:
+    "Of the deliveries that come while it waits, those with the same value in this field share one run. Leave it empty to give them all one run.",
+  [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER]:
+    "Write what tells one delivery from another, like {{body.id}}. The same value again within seven days starts nothing.",
+};
 
 const FIRST_CHECK = "The first check only notes what is there and starts nothing.";
 
@@ -90,6 +103,9 @@ export function RoutineEventFields(props: {
             : undefined;
         const notes = [
           routineEventFieldNote(field, props.trigger.eventFilters),
+          selected.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+            ? WEBHOOK_FIELD_NOTES[field.id]
+            : undefined,
           ownItem !== undefined && ROUTINE_OWN_ITEM_FIELDS[ownItem] === field.id
             ? OWN_ITEM_NOTES[ownItem]
             : undefined,

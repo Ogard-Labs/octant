@@ -528,8 +528,9 @@ function AvailableDiff(
     );
   }
   // Continuing on a phone is rare, so it waits in the file's menu rather than
-  // standing as a lone phone glyph among the word buttons.
-  function fileMenu(file: ParsedDiffFile) {
+  // standing as a lone phone glyph among the word buttons. A header that
+  // always shows Attribute lines itself has no menu without it.
+  function fileMenu(file: ParsedDiffFile, header?: "attribute-in-header") {
     const toPhone =
       props.offerOnPhone &&
       props.diff.state === "available" &&
@@ -540,7 +541,7 @@ function AvailableDiff(
         ? offer
         : undefined;
     const attribute = attribution.toggle(file);
-    if (toPhone === undefined && attribute === undefined) return null;
+    if (toPhone === undefined && (attribute === undefined || header !== undefined)) return null;
     const line = phoneLine(file);
     return (
       <FileActionsMenu
@@ -779,44 +780,48 @@ function AvailableDiff(
         ? null
         : createPortal(controls, toolbarSlot)}
       <div className="code-diff-pane__status">
-        <span
-          className="code-diff-pane__totals"
-          {...(newNotShown === 0
-            ? {}
-            : {
-                title: `${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} Git counts ${newNotShown === 1 ? "is" : "are"} not in the diff`,
-              })}
-        >
-          <strong>
-            {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
-          </strong>
-          {totals === undefined ? null : (
-            <>
-              {" · "}
-              {/* A zero is not a change: it keeps the line's muted ink. */}
-              <span
-                className={totals.additions === 0 ? undefined : "code-diff-pane__file-additions"}
-              >
-                +{totals.additions.toLocaleString("en")}
-              </span>{" "}
-              <span
-                className={totals.deletions === 0 ? undefined : "code-diff-pane__file-deletions"}
-              >
-                −{totals.deletions.toLocaleString("en")}
-              </span>
-            </>
-          )}
-          {newNotShown === 0
-            ? null
-            : ` · ${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} not shown`}
-        </span>
-        <span className="code-diff-pane__trail">
-          {props.statusTrail}
-          {props.info === undefined ? null : (
-            <OctantIconButton className="code-diff-pane__info" label={props.info}>
-              <Info aria-hidden="true" size={16} />
-            </OctantIconButton>
-          )}
+        <div className="code-diff-pane__summary">
+          <span
+            className="code-diff-pane__totals"
+            {...(newNotShown === 0
+              ? {}
+              : {
+                  title: `${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} Git counts ${newNotShown === 1 ? "is" : "are"} not in the diff`,
+                })}
+          >
+            <strong>
+              {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
+            </strong>
+            {totals === undefined ? null : (
+              <>
+                {" · "}
+                {/* A zero is not a change: it keeps the line's muted ink. */}
+                <span
+                  className={totals.additions === 0 ? undefined : "code-diff-pane__file-additions"}
+                >
+                  +{totals.additions.toLocaleString("en")}
+                </span>{" "}
+                <span
+                  className={totals.deletions === 0 ? undefined : "code-diff-pane__file-deletions"}
+                >
+                  −{totals.deletions.toLocaleString("en")}
+                </span>
+              </>
+            )}
+            {newNotShown === 0
+              ? null
+              : ` · ${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} not shown`}
+          </span>
+          <span className="code-diff-pane__trail">
+            {props.statusTrail}
+            {props.info === undefined ? null : (
+              <OctantIconButton className="code-diff-pane__info" label={props.info}>
+                <Info aria-hidden="true" size={16} />
+              </OctantIconButton>
+            )}
+          </span>
+        </div>
+        <span className="code-diff-pane__end">
           {toolbarSlot === undefined && !barHosted ? controls : null}
           {props.onCommit === undefined || files.length === 0 ? null : (
             <OctantButton onClick={props.onCommit} size="sm" type="button">
@@ -1081,7 +1086,7 @@ function AvailableDiff(
                   Discard changes
                 </OctantButton>
               ) : null}
-              {fileMenu(selected)}
+              {fileMenu(selected, "attribute-in-header")}
             </div>
             {attribution.legend(selected)}
             {selected.binary || sides === undefined ? (

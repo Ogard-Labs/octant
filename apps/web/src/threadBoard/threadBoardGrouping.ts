@@ -18,6 +18,8 @@ export interface ThreadBoardGroupableCard {
   readonly projectId: ProjectId;
   readonly status: ThreadBoardStatus;
   readonly statusReason: ThreadBoardReason;
+  /** Set when the thread waits for agents it started. */
+  readonly waitingForAgents?: true | undefined;
   readonly lastMeaningfulActivityAt: string | null;
 }
 
@@ -65,10 +67,16 @@ const STATUS_REASON_LABELS: Record<ThreadBoardReason, string> = {
   "idle-unmet-delivery": "Ready for another message",
 };
 
+const WAITING_FOR_AGENTS = "Waiting for its agents";
+
 export function threadBoardCardGroup(
-  card: Pick<ThreadBoardGroupableCard, "status" | "statusReason">,
+  card: Pick<ThreadBoardGroupableCard, "status" | "statusReason" | "waitingForAgents">,
 ): ThreadBoardGroup {
-  return threadBoardGroup({ status: card.status, reason: card.statusReason });
+  return threadBoardGroup({
+    status: card.status,
+    reason: card.statusReason,
+    waitingForAgents: card.waitingForAgents,
+  });
 }
 
 export function threadBoardGroupLabel(group: ThreadBoardGroup): string {
@@ -86,15 +94,22 @@ export function threadBoardGroupNote(group: ThreadBoardGroup): string | undefine
   return GROUP_NOTES[group];
 }
 
-export function threadBoardStatusReasonLabel(reason: ThreadBoardReason): string {
-  return STATUS_REASON_LABELS[reason];
+export function threadBoardStatusReasonLabel(
+  reason: ThreadBoardReason,
+  waitingForAgents?: true,
+): string {
+  return waitingForAgents === true ? WAITING_FOR_AGENTS : STATUS_REASON_LABELS[reason];
 }
 
 /**
  * What one thread adds to its group's name: what it asks, or that it was cut
  * off or is being recovered. Nothing when the group already says it.
  */
-export function threadBoardReasonBesideGroup(reason: ThreadBoardReason): string | undefined {
+export function threadBoardReasonBesideGroup(
+  reason: ThreadBoardReason,
+  waitingForAgents?: true,
+): string | undefined {
+  if (waitingForAgents === true) return WAITING_FOR_AGENTS;
   switch (reason) {
     case "awaiting-input":
     case "decision-pending":
@@ -246,11 +261,13 @@ function groupByProject<TCard extends ThreadBoardGroupableCard>(
           {
             status: a.status,
             reason: a.statusReason,
+            waitingForAgents: a.waitingForAgents,
             lastMeaningfulActivityAtMs: activityMs(at(a)),
           },
           {
             status: b.status,
             reason: b.statusReason,
+            waitingForAgents: b.waitingForAgents,
             lastMeaningfulActivityAtMs: activityMs(at(b)),
           },
         ),

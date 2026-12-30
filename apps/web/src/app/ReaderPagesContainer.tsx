@@ -17,11 +17,12 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
-import { memo, useMemo, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
+import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
@@ -66,7 +67,8 @@ import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
-import type { OctantHostBridge } from "../shell/hostBridge";
+import type { ConnectSharedPageTarget } from "@octant/contracts/connect-shared-host";
+import { hubAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
 import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
@@ -227,6 +229,8 @@ export interface ReaderPagesContainerProps {
   readonly isNarrow: boolean;
   /** The computers this window is paired with, for the Agents page's active work. */
   readonly computerSnapshots: ActiveWorkHostsInput["snapshots"];
+  /** What the Inbox lists as waiting, so the Agents page files a thread as it does. */
+  readonly activeWorkInbox: ActiveWorkWaiting;
   readonly hostFederationTransports?: HostFederationTransports;
   /** Each start of the window's existing refresh of its paired computers. */
   readonly pairedRefreshTicks: RefreshTicks;
@@ -311,6 +315,15 @@ function startDraftFromPage(
 export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   props: ReaderPagesContainerProps,
 ) {
+  const connectHub = useMemo(
+    () =>
+      props.hostBridge?.managedInOctant === true
+        ? undefined
+        : hubAdministrationOf(props.hostBridge),
+    [props.hostBridge],
+  );
+  const [openedSharedTarget, setOpenedSharedTarget] = useState<ConnectSharedPageTarget>();
+
   const {
     actions,
     threadBoardAvailable,
@@ -644,7 +657,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       automationCatalogSource?.defaultModels,
     ],
   );
-  const { onOpenPairedComputerThread } = props;
+  const { activeWorkInbox, onOpenPairedComputerThread } = props;
   const pairedRevision = useSyncExternalStore(
     props.pairedRefreshTicks.subscribe,
     props.pairedRefreshTicks.read,
@@ -667,6 +680,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const activeWork = useMemo<ActiveWorkViewProps>(
     () => ({
       hosts: activeWorkHosts,
+      inbox: activeWorkInbox,
       settleListed,
       canOpen: canOpenActiveWork,
       onOpen: (host, row) => {
@@ -685,7 +699,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         actions.startNewThread();
       },
     }),
-    [actions, activeWorkHosts, onOpenPairedComputerThread, settleListed],
+    [actions, activeWorkHosts, activeWorkInbox, onOpenPairedComputerThread, settleListed],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.
@@ -866,6 +880,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     ],
   );
 
+  // The Archive page's own reads follow what leaves or joins these lists. Read
+  // only while it is open: every other page would pay for the join.
+  const archiveRevision = useMemo(
+    () =>
+      archiveOpen
+        ? [
+            ...(folderlessThreadRows ?? []),
+            ...folderThreadNavigationRows,
+            ...checkoutThreadNavigationRows,
+          ]
+            .map((thread) => String(thread.threadId))
+            .sort()
+            .join(" ")
+        : "",
+    [archiveOpen, folderlessThreadRows, folderThreadNavigationRows, checkoutThreadNavigationRows],
+  );
   const archiveFolderlessReader = useMemo(
     () => archiveReaderOf(folderlessThreadClient),
     [folderlessThreadClient],
@@ -1047,6 +1077,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       />
     );
   };
+
+  useEffect(() => {
+    if (!artifactLibraryOpen) setOpenedSharedTarget(undefined);
+  }, [artifactLibraryOpen]);
+  const activeSharedTarget = artifactLibraryOpen ? openedSharedTarget : undefined;
 
   return (
     <>
@@ -1314,11 +1349,34 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           ? {}
           : { archiveFolderThreadClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
+        archiveRevision={archiveRevision}
         archivedProjects={archivedProjects}
         onRestoreArchivedProject={(id) => actions.setProjectArchived(decodeProjectId(id), false)}
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
+        {...(connectHub === undefined ? {} : { connectHub })}
+        {...(activeSharedTarget === undefined ? {} : { openedSharedTarget: activeSharedTarget })}
+        onOpenShared={(target) => {
+          setOpenedSharedTarget(target);
+        }}
+        onCloseShared={() => {
+          setOpenedSharedTarget(undefined);
+        }}
+        onOpenCopiedShared={(copied) => {
+          setOpenedSharedTarget(undefined);
+          actions.setArtifactLibraryOpen(false);
+          void actions.openCanvas({
+            mode: THREAD_ROUTE.text,
+            title: copied.title,
+            canvasId: copied.canvasId,
+            projectId: null,
+          });
+        }}
+        onOpenConnectSettings={() => {
+          setOpenedSharedTarget(undefined);
+          void actions.openSettings({ section: "octant-connect", setting: "connect-address" });
+        }}
         canvasRevisionsById={props.canvasRevisionsById}
         imageLibraryOpen={imageLibraryOpen}
         // The Image generator lives under Artifacts, so leaving it lands there.

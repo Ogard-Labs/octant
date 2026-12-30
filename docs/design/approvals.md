@@ -1968,29 +1968,30 @@ is granted in place of what was taken away.
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and Allow once, for one call only. The same keyboard rule
   applies to these rows and to Approve one run for a command.
-  A provider runtime's tool-call ask also offers a secondary
-  Decline with a reason: it opens one field, as long as an ordinary message
-  may be, and hides the approving answers; Deny is then the only submit, empty
-  text is a plain denial, Enter adds a line, and Back closes the field and
-  keeps nothing. Focus then returns to the button that opened the field, on the
-  plan's card too: in a card whose answers change under the person, no button
-  takes the place of the one they pressed, so a key held down or pressed twice
-  answers nothing. In the window and a paired browser neither does the second
-  press of a double click, on any card or in any row that answers in place, a
-  proposed worker, a device that asks to pair and the Computer Use preview
-  included: another answer, step or request may stand under the pointer by then.
-  Next and Back in a set of questions answer nothing, so each press of them counts
-  (2026-12-29). There the heading becomes **Decline this command** where the tool's name
-  says it is one, and **Decline this request** otherwise, the whole question stands
-  on the line under it, and the field is labelled **Reason for the agent (optional)** (2026-12-29). The phone keeps Deny in view
-  above its field, so what it sends from the field always carries a written
-  reason. Anyone who may answer the ask may give a reason. Claude Code
-  takes it with the denial and the transcript shows it as a message sent into
-  the running turn; every other runtime takes no reason, so the answering
-  client sends it as its next message. A level change, an app-managed ask, the
-  Octant Harness card, an ask answered on a child run's behalf and a row that
-  answers in place offer no reason. The host marks an ask that takes one
-  (`answers.reason`) only to a reader that asks for it
+  On a provider runtime's tool-call ask that takes a reason, one button denies
+  (maintainer decision, 2026-12-30): **Deny…** opens one field, as long as an
+  ordinary message may be, and hides the approving answers; Deny is then the
+  only submit, empty text is a plain denial, Enter adds a line, and Back closes
+  the field and keeps nothing. Focus then returns to the button that opened the
+  field, on the plan's card too: in a card whose answers change under the
+  person, no button takes the place of the one they pressed, so a key held down
+  or pressed twice answers nothing. In the window and a paired browser neither
+  does the second press of a double click, on any card or in any row that
+  answers in place, a proposed worker, a device that asks to pair and the
+  Computer Use preview included: another answer, step or request may stand
+  under the pointer by then. Next and Back in a set of questions answer
+  nothing, so each press of them counts (2026-12-29). There the heading becomes
+  **Deny this command** where the tool's name says it is one, and **Deny this
+  request** otherwise, the whole question stands on the line under it, and the
+  field is labelled **Reason for the agent (optional)** (2026-12-29). The
+  phone's **Deny…** opens the same step, with Cancel in place of Back. Anyone
+  who may answer the ask may give a reason. Claude Code takes it with the
+  denial and the transcript shows it as a message sent into the running turn;
+  every other runtime takes no reason, so the answering client sends it as its
+  next message. A level change, an app-managed ask, the Octant Harness card, an
+  ask answered on a child run's behalf and a row that answers in place offer no
+  reason. The host marks an ask that takes one (`answers.reason`) only to a
+  reader that asks for it
   ([Host protocol](host-protocol.md#request-and-response-decoding)).
   Sending a message or choosing **Send now** leaves approvals pending.
   Only an explicit denial can carry a decline reason

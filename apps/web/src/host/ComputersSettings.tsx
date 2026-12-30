@@ -26,6 +26,7 @@ import type {
 } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { AccessActivitySection, type AccessActivitySettings } from "./AccessActivitySection";
+import { BrowserPairingSection } from "./BrowserPairingSection";
 import {
   FederatedHostsLifecyclePanel,
   useLifecycleSnapshots,
@@ -394,6 +395,7 @@ function FromElsewhere(props: PageProps) {
                     ) : (
                       <UntilPaired lifecycle={connectedComputers}>{props.guide}</UntilPaired>
                     )}
+                    {props.hub === undefined ? <BrowserPairingSection /> : null}
                   </>
                 )}
                 <ServerSetUp servers={servers} />

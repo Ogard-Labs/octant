@@ -756,10 +756,11 @@ describe("octant connect", () => {
   });
 
   it("says so when Connect was not told of the sign-out", async () => {
-    const { code, stdout, stderr } = await run({ action: "sign-out" }, [
+    const { code, sent, stdout, stderr } = await run({ action: "sign-out" }, [
       { status: "refused", kind: "unreachable", connect: signedOut },
     ]);
     expect(code).toBe(0);
+    expect(sent[0]?.body).toEqual({ kind: "sign-out", confirmShares: false });
     expect(stdout).toContain("Signed out");
     expect(stderr).toContain("may still be on its list");
     const kept = await run({ action: "sign-out" }, [refused("still-accepted", signedOut)]);
@@ -767,6 +768,101 @@ describe("octant connect", () => {
       code: 0,
       stderr: "Your other computers may still accept this one. Take it off on one of them.\n",
     });
+  });
+
+  it("requires explicit confirmation (or --force) before closing last-computer shares or overriding share failures on sign-out", async () => {
+    expect(resolveConnectCliCommand(["sign-out"], { force: true })).toEqual({
+      action: "sign-out",
+      force: true,
+    });
+
+    // Non-interactive refusal on shares-last never auto-closes shares.
+    const noTermLast = await run(
+      { action: "sign-out" },
+      [refused("shares-last", signedIn)],
+      "no-terminal",
+    );
+    expect(noTermLast.code).toBe(1);
+    expect(noTermLast.sent).toEqual([
+      { path: CONNECT_HOST_ROUTES.command, body: { kind: "sign-out", confirmShares: false } },
+    ]);
+    expect(noTermLast.stderr).toContain("--force");
+
+    // Interactive "no" on shares-last leaves sign-in untouched.
+    const declinedLast = await run(
+      { action: "sign-out" },
+      [refused("shares-last", signedIn)],
+      ["no"],
+    );
+    expect(declinedLast.code).toBe(1);
+    expect(declinedLast.sent).toHaveLength(1);
+    expect(declinedLast.stderr).toBe("Nothing changed.\n");
+
+    // Interactive "yes" on shares-last retries without confirmShares: false and signs out.
+    const confirmedLast = await run(
+      { action: "sign-out" },
+      [refused("shares-last", signedIn), ok(signedOut)],
+      ["yes"],
+    );
+    expect(confirmedLast.code).toBe(0);
+    expect(confirmedLast.sent.map((each) => each.body)).toEqual([
+      { kind: "sign-out", confirmShares: false },
+      { kind: "sign-out" },
+    ]);
+
+    // Never auto-retries sharesAnyway: true on shares-unchecked/shares-incomplete without user yes or --force.
+    const noTermUnchecked = await run(
+      { action: "sign-out" },
+      [refused("shares-unchecked", signedIn)],
+      "no-terminal",
+    );
+    expect(noTermUnchecked.code).toBe(1);
+    expect(noTermUnchecked.sent).toHaveLength(1);
+
+    const declinedUnchecked = await run(
+      { action: "sign-out" },
+      [refused("shares-unchecked", signedIn)],
+      ["no"],
+    );
+    expect(declinedUnchecked.code).toBe(1);
+    expect(declinedUnchecked.sent).toHaveLength(1);
+    expect(declinedUnchecked.stderr).toContain("Nothing changed.");
+
+    const declinedIncomplete = await run(
+      { action: "sign-out" },
+      [refused("shares-incomplete", signedIn)],
+      ["no"],
+    );
+    expect(declinedIncomplete.code).toBe(1);
+    expect(declinedIncomplete.sent).toHaveLength(1);
+    expect(declinedIncomplete.stderr).toContain(
+      "Still signed in. Earlier share closures or leaves already sent to Octant Connect remain in effect.",
+    );
+    expect(declinedIncomplete.stderr).not.toContain("Nothing changed.");
+
+    const confirmedIncomplete = await run(
+      { action: "sign-out" },
+      [refused("shares-incomplete", signedIn), ok(signedOut)],
+      ["yes"],
+    );
+    expect(confirmedIncomplete.code).toBe(0);
+    expect(confirmedIncomplete.sent.map((each) => each.body)).toEqual([
+      { kind: "sign-out", confirmShares: false },
+      { kind: "sign-out", sharesAnyway: true },
+    ]);
+    expect(confirmedIncomplete.stderr).toContain("Other people may still have access");
+
+    // --force proceeds non-interactively through both share confirmation and recovery.
+    const forced = await run(
+      { action: "sign-out", force: true },
+      [refused("shares-incomplete", signedIn), ok(signedOut)],
+      "no-terminal",
+    );
+    expect(forced.code).toBe(0);
+    expect(forced.sent.map((each) => each.body)).toEqual([
+      { kind: "sign-out" },
+      { kind: "sign-out", sharesAnyway: true },
+    ]);
   });
 
   it("names an older host that has no such routes", async () => {

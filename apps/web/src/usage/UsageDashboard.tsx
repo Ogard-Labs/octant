@@ -12,7 +12,7 @@ import type {
   UsageQueryResponse,
   UsageTopConsumer,
 } from "@octant/contracts/usage-rpc";
-import { UsageQualityLine } from "./UsageQualityLine";
+import { UsageQualityLine, TOKEN_COUNT_WORDS } from "./UsageQualityLine";
 import type { ContextEntryCategory } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
@@ -40,6 +40,8 @@ export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly showHeading?: boolean;
   readonly sourceControl?: ReactNode;
+  /** Which Projects the numbers cover, when they do not cover them all. */
+  readonly scope?: string | undefined;
 }
 
 type DashboardStatus = "loading" | "ready" | "error";
@@ -51,12 +53,8 @@ const VIEWING_TIME_ZONE =
     : Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const QUALITY_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
-  { value: "", label: "All quality" },
-  { value: "exact", label: "Exact" },
-  { value: "estimated", label: "Estimated" },
-  { value: "reconciled", label: "Reconciled" },
-  { value: "stale", label: "Stale" },
-  { value: "unavailable", label: "Unavailable" },
+  { value: "", label: "Any" },
+  ...Object.entries(TOKEN_COUNT_WORDS).map(([value, label]) => ({ value, label })),
 ];
 
 const CATEGORY_OPTIONS: ReadonlyArray<{
@@ -308,6 +306,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
       <p className="usage-workspace__note">
         What Octant recorded for the requests it sent. Spending counts other work too.
       </p>
+      {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
 
       <UsageFilters
         key={cleared}
@@ -389,7 +388,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
           ) : props.showHeading === false ? (
             <div className="settings-card-section settings-card-section--open">
               <SettingsEmptyRow>
-                No usage recorded yet. It appears after an agent completes a provider request.
+                {props.scope === undefined
+                  ? "No usage recorded yet. It appears after an agent completes a provider request."
+                  : "No usage from the Projects open in this window."}
               </SettingsEmptyRow>
             </div>
           ) : (
@@ -594,7 +595,7 @@ function UsageFilters({ filter, onChange, open, records }: UsageFiltersProps) {
   );
   const requestKinds = plainChoices(
     records.map((record) => record.requestShape),
-    display.label,
+    (kind) => display.label(usageKindLabel(kind)),
   );
   const model = useUsageModelFilter(filter.modelId);
   const [rangeError, setRangeError] = useState<string>();
@@ -749,12 +750,12 @@ function UsageFilters({ filter, onChange, open, records }: UsageFiltersProps) {
           onChange={(value) => update("requestShape", value)}
           onProblem={setNameError}
           thing="kind of request"
-          placeholder="Any kind of request"
+          placeholder="Any kind"
           value={filter.requestShape}
         />
       </label>
       <label className="usage-dashboard__field">
-        <span>Quality</span>
+        <span>Token count</span>
         <OctantSelectField
           aria-label="Filter by measurement quality"
           className="usage-dashboard__select window-no-drag"

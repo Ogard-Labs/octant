@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { copyText } from "../transcript/TurnActionMenu";
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Check, Copy, TriangleAlert } from "../ui/icons";
 
@@ -8,13 +8,26 @@ import { Check, Copy, TriangleAlert } from "../ui/icons";
 export function EnvironmentPathButton({
   label,
   path,
+  worded,
 }: {
   readonly label: string;
   readonly path: string;
+  /** Says what it copies in words, for a row that is not the path itself. */
+  readonly worded?: boolean;
 }) {
   const [copied, setCopied] = useState<boolean>();
   const Icon = copied === undefined ? Copy : copied ? Check : TriangleAlert;
   const message = copied === undefined ? "" : copied ? "Path copied" : "Could not copy path";
+  const status = (
+    <span className="sr-only" role="status">
+      {message}
+    </span>
+  );
+  const press = {
+    onBlur: () => setCopied(undefined),
+    onClick: () => void copyText(path).then(setCopied),
+    title: message,
+  };
   return (
     <OctantTooltip
       align="end"
@@ -24,17 +37,24 @@ export function EnvironmentPathButton({
         </span>
       }
     >
-      <OctantIconButton
-        label={label}
-        onBlur={() => setCopied(undefined)}
-        onClick={() => void copyText(path).then(setCopied)}
-        title={message}
-      >
-        <Icon aria-hidden="true" size={16} />
-        <span className="sr-only" role="status">
-          {message}
-        </span>
-      </OctantIconButton>
+      {worded === true ? (
+        <OctantButton
+          {...press}
+          aria-label={label}
+          className="window-no-drag"
+          size="xs"
+          type="button"
+          variant="outline"
+        >
+          {copied === undefined ? label : copied ? "Copied" : "Not copied"}
+          {status}
+        </OctantButton>
+      ) : (
+        <OctantIconButton {...press} label={label}>
+          <Icon aria-hidden="true" size={16} />
+          {status}
+        </OctantIconButton>
+      )}
     </OctantTooltip>
   );
 }

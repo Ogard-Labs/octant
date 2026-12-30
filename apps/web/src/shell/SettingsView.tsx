@@ -375,6 +375,8 @@ export interface SettingsViewProps {
   readonly providerController?: ProviderController;
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
+  /** Which Projects Requests and Turn health cover, when not all of them. */
+  readonly usageScope?: string | undefined;
   readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   /** Whether the sidebar has Issues and Linear to draw now; absent where nothing can tell. */
   readonly githubIssuesReadAvailable?: boolean;
@@ -504,7 +506,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   providers: "Connect the AI services you use, and choose which of their models you see.",
-  navigator: "Navigator's avatar and model, and the models for background tasks.",
+  navigator: "Navigator, Octant's assistant, and the models Octant uses by itself.",
   voice: "Dictation, reading aloud, and the services that make images and video.",
   usage: "What your threads used and how turns went.",
   threads: "How a new thread starts, what sending does, and when a thread settles.",
@@ -1120,7 +1122,13 @@ export function SettingsView(props: SettingsViewProps) {
                     >
                       <SettingsLinkedSetting.Provider value={route.focusedSetting}>
                         <SettingsLinkedWhole.Provider value={linkedWhole}>
-                          <SecretStoresClientContext.Provider value={props.secretStoresClient}>
+                          <SecretStoresClientContext.Provider
+                            value={
+                              props.hostBridge?.worktreeFrontendReady === undefined
+                                ? props.secretStoresClient
+                                : undefined
+                            }
+                          >
                             <ActiveSectionContent
                               activeSection={route.activeSection}
                               capabilities={capabilities}
@@ -1292,6 +1300,16 @@ interface ActiveSectionContentProps {
   readonly onSelectProviderHost: (hostId: string) => void;
 }
 
+function WorktreeAdministrationNotice() {
+  return (
+    <SettingsSection title="Worktree preview">
+      <p className="settings-section-line">
+        Choose View → Restore Bundled UI to manage this computer in Octant Nightly.
+      </p>
+    </SettingsSection>
+  );
+}
+
 function ActiveSectionContent({
   activeSection,
   focusedSetting,
@@ -1353,6 +1371,7 @@ function ActiveSectionContent({
         />
       </div>
     );
+  const worktreePreview = props.hostBridge?.worktreeFrontendReady !== undefined;
   switch (activeSection) {
     // The folded pages are never the active one (their links are redirected
     // before they reach the route); they share the page that holds them now.
@@ -1391,13 +1410,19 @@ function ActiveSectionContent({
               onProjectLinearTargetChange={props.onProjectLinearTargetChange}
             />
           ))}
-          <WebSearchSettingsView
-            {...(props.hostControlClient === undefined ? {} : { client: props.hostControlClient })}
-            {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            onOpenResearchRoute={() =>
-              onApplyDeepLink({ section: "threads", setting: settingId("text-research-backend") })
-            }
-          />
+          {worktreePreview ? (
+            <WorktreeAdministrationNotice />
+          ) : (
+            <WebSearchSettingsView
+              {...(props.hostControlClient === undefined
+                ? {}
+                : { client: props.hostControlClient })}
+              {...(focusedSetting === undefined ? {} : { focusedSetting })}
+              onOpenResearchRoute={() =>
+                onApplyDeepLink({ section: "threads", setting: settingId("text-research-backend") })
+              }
+            />
+          )}
         </div>
       );
     case "appearance":
@@ -1733,6 +1758,7 @@ function ActiveSectionContent({
                     focusedSetting={focusedSetting}
                     onSettingsChange={props.onSettingsChange}
                     settings={props.settings}
+                    worktreePreview={worktreePreview}
                   />
                 </ProviderAdvancedSettings>
               </div>
@@ -1924,6 +1950,7 @@ function ActiveSectionContent({
         <UsageSettingsSection
           client={props.usageClient}
           focusedSetting={focusedSetting}
+          scope={props.usageScope}
           onOpenProviders={openProviders}
           onRowsShownChange={onUsageRowsShownChange}
           settings={props.settings}
@@ -1993,13 +2020,14 @@ function ActiveSectionContent({
             settings={props.settings}
             onSettingsChange={props.onSettingsChange}
           />
-          {publicEntrance}
+          {worktreePreview ? <WorktreeAdministrationNotice /> : publicEntrance}
         </div>
       );
     }
     case "remote-access":
     case "octant-connect":
     case "sync":
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       return (
         <Suspense
           fallback={<SettingsState kind="loading">Loading Computers & devices…</SettingsState>}
@@ -2027,6 +2055,14 @@ function ActiveSectionContent({
           props={props}
         />
       );
+      if (worktreePreview) {
+        return (
+          <section aria-label="This computer" className="settings-section-stack" id="settings-host">
+            <WorktreeAdministrationNotice />
+            {maintenance}
+          </section>
+        );
+      }
       return props.hostControlClient !== undefined ? (
         <HostSettingsSection
           view="computer"
@@ -2044,6 +2080,7 @@ function ActiveSectionContent({
       );
     }
     case "diagnostics": {
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       const reports = (
         <DiagnosticsReportsSection
           focusedSetting={focusedSetting}
@@ -2085,6 +2122,7 @@ function ActiveSectionContent({
       );
     }
     case "secret-stores":
+      if (worktreePreview) return <WorktreeAdministrationNotice />;
       return (
         <SecretStoresSettingsSection
           client={props.secretStoresClient}
@@ -2151,6 +2189,14 @@ function ActiveSectionContent({
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </>
       );
+      if (worktreePreview) {
+        return (
+          <div className="settings-section-stack" id="settings-data">
+            <WorktreeAdministrationNotice />
+            {kept}
+          </div>
+        );
+      }
       if (hostControlClient === undefined) {
         return (
           <div className="settings-section-stack" id="settings-data">
@@ -2796,7 +2842,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
         <div className="setgroup">
           <SettingRow
             focused={focusedSetting === settingId("user-profile")}
-            label="Your profile"
+            accessibleLabel="Your profile"
+            label="Picture"
             scope="app"
             settingId="user-profile"
           >
@@ -3385,7 +3432,7 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
           <SettingRow
             description={
               <span className="settings-font-sample settings-font-sample--transcript">
-                Replies in a thread are set this large.
+                A reply in a thread, at this size.
               </span>
             }
             focused={focusedSetting === settingId("transcript-text-size")}
@@ -3764,6 +3811,7 @@ interface DiagnosticsReportsSectionProps extends SectionProps {
  */
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
+  readonly scope: string | undefined;
   readonly historyClient?: LocalUsageHistoryClient;
   readonly limits?: ReactNode;
   readonly providers?: ReadonlyArray<ProviderInstance>;
@@ -3817,6 +3865,7 @@ function UsageSettingsSection(props: {
         <TurnDiagnosticsWorkspace
           client={props.client}
           embedded
+          scope={props.scope}
           sourceControl={sourceControl}
           {...(props.providers === undefined ? {} : { providers: props.providers })}
           {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
@@ -3831,7 +3880,12 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          <UsageDashboard client={props.client} showHeading={false} sourceControl={sourceControl} />
+          <UsageDashboard
+            client={props.client}
+            scope={props.scope}
+            showHeading={false}
+            sourceControl={sourceControl}
+          />
           {props.limits}
         </>
       )}
@@ -4011,7 +4065,7 @@ function DiagnosticsReportsSection({
   }
   return (
     <SettingsSection
-      description="Review information about this computer before you share it."
+      description="For an ordinary problem, start with Troubleshoot Octant. Send the others when support asks for them."
       id="settings-diagnostics-reports"
       title="Reports"
     >

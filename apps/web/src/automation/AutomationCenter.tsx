@@ -208,7 +208,11 @@ export interface AutomationCenterProps {
 type EditorState =
   | { readonly kind: "closed" }
   | { readonly kind: "create"; readonly requestDraft?: RoutineRequestDraft }
-  | { readonly kind: "edit" };
+  | {
+      readonly kind: "edit";
+      /** As it was when Edit opened, so a save over a newer version is refused. */
+      readonly automation: AutomationThreadDefinition;
+    };
 
 const STATUS_OPTIONS = (
   [
@@ -400,11 +404,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
   ): Promise<string | undefined> {
     const target = placement === undefined ? {} : { targetThreadId: placement.targetThreadId };
     const command: AutomationClientCommand =
-      editor.kind === "edit" && controller.detail.status === "ready"
+      editor.kind === "edit"
         ? ({
             kind: "update-automation",
-            automationId: controller.detail.automation.id,
-            expectedVersion: controller.detail.automation.version,
+            automationId: editor.automation.id,
+            expectedVersion: editor.automation.version,
             definition: draft,
             ...target,
           } as AutomationClientCommand)
@@ -514,7 +518,10 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       New automation
                     </>
                   }
-                  triggerClassName={octantButtonClassName({ variant: "default" })}
+                  // An open form ends in its own bright Save, so this steps back.
+                  triggerClassName={octantButtonClassName({
+                    variant: editor.kind === "closed" ? "default" : "outline",
+                  })}
                   triggerLabel="New automation"
                   value=""
                 />
@@ -802,7 +809,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
                 />
               </div>
-            ) : editor.kind === "edit" && controller.detail.status === "ready" ? (
+            ) : editor.kind === "edit" ? (
               <div className="automation-center__detail-pane">
                 <AutomationDefinitionEditor
                   catalog={{ ...props.catalog, eventSources }}
@@ -810,7 +817,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   {...(props.client.webhookDeliveries === undefined
                     ? {}
                     : { webhookDeliveries: props.client.webhookDeliveries })}
-                  initial={controller.detail.automation}
+                  initial={editor.automation}
                   onCancel={() => setEditor({ kind: "closed" })}
                   onSubmit={submitEditor}
                   timeZone={timeZone}
@@ -836,7 +843,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
                   narrow={props.narrow === true}
                   onBack={backToList}
-                  onEdit={() => setEditor({ kind: "edit" })}
+                  onEdit={(automation) => setEditor({ kind: "edit", automation })}
                   {...(props.notificationClient === undefined
                     ? {}
                     : { notificationClient: props.notificationClient })}
@@ -1365,7 +1372,7 @@ function AutomationDetail(props: {
   readonly narrow: boolean;
   readonly notificationClient?: AutomationNotificationClient;
   readonly onBack: () => void;
-  readonly onEdit: () => void;
+  readonly onEdit: (automation: AutomationThreadDefinition) => void;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
   readonly coordinators: ReadonlyArray<AutomationCoordinatorOption>;
   readonly onOpenPlaybooks?: (
@@ -1510,7 +1517,7 @@ function AutomationDetail(props: {
             Run now
           </OctantButton>
         )}
-        <OctantButton onClick={props.onEdit} type="button" variant="outline">
+        <OctantButton onClick={() => props.onEdit(automation)} type="button" variant="outline">
           Edit
         </OctantButton>
         {playbookTarget === undefined ? null : (
@@ -1901,6 +1908,11 @@ function AutomationHistoryBody(props: {
                     ? "File arrival"
                     : "Scheduled run"}
               </span>
+              <ThreadLink
+                automationName={props.automationName}
+                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
+                run={run}
+              />
               {run.failure === undefined ? null : (
                 <span className="automation-history__failure">{run.failure.message}</span>
               )}
@@ -1920,11 +1932,6 @@ function AutomationHistoryBody(props: {
                   {deliveryOutcomeLabel(delivery)}
                 </span>
               )}
-              <ThreadLink
-                automationName={props.automationName}
-                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-                run={run}
-              />
               {props.automation.lifecycle === "enabled" &&
               props.automation.targetPolicy === "new-thread" &&
               ["failed", "interrupted", "cancelled"].includes(run.lifecycle) &&

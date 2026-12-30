@@ -5,7 +5,7 @@ import { buildOctantCommands } from "../palette/buildOctantCommands";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
-import { ThreadInfo } from "../composer/ThreadInfo";
+import { ThreadInfo, ThreadInfoGroup } from "../composer/ThreadInfo";
 import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
@@ -229,15 +229,20 @@ function ThreadInfoScene() {
                 className="thread-composer checkout-workspace__composer thread-column"
                 info={
                   <ThreadInfo notes={{ threadId }}>
-                    <ContinueElsewhere
-                      groups={[]}
-                      mode="code"
-                      onPolicyChange={noop}
-                      onProviderChange={noop}
-                      policy="preserve"
-                      selected={{ providerInstanceId: "claude" as never, modelId: "opus" as never }}
-                      threadId={threadId}
-                    />
+                    <ThreadInfoGroup label="Continue">
+                      <ContinueElsewhere
+                        groups={[]}
+                        mode="code"
+                        onPolicyChange={noop}
+                        onProviderChange={noop}
+                        policy="preserve"
+                        selected={{
+                          providerInstanceId: "claude" as never,
+                          modelId: "opus" as never,
+                        }}
+                        threadId={threadId}
+                      />
+                    </ThreadInfoGroup>
                   </ThreadInfo>
                 }
                 input={

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  callArgument,
   callDurationLabel,
   countToolKinds,
   thinkingDurationLabel,
@@ -117,7 +118,16 @@ describe("tool list summaries", () => {
     );
     expect(toolPreview("read", '{"file_path":"/repo/src/list.ts","limit":40}')).toBe("list.ts");
     expect(toolPreview("search", '{"pattern":"restoreOffset"}')).toBe("restoreOffset");
-    expect(toolPreview("other", '{"value":1}')).toBe('{"value":1}');
+  });
+
+  it("shows a call's title, or nothing, and never its raw JSON arguments", () => {
+    const plan = '{"title":"Fix the search","steps":[{"title":"Read [CHECKOUT]/src"}]}';
+    expect(toolPreview("other", plan)).toBe("Fix the search");
+    expect(callArgument("mcp__octant__octant_propose_plan", plan)).toBe("Fix the search");
+    for (const summary of [plan.slice(0, 40), '{"value":1}', "{}"]) {
+      expect(toolPreview("other", summary)).toBeUndefined();
+    }
+    expect(toolPreview("command", "{ ls; }")).toBe("{ ls; }");
   });
 
   it("writes a call's duration in meta-sized words", () => {

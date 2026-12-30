@@ -21,7 +21,7 @@ export default function TasksModule(props: Props) {
         <OctantEmpty
           className="shell-state outline-0"
           icon={<ListTodo aria-hidden="true" size={16} />}
-          message="The agent's task list shows here."
+          message="The agent writes one by itself when the work has several steps. You can also ask for it."
           role="status"
           title="No task list yet"
         />

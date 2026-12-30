@@ -145,17 +145,17 @@ async function topLevelItems(
     )
     .slice(0, limit)
     .map((entry) => {
-      const kind = entry.isDirectory() ? "Folder" : "File";
       return owner === undefined
         ? {
             id: `folder:${entry.name}`.slice(0, 128),
             label: entry.name.slice(0, 512),
-            detail: kind,
+            // A file's name says it is one, so only a folder is named.
+            ...(entry.isDirectory() ? { detail: "Folder" } : {}),
           }
         : {
             id: `folder:${owner.index + 1}:${entry.name}`.slice(0, 128),
             label: `${owner.name}/${entry.name}`.slice(0, 512),
-            detail: `${kind} in ${owner.name}`.slice(0, 256),
+            ...(entry.isDirectory() ? { detail: `Folder in ${owner.name}`.slice(0, 256) } : {}),
           };
     });
 }

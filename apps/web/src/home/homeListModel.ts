@@ -63,6 +63,8 @@ export interface HomeListRow {
   readonly project?: HomeRowProject | undefined;
   /** Facts for the one quiet line under the title, in order. */
   readonly meta: ReadonlyArray<HomeListFact>;
+  /** What the thread does now, for the row's tooltip and for a screen reader; the line has no room for it. */
+  readonly doing?: string;
   /** One word in a chip at the title's edge: where the row stands, such as "Failing" or "Waiting". */
   readonly trailing?: string;
   /** That chip's glyph, which carries its colour. */

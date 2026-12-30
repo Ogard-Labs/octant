@@ -392,6 +392,102 @@ describe("CodeTestPane", () => {
     expect(screen.getByRole("button", { name: "Cancel test" })).toBeVisible();
   });
 
+  it("says at once that a run waits and for what, and stays cancellable until it starts", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = checkoutThreadClient();
+      const pending = deferred<CodeOperationResult>();
+      vi.mocked(client.executeOperation).mockReturnValue(pending.promise);
+      const active = { testRunId: ids.testRun, definitionId: testDefinition.id };
+      const status = (extra: object) =>
+        ({
+          kind: "code-repository-test-status",
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          ...extra,
+        }) as never;
+      vi.mocked(client.readTestStatus!).mockResolvedValue(
+        status({ active: { ...active, waitingFor: "paused" } }),
+      );
+      const onOpenResourceSettings = vi.fn();
+      render(
+        <CodeTestPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          createTestRunId={() => ids.testRun as never}
+          definitions={[testDefinition]}
+          executionPolicy="full-access"
+          onOpenResourceSettings={onOpenResourceSettings}
+          scope={scope}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Run Web tests" }));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+
+      expect(screen.getByRole("status")).toHaveTextContent("Waiting to start Web tests");
+      expect(screen.getByText(/New work is paused on this computer/)).toHaveTextContent(
+        "Settings › This computer",
+      );
+      expect(screen.getByRole("button", { name: "Cancel test" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+      expect(onOpenResourceSettings).toHaveBeenCalledOnce();
+
+      vi.mocked(client.readTestStatus!).mockResolvedValue(status({ active }));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Running Web tests…");
+      expect(screen.queryByText(/New work is paused/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("follows a run that was already waiting when the panel opened, to its result", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = checkoutThreadClient({ evidence: "\n" });
+      const active = { testRunId: ids.testRun, definitionId: testDefinition.id };
+      vi.mocked(client.readTestStatus!).mockResolvedValue({
+        kind: "code-repository-test-status",
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        result: {
+          kind: "repository-test-state",
+          operationId: ids.operation,
+          testRunId: ids.testRun,
+          state: "interrupted",
+          evidence: evidence(false),
+          neverStarted: "computer-busy",
+          concerns: [],
+        },
+      } as never);
+      const { container } = render(
+        <CodeTestPane
+          active={{ ...active, waitingFor: "computer-busy" } as never}
+          client={client}
+          createOperationId={() => ids.operation as never}
+          createTestRunId={() => ids.testRun as never}
+          definitions={[testDefinition]}
+          executionPolicy="full-access"
+          scope={scope}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Waiting to start Web tests");
+      expect(screen.getByRole("button", { name: "Cancel test" })).toBeEnabled();
+
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(screen.getByRole("status")).toHaveTextContent("Not started");
+      expect(
+        screen.getByText(
+          "The test never started: this computer was busy. Run it again when you are ready.",
+        ),
+      ).toBeVisible();
+      // Nothing was printed, so no empty box stands under the words.
+      expect(container.querySelector("pre")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows an interrupted restored result and makes the next step clear", () => {
     render(
       <CodeTestPane
@@ -486,7 +582,7 @@ describe("CodeTestPane", () => {
     );
 
     expect(await screen.findByText("1 failed, 6 passed")).toBeVisible();
-    expect(screen.getByText("bun run test in apps/web, 1.42s")).toBeVisible();
+    expect(screen.getByText("bun run test in apps/web · 1.42s")).toBeVisible();
     const failed = screen.getByRole("region", { name: "Failed" });
     expect(failed).toHaveTextContent("Expected 100.00");
     expect(failed).toHaveTextContent("Received 100.03");

@@ -42,6 +42,32 @@ describe("launchFromLocation", () => {
     });
   });
 
+  it("uses the explicit Nightly host and window identity from a worktree frontend launch", () => {
+    const href = `octant-worktree://${"b".repeat(48)}/?serverUrl=${encodeURIComponent("http://127.0.0.1:13774/")}&windowId=${windowId}`;
+    const memory = tabMemory();
+    expect(launchFromLocation(href, memory, { windowId })).toEqual({
+      status: "accepted",
+      launch: { serverUrl: "http://127.0.0.1:13774/", windowId },
+    });
+    expect(launchFromLocation(href, memory)).toEqual({ status: "absent" });
+    expect(launchFromLocation(href, memory, { windowId: "other" })).toEqual({ status: "absent" });
+    for (const edited of [
+      href.replace("13774", "13773"),
+      href.replace("127.0.0.1", "remote.test").replace("http", "https"),
+      href.replace("b".repeat(48), "other"),
+      href.replace("octant-worktree:", "https:"),
+      href.replace(/serverUrl=[^&]+&/, ""),
+      href.replace(/&windowId=.+/, ""),
+      href + "&windowId=" + windowId,
+      href + "#launchToken=" + launchToken,
+    ]) {
+      expect(launchFromLocation(edited, memory, { windowId })).toEqual({ status: "absent" });
+    }
+    // A custom scheme may share the serialized "null" origin with other
+    // opaque origins. It never writes a Machine address into tab memory.
+    expect(launchFromLocation("file:///index.html", memory)).toEqual({ status: "absent" });
+  });
+
   it("points a Vite renderer at the canonical Machine without changing its identity", () => {
     const href = `http://127.0.0.1:5173/?serverUrl=${encodeURIComponent("http://127.0.0.1:13773")}`;
     expect(launchFromLocation(href)).toEqual({

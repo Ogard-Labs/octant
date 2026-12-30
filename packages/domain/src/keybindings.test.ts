@@ -190,6 +190,13 @@ describe("the text editing chords", () => {
 });
 
 describe("resolveKeybindings", () => {
+  it("leaves an action whose chord is empty without keys, not on its default", () => {
+    const resolved = resolveOnApple({ home: "" });
+
+    expect(resolved.bindings.has("home")).toBe(false);
+    expect(resolved.rejected).toEqual([]);
+  });
+
   it("groups file and repository searches under Files without changing their shortcut IDs", () => {
     expect(
       OCTANT_KEYBINDING_ACTIONS.filter((action) => action.area === "Files").map(({ id }) => id),

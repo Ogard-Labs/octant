@@ -129,6 +129,23 @@ synchronous server-spawn failures remain sanitized; readiness failures keep
 their classification for restart policy. An independently managed host is
 never added to this inventory or stopped with it.
 
+A [Nightly worktree preview](nightly-app.md#preview-a-worktree-frontend)
+changes the renderer of an existing logical window. Desktop main first
+prepares the replacement, then asks the same desktop-owned Nightly host to
+rotate the window capability, renderer identity, expected origin and profile
+at the expected generation. An exact retry is idempotent. If a response is
+lost, verify the proposed identity on the same host before using it, retrying
+a switch or closing. A stale close cannot revoke the new generation.
+A host restart must register the live page with its existing profile and
+origin, including a restricted preview.
+
+Retirement cuts off old requests, streams and desktop callbacks. It leaves
+the logical window, Project binding, journal and accepted turns alive.
+A dispatched Tools off reply stays with that window across rotation. The
+old page cannot start another dispatch. Real window closure still revokes
+the window. An interactive quit during a transfer asks the surviving
+windows, and an accepted or forced quit blocks further navigation.
+
 ## Quit and host startup
 
 After preparing its runtime directories, the desktop briefly reserves the
@@ -828,7 +845,9 @@ and recheck ordinary authority after waiting. The queue has at most
 128 entries. Worker slots are divided across the allowed command concurrency,
 so separate Projects do not each get a full worker pool. A confirmed exit releases
 the reservation; uncertain cleanup retains it until host restart/reconciliation.
-Queue expiry or saturation reports an unavailable launch, never successful work.
+A repository test a person started says that it waits and why, waits until it is
+cancelled, and takes nothing of that wait from its own time limit, which counts
+from when its command starts. Queue expiry or saturation reports an unavailable launch, never successful work.
 Managed helpers also obey the adaptive host ceiling in addition to their existing
 per-thread/host limits; a resource waiter is retried without requiring another
 helper to finish. Settings changes affect subsequent admission, not already

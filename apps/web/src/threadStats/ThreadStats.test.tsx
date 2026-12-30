@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts";
 import type { CodeProviderLimit } from "@octant/contracts/code-operations";
 import { decodeProviderModelId } from "@octant/contracts/providers";
+import type { PickerGroup } from "@octant/domain";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -76,13 +77,18 @@ function summaryOf(turns: ReadonlyArray<TurnMetricsRecord>): TurnMetricsSummary 
 function Harness(props: {
   readonly summary: TurnMetricsSummary | undefined;
   readonly limits?: ReadonlyArray<CodeProviderLimit>;
+  readonly modelGroups?: ReadonlyArray<PickerGroup>;
   /** Whether this composer is the active pane, which is the only one the meter's figures belong to. */
   readonly paneActive?: boolean;
   /** What stands in the composer's place; the bare stats line when absent. */
   readonly children?: ReactNode;
 }) {
   return (
-    <ThreadStatsProvider subjectKey="thread-a" summary={props.summary}>
+    <ThreadStatsProvider
+      modelGroups={props.modelGroups}
+      subjectKey="thread-a"
+      summary={props.summary}
+    >
       <ComposerContextMeterProvider
         status="not-planned"
         subjectKey="thread.checkout:a"
@@ -289,11 +295,28 @@ describe("turn details", () => {
     expect(stats).toHaveAccessibleName(/\$8\.91 estimated cost/);
   });
 
+  it("names a turn's model as the thread's composer does", async () => {
+    const user = userEvent.setup();
+    const record = turn({ modelId: "opus" as never });
+    const groups = [
+      {
+        instance: { id: record.providerInstanceId, displayName: "Claude" },
+        sections: [{ models: [{ model: { id: "opus", displayName: "Opus 5.6" } }] }],
+      },
+    ] as unknown as ReadonlyArray<PickerGroup>;
+    render(<Harness modelGroups={groups} summary={summaryOf([record])} />);
+
+    await user.click(screen.getByRole("button", { name: "Turn details…" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
+    expect(within(dialog).getByText(/^Opus 5\.6 · /)).toBeInTheDocument();
+  });
+
   it("opens from the line and shows the latest turn", async () => {
     const user = userEvent.setup();
     render(<Harness summary={summaryOf([turn()])} />);
 
-    await user.click(screen.getByRole("button", { name: "Turn details" }));
+    await user.click(screen.getByRole("button", { name: "Turn details…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(within(dialog).getByText("48,000")).toBeInTheDocument();
@@ -330,7 +353,7 @@ describe("turn details", () => {
 
     // No figure means no context ring, so the row in Thread info is the way there.
     expect(screen.queryByRole("button", { name: /Show context usage/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Turn details" }));
+    await user.click(screen.getByRole("button", { name: "Turn details…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(dialog).toHaveTextContent("The provider reported no token usage for this turn.");
@@ -344,7 +367,7 @@ describe("turn details", () => {
     const newer = turn({ usage: { inputTokens: 2_000, outputTokens: 80 } });
     render(<Harness summary={{ ...summaryOf([older, newer]), turnCount: 12 }} />);
 
-    await user.click(screen.getByRole("button", { name: "Turn details" }));
+    await user.click(screen.getByRole("button", { name: "Turn details…" }));
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(within(dialog).getByText("Turn 12 of 12")).toBeInTheDocument();
     expect(within(dialog).getByText("2,000")).toBeInTheDocument();
@@ -374,7 +397,7 @@ describe("turn details", () => {
     });
     render(<Harness summary={summaryOf([record])} />);
 
-    await user.click(screen.getByRole("button", { name: "Turn details" }));
+    await user.click(screen.getByRole("button", { name: "Turn details…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });
     expect(dialog).toHaveTextContent("~41 tok/s");
@@ -413,7 +436,7 @@ describe("the figures in a thread's Thread info panel", () => {
     expect(screen.queryByRole("button", { name: "Hide stats line" })).toBeNull();
     // The turn-details link they had stays.
     expect(
-      within(block).getByRole("button", { name: "Turn details", hidden: true }),
+      within(block).getByRole("button", { name: "Turn details…", hidden: true }),
     ).toBeInTheDocument();
   });
 });

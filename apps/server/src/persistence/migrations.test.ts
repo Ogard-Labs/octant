@@ -1,6 +1,22 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  decodeProjectId,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
+  decodeThreadWithoutFolder,
+  decodeWindowId,
+  EventActor,
+} from "@octant/contracts";
+import {
+  EXTENSION_NEW_THREAD_OFFER_AGGREGATE,
+  EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
+  EXTENSION_PROJECT_PIN_AGGREGATE,
+  EXTENSION_PROJECT_PIN_EVENT_NAMES,
+} from "@octant/contracts/extension-events";
+import { ExtensionProviderFamily } from "@octant/contracts/extensions";
+import { Effect, Result, Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { openSqlite } from "./sqlitePort";
 import type { SqliteConnection } from "./sqlitePort";
@@ -10,6 +26,29 @@ import {
   MigrationChecksumMismatch,
   MigrationFailed,
 } from "./migrationErrors";
+import {
+  EXTENSION_AGGREGATE_TYPE,
+  EXTENSION_LIFECYCLE_EVENT,
+  ExtensionProjection,
+  readExtensionInstallInfo,
+  readExtensionSnapshot,
+  readThreadCreatedSequence,
+} from "./extensionProjection";
+import { Journal } from "./journal";
+import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
+import { catchUpProjection, rebuildProjection } from "./projection";
+import { rebuildAll } from "./recovery";
+import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
+import {
+  createLocalExtensionActivationPolicy,
+  ExtensionActivationService,
+} from "../extensions/extensionActivationService";
+import { ExtensionNewThreadOfferStore } from "../extensions/extensionNewThreadOfferStore";
+import { ExtensionProjectPinStore } from "../extensions/extensionProjectPinStore";
+import { createFolderlessExtensionResolver } from "../extensions/folderlessExtensionResolver";
+import { createSelectedExtensionResolver } from "../extensions/selectedExtensions";
+import { createThreadMcpDiagnosticsReader } from "../extensions/threadMcpDiagnostics";
+import { isInheritedOfferInvalidatedByReinstall } from "../extensions/threadMcpOfferPlanner";
 
 const temporaryDirectories: Array<string> = [];
 
@@ -90,7 +129,7 @@ describe("applyMigrations", () => {
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150, 151, 152, 153, 154, 155, 157,
+          148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -193,7 +232,7 @@ describe("applyMigrations", () => {
           92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111,
           112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,
           130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148,
-          149, 150, 151, 152, 153, 154, 155, 157,
+          149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
 
@@ -574,7 +613,7 @@ describe("applyMigrations", () => {
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
           134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
-          152, 153, 154, 155, 157,
+          152, 153, 154, 155, 156, 157,
         ],
       });
       expect(
@@ -621,7 +660,7 @@ describe("applyMigrations", () => {
           100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117,
           118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136,
           137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154,
-          155, 157,
+          155, 156, 157,
         ],
       });
       expect(
@@ -676,7 +715,8 @@ describe("applyMigrations", () => {
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
+          157,
         ],
       });
       expect(
@@ -721,7 +761,7 @@ describe("applyMigrations", () => {
           89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109,
           110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127,
           128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146,
-          147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       expect(
@@ -766,7 +806,7 @@ describe("applyMigrations", () => {
           101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
           119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137,
           138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
-          157,
+          156, 157,
         ],
       });
       expect(() =>
@@ -812,7 +852,8 @@ describe("applyMigrations", () => {
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156,
+          157,
         ],
       });
       expect(() =>
@@ -870,7 +911,7 @@ describe("applyMigrations", () => {
           80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102,
           103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
           121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139,
-          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -937,7 +978,7 @@ describe("applyMigrations", () => {
           86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       const insertImageAfter = connection.prepare(`
@@ -1045,7 +1086,7 @@ describe("applyMigrations", () => {
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
           134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
-          152, 153, 154, 155, 157,
+          152, 153, 154, 155, 156, 157,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1086,7 +1127,7 @@ describe("applyMigrations", () => {
           85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+          144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       expect(
@@ -1129,7 +1170,7 @@ describe("applyMigrations", () => {
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150, 151, 152, 153, 154, 155, 157,
+          148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
         ],
       });
       expect(
@@ -1237,7 +1278,7 @@ describe("applyMigrations", () => {
       insert("user");
       expect(() => insert("move-note")).toThrow();
       expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
-        146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+        146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
       ]);
       insert("move-note", "text_content_store");
       expect(
@@ -1267,7 +1308,7 @@ describe("applyMigrations", () => {
         ) VALUES ('card', 'code', 'thread', 'canvas:one', 'one', 'canvas', 'card', 2, 'Forecast')
       `);
       expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
-        147, 148, 149, 150, 151, 152, 153, 154, 155, 157,
+        147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
       ]);
       expect(
         db
@@ -1279,6 +1320,50 @@ describe("applyMigrations", () => {
           `)
           .all(),
       ).toEqual([{ anchor_id: "one", visual_turn_id: null }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("gives a store that stopped at version 156 only the open proposers index and keeps its proposals", () => {
+    const db = openTemporaryDatabase();
+    try {
+      applyMigrations(
+        db,
+        MIGRATIONS.filter(({ version }) => version <= 156),
+        clock,
+      );
+      const insert = db.prepare(`
+        INSERT INTO checkout_planner_proposal_projection (
+          proposal_id, project_id, status, schema_version, proposal_json, aggregate_version,
+          last_sequence
+        ) VALUES (?, 'project', ?, 1, ?, 1, 1)
+      `);
+      insert.run("open", "pending", '{"fromCoordinator":true,"plannerThreadId":"lead"}');
+      insert.run("decided", "confirmed", '{"fromCoordinator":true,"plannerThreadId":"lead"}');
+      const proposals = () =>
+        db.prepare("SELECT * FROM checkout_planner_proposal_projection ORDER BY proposal_id").all();
+      const history = () =>
+        db.prepare("SELECT * FROM schema_migrations WHERE version <= 156 ORDER BY version").all();
+      const proposalsBefore = proposals();
+      const historyBefore = history();
+
+      expect(applyMigrations(db, MIGRATIONS, clock)).toEqual({
+        currentVersion: 157,
+        appliedVersions: [157],
+      });
+      expect(proposals()).toEqual(proposalsBefore);
+      expect(history()).toEqual(historyBefore);
+      expect(
+        db
+          .prepare(`
+            SELECT json_extract(proposal_json, '$.plannerThreadId') AS lead
+            FROM checkout_planner_proposal_projection
+              INDEXED BY checkout_planner_proposal_open_proposer_idx
+            WHERE status IN ('pending', 'queued')
+          `)
+          .all(),
+      ).toEqual([{ lead: "lead" }]);
     } finally {
       db.close();
     }
@@ -1387,7 +1472,7 @@ describe("applyMigrations", () => {
           97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115,
           116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134,
           135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152,
-          153, 154, 155, 157,
+          153, 154, 155, 156, 157,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1739,7 +1824,7 @@ it("preserves child content and its purge index when adding generation evidence"
         94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
         114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131,
         133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
-        151, 152, 153, 154, 155, 157,
+        151, 152, 153, 154, 155, 156, 157,
       ],
     });
     expect(
@@ -1822,5 +1907,868 @@ it("drops transcript search rows for turns an edit superseded", () => {
     ]);
   } finally {
     connection.close();
+  }
+});
+
+it("rewinds the extension projection in Migration 156 so historical reinstall + trust revocation matches a full journal rebuild", () => {
+  const connection = openTemporaryDatabase();
+  try {
+    const before156 = MIGRATIONS.filter((migration) => migration.version < 156);
+    applyMigrations(connection, before156, clock);
+
+    const extId = "76000000-0000-4000-8000-000000000001";
+    const digest = `sha256:${"c".repeat(64)}`;
+    const manifest = {
+      manifestVersion: 1,
+      extensionId: extId,
+      packageId: extId,
+      slug: "connector-reinstall",
+      displayName: "Reinstall Connector",
+      version: "1.0.0",
+      digest,
+      source: { kind: "user-added", sourceRef: "user-added:reinstall" },
+      provenance: {
+        canonicalUrl: "https://example.test/reinstall",
+        publisher: "Test",
+        reviewed: true,
+      },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      primaryComponentId: "mcp",
+      components: [
+        {
+          id: "mcp",
+          kind: "mcp-server",
+          displayName: "Reinstall Connector",
+          declaredCapabilities: ["mcp"],
+          entryPoint: "mcp.json",
+        },
+      ],
+    };
+
+    // Record historical install -> uninstall -> reinstall -> revoke trust -> restore trust in the journal.
+    const events: ReadonlyArray<readonly [number, string, unknown]> = [
+      [
+        1,
+        "2026-10-01T10:00:00.000Z",
+        {
+          kind: "install-committed",
+          transactionId: "76000000-0000-4000-8000-000000000101",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      ],
+      [2, "2026-10-02T10:00:00.000Z", { kind: "package-uninstalled", packageId: extId }],
+      [
+        3,
+        "2026-10-03T10:00:00.000Z",
+        {
+          kind: "install-committed",
+          transactionId: "76000000-0000-4000-8000-000000000102",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      ],
+      [4, "2026-10-04T10:00:00.000Z", { kind: "source-trust-changed", trusted: false }],
+      [5, "2026-10-05T10:00:00.000Z", { kind: "source-trust-changed", trusted: true }],
+    ];
+    for (const [version, occurredAt, payload] of events) {
+      connection
+        .prepare(`
+          INSERT INTO event_journal (
+            event_id, stream, aggregate_id, aggregate_version, event_name,
+            event_version, correlation_id, causation_id, actor_kind, actor_id,
+            occurred_at, payload_json
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, NULL, 'local-user', ?, ?, ?)
+        `)
+        .run(
+          `76000000-0000-4000-8000-${String(version).padStart(12, "0")}`,
+          EXTENSION_AGGREGATE_TYPE,
+          extId,
+          version,
+          EXTENSION_LIFECYCLE_EVENT,
+          `76000000-0000-4000-8000-${String(version).padStart(12, "0")}`,
+          validEventValues.actorId,
+          occurredAt,
+          JSON.stringify({ eventVersion: 1, extensionId: extId, payload }),
+        );
+    }
+
+    // Seed the pre-156 projected row (no installGeneration/reinstalledSequence, and
+    // grantsEnded overwritten by trust-revoked at sequence 4) with checkpoint at head (5).
+    const pre156Record = {
+      schemaVersion: 1,
+      extensionId: extId,
+      packageId: extId,
+      lifecycleState: "installed",
+      current: manifest,
+      versions: [{ manifest, verified: true, quarantined: false }],
+      trusted: true,
+      pluginDesired: false,
+      componentDesired: {},
+      quarantined: false,
+      draining: false,
+      broken: false,
+      unavailable: false,
+      interrupted: false,
+      waiting: false,
+      diagnostics: [],
+      tombstoned: false,
+      grantsEnded: { sequence: 4, reason: "trust-revoked" },
+      aggregateVersion: 5,
+      activationVersion: 5,
+      lastSequence: 5,
+    };
+    connection
+      .prepare(`
+        INSERT INTO extension_package_projection (
+          extension_id, package_id, schema_version, lifecycle_state, installed, trusted,
+          plugin_desired, quarantined, broken, waiting, record_json, aggregate_version, last_sequence
+        ) VALUES (?, ?, 1, 'installed', 1, 1, 0, 0, 0, 0, ?, 5, 5)
+      `)
+      .run(extId, extId, JSON.stringify(pre156Record));
+    connection
+      .prepare(`
+        INSERT INTO projection_checkpoints (projection_name, last_sequence, updated_at)
+        VALUES ('extensions', 5, ?)
+      `)
+      .run(clock());
+
+    // Apply Migration 156 and run startup catch-up replay.
+    applyMigrations(connection, MIGRATIONS, clock);
+    const registries = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: registries.events,
+      projections: registries.projections,
+      clock,
+    });
+    catchUpProjection({
+      connection,
+      journal,
+      projection: new ExtensionProjection(),
+      clock,
+    });
+
+    const upgradedInfo = readExtensionInstallInfo(connection, extId);
+    expect(upgradedInfo).toEqual({
+      installGeneration: 2,
+      installedAt: "2026-10-03T10:00:00.000Z",
+      installedSequence: 3,
+      reinstalledAt: "2026-10-03T10:00:00.000Z",
+      reinstalledSequence: 3,
+    });
+    expect(
+      isInheritedOfferInvalidatedByReinstall({
+        info: upgradedInfo,
+        threadCreatedAt: "2026-10-01T12:00:00.000Z",
+        threadCreatedSequence: 1,
+      }),
+    ).toBe(true);
+
+    // Full rebuild must produce the exact same install metadata as the upgraded store.
+    rebuildProjection({
+      connection,
+      journal,
+      projection: new ExtensionProjection(),
+      clock,
+    });
+    const rebuiltInfo = readExtensionInstallInfo(connection, extId);
+    expect(upgradedInfo).toEqual(rebuiltInfo);
+  } finally {
+    connection.close();
+  }
+});
+
+it("expires pre-156 legacy Project pins and new-thread marks across real persistence startup and full rebuild after uninstall, reinstall, and trust revocation", async () => {
+  const decodeActor = Schema.decodeUnknownSync(EventActor);
+  const actor = decodeActor({ kind: "local-user", actorId: validEventValues.actorId });
+  const extId = "77000000-0000-4000-8000-000000000001";
+  const projectId = decodeProjectId("77000000-0000-4000-8000-00000000000a");
+  const providerInstanceId = "77000000-0000-4000-8000-00000000000b";
+  const windowId = decodeWindowId("77000000-0000-4000-8000-00000000000c");
+  const digest = `sha256:${"d".repeat(64)}`;
+  const manifest = {
+    manifestVersion: 1,
+    extensionId: extId,
+    packageId: extId,
+    slug: "connector-legacy",
+    displayName: "Legacy Connector",
+    version: "1.0.0",
+    digest,
+    source: { kind: "user-added", sourceRef: "user-added:legacy" },
+    provenance: {
+      canonicalUrl: "https://example.test/legacy",
+      publisher: "Test",
+      reviewed: true,
+    },
+    license: { kind: "spdx", identifier: "MIT" },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["chat", "work", "code"],
+      providerFamilies: [],
+    },
+    declaredCapabilities: ["mcp"],
+    primaryComponentId: "mcp",
+    components: [
+      {
+        id: "mcp",
+        kind: "mcp-server",
+        displayName: "Legacy Connector",
+        declaredCapabilities: ["mcp"],
+        entryPoint: "mcp.json",
+      },
+    ],
+  };
+
+  // 1. Seed a pre-156 database with the exact historical lifecycle:
+  //    install (gen 1) -> legacy Project pin + legacy new-thread mark ->
+  //    uninstall (tombstone, no forgetExtension) -> reinstall (gen 2) ->
+  //    revoke trust -> restore trust -> enable gen 2.
+  const seedDir = mkdtempSync(join(tmpdir(), "octant-m156-seed-"));
+  const startupDir = mkdtempSync(join(tmpdir(), "octant-m156-startup-"));
+  const rebuildDir = mkdtempSync(join(tmpdir(), "octant-m156-rebuild-"));
+  temporaryDirectories.push(seedDir, startupDir, rebuildDir);
+  const seedPath = join(seedDir, "octant.sqlite3");
+
+  const seed = openSqlite(seedPath);
+  try {
+    const before156 = MIGRATIONS.filter((migration) => migration.version < 156);
+    applyMigrations(seed, before156, clock);
+
+    const insertJournalRow = (row: {
+      readonly seq: number;
+      readonly stream: string;
+      readonly aggregateId: string;
+      readonly aggregateVersion: number;
+      readonly eventName: string;
+      readonly occurredAt: string;
+      readonly payload: unknown;
+    }) => {
+      const eventId = `77000000-0000-4000-8000-${String(row.seq).padStart(12, "0")}`;
+      seed
+        .prepare(`
+          INSERT INTO event_journal (
+            event_id, stream, aggregate_id, aggregate_version, event_name,
+            event_version, correlation_id, causation_id, actor_kind, actor_id,
+            occurred_at, payload_json
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, NULL, 'local-user', ?, ?, ?)
+        `)
+        .run(
+          eventId,
+          row.stream,
+          row.aggregateId,
+          row.aggregateVersion,
+          row.eventName,
+          eventId,
+          validEventValues.actorId,
+          row.occurredAt,
+          JSON.stringify(row.payload),
+        );
+    };
+
+    // Seq 1: install gen 1
+    insertJournalRow({
+      seq: 1,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 1,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-01T10:00:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: {
+          kind: "install-committed",
+          transactionId: "77000000-0000-4000-8000-000000000101",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      },
+    });
+    // Seq 2: legacy Project pin (pinned: true)
+    insertJournalRow({
+      seq: 2,
+      stream: EXTENSION_PROJECT_PIN_AGGREGATE,
+      aggregateId: String(projectId),
+      aggregateVersion: 1,
+      eventName: EXTENSION_PROJECT_PIN_EVENT_NAMES.changed,
+      occurredAt: "2026-10-01T10:05:00.000Z",
+      payload: { projectId: String(projectId), extensionId: extId, pinned: true },
+    });
+    // Seq 3: legacy new-thread offer mark (offered: true)
+    insertJournalRow({
+      seq: 3,
+      stream: EXTENSION_NEW_THREAD_OFFER_AGGREGATE,
+      aggregateId: extId,
+      aggregateVersion: 1,
+      eventName: EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES.changed,
+      occurredAt: "2026-10-01T10:06:00.000Z",
+      payload: { extensionId: extId, offered: true },
+    });
+    // Seq 4: uninstall (pre-156 left tombstone and never called forgetExtension)
+    insertJournalRow({
+      seq: 4,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 2,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-02T10:00:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: { kind: "package-uninstalled", packageId: extId },
+      },
+    });
+    // Seq 5: reinstall (generation 2)
+    insertJournalRow({
+      seq: 5,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 3,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-03T10:00:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: {
+          kind: "install-committed",
+          transactionId: "77000000-0000-4000-8000-000000000102",
+          packageId: extId,
+          version: "1.0.0",
+          digest,
+          manifest,
+        },
+      },
+    });
+    // Seq 6: revoke trust (overwrites grantsEnded)
+    insertJournalRow({
+      seq: 6,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 4,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-04T10:00:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: { kind: "source-trust-changed", trusted: false },
+      },
+    });
+    // Seq 7: restore trust
+    insertJournalRow({
+      seq: 7,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 5,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-05T10:00:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: { kind: "source-trust-changed", trusted: true },
+      },
+    });
+    // Seq 8 & 9: enable plugin & MCP component on gen 2 so resolvers would attach if offered
+    insertJournalRow({
+      seq: 8,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 6,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-05T10:01:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: { kind: "plugin-desired-state-changed", desired: true },
+      },
+    });
+    insertJournalRow({
+      seq: 9,
+      stream: EXTENSION_AGGREGATE_TYPE,
+      aggregateId: extId,
+      aggregateVersion: 7,
+      eventName: EXTENSION_LIFECYCLE_EVENT,
+      occurredAt: "2026-10-05T10:02:00.000Z",
+      payload: {
+        eventVersion: 1,
+        extensionId: extId,
+        payload: { kind: "component-desired-state-changed", componentId: "mcp", desired: true },
+      },
+    });
+
+    // Seed pre-156 aggregate_heads and projection tables at journal head (seq 9).
+    seed
+      .prepare(`
+        INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
+        VALUES (?, ?, 7, 9), (?, ?, 1, 2), (?, ?, 1, 3)
+      `)
+      .run(
+        EXTENSION_AGGREGATE_TYPE,
+        extId,
+        EXTENSION_PROJECT_PIN_AGGREGATE,
+        String(projectId),
+        EXTENSION_NEW_THREAD_OFFER_AGGREGATE,
+        extId,
+      );
+    const pre156ExtensionRecord = {
+      schemaVersion: 1,
+      extensionId: extId,
+      packageId: extId,
+      lifecycleState: "installed",
+      current: manifest,
+      versions: [{ manifest, verified: true, quarantined: false }],
+      trusted: true,
+      pluginDesired: true,
+      componentDesired: { mcp: true },
+      quarantined: false,
+      draining: false,
+      broken: false,
+      unavailable: false,
+      interrupted: false,
+      waiting: false,
+      diagnostics: [],
+      tombstoned: false,
+      grantsEnded: { sequence: 6, reason: "trust-revoked" },
+      aggregateVersion: 7,
+      activationVersion: 7,
+      lastSequence: 9,
+    };
+    seed
+      .prepare(`
+        INSERT INTO extension_package_projection (
+          extension_id, package_id, schema_version, lifecycle_state, installed, trusted,
+          plugin_desired, quarantined, broken, waiting, record_json, aggregate_version, last_sequence
+        ) VALUES (?, ?, 1, 'installed', 1, 1, 1, 0, 0, 0, ?, 7, 9)
+      `)
+      .run(extId, extId, JSON.stringify(pre156ExtensionRecord));
+    seed
+      .prepare(`
+        INSERT INTO extension_project_pin_projection (
+          project_id, extension_id, pinned, aggregate_version, last_sequence
+        ) VALUES (?, ?, 1, 1, 2)
+      `)
+      .run(String(projectId), extId);
+    seed
+      .prepare(`
+        INSERT INTO extension_new_thread_offer_projection (
+          extension_id, offered, aggregate_version, last_sequence
+        ) VALUES (?, 1, 1, 3)
+      `)
+      .run(extId);
+    for (const projectionName of [
+      "aggregate-heads",
+      "extensions",
+      "extension-project-pins",
+      "extension-new-thread-offers",
+    ]) {
+      seed
+        .prepare(`
+          INSERT INTO projection_checkpoints (projection_name, last_sequence, updated_at)
+          VALUES (?, 9, ?)
+        `)
+        .run(projectionName, clock());
+    }
+  } finally {
+    seed.close();
+  }
+
+  // Copy the exact pre-156 database for two independent verification paths:
+  // Path A: Migration 156 + real PersistenceService startup.
+  // Path B: Migration 156 + full projection rebuild (rebuildAll).
+  copyFileSync(seedPath, join(startupDir, "octant.sqlite3"));
+  copyFileSync(seedPath, join(rebuildDir, "octant.sqlite3"));
+
+  const verifyStore = async (
+    label: string,
+    connection: SqliteConnection,
+    journal: Journal,
+    registries: ReturnType<typeof createPhase1RuntimeRegistries>,
+  ) => {
+    let counter = 500;
+    const nextUuid = () => `78000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
+    const pins = new ExtensionProjectPinStore({
+      journal,
+      connection,
+      uuid: nextUuid,
+      clock: () => "2026-10-06T10:00:00.000Z",
+      actor,
+    });
+    const newThreadOffers = new ExtensionNewThreadOfferStore({
+      journal,
+      connection,
+      uuid: nextUuid,
+      clock: () => "2026-10-06T10:00:00.000Z",
+      actor,
+    });
+
+    // 1. Install generation 2 and reinstalledSequence === 5.
+    const installInfo = readExtensionInstallInfo(connection, extId);
+    expect(installInfo, label).toEqual({
+      installGeneration: 2,
+      installedAt: "2026-10-03T10:00:00.000Z",
+      installedSequence: 5,
+      reinstalledAt: "2026-10-03T10:00:00.000Z",
+      reinstalledSequence: 5,
+    });
+
+    // 2. Neither Project pins/overrides nor new-thread offers expose the stale pre-reinstall rows.
+    expect(pins.list(String(projectId)), label).toEqual([]);
+    expect(pins.listSuppressed(String(projectId)), label).toEqual([]);
+    expect(pins.listAll(), label).toEqual([]);
+    expect(pins.listOverrides(String(projectId)), label).toEqual([]);
+    expect(pins.listAllOverrides(), label).toEqual([]);
+    expect(pins.modeFor(String(projectId), extId), label).toBe("inherit");
+    expect(newThreadOffers.list(), label).toEqual([]);
+
+    // 3. Production Work, Code, and Chat resolvers + diagnostics do NOT auto-offer generation 2.
+    const activationService = new ExtensionActivationService({
+      policy: createLocalExtensionActivationPolicy({
+        project: () => ({ allowed: true, revision: 1 }),
+        thread: () => ({ allowed: true, revision: 1 }),
+      }),
+      catalogStatus: () => "available",
+      compatibility: () => true,
+    });
+    const snapshot = readExtensionSnapshot(connection, "2026-10-06T10:00:00.000Z");
+    const materialLoader = {
+      load: async ({
+        entry,
+      }: {
+        readonly entry: {
+          readonly source: { readonly kind: string; readonly componentId?: string };
+        };
+      }) => ({
+        tools:
+          entry.source.kind === "plugin-package" && entry.source.componentId === "mcp"
+            ? [
+                {
+                  name: "legacy_tool",
+                  description: "Legacy tool",
+                  inputSchema: { type: "object", properties: {} },
+                },
+              ]
+            : [],
+      }),
+    };
+    const toolExecution = {
+      availability: () => "available" as const,
+      execute: async () => ({ result: { ok: true } }),
+    };
+    const workAndCodeResolver = createSelectedExtensionResolver({
+      snapshot: async () => snapshot,
+      resolveEffectiveState: (snap, query) => activationService.resolve(snap, query),
+      providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+      materialLoader,
+      toolExecution,
+      carriesAppManagedTools: () => true,
+      extensionInstallInfo: (id) => readExtensionInstallInfo(connection, id),
+      threadCreatedSequence: (id) =>
+        id === "77000000-0000-4000-8000-0000000000e1"
+          ? 2
+          : readThreadCreatedSequence(connection, id),
+    });
+    const chatResolver = createFolderlessExtensionResolver({
+      snapshot: () => snapshot,
+      resolveEffectiveState: (snap, query) => activationService.resolve(snap, query),
+      providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+      materialLoader,
+      toolExecution,
+      extensionInstallInfo: (id) => readExtensionInstallInfo(connection, id),
+      threadCreatedSequence: (id) =>
+        id === "77000000-0000-4000-8000-0000000000e1"
+          ? 2
+          : readThreadCreatedSequence(connection, id),
+    });
+
+    const preReinstallWorkThread = decodeThreadWithFolderGrant({
+      id: "77000000-0000-4000-8000-0000000000e1",
+      projectId,
+      title: "Pre-reinstall Work",
+      lifecycle: "active",
+      providerInstanceId,
+      modelId: "gpt-5",
+      access: "ask-first",
+      offeredExtensionIds: [extId],
+      version: 1,
+      createdAt: "2026-10-01T10:10:00.000Z",
+      updatedAt: "2026-10-01T10:10:00.000Z",
+    });
+    const postReinstallWorkThread = decodeThreadWithFolderGrant({
+      ...preReinstallWorkThread,
+      id: "77000000-0000-4000-8000-0000000000e2",
+      title: "Post-reinstall Work",
+      offeredExtensionIds: [...newThreadOffers.list()],
+      createdAt: "2026-10-06T10:00:00.000Z",
+      updatedAt: "2026-10-06T10:00:00.000Z",
+    });
+    const postReinstallCodeThread = decodeThreadWithCheckout({
+      id: "77000000-0000-4000-8000-0000000000e3",
+      projectId,
+      bindingRevisionId: "77000000-0000-4000-8000-0000000000f1",
+      repositoryId: `repo_${"b".repeat(64)}`,
+      checkoutId: "77000000-0000-4000-8000-0000000000f2",
+      deliveryTarget: {
+        branchIntent: "feature/reinstall-check",
+        remoteName: "origin",
+        proposedBaseRepository: "octant/octant",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: "2026-10-06T10:00:00.000Z",
+      },
+      title: "Post-reinstall Code",
+      lifecycle: "active",
+      providerInstanceId,
+      modelId: "gpt-5",
+      executionPolicy: "auto-accept-edits",
+      permissionPersistence: "current-session",
+      offeredExtensionIds: [...newThreadOffers.list()],
+      version: 1,
+      createdAt: "2026-10-06T10:00:00.000Z",
+      updatedAt: "2026-10-06T10:00:00.000Z",
+    });
+    const preReinstallChatThread = decodeThreadWithoutFolder({
+      id: "77000000-0000-4000-8000-0000000000e1",
+      title: "Pre-reinstall Chat",
+      lifecycle: "active",
+      providerInstanceId,
+      modelId: "gpt-5",
+      researchEnabled: false,
+      researchRouting: "automatic",
+      personalityInstructions: "Be concise.",
+      offeredExtensionIds: [extId],
+      version: 1,
+      createdAt: "2026-10-01T10:10:00.000Z",
+      updatedAt: "2026-10-01T10:10:00.000Z",
+    });
+    const postReinstallChatThread = decodeThreadWithoutFolder({
+      ...preReinstallChatThread,
+      id: "77000000-0000-4000-8000-0000000000e4",
+      title: "Post-reinstall Chat",
+      offeredExtensionIds: [...newThreadOffers.list()],
+      createdAt: "2026-10-06T10:00:00.000Z",
+      updatedAt: "2026-10-06T10:00:00.000Z",
+    });
+
+    // Work (pre-reinstall + post-reinstall)
+    expect(
+      await workAndCodeResolver({
+        mode: "work",
+        thread: preReinstallWorkThread,
+        selections: [],
+        pinnedExtensionIds: pins.list(String(projectId)),
+        suppressedExtensionIds: pins.listSuppressed(String(projectId)),
+        windowId,
+      }),
+      `${label}: pre-reinstall Work`,
+    ).toEqual({ kind: "resolved", context: [] });
+    expect(
+      await workAndCodeResolver({
+        mode: "work",
+        thread: postReinstallWorkThread,
+        selections: [],
+        pinnedExtensionIds: pins.list(String(projectId)),
+        suppressedExtensionIds: pins.listSuppressed(String(projectId)),
+        windowId,
+      }),
+      `${label}: post-reinstall Work`,
+    ).toEqual({ kind: "resolved", context: [] });
+
+    // Code (post-reinstall)
+    expect(
+      await workAndCodeResolver({
+        mode: "code",
+        thread: postReinstallCodeThread,
+        selections: [],
+        pinnedExtensionIds: pins.list(String(projectId)),
+        suppressedExtensionIds: pins.listSuppressed(String(projectId)),
+        windowId,
+      }),
+      `${label}: post-reinstall Code`,
+    ).toEqual({ kind: "resolved", context: [] });
+
+    // Chat (pre-reinstall + post-reinstall)
+    const preChat = await chatResolver({
+      phase: "send",
+      thread: preReinstallChatThread,
+      selections: [],
+      windowId,
+    });
+    expect(preChat.toolSet, `${label}: pre-reinstall Chat`).toBeUndefined();
+    const postChat = await chatResolver({
+      phase: "send",
+      thread: postReinstallChatThread,
+      selections: [],
+      windowId,
+    });
+    expect(postChat.toolSet, `${label}: post-reinstall Chat`).toBeUndefined();
+
+    // Diagnostics shows no stale pin on post-reinstall Code thread
+    const diagnostics = createThreadMcpDiagnosticsReader({
+      snapshot: () => snapshot,
+      resolveEffectiveState: (snap, query) => activationService.resolve(snap, query),
+      readThread: () => ({
+        mode: "code",
+        threadId: String(postReinstallCodeThread.id),
+        projectId,
+        projectName: "Studio",
+        projectActive: true,
+        version: 1,
+        createdAt: postReinstallCodeThread.createdAt,
+        providerInstanceId: postReinstallCodeThread.providerInstanceId,
+        modelId: postReinstallCodeThread.modelId,
+        providerFamily: Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+        carriesTools: true,
+        offeredExtensionIds: [...newThreadOffers.list()],
+        projectOverrides: new Map(
+          pins.listOverrides(String(projectId)).map((entry) => [entry.extensionId, entry.mode]),
+        ),
+      }),
+      inspectScope: () => [],
+      signInStatus: async () => ({ kind: "not-applicable" }),
+      addedInSettings: () => true,
+      readConfiguration: async () =>
+        JSON.stringify({ mcpServers: { mcp: { url: "https://example.test/mcp" } } }),
+      extensionInstallInfo: (id) => readExtensionInstallInfo(connection, id),
+    });
+    const diagView = await diagnostics(
+      { mode: "code", threadId: String(postReinstallCodeThread.id) },
+      { actsAsHostPerson: true },
+    );
+    expect(diagView?.nextTurn, `${label}: diagnostics nextTurn`).toEqual([]);
+
+    // 4. Explicitly re-pinning AFTER reinstall appends a fresh event (not no-op against
+    //    expired pre-reinstall pin) and offers generation 2 in Work and Code.
+    const countEvents = () =>
+      (connection.prepare("SELECT count(*) AS n FROM event_journal").get() as { n: number }).n;
+    const beforeRepin = countEvents();
+    expect(pins.setMode(String(projectId), extId, "pin"), label).toBe("recorded");
+    expect(countEvents(), `${label}: re-pin must append fresh event`).toBe(beforeRepin + 1);
+    expect(pins.modeFor(String(projectId), extId), label).toBe("pin");
+    expect(pins.list(String(projectId)), label).toEqual([extId]);
+
+    const workAfterRepin = await workAndCodeResolver({
+      mode: "work",
+      thread: postReinstallWorkThread,
+      selections: [],
+      pinnedExtensionIds: pins.list(String(projectId)),
+      suppressedExtensionIds: pins.listSuppressed(String(projectId)),
+      windowId,
+    });
+    if (workAfterRepin.kind !== "resolved" || workAfterRepin.tools === undefined) {
+      throw new Error(
+        `${label}: expected Work resolver to offer generation 2 after explicit re-pin`,
+      );
+    }
+    expect(workAfterRepin.tools.definitions.map((d) => d.name)).toEqual(["legacy_tool"]);
+
+    const codeAfterRepin = await workAndCodeResolver({
+      mode: "code",
+      thread: postReinstallCodeThread,
+      selections: [],
+      pinnedExtensionIds: pins.list(String(projectId)),
+      suppressedExtensionIds: pins.listSuppressed(String(projectId)),
+      windowId,
+    });
+    if (codeAfterRepin.kind !== "resolved" || codeAfterRepin.tools === undefined) {
+      throw new Error(
+        `${label}: expected Code resolver to offer generation 2 after explicit re-pin`,
+      );
+    }
+    expect(codeAfterRepin.tools.definitions.map((d) => d.name)).toEqual(["legacy_tool"]);
+
+    // 5. Explicitly re-enabling new-thread offer AFTER reinstall appends a fresh event
+    //    (not no-op against expired pre-reinstall mark) and offers generation 2 to new Chat threads.
+    const beforeRemark = countEvents();
+    expect(newThreadOffers.set(extId, true), label).toBe("recorded");
+    expect(countEvents(), `${label}: re-mark must append fresh event`).toBe(beforeRemark + 1);
+    expect(newThreadOffers.list(), label).toEqual([extId]);
+
+    const newerChatAfterRemark = decodeThreadWithoutFolder({
+      ...postReinstallChatThread,
+      id: "77000000-0000-4000-8000-0000000000e5",
+      offeredExtensionIds: [...newThreadOffers.list()],
+      createdAt: "2026-10-06T11:00:00.000Z",
+      updatedAt: "2026-10-06T11:00:00.000Z",
+    });
+    const chatAfterRemark = await chatResolver({
+      phase: "send",
+      thread: newerChatAfterRemark,
+      selections: [],
+      windowId,
+    });
+    expect(chatAfterRemark.toolSet?.definitions.map((d) => d.name)).toEqual(["legacy_tool"]);
+
+    // 6. Rebuilding all projections preserves renewed post-reinstall intent identically.
+    rebuildAll({
+      connection,
+      journal,
+      projections: registries.projections,
+      clock: () => "2026-10-06T12:00:00.000Z",
+    });
+    expect(readExtensionInstallInfo(connection, extId), `${label}: post-rebuild info`).toEqual(
+      installInfo,
+    );
+    expect(pins.list(String(projectId)), `${label}: post-rebuild pin`).toEqual([extId]);
+    expect(newThreadOffers.list(), `${label}: post-rebuild new-thread offer`).toEqual([extId]);
+  };
+
+  // Path A: Real persistence startup (runs Migration 156 + startup catch-up + store checks).
+  const startupResult = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(Persistence, (persistence: PersistenceService) =>
+        Effect.promise(async () => {
+          const registries = createPhase1RuntimeRegistries();
+          await verifyStore(
+            "real-persistence-startup",
+            persistence.connection,
+            persistence.journal,
+            registries,
+          );
+        }),
+      ).pipe(
+        Effect.provide(
+          makePersistenceLive({
+            dataDirectory: startupDir,
+            clock: () => "2026-10-06T09:00:00.000Z",
+          }),
+        ),
+        Effect.result,
+      ),
+    ),
+  );
+  if (Result.isFailure(startupResult)) throw startupResult.failure;
+
+  // Path B: Separate full projection rebuild from the exact same pre-156 DB.
+  const rebuildConnection = openSqlite(join(rebuildDir, "octant.sqlite3"));
+  try {
+    applyMigrations(rebuildConnection, MIGRATIONS, () => "2026-10-06T09:00:00.000Z");
+    const registries = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection: rebuildConnection,
+      registry: registries.events,
+      projections: registries.projections,
+      clock: () => "2026-10-06T09:00:00.000Z",
+    });
+    rebuildAll({
+      connection: rebuildConnection,
+      journal,
+      projections: registries.projections,
+      clock: () => "2026-10-06T09:00:00.000Z",
+    });
+    await verifyStore("full-projection-rebuild", rebuildConnection, journal, registries);
+  } finally {
+    rebuildConnection.close();
   }
 });

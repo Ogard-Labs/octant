@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Box, ChevronDown, ChevronUp } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
@@ -132,9 +133,11 @@ function skillStanding(skill: StandaloneSkillRecord): string {
     return "Not in use until you review it.";
   if (!skill.provenance.reviewed || (state.kind === "blocked" && state.reason === "untrusted"))
     return "Not in use until you trust it.";
-  if (!skill.desiredEnabled) return "Off.";
+  if (!skill.desiredEnabled) return "Agents do not use it while it is off.";
   if (state.kind === "blocked") return `On, but not in use: ${BLOCK_REASON_LABELS[state.reason]}.`;
-  return skill.skill.available ? "On." : "On, but it could not be loaded.";
+  return skill.skill.available
+    ? "Agents can use it when it fits what you ask."
+    : "On, but it could not be loaded.";
 }
 
 type LoadStatus = "loading" | "ready" | "unavailable";
@@ -234,7 +237,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   }, [props.client, surface, discoveredRevision]);
 
   useEffect(() => {
-    if (surface !== "skills" || !props.client.toolGrantsAvailable) return;
+    if (!props.client.toolGrantsAvailable) return;
     let cancelled = false;
     props.client
       .projectPins({ kind: "list" })
@@ -413,6 +416,34 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     { available: 0, needsReview: 0, other: 0 },
   );
   const standaloneSkillCollisions = new Set(snapshot.collisions.map((collision) => collision.name));
+  const setProjectOfferMode = async (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+  ) => {
+    try {
+      const supportsTriState = projectPins?.overrides !== undefined;
+      setProjectPins(
+        await props.client.projectPins(
+          supportsTriState
+            ? {
+                kind: "set-offer",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                mode,
+              }
+            : {
+                kind: "set",
+                projectId: projectId as never,
+                extensionId: extensionId as never,
+                pinned: mode === "pin",
+              },
+        ),
+      );
+    } catch {
+      setFailure("The Project connector setting could not be changed.");
+    }
+  };
 
   return (
     <section
@@ -445,6 +476,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           {...(snapshot.newThreadOffers === undefined
             ? {}
             : { newThreadOffers: snapshot.newThreadOffers.map(String) })}
+          {...(projectPins === undefined
+            ? {}
+            : {
+                projectPins,
+                onSetProjectOffer: setProjectOfferMode,
+              })}
           onConnected={() => {
             setDiscoveredRevision((revision) => revision + 1);
             void reload();
@@ -820,8 +857,16 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
           <SettingsDisclosure title="Details" variant="inline">
             <SettingsFactList
               facts={[
-                { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
-                { label: "Trusted by you", value: skill.provenance.reviewed ? "Yes" : "No" },
+                // The person never reviews or trusts what Octant itself brings.
+                ...(skill.source.kind === "bundled"
+                  ? [{ label: "Source", value: "Comes with Octant" }]
+                  : [
+                      { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
+                      {
+                        label: "Trusted by you",
+                        value: skill.provenance.reviewed ? "Yes" : "No",
+                      },
+                    ]),
                 { label: "Size", value: formatBytes(skill.contentBytes) },
                 {
                   label: "Identifier",

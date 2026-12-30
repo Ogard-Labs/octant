@@ -14,6 +14,7 @@ import {
   isCanonical256BitToken,
   WindowAuthorityError,
   NATIVE_WINDOW_LEASE_MS,
+  type DesktopRendererProfile,
   type NativeWindowSource,
   type WindowAuthorityStore,
 } from "./windowAuthorityStore";
@@ -63,17 +64,13 @@ export function createProjectBindingRouteHandler(dependencies: ProjectBindingRou
     if (isReceiptRoute && request.method !== "POST") {
       return failure("unsupported", "HTTP method is not supported for this route.", 400);
     }
-    if (isAuthorityRoute && request.method !== "POST" && request.method !== "DELETE") {
+    if (
+      (isAuthorityRoute || isNativeAuthorityRoute) &&
+      !["POST", "PUT", "DELETE"].includes(request.method)
+    ) {
       return failure("unsupported", "HTTP method is not supported for this route.", 400);
     }
-
-    if (isNativeAuthorityRoute && !["POST", "PUT", "DELETE"].includes(request.method)) {
-      return failure("unsupported", "HTTP method is not supported for this route.", 400);
-    }
-    const decoded = await readJson(
-      request,
-      isNativeAuthorityRoute ? Math.min(maxBody, 4096) : maxBody,
-    );
+    const decoded = await readJson(request, isReceiptRoute ? maxBody : Math.min(maxBody, 4096));
     if (decoded.kind === "too-large") return failure("invalid", "Request body is too large.", 413);
     if (decoded.kind === "invalid") return failure("invalid", "Request body is invalid.", 400);
 
@@ -107,16 +104,25 @@ export function createProjectBindingRouteHandler(dependencies: ProjectBindingRou
         dependencies.windowAuthorityStore.register({ ...body, now: now() });
         return new Response(null, { status: 204 });
       }
+      if (isAuthorityRoute && request.method === "PUT") {
+        const body = decodeRendererRotation(decoded.value);
+        dependencies.windowAuthorityStore.rotateRenderer({ ...body, now: now() });
+        return new Response(null, { status: 204 });
+      }
       if (isAuthorityRoute) {
         const body = decodeAuthorityRevocation(decoded.value);
         // Only the desktop's bridge secret reaches this route, so only the
         // desktop can say its app is quitting; a window the host revokes on
         // its own (a lapsed capability) carries no such statement.
-        dependencies.windowAuthorityStore.revoke(body.windowId, {
-          requestedBy: "desktop",
-          appQuitting: body.desktopQuitAccepted,
-        });
-        dependencies.onWindowRevoked?.(body.windowId);
+        const revoked = dependencies.windowAuthorityStore.revokeDesktop(
+          body.windowId,
+          body.rendererGeneration,
+          {
+            requestedBy: "desktop",
+            appQuitting: body.desktopQuitAccepted,
+          },
+        );
+        if (revoked) dependencies.onWindowRevoked?.(body.windowId);
         return new Response(null, { status: 204 });
       }
       const body = decodeReceiptRequest(decoded.value);
@@ -187,12 +193,64 @@ async function readJson(
   }
 }
 
+function decodeGeneration(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new Error("invalid");
+  return value;
+}
+
+function decodeRendererRotation(value: unknown) {
+  requireKeys(value, [
+    "windowId",
+    "expectedGeneration",
+    "newCapability",
+    "newRendererIdentity",
+    "newExpectedOrigin",
+    "previewProfile",
+  ]);
+  if (
+    !isCanonical256BitToken(value.newCapability) ||
+    !isCanonical256BitToken(value.newRendererIdentity) ||
+    (value.newExpectedOrigin !== null && typeof value.newExpectedOrigin !== "string") ||
+    typeof value.previewProfile !== "boolean"
+  )
+    throw new Error("invalid");
+  return {
+    windowId: decodeWindowId(value.windowId),
+    expectedGeneration: decodeGeneration(value.expectedGeneration),
+    newCapability: value.newCapability,
+    newRendererIdentity: value.newRendererIdentity,
+    newExpectedOrigin: value.newExpectedOrigin,
+    previewProfile: value.previewProfile,
+  };
+}
+
 function decodeAuthorityRegistration(value: unknown): {
   windowId: WindowId;
   capability: string;
   rendererIdentity?: string;
+  profile?: DesktopRendererProfile;
 } {
-  requireKeysWithOptional(value, ["windowId", "capability"], ["rendererIdentity"]);
+  requireKeysWithOptional(
+    value,
+    ["windowId", "capability"],
+    ["rendererIdentity", "rendererGeneration", "expectedOrigin", "previewProfile"],
+  );
+  let profile: DesktopRendererProfile | undefined;
+  if ("rendererGeneration" in value || "expectedOrigin" in value || "previewProfile" in value) {
+    const rendererGeneration = decodeGeneration(value.rendererGeneration);
+    if (
+      rendererGeneration === 0 ||
+      typeof value.previewProfile !== "boolean" ||
+      (value.expectedOrigin !== null && typeof value.expectedOrigin !== "string")
+    )
+      throw new Error("invalid");
+    profile = {
+      rendererGeneration,
+      expectedOrigin: value.expectedOrigin,
+      previewProfile: value.previewProfile,
+    };
+  }
   if (!isCanonical256BitToken(value.capability)) throw new Error("invalid");
   if (value.rendererIdentity !== undefined && !isCanonical256BitToken(value.rendererIdentity)) {
     throw new Error("invalid");
@@ -201,6 +259,7 @@ function decodeAuthorityRegistration(value: unknown): {
     windowId: decodeWindowId(value.windowId),
     capability: value.capability,
     ...(value.rendererIdentity === undefined ? {} : { rendererIdentity: value.rendererIdentity }),
+    ...(profile === undefined ? {} : { profile }),
   };
 }
 
@@ -212,15 +271,17 @@ function decodeAuthorityRegistration(value: unknown): {
 function decodeAuthorityRevocation(value: unknown): {
   windowId: WindowId;
   desktopQuitAccepted: boolean;
+  rendererGeneration: number;
 } {
   if (!isRecord(value)) throw new Error("invalid");
-  const { desktopQuitAccepted, ...rest } = value;
+  const { desktopQuitAccepted, rendererGeneration, ...rest } = value;
   requireKeys(rest, ["windowId"]);
   if (desktopQuitAccepted !== undefined && typeof desktopQuitAccepted !== "boolean")
     throw new Error("invalid");
   return {
     windowId: decodeWindowId(rest.windowId),
     desktopQuitAccepted: desktopQuitAccepted === true,
+    rendererGeneration: rendererGeneration === undefined ? 0 : decodeGeneration(rendererGeneration),
   };
 }
 

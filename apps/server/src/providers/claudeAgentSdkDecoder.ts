@@ -84,7 +84,7 @@ function surfaceRefused(message: string): ClaudeSurfaceRefusal {
  * Raw error text stays out of every failure (it can quote paths, prompts, or
  * tokens), so the cause is named only when it matches a known shape, and
  * then in fixed words. Observed before this: every stream failure reached
- * the transcript as "Claude message stream failed." whether the binary was
+ * the transcript in the same words whether the binary was
  * missing, the account was signed out, or the process had crashed.
  */
 export function runtimeErrorReason(error: unknown): string | undefined {
@@ -106,7 +106,7 @@ export function runtimeErrorReason(error: unknown): string | undefined {
 }
 
 const CHECK_FAILURE_REASON =
-  /^Claude [a-z -]+ failed: (the Claude runtime (?:exited with code \d{1,3}|binary was not found|could not be started)|Claude is (?:not signed in on this computer|rate limited)|the connection to Claude failed)\.$/;
+  /^Claude (?:[a-z -]+ failed|stopped before it finished): (the Claude runtime (?:exited with code \d{1,3}|binary was not found|could not be started)|Claude is (?:not signed in on this computer|rate limited)|the connection to Claude failed)\.(?: |$)/;
 
 /**
  * Why an account's check did not finish, for the account's own state. Only a
@@ -117,6 +117,19 @@ export function claudeCheckFailureSentence(failure: ProviderFailure): string {
   return reason === undefined
     ? "Claude Code did not answer the last check. Check it again, and open Claude Code in a terminal if it keeps failing."
     : `The last check failed because ${reason}. Check it again.`;
+}
+
+/** The failure of a turn whose runtime ended under it, in the person's words. */
+export function streamFailure(error: unknown): ProviderFailure {
+  if (error instanceof ClaudePortError) return error.failure;
+  const reason = runtimeErrorReason(error);
+  const kept = "Any work it had already done is still there.";
+  return failure(
+    "provider-failed",
+    reason === undefined
+      ? `Claude stopped before it finished. ${kept}`
+      : `Claude stopped before it finished: ${reason}. ${kept}`,
+  );
 }
 
 export function sanitizeFailure(error: unknown, operation: string): ProviderFailure {

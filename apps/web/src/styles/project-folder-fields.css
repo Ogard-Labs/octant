@@ -107,6 +107,6 @@
   gap: var(--oct-space-2);
 }
 
-.project-dialog__folder-head > .project-dialog__field-label {
+.project-dialog__folder-head > :is(.project-dialog__field-label, .project-dialog__about) {
   margin: 0;
 }

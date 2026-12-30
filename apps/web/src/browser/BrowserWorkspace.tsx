@@ -3925,8 +3925,8 @@ function pageDidNotLoadNotice(address: string): string {
  */
 function startNote(ownPage: boolean): string {
   return ownPage
-    ? "A page opens isolated to this thread and is yours alone. The agent uses the thread's first Browser page."
-    : "A page opens isolated to this thread and shared with its agent.";
+    ? "Only you use this page. The agent keeps to the thread's first Browser page."
+    : "You and this thread's agent share the page. Other threads can't reach it.";
 }
 
 /**

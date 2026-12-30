@@ -28,7 +28,7 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
-import { THREAD_MOVE_ASKED_EVENT } from "./environmentCardHost";
+import { requestInlineMove } from "./environmentCardHost";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
@@ -1770,10 +1770,14 @@ describe("WorkspaceView subagent tray", () => {
     return { tab, folderlessThreadClient, execute };
   }
 
-  it("opens the active Chat's move review from the composer without submitting a turn", async () => {
+  it.each([
+    'Please continue on @"Office Mac"',
+    "can you move this thread and work to @Office-MBP and continue there?",
+  ])("reviews %s above the composer without sending a turn", async (request) => {
     const { tab, folderlessThreadClient, execute } = chatPane();
     const destination = "88888888-8888-4888-8888-888888888888";
-    const name = "Office Mac";
+    const name = request.includes("Office-MBP") ? "Office-MBP" : "Office Mac";
+    const environment = vi.fn();
     const commands: unknown[] = [];
     vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
       if (!String(url).endsWith("/api/thread-move-requests/transfer"))
@@ -1802,20 +1806,33 @@ describe("WorkspaceView subagent tray", () => {
           folderlessThreadClient={folderlessThreadClient}
           folderlessThreadReadCursorStore={createFolderlessThreadReadCursorStore()}
           mode="chat"
-          onReviewMove={() => window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT))}
+          onReviewMove={environment}
         />,
       );
       const field = await screen.findByRole("textbox", { name: "Message" }, { timeout: 8_000 });
       await user.click(field);
-      await user.paste('Please continue on @"Office Mac"');
-      expect(field).toHaveValue('Please continue on @"Office Mac"');
+      await user.paste(request);
+      expect(field).toHaveValue(request);
       await user.keyboard("{Enter}");
-      expect(await screen.findByText("Move to Office Mac?")).toBeVisible();
+      const card = await screen.findByRole("group", { name: "Move a thread" });
+      expect(await within(card).findByText("Move to " + name + "?")).toBeVisible();
+      expect(
+        within(card).getByRole("combobox", { name: "Destination computer" }),
+      ).toHaveTextContent(name);
+      expect(environment).not.toHaveBeenCalled();
       expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
         "Continue from where you left off.",
       );
       expect(screen.getByRole("button", { name: "Move and continue" })).toBeDisabled();
       expect(commands.at(-1)).toEqual({ kind: "preview", threadId: ids.thread, destination });
+      await user.click(within(card).getByRole("button", { name: "Not now" }));
+      expect(screen.queryByRole("group", { name: "Move a thread" })).toBeNull();
+      expect(field).toHaveValue(request);
+      expect(requestInlineMove("another-thread")).toBe(false);
+      act(() => {
+        expect(requestInlineMove(ids.thread)).toBe(true);
+      });
+      expect(await screen.findByRole("combobox", { name: "Destination computer" })).toBeVisible();
       expect(execute).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

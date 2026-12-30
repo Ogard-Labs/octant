@@ -8,6 +8,15 @@ import { createExtensionClient } from "@octant/client-runtime/extension-client";
 const extensionId = "44000000-0000-4000-8000-000000000002";
 const componentId = "mcp-docs";
 
+/** A poll that answers only when the test has read what was on screen before it. */
+function heldPoll() {
+  const held = Promise.withResolvers<McpServerSignInView>();
+  return {
+    answer: held.promise,
+    signedIn: () => held.resolve({ kind: "signed-in", issuer: "auth.example" }),
+  };
+}
+
 describe("Sign in to a hosted server", () => {
   it("says one sign-in reaches every agent that can carry Octant's tools", async () => {
     render(
@@ -330,10 +339,11 @@ describe("Sign in to a hosted server", () => {
         authorizationUrl: "https://auth.example/authorize?x=1",
         expiresAt: "2026-10-20T12:10:00.000Z" as never,
       },
-      { kind: "signed-in", issuer: "auth.example" },
-      { kind: "signed-out" },
     ];
-    const mcpServerSignIn = vi.fn(async () => views.shift() ?? { kind: "signed-out" });
+    const { answer, signedIn } = heldPoll();
+    const mcpServerSignIn = vi.fn(async (request: { kind: string }) =>
+      request.kind === "poll" ? answer : (views.shift() ?? { kind: "signed-out" }),
+    );
     render(
       <McpServerSignInControl
         client={{ mcpServerSignIn: mcpServerSignIn as never }}
@@ -349,6 +359,7 @@ describe("Sign in to a hosted server", () => {
       "href",
       "https://auth.example/authorize?x=1",
     );
+    signedIn();
     expect(await screen.findByText("Signed in through auth.example")).toBeInTheDocument();
     expect(mcpServerSignIn).toHaveBeenNthCalledWith(3, {
       kind: "poll",
@@ -410,10 +421,10 @@ describe("Sign in to a hosted server", () => {
         userCode: "WXYZ-1234",
         expiresAt: "2026-11-20T12:10:00.000Z" as never,
       },
-      { kind: "signed-in", issuer: "auth.example" },
     ];
-    const mcpServerSignIn = vi.fn(
-      async () => views.shift() ?? { kind: "signed-in", issuer: "auth.example" },
+    const { answer, signedIn } = heldPoll();
+    const mcpServerSignIn = vi.fn(async (request: { kind: string }) =>
+      request.kind === "poll" ? answer : views.shift(),
     );
     render(
       <McpServerSignInControl
@@ -430,6 +441,7 @@ describe("Sign in to a hosted server", () => {
     expect(
       screen.getByRole("link", { name: "Open verification page (https://auth.example/device)" }),
     ).toHaveAttribute("href", "https://auth.example/device?user_code=WXYZ-1234");
+    signedIn();
     expect(await screen.findByText("Signed in through auth.example")).toBeInTheDocument();
   });
 

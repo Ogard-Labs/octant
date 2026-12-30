@@ -86,8 +86,8 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
       await page.getByRole("menuitem", { name: "Save as PowerPoint (.pptx)…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as PowerPoint" });
       const button = dialog.getByRole("button", { name: "Download PPTX" });
-      await button.waitFor();
-      expect(await button.isDisabled()).toBe(true);
+      await dialog.getByRole("button", { name: "Print / Save PDF" }).waitFor();
+      expect(await button.count()).toBe(0);
       expect(await dialog.innerText()).toContain("Slide 2 cannot be made editable");
       expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
       const file = `powerpoint-${mode}-${width}`;

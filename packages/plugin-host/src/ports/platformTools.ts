@@ -622,6 +622,39 @@ export interface PlatformThreadFolderHostPort {
   ) => PlatformThreadFolderProposalOutcome;
 }
 
+/** One Project connector override change suggested by `octant_connectors`. */
+export interface PlatformConnectorsSuggestChange {
+  readonly extensionId: string;
+  readonly mode: "inherit" | "pin" | "suppress";
+}
+
+/**
+ * Capability-scoped host port for inspecting the calling thread's relevant
+ * connectors and suggesting a single Project override or strict 1-for-1
+ * substitution for person review. Thread/Project identity, eligibility,
+ * redaction, proposal storage, and confirmation remain strictly host-owned.
+ */
+export interface PlatformConnectorsHostPort {
+  /** Whether `suggest` is offered on this turn (attended Work/Code only; false in Chat). */
+  readonly canSuggest: boolean;
+  readonly inspect: () => Promise<
+    | { readonly status: "ok"; readonly result: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message: string }
+  >;
+  readonly suggest?: (input: {
+    readonly changes: ReadonlyArray<PlatformConnectorsSuggestChange>;
+    readonly reason: string;
+  }) => Promise<
+    | {
+        readonly status: "proposed";
+        readonly proposalId: string;
+        readonly summary: string;
+        readonly expiresAt: string;
+      }
+    | { readonly status: "refused"; readonly error: string; readonly message: string }
+  >;
+}
+
 /**
  * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
  * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
@@ -645,6 +678,8 @@ export interface PlatformToolHostPort {
   readonly planProposal?: PlatformPlanProposalHostPort;
   /** Present only when sidebar thread folders and agent proposals are both turned on. */
   readonly threadFolders?: PlatformThreadFolderHostPort;
+  /** Present only on attended lead turns; omitted from child runs, host-owned turns, and restricted devices. */
+  readonly connectors?: PlatformConnectorsHostPort;
 }
 
 export interface PlatformToolPluginDefinition {

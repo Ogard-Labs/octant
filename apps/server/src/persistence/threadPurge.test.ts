@@ -1603,6 +1603,51 @@ describe("thread purge sweep", () => {
     expect(approvals.approvals(decodeProjectId(projectId))).toEqual([]);
   });
 
+  it("erases a purged Project's extension offer overrides while keeping other Projects' overrides", () => {
+    const harness = openHarness();
+    const otherProjectId = "c3630000-0000-4000-8000-000000000099";
+    const extA = "71000000-0000-4000-8000-000000000011";
+    const extB = "71000000-0000-4000-8000-000000000012";
+    insertEvent(harness.connection, "extension-project-pin", projectId, {
+      projectId,
+      extensionId: extA,
+      mode: "suppress",
+    });
+    insertEvent(harness.connection, "extension-project-pin", otherProjectId, {
+      projectId: otherProjectId,
+      extensionId: extB,
+      mode: "pin",
+    });
+    harness.connection
+      .prepare(
+        `INSERT INTO extension_project_pin_projection (
+           project_id, extension_id, pinned, mode, aggregate_version, last_sequence
+         ) VALUES (?, ?, 0, 'suppress', 1, 1), (?, ?, 1, 'pin', 1, 2)`,
+      )
+      .run(projectId, extA, otherProjectId, extB);
+
+    const { erased } = erasePurgedProjectData({
+      connection: harness.connection,
+      projectId,
+      canvasIds: [],
+    });
+
+    expect(erased).toContainEqual({
+      aggregateType: "extension-project-pin",
+      aggregateId: projectId,
+    });
+    const remainingJournal = harness.connection
+      .prepare(`SELECT aggregate_id FROM event_journal WHERE stream = 'extension-project-pin'`)
+      .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
+    expect(remainingJournal).toEqual([{ aggregate_id: otherProjectId }]);
+    const remainingProjection = harness.connection
+      .prepare(`SELECT project_id, extension_id, mode FROM extension_project_pin_projection`)
+      .all();
+    expect(remainingProjection).toEqual([
+      { project_id: otherProjectId, extension_id: extB, mode: "pin" },
+    ]);
+  });
+
   it("takes a receipt's turn before deleting its file and folder, so a restore in flight cannot outlive the purge", async () => {
     const turns: Array<{ receiptId: string; fileWhenTaken: boolean; folderWhenTaken: boolean }> =
       [];

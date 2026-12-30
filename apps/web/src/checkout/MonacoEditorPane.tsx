@@ -867,9 +867,14 @@ function AvailableEditor(
     },
     [approve],
   );
+  // Nothing to report takes no line above the code: it is said aloud only.
+  const allClear =
+    !approvalAsked && language.state.kind === "ready" && language.state.problems === 0;
   const languageStatus = approvalAsked
     ? LANGUAGE_APPROVAL_TEXT
-    : languageStatusText(language.state);
+    : allClear
+      ? undefined
+      : languageStatusText(language.state);
   const languageRetry = language.state.kind === "crashed" || language.state.kind === "timed-out";
   // With problems to list, the list's own heading says how many, so the status
   // line does not say it a second time above it.
@@ -1064,6 +1069,7 @@ function AvailableEditor(
     {
       kind: "menu" as const,
       id: "file-actions",
+      order: 3,
       label: "File actions",
       icon: Ellipsis,
       items: menuItems,
@@ -1271,6 +1277,11 @@ function AvailableEditor(
         <p role="status">Unsaved changes</p>
       ) : null}
 
+      {allClear ? (
+        <p className="visually-hidden" role="status">
+          {languageStatusText(language.state)}
+        </p>
+      ) : null}
       {(languageStatus === undefined || countedByList) && languageNotice === undefined ? null : (
         <div className="code-editor-pane__language" data-state={language.state.kind}>
           {languageStatus === undefined || countedByList ? null : (

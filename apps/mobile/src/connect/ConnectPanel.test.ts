@@ -515,6 +515,7 @@ describe("the terms of a service, a deletion that waits, and deleting the accoun
     const { calls, connect } = phone({});
     const terms = vi.fn(connect.terms);
     await show({ connect: { ...connect, terms } });
+    await press("mobile-connect-use-octants");
     await act(async () => linkIn(SENTENCE, "terms")?.click());
     expect(opened).toEqual(["https://octant.example.com/terms"]);
     expect(calls).toEqual([]);
@@ -667,9 +668,19 @@ describe("with a service that Octant comes with", () => {
     octant.address = ADDRESS;
   });
 
-  it("goes straight to the email address, and contacts nobody before Send code", async () => {
+  it("chooses Cloud explicitly and contacts nobody before Send code", async () => {
     const { calls, connect } = phone({});
-    await show({ connect });
+    const onPairInstead = vi.fn();
+    await show({ connect, onPairInstead });
+    expect(seen("mobile-connect-address")).toBeNull();
+    expect(seen("mobile-connect-email")).toBeNull();
+    expect(seen("mobile-connect-use-octants")?.textContent).toBe("Octant Cloud");
+    expect(seen("mobile-connect-use-own")?.textContent).toBe("Use your own Connect");
+    await press("mobile-connect-pair-instead");
+    expect(onPairInstead).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+    await press("mobile-connect-use-octants");
+    expect(calls).toEqual([]);
     expect(seen("mobile-connect-address")).toBeNull();
     expect(container.textContent).toContain("connect.example.com mails you an eight-digit code.");
     expect(container.querySelector('[aria-label="Step 1 of 3"]')).not.toBeNull();
@@ -691,6 +702,7 @@ describe("with a service that Octant comes with", () => {
     const look: PhoneConnect["look"] = async (address) =>
       answers ? await connect.look(address) : { status: "refused", kind: "unreachable" };
     await show({ connect: { ...connect, look, offersPasskey: async () => true } });
+    await press("mobile-connect-use-octants");
     await press("mobile-connect-passkey");
     expect(seen("mobile-connect-problem")?.textContent).toContain("did not answer");
     expect(opened).toEqual([]);
@@ -708,8 +720,10 @@ describe("with a service that Octant comes with", () => {
       await show({ connect });
     };
     await show({ connect });
-    expect(seen("mobile-connect-change-address")?.textContent).toBe("Use another server");
-    await press("mobile-connect-change-address");
+    await reopen();
+    expect(seen("mobile-connect-use-own")).not.toBeNull();
+    await press("mobile-connect-use-own");
+    expect(calls).toEqual([]);
     expect(seen("mobile-connect-own-notifications")?.textContent).toBe(
       "Notifications still come through octant.example, since only it can send to this app.",
     );

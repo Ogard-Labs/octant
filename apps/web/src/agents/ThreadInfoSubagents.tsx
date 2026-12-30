@@ -1,6 +1,5 @@
 import { useContext, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ChevronRight } from "../ui/icons";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentStatusWord } from "./subagentStatus";
 import { buildSubagentRows, type SubagentRow } from "./subagentRows";
@@ -95,7 +94,6 @@ function SubagentInfoRow(props: {
       variant="ghost"
     >
       {content}
-      <ChevronRight aria-hidden="true" size={16} />
     </OctantButton>
   );
 }

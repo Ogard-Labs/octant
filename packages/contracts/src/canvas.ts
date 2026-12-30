@@ -5566,7 +5566,8 @@ interface CanvasVersionGateInput {
   readonly designSystem?: unknown;
   readonly directions?: unknown;
   readonly agentEdits?: unknown;
-  readonly provenance: unknown;
+  /** Absent from an artifact that is shared with somebody, which says nothing of where it was made. */
+  readonly provenance?: unknown;
   readonly blocks: ReadonlyArray<Record<string, unknown>>;
 }
 

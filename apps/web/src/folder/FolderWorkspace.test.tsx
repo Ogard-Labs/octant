@@ -3278,7 +3278,7 @@ describe("FolderWorkspace", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.click(await screen.findByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Use brief.md.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() =>
@@ -3358,7 +3358,7 @@ describe("FolderWorkspace", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.click(await screen.findByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Use brief.md.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(requestClient.execute).toHaveBeenCalledOnce());
@@ -3374,14 +3374,14 @@ describe("FolderWorkspace", () => {
     {
       action: "Bash",
       asks: "Bash outside the sandbox · git push",
-      heading: "Decline this command",
+      heading: "Deny this command",
       question: "Run this command outside the sandbox?",
       call: "git push",
     },
     {
       action: "Edit",
       asks: "Edit · notes.md",
-      heading: "Decline this request",
+      heading: "Deny this request",
       question: "Change this file?",
       call: "notes.md",
     },
@@ -3408,7 +3408,7 @@ describe("FolderWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    await user.click(await screen.findByRole("button", { name: "Deny…" }));
     const card = within(screen.getByRole("group", { name: "Provider approval" }));
     expect(card.getByText(heading)).toBeVisible();
     expect(card.getByText(question)).toBeVisible();
@@ -3467,7 +3467,7 @@ describe("FolderWorkspace", () => {
     it("keeps a follow-up separate from feedback until the person chooses Deny", async () => {
       const user = userEvent.setup();
       const { requestClient, host } = mount();
-      await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+      await user.click(await screen.findByRole("button", { name: "Deny…" }));
       const reason = screen.getByLabelText("Reason for the agent (optional)");
       await user.type(reason, "Do not overwrite brief.md.");
       const composer = await send(user, "Use the draft folder.", "Send into the running turn");

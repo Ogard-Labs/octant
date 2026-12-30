@@ -138,6 +138,10 @@ describe("a thread row's state", () => {
     expect(
       threadRowState({ ...waiting, unread: true, waitingForCoordinator: true }, now).kind,
     ).toBe("waiting");
+    // Nor has a thread whose own agents still work.
+    expect(threadRowState({ ...waiting, unread: true, waitingForAgents: true }, now).kind).toBe(
+      "waiting",
+    );
   });
 
   it("never shows a status from the words in the lifecycle text", () => {

@@ -76,6 +76,8 @@ interface AutomationEventSourcesOptions {
   readonly scheduler: Pick<AutomationSchedulerService, "commitEventObservation">;
   readonly sources: IntegrationEventSourceProvider;
   readonly current: (definition: AutomationDefinition) => boolean;
+  /** Looks at the automation's folder when the host is not sure of it, before `current` is read. */
+  readonly recheckBoundFolder?: (binding: AutomationDefinition["binding"]) => Promise<void>;
   /**
    * Whether an enabled sibling routine still holds the shared acknowledgement
    * barrier. Defaults to `current`; host wiring keeps the barrier across
@@ -184,6 +186,8 @@ export class AutomationEventSources {
     const trigger = definition.trigger;
     const identity = trigger.sourceIdentity;
     if (identity === undefined) return;
+    if (this.#options.recheckBoundFolder !== undefined)
+      await this.#options.recheckBoundFolder(definition.binding).catch(() => undefined);
     const current = () =>
       !this.#stopped &&
       !signal.aborted &&

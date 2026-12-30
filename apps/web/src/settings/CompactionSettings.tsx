@@ -247,8 +247,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Octant's own agent runs the providers listed under Model endpoints."
-            more="That covers providers that use a key, a plan or a cloud sign-in, or run on your own computer."
+            description="How full a thread may get before Octant sums up the older part."
+            more="This is for threads on a provider listed under Model endpoints, where Octant itself is the agent: one you use with a key, a plan or a cloud sign-in, or a model on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact threads on Octant's agent"
             scope="host"
@@ -263,7 +263,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Claude Code, Codex and the like compact by themselves unless you pick a point."
+            description="Claude Code, Codex and the like choose for themselves unless you pick a point."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
@@ -321,8 +321,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Compacts the thread before its next scheduled run, for one model request."
-            more="Only when that run comes too late for Claude Code to still remember the thread."
+            description="Compacts a thread before its next scheduled run, so that run costs less."
+            more="It costs one extra request, and happens only when the run comes too late for Claude Code to still remember the thread."
             focused={focusedSetting === settingId("claude-cache-compaction")}
             label="Claude threads between scheduled runs"
             scope="host"
@@ -341,10 +341,10 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
-            description="When a thread near a usage limit is compacted, so another account can go on."
+            description="Sums up a thread before its account runs out, so another account can take over."
             focused={focusedSetting === settingId("auto-compact-limit")}
             label="Compact near a usage limit"
-            more="It counts your provider's 5-hour and weekly limits. The summary itself uses a little of them."
+            more="Choose how much of your provider's 5-hour or weekly limit may be used first. The summary itself uses a little of it."
             scope="host"
             settingId="auto-compact-limit"
           >
@@ -439,7 +439,7 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
   return (
     <SettingsSection
       className="compaction-accounts"
-      description="An account can keep its own choice for any rule; the rest follow the choices above."
+      description="Give an account its own choice for any rule. The rest follow the choices above."
       title="Each account"
     >
       <div className="setgroup">

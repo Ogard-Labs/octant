@@ -6,10 +6,12 @@ import {
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type {
   ConnectorAccessView,
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
+  ExtensionProjectPinListing,
 } from "@octant/contracts/extension-rpc";
 import { Check, Monitor, Search, X } from "../ui/icons";
 import {
@@ -28,7 +30,12 @@ import {
 import { thisComputerName, useHostPlatform } from "../platform";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { SettingsEmptyRow, SettingsFold, SettingsSection } from "../settings/primitives";
+import {
+  SettingsDisclosure,
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -44,6 +51,7 @@ import { CONNECTOR_LOGOS } from "./connectorLogos";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ConnectionStatus";
 import { NEW_THREAD_OFFER_READ_ONLY, NewThreadOfferSwitch } from "./NewThreadOfferSwitch";
+import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
 import {
   ALL_PROVIDERS,
   LIBRARY_KIND_LABEL,
@@ -139,6 +147,13 @@ export interface LibraryViewProps {
    * its snapshot lists them. A device that cannot change the mark shows it.
    */
   readonly newThreadOffers?: ReadonlyArray<string>;
+  /** Active Work/Code Projects and per-Project overrides for installed connectors. */
+  readonly projectPins?: ExtensionProjectPinListing;
+  readonly onSetProjectOffer?: (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+  ) => Promise<void>;
 }
 
 export type { DiscoveredAgentToolingListing };
@@ -374,6 +389,10 @@ export function LibraryView(props: LibraryViewProps) {
           localHost={props.localHost === true}
           {...(props.otherComputers === undefined ? {} : { otherComputers: props.otherComputers })}
           newThreadOffers={props.newThreadOffers}
+          {...(props.projectPins === undefined ? {} : { projectPins: props.projectPins })}
+          {...(props.onSetProjectOffer === undefined
+            ? {}
+            : { onSetProjectOffer: props.onSetProjectOffer })}
           key={open.connectorId ?? open.id}
           options={options}
           onSelectOption={(item) => {
@@ -721,12 +740,20 @@ function LibraryRow(props: LibraryRowProps) {
   );
 }
 
+/** Names whose first two letters another connector in the catalog has: Doop and Slack. */
+const OWN_LETTERS: ReadonlyMap<string, string> = new Map([
+  ["Google Docs", "Dc"],
+  ["Google Slides", "Sd"],
+]);
+
 /**
  * Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles.
  * Google's apps share their first word, so theirs come from the app's own name:
  * Drive and Docs were both "Gd".
  */
 export function monogramFor(name: string): string {
+  const own = OWN_LETTERS.get(name.trim());
+  if (own !== undefined) return own;
   const words = name
     .trim()
     .replace(/^Google\s+/, "")
@@ -887,6 +914,12 @@ interface LibraryDetailProps {
   readonly standsAlone?: boolean;
   readonly onOpenIntegrations?: () => void;
   readonly newThreadOffers: ReadonlyArray<string> | undefined;
+  readonly projectPins?: ExtensionProjectPinListing;
+  readonly onSetProjectOffer?: (
+    extensionId: string,
+    projectId: string,
+    mode: ExtensionProjectOfferMode,
+  ) => Promise<void>;
 }
 
 const CONNECTOR_ACCESS_CHOICES = [
@@ -900,11 +933,13 @@ function ConnectorAccessControl({
   extensionId,
   componentId,
   disabled,
+  afterNewThreadOffer,
 }: {
   readonly access: NonNullable<ExtensionClient["connectorAccess"]>;
   readonly extensionId: string;
   readonly componentId: string;
   readonly disabled: boolean;
+  readonly afterNewThreadOffer?: ReactNode;
 }) {
   const title = useId();
   const display = useSettingsDisplay();
@@ -1033,6 +1068,7 @@ function ConnectorAccessControl({
               onCheckedChange={(offered) => void offerInNewThreads(offered)}
             />
           )}
+          {afterNewThreadOffer}
           {view.destinations === undefined || view.destinations.length === 0 ? null : (
             <>
               <p className="oct-meta">
@@ -1373,6 +1409,23 @@ function LibraryDetail(props: LibraryDetailProps) {
       signInComponent !== undefined &&
       item.connection?.catalogSetupChanged !== true ? (
         <ConnectorAccessControl
+          afterNewThreadOffer={
+            props.projectPins !== undefined &&
+            props.projectPins.projects.length > 0 &&
+            props.onSetProjectOffer !== undefined ? (
+              <SettingsDisclosure title="Use in a Project" variant="inline">
+                <ProjectConnectorOverridesList
+                  canEdit={props.localHost}
+                  disabled={locked || item.state === "off" || item.state === "needs-trust"}
+                  extensionId={signInExtension}
+                  onSetMode={(projectId, mode) =>
+                    void props.onSetProjectOffer?.(signInExtension, projectId, mode)
+                  }
+                  projectPins={props.projectPins}
+                />
+              </SettingsDisclosure>
+            ) : null
+          }
           key={`${signInExtension}/${signInComponent}/${accessReload}`}
           access={props.connectClient.connectorAccess}
           componentId={signInComponent}
@@ -1384,13 +1437,26 @@ function LibraryDetail(props: LibraryDetailProps) {
       props.connectClient?.connectorAccess === undefined &&
       props.newThreadOffers !== undefined &&
       signInExtension !== undefined ? (
-        <NewThreadOfferSwitch
-          agentAccessOff={false}
-          checked={props.newThreadOffers.includes(signInExtension)}
-          disabled
-          disabledReason={NEW_THREAD_OFFER_READ_ONLY}
-          onCheckedChange={() => undefined}
-        />
+        <>
+          <NewThreadOfferSwitch
+            agentAccessOff={false}
+            checked={props.newThreadOffers.includes(signInExtension)}
+            disabled
+            disabledReason={NEW_THREAD_OFFER_READ_ONLY}
+            onCheckedChange={() => undefined}
+          />
+          {props.projectPins !== undefined && props.projectPins.projects.length > 0 ? (
+            <SettingsDisclosure title="Use in a Project" variant="inline">
+              <ProjectConnectorOverridesList
+                canEdit={false}
+                disabled
+                extensionId={signInExtension}
+                onSetMode={() => undefined}
+                projectPins={props.projectPins}
+              />
+            </SettingsDisclosure>
+          ) : null}
+        </>
       ) : null}
       {connector &&
       (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") &&

@@ -101,7 +101,7 @@ export interface OctantKeybindingAction {
   readonly id: OctantKeybindingActionId;
   readonly label: string;
   /** Where the action lives, so the settings list can group it. */
-  readonly area: "App" | "Composer" | "Files" | "Review" | "Terminal";
+  readonly area: "App" | "Threads" | "Composer" | "Files" | "Review" | "Terminal";
   /**
    * The default on Apple hardware, and everywhere when no other is given. An
    * action without one ships unbound and answers only once the person records
@@ -167,11 +167,11 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     defaultChord: "Mod+\\",
   },
   { id: "home", label: "Go to the home screen", area: "App", defaultChord: "Mod+Shift+H" },
-  { id: "new-thread", label: "Start a new thread", area: "App", defaultChord: "Mod+N" },
+  { id: "new-thread", label: "Start a new thread", area: "Threads", defaultChord: "Mod+N" },
   {
     id: "new-coordinator",
     label: "Start a new coordinator",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+Alt+C",
   },
   // L for list. Held by no other default and no desktop menu item. Like the
@@ -181,13 +181,13 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "next-waiting-thread",
     label: "Jump to the next thread that needs you",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+Shift+J",
   },
   {
     id: "reply-detail-cycle",
     label: "Change reply detail in this thread",
-    area: "App",
+    area: "Threads",
     // R for reply. Its first default, Mod+Shift+D, now dictates, as the
     // composer pickers' chords follow the reference product (maintainer
     // decision, 2026-12-07). Held by no other default, no desktop menu item,
@@ -280,7 +280,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "dictate",
     label: "Dictate into the focused message (tap to toggle, hold to talk)",
-    area: "App",
+    area: "Composer",
     // D for dictate. Its first default, Mod+Shift+M, now opens the model
     // picker (maintainer decision, 2026-12-07). A terminal's split takes the
     // chord while a terminal has focus; dictation starts only from a focused
@@ -301,7 +301,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "composer-stash",
     label: "Save or restore a draft in the composer",
-    area: "App",
+    area: "Composer",
     scope: "composer",
     // Keep existing custom chords ahead of the newly introduced default.
     defaultChord: "Mod+S",
@@ -337,7 +337,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "thread-search",
     label: "Search threads",
-    area: "App",
+    area: "Threads",
     // K beside the palette's Mod+K: one key for finding a command, the other
     // for finding a thread. Held by no other default and no desktop menu item;
     // the code editor keeps its own Delete Line on it. Listed last, so a chord
@@ -508,84 +508,84 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "thread-next",
     label: "Open the next thread in the sidebar",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+Alt+ArrowDown",
     unsetOnWindowsLinux: true,
   },
   {
     id: "thread-previous",
     label: "Open the previous thread in the sidebar",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+Alt+ArrowUp",
     unsetOnWindowsLinux: true,
   },
   {
     id: "thread-jump-1",
     label: "Open visible thread 1",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+1",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-2",
     label: "Open visible thread 2",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+2",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-3",
     label: "Open visible thread 3",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+3",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-4",
     label: "Open visible thread 4",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+4",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-5",
     label: "Open visible thread 5",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+5",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-6",
     label: "Open visible thread 6",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+6",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-7",
     label: "Open visible thread 7",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+7",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-8",
     label: "Open visible thread 8",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+8",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-9",
     label: "Open visible thread 9",
-    area: "App",
+    area: "Threads",
     defaultChord: "Mod+9",
     desktopAppOnly: true,
   },
   {
     id: "thread-stop",
     label: "Stop the running turn",
-    area: "App",
+    area: "Threads",
     // Escape already closes cards, pickers and Find, so it cannot stop a turn.
     // The code editor keeps Mod+. for Quick Fix.
     defaultChord: "Mod+.",
@@ -882,12 +882,18 @@ export function resolveKeybindings(
 ): OctantKeybindings {
   const bindings = new Map<OctantKeybindingActionId, OctantChord>();
   const rejected: OctantKeybindingRejection[] = [];
+  const cleared = new Set<OctantKeybindingActionId>();
   const known = new Map(OCTANT_KEYBINDING_ACTIONS.map((action) => [String(action.id), action]));
 
   for (const [actionId, chord] of Object.entries(overrides)) {
     const action = known.get(actionId);
     if (action === undefined) {
       rejected.push({ actionId, chord, reason: "No such action." });
+      continue;
+    }
+    // The person cleared this one: it has no keys, not its default ones.
+    if (chord === "") {
+      cleared.add(action.id);
       continue;
     }
     const parsed = parseChord(chord, chordRulesFor(action));
@@ -899,7 +905,7 @@ export function resolveKeybindings(
   }
 
   for (const action of OCTANT_KEYBINDING_ACTIONS) {
-    if (bindings.has(action.id)) continue;
+    if (bindings.has(action.id) || cleared.has(action.id)) continue;
     const chord = defaultChordFor(action, apple, desktopApp);
     if (chord === undefined) continue;
     const fallback = parseChord(chord, chordRulesFor(action));

@@ -6,7 +6,7 @@ import type {
   ServiceOffer,
 } from "@octant/contracts";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
-import type { ExtensionApproval } from "@octant/contracts/extension-rpc";
+import type { ConnectorOfferProposal, ExtensionApproval } from "@octant/contracts/extension-rpc";
 import {
   decodeWaitingAsk,
   MAX_WAITING_ASK_DETAIL_LENGTH,
@@ -37,6 +37,7 @@ export interface WaitingAskViews {
   readonly routineProposals: ReadonlyArray<RoutineAgentRequest>;
   readonly serviceOffers: ReadonlyArray<ServiceOffer>;
   readonly threadSecrets: ReadonlyArray<WaitingThreadSecret>;
+  readonly connectorProposals?: ReadonlyArray<ConnectorOfferProposal>;
 }
 
 interface AskWords {
@@ -72,6 +73,7 @@ export function waitingAsksFrom(
     ...views.routineProposals.map(routineProposalWords),
     ...views.serviceOffers.map(serviceOfferWords),
     ...views.threadSecrets.map(threadSecretWords),
+    ...(views.connectorProposals ?? []).map(connectorProposalWords),
   ];
   const asks: WaitingAsk[] = [];
   for (const ask of words) {
@@ -111,6 +113,22 @@ function toolApprovalWords(approval: ExtensionApproval): AskWords {
           text: `Run ${approval.mcpToolName} from ${approval.serverName}?`,
           detail: approval.inputJson,
         }),
+  };
+}
+
+/**
+ * A connector offer suggestion opens the thread where the person reviews its
+ * locked proposal card. Reusing `"tool-approval"` keeps the waiting-ask wire
+ * contract compatible with older clients while never marking it `inPlace`.
+ */
+function connectorProposalWords(proposal: ConnectorOfferProposal): AskWords {
+  return {
+    kind: "tool-approval",
+    askId: proposal.proposalId,
+    threadId: proposal.threadId,
+    requestedAt: proposal.requestedAt,
+    text: proposal.summary,
+    detail: proposal.reason,
   };
 }
 

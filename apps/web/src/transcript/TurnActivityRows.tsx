@@ -254,8 +254,11 @@ function stoppedTool(row: DisclosureRow): boolean {
 
 /** A call's timing in the meta ink, and "stopped" after it when Stop ended the call. */
 function callTimingLine(row: Extract<DisclosureRow, { readonly kind: "tool" }>): string {
+  // A call that took no time worth reading, and held no one up, names none: "0 ms".
   const timing =
-    row.durationMs === undefined ? undefined : callTimingLabel(row.durationMs, row.waitedMs);
+    row.durationMs === undefined || (row.durationMs < 10 && (row.waitedMs ?? 0) <= 0)
+      ? undefined
+      : callTimingLabel(row.durationMs, row.waitedMs);
   if (!stoppedTool(row)) return timing ?? "";
   return timing === undefined ? "Stopped" : `${timing} · stopped`;
 }
@@ -371,10 +374,13 @@ function activityFiles(rows: ReadonlyArray<TurnActivityRow>): string | undefined
     if (row.kind !== "tool") continue;
     const kind = toolKind(row.toolName);
     if (kind !== "read" && kind !== "edit") continue;
-    const path = (row.argument ?? row.summary)?.trim().replace(/^[A-Za-z]+:\s+/, "");
+    const given = (row.argument ?? row.summary)?.trim();
+    const path = given?.replace(/^[A-Za-z]+:\s+/, "");
     if (!path || /[\r\n]/.test(path)) continue;
     const name = path.split(/[\\/]/).at(-1);
-    if (name && (name !== path || /^\S+\.[\w-]+$/.test(name))) files.add(name);
+    // An argument, or what follows "Read:", is a path even with spaces in it.
+    const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
+    if (name && (name !== path || file.test(name))) files.add(name);
   }
   if (files.size === 0) return undefined;
   const rest = files.size > 2 ? ` +${files.size - 2}` : "";
@@ -1144,7 +1150,10 @@ function ActivityDisclosure(props: {
   const name = mask && row.kind === "tool" ? mask(label) : label;
   const argument =
     row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
-      ? toolPreview(toolKind(row.toolName), row.argument ?? row.summary)
+      ? toolPreview(
+          toolKind(row.toolName),
+          row.argument ?? (row.summary === NOTHING_TO_SAY ? undefined : row.summary),
+        )
       : undefined;
   // Extracting a JSON argument can decode text absent from the raw summary.
   const preview = mask && argument !== undefined ? mask(argument) : argument;
@@ -1256,11 +1265,24 @@ function outsideContentText(mark: ToolOutsideContentMark): string {
   return found === "" ? "Outside content" : `Outside content · ${found}`;
 }
 
+/** What a host records for a call whose provider said nothing about it. The row's tick says as much. */
+const NOTHING_TO_SAY = "Tool completed.";
+
 function activityDetail(
   row: DisclosureRow,
-  props: { readonly revealed: boolean; readonly onReveal: () => void },
+  props: {
+    readonly revealed: boolean;
+    readonly onReveal: () => void;
+    readonly onLoadRecords?: (() => void) | undefined;
+  },
 ): ReactNode {
   const summary = row.summary;
+  if (summary === NOTHING_TO_SAY) {
+    // The call's kept input and output stand below, where there are any.
+    return props.onLoadRecords === undefined ? (
+      <p className="turn-activity__empty-detail">Nothing more was recorded for this call.</p>
+    ) : null;
+  }
   if (summary === undefined) {
     return <p className="turn-activity__empty-detail">No summary was recorded.</p>;
   }

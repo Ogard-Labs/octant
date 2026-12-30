@@ -529,6 +529,8 @@ describe("the library view", () => {
     expect(screen.getByText("De")).toBeTruthy();
     expect(monogramFor("Microsoft Learn")).toBe("Ml");
     expect(monogramFor("Stripe")).not.toBe(monogramFor("Sentry"));
+    expect(monogramFor("Google Docs")).not.toBe(monogramFor("Doop"));
+    expect(monogramFor("Google Slides")).not.toBe(monogramFor("Slack"));
   });
 
   it("puts the next step on a card that is not installed and keeps authority findable", () => {
@@ -769,5 +771,80 @@ describe("the library view", () => {
       renderLibrary({ items: many("Catalog", 5, "available") });
       expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
     });
+  });
+
+  it("renders the shared 3-way Use in a Project control directly below Offer in every new thread on installed Connector detail", async () => {
+    const user = userEvent.setup();
+    const projectId = "72000000-0000-4000-8000-00000000000a";
+    const extId = "15000000-0000-4000-8000-000000000099";
+    const onSetProjectOffer = vi.fn(async () => undefined);
+    const linearItem: LibraryItem = {
+      id: `package:${extId}`,
+      kind: "connector",
+      connectorId: "linear",
+      name: "Linear",
+      summary: "Track Linear issues.",
+      source: "Installed",
+      provider: "Every provider",
+      providers: ["Every provider"],
+      featured: false,
+      state: "on",
+      stateLabel: "On",
+      steps: { install: "done", trust: "done", enable: "done" },
+      abilities: ["Reads issues"],
+      authority: { level: "medium", lines: ["Reads and updates issues"] },
+      handoff: "installed",
+      packageRef: {
+        extensionId: extId,
+        stateVersion: 1,
+        trusted: true,
+        desired: true,
+      },
+      mcpComponentId: "linear-mcp",
+    };
+
+    renderLibrary({
+      items: [linearItem],
+      localHost: true,
+      newThreadOffers: [extId],
+      projectPins: {
+        projects: [{ projectId: projectId as never, name: "Studio", type: "code" }],
+        pins: [],
+        overrides: [
+          { projectId: projectId as never, extensionId: extId as never, mode: "suppress" },
+        ],
+      },
+      onSetProjectOffer,
+      connectClient: {
+        addUserMcpServer: vi.fn(),
+        mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" as const })),
+        connectorAccess: vi.fn(async () => ({
+          kind: "access" as const,
+          mode: "ask" as const,
+          revision: 1,
+          offeredInNewThreads: true,
+          needsConfirmation: false,
+        })),
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Linear" }));
+    const dialog = screen.getByRole("dialog", { name: "Linear" });
+    await within(dialog).findByRole("switch", { name: "Offer in every new thread" });
+
+    const useInProject = within(dialog).getByText("Use in a Project");
+    const offerSwitch = within(dialog).getByText("Offer in every new thread");
+    expect(
+      Boolean(offerSwitch.compareDocumentPosition(useInProject) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    await user.click(useInProject);
+    const group = within(dialog).getByRole("group", { name: "Use in Studio" });
+    expect(within(group).getByRole("button", { name: "Only with @" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(group).getByRole("button", { name: "Always offer" }));
+    expect(onSetProjectOffer).toHaveBeenCalledWith(extId, projectId, "pin");
   });
 });

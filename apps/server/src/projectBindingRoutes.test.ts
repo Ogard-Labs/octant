@@ -375,3 +375,180 @@ function desktopRequest(path: string, body: unknown, providedSecret = secret): R
     body: JSON.stringify(body),
   });
 }
+
+describe("desktop renderer generations", () => {
+  const path = "/api/desktop/window-authorities";
+  const expectedOrigin = "octant-worktree://" + "1a".repeat(24);
+  const token = () => randomBytes(32).toString("base64url");
+  const rotation = {
+    windowId,
+    expectedGeneration: 0,
+    newCapability: token(),
+    newRendererIdentity: token(),
+    newExpectedOrigin: expectedOrigin,
+    previewProfile: true,
+  };
+  const original = { windowId, capability, rendererIdentity };
+  const resumed = {
+    windowId,
+    capability: rotation.newCapability,
+    rendererIdentity: rotation.newRendererIdentity,
+    rendererGeneration: 1,
+    previewProfile: true,
+    expectedOrigin,
+  };
+  const fixture = (enabled = true) => {
+    const onRevoked = vi.fn();
+    const onWindowRevoked = vi.fn();
+    const store = new WindowAuthorityStore(onRevoked, { worktreePreviewEnabled: enabled });
+    const handle = createProjectBindingRouteHandler({
+      ...routeDependencies(secret),
+      windowAuthorityStore: store,
+      onWindowRevoked,
+    });
+    const send = async (method: string, body: unknown, headers?: HeadersInit) =>
+      (
+        await handle(
+          new Request(desktopRequest(path, body), {
+            method,
+            ...(headers === undefined ? {} : { headers }),
+          }),
+        )
+      )?.status;
+    return { send, store, onRevoked, onWindowRevoked };
+  };
+
+  it("rotates once without closing the window and ignores a retired window's late close", async () => {
+    const { send, store, onRevoked, onWindowRevoked } = fixture();
+    expect(await send("POST", original)).toBe(204);
+    expect(await send("PUT", rotation, {})).toBe(401);
+    expect(
+      await send("PUT", rotation, { "x-octant-desktop-secret": secret, origin: expectedOrigin }),
+    ).toBe(401);
+    expect(await send("PUT", rotation)).toBe(204);
+    const lifetime = store.rendererRequest(rotation.newCapability, 1001)?.signal;
+    expect(await send("PUT", rotation)).toBe(204);
+    expect(store.rendererRequest(rotation.newCapability, 1001)?.signal).toBe(lifetime);
+    expect(lifetime?.aborted).toBe(false);
+    expect(await send("PUT", { ...rotation, newCapability: token() })).toBe(409);
+    expect(await send("PUT", { ...rotation, newRendererIdentity: token() })).toBe(409);
+    expect(await send("PUT", { ...rotation, newExpectedOrigin: null, previewProfile: false })).toBe(
+      409,
+    );
+    expect(() => store.authenticate(capability, 1001)).toThrow();
+    expect(
+      store.authenticateRenderer(rotation.newCapability, rotation.newRendererIdentity, 1001),
+    ).toBe(windowId);
+    expect(await send("DELETE", { windowId })).toBe(204);
+    expect(await send("DELETE", { windowId, rendererGeneration: 0 })).toBe(204);
+    expect(store.currentAuthority(windowId, 1001)).toEqual({
+      windowId,
+      rendererGeneration: 1,
+      previewProfile: true,
+      expectedOrigin,
+    });
+    expect(onRevoked).not.toHaveBeenCalled();
+    expect(onWindowRevoked).not.toHaveBeenCalled();
+    const restore = {
+      ...rotation,
+      expectedGeneration: 1,
+      newExpectedOrigin: null,
+      previewProfile: false,
+      newCapability: token(),
+      newRendererIdentity: token(),
+    };
+    expect(await send("PUT", restore)).toBe(204);
+    expect(lifetime?.aborted).toBe(true);
+    expect(await send("PUT", rotation)).toBe(409);
+    expect(await send("DELETE", { windowId, rendererGeneration: 1 })).toBe(204);
+    expect(store.currentAuthority(windowId, 1001)).toEqual({
+      windowId,
+      rendererGeneration: 2,
+      expectedOrigin: null,
+      previewProfile: false,
+    });
+    expect(await send("DELETE", { windowId, rendererGeneration: 2 })).toBe(204);
+    expect(await send("DELETE", { windowId, rendererGeneration: 2 })).toBe(204);
+    expect(onWindowRevoked).toHaveBeenCalledTimes(1);
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the profile through a restart and refresh without letting a refresh swap renderer", async () => {
+    const { send, store } = fixture();
+    expect(await send("POST", resumed)).toBe(204);
+    const held = store.rendererRequest(resumed.capability, 1001)?.signal;
+    expect(await send("POST", resumed)).toBe(204);
+    for (const change of [
+      { previewProfile: false, expectedOrigin: null },
+      { expectedOrigin: "octant-worktree://" + "82".repeat(24) },
+      { rendererGeneration: 2 },
+      { capability: token() },
+      { rendererIdentity: token() },
+      { windowId: "00000000-0000-4000-8000-000000000522" },
+    ])
+      expect(await send("POST", { ...resumed, ...change })).toBe(409);
+    expect(store.rendererRequest(resumed.capability, 1001)?.signal).toBe(held);
+    expect(held?.aborted).toBe(false);
+    store.registerOrRefresh({ windowId, capability: resumed.capability, now: 1001 });
+    expect(store.authenticateAuthority(resumed.capability, 1001)).toEqual({
+      windowId,
+      rendererGeneration: 1,
+      expectedOrigin,
+      previewProfile: true,
+    });
+    expect(() =>
+      store.registerOrRefresh({
+        windowId,
+        capability: resumed.capability,
+        rendererIdentity,
+        now: 1001,
+      }),
+    ).toThrow();
+    expect(
+      await send("POST", { ...original, windowId: "00000000-0000-4000-8000-000000000522" }),
+    ).toBe(204);
+    expect(
+      await send("PUT", {
+        ...rotation,
+        newCapability: token(),
+        newRendererIdentity: token(),
+        windowId: "00000000-0000-4000-8000-000000000522",
+      }),
+    ).toBe(409);
+  });
+
+  it("refuses registration and rotation on other hosts, browser sessions and malformed profiles", async () => {
+    const otherHost = fixture(false);
+    expect(await otherHost.send("POST", resumed)).toBe(400);
+    expect(await otherHost.send("POST", original)).toBe(204);
+    expect(await otherHost.send("PUT", rotation)).toBe(400);
+    const browser = fixture();
+    browser.store.registerOrRefresh({ windowId, capability, now: 0 });
+    expect(await browser.send("PUT", rotation)).toBe(409);
+    const { send, store } = fixture();
+    expect(await send("POST", { ...original, rendererGeneration: 1 })).toBe(400);
+    expect(await send("POST", { ...resumed, rendererGeneration: 0 })).toBe(400);
+    expect(await send("POST", { ...resumed, rendererIdentity: undefined })).toBe(400);
+    expect(await send("POST", original)).toBe(204);
+    for (const change of [
+      { newExpectedOrigin: null },
+      { previewProfile: false },
+      { newExpectedOrigin: "null" },
+      { newExpectedOrigin: expectedOrigin + "/" },
+      { newExpectedOrigin: expectedOrigin.toUpperCase() },
+      { newExpectedOrigin: expectedOrigin + ":13774" },
+      { newExpectedOrigin: expectedOrigin.slice(0, -1) },
+      { expectedGeneration: -1 },
+      { expectedGeneration: Number.MAX_SAFE_INTEGER },
+      { expectedGeneration: 0.5 },
+      { other: true },
+      { newCapability: "invalid" },
+      { newRendererIdentity: "invalid" },
+    ])
+      expect(await send("PUT", { ...rotation, ...change })).toBe(400);
+    expect(await send("PUT", { ...rotation, newRendererIdentity: rendererIdentity })).toBe(409);
+    expect(await send("PUT", { ...rotation, newCapability: capability })).toBe(409);
+    expect(await send("DELETE", { windowId, rendererGeneration: null })).toBe(400);
+    expect(store.authenticate(capability, 1001)).toBe(windowId);
+  });
+});

@@ -53,11 +53,12 @@ const view: AgentGrantView = {
   turnsToday: 3,
 };
 
-function administration(answers: (command: AgentAccessCommand) => unknown) {
+function administration(answers: (command: AgentAccessCommand) => unknown, listed = view) {
   const commands: AgentAccessCommand[] = [];
   const bridge: AgentAccessAdministrationBridge = {
     agentAccessRequest: vi.fn(async (request) => {
-      if (request.kind === "list") return { status: 200, body: { kind: "grants", grants: [view] } };
+      if (request.kind === "list")
+        return { status: 200, body: { kind: "grants", grants: [listed] } };
       commands.push(request.command);
       return { status: 200, body: answers(request.command) };
     }),
@@ -66,6 +67,108 @@ function administration(answers: (command: AgentAccessCommand) => unknown) {
 }
 
 describe("Settings › Agent access", () => {
+  it("keeps the exact tools of a restricted grant when only its name changes", async () => {
+    const user = userEvent.setup();
+    const { bridge, commands } = administration(() => ({ kind: "grant", grant: view }));
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "Change…" }));
+    await user.type(screen.getByLabelText("Name"), " renamed");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(commands[0]).toMatchObject({
+      kind: "change",
+      name: "Home bot renamed",
+      scope: grant.scope,
+    });
+  });
+
+  it("shows a read-only subset and preserves it when saving the grant", async () => {
+    const user = userEvent.setup();
+    const reader = {
+      ...view,
+      grant: {
+        ...grant,
+        scope: { ...grant.scope, tools: ["read_thread"], threads: "project", highestLevel: "auto" },
+      },
+    } satisfies AgentGrantView;
+    const { bridge, commands } = administration(() => ({ kind: "grant", grant: reader }), reader);
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    expect(await screen.findByText(/read only · every thread in its Projects/i)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Change…" }));
+    expect(screen.getByRole("checkbox", { name: "Read only" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(commands[0]).toMatchObject({ kind: "change", scope: reader.grant.scope });
+  });
+
+  it("starts at Ask first when enabling writes on a saved reader", async () => {
+    const user = userEvent.setup();
+    const reader = {
+      ...view,
+      grant: {
+        ...grant,
+        scope: { ...grant.scope, tools: ["list_threads"], highestLevel: "full-access" },
+      },
+    } satisfies AgentGrantView;
+    const { bridge, commands } = administration(() => ({ kind: "grant", grant: reader }), reader);
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "Change…" }));
+    await user.click(screen.getByRole("checkbox", { name: "Read only" }));
+    expect(screen.getByRole("combobox", { name: "Highest access level" })).toHaveTextContent(
+      "Ask first",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(commands[0]).toMatchObject({
+      kind: "change",
+      scope: {
+        ...reader.grant.scope,
+        highestLevel: "ask-first",
+        tools: ["list_threads", "start_work", "send_message", "stop_turn"],
+      },
+    });
+  });
+
+  it("cannot silently give a write-only grant access to read work", async () => {
+    const user = userEvent.setup();
+    const writer = {
+      ...view,
+      grant: { ...grant, scope: { ...grant.scope, tools: ["send_message"] } },
+    } satisfies AgentGrantView;
+    const { bridge, commands } = administration(() => ({ kind: "grant", grant: writer }), writer);
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "Change…" }));
+    await user.click(screen.getByRole("checkbox", { name: "Read only" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Read only" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(commands[0]).toMatchObject({ kind: "change", scope: writer.grant.scope });
+  });
+
+  it("makes a read-only grant without carrying over write tools or changing thread visibility", async () => {
+    const user = userEvent.setup();
+    const { bridge, commands } = administration(() => ({ kind: "grant", grant: view }));
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "New agent grant…" }));
+    await user.type(screen.getByLabelText("Name"), "Dashboard");
+    await user.click(screen.getByRole("checkbox", { name: "repo" }));
+    await user.click(screen.getByRole("checkbox", { name: /Let it answer/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Read only" }));
+    expect(screen.queryByRole("checkbox", { name: /Let it answer/ })).toBeNull();
+    const threads = screen.getByRole("combobox", { name: "Threads it may read" });
+    expect(threads).toHaveTextContent("Only threads it started");
+    await chooseSelectFieldOption(user, threads, "Every thread in its Projects");
+    await user.click(screen.getByRole("button", { name: "Make grant" }));
+    expect(commands[0]).toMatchObject({
+      kind: "create",
+      draft: {
+        scope: {
+          projects: [projectId],
+          threads: "project",
+          highestLevel: "ask-first",
+          tools: ["read_thread", "list_projects", "list_threads", "list_waiting"],
+        },
+      },
+    });
+  });
+
   it("lists what a grant allows and confirms a key that claimed its code", async () => {
     const { bridge, commands } = administration(() => ({ kind: "grant", grant: view }));
     render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);

@@ -68,6 +68,9 @@ const platformTools = MANAGED_TOOLS.filter((descriptor) =>
   descriptor.platforms.includes(process.platform),
 );
 
+/** serve-sim is judged by its help text, and a busy computer may take seconds to start a process. */
+const HELP_ANSWER_MS = platformTools[0]?.tool === "serve-sim" ? 20_000 : 250;
+
 describe("managed tool service", () => {
   let directory: string;
   let bundledDirectory: string;
@@ -102,12 +105,15 @@ describe("managed tool service", () => {
     await rm(bundledDirectory, { recursive: true, force: true });
   });
 
-  function makeService(fetchBytes?: (url: string, signal: AbortSignal) => Promise<Uint8Array>) {
+  function makeService(
+    fetchBytes?: (url: string, signal: AbortSignal) => Promise<Uint8Array>,
+    smokeTimeoutMs = 250,
+  ) {
     return createManagedToolService({
       bundledToolsDirectory: bundledDirectory,
       dataDirectory: directory,
       execPath: process.execPath,
-      smokeTimeoutMs: 250,
+      smokeTimeoutMs,
       confineDeviceTool: (input) => ({
         command: input.runtime,
         args: [input.entrypoint, ...input.args],
@@ -305,7 +311,7 @@ describe("managed tool service", () => {
       if (url === `https://registry.npmjs.org/${descriptor.packageName}`) return document;
       if (url === tarballUrl) return tarball;
       throw new Error(`unexpected fetch ${url}`);
-    });
+    }, HELP_ANSWER_MS);
     try {
       const status = await service.checkUpdates();
       const tool = status.tools.find((entry) => entry.tool === descriptor.tool);

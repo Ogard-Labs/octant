@@ -633,12 +633,20 @@ export function createFolderlessThreadRouteHandler(
               origin,
             );
           if (!current()) return denied();
-          const service = dependencies.toolsOff(current);
           const { kind, ...input } = command;
           const result =
             kind === THREAD_COMMAND.text.createToolsOff
-              ? { kind: "thread-created", thread: service.create(input) }
-              : { kind: "turn-created", turn: await service.send(input, request.signal) };
+              ? { kind: "thread-created", thread: dependencies.toolsOff(current).create(input) }
+              : {
+                  kind: "turn-created",
+                  turn: await sendToolsOffTurn(input, dependencies.toolsOff, {
+                    request,
+                    current,
+                    windowId: authenticatedWindowId,
+                    store: dependencies.windowAuthorityStore,
+                    now,
+                  }),
+                };
           if (!current()) return denied();
           return jsonResponse(decodeFolderlessThreadCommandResult(result), 200, origin);
         }
@@ -1120,6 +1128,53 @@ function authenticateFolderlessRequest(input: {
       );
     }
     throw error;
+  }
+}
+
+/** Only an already dispatched, one-shot reply can outlive its renderer.
+ * The old HTTP request ends immediately. The window still owns cancellation
+ * and the service still checks thread visibility, model and accounting. */
+async function sendToolsOffTurn(
+  input: unknown,
+  toolsOff: NonNullable<FolderlessThreadRouteDependencies["toolsOff"]>,
+  admission: {
+    readonly request: Request;
+    readonly current: () => boolean;
+    readonly windowId: PrincipalRouteContext["scopeId"];
+    readonly store: WindowAuthorityStore;
+    readonly now: () => number;
+  },
+): Promise<FolderlessTurn | undefined> {
+  const { request, current, store, windowId, now } = admission;
+  const renderer = store.rendererRequest(
+    request.headers.get(WINDOW_CAPABILITY_HEADER) ?? "",
+    now(),
+  );
+  if (!renderer) return toolsOff(current).send(input, request.signal);
+
+  let dispatched = false;
+  const retired = Promise.withResolvers<undefined>();
+  const cancelled = new AbortController();
+  const signal = AbortSignal.any([cancelled.signal, renderer.windowSignal]);
+  const endRequest = () => {
+    if (dispatched && renderer.signal.aborted && !renderer.windowSignal.aborted)
+      retired.resolve(undefined);
+    else cancelled.abort();
+  };
+  const authorized = () => {
+    if (!dispatched || !renderer.signal.aborted) return current();
+    const generation = store.currentAuthority(windowId, now())?.rendererGeneration;
+    return !signal.aborted && generation !== undefined && generation > renderer.rendererGeneration;
+  };
+  if (request.signal.aborted) endRequest();
+  else request.signal.addEventListener("abort", endRequest, { once: true });
+  try {
+    const sending = toolsOff(authorized).send(input, signal, () => {
+      dispatched = true;
+    });
+    return await Promise.race([sending, retired.promise]);
+  } finally {
+    request.signal.removeEventListener("abort", endRequest);
   }
 }
 

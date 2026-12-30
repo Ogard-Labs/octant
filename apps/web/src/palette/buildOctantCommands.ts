@@ -628,19 +628,35 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       id: "thread:front:move-computer",
       title: "Move thread to another computer…",
       group: "Threads",
+      detail: "Go on with it on a computer you have linked",
       keywords: ["transfer", "handover", "device", "environment", thread.title],
       action: { kind: "run", run: front.onReviewMove },
     });
   }
   if (onPinThread !== undefined) {
-    offer("pin", pinned ? "Unpin" : "Pin", () => onPinThread(threadId, !pinned));
+    offer(
+      "pin",
+      pinned ? "Unpin" : "Pin",
+      () => onPinThread(threadId, !pinned),
+      pinned ? "Let it stand among the other threads" : "Keep it at the top of the sidebar",
+    );
   }
   if (closed) {
     if (onReopenThread !== undefined) {
-      offer("reopen", reopenLabel, () => onReopenThread(threadId));
+      offer(
+        "reopen",
+        reopenLabel,
+        () => onReopenThread(threadId),
+        "Put it back among the threads you work on",
+      );
     }
   } else if (onCompleteThread !== undefined) {
-    offer("settle", "Settle", () => onCompleteThread(threadId));
+    offer(
+      "settle",
+      "Settle",
+      () => onCompleteThread(threadId),
+      "You are done with it for now; it moves to Settled",
+    );
   }
   const { onSetAutoSettle } = actions;
   if (onSetAutoSettle !== undefined) {
@@ -649,10 +665,12 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       never ? "auto-settle-default" : "auto-settle-never",
       never ? "Settle automatically by default" : "Never settle automatically",
       () => onSetAutoSettle(threadId, never ? "default" : "never"),
+      never ? "Follow the time set in Settings" : "Keep it among your threads until you settle it",
     );
   }
   if (snoozed) {
-    if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));
+    if (onWakeThread !== undefined)
+      offer("wake", "Wake", () => onWakeThread(threadId), "Show it again now");
   } else if (onSnoozeThread !== undefined) {
     for (const preset of threadSnoozeChoices(
       new Date(),
@@ -687,14 +705,19 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
           () => open({ ...request, choosePreset: true }),
           "Choose a time or pending checks",
         );
-      offer("snooze:custom", "Snooze · Custom…", () => open(request));
+      offer("snooze:custom", "Snooze · Custom…", () => open(request), "Choose a day and a time");
     }
   }
   // Last, as in the row menu; Undo takes it back. It says which thread because
   // Archive alone is the page of that name, one row above it in a search.
   const { onArchiveThread } = actions;
   if (onArchiveThread !== undefined) {
-    offer("archive", "Archive this thread", () => onArchiveThread(threadId));
+    offer(
+      "archive",
+      "Archive this thread",
+      () => onArchiveThread(threadId),
+      "Take it out of the sidebar; find it again under Archive",
+    );
   }
   return commands;
 }

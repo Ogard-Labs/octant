@@ -845,7 +845,8 @@ export async function listWorktreeRefs(
         ...(head === "*" ? { isCurrent: true } : {}),
         ...(worktreeBranches.has(short) ? { hasWorktree: true } : {}),
       });
-    } else if (full.startsWith("refs/remotes/") && !short.endsWith("/HEAD")) {
+      // Git shortens "refs/remotes/origin/HEAD" to "origin", which is no branch.
+    } else if (full.startsWith("refs/remotes/") && !full.endsWith("/HEAD")) {
       const remoteName = short.split("/")[0];
       entries.push({
         name: short,

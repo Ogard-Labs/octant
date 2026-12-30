@@ -159,6 +159,28 @@ describe("the line the thread header's tool row stands on", () => {
     expect(frame(undefined)).not.toContain("--octant-split-primary-min");
   });
 
+  it("never signals a preview frame retired in the same commit cycle", async () => {
+    const ready = vi.fn();
+    const { unmount } = render(
+      <ShellFrame
+        chrome={<header>Chrome</header>}
+        contextSidebarWidth={420}
+        material="opaque"
+        onCommitSidebarWidth={vi.fn()}
+        onPreviewSidebarWidth={vi.fn()}
+        onReady={ready}
+        sidebar={<aside>Sidebar</aside>}
+        sidebarResizable={false}
+        sidebarWidth={232}
+        wideContextOpen={false}
+        workspace={<main>Workspace</main>}
+      />,
+    );
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ready).not.toHaveBeenCalled();
+  });
+
   it("leaves the inspector width to the active pane", () => {
     const { container } = render(
       <ShellFrame

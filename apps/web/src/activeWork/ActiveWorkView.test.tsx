@@ -395,21 +395,55 @@ describe("the active-work overview", () => {
     }
   });
 
-  it("calls a subagent whose task the reader may not see only a subagent", async () => {
+  it("names agents whose task the reader may not see by their thread, in one row that counts them", async () => {
+    const agent = (tail: string, overrides: Partial<Record<keyof ActiveWorkRow, unknown>> = {}) =>
+      row({
+        kind: "subagent",
+        runId: id(tail),
+        title: undefined,
+        parentTitle: "Draft",
+        board: { status: "in-progress", reason: "executing" },
+        ...overrides,
+      });
     render(
       view([
         host({
           hostId: "studio",
           client: client(
             answered([
-              row({ kind: "subagent", runId: id("61"), title: undefined, parentTitle: "Draft" }),
+              agent("61"),
+              agent("62"),
+              agent("63", { title: "Check the sums" }),
+              agent("64", { threadId: id("22"), parentTitle: "Minutes" }),
             ]),
           ),
         }),
       ]),
     );
-    expect(await screen.findByText("Agent")).toBeVisible();
-    expect(screen.getByText("Agent · For Draft · studio")).toBeVisible();
+    const working = await screen.findByRole("region", { name: "Working (3)" });
+    expect(within(working).getByText("2 agents for Draft")).toBeVisible();
+    expect(within(working).getByText("An agent for Minutes")).toBeVisible();
+    // The words a window may read stay the row's name, over what it works for.
+    expect(within(working).getByText("Check the sums")).toBeVisible();
+    expect(within(working).getByText("Agent · For Draft · studio")).toBeVisible();
+  });
+
+  it("files a finished thread whose reply asked something under Needs you, as the Inbox does", async () => {
+    const asked = row({ board: { status: "waiting", reason: "delivery-waiting" } });
+    const hosts = [host({ hostId: String(LOCAL_HOST_ID), client: client(answered([asked])) })];
+    render(
+      <ActiveWorkView
+        canOpen={() => true}
+        hosts={hosts}
+        inbox={{
+          waiting: [{ source: asked.mode, threadId: asked.threadId, asks: "Ship it today?" }],
+        }}
+        onOpen={vi.fn()}
+      />,
+    );
+    const needsYou = await screen.findByRole("region", { name: "Needs you (1)" });
+    expect(within(needsYou).getByText("Ship it today?")).toBeVisible();
+    expect(screen.queryByRole("region", { name: /Finished/ })).not.toBeInTheDocument();
   });
 
   it("says when there is no active work and offers to start a thread", async () => {

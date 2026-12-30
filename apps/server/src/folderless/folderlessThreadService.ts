@@ -384,7 +384,7 @@ import { restartContinuationId } from "../harness/restartContinuation";
 import type { RestartContinuationReadiness } from "../harness/threadRestartContinuation";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
-import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
 import { SearxngEndpointRejected, validateSearxngEndpoint } from "./research/searxngEndpoint";
@@ -760,6 +760,7 @@ interface PreparedFolderlessTurn {
   readonly researchRoute: ResearchRouteDecision;
   readonly serviceLimits: ProviderServiceLimits;
   readonly appManagedTools?: AppManagedToolSet;
+  readonly attachedMcpServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
   readonly extensionSelections: ReadonlyArray<ExtensionSelection>;
 }
 
@@ -1290,6 +1291,7 @@ export type FolderlessExtensionSelectionContextResolver = (input: {
   readonly selections: ReadonlyArray<ExtensionSelection>;
   readonly entries: ReadonlyArray<ResolvedFolderlessExtensionContextEntry>;
   readonly toolSet?: AppManagedToolSet;
+  readonly attachedServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
 }>;
 
 interface ProviderRuntimeRegistryLike {
@@ -1623,6 +1625,7 @@ export class FolderlessThreadService {
   readonly #sideTaskReports?: FolderlessThreadServiceOptions["sideTaskReports"];
   readonly #helperQuestions?: FolderlessThreadServiceOptions["helperQuestions"];
   readonly #turns = new TurnOwnership<ThreadId, FolderlessAttempt["id"]>();
+  #heldForShutdown = false;
   readonly #threadAdmissions = new Map<string, Promise<void>>();
 
   constructor(options: FolderlessThreadServiceOptions) {
@@ -3083,6 +3086,14 @@ export class FolderlessThreadService {
         });
       }
     }
+  }
+
+  /**
+   * From now on an attempt that fails or is interrupted is one the stopping
+   * host cut off by closing its agent, and is left for the next start.
+   */
+  holdForShutdown(): void {
+    this.#heldForShutdown = true;
   }
 
   /**
@@ -6784,6 +6795,7 @@ export class FolderlessThreadService {
       readonly selections: ReadonlyArray<ExtensionSelection>;
       readonly entries: ReadonlyArray<ResolvedFolderlessExtensionContextEntry>;
       readonly toolSet?: AppManagedToolSet;
+      readonly attachedServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
     },
     sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>,
     toolCatalogHandoff = false,
@@ -7462,6 +7474,10 @@ export class FolderlessThreadService {
         researchRoute,
         serviceLimits: providerFacts.serviceLimits,
         ...(tools === undefined ? {} : { appManagedTools: tools }),
+        ...(resolvedExtensions.attachedServers === undefined ||
+        resolvedExtensions.attachedServers.length === 0
+          ? {}
+          : { attachedMcpServers: resolvedExtensions.attachedServers }),
         extensionSelections: resolvedExtensions.selections,
         ...(sideChatSourceRead?.receipt === undefined
           ? {}
@@ -7928,6 +7944,7 @@ export class FolderlessThreadService {
     readonly selections: ReadonlyArray<ExtensionSelection>;
     readonly entries: ReadonlyArray<ResolvedFolderlessExtensionContextEntry>;
     readonly toolSet?: AppManagedToolSet;
+    readonly attachedServers?: ReadonlyArray<LiveTurnMcpServerAttachment>;
   }> {
     // A Computer or Browser selection from a draft written before they became
     // offered tools is kept with the turn and ignored; neither enters the
@@ -7956,10 +7973,12 @@ export class FolderlessThreadService {
             ...(hasOffers && !offered ? { skipOffered: true as const } : {}),
           });
     const externalTools = "toolSet" in resolved ? resolved.toolSet : undefined;
+    const attachedServers = "attachedServers" in resolved ? resolved.attachedServers : undefined;
     return {
       selections: selections ?? [],
       entries: resolved.entries,
       ...(externalTools === undefined ? {} : { toolSet: externalTools }),
+      ...(attachedServers === undefined ? {} : { attachedServers }),
     };
   }
 
@@ -9228,6 +9247,16 @@ export class FolderlessThreadService {
       terminalFailure?: ProviderFailure | FolderlessThreadFailure,
       providerOriginated = false,
     ) => {
+      // The stopping host cut this turn off by closing its agent. The attempt
+      // stays as a crash leaves it, so the next start continues it, or finds
+      // the question it was waiting on.
+      if (
+        this.#heldForShutdown &&
+        (attempt.outcome === "interrupted" || attempt.outcome === "failed")
+      ) {
+        journalAppendedBatch();
+        return;
+      }
       const version = readAggregateVersion(
         this.#persistence.connection,
         "thread.text",
@@ -9496,10 +9525,20 @@ export class FolderlessThreadService {
               ...(this.#liveTurns === undefined
                 ? {}
                 : {
-                    liveTurn: this.#liveTurns.tracker(
-                      String(input.thread.id),
-                      THREAD_NAVIGATION_TOPIC.text,
-                    ),
+                    liveTurn: (() => {
+                      const tracker = this.#liveTurns.tracker(
+                        String(input.thread.id),
+                        THREAD_NAVIGATION_TOPIC.text,
+                      );
+                      const snapshotServers = input.prepared.attachedMcpServers ?? [];
+                      return {
+                        ...tracker,
+                        begin: (startedAt: string) => {
+                          tracker.begin(startedAt);
+                          tracker.setMcpSnapshot?.(snapshotServers);
+                        },
+                      };
+                    })(),
                   }),
               ...(this.#toolCallRecorders === undefined
                 ? {}

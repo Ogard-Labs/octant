@@ -18,7 +18,7 @@ import {
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
 import { ActiveWorkView, type ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import { Bot, Ellipsis, Search } from "../ui/icons";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { modelNameIn, SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
@@ -140,6 +140,25 @@ export function AgentsCenter(props: AgentsCenterProps) {
     closed.current = controller.selectedId;
     controller.select(undefined);
   };
+  // Heard on the document: a click on the details' own words, or a filter menu
+  // closed by a click, leaves focus on the page itself and not in this list.
+  const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
+    // A menu, a dialog or a field being written in has Escape first.
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const { target } = event;
+    const list = body.current;
+    if (!(target instanceof HTMLElement) || list === null || list.closest("[hidden]") !== null)
+      return;
+    if (target !== document.body && !list.contains(target)) return;
+    if (isBeingWrittenIn(target)) return;
+    event.preventDefault();
+    closeDetails();
+  });
+  useEffect(() => {
+    if (!detailOpen) return;
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [detailOpen]);
   useEffect(() => {
     const runId = closed.current;
     if (runId === undefined || controller.selectedId !== undefined) return;
@@ -237,15 +256,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
           className="agents-center__body"
           data-detail-open={detailOpen ? "true" : "false"}
           data-narrow={props.narrow === true}
-          onKeyDown={(event) => {
-            // A menu, a dialog or a field being written in has Escape first.
-            if (event.key !== "Escape" || event.defaultPrevented || !detailOpen) return;
-            const { target } = event;
-            if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return;
-            if (isBeingWrittenIn(target)) return;
-            event.preventDefault();
-            closeDetails();
-          }}
           ref={body}
         >
           {hideListForNarrow ? null : (

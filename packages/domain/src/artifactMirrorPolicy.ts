@@ -123,6 +123,8 @@ export interface MirrorWriteFacts {
    */
   readonly outsideRootApproved: boolean;
   readonly planMode: boolean;
+  /** Somebody else wrote in this artifact through a share, so files on disk would lack the mark. */
+  readonly writtenByOthers?: boolean;
 }
 
 export type MirrorWriteDecision =
@@ -141,6 +143,7 @@ export type MirrorWriteDecision =
 export function decideMirrorWrite(facts: MirrorWriteFacts): MirrorWriteDecision {
   if (facts.destination.kind === "internal-only") return { decision: "skip" };
   if (facts.planMode) return { decision: "refuse", reason: "plan-mode-is-read-only" };
+  if (facts.writtenByOthers === true) return { decision: "refuse", reason: "written-by-others" };
   if (facts.destination.kind === "project-repository" && !facts.projectBindsRepository) {
     return { decision: "refuse", reason: "project-not-bound" };
   }
@@ -215,6 +218,8 @@ export function mirrorRefusalText(reason: MirrorRefusal): string {
       return "This Project binds no repository to mirror into.";
     case "plan-mode-is-read-only":
       return "Plan access does not write files.";
+    case "written-by-others":
+      return "This artifact is not mirrored to a folder because somebody else wrote in it through a share.";
   }
 }
 

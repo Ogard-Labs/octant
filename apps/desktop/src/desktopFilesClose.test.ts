@@ -743,3 +743,100 @@ describe("the unavailable-renderer fallback", () => {
     expect(window.setEnabled).not.toHaveBeenCalled();
   });
 });
+
+describe("preparing to replace the frontend", () => {
+  it("holds the document while main confirms draft loss and refuses a draft reply on ordinary close", async () => {
+    const window = fakeWindow();
+    const files = createDesktopFilesClose();
+    files.install(window);
+    const first = files.prepare(window, "switch");
+    expect(window.webContents.send).toHaveBeenCalledWith(DESKTOP_IPC_CHANNELS.filesCloseRequest, {
+      kind: "check-frontend",
+      requestId: 1,
+    });
+    expect(files.reply(window, { requestId: 1, answer: "checking" })).toBe(true);
+    expect(files.reply(window, { requestId: 1, answer: "allow-with-drafts" })).toBe(true);
+    expect(await first).toBe(true);
+    expect(files.hasDrafts(window)).toBe(true);
+    expect(files.holds(window)).toBe(true);
+    files.release(window);
+    expect(files.hasDrafts(window)).toBe(false);
+    const close = files.prepare(window);
+    files.reply(window, { requestId: 2, answer: "checking" });
+    expect(files.reply(window, { requestId: 2, answer: "allow-with-drafts" })).toBe(false);
+    files.reply(window, { requestId: 2, answer: "cancel" });
+    expect(await close).toBe(false);
+  });
+
+  it("bounds a stuck check without borrowing Close anyway or timing out a real question", async () => {
+    vi.useFakeTimers();
+    try {
+      const window = fakeWindow();
+      const confirmUnavailable = vi.fn(async () => true);
+      const files = createDesktopFilesClose({ confirmUnavailable });
+      files.install(window);
+      const outcome = files.prepare(window, "switch");
+      files.reply(window, { requestId: 1, answer: "checking" });
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await outcome).toBe(false);
+      expect(confirmUnavailable).not.toHaveBeenCalled();
+      const second = files.prepare(window, "restore");
+      files.reply(window, { requestId: 2, answer: "checking" });
+      files.reply(window, { requestId: 2, answer: "prompting" });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(files.pending(window)).toBe(true);
+      files.reply(window, { requestId: 2, answer: "cancel" });
+      expect(await second).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("requires a separate discard decision for a preview window's own close and a multi-window quit", async () => {
+  const window = fakeWindow();
+  const confirmDiscard = vi.fn(async () => false);
+  const files = createDesktopFilesClose({
+    previewWindow: (owner) => owner === window,
+    confirmDiscard,
+  });
+  files.install(window);
+  const first = files.prepareAll(() => [window]);
+  expect(window.webContents.send).toHaveBeenLastCalledWith(DESKTOP_IPC_CHANNELS.filesCloseRequest, {
+    kind: "check-frontend",
+    requestId: 1,
+  });
+  files.reply(window, { requestId: 1, answer: "checking" });
+  expect(files.reply(window, { requestId: 1, answer: "allow-with-drafts" })).toBe(true);
+  expect(files.reply(window, { requestId: 1, answer: "allow" })).toBe(false);
+  expect(await first).toBe(false);
+  expect(files.holds(window)).toBe(false);
+  expect(window.webContents.send).toHaveBeenLastCalledWith(DESKTOP_IPC_CHANNELS.filesCloseRequest, {
+    kind: "release",
+    requestId: 1,
+  });
+  confirmDiscard.mockResolvedValueOnce(true);
+  const second = files.prepare(window);
+  files.reply(window, { requestId: 2, answer: "checking" });
+  files.reply(window, { requestId: 2, answer: "allow-with-drafts" });
+  expect(await second).toBe(true);
+  expect(files.holds(window)).toBe(true);
+});
+
+it("only the separate native Restore anyway answer can override a silent page", async () => {
+  vi.useFakeTimers();
+  try {
+    const window = fakeWindow();
+    const confirmRestore = vi.fn(async () => true);
+    const files = createDesktopFilesClose({ confirmRestore });
+    const outcome = files.prepare(window, "restore");
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await outcome).toBe(true);
+    expect(confirmRestore).toHaveBeenCalledOnce();
+    expect(window.setEnabled).toHaveBeenCalledWith(false);
+    files.release(window);
+    expect(window.setEnabled).toHaveBeenCalledWith(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});

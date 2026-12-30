@@ -1,5 +1,4 @@
 import type { ThreadStat } from "@octant/domain";
-import { ChevronRight } from "../ui/icons";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -36,8 +35,7 @@ export function ThreadStatsBlock() {
       type="button"
       variant="ghost"
     >
-      <span>Turn details</span>
-      <ChevronRight aria-hidden="true" size={16} />
+      <span>Turn details…</span>
     </OctantButton>
   );
   // Turns with no figure to add up still have a time and an outcome each. The

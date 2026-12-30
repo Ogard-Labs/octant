@@ -371,12 +371,15 @@ address, `PUBLIC_OCTANT_CONNECT`: `https://connect.octant.sh`. A build without o
 asks for an address to sign in at, sends notifications through no service unless
 its person chose one, and contacts nobody by itself. With it:
 
-- **Signing in starts at the email address.** Nobody is asked where their Connect
-  is. The page names the service that will mail the code, and offers a passkey.
-  Nothing is contacted before the person presses a button there.
-- **Use another server** leads to the address step, and stays chosen when the app
-  locks on the way. A sign-in that ended starts again at the server it was made
-  with, whichever that was.
+- **A new sign-in starts with a choice:** **Octant Cloud**, run by Ogard Labs,
+  or **Use your own Connect**. This choice appears in first run, Settings and
+  on the phone. Choosing Cloud opens the email and passkey step for the built-in
+  address. Choosing one's own opens the address step. Neither choice contacts
+  a service; the first request follows an explicit Continue or sign-in action.
+- **Use another server** leads back to the address step; **Use Octant Cloud**
+  returns to the built-in service. The choice stays when the phone locks on the
+  way. A sign-in that ended starts again at the server it was made with,
+  whichever that was. A build with no public Connect goes directly to the address.
 - **Its terms and its privacy notice** are [built in
   too](connect-terms-and-data.md#the-service-that-octant-comes-with), so that page
   links them.
@@ -1034,12 +1037,14 @@ for secrets before it encrypts, as it does without a service.
   signed out but still accepted, by the name that computer knows it by, with
   **Take off…**. The phone and the page say to finish on a computer.
 - **Signing out here** takes the computers that came through Connect off this
-  app, and takes the app off the signed list, a phone too. What was paired with
-  a code stays, on both sides. Signing in again means being accepted again. When
-  the list could not be written, another list stands at the service or the
-  sign-in had ended before, the keys are deleted all the same, so what is left
-  of a phone on a computer opens nothing. The person is told that their other
-  computers may still accept this one, and to take it off on one of them.
+  app, signs `close` or `left` for any [shared artifact](connect-shared-artifacts.md#when-an-account-goes)
+  where this computer is the person's last one in the share, and takes the app off the signed list, a phone
+  too. What was paired with a code stays, on both sides. Signing in again means being accepted again. When
+  closing or checking shared artifacts fails, the desktop app lets the person retry or choose **Sign out here
+  anyway**; when the list could not be written, another list stands at the service or the sign-in had ended
+  before, the keys are deleted all the same, so what is left of a phone on a computer opens nothing. The
+  person is told that their other computers may still accept this one (and, if shares were unresolved, that
+  other people may still have access), and to finish on another accepted computer.
 - **Signing out everywhere** takes everyone off the signed list in one step,
   this computer last, and ends every sign-in. The next computer to sign in
   begins a new list. A computer that was away still learns how the old one ended,
@@ -1239,8 +1244,8 @@ own clock.
   other devices**, in a window on that computer. It stands in view rather than
   among the folds of Optional setup, because on a second computer it is what
   brings the others there. Leaving it is the way to skip it. **Set up** opens
-  it: it asks for the address where [Octant comes with
-  none](#the-address-octant-comes-with), then for a sign-in, then shows the code
+  it: it offers [the service choice](#the-address-octant-comes-with), or asks
+  for the address where Octant comes with none, then for a sign-in, then shows the code
   this computer is accepted by. Once it is in, reach is on and the profile is
   offered. Nothing is contacted before the person presses a button in it.
 - **Any desktop window** asks for a new device's code, and whether the person

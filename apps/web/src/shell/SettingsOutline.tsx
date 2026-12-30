@@ -4,8 +4,15 @@ import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/
 /** Fewer sections than this are all in sight, or one scroll away. */
 const LINKED_SECTIONS = 4;
 
-/** A section's top edge counts as reached once it is this far below the page's top. */
+/** At the top of the page a section counts as reached this far below the page's top. */
 const READ_LINE_PX = 96;
+
+/**
+ * Further down it counts from this share of the window: with the line near the
+ * very top, the last rows of the section above kept the mark while the next one
+ * filled the view.
+ */
+const READ_LINE_SHARE = 1 / 3;
 
 function followSection(entry: SettingsOutlineEntry, onLanded: () => void) {
   // Open a containing disclosure before scrolling or the link lands on nothing.
@@ -28,16 +35,23 @@ function readingPoints(
 ): ReadonlyArray<{ readonly id: string; readonly at: number }> {
   const end = root.scrollHeight - root.clientHeight;
   const origin = root.getBoundingClientRect().top + READ_LINE_PX - root.scrollTop;
+  // The line comes down a pixel for each pixel scrolled, so the first section is
+  // still the one marked before the page has moved.
+  const lowered = Math.max(0, root.clientHeight * READ_LINE_SHARE - READ_LINE_PX);
+  const reachedAt = (top: number) => Math.max(top / 2, top - lowered);
   const points = entries
     // A section a page's search hides has no box; it is never "reached".
     .filter((entry) => entry.element.getClientRects().length > 0)
-    .map((entry) => ({ id: entry.id, at: entry.element.getBoundingClientRect().top - origin }));
+    .map((entry) => ({
+      id: entry.id,
+      at: reachedAt(entry.element.getBoundingClientRect().top - origin),
+    }));
   const last = points.at(-1)?.at ?? 0;
   if (last <= end) return points;
-  const from = Math.max(0, ...points.filter(({ at }) => at <= end).map(({ at }) => at));
+  const from = Math.max(0, ...points.filter(({ at }) => at < end).map(({ at }) => at));
   return points.map(({ id, at }) => ({
     id,
-    at: at <= end ? at : from + ((at - from) * (end - from)) / (last - from),
+    at: at < end ? at : from + ((at - from) * (end - from)) / (last - from),
   }));
 }
 

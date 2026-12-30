@@ -411,6 +411,7 @@ function SavePowerPointScene() {
       headVersionId={VERSION_ID}
       onClose={noop}
       onDownload={noop}
+      onPrint={noop}
       source={{
         versionId: VERSION_ID,
         sequence: 3,

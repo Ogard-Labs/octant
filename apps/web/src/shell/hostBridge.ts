@@ -396,7 +396,16 @@ export type HubAdministrationOperation =
   | "connect-command"
   | "connect-account"
   | "connect-library"
-  | "connect-library-command";
+  | "connect-library-command"
+  | "connect-shares"
+  | "connect-shares-command"
+  | "connect-shares-page-get"
+  | "connect-shares-page-history"
+  | "connect-shares-page-design-assets"
+  | "connect-shares-page-look-fonts"
+  | "connect-shares-page-design-run"
+  | "connect-shares-page-video-ticket"
+  | "connect-shares-page-edit";
 
 /**
  * The loopback hub administration, which only a local window reaches. Absent
@@ -789,6 +798,8 @@ export interface OctantHostBridge
    * before then, with no host address until it settles.
    */
   readonly windowStarted?: () => Promise<void>;
+  /** Only a preview reports a committed workspace to the desktop's startup watchdog. */
+  readonly worktreeFrontendReady?: () => void;
   readonly subscribeProjectWindowCapability?: (
     listener: (capability: string) => void,
   ) => () => void;
@@ -908,10 +919,14 @@ export interface OctantHostBridge
    * The desktop's Files close check. A `check` asks whether this window's
    * unsaved Files drafts allow it to close and the answer goes back through
    * `replyFilesClose`; a `release` frees an approval the close no longer
-   * needs. Absent outside the desktop app.
+   * needs. A `check-frontend` also asks whether changing this window's
+   * renderer needs a native draft warning. Absent outside the desktop app.
    */
   readonly subscribeFilesCloseRequest?: (
-    listener: (request: { readonly requestId: number; readonly kind: "check" | "release" }) => void,
+    listener: (request: {
+      readonly requestId: number;
+      readonly kind: "check" | "check-frontend" | "release";
+    }) => void,
   ) => () => void;
   /**
    * Resolves whether the desktop accepted the reply for its own request; a
@@ -919,7 +934,7 @@ export interface OctantHostBridge
    */
   readonly replyFilesClose?: (
     requestId: number,
-    answer: "checking" | "prompting" | "allow" | "cancel",
+    answer: "checking" | "prompting" | "allow" | "allow-with-drafts" | "cancel",
   ) => Promise<boolean>;
   /**
    * The desktop asking this window to show what it would otherwise show in a

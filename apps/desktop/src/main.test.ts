@@ -2008,3 +2008,110 @@ describe("start-up after a self-update", () => {
     });
   });
 });
+
+describe("replacing a Nightly frontend without closing its logical Project window", () => {
+  it("keeps only the replacement registered when an old window closes late", async () => {
+    const windows = createDesktopWindowContextRegistry<{
+      id: number;
+      isDestroyed: () => boolean;
+    }>();
+    const old = { id: 1, isDestroyed: () => false };
+    const next = { id: 2, isDestroyed: () => false };
+    const sibling = { id: 3, isDestroyed: () => false };
+    const lifecycle = createProjectWindowAuthorityLifecycle();
+    const revokeOld = vi.fn(async () => {});
+    const revokeNew = vi.fn(async () => {});
+    const session = await lifecycle.open({
+      register: async () => ({ capability: "old", revoke: revokeOld }),
+      construct: () => old,
+      prepare: () => windows.register(old, { windowId: "same", capability: "old" }),
+      load: async () => {},
+    });
+    windows.register(sibling, { windowId: "sibling", capability: "other" });
+    await lifecycle.replaceRenderer(async () => ({ capability: "new", revoke: revokeNew }));
+    windows.remove(old);
+    windows.register(next, { windowId: "same", capability: "new" });
+    windows.remove(old);
+    expect(windows.replaceCapability(old, "late")).toBeUndefined();
+    expect(() => windows.resolve(old)).toThrow();
+    expect(windows.resolve(next).capability).toBe("new");
+    expect(windows.resolve(sibling).capability).toBe("other");
+    expect(revokeOld).not.toHaveBeenCalled();
+    expect(revokeNew).not.toHaveBeenCalled();
+    await session.close();
+    expect(revokeNew).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles a lost rotation before a logical close lets the next registration through", async () => {
+    const order: string[] = [];
+    const lifecycle = createProjectWindowAuthorityLifecycle();
+    const options = {
+      register: async () => {
+        order.push("register");
+        return { capability: "one", revoke: async () => void order.push("revoke") };
+      },
+      construct: () => ({}),
+      prepare: vi.fn(),
+      load: async () => {},
+    };
+    const first = await lifecycle.open(options);
+    const started = deferred(),
+      lost = deferred(),
+      answer = deferred();
+    const turn = lifecycle.replaceRenderer(
+      async () => {
+        started.resolve();
+        await lost.promise;
+        throw new Error("lost");
+      },
+      async () => {
+        order.push("check");
+        await answer.promise;
+        order.push("reconciled");
+      },
+    );
+    await started.promise;
+    const closing = first.close();
+    const opening = lifecycle.open(options);
+    lost.resolve();
+    await expect(turn).rejects.toThrow();
+    await Promise.resolve();
+    expect(order).toEqual(["register", "check"]);
+    answer.resolve();
+    await closing;
+    await opening;
+    expect(order).toEqual(["register", "check", "reconciled", "revoke", "register"]);
+  });
+
+  it("refuses admin IPC, subframes, retired senders and another window's preview", async () => {
+    const { authorizeWorktreeIpc } = await import("./worktreeFrontendPolicy");
+    const { DESKTOP_IPC_CHANNELS: channels } = await import("./ipcChannels");
+    const origin = "octant-worktree://" + "b".repeat(48);
+    const page = { url: origin + "/" };
+    const sender = { mainFrame: page };
+    const send = (channel: string, frame = page, retired = false) =>
+      authorizeWorktreeIpc({
+        channel,
+        origin,
+        retired,
+        senderFrame: frame,
+        mainFrame: sender.mainFrame,
+      });
+    expect(() => send(channels.windowStartup)).not.toThrow();
+    expect(() => send(channels.worktreeFrontendReady)).not.toThrow();
+    expect(() => send(channels.worktreeFrontendReady, { ...page })).toThrow();
+    expect(() => send(channels.windowStartup, page, true)).toThrow();
+    expect(() => send(channels.nightlyDataImport)).toThrow();
+    page.url = "octant-worktree://" + "a".repeat(48) + "/";
+    expect(() => send(channels.selectProjectRoot)).toThrow();
+    expect(() =>
+      authorizeWorktreeIpc({
+        channel: channels.worktreeFrontendReady,
+        origin: undefined,
+        retired: false,
+        senderFrame: page,
+        mainFrame: page,
+      }),
+    ).toThrow();
+  });
+});

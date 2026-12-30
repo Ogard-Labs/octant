@@ -1,4 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { checkoutInUseSentence } from "@octant/domain/worktree-move-refusal";
 import type {
   CheckoutThreadCommand,
   CheckoutThreadCommandResult,
@@ -189,6 +190,7 @@ export async function runAllowedWorktreeMove(
           ? {}
           : { nestedRepositoryPaths: outcome.nestedRepositoryPaths }),
       },
+      outcome.workingThreadTitles,
     )}`,
   );
 }
@@ -201,6 +203,7 @@ export function worktreeMoveRefusalText(
     readonly submodulePaths?: ReadonlyArray<string>;
     readonly nestedRepositoryPaths?: ReadonlyArray<string>;
   },
+  workingThreadTitles?: ReadonlyArray<string>,
 ): string {
   switch (reason) {
     case "already-own-worktree":
@@ -214,7 +217,7 @@ export function worktreeMoveRefusalText(
     case "turn-running":
       return "a turn was still running in this thread.";
     case "checkout-in-use":
-      return "Another thread is working in this checkout right now. Ask again when it finishes.";
+      return `${checkoutInUseSentence(workingThreadTitles)} Ask again when ${(workingThreadTitles?.length ?? 1) > 1 ? "they finish" : "it finishes"}.`;
     case "capture-failed":
       return "this checkout's changes could not be read. Nothing was moved.";
     case "nested-changes": {

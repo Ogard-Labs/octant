@@ -1,7 +1,7 @@
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
 import { useId, type RefObject } from "react";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { ChevronRight, CompactLog } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { ChevronRight } from "../ui/icons";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import type { ComposerCompaction } from "./composerContextMeterScope";
@@ -33,8 +33,8 @@ export function CompactionNotOffered(props: {
  */
 export function CompactSessionButton(props: {
   readonly className?: string;
-  /** Draw it as the icon button that ends Environment's context row, named by its tooltip. */
-  readonly icon?: boolean;
+  /** Draw it as the short button that ends Environment's context row. */
+  readonly short?: boolean;
   /** Ghost where it stands among the context popover's ghost rows. */
   readonly variant?: "ghost" | "secondary";
   readonly offer: CompactionOffer;
@@ -48,22 +48,24 @@ export function CompactSessionButton(props: {
     <>
       {/* Focusable while refused, so the reason reaches keyboard and screen
           reader users as well as the pointer's tooltip. */}
-      {props.icon === true ? (
+      {props.short === true ? (
         <OctantTooltip
           align="end"
           label={reason === undefined ? "Compact session…" : `Compact session. ${reason}`}
         >
-          <OctantIconButton
+          <OctantButton
             aria-describedby={reason === undefined ? undefined : reasonId}
-            className="compact-session-button"
+            aria-label="Compact session…"
+            className="compact-session-button window-no-drag"
             disabled={reason !== undefined || props.starting}
             focusableWhenDisabled
-            label="Compact session…"
             onClick={props.onRequest}
-            title=""
+            size="xs"
+            type="button"
+            variant="outline"
           >
-            <CompactLog aria-hidden="true" size={16} />
-          </OctantIconButton>
+            Compact…
+          </OctantButton>
         </OctantTooltip>
       ) : (
         <OctantButton

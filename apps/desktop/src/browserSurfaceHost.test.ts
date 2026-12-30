@@ -2223,7 +2223,10 @@ describe("BrowserSurfaceHost", () => {
       throw new Error("observer failed");
     });
     host.onContextGone(sibling);
+    expect(host.hasOwnerContexts("window-a")).toBe(true);
+    expect(host.hasOwnerContexts("window-b")).toBe(false);
     await host.closeOwnerContexts("window-a");
+    expect(host.hasOwnerContexts("window-a")).toBe(false);
     expect(visible).toHaveBeenLastCalledWith(false);
     expect(close).toHaveBeenCalledOnce();
     expect(sibling).toHaveBeenCalledWith(contextId);

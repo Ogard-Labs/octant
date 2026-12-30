@@ -740,6 +740,7 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "verifyModelToolsOnFirstUse"
     | "resolveSelectedExtensions"
     | "pinnedExtensionIds"
+    | "suppressedExtensionIds"
     | "worktreePreparation"
   > &
   Pick<
@@ -793,6 +794,8 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** The threads among these whose agents still work or will start by themselves. */
+    readonly threadsWithAgentsAtWork?: (threadIds: ReadonlyArray<string>) => ReadonlySet<string>;
     /** Folder thread search and paged reads, bound after Work wiring completes. */
     readonly folderThreadReadsSlot?: { current?: ThreadReadToolPort };
     /** Work's thread actions and launch host, filled once Work has wired. */
@@ -925,6 +928,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     recordAppleEvidence,
     resolveSelectedExtensions,
     pinnedExtensionIds,
+    suppressedExtensionIds,
     worktreePreparation,
     roots,
     runtimeOutsideContentMarks,
@@ -2455,6 +2459,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         helperQuestions,
         resolveSelectedExtensions,
         pinnedExtensionIds,
+        suppressedExtensionIds,
         threadDesktopDestination,
         computerUseTools: ({ windowId, thread, operationId, destination, ask }) =>
           computerToolsFor(
@@ -3881,6 +3886,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             scopeOriginUnder(windowId, named, scopeOriginOfWindow),
           ),
         (coordinator, thread) => coordinatorService.directionRefusal(coordinator, thread),
+        deps.threadsWithAgentsAtWork,
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;
@@ -5164,6 +5170,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       const ids = [...threads.keys()];
       const followUps = codeFollowUpService.openForListedThreads(ids);
       const outsideContent = readThreadsWithExternalContent(persistence.connection, ids);
+      const agentsAtWork = deps.threadsWithAgentsAtWork?.(ids.map(String));
       let worksByThread:
         | ReturnType<typeof persistence.readCheckoutRuntimeWorksForThreads>
         | undefined;
@@ -5195,6 +5202,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   threadAwaitsHarnessApproval(String(threadId)),
               }),
               decisionPending: thread !== undefined && codeAwaitsPersonsAnswer(thread, works),
+              ...(agentsAtWork?.has(String(threadId)) === true
+                ? { agentsWorking: true as const }
+                : {}),
               // A worker that asked its coordinator has not finished, though its turn ended.
               ...(escalationWait(coordinatorEscalations.openFor(String(threadId))) === undefined &&
               latestCheckoutTurnEnded(works, () => codeBoardEventStore.rewoundTurnIds(threadId))

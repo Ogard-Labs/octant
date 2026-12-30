@@ -82,8 +82,6 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
     const failed = source.failed ?? [];
     return {
       status: "ready",
-      // The number beside the name is the sidebar's Finished count.
-      ...(failed.length === 0 ? {} : { countedAfter: failed.length }),
       rows: [
         ...failed
           .map((listed) => row(listed, THREAD_STATUS_PRESENTATION.failed))

@@ -55,6 +55,28 @@ const unfiledWorkEntry: ArchivedThreadEntry = {
 };
 
 describe("ArchiveView", () => {
+  it("reads its newest page again when a thread leaves the lists", async () => {
+    const archivedThreads = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [] })
+      .mockResolvedValue({ threads: [archivedCheckoutThread] });
+    const page = (revision: string) => (
+      <ArchiveView
+        checkoutThreadClient={reader}
+        onOpenThread={vi.fn()}
+        projects={[]}
+        revision={revision}
+      />
+    );
+    const reader = { archivedThreads };
+    const { rerender } = render(page("a b"));
+    await waitFor(() => expect(archivedThreads).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Archived implementation")).not.toBeInTheDocument();
+
+    rerender(page("a"));
+    expect(await screen.findByText("Archived implementation")).toBeVisible();
+  });
+
   it("lists archived threads from every mode and filters them by Project", async () => {
     const user = userEvent.setup();
     render(

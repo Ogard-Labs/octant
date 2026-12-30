@@ -40,6 +40,13 @@ const ACTION_ICONS: Readonly<Record<string, IconComponent<16>>> = {
   "teach-repo": GraduationCap,
 };
 
+/** Offered on a reply in a local Work or Code thread. */
+export const TEACH_REPO_ACTION: TurnAction = {
+  label: "Teach the repo",
+  value: "teach-repo",
+  description: "Writes a rule for you to review.",
+};
+
 function withIcon(action: TurnAction): TurnAction {
   const Icon = ACTION_ICONS[action.value];
   return action.icon !== undefined || Icon === undefined

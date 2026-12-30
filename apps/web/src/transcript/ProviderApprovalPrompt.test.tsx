@@ -202,10 +202,25 @@ describe("provider approval prompt", () => {
       expect(screen.getByRole("button", { name: "Approve plan · Auto" })).toBeVisible();
       expect(
         screen.getByText(
-          "If you approve, the agent stops here. It can start on the plan from your next message, at Auto.",
+          "If you approve, planning ends and the agent carries out the plan at Auto.",
         ),
       ).toBeVisible();
     }
+  });
+
+  it("says an approved plan waits for the next message where the thread is Strict", () => {
+    render(
+      <ProviderApprovalPrompt
+        levelChange={{ to: "auto", strict: true }}
+        onAnswer={vi.fn()}
+        summary="Claude finished planning."
+      />,
+    );
+    expect(
+      screen.getByText(
+        "If you approve, planning ends. The agent carries out the plan at Auto from your next message.",
+      ),
+    ).toBeVisible();
   });
 
   it("offers a reason only where the ask says so", async () => {
@@ -215,7 +230,10 @@ describe("provider approval prompt", () => {
     const { rerender } = render(
       <ProviderApprovalPrompt onAnswer={onAnswer} summary="Run the composer tests?" />,
     );
-    expect(screen.queryByRole("button", { name: "Decline with a reason" })).toBeNull();
+    // Without one, Deny answers at once and says so by standing bare.
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
+    onAnswer.mockClear();
     rerender(
       <ProviderApprovalPrompt
         declineWithReason={declineWithReason}
@@ -223,7 +241,17 @@ describe("provider approval prompt", () => {
         summary="Run the composer tests?"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    // One button denies, reason or not.
+    expect(
+      screen
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Deny…", "way-out"],
+      ["Allow once", "proceed"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
+    expect(onAnswer).not.toHaveBeenCalled();
     // The field hides the answers that would approve; Deny is the only submit.
     const card = screen.getByRole("group", { name: "Provider approval" });
     expect(
@@ -250,11 +278,11 @@ describe("provider approval prompt", () => {
         summary="Run the composer tests?"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Not now");
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     expect(
       (screen.getByLabelText("Reason for the agent (optional)") as HTMLTextAreaElement).value,
     ).toBe("");
@@ -266,7 +294,7 @@ describe("provider approval prompt", () => {
   it.each([
     {
       ask: { kind: "command", summary: "Run this command?", command: "rm -rf dist" },
-      heading: "Decline this command",
+      heading: "Deny this command",
       kept: ["Run this command?", "rm -rf dist"],
     },
     {
@@ -276,23 +304,23 @@ describe("provider approval prompt", () => {
         summary: "Bash outside the sandbox · git push origin main",
         command: "git push origin main",
       },
-      heading: "Decline this command",
+      heading: "Deny this command",
       kept: ["Bash outside the sandbox · git push origin main", "git push origin main"],
     },
     {
       // The question already said the whole call, so no well repeats it.
       ask: { kind: "command", summary: "Bash · ls" },
-      heading: "Decline this command",
+      heading: "Deny this command",
       kept: ["Bash · ls"],
     },
     {
       ask: { kind: "edit", summary: "Edit this file?", command: "docs/notes.md" },
-      heading: "Decline this request",
+      heading: "Deny this request",
       kept: ["Edit this file?", "docs/notes.md"],
     },
     {
       ask: { summary: "Read the shared brief?" },
-      heading: "Decline this request",
+      heading: "Deny this request",
       kept: ["Read the shared brief?"],
     },
   ] as const)("says $heading and keeps “$ask.summary” in view", async (step) => {
@@ -308,7 +336,7 @@ describe("provider approval prompt", () => {
     const card = screen.getByRole("group", { name: "Provider approval" });
     const heading = () => card.querySelector(".ask-card__title")?.textContent;
     expect(heading()).toBe(step.ask.summary);
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     expect(heading()).toBe(step.heading);
     for (const words of step.kept) expect(within(card).getByText(words)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -329,14 +357,14 @@ describe("provider approval prompt", () => {
         />
       </AskStack>,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Keep it");
     await user.click(screen.getByRole("button", { name: "Fold this request" }));
     const line = screen.getByRole("button", {
       name: "Permission. Bash · rm -rf dist. Waiting for you",
     });
     expect(line).toHaveTextContent("Bash · rm -rf dist");
-    expect(line).not.toHaveTextContent("Decline this command");
+    expect(line).not.toHaveTextContent("Deny this command");
     await user.click(line);
     expect(screen.getByLabelText("Reason for the agent (optional)")).toHaveValue("Keep it");
   });
@@ -355,7 +383,7 @@ describe("provider approval prompt", () => {
         />
       </div>,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     const field = screen.getByLabelText("Reason for the agent (optional)") as HTMLTextAreaElement;
     await user.type(field, "First{Enter}Second{Shift>}{Enter}{/Shift}Third");
     expect(field.value).toBe("First\nSecond\nThird");
@@ -482,8 +510,8 @@ describe("provider approval prompt", () => {
     {
       name: "an ordinary request",
       props: { summary: "Run the composer tests?" },
-      denies: "Deny",
-      opener: "Decline with a reason",
+      denies: ["Deny…", "Deny"],
+      opener: "Deny…",
       field: "Reason for the agent (optional)",
     },
     {
@@ -492,7 +520,7 @@ describe("provider approval prompt", () => {
         summary: "Approve plan: Roll out plan",
         levelChange: { to: "auto-accept-edits", plan: "1. Read the files." },
       },
-      denies: "Keep planning",
+      denies: ["Keep planning"],
       opener: "Request changes",
       field: "What should change in the plan",
     },
@@ -545,7 +573,7 @@ describe("provider approval prompt", () => {
       expect(keepsAnswer).not.toHaveBeenCalled();
 
       await user.click(screen.getByRole("button", { name: "Back" }));
-      fireEvent.click(screen.getByRole("button", { name: step.denies }));
+      for (const name of step.denies) fireEvent.click(screen.getByRole("button", { name }));
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
     },
   );

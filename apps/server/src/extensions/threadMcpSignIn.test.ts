@@ -266,6 +266,34 @@ describe("servers a thread's next turn needs signed in", () => {
     const test = fixture({ pins: [linear] });
     await expect(test.read([test.selection(linear, "linear")])).resolves.toEqual(["linear"]);
   });
+
+  it("omits a Project-suppressed inherited offer from sign-in notices while still showing explicit @", async () => {
+    const test = fixture({
+      mode: "code",
+      offers: [docs],
+      thread: { suppressedExtensionIds: [docs] },
+    });
+    await expect(test.read()).resolves.toEqual([]);
+    expect(test.connections).not.toHaveBeenCalled();
+
+    // Explicit @ under suppress still requires sign-in.
+    await expect(test.read([test.selection(docs, "docs")])).resolves.toEqual(["docs"]);
+  });
+
+  it("omits an inherited offer invalidated by uninstall and reinstall", async () => {
+    const test = fixture({
+      mode: "work",
+      offers: [docs],
+      thread: {
+        createdAt: "2026-10-19T12:00:00.000Z",
+        reinstalledExtensions: new Map([
+          [docs, { installGeneration: 2, reinstalledAt: "2026-10-20T12:00:00.000Z" }],
+        ]),
+      },
+    });
+    await expect(test.read()).resolves.toEqual([]);
+    expect(test.connections).not.toHaveBeenCalled();
+  });
 });
 
 describe("what a thread's next turn runs as", () => {

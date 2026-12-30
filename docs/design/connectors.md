@@ -858,28 +858,94 @@ Code and Codex per account; the provider's own commands are the supported way
 to change those files and keep them valid across versions, a shown command
 with a one-time confirmation keeps the person's authority over what runs, and
 an argument list with validation closes the shell-injection and
-option-injection routes that a free-text command would open. Listing runs
-`claude mcp list`, which asks Claude Code to health-check each configured
-server, so a list can take several seconds and starts the person's own
-servers. **Project pins.** A plugin can be pinned to a Work or Code Project from its
-card in Settings (Use in a Project, one switch per active Project). A pin is
-the person's standing choice to offer that plugin on every turn in that
-Project without naming it with `@` each time; it is journaled as its own
-aggregate per Project (`extension.project-pin-changed@1`) and projected like
-tool grants. At turn start the Work and Code services hand the Project's
-pinned ids to the turn's extension resolver, which places each pin against
-the same catalog the person's own selections are checked against: a pinned
-plugin becomes one selection per component, carrying the package identity
-and catalog epoch a selection needs, and a plugin the person also named this
-turn keeps exactly the components they chose. Only a package that is in that
-catalog with every component effective rides along: a pin to anything else
-is skipped rather than failing the turn, so a disabled or removed plugin
-never blocks work. A pin grants nothing: every tool call still
-asks, or uses a remembered approval in that Project, and the resolver's
-catalog, mode and provider checks apply as for an explicit selection. In a
-Project on a server only a pinned connector reached over an address rides
-along; any other pinned part is skipped (next paragraph). Chat
-has no Project and no pins.
+option-injection routes that a free-text command would open. Listing runs `claude mcp list`, which asks Claude Code to health-check each
+configured server, so a list can take several seconds and starts the person's
+own servers.
+
+### Project overrides (Default · Always offer · Only with @)
+
+Each active Work or Code Project can override how an installed non-bundled
+connector or plugin is offered, from one shared 3-way control (**Default** ·
+**Always offer** · **Only with @**) rendered under **Use in a Project** on both
+its MCP server row in **Settings › MCP servers** and its installed Connector
+detail in **Settings › Connectors** (directly below **Offer in every new
+thread**). Older hosts whose listing omits
+`overrides` keep **Default** and **Always offer** working through the legacy pin
+command and disable **Only with @** with an explanation.
+
+- **Default (`inherit`)**: uses each thread's original offer (captured in
+  `offeredExtensionIds` when the thread was created).
+- **Always offer (`pin`)**: offers the package on every Work or Code turn in
+  that Project without typing `@`. Whole-package semantics still apply (if any
+  component in the package is ineffective, the package is skipped), and a model
+  that cannot carry Octant's tools skips Project pins just like inherited offers
+  (explicit `@` still refuses).
+- **Only with @ (`suppress`)**: hides inherited `offeredExtensionIds` in that
+  Project so automatic offers stay out of the turn's tool catalog, while
+  explicit `@` still places the exact named component(s) once under normal
+  permission, trust, Agent-access, model, server-Project, Strict, Plan, and
+  approval checks.
+
+Overrides are journaled on the per-Project `extension-project-pin` aggregate
+using `extension.project-offer-changed@1` (`mode: "inherit" | "pin" | "suppress"`),
+while `extension.project-pin-changed@1` stays frozen (`pinned: true -> pin`,
+`pinned: false -> inherit`). On the wire, `/api/extensions/project-pins` keeps
+`pins` pin-only and adds optional `overrides` (`pin` and `suppress`); a legacy
+`{ kind: "set", pinned: false }` unpins `"pin" -> "inherit"` and preserves
+`"suppress"`. Only a local window or a device the host's own person paired at
+Full sets an override; Chat and archived Projects are refused. Archiving a
+Project preserves its overrides; purging a Project erases its
+`extension-project-pin` journal events and projection rows in the same
+transaction. Uninstalling a package clears both `"pin"` and `"suppress"` rows
+everywhere.
+
+Placement precedence on every Work or Code turn (and in composer sign-in
+notices, thread diagnostics, and `octant_connectors`) is computed by one shared
+passive read-only planner: (1) explicit `@` selections, (2) Project `"pin"`
+overrides, (3) `thread.offeredExtensionIds` minus explicit, pinned, Project
+`"suppress"`, and offers invalidated by a reinstall. Uninstalling a connector
+and reinstalling a different package or account under the same deterministic
+extension id increments its installation generation so older threads' historical
+`offeredExtensionIds` are not silently reactivated without renewed intent (a
+Project pin or explicit `@`). A Project override grants nothing: Agent access,
+remembered approvals, server-Project transport checks, and Strict still govern
+every call. Chat has no Project and no Project overrides.
+
+**Thread connector visibility and `octant_connectors`.** Every Chat, Work, and
+Code thread carries an on-demand **Connectors** popover inside **Thread info**,
+backed by passive read-only `POST /api/extensions/thread-diagnostics`. Reading
+diagnostics never starts, probes, connects, polls OAuth, opens an approval,
+writes the journal, or prunes session caches; runtime state is inspected strictly
+for the thread's own authority scope, current package identity, desired target,
+and auth generation so sibling threads never bleed in. While a turn is running,
+the popover separates **Active turn** (an immutable snapshot frozen when the
+turn began, plus live runtime status if the connection drifted mid-turn) from
+**Next turn** (source, eligibility, host-authored block reasons, fixed-tool
+continuation note when relevant, cached tool names, or _"Eligible · tools known
+after first connection"_ when the cache is cold). The popover links directly to
+**Settings › Connectors**, offers inline 3-way Project overrides only when
+`canEditProjectOverride` is true, and mounts sign-in controls strictly on click
+(never eagerly when opening the popover) only when `canSignIn` is true. Both
+capabilities are true only when the caller acts as the host's person; restricted
+and read-only devices inspect threads they can reach with edit and sign-in
+controls withheld, and outside agent grant sessions are refused.
+
+Attended Chat, Work, and Code lead turns (never child runs, host-owned/routine
+turns, or restricted devices) also receive the narrowed `octant_connectors`
+platform tool. `inspect` returns only thread-relevant, host-redacted connector
+eligibility and reasons (never unrelated disabled, untrusted, or
+Agent-access-Off installations, other Projects, sibling threads, raw commands,
+paths, URLs, headers, secrets, or unfiltered stderr). In attended Work and Code
+turns, Plan-safe `suggest` accepts either 1 Project override change or a strict
+1-for-1 substitution (1 effective removal plus 1 effective addition), records an
+ephemeral expiring window-scoped proposal with zero config mutations, and surfaces a locked
+proposal card above the composer (`POST /api/extensions/project-offer-proposals`).
+Confirmation checks caller authority and scope revocation before consuming,
+revalidates active thread/Project binding, extension existence, installation
+generation, package identity, signed-in account binding, and exact aggregate
+revision via a conditional batch append (no blind retry on conflict). Proposals
+expire automatically and clear on window revocation, Project archive, or host
+restart.
 
 **Offer in every new thread.** The connector detail in Library carries one
 switch under Agent access, off by default (maintainer decision, 2026-12-14).

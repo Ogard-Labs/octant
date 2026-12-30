@@ -46,6 +46,7 @@ describe("InlineThreadPlan", () => {
     render(
       <ThreadPlanProvider client={planClient()} threadId={ids.thread}>
         <InlineThreadPlan
+          turnRunning={false}
           changedFiles={{
             kind: "observed",
             changedPathCount: 4,
@@ -68,7 +69,7 @@ describe("InlineThreadPlan", () => {
   it("omits a changed-file count when the caller supplied none", async () => {
     render(
       <ThreadPlanProvider client={planClient()} threadId={ids.thread}>
-        <InlineThreadPlan />
+        <InlineThreadPlan turnRunning={false} />
       </ThreadPlanProvider>,
     );
 

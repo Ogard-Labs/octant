@@ -8,6 +8,7 @@ import {
   type CodeRepositoryTestDefinition,
   type CodeRepositoryTestOutput,
   type CodeRepositoryTestRun,
+  type CodeRepositoryTestWait,
   type ThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -40,6 +41,7 @@ export interface RepositoryTestRunnerOptions {
       readonly timeoutMs: number;
       /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
       readonly strict?: boolean;
+      readonly onWaiting?: (waitingFor: CodeRepositoryTestWait | undefined) => void;
     },
     signal?: AbortSignal,
   ) => Promise<RepositoryTestProcessResult>;
@@ -69,6 +71,8 @@ export interface RepositoryTestRunInput {
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
   readonly strict?: boolean;
+  /** Told what holds the run before its command starts, and `undefined` when it starts. */
+  readonly onWaiting?: (waitingFor: CodeRepositoryTestWait | undefined) => void;
 }
 
 export class RepositoryTestRunner {
@@ -101,6 +105,7 @@ export class RepositoryTestRunner {
               environment,
               timeoutMs: definition.timeoutMs,
               ...(input.strict === undefined ? {} : { strict: input.strict }),
+              ...(input.onWaiting === undefined ? {} : { onWaiting: input.onWaiting }),
             },
             input.signal,
           );

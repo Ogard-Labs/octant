@@ -34,6 +34,7 @@ import {
   type ResultQuotePlace,
 } from "./resultQuoteDraft";
 import { lazyOr } from "../lib/lazyOr";
+import { useLiveComposerDraft } from "./liveComposerDrafts";
 import type { SentPrompt } from "./sentPrompts";
 import type { ComposerQuotePlace } from "./composerQuote";
 import {
@@ -671,6 +672,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       suggestion,
       ...attributes
     } = props;
+    useLiveComposerDraft(readOnly !== true && value.length > 0);
     const ownScope = `composer:${useId()}`;
     const scopeRef = useRef(typedScope ?? ownScope);
     scopeRef.current = typedScope ?? ownScope;

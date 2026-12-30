@@ -31,11 +31,16 @@ export type HomeLinearIssueRow = LinearIssueRow & {
  * settled thread and a merged pull request read as two things.
  */
 export function continueState(
-  card: Pick<CodeBoardCard | WorkBoardCard, "executing" | "status" | "statusReason">,
+  card: Pick<CodeBoardCard | WorkBoardCard, "executing" | "status" | "statusReason"> &
+    Pick<Partial<CodeBoardCard>, "waitingForAgents">,
 ): StatusPresentation {
   if (card.executing) return WORK_GROUP_PRESENTATION.working;
   return WORK_GROUP_PRESENTATION[
-    threadBoardGroup({ status: card.status, reason: card.statusReason })
+    threadBoardGroup({
+      status: card.status,
+      reason: card.statusReason,
+      waitingForAgents: card.waitingForAgents,
+    })
   ];
 }
 

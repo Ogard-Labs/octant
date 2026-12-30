@@ -53,7 +53,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
 
 /** What the section says the list does, in the person's words. */
 export const BLOCKED_TOOLS_FACT =
-  "The provider you choose cannot use a tool you block, at any access level, with or without Strict. A change applies the next time it starts in a thread.";
+  "The provider you choose cannot use a tool you block, whatever access a thread has. A change applies the next time it starts in a thread.";
 
 /**
  * Settings › Permissions › Blocked tools. Empty until the person adds a tool;

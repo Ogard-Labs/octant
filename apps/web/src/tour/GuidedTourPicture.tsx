@@ -54,32 +54,38 @@ const PICTURES: Record<GuidedTourPictureId, ReactNode> = {
       <ArrowUp className="gt-on-accent" x={258} y={83} />
     </>
   ),
-  // Two of the list's rows: the Project and the thread's state, the title, the computer.
+  // Two of the list's rows, and the one at work under its heading at the foot, as the step says.
   threads: (
     <>
-      <rect className="gt-card" height="140" rx="12" width="223" x="44.5" y="14.5" />
-      <rect className="gt-selected" height="66" rx="8" width="211" x="51" y="21" />
-      <rect className="gt-mark" height="12" rx="3" width="12" x="62" y="29" />
-      <text className="gt-text gt-quiet" x="80" y="39">
-        Storefront
-      </text>
-      <path className="gt-working" d="M247 29.5a5.5 5.5 0 1 0 5.5 5.5" />
-      <text className="gt-text" x="62" y="58">
-        Round the order total
-      </text>
-      <Monitor className="gt-icon" x={60} y={65} />
-      <text className="gt-text gt-quiet" x="80" y="77">
-        This computer
-      </text>
-      <rect className="gt-mark gt-mark--other" height="12" rx="3" width="12" x="62" y="97" />
-      <text className="gt-text gt-quiet" x="80" y="107">
+      <rect className="gt-card" height="140" rx="12" width="223" x="44.5" y="-6.5" />
+      <rect className="gt-mark gt-mark--other" height="12" rx="3" width="12" x="62" y="8" />
+      <text className="gt-text gt-quiet" x="80" y="18">
         Handbook
       </text>
-      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="107">
+      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="18">
         4m
       </text>
-      <text className="gt-text" x="62" y="126">
+      <text className="gt-text" x="62" y="37">
         Plan the release notes
+      </text>
+      <Monitor className="gt-icon" x={60} y={44} />
+      <text className="gt-text gt-quiet" x="80" y="56">
+        This computer
+      </text>
+      <path className="gt-divider" d="M45 69.5h222" />
+      <text className="gt-text gt-quiet" x="62" y="87">
+        Working
+      </text>
+      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="87">
+        1
+      </text>
+      <rect className="gt-mark" height="12" rx="3" width="12" x="62" y="96" />
+      <text className="gt-text gt-quiet" x="80" y="106">
+        Storefront
+      </text>
+      <path className="gt-working" d="M247 96.5a5.5 5.5 0 1 0 5.5 5.5" />
+      <text className="gt-text" x="62" y="125">
+        Round the order total
       </text>
     </>
   ),

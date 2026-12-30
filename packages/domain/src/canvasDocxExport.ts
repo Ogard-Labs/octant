@@ -19,6 +19,7 @@ import {
 import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
 import { canvasExportStem } from "./canvasExportFolderPolicy";
 import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
+import { formatCanvasNumber } from "./canvasNumberFormat";
 import {
   ooxmlAttribute,
   ooxmlTags,
@@ -319,6 +320,26 @@ function captionXml(
   ];
 }
 
+/**
+ * A key figure as one line: its name and value, then its change, goal and note.
+ * The host and the window each write the file and compare it, so its numbers
+ * read in one fixed locale rather than in the runtime's.
+ */
+function metricReading(block: Extract<CanvasBlock, { readonly kind: "metric" }>): string {
+  const value = (reading: typeof block.value): string =>
+    typeof reading === "number"
+      ? formatCanvasNumber(reading, block.format, "en-US")
+      : String(reading ?? "—");
+  const unit = block.unit === undefined ? "" : ` ${block.unit}`;
+  const { delta, target, caption } = block;
+  return [
+    `${block.label}: ${value(block.value)}${unit}`,
+    ...(delta === undefined ? [] : [`${delta > 0 ? "+" : ""}${value(delta)}`]),
+    ...(target === undefined ? [] : [`Goal ${value(target)}${unit}`]),
+    ...(caption === undefined ? [] : [caption]),
+  ].join(" · ");
+}
+
 function renderOwnBlockXml(
   block: CanvasBlock,
   links: DocxLinkRef[],
@@ -350,6 +371,8 @@ function renderOwnBlockXml(
       ];
     case "link":
       return [paragraphXml(`[${block.label}](${block.href})`, links)];
+    case "metric":
+      return [paragraphXml(metricReading(block), links)];
     case "code-excerpt":
       return [paragraphXml(block.code, links, "Code")];
     case "pseudocode":

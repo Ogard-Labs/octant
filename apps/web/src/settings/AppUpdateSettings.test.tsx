@@ -90,6 +90,22 @@ function view(
 describe("AppUpdateSettings", () => {
   beforeEach(resetWhatsNewAcknowledgement);
 
+  it("directs a worktree preview to the bundled UI for updates instead of offering fleet actions", () => {
+    const host = bridge({ worktreeFrontendReady: vi.fn() });
+    render(
+      <AppUpdateSettings
+        automaticChecks
+        hostBridge={host}
+        fleetUpdate={{ localDisplayName: "Nightly" }}
+        onAutomaticChecksChange={vi.fn()}
+        onUpdateChannelChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Restore Bundled UI/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /update/i })).toBeNull();
+    expect(host.subscribeAppUpdateState).not.toHaveBeenCalled();
+  });
+
   it("selects the original paired host and keeps its accessible label on a read-only row", async () => {
     const user = userEvent.setup();
     const hostId = decodeHostId("azalea-private-id");

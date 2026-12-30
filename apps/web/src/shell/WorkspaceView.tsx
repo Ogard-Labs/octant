@@ -33,6 +33,7 @@ import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
+import { checkoutInUseSentence } from "@octant/domain/worktree-move-refusal";
 import { autoReviewFor, type AutoReview } from "../checkout/autoReview";
 import { loadTerminalCloses } from "../checkout/terminalRunningPrograms";
 import { TerminalTabCloseContext } from "../checkout/terminalTabClose";
@@ -54,6 +55,7 @@ import { ComposerNoticeProvider, type ComposerNoticeItem } from "../composer/Com
 import { createPortal } from "react-dom";
 import { OctantToast } from "../ui/base/OctantToast";
 import { WindowNoticeStackContext } from "./windowNotice";
+import { windowRecovery } from "./windowRecovery";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
 import {
   OutsideContentProvider,
@@ -995,6 +997,8 @@ export interface WorkspaceViewProps {
   readonly onOpenSandboxRestrictionsSettings?: (scope: SandboxRestrictionsScope) => void;
   /** Opens Settings at Image generation, where a thread's Create image action points. */
   readonly onOpenImageSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenSettings?: () => void;
   /** Opens Settings on the Orchestration section when available. */
   readonly onOpenOrchestrationSettings?: () => void;
@@ -2473,6 +2477,9 @@ function renderCodeTab(
         {...(props.desktopPaneClient === undefined
           ? {}
           : { desktopPaneClient: props.desktopPaneClient })}
+        {...(props.onOpenConnectorSettings === undefined
+          ? {}
+          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -2777,6 +2784,7 @@ function renderCodeTab(
                               result.outcome.paths,
                               result.outcome.submodulePaths,
                               result.outcome.nestedRepositoryPaths,
+                              result.outcome.workingThreadTitles,
                             ),
                           };
                     },
@@ -3276,6 +3284,9 @@ function renderNonCodeTab(
         {...(props.imageGenerationProfiles === undefined
           ? {}
           : { imageGenerationProfiles: props.imageGenerationProfiles })}
+        {...(props.onOpenConnectorSettings === undefined
+          ? {}
+          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -3559,6 +3570,9 @@ function renderNonCodeTab(
                     {...(openProviderSettings === undefined
                       ? {}
                       : { onOpenSettings: openProviderSettings })}
+                    {...(props.onOpenConnectorSettings === undefined
+                      ? {}
+                      : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -3670,12 +3684,21 @@ function renderNonCodeTab(
     }[tab.mode];
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
+    const isLocalCanvas = props.workspace.contextByMode[tab.mode].host === "local";
+    const connectHub =
+      isLocalCanvas && props.hostBridge?.managedInOctant !== true
+        ? hubAdministrationOf(props.hostBridge)
+        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
         <CanvasWorkspaceTab
           key={tab.id}
           agentEditing={agentEditing}
           client={props.canvasClient}
+          {...(connectHub === undefined ? {} : { connectHub })}
+          {...(props.onOpenSettings === undefined
+            ? {}
+            : { onOpenConnectSettings: props.onOpenSettings })}
           {...(props.imageGenerationClient === undefined
             ? {}
             : { imageResults: props.imageGenerationClient })}
@@ -4277,9 +4300,8 @@ class CodeWorkspaceErrorBoundary extends Component<
     if (!this.state.failed) return this.props.children;
     return (
       <OctantEmpty
-        action={{ label: "Reload Octant", onClick: () => globalThis.location.reload() }}
+        {...windowRecovery("Reload Octant to try opening this view again.")}
         eyebrow="Workspace"
-        message="Reload Octant to try opening this view again."
         state="warning"
         title="View unavailable"
       />
@@ -4673,6 +4695,7 @@ interface FolderlessWorkspaceHostProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   /** Every image profile, custom image sources included, computed once by the shell. */
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
+  readonly onOpenConnectorSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
@@ -4855,6 +4878,9 @@ function OrdinaryFolderlessWorkspace(
               {...(props.imageGenerationProfiles === undefined
                 ? {}
                 : { imageGenerationProfiles: props.imageGenerationProfiles })}
+              {...(props.onOpenConnectorSettings === undefined
+                ? {}
+                : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
               {...(props.onOpenImageSettings === undefined
                 ? {}
                 : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -5136,6 +5162,7 @@ export function worktreeMoveRefusalMessage(
   paths: ReadonlyArray<string> | undefined,
   submodulePaths?: ReadonlyArray<string>,
   nestedRepositoryPaths?: ReadonlyArray<string>,
+  workingThreadTitles?: ReadonlyArray<string>,
 ): string {
   switch (reason) {
     case "already-own-worktree":
@@ -5149,7 +5176,7 @@ export function worktreeMoveRefusalMessage(
     case "turn-running":
       return "Wait until the current turn finishes.";
     case "checkout-in-use":
-      return "Another thread is working in this checkout right now. Try again when it finishes.";
+      return `${checkoutInUseSentence(workingThreadTitles)} Try again when ${(workingThreadTitles?.length ?? 1) > 1 ? "they finish" : "it finishes"}.`;
     case "capture-failed":
       return "This checkout's changes could not be read, so nothing was moved.";
     case "nested-changes": {

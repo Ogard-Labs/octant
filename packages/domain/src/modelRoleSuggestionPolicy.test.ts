@@ -73,6 +73,18 @@ describe("suggesting model roles", () => {
     expect(roleOf(none, "vision").note).toMatch(/reads images/);
   });
 
+  it("never backs an account's default up with the model it stands for", () => {
+    const result = suggestModelRoles({
+      models: [
+        model("claude", "claude", "default", { displayName: "Default (Opus 5.5)" }),
+        model("claude", "claude", "Opus 5.5"),
+        model("claude", "claude", "Sonnet 5.5"),
+      ],
+    });
+    const picks = roleOf(result, "deep").picks.map((pick) => pick.displayName);
+    expect(picks).toEqual(["Default (Opus 5.5)", "Sonnet 5.5"]);
+  });
+
   it("never suggests a model without proven tools for a role that runs tools", () => {
     const result = suggestModelRoles({
       models: [
@@ -104,7 +116,7 @@ describe("suggesting model roles", () => {
     expect(mainOf(suggestModelRoles({ models: claude }), "slow")).toBe("Sonnet 5.5");
   });
 
-  it("takes a fallback from another provider, then another account, then a sibling", () => {
+  it("takes a fallback from another provider, then another account, then another model", () => {
     const mixed = suggestModelRoles({ models: [...claude, ...other] });
     expect(roleOf(mixed, "default").picks[1]).toMatchObject({ kind: "fallback" });
     expect(roleOf(mixed, "default").picks[1]?.providerInstanceId).toBe("gpt");
@@ -117,7 +129,9 @@ describe("suggesting model roles", () => {
 
     const sibling = suggestModelRoles({ models: claude });
     expect(roleOf(sibling, "default").picks[1]?.providerInstanceId).toBe("claude");
-    expect(roleOf(sibling, "default").picks[1]?.reason).toMatch(/sibling/);
+    expect(roleOf(sibling, "default").picks[1]?.reason).toMatch(
+      /another model on the same account/,
+    );
   });
 
   it("says no fallback when only one model fits", () => {

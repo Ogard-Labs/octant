@@ -85,18 +85,30 @@ across all threads, alongside other requests for attention.
 **Open** holds structured requests in the panel. Inbox groups those requests
 by Project. Give each decision a thread icon and a prominent thread title
 above its question, even when another card is open. Keep the same label on
-suggestions and paired requests. A Project heading applies to the whole group,
+suggestions and paired requests, where the title leads and the question reads as
+its detail. A Project heading applies to the whole group,
 so the active card need not repeat it. Keep the full title available on hover.
 The panel stands beside its own thread, so its cards name neither the thread nor
 the Project, and open with how long they have waited. Its first line counts what
 waits ("2 waiting for you", "Nothing waits for you"), so its open cards need no
 heading of their own, while Suggested and Later keep theirs. On the Inbox page
 every item is a row between the same two edges with one straight line under it,
-suggestions and snoozed ones included. Beside a thread each is a card.
+suggestions and snoozed ones included. Beside a thread each is a card. Every
+row reads alike: the thread's name leads, what it asks stands under it in the
+quiet ink, and the actions are words. The mark before the name has a column of
+its own under the Project's, so the name, the ask and the actions start on one
+edge. The one action that opens the thread to answer (**Answer…**, **Review
+request**) has the same fill as an answer. Only a question or a suggestion offers
+**Snooze**: a permission holds the agent's work, so it is answered or denied. With
+the **Finished** filter chosen the page has no **Needs you** heading, since
+nothing under it needs the person.
 
 A set of questions shows its first question whole, then how many there are and
 what each is about, and offers **Answer…**, which opens the thread. Its answers
-and **Snooze** stand on one line, the answer first. A panel with nothing to show says
+and **Snooze** stand on one line, the answer first. A request that is decided in its
+thread offers **Review request**, in the same solid fill as **Answer…** and **Allow
+once**. How long a request has waited stands beside a small clock, whose tooltip
+says "Waiting" and the time. A panel with nothing to show says
 "Nothing waits for you" as the other tools' empty panels do.
 
 On the active card show the question and numbered choices together. The age,

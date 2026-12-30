@@ -38,6 +38,54 @@ function sink() {
 }
 
 describe("octant agent-access", () => {
+  it("creates a read-only dashboard with only the four reading tools", async () => {
+    const sent: unknown[] = [];
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "w",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.method === "GET") {
+          return { status: 200, body: { active: [], archived: [], availability: [], memory: [] } };
+        }
+        sent.push(request.body);
+        return {
+          status: 400,
+          body: { kind: "refused", reason: "invalid", message: "Fixture ends at creation." },
+        };
+      },
+    };
+    const command = resolveAgentAccessCliCommand(["create", "Dashboard"], {
+      "read-only": true,
+      threads: "project",
+      mode: "text",
+    });
+    expect(command?.action).toBe("create");
+    if (command?.action !== "create") return;
+    await runAgentAccessCliCommand({ command, session, stdout: sink(), stderr: sink() });
+    expect(sent).toMatchObject([
+      {
+        kind: "create",
+        draft: {
+          scope: {
+            threads: "project",
+            highestLevel: "ask-first",
+            tools: ["read_thread", "list_projects", "list_threads", "list_waiting"],
+          },
+        },
+      },
+    ]);
+  });
+
+  it("keeps thread scope independent and rejects conflicting read-only flags", () => {
+    const create = (flags: Record<string, string | boolean>) =>
+      resolveAgentAccessCliCommand(["create", "Reader"], { "read-only": true, ...flags });
+    expect(create({})).toMatchObject({ threads: "own" });
+    expect(create({ "allow-answers": true })).toBeUndefined();
+    expect(create({ access: "full-access" })).toBeUndefined();
+    expect(create({ "read-only": "false" })).toBeUndefined();
+  });
+
   it("keeps the requested route scope and rejects a grant containing an unknown route", () => {
     const args = ["create", "Home bot"];
     expect(resolveAgentAccessCliCommand(args, { mode: "chat,code" })).toMatchObject({

@@ -41,6 +41,10 @@
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
 }
+.git-history__toolbar .git-history__whitespace {
+  align-self: center;
+  padding: 0 var(--oct-space-1);
+}
 .git-history__search-field {
   position: relative;
   display: flex;
@@ -214,7 +218,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.git-history__meta > * + *::before {
+.git-history__meta > :not(.git-history__ref) + *::before {
   content: " · ";
   white-space: pre;
 }
@@ -225,11 +229,18 @@
   min-width: 6ch;
   flex: 0 1 auto;
 }
+/* A branch or a tag is a small outlined label, told apart from who and when. */
 .git-history__ref {
-  min-width: 4ch;
   flex: 0 100 auto;
+  margin-inline-end: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--oct-border);
   color: var(--oct-fg-2);
   font-weight: var(--oct-weight-medium);
+}
+.git-history__meta > .git-history__ref + :not(.git-history__ref) {
+  margin-inline-start: var(--oct-space-1);
 }
 .git-history__sha {
   font-family: var(--oct-font-mono);
@@ -251,8 +262,8 @@
 }
 .git-history__commit-header h2 {
   margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: 500;
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
   overflow-wrap: anywhere;
 }
 .git-history__commit-header p {
@@ -264,12 +275,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
-}
-.git-history__additions {
-  color: var(--oct-success-fg);
-}
-.git-history__deletions {
-  color: var(--oct-danger-fg);
 }
 .git-history__diffs details {
   border-bottom: 1px solid var(--oct-border);

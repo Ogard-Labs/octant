@@ -13,6 +13,7 @@ import {
   type ScriptedWorkflowTriggerControl,
   type ScriptedWorkflowTriggerView,
 } from "@octant/contracts/scripted-workflow-triggers";
+import { routineFolderWords } from "@octant/domain/routine-presentation";
 import { useEffect, useId, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -48,7 +49,7 @@ export function workflowTriggerLabel(trigger: Choice["trigger"]): string {
     case "weekly-local":
       return `Weekly at ${trigger.localTime} · ${trigger.weekdays.map((day) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day - 1]).join(", ")}`;
     case "file-arrival":
-      return `Files in ${trigger.directory}`;
+      return `Files in ${routineFolderWords(trigger.directory)}`;
     case "integration-event":
       return trigger.sourceLabel ?? trigger.integrationId;
     case "thread-finished":

@@ -66,6 +66,12 @@ export interface ThreadWaitsSubagentPort {
   ) => Promise<
     { readonly status: "stopped" } | { readonly status: "refused"; readonly message: string }
   >;
+  /**
+   * Judges, for one read, which waiting runs the host starts by itself. Such a
+   * run is at work for its thread: nothing it waits for is the person's to give.
+   */
+  readonly waitsOnItsOwn?: () => (run: AgentRun) => boolean;
+  /** Counts the runs {@link waitsOnItsOwn} names as well as the ones that run. */
   readonly workingManagedSinceByParent: (mode: ThreadWakeupMode) => ReadonlyMap<string, string>;
   readonly readObservations: (threadId: string) => ReadonlyArray<AgentObservedChild>;
   /**
@@ -209,6 +215,33 @@ export class ThreadWaitsService {
         note(threadId, since);
       }
     }
+    this.#noteAgentsAtWork(mode, threadIds, note);
+    return earliest;
+  }
+
+  /**
+   * The threads among these whose own agents still work or will start by
+   * themselves. A thread's ended turn is no finished one while they do, which
+   * is not true of a watch or a wake-up: those stay on after they are done.
+   */
+  threadsWithAgentsAtWork(
+    mode: ThreadWakeupMode,
+    threadIds: ReadonlyArray<string>,
+  ): ReadonlySet<string> {
+    const asked = new Set(threadIds);
+    const atWork = new Set<string>();
+    if (asked.size === 0) return atWork;
+    this.#noteAgentsAtWork(mode, threadIds, (threadId) => {
+      if (asked.has(threadId)) atWork.add(threadId);
+    });
+    return atWork;
+  }
+
+  #noteAgentsAtWork(
+    mode: ThreadWakeupMode,
+    threadIds: ReadonlyArray<string> | undefined,
+    note: (threadId: string, since: string) => void,
+  ): void {
     for (const [threadId, since] of this.#deps.subagents.workingManagedSinceByParent(mode)) {
       note(threadId, since);
     }
@@ -231,7 +264,6 @@ export class ThreadWaitsService {
         }
       }
     }
-    return earliest;
   }
 
   async execute(
@@ -369,11 +401,14 @@ export class ThreadWaitsService {
     threadId: string,
   ): ReadonlyArray<ThreadWorkingSubagentWait> {
     const items: ThreadWorkingSubagentWait[] = [];
+    const startsByItself = this.#deps.subagents.waitsOnItsOwn?.();
     for (const entry of this.#deps.subagents.managedSummary(threadId)) {
-      if (!WORKING_SUBAGENT_STATUSES.has(entry.lifecycleStatus)) continue;
+      const run = this.#deps.subagents.getRun(entry.runId);
+      const held =
+        entry.lifecycleStatus === "waiting" && run !== undefined && startsByItself?.(run) === true;
+      if (!held && !WORKING_SUBAGENT_STATUSES.has(entry.lifecycleStatus)) continue;
       const startedAt = parseTimestamp(entry.createdAt);
       if (startedAt === undefined) continue;
-      const run = this.#deps.subagents.getRun(entry.runId);
       const stoppable =
         entry.executionKind === "octant-managed" &&
         run !== undefined &&

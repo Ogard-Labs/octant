@@ -112,22 +112,26 @@ function setup(
     },
   );
   const onOpenRunAsItself = vi.fn();
-  render(
+  const client = {
+    list: list as never,
+    plan: plan as never,
+    apply: apply as never,
+    cancel: cancel as never,
+    planReadOnly: planReadOnly as never,
+    setPlanReadOnly: setPlanReadOnly as never,
+  };
+  const panel = () => (
     <ProviderToolingPanel
-      accounts={options.accounts ?? [CLAUDE]}
-      client={{
-        list: list as never,
-        plan: plan as never,
-        apply: apply as never,
-        cancel: cancel as never,
-        planReadOnly: planReadOnly as never,
-        setPlanReadOnly: setPlanReadOnly as never,
-      }}
+      // A new object each time, as Settings hands them over.
+      accounts={(options.accounts ?? [CLAUDE]).map((account) => ({ ...account }))}
+      client={client}
       localHost={options.localHost ?? true}
       onOpenRunAsItself={onOpenRunAsItself}
-    />,
+    />
   );
+  const { rerender } = render(panel());
   return {
+    drawAgain: () => rerender(panel()),
     list,
     plan,
     apply,
@@ -230,10 +234,10 @@ describe("ProviderToolingPanel", () => {
     await screen.findByText("None added yet.", {}, { timeout: 3000 }).catch(() => undefined);
     expect(
       await screen.findByText(
-        /This account does not run as itself. Claude Code gets what you add here/,
+        /Claude Code gets what you add here, .+ once you turn on Run as itself/,
       ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open Run as itself" }));
+    await user.click(screen.getByRole("button", { name: "Open account settings" }));
     expect(onOpenRunAsItself).toHaveBeenCalledWith(CLAUDE.id);
   });
 
@@ -252,7 +256,7 @@ describe("ProviderToolingPanel", () => {
     expect(screen.getByText(/has no command for plugins/)).toBeTruthy();
     expect(screen.getByText("odd answer").closest('[role="status"]')).toBeNull();
     expect(
-      screen.getByText(/This account runs as itself, so threads in Octant use what you add here/),
+      screen.getByText(/Threads in Octant use what you add here, because Run as itself is on/),
     ).toBeTruthy();
   });
 
@@ -317,6 +321,24 @@ describe("ProviderToolingPanel", () => {
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("The command")).toBeNull();
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("keeps a question open, and the list as read, when Settings draws the page again", async () => {
+    const { user, list, drawAgain } = setup({
+      list: listing([
+        section("mcp-servers"),
+        section("plugins", { entries: [{ name: "hello", marketplace: "market" }] }),
+        section("marketplaces"),
+      ]),
+      plan: planFor("claude plugin uninstall hello@market", { commandKind: "plugin-uninstall" }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Remove hello" }));
+    const question = await screen.findByRole("dialog", { name: "Remove hello?" });
+    await within(question).findByLabelText("The command");
+    drawAgain();
+    expect(screen.getByRole("dialog", { name: "Remove hello?" })).toBeVisible();
+    expect(within(question).getByLabelText("The command")).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it("asks about a listed plugin in a dialog over its row, and gives the focus back", async () => {

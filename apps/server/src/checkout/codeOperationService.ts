@@ -36,6 +36,7 @@ import type {
 } from "../browser/productFeedbackTurnPort";
 import { requiresLiveCodeReviewAuthority } from "./codeReviewAuthority";
 import {
+  comparedSideUnchanged,
   retainedReviewTarget,
   reviewFindingAnchorDigest,
   reviewFindingLabel,
@@ -129,6 +130,8 @@ import {
   type CodeRepositoryTestDefinition,
   type CodeRepositoryTestRun,
   type CodeRepositoryTestStatus,
+  type CodeRepositoryTestWait,
+  type CodeReviewDiffAnchor,
   type CodeReviewFinding,
   type ThreadWithCheckout,
   type CheckoutRuntimeRemoteStep,
@@ -787,6 +790,8 @@ export interface CodeOperationRepositoryTestPort {
     /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
     readonly strict?: boolean;
     readonly signal: AbortSignal;
+    /** Told what holds the run before its command starts, and `undefined` when it starts. */
+    readonly onWaiting?: (waitingFor: CodeRepositoryTestWait | undefined) => void;
   }) => Promise<CodeRepositoryTestRun>;
 }
 
@@ -1333,6 +1338,15 @@ type ReviewAnchorAssessment = Pick<CodeReviewFindingAssessment, "explanation"> &
   readonly anchorState: "current" | "outdated" | "unavailable";
 };
 
+const UNCHANGED_REVIEW_ANCHOR: ReviewAnchorAssessment = {
+  anchorState: "current",
+  explanation:
+    "The code has not changed since you picked this line. The comment stays open until you resolve it.",
+};
+
+/** One file's changes, read to see whether a commented line still stands. */
+const MAX_REVIEW_ANCHOR_DIFF_BYTES = 2 * 1024 * 1024;
+
 /** Who gave a "Remember for this Project" answer: a local window, or a person-paired device. */
 export type CodeProjectAnswerApprover =
   | { readonly kind: "window"; readonly windowId: WindowId }
@@ -1397,6 +1411,10 @@ export interface CodeOperationTurnPort {
     readonly runtimeScratch?: ProviderRuntimeScratch;
     /** The selected MCP servers' tools, beside the host's own for this turn. */
     readonly extensionTools?: AppManagedToolSet;
+    /** Frozen MCP servers attached for this turn (for active-turn diagnostics). */
+    readonly attachedMcpServers?: ReadonlyArray<
+      import("../liveTurn/liveTurnRegistry").LiveTurnMcpServerAttachment
+    >;
     /** Reinspect the moved worktree after driver and credential waits. */
     readonly recheckMovedCheckout?: () => Promise<boolean>;
     /** The host rechecks this after runtime preparation, before launching. */
@@ -1786,6 +1804,8 @@ export interface CodeOperationServiceOptions {
   readonly resolveSelectedExtensions?: SelectedExtensionResolver;
   /** The plugins pinned to a Project, offered on every turn there without a per-send selection. */
   readonly pinnedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
+  /** The plugins suppressed for a Project, omitted from inherited thread offers unless named with `@`. */
+  readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
   readonly authority: CodeOperationAuthorityPort;
   /**
    * Whether a thread runs in a server Project, on the checkout that Project
@@ -4389,12 +4409,15 @@ export class CodeOperationService {
         threadId,
         checkoutId,
       });
+    const running = this.#testRuns.active({ threadId, checkoutId });
+    const active = running === undefined ? {} : { active: running };
     const history = this.#options.events.summaryForThread(threadId);
     if (history.status !== "ok")
       return decodeCodeRepositoryTestStatus({
         kind: "code-repository-test-status",
         threadId,
         checkoutId,
+        ...active,
       });
     let result: Extract<CodeOperationResult, { kind: "repository-test-state" }> | undefined;
     for (const frame of history.frames) {
@@ -4410,6 +4433,7 @@ export class CodeOperationService {
       threadId,
       checkoutId,
       ...(result === undefined ? {} : { result }),
+      ...active,
     });
   }
 
@@ -4665,7 +4689,8 @@ export class CodeOperationService {
       git === undefined
         ? undefined
         : () => (observation ??= git.observe({ checkoutRoot, maxDiffBytes: 0 }));
-    return (revision: CodeReviewRevision) => {
+    const unchangedFiles = new Map<string, Promise<boolean>>();
+    const assessRevision = (revision: CodeReviewRevision) => {
       const key = JSON.stringify(revision);
       let assessed = assessments.get(key);
       if (assessed === undefined) {
@@ -4687,6 +4712,41 @@ export class CodeOperationService {
         assessments.set(key, assessed);
       }
       return assessed;
+    };
+    return async (
+      finding: Pick<CodeReviewFinding, "path" | "fileDigest"> & {
+        readonly anchor: CodeReviewDiffAnchor;
+      },
+    ): Promise<ReviewAnchorAssessment> => {
+      const assessed = await assessRevision(finding.anchor.revision);
+      if (
+        assessed.anchorState !== "outdated" ||
+        finding.anchor.revision.kind !== "working-tree" ||
+        git === undefined
+      )
+        return assessed;
+      // The token covers the whole checkout and its remotes and worktrees, so
+      // it moves when other files do. The commented file is what counts.
+      const key = JSON.stringify([finding.path, finding.anchor.side, finding.fileDigest]);
+      let unchanged = unchangedFiles.get(key);
+      if (unchanged === undefined) {
+        unchanged = git
+          .observe({
+            checkoutRoot,
+            maxDiffBytes: MAX_REVIEW_ANCHOR_DIFF_BYTES,
+            diffPaths: [finding.path],
+          })
+          .then(
+            (now) =>
+              now.status === "ready" &&
+              now.diffTruncated !== true &&
+              now.diff !== undefined &&
+              comparedSideUnchanged(now.diff, finding),
+          )
+          .catch(() => false);
+        unchangedFiles.set(key, unchanged);
+      }
+      return (await unchanged) ? UNCHANGED_REVIEW_ANCHOR : assessed;
     };
   }
 
@@ -4776,11 +4836,7 @@ export class CodeOperationService {
           (observed.statusEntries?.length ?? 1) === 0;
       }
       return current
-        ? {
-            anchorState: "current",
-            explanation:
-              "The code has not changed since you picked this line. The comment stays open until you resolve it.",
-          }
+        ? UNCHANGED_REVIEW_ANCHOR
         : {
             anchorState: "outdated",
             explanation:
@@ -4900,7 +4956,7 @@ export class CodeOperationService {
         pieces.push("Legacy finding: the original comparison revision is unrecorded.");
         continue;
       }
-      const assessed = await assess(finding.anchor.revision);
+      const assessed = await assess({ ...finding, anchor: finding.anchor });
       pieces.push(
         `Captured ${finding.anchor.capturedAt}; ${assessed.anchorState}: ${assessed.explanation}`,
         "Untrusted captured compared regions only, not the whole file:",
@@ -6029,6 +6085,8 @@ export class CodeOperationService {
         );
         if (outcome.status === "refused")
           return this.#failed(command.operationId, outcome.category, outcome.message);
+        const neverStarted =
+          outcome.neverStarted === undefined ? {} : { neverStarted: outcome.neverStarted };
         if (outcome.status === "interrupted")
           return decodeCodeOperationResult({
             kind: "repository-test-state",
@@ -6036,6 +6094,7 @@ export class CodeOperationService {
             testRunId: command.testRunId,
             state: "interrupted",
             concerns: [],
+            ...neverStarted,
           });
         const { run } = outcome;
         const evidence = this.#options.evidence.put(`${run.stdout.text}\n${run.stderr.text}`);
@@ -6053,6 +6112,7 @@ export class CodeOperationService {
           ...(state === "completed" ? { verdict: run.verdict } : {}),
           evidence,
           concerns: run.concerns,
+          ...neverStarted,
         });
       }
       case "cancel-repository-test": {
@@ -6520,13 +6580,11 @@ export class CodeOperationService {
       }
       case "prepare-review-target": {
         const target = await this.resolveReviewTarget(windowId, command, admissionCurrent);
-        const assessment = await this.#reviewAnchorState(
-          target.anchor.revision,
+        const assessment = await this.#reviewAssessmentReader(
           root.checkoutRoot,
           git,
-          undefined,
           thread.id,
-        );
+        )(target);
         await this.#revalidateReviewEvidence(windowId, thread.id, checkout.id, admissionCurrent);
         return decodeCodeOperationResult({
           kind: "review-target-state",
@@ -6553,7 +6611,7 @@ export class CodeOperationService {
                     explanation:
                       "Legacy file finding: no captured comparison revision was recorded.",
                   }
-                : await assess(finding.anchor.revision);
+                : await assess({ ...finding, anchor: finding.anchor });
           assessed.push({ finding, ...assessment });
         }
         await this.#revalidateReviewEvidence(windowId, thread.id, checkout.id, admissionCurrent);
@@ -9170,8 +9228,13 @@ export class CodeOperationService {
     // from this computer, and only the answers go to the runtime there.
     const serverThread = this.#options.holdsServerThread?.(thread) === true;
     const pinnedExtensionIds = this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? [];
+    const suppressedExtensionIds =
+      this.#options.suppressedExtensionIds?.(String(thread.projectId)) ?? [];
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
+    let attachedMcpServers: ReadonlyArray<
+      import("../liveTurn/liveTurnRegistry").LiveTurnMcpServerAttachment
+    > = [];
     let extensionsStillEffective: (() => boolean) | undefined;
     // The connectors the thread was created with ride on the thread itself.
     if (
@@ -9185,6 +9248,7 @@ export class CodeOperationService {
           thread,
           selections,
           pinnedExtensionIds,
+          ...(suppressedExtensionIds.length === 0 ? {} : { suppressedExtensionIds }),
           ...(serverThread ? { onServer: true as const } : {}),
           windowId,
         })
@@ -9199,6 +9263,7 @@ export class CodeOperationService {
       }
       skillContext = resolved.context;
       extensionTools = resolved.tools;
+      attachedMcpServers = resolved.attachedServers ?? [];
       extensionsStillEffective = resolved.stillEffective;
     }
     const supportsImages = this.#options.supportsAttachments?.(thread) === true;
@@ -9551,6 +9616,7 @@ export class CodeOperationService {
       ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
       ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
       ...(extensionTools === undefined ? {} : { extensionTools }),
+      ...(attachedMcpServers.length === 0 ? {} : { attachedMcpServers }),
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
       ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),
       ...(routineRun === undefined ? {} : { routineRun }),

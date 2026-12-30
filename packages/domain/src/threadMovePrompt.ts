@@ -112,11 +112,13 @@ function moveVerb(before: string): "move" | "continue" | undefined {
     )
     .replace(/^(?:(?:can|could|would) you )?(?:please )?/iu, "");
   if (
-    /^(?:move|transfer) (?:this|the) (?:thread|conversation|chat) (?:to|over to)$/iu.test(request)
+    /^(?:move|transfer|hand off) (?:this|the) (?:thread|conversation|chat)(?: (?:and|with) (?:(?:its|my|the|our) )?(?:work|code|(?:uncommitted )?changes))? (?:to|over to)$/iu.test(
+      request,
+    )
   )
     return "move";
   if (
-    /^(?:continue|resume|carry on)(?: (?:this|the) (?:thread|conversation|chat))? on$/iu.test(
+    /^(?:continue|resume|carry on|keep working)(?: (?:this|the) (?:thread|conversation|chat))? on$/iu.test(
       request,
     )
   )
@@ -161,7 +163,7 @@ export function readThreadMovePrompt(
     .replace(/[.!?]$/u, "")
     .trimEnd();
   const reference = addressed.replace(
-    /,?[ \t]+(?:and|then|and then)[ \t]+(?:continue|resume|carry on)(?: there)?$/iu,
+    /,?[ \t]+(?:and|then|and then)[ \t]+(?:continue|resume|carry on|keep working)(?: there)?$/iu,
     "",
   );
   const target = computerTarget(reference);
@@ -177,6 +179,16 @@ export function readThreadMovePrompt(
 }
 
 const key = (value: string) => value.normalize().toLowerCase();
+
+/** A paired computer without a move grant can share a name with a granted one. */
+export function ambiguousMoveComputer(
+  computers: readonly MoveComputer[],
+  target: ThreadMovePrompt["target"],
+) {
+  return (
+    "name" in target && computers.filter((item) => key(item.name) === key(target.name)).length > 1
+  );
+}
 
 /** Only the move picker’s current list can resolve an address. Never guess from a partial name. */
 export function resolveMoveComputer(
@@ -218,16 +230,22 @@ export function threadMoveChoices(
 ) {
   if (!isMoveComputerQuery(draft, token)) return;
   const query = key(token.query.replace(/^["“]/u, ""));
-  const labels = agentMentionNames(
-    computers.map(({ name, memberId }) => ({ name: name.normalize(), id: memberId })),
+  const choices = moveComputerOptions(computers).filter(
+    ({ label }) => query === "computer" || key(label).includes(query),
   );
-  const choices = computers.flatMap(({ memberId, name }) => {
-    const label = labels.get(memberId) ?? name;
-    if (query !== "computer" && !key(label).includes(query)) return [];
-    const reference = label === name.normalize() ? "@" + JSON.stringify(name) : "@" + memberId;
-    return [{ memberId, label, reference }];
-  });
   const exact = choices.findIndex((choice) => key(choice.label) === query);
   if (exact > 0) choices.unshift(...choices.splice(exact, 1));
   return choices;
+}
+
+/** Keep duplicate computer names distinguishable in both the @ menu and the move card. */
+export function moveComputerOptions(computers: readonly MoveComputer[]) {
+  const labels = agentMentionNames(
+    computers.map(({ name, memberId }) => ({ name: name.normalize(), id: memberId })),
+  );
+  return computers.map(({ memberId, name }) => {
+    const label = labels.get(memberId) ?? name;
+    const reference = label === name.normalize() ? "@" + JSON.stringify(name) : "@" + memberId;
+    return { memberId, label, reference };
+  });
 }

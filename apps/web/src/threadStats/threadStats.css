@@ -33,20 +33,22 @@
 
 .thread-stats__readings {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
+  gap: var(--oct-space-1);
+}
+
+/* Name leading and value trailing, as in the panel's other rows. */
+.thread-stats__readings > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: var(--oct-space-2);
-  padding-bottom: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .thread-stats__readings dd {
-  margin: var(--oct-space-1) 0 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  margin: 0;
+  color: var(--oct-fg);
 }
 
-.thread-info__panel > .thread-stats__details,
 .thread-stats .thread-stats__details {
   justify-content: space-between;
   width: 100%;
@@ -55,10 +57,6 @@
   padding: var(--oct-space-1) var(--oct-space-2);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-regular);
-}
-
-.thread-stats__details > svg {
-  color: var(--oct-muted);
 }
 
 .thread-stats__item[data-hinted="true"] {

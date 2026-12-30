@@ -38,6 +38,8 @@ class Window extends EventEmitter {
   fullScreen = false;
   focused = true;
   setVibrancy() {}
+  setBackgroundColor() {}
+  setBackgroundMaterial() {}
   focus() {}
   restore() {}
   setBounds(bounds: { x: number; y: number; width: number; height: number }) {
@@ -321,6 +323,18 @@ type MenuItem = {
   readonly click?: (...args: unknown[]) => void;
   readonly submenu?: ReadonlyArray<MenuItem>;
 };
+
+it.each(["darwin", "linux", "win32"] as const)(
+  "keeps the shared-host %s client on its bundled page",
+  async (platform) => {
+    const { window, event } = await open(platform);
+    expect(window.webContents.url).toMatch(/^file:/);
+    expect(JSON.stringify(fixture.menus)).not.toMatch(/Worktree Frontend|Restore Bundled UI/);
+    await expect(invoke(DESKTOP_IPC_CHANNELS.worktreeFrontendReady, event)).rejects.toThrow(
+      /Managed in Octant/,
+    );
+  },
+);
 
 it("names the app, opens Settings with ⌘, and offers no developer tools when packaged", async () => {
   const f = await open("darwin");

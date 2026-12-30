@@ -2,7 +2,7 @@ import "../styles/surface-table.css";
 import { artifactEditedAgo } from "@octant/domain";
 import { useId } from "react";
 import { Link, Lock } from "../ui/icons";
-import { AgeCell } from "../surface/SurfaceTableCells";
+import { AgeCell, EmptyCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { KIND_LABEL } from "./ArtifactCard";
@@ -75,6 +75,11 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
       {/* Always drawn, so a row with no tags and no tag editing keeps its
           cells under their heads instead of sliding one column left. */}
       <span className="artifact-table-row__tags">
+        {(entry.tags ?? []).length > 0 ? null : (
+          <span className="artifact-table-row__no-tags">
+            <EmptyCell spoken="No tags" />
+          </span>
+        )}
         <ArtifactTags
           tags={entry.tags ?? []}
           variant="row"

@@ -232,3 +232,27 @@ describe("guarded blank windows", () => {
     ).toMatchObject({ x: 116, y: 131, width: 1280, height: 720, fullscreen: false });
   });
 });
+
+it("keeps a worktree shell bound to its own random origin and entry point", async () => {
+  const { isWorktreePage } = await import("./worktreeFrontendPolicy");
+  const origin = "octant-worktree://" + "a".repeat(48);
+  expect(isWorktreePage(origin, origin + "/?windowId=one#project")).toBe(true);
+  for (const value of [
+    origin + "b/",
+    origin + ":80/",
+    origin + "/file.js",
+    origin + "/index.html",
+    "https://example.org/",
+    origin.replace("://", "://user@") + "/",
+    "file:///tmp/index.html",
+    "invalid",
+  ]) {
+    expect(isWorktreePage(origin, value)).toBe(false);
+  }
+  expect(isWorktreePage("https://example.org", "https://example.org/")).toBe(false);
+  expect(
+    createRendererNavigationPolicy({ packagedRendererPath: "/bundle/index.html" }).allows(
+      origin + "/",
+    ),
+  ).toBe(false);
+});

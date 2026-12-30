@@ -9,7 +9,10 @@ export function ShareAsLinkSteps(props: { readonly what: "conversation" | "threa
         a private artifact and opens it.
       </li>
       <li>Review the copy there.</li>
-      <li>Choose Export, then Public link.</li>
+      <li>
+        In the copy, choose Share, then Make a public link. If public links are off, turn them on
+        first in Settings › Computers &amp; devices › Public links.
+      </li>
     </ol>
   );
 }

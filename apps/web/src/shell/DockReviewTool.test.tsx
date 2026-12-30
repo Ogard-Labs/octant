@@ -268,7 +268,7 @@ describe("Review beside the active thread", () => {
 
   it("states checks and findings as quiet status, with no empty-state paragraphs", async () => {
     render(<DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />);
-    expect(await screen.findByText("No findings")).toBeVisible();
+    expect(await screen.findByText("No open findings")).toBeVisible();
     expect(screen.getByText("No tests run")).toBeVisible();
     for (const text of [/No local findings/, /No recorded test result/, /GitHub review mutation/])
       expect(screen.queryByText(text)).not.toBeInTheDocument();
@@ -277,13 +277,13 @@ describe("Review beside the active thread", () => {
 
   it("names the checks and findings in words, with the same words on their tooltips", async () => {
     render(<DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />);
-    const findings = (await screen.findByText("No findings")).closest(".review-status-chip");
-    expect(findings).toHaveAttribute("title", "No findings");
+    const findings = (await screen.findByText("No open findings")).closest(".review-status-chip");
+    expect(findings).toHaveAttribute("title", "No open findings");
     expect(screen.getByText("No tests run").closest(".review-status-chip")).toHaveAttribute(
       "title",
       expect.stringContaining("No tests run"),
     );
-    expect(screen.getByText("No findings")).toHaveClass("review-status-chip__words");
+    expect(screen.getByText("No open findings")).toHaveClass("review-status-chip__words");
   });
 
   it("takes the diff to a file chosen in the changed-files list", async () => {

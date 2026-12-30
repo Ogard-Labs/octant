@@ -1,3 +1,4 @@
+import { toolDisplayName } from "@octant/domain/tool-kinds";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
@@ -45,6 +46,8 @@ export interface TurnDiagnosticsWorkspaceProps {
   readonly client: Pick<UsageClient, "diagnostics"> & Partial<Pick<UsageClient, "hostHealth">>;
   readonly providers?: ReadonlyArray<ProviderInstance>;
   readonly sourceControl?: ReactNode;
+  /** Which Projects the turns come from, when not from them all. */
+  readonly scope?: string | undefined;
   readonly onBack?: () => void;
   /** Opens the thread a troubled turn belongs to. */
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
@@ -385,6 +388,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           title="Turn health"
         />
       )}
+
+      {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
 
       {/* One row of selects under the toolbar, each named by its value; labels
           above full-width selects made a form of four filters. */}
@@ -783,7 +788,7 @@ function ToolSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               const finished = tool.calls - tool.unfinished;
               return (
                 <tr key={tool.toolName}>
-                  <th scope="row">{display.label(tool.toolName)}</th>
+                  <th scope="row">{display.label(toolDisplayName(tool.toolName))}</th>
                   <td>{tool.calls.toLocaleString("en")}</td>
                   <td>{countAndShare(tool.failed, tool.calls)}</td>
                   <td>{tool.unfinished}</td>

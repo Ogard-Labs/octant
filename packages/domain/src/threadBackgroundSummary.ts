@@ -4,7 +4,9 @@ import { inEnglish, type Say } from "./say";
 /**
  * The lead words for what an idle thread still runs or waits on, counted when
  * there is more than one: "Running 2 tasks", "Waiting on 1 wake-up, 1 agent",
- * or "Waiting" alone when the one entry beside it says the rest. A caller with
+ * or "Waiting" alone when the one entry beside it says the rest. An agent's
+ * entry is only its task, and "Waiting" before it would say that the agent
+ * waits, so one agent is counted too. A caller with
  * nothing to list draws nothing and does not ask.
  */
 export function threadBackgroundSummary(
@@ -47,7 +49,7 @@ export function threadBackgroundSummary(
       : say`Running ${running}, waiting on ${waitedOn}`;
   }
   const waitingCount = pullRequests.length + wakeups.length + agents;
-  if (waitingCount === 1) {
+  if (waitingCount === 1 && agents === 0) {
     if (pausedPullRequests) return say`Paused`;
     if (wakeups.length === 1 && wakeups[0]?.status === "missed") return say`Missed wake-up`;
     return say`Waiting`;

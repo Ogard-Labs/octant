@@ -944,7 +944,8 @@ interface size.
   Medium 800px or Wide 1040px. A new install starts with Medium size and width.
   Keep saved choices and the Small fallback for older rows without a size.
   Messages, reply paragraphs and list items share the reading line. Inline code
-  is one pixel smaller than its surrounding text. The interface, sidebar and
+  is one pixel smaller than its surrounding text, and in dark a step lighter in
+  weight, since the code face reads bolder than the words beside it there. The interface, sidebar and
   metadata keep their own scales. The column is
   `width: min(100% - 40px, measure)`. A start screen's composer is as wide as a thread's.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
@@ -2035,7 +2036,9 @@ float follows [Translucency](#translucency).
   for suggestions, `OctantIconButton` (28px, a 16px glyph) for a panel or
   header control and for a row action; a control inside a field keeps the 24px
   `icon-sm`. A dialog or sheet's dismiss or cancel is `outline`,
-  never `ghost`, beside its solid primary. An action is never bare text: a
+  never `ghost`, beside its solid primary. Reviewing outside content is the one
+  exception: **Keep asking** is solid and **Clear mark** outline, so the way that
+  keeps a check is the way out. An action is never bare text: a
   textual action is a `link` or `ghost` button with the focus edge and at least
   a 24px target. **Don't** repaint a button from a feature
   stylesheet, give a resting button a shadow or gradient, or draw a pill
@@ -2809,10 +2812,12 @@ is costly to render mounts only while open.
   reads Deny, any further choices, then Allow once if offered. Remember for
   this Project and Allow for this session always keep the quiet fill. A level
   change reads Keep working or Keep planning, then Switch to Plan or Approve
-  plan. Decline with a reason opens an `OctantTextarea` under the call and
-  leaves Back and Deny in the foot. The step is headed **Decline this command** or
-  **Decline this request**, keeps the whole question on the line under it and says
-  that the reason is optional (2026-12-29). Enter adds a line in that field.
+  plan. Where the ask takes a reason, one button denies (maintainer decision,
+  2026-12-30): it reads **Deny…**, opens an `OctantTextarea` under the call and
+  leaves Back and Deny in the foot. Elsewhere it reads Deny and answers at
+  once. The step is headed **Deny this command** or **Deny this request**,
+  keeps the whole question on the line under it and says that the reason is
+  optional (2026-12-29). Enter adds a line in that field.
 - **States.** The card stays opaque under Glass and reduced transparency.
   Increased contrast adds a strong border. Receiving a request keeps focus
   where the person was typing.
@@ -2909,7 +2914,9 @@ every row. The whole list is one grid, so names, descriptions and keys each
 share an edge from the first row to the last: a name takes what it needs up to
 half the row and the description has the rest. The `@` list and the subagents'
 model list stand on the same columns. A list that runs on past its float, here
-and in the palette, fades over its last 24px (`scroll-fade`).
+and in the palette, fades over its last 24px (`scroll-fade`), and over 48px at the
+palette's lower edge, where a whole row would otherwise stand cut in half. One
+above the composer never ends on a group's bare name.
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
@@ -3508,7 +3515,8 @@ The kit is `settings/primitives.tsx`; contents are in
   one that holds its row.
 - **On this page**: a page of four sections or more that is taller than its
   window lists them in the margin beside the column, 13px in the meta ink
-  with the section in view in the strong ink (near the foot, the last sections
+  with the section in view in the strong ink: the last one whose heading has
+  come into the window's upper third (near the foot, the last sections
   take their turns and the bottom marks the last, and a followed link marks its
   own section, 2026-12-28), drawn only where Settings is 1480px
   wide or more. It has no fill, no line and no slot in the column, so it never

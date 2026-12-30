@@ -318,6 +318,7 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     keyof PlaybookLimits,
     {
       readonly label: string;
+      readonly description: string;
       /** Shown and typed in this unit; stored in the limit's own. */
       readonly unit?: { readonly suffix: string; readonly factor: number };
     }
@@ -325,13 +326,16 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
 > = {
   stepsPerPlaybook: {
     label: "Steps per playbook",
+    description: "How many steps one playbook may have.",
   },
   playbooksPerProject: {
     label: "Playbooks per Project",
+    description: "How many playbooks a Project may keep.",
   },
   // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
     label: "Step result size",
+    description: "How much text one step may hand on to the next.",
     unit: { suffix: "KB", factor: 1024 },
   },
 };
@@ -347,7 +351,12 @@ function PlaybookLimitRow(props: {
   const row = PLAYBOOK_LIMIT_ROWS[props.limit];
   const factor = row.unit?.factor ?? 1;
   return (
-    <SettingRow label={row.label} scope="app" settingId={props.settingId}>
+    <SettingRow
+      description={row.description}
+      label={row.label}
+      scope="app"
+      settingId={props.settingId}
+    >
       <OctantNumberStepper
         field
         label={row.label}

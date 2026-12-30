@@ -89,6 +89,25 @@ export interface AppUpdateSettingsProps {
 export function AppUpdateSettings(
   input: AppUpdateSettingsProps | { readonly pairedClient: ClientUpdateBridge },
 ) {
+  if (!("pairedClient" in input) && input.hostBridge?.worktreeFrontendReady !== undefined) {
+    return (
+      <SettingRow
+        description="Choose View → Restore Bundled UI to manage updates in Octant Nightly."
+        focused={input.focused ?? false}
+        label="Worktree preview"
+        scope="app"
+        settingId="app-updates"
+      >
+        {null}
+      </SettingRow>
+    );
+  }
+  return <UpdateSettings {...input} />;
+}
+
+function UpdateSettings(
+  input: AppUpdateSettingsProps | { readonly pairedClient: ClientUpdateBridge },
+) {
   const display = useSettingsDisplay();
   const props = "pairedClient" in input ? undefined : input;
   const bridge = props?.hostBridge;

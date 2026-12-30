@@ -51,7 +51,7 @@ async function setUp() {
   let front: Awaited<ReturnType<typeof recordingFront>> | undefined;
   const at = await startConnectService(cleanups, {
     emails: [ME],
-    front: async (port) => (front = await recordingFront(port, cleanups)).port,
+    front: async (servicePort) => (front = await recordingFront(servicePort, cleanups)).port,
   });
   if (front === undefined) throw new Error("No front.");
   const studio = await pairedComputer(at, "Studio", "100.101.104.2");

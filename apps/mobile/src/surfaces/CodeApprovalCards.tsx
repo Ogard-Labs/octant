@@ -328,10 +328,9 @@ function CodeApprovalCard(props: {
           onDeny={() => void decide("denied")}
           {...(acceptsReason
             ? {
-                denyReasonLabel:
-                  props.request.approves === "level-change"
-                    ? t("Request changes")
-                    : t("Decline with a reason"),
+                ...(props.request.approves === "level-change"
+                  ? { denyReasonLabel: t("Request changes") }
+                  : {}),
                 onDenyWithReason: (reason: string) => void decide("denied", "once", reason),
               }
             : {})}

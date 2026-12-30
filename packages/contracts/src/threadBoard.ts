@@ -29,6 +29,12 @@ export type ThreadBoardReason = typeof ThreadBoardReason.Type;
 export const ThreadBoardDerivation = Schema.Struct({
   status: ThreadBoardStatus,
   reason: ThreadBoardReason,
+  /**
+   * The turn ended, but an agent the thread started still works, so it waits
+   * and is not finished. The reason stays one an older client knows; without
+   * this field that client files the thread as it did before.
+   */
+  waitingForAgents: Schema.optional(Schema.Literal(true)),
 });
 export type ThreadBoardDerivation = typeof ThreadBoardDerivation.Type;
 

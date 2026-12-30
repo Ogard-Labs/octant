@@ -4652,10 +4652,12 @@ async function serveDesignPage(
   const fontTarget =
     grant.frameTheme === undefined ? grant.block : { ...grant.block, frameTheme: grant.frameTheme };
   const fonts =
-    ((grant.block.fonts?.length ?? 0) > 0 || referencedBundledDesignFonts(fontTarget).length > 0) &&
+    grant.sharedFonts ??
+    (((grant.block.fonts?.length ?? 0) > 0 ||
+      referencedBundledDesignFonts(fontTarget).length > 0) &&
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance, version)
-      : undefined;
+      : undefined);
   await loadCanvasJsxTransform([grant.block]);
   return new Response(
     renderCanvasDesignPage(

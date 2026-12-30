@@ -242,7 +242,7 @@ export function canvasEditablePptxFileName(title: string): string {
 }
 
 export type CanvasEditablePptxPreview =
-  | { readonly kind: "unavailable"; readonly message: string }
+  | Extract<CanvasEditableDeck, { readonly kind: "unavailable" }>
   | { readonly kind: "too-large" }
   | {
       readonly kind: "ready";

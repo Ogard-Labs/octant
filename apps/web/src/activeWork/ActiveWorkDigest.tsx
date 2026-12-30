@@ -9,9 +9,14 @@ import { threadBoardGroupLabel, threadBoardGroupNote } from "../threadBoard/thre
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Bot } from "../ui/icons";
-import { ActiveWorkRowItem, ageAt, type ActiveWorkViewProps } from "./ActiveWorkView";
-import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { useActiveWork, type ActiveWorkHost } from "./useActiveWork";
+import { ActiveWorkRowItem, type ActiveWorkViewProps } from "./ActiveWorkView";
+import {
+  activeWorkAsk,
+  activeWorkTitle,
+  listActiveWork,
+  type ActiveWorkWaiting,
+} from "./activeWorkRows";
+import { useActiveWork } from "./useActiveWork";
 
 /** Rows that need the person shown before the rest is left to the overview. */
 const DIGEST_ROWS = 4;
@@ -25,14 +30,10 @@ export interface ActiveWorkDigestProps {
   /** Puts a thread that needs the person on the desk the digest stands beside; absent where there is no desk. */
   readonly onPin?: ActiveWorkViewProps["onOpen"];
   readonly canPin?: ActiveWorkViewProps["canOpen"];
-  /**
-   * Threads of this window that wait for the person without the host saying so
-   * in their row, such as a finished reply that ends in a question. They count
-   * as Needs you here because the Inbox lists them.
-   */
-  readonly alsoWaiting?: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
-  /** What a waiting thread asks, in its own words, where this window has read them. */
-  readonly asks?: (host: ActiveWorkHost, row: ActiveWorkRow) => string | undefined;
+  /** What the Inbox lists as waiting, so the two never disagree. */
+  readonly inbox?: ActiveWorkWaiting;
+  /** True for a thread the desk already shows, which says so where Pin would stand. */
+  readonly isPinned?: ActiveWorkViewProps["canOpen"];
   /**
    * The digest is the page and not a card over something else: every counted
    * group has its rows, and nothing to show is said.
@@ -59,19 +60,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
   const readings = useActiveWork(props.hosts);
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
-  const listed = props.hosts.flatMap((host) => {
-    const reading = readings.get(host.hostId);
-    return reading?.status === "answered"
-      ? reading.work.rows.map((row) => ({
-          host,
-          row:
-            threadBoardGroup(row.board) === "finished" && props.alsoWaiting?.(host, row) === true
-              ? { ...row, board: { status: "waiting", reason: "decision-pending" } as const }
-              : row,
-          at: ageAt(row, listedAt),
-        }))
-      : [];
-  });
+  const listed = listActiveWork(props.hosts, readings, listedAt, props.inbox);
   const inGroup = (group: ThreadBoardGroup) =>
     listed.filter(({ row }) => threadBoardGroup(row.board) === group);
   const summary = COUNTED_GROUPS.map((group) => ({ group, count: inGroup(group).length }))
@@ -97,10 +86,11 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
       </header>
       {needsYou.length === 0 ? null : (
         <ul className="active-work__rows">
-          {needsYou.slice(0, DIGEST_ROWS).map(({ host, row, at }) => (
+          {needsYou.slice(0, DIGEST_ROWS).map(({ host, row, at, agents }) => (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
               <ActiveWorkRowItem
-                asks={props.asks?.(host, row)}
+                agents={agents}
+                asks={props.inbox === undefined ? undefined : activeWorkAsk(props.inbox, host, row)}
                 at={at}
                 host={host}
                 marked
@@ -110,7 +100,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
               />
               {props.onPin !== undefined && props.canPin?.(host, row) === true ? (
                 <OctantButton
-                  aria-label={`Pin ${row.title ?? "Agent"} to the desk`}
+                  aria-label={`Pin ${activeWorkTitle({ row })} to the desk`}
                   className="active-work-digest__pin"
                   onClick={() => props.onPin?.(host, row)}
                   size="sm"
@@ -119,6 +109,8 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 >
                   Pin
                 </OctantButton>
+              ) : props.isPinned?.(host, row) === true ? (
+                <span className="active-work-digest__pinned oct-meta">On desk</span>
               ) : null}
             </li>
           ))}
@@ -157,11 +149,16 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
             note={threadBoardGroupNote(group)}
           >
             <ul className="page-list">
-              {rows.slice(0, DIGEST_ROWS).map(({ host, row, at }) => (
+              {rows.slice(0, DIGEST_ROWS).map(({ host, row, at, agents }) => (
                 <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
                   <div className="page-row">
                     <ActiveWorkRowItem
-                      asks={group === "needs-you" ? props.asks?.(host, row) : undefined}
+                      agents={agents}
+                      asks={
+                        group === "needs-you" && props.inbox !== undefined
+                          ? activeWorkAsk(props.inbox, host, row)
+                          : undefined
+                      }
                       at={at}
                       host={host}
                       now={now}
@@ -174,6 +171,11 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 </li>
               ))}
             </ul>
+            {rows.length <= DIGEST_ROWS || props.onShowAll === undefined ? null : (
+              <OctantButton onClick={props.onShowAll} type="button" variant="ghost">
+                {`${String(rows.length - DIGEST_ROWS)} more in Agents`}
+              </OctantButton>
+            )}
           </PageSection>
         ))}
       </section>

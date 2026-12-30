@@ -272,6 +272,14 @@ import {
   CanvasSuggestionNotice,
   CanvasSuggestionReview,
 } from "./CanvasSuggestionReview";
+import {
+  connectSharedBothWords,
+  connectSharedLacksWords,
+  connectSharedStandingWords,
+} from "@octant/client-runtime/connect-shared-words";
+import { ConnectShareArtifactDialog } from "../connect/ConnectShareArtifactDialog";
+import { useConnectShares } from "../connect/useConnectShares";
+import type { HubAdministrationBridge } from "../shell/hostBridge";
 import "../styles/canvas-bar.css";
 import "../styles/canvas.css";
 
@@ -284,6 +292,7 @@ const CANVAS_TOOL_DIALOGS = [
   "refine",
   "refresh",
   "share",
+  "share-person",
   "export",
   "save-copy",
   "save-csv",
@@ -313,6 +322,10 @@ type CanvasLoadResult =
 
 export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
+  /** Local desktop hub bridge for Connect shared artifacts; absent on remote clients. */
+  readonly connectHub?: HubAdministrationBridge | undefined;
+  /** Opens Settings › Computers & devices › Octant Connect. */
+  readonly onOpenConnectSettings?: (() => void) | undefined;
   /**
    * The pictures the Canvas's thread generated, which `/` in the text editor
    * may place as an image block. Absent, the editor offers no picture.
@@ -457,6 +470,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [selectedCreatedAt, setSelectedCreatedAt] = useState<CanvasVersion["createdAt"]>();
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
+  const connectShares = useConnectShares(props.connectHub, { for: "notice" });
+  const ownConnectShare = connectShares?.status?.own.find(
+    (entry) => entry.canvasId === props.tab.canvasId,
+  );
   const exportOffersToken = useRef(0);
   const [exportRefresh, setExportRefresh] = useState<"idle" | "loading" | "failed">("idle");
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
@@ -508,6 +525,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const canvasGenerator = useCanvasGenerator();
   // Update carries the exact address from Share through the export review.
   const [updateLink, setUpdateLink] = useState<string>();
+  // Making a public link from Share opens Export with that destination chosen.
+  const [exportTarget, setExportTarget] = useState<string>();
   // Studio opens Export on the frames the person chose; any other way in, and
   // closing the dialog, exports the whole Canvas again.
   const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
@@ -518,6 +537,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     if (dialog !== "export") {
       setExportFrames(undefined);
       setUpdateLink(undefined);
+      setExportTarget(undefined);
     }
   }, [dialog]);
   const [compare, setCompare] = useState<
@@ -2438,9 +2458,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const snapshotOverview = sharingHead ? shares : undefined;
   const publicShares = props.client?.publicShares;
   useEffect(() => {
-    if (dialog === "share" && publicShares === undefined && versionSettled && !sharingHead)
+    if (
+      dialog === "share" &&
+      publicShares === undefined &&
+      props.connectHub === undefined &&
+      versionSettled &&
+      !sharingHead
+    ) {
       setDialog(undefined);
-  }, [dialog, publicShares, versionSettled, sharingHead]);
+    }
+  }, [dialog, props.connectHub, publicShares, versionSettled, sharingHead]);
 
   // The definition on screen: the selected historical snapshot verbatim when
   // browsing history, or the head with any unsaved Studio or editor draft.
@@ -3252,8 +3279,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Share stands in the toolbar beside the menu: it is how a Canvas leaves
   // this window, so it is not one row among the file exports.
   const shareItem: { readonly disabled?: boolean; readonly description?: string } | undefined =
-    (shares !== undefined || publicShares !== undefined) && selectedVersionId !== undefined
-      ? publicShares !== undefined || sharingHead
+    (shares !== undefined || publicShares !== undefined || props.connectHub !== undefined) &&
+    selectedVersionId !== undefined
+      ? publicShares !== undefined || props.connectHub !== undefined || sharingHead
         ? {}
         : {
             disabled: true,
@@ -3697,6 +3725,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 void loadExportOffers();
                 setDialog("export");
               },
+              onCreate: () => {
+                setExportTarget("public-link");
+                void loadExportOffers();
+                setDialog("export");
+              },
             })}
         revision={headSequence}
       />
@@ -3870,7 +3903,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }
           triggerTooltip={
             activeDirection === undefined
-              ? "Design directions"
+              ? "Other versions of this design to compare"
               : `Design directions, ${activeDirection.name}`
           }
           triggerVariant="ghost"
@@ -3881,6 +3914,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             data-testid="canvas-directions-bar"
             role="toolbar"
           >
+            {(displayedDefinition.directions ?? []).length > 0 ? null : (
+              <span className="canvas-workspace-tab__tool-label">
+                A direction is another version of this design, kept beside it to compare.
+              </span>
+            )}
             {(displayedDefinition.directions ?? []).map((dir) => (
               <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
                 <OctantButton
@@ -4216,6 +4254,53 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           role="status"
         >
           {htmlFileMessage}
+        </p>
+      )}
+      {ownConnectShare === undefined ||
+      (ownConnectShare.standing.kind === "in-step" &&
+        ownConnectShare.both === undefined &&
+        ownConnectShare.lacks === undefined &&
+        ownConnectShare.isNearlyFull !== true) ? null : (
+        <p className="canvas-workspace-tab__notice" role="status">
+          {[
+            ownConnectShare.standing.kind !== "in-step"
+              ? connectSharedStandingWords(ownConnectShare.standing, { isOwner: true }).detail
+              : undefined,
+            ownConnectShare.both !== undefined
+              ? connectSharedBothWords(ownConnectShare.both)
+              : undefined,
+            ownConnectShare.lacks !== undefined
+              ? connectSharedLacksWords(ownConnectShare.lacks)
+              : undefined,
+            ownConnectShare.isNearlyFull === true
+              ? "This share's book is 90% full. Begin it anew to keep adding changes."
+              : undefined,
+          ]
+            .filter((part): part is string => part !== undefined)
+            .join(" ")}{" "}
+          <OctantButton
+            onClick={() => setDialog("share-person")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Manage sharing…
+          </OctantButton>
+          {ownConnectShare.both !== undefined && connectShares !== undefined ? (
+            <>
+              {" "}
+              <OctantButton
+                onClick={() =>
+                  void connectShares.run({ kind: "both-seen", share: ownConnectShare.share })
+                }
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Dismiss
+              </OctantButton>
+            </>
+          ) : null}
         </p>
       )}
     </>
@@ -4741,12 +4826,44 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             onClose={() => setDialog(undefined)}
             open
           >
+            {props.connectHub === undefined ? null : (
+              <div className="canvas-share-person-entry">
+                <div className="canvas-share-person-entry__row">
+                  <div>
+                    <h3 className="canvas-share-person-entry__title">Share with a person</h3>
+                    <p className="canvas-share-person-entry__detail">
+                      {ownConnectShare === undefined
+                        ? "Invite named people on Octant Connect to view or edit this artifact."
+                        : ownConnectShare.people === 0
+                          ? "Invitation open on Octant Connect."
+                          : `Shared with ${String(ownConnectShare.people)} ${ownConnectShare.people === 1 ? "person" : "people"} on Octant Connect.`}
+                    </p>
+                  </div>
+                  <OctantButton
+                    onClick={() => setDialog("share-person")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {ownConnectShare === undefined ? "With a person…" : "Manage people…"}
+                  </OctantButton>
+                </div>
+              </div>
+            )}
             {snapshotOverview !== undefined && selectedVersionId !== undefined ? (
               <CanvasSharePanel
                 canvasId={props.tab.canvasId}
                 expectedSequence={expectedSequence}
                 holdsDesign={holdsDesign}
                 onClose={() => setDialog(undefined)}
+                {...(overflowItems.some((item) => item.value === "export" && !item.disabled)
+                  ? {
+                      onExport: () => {
+                        void loadExportOffers();
+                        setDialog("export");
+                      },
+                    }
+                  : {})}
                 onOpen={handleOpenShare}
                 onRevoke={handleRevokeShare}
                 onShare={handleShare}
@@ -4772,6 +4889,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               </>
             )}
           </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "share-person" && props.connectHub !== undefined ? (
+          <ConnectShareArtifactDialog
+            artifactTitle={definition.title}
+            canvasId={props.tab.canvasId}
+            hub={props.connectHub}
+            onClose={() => setDialog(undefined)}
+            onOpenConnectSettings={props.onOpenConnectSettings}
+          />
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
@@ -4804,6 +4932,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             onDownload={(choice) => {
               setDialog(undefined);
               void takeHtmlFile(choice);
+            }}
+            onPrint={() => {
+              setDialog(undefined);
+              globalThis.print?.();
             }}
           />
         ) : null}
@@ -4874,6 +5006,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(updateLink === undefined ? {} : { updateLink })}
+                {...(exportTarget === undefined ? {} : { startTarget: exportTarget })}
+                publicLinks={publicShares !== undefined}
                 offers={exportOffers}
                 refreshing={exportRefresh === "loading"}
                 {...(exportRefresh === "failed"

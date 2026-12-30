@@ -161,6 +161,7 @@ describe("shell routes", () => {
     "HTTP://LOCALHOST:5173",
     "http://127.0.0.1:80",
     "http://[::1]:5173/",
+    "octant-worktree://" + "a".repeat(48),
     "not an origin",
   ])("rejects and does not echo noncanonical renderer origin %s", async (origin) => {
     const authority = new WindowAuthorityStore();

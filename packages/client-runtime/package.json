@@ -167,6 +167,7 @@
     "./connect-tunnel": "./src/connectTunnel.ts",
     "./connect-words": "./src/connectWords.ts",
     "./connect-library-words": "./src/connectLibraryWords.ts",
+    "./connect-shared-words": "./src/connectSharedWords.ts",
     "./message-sender-words": "./src/messageSenderWords.ts",
     "./relay-tunnel": "./src/relayTunnel.ts",
     "./pinned-listener-exchange": "./src/pinnedListenerExchange.ts",

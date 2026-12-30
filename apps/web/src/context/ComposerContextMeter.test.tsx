@@ -714,7 +714,7 @@ describe("ComposerContextMeter", () => {
         expect(rowOf(popover, label)).toHaveAttribute("data-tone");
       }
       expect(rowOf(popover, "Other \\(provider\\)")).toHaveAttribute("data-tone");
-      expect(rowOf(popover, "Reserved")).not.toHaveAttribute("data-tone");
+      expect(rowOf(popover, "Reserved by the agent")).not.toHaveAttribute("data-tone");
       expect(rowOf(popover, "Free space")).not.toHaveAttribute("data-tone");
       expect(rowOf(popover, "System tools")).toHaveTextContent("17.9K");
       expect(popover).toHaveTextContent("Reported by the provider with its last turn.");
@@ -722,7 +722,7 @@ describe("ComposerContextMeter", () => {
       // Counts sit in the harness breakdown's row style; deferred tools are
       // counted and take no share.
       expect(popover).toHaveTextContent("Memory files4 loaded");
-      expect(popover).toHaveTextContent("MCP30 deferred");
+      expect(popover).toHaveTextContent("MCP30 when needed");
       expect(
         within(popover)
           .getAllByRole("row")
@@ -1228,12 +1228,12 @@ describe("ComposerContextMeter", () => {
       "Current request424%",
       "Octant toolsEstimated586%",
       "Observed overhead40.4%",
-      "Reserved10010%",
+      "Reserved for the reply10010%",
       "Free space79680%",
     ]);
     expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
-    expect(popover).toHaveTextContent(/Tools2 loaded · 6 deferred/);
-    expect(popover).toHaveTextContent(/MCP0 loaded · 3 deferred/);
+    expect(popover).toHaveTextContent(/Tools2 loaded · 6 when needed/);
+    expect(popover).toHaveTextContent(/MCP0 loaded · 3 when needed/);
   });
 
   it("breaks a provider-reported window into only what the provider reported", async () => {

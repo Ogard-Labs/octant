@@ -66,7 +66,7 @@ interface CodeLocalReviewProps {
   readonly onCloseComment?: () => void;
   readonly createUuid?: () => string;
   readonly onRefreshComparison?: () => void;
-  /** Reports what the status row shows: the recorded checks and the finding count. */
+  /** Reports what the status row shows: the recorded checks and the open findings. */
   readonly onStatus?: (status: CodeLocalReviewStatus) => void;
   /** The toolbar's refresh: a new value re-reads findings and checks. */
   readonly refreshTick?: number;
@@ -86,8 +86,8 @@ export function ReviewStatusChips(props: { readonly status: CodeLocalReviewStatu
     findings === undefined
       ? ""
       : findings === 0
-        ? "No findings"
-        : `${findings} ${findings === 1 ? "finding" : "findings"}`;
+        ? "No open findings"
+        : `${findings} open ${findings === 1 ? "finding" : "findings"}`;
   // In a narrow tile the words leave and the glyph stays (the stylesheet keys on
   // the words span), so the tooltip carries them too.
   return (
@@ -230,7 +230,10 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
     checks?.result === undefined
       ? "No recorded test result is available for this thread."
       : "Latest recorded checks. This result is not bound to the displayed comparison; recheck Tests after the correction turn.";
-  const findingCount = loading ? undefined : assessments.length;
+  // A comment that is resolved or dismissed asks for nothing more.
+  const findingCount = loading
+    ? undefined
+    : assessments.filter((item) => item.finding.state === "open").length;
   useEffect(() => {
     onStatus?.({ checks: checksText, checksNote, findings: findingCount });
   }, [onStatus, checksText, checksNote, findingCount]);

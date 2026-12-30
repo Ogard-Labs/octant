@@ -120,7 +120,7 @@ import {
 } from "react";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ComposerWorkPills } from "../composer/ComposerWorkPills";
-import { ThreadInfo } from "../composer/ThreadInfo";
+import { ThreadInfo, ThreadInfoGroup } from "../composer/ThreadInfo";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
@@ -307,7 +307,12 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import { turnWorkedFor, withoutPersonStop } from "@octant/domain/turn-outcome-words";
+import {
+  endedForLevelChange,
+  stoppedByAccount,
+  turnWorkedFor,
+  withoutPersonStop,
+} from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -327,6 +332,8 @@ import {
 import type { ToolKind } from "@octant/domain/tool-kinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
+import { ConnectorOfferProposalPrompt } from "../extensions/ConnectorOfferProposalPrompt";
+import { ThreadConnectorsPopover } from "../extensions/ThreadConnectorsPopover";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { TerminalBrowserApprovalPrompt } from "./TerminalBrowserApprovalPrompt";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
@@ -355,7 +362,12 @@ import type { TerminalSessionClient } from "@octant/client-runtime/terminal-sess
 import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHistory";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
-import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
+import {
+  copyText,
+  TEACH_REPO_ACTION,
+  TurnActionMenu,
+  type TurnAction,
+} from "../transcript/TurnActionMenu";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
 import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
@@ -472,6 +484,8 @@ export interface CheckoutWorkspaceProps {
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   /** Opens Settings at Providers, where the composer's Set up a provider leads. */
   readonly onOpenSettings?: () => void;
+  /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
+  readonly onOpenConnectorSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
   /** Opens the pull-request surface from the checkout bar. Absent hides the control. */
@@ -1235,16 +1249,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   ).length;
   // Read before the early returns below, which would otherwise change the hook
   // order. The transcript draws the inline Canvases and the card list the rest.
+  const threadStrict =
+    view?.thread.strict ??
+    (view?.thread.fullAccessSandbox === true && view.thread.executionPolicy === "full-access"
+      ? true
+      : props.strictDefault === true);
   const projectTrustNotice = useProjectTrustNotice({
     mode: THREAD_ROUTE.checkout,
     threadId: String(props.threadId),
     projectId: view?.thread.projectId,
     providerInstanceId: view?.thread.providerInstanceId,
-    strict:
-      view?.thread.strict ??
-      (view?.thread.fullAccessSandbox === true && view.thread.executionPolicy === "full-access"
-        ? true
-        : props.strictDefault === true),
+    strict: threadStrict,
   });
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
@@ -3416,6 +3431,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                         delivered || reportDelivery || remoteDelivery || questionDelivery;
                       const sentBy = messageSender(message);
                       const stopped = message.stoppedByPerson === true;
+                      const levelChanged = endedForLevelChange({
+                        status: message.status,
+                        text: message.failureReason ?? message.text,
+                      });
                       const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                       // Only the newest turn can stand on the open card; an older
                       // one the host parked waits on nothing the person can answer.
@@ -3655,7 +3674,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                 <>
                                   <TurnHeader
                                     outcome={
-                                      stopped ? "cancelled" : turnHeaderOutcome(message.status)
+                                      stopped
+                                        ? "cancelled"
+                                        : levelChanged
+                                          ? "completed"
+                                          : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
                                     {...(message.startedAt === undefined
@@ -3815,6 +3838,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   {(message.status === "failed" ||
                                     message.status === "interrupted") &&
                                   !stopped &&
+                                  !levelChanged &&
                                   !readOnly &&
                                   message.id === newestReplyId &&
                                   turnUserMessage !== undefined &&
@@ -3822,6 +3846,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   turnUserMessage.promptUnavailable !== true &&
                                   messageSender(turnUserMessage) === undefined ? (
                                     <TurnResendAction
+                                      onOpenProviders={
+                                        !serverCheckout &&
+                                        stoppedByAccount(message.failureReason ?? message.text)
+                                          ? props.onOpenSettings
+                                          : undefined
+                                      }
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,
@@ -4158,7 +4188,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             {restoreTarget === undefined ? null : (
               <OctantConfirmDialog
                 confirmLabel="Restore files"
-                destructive
                 onCancel={() => setConfirmingRestore(undefined)}
                 onConfirm={() => void restoreCheckpoint(restoreTarget)}
                 pending={restoring}
@@ -4200,7 +4229,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             </div>
           )}
 
-          <InlineThreadPlan {...(changedFiles === undefined ? {} : { changedFiles })} />
+          <InlineThreadPlan
+            {...(changedFiles === undefined ? {} : { changedFiles })}
+            turnRunning={
+              props.controller.turnStatus === "sending" || props.controller.turnStatus === "running"
+            }
+          />
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
@@ -4302,6 +4336,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             levelChange: {
                               ...request.levelChange,
                               reviewed: thread.autoApprove === true,
+                              strict: threadStrict,
                             },
                           })}
                       reason={approvalReason(permissionModeOf(thread))}
@@ -4366,6 +4401,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             />
             <ProjectMemoryProposalPrompt
               client={props.memoryProposalClient}
+              threadId={String(props.threadId)}
+              turnActive={busy}
+            />
+            <ConnectorOfferProposalPrompt
+              client={readOnly ? undefined : props.extensionClient}
               threadId={String(props.threadId)}
               turnActive={busy}
             />
@@ -4471,128 +4511,148 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   },
                 }}
               >
-                <ThreadGuardrailLevel
-                  factsVersion={thread.version}
-                  factsActivity={`${providerTurnOperationId ?? ""}:${props.controller.turnStatus}`}
-                  autoSupported={
-                    props.autoReview === undefined
-                      ? props.harnessAutoReviewSupported === true
-                      : props.autoReview.status === "reviewer"
-                  }
-                  mode={permissionModeOf(thread)}
-                  projectId={String(thread.projectId)}
-                  surface={THREAD_ROUTE.checkout}
-                />
-                <ThreadReplyDetailMenu labelled />
-                {thread.documentDelivery === "native-artifacts" || artifactsChoosable ? (
-                  <OctantMenu
-                    items={
-                      thread.documentDelivery === "native-artifacts"
-                        ? [
-                            {
-                              value: "canvas",
-                              label: "Use Octant artifacts instead of Claude artifacts",
-                              disabled: deliveryChanging,
-                            },
-                          ]
-                        : [
-                            {
-                              value: "native-artifacts",
-                              label: "Use Claude artifacts instead of Octant artifacts",
-                              disabled: deliveryChanging,
-                            },
-                          ]
+                <ThreadInfoGroup label="Access">
+                  <ThreadGuardrailLevel
+                    factsVersion={thread.version}
+                    factsActivity={`${providerTurnOperationId ?? ""}:${props.controller.turnStatus}`}
+                    autoSupported={
+                      props.autoReview === undefined
+                        ? props.harnessAutoReviewSupported === true
+                        : props.autoReview.status === "reviewer"
                     }
-                    onValueChange={(value) => {
-                      if (value === "canvas") void changeDocumentDelivery("canvas");
-                      else setConfirmArtifacts(true);
+                    mode={permissionModeOf(thread)}
+                    projectId={String(thread.projectId)}
+                    surface={THREAD_ROUTE.checkout}
+                  />
+                  <CommandCredentialRequests
+                    threadId={String(props.threadId)}
+                    projectId={String(thread.projectId)}
+                    reviewed={thread.autoApprove === true}
+                    serverUrl={props.serverUrl}
+                    windowCapability={props.windowCapability}
+                    {...(props.commandCredentialsClient === undefined
+                      ? {}
+                      : { client: props.commandCredentialsClient })}
+                  />
+                  <ActiveThreadSecrets
+                    threadId={String(props.threadId)}
+                    serverUrl={props.serverUrl}
+                    windowCapability={props.windowCapability}
+                  />
+                </ThreadInfoGroup>
+                <ThreadInfoGroup label="Replies and tools">
+                  <ThreadReplyDetailMenu labelled />
+                  {thread.documentDelivery === "native-artifacts" || artifactsChoosable ? (
+                    <OctantMenu
+                      items={
+                        thread.documentDelivery === "native-artifacts"
+                          ? [
+                              {
+                                value: "canvas",
+                                label: "Use Octant artifacts instead of Claude artifacts",
+                                disabled: deliveryChanging,
+                              },
+                            ]
+                          : [
+                              {
+                                value: "native-artifacts",
+                                label: "Use Claude artifacts instead of Octant artifacts",
+                                disabled: deliveryChanging,
+                              },
+                            ]
+                      }
+                      onValueChange={(value) => {
+                        if (value === "canvas") void changeDocumentDelivery("canvas");
+                        else setConfirmArtifacts(true);
+                      }}
+                      selectionMode="action"
+                      trigger={
+                        <>
+                          <span>Documents</span>
+                          <span className="thread-info__value">
+                            {thread.documentDelivery === "native-artifacts"
+                              ? "Claude artifacts"
+                              : "Artifact"}
+                          </span>
+                          <ChevronDown aria-hidden="true" size={12} />
+                        </>
+                      }
+                      triggerClassName={octantButtonClassName({ variant: "ghost", size: "sm" })}
+                      triggerLabel="How this thread delivers documents"
+                      value=""
+                    />
+                  ) : null}
+                  <ThreadNativeSetupControl
+                    disabled={accessChanging}
+                    providerInstanceId={thread.providerInstanceId}
+                    threadId={String(thread.id)}
+                  />
+                  <ThreadConnectorsPopover
+                    client={props.extensionClient}
+                    mode={THREAD_ROUTE.checkout}
+                    projectId={String(thread.projectId)}
+                    receipts={extensionDraft.receipts}
+                    threadId={String(thread.id)}
+                    {...(props.onOpenConnectorSettings !== undefined ||
+                    props.onOpenSettings !== undefined
+                      ? {
+                          onOpenConnectorSettings:
+                            props.onOpenConnectorSettings ?? props.onOpenSettings,
+                        }
+                      : {})}
+                  />
+                  {!displayReady ||
+                  (props.pairedDevice === true && props.actsAsHostPerson !== true) ||
+                  checkoutThreadClient?.providerCloudSessions === undefined ? null : (
+                    <ProviderCloudSessions
+                      client={checkoutThreadClient.providerCloudSessions}
+                      threadId={thread.id}
+                    />
+                  )}
+                </ThreadInfoGroup>
+                <ThreadInfoGroup label="Continue">
+                  <ContinueElsewhere
+                    mode={THREAD_ROUTE.checkout}
+                    threadId={String(thread.id)}
+                    groups={threadModelGroups}
+                    selected={thread}
+                    policy={continuation.policy}
+                    onPolicyChange={continuation.change}
+                    onProviderChange={changeProvider}
+                    disabled={busy}
+                  />
+                  <ThreadAccountControl
+                    groups={threadModelGroups}
+                    providerInstanceId={thread.providerInstanceId}
+                    modelId={thread.modelId}
+                    usageLimitHandoff={thread.usageLimitHandoff}
+                    continuableSession={continuableSession}
+                    sessionAccountId={sessionAccountId}
+                    onMove={async (providerInstanceId) => {
+                      const result = await props.controller.execute({
+                        kind: THREAD_COMMAND.checkout.moveAccount,
+                        threadId: thread.id,
+                        expectedVersion: thread.version,
+                        providerInstanceId,
+                      });
+                      return result?.kind === "thread-updated"
+                        ? undefined
+                        : "The conversation could not be moved. Nothing changed.";
                     }}
-                    selectionMode="action"
-                    trigger={
-                      <>
-                        <span>Documents</span>
-                        <span className="thread-info__value">
-                          {thread.documentDelivery === "native-artifacts"
-                            ? "Claude artifacts"
-                            : "Artifact"}
-                        </span>
-                        <ChevronDown aria-hidden="true" size={12} />
-                      </>
-                    }
-                    triggerClassName={octantButtonClassName({ variant: "ghost", size: "sm" })}
-                    triggerLabel="How this thread delivers documents"
-                    value=""
+                    onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
+                      const result = await props.controller.execute({
+                        kind: THREAD_COMMAND.checkout.setUsageLimitHandoff,
+                        threadId: thread.id,
+                        expectedVersion: thread.version,
+                        ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                        ...(continuesTurn === undefined ? {} : { continuesTurn }),
+                      });
+                      return result?.kind === "thread-updated"
+                        ? undefined
+                        : "The choice could not be saved. Nothing changed.";
+                    }}
                   />
-                ) : null}
-                <ThreadNativeSetupControl
-                  disabled={accessChanging}
-                  providerInstanceId={thread.providerInstanceId}
-                  threadId={String(thread.id)}
-                />
-                <CommandCredentialRequests
-                  threadId={String(props.threadId)}
-                  projectId={String(thread.projectId)}
-                  reviewed={thread.autoApprove === true}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                  {...(props.commandCredentialsClient === undefined
-                    ? {}
-                    : { client: props.commandCredentialsClient })}
-                />
-                <ActiveThreadSecrets
-                  threadId={String(props.threadId)}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                />
-                {!displayReady ||
-                (props.pairedDevice === true && props.actsAsHostPerson !== true) ||
-                checkoutThreadClient?.providerCloudSessions === undefined ? null : (
-                  <ProviderCloudSessions
-                    client={checkoutThreadClient.providerCloudSessions}
-                    threadId={thread.id}
-                  />
-                )}
-                <ContinueElsewhere
-                  mode={THREAD_ROUTE.checkout}
-                  threadId={String(thread.id)}
-                  groups={threadModelGroups}
-                  selected={thread}
-                  policy={continuation.policy}
-                  onPolicyChange={continuation.change}
-                  onProviderChange={changeProvider}
-                  disabled={busy}
-                />
-                <ThreadAccountControl
-                  groups={threadModelGroups}
-                  providerInstanceId={thread.providerInstanceId}
-                  modelId={thread.modelId}
-                  usageLimitHandoff={thread.usageLimitHandoff}
-                  continuableSession={continuableSession}
-                  sessionAccountId={sessionAccountId}
-                  onMove={async (providerInstanceId) => {
-                    const result = await props.controller.execute({
-                      kind: THREAD_COMMAND.checkout.moveAccount,
-                      threadId: thread.id,
-                      expectedVersion: thread.version,
-                      providerInstanceId,
-                    });
-                    return result?.kind === "thread-updated"
-                      ? undefined
-                      : "The conversation could not be moved. Nothing changed.";
-                  }}
-                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
-                    const result = await props.controller.execute({
-                      kind: THREAD_COMMAND.checkout.setUsageLimitHandoff,
-                      threadId: thread.id,
-                      expectedVersion: thread.version,
-                      ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
-                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
-                    });
-                    return result?.kind === "thread-updated"
-                      ? undefined
-                      : "The choice could not be saved. Nothing changed.";
-                  }}
-                />
+                </ThreadInfoGroup>
               </ThreadInfo>
             }
             context={
@@ -5145,9 +5205,7 @@ function checkoutTurnActions(input: {
     actions.push({
       label: "Rewind to here…",
       value: "rewind",
-      ...(input.canRestoreFiles
-        ? { description: "Takes the conversation back, and files if you choose." }
-        : {}),
+      ...(input.canRestoreFiles ? { description: "Files go back too if you choose." } : {}),
     });
   }
   if (input.canMergeBack) {
@@ -5157,7 +5215,7 @@ function checkoutTurnActions(input: {
       ...(input.merging ? { disabled: true } : {}),
     });
   }
-  if (input.canTeach) actions.push({ label: "Teach the repo", value: "teach-repo" });
+  if (input.canTeach) actions.push(TEACH_REPO_ACTION);
   if (input.canCheckpoint) {
     if (input.marked) {
       actions.push({

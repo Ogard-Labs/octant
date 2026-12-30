@@ -3552,7 +3552,7 @@ describe("Code routes", () => {
     );
   });
 
-  // One read carries both marks: the reason (Decline with a reason) and the
+  // One read carries both marks: the reason (a denial that carries one) and the
   // session answer (Allow for this session).
   it.each([
     "says what an ask can be answered with only to a reader that asked for it, and never to an agent",
@@ -3606,7 +3606,7 @@ describe("Code routes", () => {
   });
 
   it("reads an answered approval and its answer's result as before to a reader that did not ask for approval answers", async () => {
-    // A client built before Allow for this session and Decline with a reason
+    // A client built before Allow for this session and a reason with a denial
     // decodes these frames strictly; a field it does not know stops the read.
     const frames: ReadonlyArray<CodeOperationEventFrame> = [
       {

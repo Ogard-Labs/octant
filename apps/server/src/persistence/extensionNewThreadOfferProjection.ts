@@ -4,6 +4,7 @@ import {
   EXTENSION_NEW_THREAD_OFFER_EVENT_NAMES,
   decodeExtensionNewThreadOfferChanged,
 } from "@octant/contracts/extension-events";
+import { readExtensionOfferCutoffSequences } from "./extensionProjection";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 
@@ -52,8 +53,34 @@ export class ExtensionNewThreadOfferProjection implements Projection {
   }
 }
 
-/** The connectors marked to be offered in every new thread, by extension id. */
+/**
+ * The active connectors marked to be offered in every new thread, by extension id.
+ * Marks recorded before an extension's latest uninstall/reinstall are expired.
+ */
 export function readExtensionNewThreadOffers(connection: SqliteConnection): ReadonlyArray<string> {
+  const rows = connection
+    .prepare(
+      `SELECT extension_id, last_sequence FROM extension_new_thread_offer_projection
+       WHERE offered = 1 ORDER BY extension_id`,
+    )
+    .all() as Array<{ readonly extension_id: string; readonly last_sequence: number }>;
+  if (rows.length === 0) return [];
+  const cutoffs = readExtensionOfferCutoffSequences(connection);
+  return rows
+    .filter((row) => {
+      const cutoff = cutoffs.get(row.extension_id);
+      return cutoff === undefined || row.last_sequence >= cutoff;
+    })
+    .map((row) => row.extension_id);
+}
+
+/**
+ * Unfiltered stored marks (`offered = 1`), used when uninstalling so explicit
+ * `offered: false` cleanup events are still journaled for auditability.
+ */
+export function readRawExtensionNewThreadOffers(
+  connection: SqliteConnection,
+): ReadonlyArray<string> {
   const rows = connection
     .prepare(
       `SELECT extension_id FROM extension_new_thread_offer_projection

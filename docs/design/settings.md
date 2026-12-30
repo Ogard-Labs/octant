@@ -237,8 +237,9 @@ something, and a row whose control is not ready takes focus itself.
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
   the **Views switcher** of a Project's page. The provider icon is one of the
   details a thread row can show, chosen in the Thread rows editor alone.
-- **Navigator & background tasks** starts with Navigator's [avatar and color](bots.md#navigator-avatar)
-  and default model, then Automatic model calls (thread titles, the judge,
+- **Navigator & background tasks** starts with one line saying what Navigator is, since
+  this is where a person first meets the name, then its
+  [avatar and color](bots.md#navigator-avatar) and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
   Access (Default access, whose sentence says what the chosen level does, with
@@ -378,12 +379,15 @@ head with a lone menu under it as a section with nothing in it. Manage opens
 by itself while the service needs the person: a sign-in under way, a command
 that failed, an account list that could not be read, or a link to one of its
 settings. GitLab's and Linear's Manage opens headed sections under the
-card. No line
+card, on the same page edges and with no rule down their side. The switches at
+the top say what they show and that they connect no account, so a service
+standing on there and Not connected in its own section reads as two things. No line
 names an environment variable: where Linear sign-in is not set up on this
 computer, the card says so and points to a personal API key. A plugin switched
 off takes its card with it.
-**GitLab connection** shows the `glab` version (or "Install glab 1.130 or
-later"); **GitLab addresses** below it has one row per GitLab address a Project's
+**GitLab connection** says that `glab` is GitLab's own command line tool, then
+shows its version (or Not installed) and which GitLab Octant works with. What to
+install or update is said once, on the card. **GitLab addresses** below it has one row per GitLab address a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
 any other host, and every host GitHub claims, gets no row) with its state
 (signed in as @login, signed out, unconnected, too old), the GitLab version and
@@ -606,7 +610,8 @@ A count of connected windows, open sessions or recorded events is no sign of
 health and is not read as one: the number of read models stood beside the number
 of events as "42 recorded, 42 applied", and read as work left undone where the
 two differed on a computer with nothing wrong. **Refresh status** is at the
-section's head. Then **Reports** (Save diagnostics and the failure report,
+section's head. Then **Reports**, whose note says which to start with
+for an ordinary problem, since four rows gather something to send (Troubleshoot Octant, Save diagnostics and the failure report,
 which asks what failed, for the ID shown with the error and for a
 description, in
 the Settings form dialog from **Export a failure report…**, because labels over
@@ -776,7 +781,9 @@ providers Octant drives, **Connect your first provider** with one sentence, and
 **Add provider**, filled, the page's one thing to do. A window that may not change
 providers says where to do it in one line.
 
-Stalled turns shows its **Stalled-turn limit** and folds its three other limits
+A length of time is written the way the number fields' units are (`30 min`,
+`2 hr`, `s`), in the menus too, so one page never writes it three ways.
+Stalled turns says what a stalled turn is, shows its **Stalled-turn limit** and folds its three other limits
 under **More limits**. **Add provider**, the last row of the list, is a secondary button in
 words alone, as every Add in a list is, and opens one
 wizard for every kind (maintainer decision, 2026-12-17): its first step lists
@@ -823,7 +830,7 @@ short clip back on this computer, the image providers, custom image
 sources (a row per source that says what it runs), with **Add image source**,
 **Add image provider** and **Add video provider** each the last row of its list,
 the secondary button in words alone (it opens its form below, not a menu, so it
-carries no chevron). A setting that needs an endpoint nobody has added is the
+carries no chevron, and reads **Cancel** while the form is open). A setting that needs an endpoint nobody has added is the
 first row of its own section, the empty line that says what it needs with **Open
 Model endpoints** at its end; while nothing here works yet, dictation and reading
 aloud are one **Speech** section with that one line. Notices over the page's first
@@ -918,7 +925,8 @@ this computer, and **Spend ceiling**, which says that a ceiling belongs to a
 thread or a Project and opens the switch on Usage that shows it there, since
 there is no ceiling for the whole computer to set here.
 
-Every other limit is one line (`SettingsCompactRow`): its name, which opens what
+Every other limit is one line (`SettingsCompactRow`), under a section whose one
+sentence says what its limits are about: its name, which opens what
 it counts and what holds beside it, and its value at the row's end. The default
 is named beside the field once the value differs, so a changed limit stands out
 in a plain list; a limit where 0 lifts it says "0 is no limit" while it is 0,
@@ -1308,12 +1316,14 @@ after Remote access. The rules are in [Octant Connect](octant-connect.md) and
 the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
 
-- **Signed out,** the section is one group: **Address** with **Continue**, then the
-  ways that service offers: **Email address** with its send button, **Passkey**
-  when one can work there, and the provider's button. Where [Octant comes with an
-  address](octant-connect.md#the-address-octant-comes-with), the group starts with
-  **Email address** and **Passkey** for it, and **Address** is the last row, with
-  **Use another server**. After a mail, a row asks
+- **Signed out,** the section starts with **Connect service** and the
+  **Octant Cloud** and **Use your own Connect** choices where [Octant comes with an
+  address](octant-connect.md#the-address-octant-comes-with). The latter goes to
+  **Address** with **Continue**, as does a build with no built-in service. The
+  ways the chosen service offers follow: **Email address** with its send button,
+  **Passkey** when one can work there, and the provider's button.
+  **Use another server** changes the address; **Use Octant Cloud** returns to
+  the built-in choice. Neither service is contacted by choosing it. After a mail, a row asks
   for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with
@@ -1435,6 +1445,9 @@ older hosts cannot replay settings they do not understand.
 - [Claude Code Mode](model-endpoints.md#claude-code-mode) starts off per
   account. Enabling it requires confirmation. Local account details in
   Providers & Models show the current state and offer **Open Experimental**.
+  A row here is one account and says so ("Account: Claude Code"), as Codex
+  background compaction's are; the account's bare name under a heading of
+  nearly the same words read as a second name for the feature.
 - [Codex background compaction](automatic-compaction.md#background-compaction)
   follows the shared default on Compaction (initially off). An account can
   override it here. **Use default** removes only that override.
@@ -1462,7 +1475,10 @@ above one that only lists it as a keyword, mark each matched word whole in
 weight, with the [search hit's yellow](../../DESIGN.md#colour-roles-and-surfaces) behind it in light
 (2026-12-28; marking only the typed letters split a word in two weights), and name the page a row is on ("in Sync", its matched word marked
 too, so a row found by its page shows why; a tab is named with its page, "in
-Agents & limits › Limits"). A page whose own name holds the
+Agents & limits › Limits"). A row that neither its name nor its page ties to
+what was typed says how it was found: by a word that begins as typed ("in
+Appearance · matches “darkness”"), or by one that means about the same ("related to
+“dark”"), so Contrast under a search for dark is not a riddle. A page whose own name holds the
 query ("browser", "diagnos") is the first result, with no note beside it (a
 **Page** tag beside "in X" on every other row read as a second kind of note),
 and its rows lead their tier; the list shows exactly the pages the results
@@ -1527,8 +1543,11 @@ two fields opens in `SettingsFormDialog` instead. Stacked under the row or
 running the card's width, these forms read as a page of their own dropped into
 a list of rows. Keybindings have their own
 destination. A **Shortcuts** row leads it with a search field in its control
-slot, and each area (App, Composer, Code, Review, Terminal) is a
-section of its own, the page's **On this page** links. The search filters by what a shortcut
+slot, and each area (App, Threads, Composer, Files, Review, Terminal) is a
+section of its own, the page's **On this page** links. Rows of one subject
+stand together (the panels, then Zen), not in the order the actions were added,
+and the first row that names a part of Octant says what it is in one line under
+its name (Navigator, Zen, a Zen space, a coordinator). The search filters by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
 (Mod+Shift+P); each chord is drawn in full ink with one spelling per key on
 every page (⌘⌥↓), since the key is the thing a person reads the list for, on the
@@ -1537,12 +1556,13 @@ fill around it drew a box in a box; an
 action with no chord reads **Not set** as words in the meta ink, and neither has
 the button's fill until the pointer is on it, since drawn as a keycap it read as a key
 named "Not set". While a row records, its button is outlined and reads
-**Press the keys, or Esc to cancel**, and the line about a shared or refused
+**Press the keys, Delete to clear or Esc to cancel**, and the line about a shared or refused
 chord stands under the row, so the key stays on the rows' control edge. Both
 rows of a shared chord say it: the one that loses names the holder, and the one
 that keeps the keys names what will not run. Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
 shortcut is one chord with the digit left open; nine rows of one sentence buried
-the App area. A **Changed** filter beside the search shows only what differs from
+the list. A cleared shortcut reads **Not set**, stays off its default until
+**Reset**, and is an empty chord in the JSON. A **Changed** filter beside the search shows only what differs from
 the defaults, and **Reset all** stands beside it, off until something does; it acts at
 once and offers **Undo** in the window's notice ("Shortcuts reset"), which puts
 the person's own shortcuts back. A search with no match keeps
@@ -1854,6 +1874,9 @@ Under **Automatic model calls**, **Thread titles** switches between **Use first
 message** (the default), **API provider**, and **Subscription** for new threads. Each model-backed source remembers its model. With no
 eligible endpoint connected, its model row opens Model endpoints for setup.
 The row says what leaves the host and names the selected endpoint.
+Each other job's row says what it does for the person and whose model it uses
+("Answers approvals for you in threads on Auto, using Team key."). What that
+model is sent waits behind the row's details mark.
 See [Thread titles](model-endpoints.md#thread-titles) for routing and fallback.
 
 A row that chooses a provider and model (Navigator, text conversations and their
@@ -1912,7 +1935,11 @@ it, one plain fix per problem, and precise protocol terms only in Diagnostics.
 Skill rows show the source class and one state. An opened skill says in one sentence
 whether it is in use and where it comes from; whether the person reviewed and trusted it,
 its size and its identifier live behind Details, and no line repeats its own label. Usage opens on requests,
-input, output, and measurement quality. When activity rows exist, the Activity
+input, output, and how the tokens were counted (**Exact**, **Estimated**,
+**Corrected later**, **Out of date**, **Not counted**; the filter **Token count**
+uses the same words, and a kind of request is named in words too). A thread
+nothing was counted for says so across its row, and that it failed when it did;
+one missing figure is a dash. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table. Centre dates beneath their calendar slots.
 A missing report leaves a gap marked **No report**. A reported zero keeps
@@ -2101,7 +2128,7 @@ The fold's rows sit in groups (`.setgroup`), like every other Settings page: App
 session's thread title cut after a whole word at about 40 characters, since the
 list is as wide as its select and a long title wrapped onto three lines; cut to
 one line, two sessions that began alike read as one) in one group whose last row is one notice (the Strict line,
-then enrollment and running-work notes when they apply), since a run of stacked info lines read as a second notice style; Effective protection through
+then enrollment and running-work notes when they apply), since a run of stacked info lines read as a second notice style; **In force now** (the Strict state for new or running work, in words) through
 Personal files and credentials in the next, whose selects are 240px wide so
 "Follow Safe networks settings" is never cut (its add fields keep the page's
 180px; a refused folder is said under its field), ending on the Advanced
@@ -2109,8 +2136,9 @@ protections and limitations fold row (its own lines in plain words: what a
 turn "can also read" and "can also write"), a **Recently blocked actions** row that
 says how many wait (each then follows with its Allow, Remember and Keep blocked
 answers) or, when none does, is followed by the one grey line "Nothing has been
-blocked lately." (a "None" at the row's end was one more empty look), and a **Save these protections** row with Reload, Use
-inherited policy and Save sandbox restrictions at its end. The panel shows effective Strict state and source, full folder paths, supported
+blocked lately." (a "None" at the row's end was one more empty look), and a **Save these protections** row with Reload, Clear
+the choice made here and Save protections at its end. A row whose protection
+waits for Strict says "Off while Strict is off", never that it is saved for it. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
 separately in expanded details. Unsupported requirements and enrollment limits
@@ -2533,6 +2561,9 @@ request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** shows how turns went. Spending and Requests stay separate.
+Requests and Turn health cover the Projects open in the window. When that is not
+all of them, one line under the tabs names those they cover, or says that none is
+open, and an empty Requests page never says that nothing was recorded.
 Their totals are never added. Spending opens on Tokens when no model used in the
 period has a price Octant knows, and says once that the cost is unknown: opened on
 Cost it was a page of "Unavailable" over figures it had. A measure the person
@@ -2656,7 +2687,7 @@ it: a reading longer than its one line runs on over the room above the plot. The
 End move between days, Escape closes the readout, and each day's mark is
 named with its readings.
 
-Totals follow in one horizontal stat strip: processed tokens, input cache hit rate and estimated cache savings above **Tokens by type**, which alone splits the total into its kinds, so no figure stands twice under two names. It is one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
+Totals follow in one horizontal stat strip: processed tokens (with Cost chosen; with Tokens chosen the headline is that figure), input cache hit rate and estimated cache savings above **Tokens by type**, which alone splits the total into its kinds, so no figure stands twice under two names. It is one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
 Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row, ordered by the selected measure, leads with its provider glyph and model name in words (the id in its tooltip), and its share is the Share figure alone: a rank before the name and a share bar under it said the share twice, and the bar in a provider's colour could hardly be seen on the dark ground. Individual chart readings also have a disclosed table, at the row label's size,
 its first column left-aligned and its figures right-aligned, and in Settings it
@@ -2687,12 +2718,15 @@ disclosed table, in the sans face with headers and names on one line and figures
 right-aligned under right-aligned headers, as Turn health by model has them (in the
 monospace face "Category" broke as "Catego/ry"). They cover How turns ended (its
 chart titled **Finished, stopped and failed, by day**, so it does not repeat the
-heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped; finished
+heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped, which is left out while nothing did; finished
 is drawn in the success colour, stopped, a person's own choice, in quiet ink and
 failed in danger, never in the order of the categorical palette, which drew
 finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model
-names); and What fails most (failed turns by cause, failing tools). A tile's
+names); and What fails most (failed turns by cause, failing tools), in the same quiet
+ink: a failing tool's bar is the share of its calls that failed, so one of seven
+is not drawn as long as one of one. A tool is named as a thread names it, never
+by the name its server gives it, in the tables too. A tile's
 change is shown only beside the reading whose span it was measured against.
 The details follow under their own headings, with no Details heading stacked on
 the first of them: Turn health by model with p50 and p95 first-token, speed, and turn

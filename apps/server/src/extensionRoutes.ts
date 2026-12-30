@@ -8,7 +8,10 @@ import type { GoogleWorkspaceAccess } from "@octant/domain";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
 import { CodeWorktreeLocation } from "@octant/contracts/checkout-threads";
 import type { ToolExtensionId } from "@octant/contracts";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
 import type {
+  ConnectorOfferProposalDecisionResult,
+  ConnectorOfferProposalList,
   ExtensionCommand,
   ExtensionCommandResult,
   ExtensionSnapshot,
@@ -16,8 +19,11 @@ import type {
   ExtensionToolApprovalDecision,
   ExtensionToolGrant,
   ExtensionToolGrantRequest,
+  ThreadMcpDiagnosticsRequest,
+  ThreadMcpDiagnosticsView,
 } from "@octant/contracts/extension-rpc";
 import {
+  decodeConnectorOfferProposalRequest,
   decodeExtensionCommand,
   decodeConnectorAccessRequest,
   decodeCreateSkillRequest,
@@ -28,6 +34,7 @@ import {
   decodeMcpServerSignInRelayRequest,
   decodeMcpServerSignInRequest,
   decodeMcpServerConnectionRequest,
+  decodeThreadMcpDiagnosticsRequest,
   decodeUserAddedMcpServerRequest,
   type CreateSkillRequest,
   type CreateSkillResult,
@@ -90,6 +97,8 @@ export function createExtensionRouteHandler(options: {
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
   readonly desktopBridgeSecret?: string;
+  /** Optional live check for paired device/window scope revocation after async body reads. */
+  readonly isPrincipalScopeCurrent?: (scopeId: import("@octant/contracts").WindowId) => boolean;
   readonly localPluginFolderRegistry?: LocalPluginFolderRegistry;
   readonly localPluginImportReceipts?: LocalPluginImportReceiptStore;
   /** Writes the package for an MCP server a person adds by hand. */
@@ -104,7 +113,7 @@ export function createExtensionRouteHandler(options: {
    * device that reads the snapshot. Only `connectorAccess` changes them.
    */
   readonly newThreadOffers?: () => ReadonlyArray<ToolExtensionId>;
-  /** Plugins pinned to Projects, and the Projects a local window may pin to. */
+  /** Plugins pinned or suppressed per Project, and the Projects a local window may configure. */
   readonly extensionProjectPins?: {
     list(): ExtensionProjectPinListing;
     set(
@@ -113,6 +122,33 @@ export function createExtensionRouteHandler(options: {
       pinned: boolean,
       actor?: EventActor,
     ): "recorded" | "refused";
+    setOffer?(
+      projectId: string,
+      extensionId: string,
+      mode: ExtensionProjectOfferMode,
+      actor?: EventActor,
+    ): "recorded" | "refused";
+  };
+  /** Passive read-only thread connector diagnostics for the popover and paired readers. */
+  readonly threadMcpDiagnostics?: (input: {
+    readonly request: ThreadMcpDiagnosticsRequest;
+    readonly principalContext: PrincipalRouteContext;
+  }) => Promise<
+    | { readonly status: "ok"; readonly view: ThreadMcpDiagnosticsView }
+    | { readonly status: "unauthorized" | "not-found"; readonly message: string }
+  >;
+  /** Ephemeral window-scoped agent suggestions for Project connector overrides. */
+  readonly connectorOfferProposals?: {
+    list(input: {
+      readonly principalContext: PrincipalRouteContext;
+      readonly threadId?: string;
+    }): ConnectorOfferProposalList;
+    decide(input: {
+      readonly principalContext: PrincipalRouteContext;
+      readonly proposalId: string;
+      readonly decision: "confirm" | "decline";
+      readonly actor: EventActor;
+    }): Promise<ConnectorOfferProposalDecisionResult>;
   };
   /** Sign-in to a hosted server a person added, through the host OAuth runner. */
   readonly mcpServerSignIn?: {
@@ -333,6 +369,32 @@ export function createExtensionRouteHandler(options: {
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     const actor = eventActorForPrincipal(principalContext.principal);
+    /**
+     * Re-verifies live window/principal authority after awaiting a request body
+     * stream so a window or paired device revoked mid-request cannot mutate state.
+     */
+    const isPrincipalStillCurrent = (): boolean => {
+      if (
+        request.signal.aborted ||
+        principalContext.abortSignal?.aborted === true ||
+        principalContext.authorityEnded?.aborted === true
+      ) {
+        return false;
+      }
+      if (principalContext.principal.kind === "local-window") {
+        try {
+          const current = resolveLocalWindowPrincipal({
+            request,
+            store: options.windowAuthorityStore,
+            now: now(),
+          });
+          return String(current.windowId) === String(principalContext.scopeId);
+        } catch {
+          return false;
+        }
+      }
+      return options.isPrincipalScopeCurrent?.(principalContext.scopeId) ?? true;
+    };
     if (url.pathname === "/api/extensions/connector-access") {
       if (
         !principalActsAsHostPerson(principalContext.principal) ||
@@ -723,8 +785,9 @@ export function createExtensionRouteHandler(options: {
       );
     }
     if (url.pathname === "/api/extensions/project-pins") {
-      // A pin changes what every turn in a Project carries, so only a local
-      // window sets one; a paired device may read the list.
+      // A Project override changes what turns in a Project carry, so only the
+      // host's person (local window or Full person-paired device) may set one;
+      // other authenticated callers may read the list.
       if (options.extensionProjectPins === undefined) {
         return response(
           failure("unavailable", "Pinning plugins to a Project is unavailable."),
@@ -743,20 +806,37 @@ export function createExtensionRouteHandler(options: {
       } catch {
         return response(failure("invalid", "The pin request is invalid."), 400, origin);
       }
-      if (pin.kind === "set") {
-        if (!principalActsAsHostPerson(principalContext.principal)) {
+      if (pin.kind === "set" || pin.kind === "set-offer") {
+        if (!principalActsAsHostPerson(principalContext.principal) || !isPrincipalStillCurrent()) {
           return response(
             failure("unauthorized", "Pinning a plugin requires the Octant window on this host."),
             401,
             origin,
           );
         }
-        const outcome = options.extensionProjectPins.set(
-          String(pin.projectId),
-          String(pin.extensionId),
-          pin.pinned,
-          actor,
-        );
+        const outcome =
+          pin.kind === "set"
+            ? options.extensionProjectPins.set(
+                String(pin.projectId),
+                String(pin.extensionId),
+                pin.pinned,
+                actor,
+              )
+            : options.extensionProjectPins.setOffer !== undefined
+              ? options.extensionProjectPins.setOffer(
+                  String(pin.projectId),
+                  String(pin.extensionId),
+                  pin.mode,
+                  actor,
+                )
+              : pin.mode === "suppress"
+                ? "refused"
+                : options.extensionProjectPins.set(
+                    String(pin.projectId),
+                    String(pin.extensionId),
+                    pin.mode === "pin",
+                    actor,
+                  );
         if (outcome === "refused") {
           return response(
             failure("invalid", "That plugin cannot be pinned to that Project."),
@@ -766,6 +846,141 @@ export function createExtensionRouteHandler(options: {
         }
       }
       return response(options.extensionProjectPins.list(), 200, origin);
+    }
+    if (url.pathname === "/api/extensions/thread-diagnostics") {
+      if (isAgentGrantSession(principalContext.principal)) {
+        return response(
+          failure("unauthorized", "Connector diagnostics are unavailable to outside agents."),
+          401,
+          origin,
+        );
+      }
+      if (options.threadMcpDiagnostics === undefined) {
+        return response(
+          failure("unavailable", "Thread connector diagnostics are unavailable."),
+          503,
+          origin,
+        );
+      }
+      const body = await readBody(request, Math.min(maximumBodySize, 16_384));
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let diagRequest: ThreadMcpDiagnosticsRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        diagRequest = decodeThreadMcpDiagnosticsRequest(body.value);
+      } catch {
+        return response(
+          failure("invalid", "The connector diagnostics request is invalid."),
+          400,
+          origin,
+        );
+      }
+      if (!isPrincipalStillCurrent()) {
+        return response(
+          failure("unauthorized", "Connector diagnostics request is unauthorized."),
+          401,
+          origin,
+        );
+      }
+      try {
+        const outcome = await options.threadMcpDiagnostics({
+          request: diagRequest,
+          principalContext,
+        });
+        if (outcome.status !== "ok") {
+          return response(
+            failure(
+              outcome.status === "unauthorized" ? "unauthorized" : "invalid",
+              outcome.message,
+            ),
+            outcome.status === "unauthorized" ? 401 : 404,
+            origin,
+          );
+        }
+        return response(outcome.view, 200, origin);
+      } catch {
+        return response(
+          failure("failed", "The thread connector diagnostics could not be read."),
+          500,
+          origin,
+        );
+      }
+    }
+    if (url.pathname === "/api/extensions/project-offer-proposals") {
+      if (
+        !principalActsAsHostPerson(principalContext.principal) ||
+        isAgentGrantSession(principalContext.principal)
+      ) {
+        return response(
+          failure(
+            "unauthorized",
+            "Reviewing connector suggestions requires the Octant window on this host.",
+          ),
+          401,
+          origin,
+        );
+      }
+      if (options.connectorOfferProposals === undefined) {
+        return response(
+          failure("unavailable", "Connector suggestions are unavailable."),
+          503,
+          origin,
+        );
+      }
+      const body = await readBody(request, Math.min(maximumBodySize, 16_384));
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let proposalRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        proposalRequest = decodeConnectorOfferProposalRequest(body.value);
+      } catch {
+        return response(
+          failure("invalid", "The connector suggestion request is invalid."),
+          400,
+          origin,
+        );
+      }
+      if (!isPrincipalStillCurrent()) {
+        return response(
+          failure(
+            "unauthorized",
+            "Reviewing connector suggestions requires the Octant window on this host.",
+          ),
+          401,
+          origin,
+        );
+      }
+      try {
+        if (proposalRequest.kind === "list") {
+          return response(
+            options.connectorOfferProposals.list({
+              principalContext,
+              ...(proposalRequest.threadId === undefined
+                ? {}
+                : { threadId: proposalRequest.threadId }),
+            }),
+            200,
+            origin,
+          );
+        }
+        const decision = await options.connectorOfferProposals.decide({
+          principalContext,
+          proposalId: proposalRequest.proposalId,
+          decision: proposalRequest.decision,
+          actor,
+        });
+        return response(decision, decision.kind === "unauthorized" ? 401 : 200, origin);
+      } catch {
+        return response(
+          failure("failed", "The connector suggestion could not be processed."),
+          500,
+          origin,
+        );
+      }
     }
     if (url.pathname === "/api/extensions/mcp-sign-in/relay") {
       // One-time callback relay is admitted ONLY for a person-paired device
@@ -1279,6 +1494,9 @@ function response(
     | McpServerConnectionListing
     | McpServerReconnectResult
     | ExtensionProjectPinListing
+    | ThreadMcpDiagnosticsView
+    | ConnectorOfferProposalList
+    | ConnectorOfferProposalDecisionResult
     | ConnectorAppToolCallOutcome
     | ConnectorAppHostOutcome
     | CreateSkillResult,

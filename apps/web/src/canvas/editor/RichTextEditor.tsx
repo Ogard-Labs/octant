@@ -5,6 +5,7 @@ import { history, redo, undo, undoDepth, redoDepth } from "prosemirror-history";
 import { EditorState, type Command } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -17,14 +18,18 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  ChartNoAxesColumn,
   ChevronDown,
   Code,
   Ellipsis,
+  Image,
+  Info,
   Link,
   List,
   ListChecks,
   Quote,
   Redo2,
+  Type,
   Undo2,
 } from "../../ui/icons";
 import {
@@ -126,8 +131,14 @@ interface MenuItem {
   readonly id: string;
   readonly label: string;
   readonly meta?: string;
+  readonly icon?: ReactNode;
+  /** The heading it stands under, where the menu has more than one kind of row. */
+  readonly group?: string;
   readonly run: (view: EditorView) => void;
 }
+
+const IN_TEXT = "In the text";
+const AFTER_TEXT = "Below the text";
 
 interface OpenMenu {
   readonly kind: "slash" | "mention";
@@ -221,6 +232,8 @@ export function RichTextEditor(props: RichTextEditorProps) {
   const viewRef = useRef<EditorView | undefined>(undefined);
   const sourceRef = useRef<RichTextSource>(readRichText(props.text));
   const writtenRef = useRef(props.text);
+  /** The hint the editor opened over. The owner drops it once something is typed. */
+  const hintRef = useRef(props.placeholder);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -252,8 +265,15 @@ export function RichTextEditor(props: RichTextEditorProps) {
       setNotice("This change would add HTML, which a document does not keep. Undo it to save.");
       return;
     }
-    // Nothing typed over a hint yet is not an empty text to refuse.
-    if (result.kind === "empty" && propsRef.current.placeholder !== undefined) return;
+    // Text opened over a hint is the hint again when nothing is left of it.
+    if (result.kind === "empty" && hintRef.current !== undefined) {
+      setNotice(undefined);
+      if (writtenRef.current !== "") {
+        writtenRef.current = "";
+        propsRef.current.onChange(hintRef.current);
+      }
+      return;
+    }
     if (result.kind === "empty") {
       setNotice("Empty text is not saved. Write something, or delete the block.");
       return;
@@ -270,73 +290,76 @@ export function RichTextEditor(props: RichTextEditorProps) {
   }, [write]);
 
   const slashItems = useCallback((): ReadonlyArray<MenuItem> => {
-    const command = (id: string, label: string, run: Command, meta?: string): MenuItem => ({
+    const command = (
+      id: string,
+      label: string,
+      Icon: typeof Type,
+      run: Command,
+      after?: { readonly meta?: string },
+    ): MenuItem => ({
       id,
       label,
-      ...(meta === undefined ? {} : { meta }),
+      icon: <Icon aria-hidden="true" size={16} />,
+      group: after === undefined ? IN_TEXT : AFTER_TEXT,
+      ...(after?.meta === undefined ? {} : { meta: after.meta }),
       run: (view) => {
         const open = menuRef.current.open;
         if (open !== undefined) runAfterTrigger(view, open, run);
       },
     });
     const items: MenuItem[] = [
-      command("paragraph", "Text", setBlockType(schema.nodes.paragraph)),
-      command("h2", "Heading", toggleHeading(2)),
-      command("h3", "Subheading", toggleHeading(3)),
-      command("bullet", "Bulleted list", toggleList(schema.nodes.bullet_list)),
-      command("ordered", "Numbered list", toggleList(schema.nodes.ordered_list)),
-      command("checklist", "Checklist", toggleList(schema.nodes.bullet_list, true)),
-      command("quote", "Quote", wrapInQuote),
-      command("code", "Code", toggleCodeBlock()),
-      command("table", "Table in the text", insertTable),
+      command("paragraph", "Text", Type, setBlockType(schema.nodes.paragraph)),
+      command("h2", "Heading", HeadingIcon, toggleHeading(2)),
+      command("h3", "Subheading", HeadingIcon, toggleHeading(3)),
+      command("bullet", "Bulleted list", List, toggleList(schema.nodes.bullet_list)),
+      command("ordered", "Numbered list", ListOrdered, toggleList(schema.nodes.ordered_list)),
+      command("checklist", "Checklist", ListChecks, toggleList(schema.nodes.bullet_list, true)),
+      command("quote", "Quote", Quote, wrapInQuote),
+      command("code", "Code", CodeBlockIcon, toggleCodeBlock()),
+      command("table", "Simple table", TableIcon, insertTable),
     ];
-    const insert = propsRef.current.onInsertBlock;
-    if (insert !== undefined) {
-      const block = (kind: RichTextBlockInsert, label: string): MenuItem =>
+    // What stands below the text is a block of its own, never markup inside it.
+    const below = (
+      id: string,
+      label: string,
+      icon: typeof Type,
+      add: () => void,
+      meta?: string,
+    ): void => {
+      items.push(
         command(
-          `block-${kind}`,
+          id,
           label,
-          (state, dispatch) => {
-            if (dispatch !== undefined) insert(kind);
+          icon,
+          (_state, dispatch) => {
+            if (dispatch !== undefined) add();
             return true;
           },
-          "A block after this text",
-        );
-      items.push(block("callout", "Callout"), block("table", "Table"));
+          meta === undefined ? {} : { meta },
+        ),
+      );
+    };
+    const insert = propsRef.current.onInsertBlock;
+    if (insert !== undefined) {
+      below("block-callout", "Callout", Info, () => insert("callout"));
+      below("block-table", "Table", TableIcon, () => insert("table"), "To sort and filter");
     }
     // A chart and a picture need what they show: a chart reads one of the
-    // Canvas's sheets, and a picture is one the person picks. Each is a block
-    // after the text, never markup inside it.
+    // Canvas's sheets, and a picture is one the person picks.
     const chart = propsRef.current.onInsertChart;
     if (chart !== undefined) {
       for (const source of propsRef.current.chartSources ?? []) {
-        items.push(
-          command(
-            `chart-${source.id}`,
-            `Chart of ${source.label}`,
-            (_state, dispatch) => {
-              if (dispatch !== undefined) chart(source.id);
-              return true;
-            },
-            "A chart after this text, drawn from the sheet",
-          ),
+        below(
+          `chart-${source.id}`,
+          `Chart of ${source.label}`,
+          ChartNoAxesColumn,
+          () => chart(source.id),
+          "Drawn from the sheet",
         );
       }
     }
     const image = propsRef.current.onInsertImage;
-    if (image !== undefined) {
-      items.push(
-        command(
-          "image",
-          "Image…",
-          (_state, dispatch) => {
-            if (dispatch !== undefined) image();
-            return true;
-          },
-          "A picture after this text",
-        ),
-      );
-    }
+    if (image !== undefined) below("image", "Image…", Image, () => image());
     return items;
   }, []);
 
@@ -374,7 +397,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         list_item: (node, itemView, getPos) => new RichTextListItemView(node, itemView, getPos),
       },
       attributes: (current) => {
-        const placeholder = propsRef.current.placeholder;
+        const placeholder = hintRef.current;
         return {
           class: "rich-text-editor__content thread-rich-text",
           role: "textbox",
@@ -633,6 +656,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     state.selection.$from.depth > 2 &&
     state.selection.$from.node(state.selection.$from.depth).type === schema.nodes.table_cell;
   const activeIndex = menuRef.current.index;
+  const menuShown = menu !== undefined && visibleItems.length > 0;
   // The caret can leave the table with its tools still open.
   const openFlyout = flyout === "table" && !inTable ? undefined : flyout;
   const onFlyoutKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -650,7 +674,11 @@ export function RichTextEditor(props: RichTextEditorProps) {
           the tools a narrow bar leaves out need opens under it. Its tools
           stand in groups that wrap whole, never a lone button: marks,
           headings, lists and blocks, history, and the way out. */}
-      <div className="rich-text-editor__bar" {...(barUnder ? { "data-under": "" } : {})}>
+      <div
+        className="rich-text-editor__bar"
+        {...(barUnder ? { "data-under": "" } : {})}
+        {...(menuShown ? { "data-menu-open": "" } : {})}
+      >
         <div
           aria-label="Formatting"
           className="rich-text-editor__toolbar"
@@ -838,7 +866,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
       {props.askBlockId === undefined || selectedText === "" ? null : (
         <SelectionAskBar part={{ kind: "text", blockId: props.askBlockId, quote: selectedText }} />
       )}
-      {menu === undefined || visibleItems.length === 0 ? null : (
+      {!menuShown ? null : (
         <div
           className="thread-mention__typeahead rich-text-editor__menu"
           style={menuPlace(viewRef.current, rootRef.current, menu.from)}
@@ -851,25 +879,36 @@ export function RichTextEditor(props: RichTextEditorProps) {
             id={menuId}
           >
             {visibleItems.map((item, index) => (
-              <li className="thread-mention__option" key={item.id} role="presentation">
-                <OctantListboxOption
-                  id={`${menuId}-${String(index)}`}
-                  onClick={() => {
-                    const view = viewRef.current;
-                    if (view !== undefined) item.run(view);
-                    setMenu(undefined);
-                  }}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setMenuIndex(index)}
-                  selected={index === activeIndex}
-                  variant={index === activeIndex ? "secondary" : "ghost"}
-                >
-                  <span className="rich-text-editor__menu-label">{item.label}</span>
-                  {item.meta === undefined ? null : (
-                    <span className="thread-mention__meta">{item.meta}</span>
-                  )}
-                </OctantListboxOption>
-              </li>
+              <Fragment key={item.id}>
+                {item.group === undefined ||
+                item.group === visibleItems[index - 1]?.group ? null : (
+                  <li aria-hidden="true" className="rich-text-editor__menu-group">
+                    {item.group}
+                  </li>
+                )}
+                <li className="thread-mention__option" role="presentation">
+                  <OctantListboxOption
+                    id={`${menuId}-${String(index)}`}
+                    onClick={() => {
+                      const view = viewRef.current;
+                      if (view !== undefined) item.run(view);
+                      setMenu(undefined);
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setMenuIndex(index)}
+                    selected={index === activeIndex}
+                    variant={index === activeIndex ? "secondary" : "ghost"}
+                  >
+                    {item.icon === undefined ? null : (
+                      <span className="rich-text-editor__menu-icon">{item.icon}</span>
+                    )}
+                    <span className="rich-text-editor__menu-label">{item.label}</span>
+                    {item.meta === undefined ? null : (
+                      <span className="thread-mention__meta">{item.meta}</span>
+                    )}
+                  </OctantListboxOption>
+                </li>
+              </Fragment>
             ))}
           </OctantListbox>
         </div>

@@ -32,6 +32,7 @@ import { workflowQuestionFixture } from "../automation/workflows/workflowTestFix
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { iconSourceFor } from "../projects/projectIcon.test-support";
 import { InboxView, type InboxDecisionSource } from "./InboxView";
+import { boardSource, codeBoardCard } from "../threadBoard/boardCards.test-fixtures";
 import { InboxNavigationContext, type InboxNavigation } from "./inboxNavigation";
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
@@ -578,6 +579,22 @@ describe("InboxView triage", () => {
     ).not.toBeInTheDocument();
     // A window that cannot read the finished threads offers no filter for them.
     expect(screen.queryByRole("button", { name: /Finished/ })).toBeNull();
+  });
+
+  it("has no Needs you heading over the finished threads alone", async () => {
+    const user = userEvent.setup();
+    render(
+      <InboxView
+        attentionItems={[]}
+        decisionAccess={decisionsFixture({ requests: [codeApproval()] })}
+        finished={boardSource([codeBoardCard("01", "Tidy the parser")], [])}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    await user.click(screen.getByRole("button", { name: /Finished/ }));
+    expect(screen.queryByRole("tab", { name: /Needs you/ })).not.toBeInTheDocument();
   });
 
   it("heads each Project group with its count and its urgent count", async () => {

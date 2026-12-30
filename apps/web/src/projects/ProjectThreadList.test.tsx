@@ -2449,7 +2449,7 @@ describe("completing and snoozing from a thread row", () => {
     expect(screen.queryByRole("menuitem", { name: "Wake" })).toBeNull();
     act(() => submenu.focus());
     await user.keyboard("{ArrowRight}");
-    const indefinitely = await screen.findByRole("menuitem", { name: "Indefinitely" });
+    const indefinitely = await screen.findByRole("menuitem", { name: /^Indefinitely/ });
     act(() => indefinitely.focus());
     await user.keyboard("{Enter}");
     expect(onSnoozeThread).toHaveBeenCalledExactlyOnceWith(

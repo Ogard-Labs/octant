@@ -7,8 +7,6 @@ import {
   AGENT_CONNECTION_CODE_PREFIX,
   AGENT_GRANT_LEVELS,
   isThreadRoute,
-  AGENT_GRANT_OPT_IN_TOOLS,
-  AGENT_GRANT_TOOLS,
   DEFAULT_AGENT_GRANT_LIMITS,
   ProjectBootstrap,
   decodeAgentAccessResult,
@@ -20,10 +18,14 @@ import {
   type AgentGrantLevel,
   type AgentGrantMode,
   type AgentGrantScope,
-  type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import {
+  DEFAULT_AGENT_TOOLS,
+  READ_ONLY_AGENT_TOOLS,
+  isReadOnlyAgentGrant,
+} from "@octant/domain/agent-grant-tools";
 import { AGENT_CLAIM_PATH } from "./agentAccessBridge";
 import { agentListenerFetch, type AgentListenerFetch } from "./agentAccessTransport";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -33,14 +35,12 @@ export const AGENT_ACCESS_SWITCHES: ReadonlyArray<string> = [
   "json",
   "direct",
   "allow-answers",
+  "read-only",
   "stop-turns",
 ];
 
 const GRANTS_PATH = "/api/desktop/agent-access";
 const COMMANDS_PATH = "/api/desktop/agent-access/commands";
-const DEFAULT_TOOLS: ReadonlyArray<AgentGrantTool> = AGENT_GRANT_TOOLS.filter(
-  (tool) => !(AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool),
-);
 
 export type AgentAccessCliCommand =
   | {
@@ -50,7 +50,7 @@ export type AgentAccessCliCommand =
       readonly modes?: ReadonlyArray<AgentGrantMode>;
       readonly level: AgentGrantLevel;
       readonly threads: "own" | "project";
-      readonly allowAnswers: boolean;
+      readonly tools: AgentGrantScope["tools"];
       readonly models?: ReadonlyArray<string>;
       readonly days: number;
       readonly direct: boolean;
@@ -105,6 +105,7 @@ export function resolveAgentAccessCliCommand(
           "access",
           "threads",
           "allow-answers",
+          "read-only",
           "models",
           "days",
           "direct",
@@ -121,6 +122,13 @@ export function resolveAgentAccessCliCommand(
       if (modes !== undefined && !modes.every(isThreadRoute)) return undefined;
       const level = (typeof flags.access === "string" ? flags.access : "ask-first") as string;
       if (!(AGENT_GRANT_LEVELS as ReadonlyArray<string>).includes(level)) return undefined;
+      const readOnly = flags["read-only"] === true;
+      if (
+        "read-only" in flags &&
+        (!readOnly || "allow-answers" in flags || level !== "ask-first")
+      ) {
+        return undefined;
+      }
       const threads = typeof flags.threads === "string" ? flags.threads : "own";
       if (threads !== "own" && threads !== "project") return undefined;
       const days = integer(flags.days);
@@ -137,7 +145,11 @@ export function resolveAgentAccessCliCommand(
         ...(modes === undefined ? {} : { modes }),
         level: level as AgentGrantLevel,
         threads,
-        allowAnswers: flags["allow-answers"] === true,
+        tools: readOnly
+          ? READ_ONLY_AGENT_TOOLS
+          : flags["allow-answers"] === true
+            ? [...DEFAULT_AGENT_TOOLS, "answer_question"]
+            : DEFAULT_AGENT_TOOLS,
         ...(models === undefined ? {} : { models }),
         days: typeof days === "number" ? days : 30,
         direct: flags.direct === true,
@@ -270,7 +282,7 @@ export async function runAgentAccessCliCommand(
       modes: modes.length === 0 ? [THREAD_ROUTE.text] : modes,
       highestLevel: command.level,
       threads: command.threads,
-      tools: command.allowAnswers ? [...DEFAULT_TOOLS, "answer_question"] : [...DEFAULT_TOOLS],
+      tools: command.tools,
       ...(command.models === undefined ? {} : { models: command.models }),
       limits: {
         runningTurns: command.runningTurns ?? DEFAULT_AGENT_GRANT_LIMITS.runningTurns,
@@ -506,11 +518,18 @@ function printDirectKey(output: Output, result: AgentAccessResult): void {
   );
 }
 
+function grantAccess(view: AgentGrantView): string {
+  const { scope } = view.grant;
+  return isReadOnlyAgentGrant(scope.tools)
+    ? "read only"
+    : `at most ${accessLevelName(scope.highestLevel)}`;
+}
+
 function summary(view: AgentGrantView): string {
   const grant = view.grant;
   const state = grant.state === "active" ? "active" : "revoked";
   const keys = `${grant.keys.length} key${grant.keys.length === 1 ? "" : "s"}${view.pendingClaims.length > 0 ? `, ${view.pendingClaims.length} waiting` : ""}`;
-  return `${String(grant.grantId).slice(0, 8)}  ${grant.name}  ${state}  ${grant.scope.modes.join("/")} at most ${accessLevelName(grant.scope.highestLevel)}  ${keys}  ${view.threadsStarted} threads`;
+  return `${String(grant.grantId).slice(0, 8)}  ${grant.name}  ${state}  ${grant.scope.modes.join("/")} ${grantAccess(view)}  ${keys}  ${view.threadsStarted} threads`;
 }
 
 function detail(view: AgentGrantView): string {
@@ -519,7 +538,7 @@ function detail(view: AgentGrantView): string {
     `${grant.name} (${String(grant.grantId)})`,
     `  state: ${grant.state}${grant.revokedAt === undefined ? "" : ` since ${grant.revokedAt}`}`,
     `  Projects: ${grant.scope.projects.length === 0 ? "none" : grant.scope.projects.join(", ")}`,
-    `  modes: ${grant.scope.modes.join(", ")}; at most ${accessLevelName(grant.scope.highestLevel)}; threads: ${grant.scope.threads}`,
+    `  modes: ${grant.scope.modes.join(", ")}; ${grantAccess(view)}; threads: ${grant.scope.threads}`,
     `  tools: ${grant.scope.tools.join(", ")}`,
     `  limits: ${grant.scope.limits.runningTurns} running, ${grant.scope.limits.turnsPerDay} turns a day (${view.turnsToday} today), ${grant.scope.limits.requestsPerMinute} requests a minute`,
     `  ends: ${grant.expiresAt}; direct key: ${view.directKey ? "issued" : "none"}`,

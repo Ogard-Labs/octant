@@ -143,6 +143,7 @@ export function ComputerUseSettingsView(props: {
   const setup = useComputerUseSetup(bridge, props.settings.enabled);
   const { status, error, busy, run } = setup;
   const supported = status?.supported === true;
+  const canUpdate = supported && bridge?.checkComputerUseUpdates !== undefined;
   // Known to be unable to use its own apps: it is no Mac, or its own app
   // answers that it cannot.
   const unable =
@@ -271,8 +272,8 @@ export function ComputerUseSettingsView(props: {
           >
             {rememberedApps.length === 0 ? (
               <SettingsEmptyRow>
-                None yet. Under Strict, “Remember for this Project” on a Computer use approval adds
-                one.
+                None yet. With Strict on, choose “Remember for this Project” when an agent asks to
+                use an app and the app is listed here.
               </SettingsEmptyRow>
             ) : (
               <div className="setgroup">
@@ -329,8 +330,8 @@ export function ComputerUseSettingsView(props: {
           >
             {rememberedDesktopFiles.length === 0 ? (
               <SettingsEmptyRow>
-                None yet. Under Strict, “Remember for this Project” adds one when you approve
-                sending a file to a desktop.
+                None yet. With Strict on, choose “Remember for this Project” when an agent asks to
+                send a file to a desktop and the Project is listed here.
               </SettingsEmptyRow>
             ) : (
               <div className="setgroup">
@@ -402,7 +403,7 @@ export function ComputerUseSettingsView(props: {
                   label="Automatically update Computer use"
                   describedBy="computer-use-automatic-updates-description"
                   checked={props.settings.automaticUpdates}
-                  disabled={busy}
+                  disabled={busy || !canUpdate}
                   onCheckedChange={(automaticUpdates) =>
                     props.onSettingsChange({
                       computerUse: {
@@ -434,7 +435,7 @@ export function ComputerUseSettingsView(props: {
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
+                  disabled={busy || !canUpdate}
                   onClick={() => void run(bridge?.checkComputerUseUpdates)}
                 >
                   Check for updates

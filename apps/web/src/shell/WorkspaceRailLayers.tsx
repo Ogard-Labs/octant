@@ -45,6 +45,9 @@ import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry } from "./archivedThreads";
 import type { ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import type { ConnectSharedPageTarget } from "@octant/contracts/connect-shared-host";
+import type { ConnectSharedCopyTarget } from "../connect/ConnectSharedSection";
+import type { HubAdministrationBridge } from "./hostBridge";
 import { homeOutline } from "../home/homeOutline";
 import type { HomePageContainerProps } from "../app/HomePageContainer";
 
@@ -58,6 +61,11 @@ const ArchiveView = lazy(() =>
 const ArtifactLibrarySurface = lazy(() =>
   import("../artifacts/ArtifactLibrarySurface").then((module) => ({
     default: module.ArtifactLibrarySurface,
+  })),
+);
+const SharedArtifactPage = lazy(() =>
+  import("../connect/SharedArtifactPage").then((module) => ({
+    default: module.SharedArtifactPage,
   })),
 );
 const ImageLibraryView = lazy(() =>
@@ -151,6 +159,7 @@ export interface WorkspaceRailLayersProps {
   readonly archiveCheckoutThreadClient?: ArchiveViewProps["checkoutThreadClient"];
   readonly archiveFolderThreadClient?: ArchiveViewProps["folderArchiveClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
+  readonly archiveRevision?: string;
   readonly archivedProjects?: ReadonlyArray<ArchiveProject>;
   readonly onRestoreArchivedProject?: ArchiveViewProps["onRestoreProject"];
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
@@ -168,6 +177,14 @@ export interface WorkspaceRailLayersProps {
   /** Opens the Image generator from the Artifacts header; absent without an image client. */
   readonly onOpenImageLibrary?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
+  /** Local desktop hub bridge for Connect shared artifacts; absent on remote clients. */
+  readonly connectHub?: HubAdministrationBridge | undefined;
+  /** Currently opened shared artifact or 30-day kept work page. */
+  readonly openedSharedTarget?: ConnectSharedPageTarget | undefined;
+  readonly onOpenShared?: ((target: ConnectSharedPageTarget) => void) | undefined;
+  readonly onCloseShared?: (() => void) | undefined;
+  readonly onOpenCopiedShared?: ((copied: ConnectSharedCopyTarget) => void) | undefined;
+  readonly onOpenConnectSettings?: (() => void) | undefined;
   readonly serverUrl: string;
   readonly windowCapability?: string;
   readonly automationCenterVisible: boolean;
@@ -415,6 +432,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { onRestoreThread: props.onRestoreArchivedThread })}
               projects={props.archiveProjects}
+              {...(props.archiveRevision === undefined ? {} : { revision: props.archiveRevision })}
               {...(props.archivedProjects === undefined
                 ? {}
                 : { archivedProjects: props.archivedProjects })}
@@ -439,11 +457,19 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.artifactLibraryOpen ? (
+      {props.artifactLibraryOpen && props.openedSharedTarget === undefined ? (
         <div className="artifact-library-layer">
           <LazyRailSurface label="Artifacts">
             <ArtifactLibrarySurface
               canvasRevisionsById={props.canvasRevisionsById}
+              {...(props.connectHub === undefined ? {} : { connectHub: props.connectHub })}
+              {...(props.onOpenShared === undefined ? {} : { onOpenShared: props.onOpenShared })}
+              {...(props.onOpenCopiedShared === undefined
+                ? {}
+                : { onOpenCopied: props.onOpenCopiedShared })}
+              {...(props.onOpenConnectSettings === undefined
+                ? {}
+                : { onOpenConnectSettings: props.onOpenConnectSettings })}
               onCreate={props.onCreateArtifact}
               {...(props.onStartArtifact === undefined ? {} : { onStart: props.onStartArtifact })}
               {...(props.onOpenImageLibrary === undefined ||
@@ -455,6 +481,23 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.windowCapability === undefined
                 ? {}
                 : { windowCapability: props.windowCapability })}
+            />
+          </LazyRailSurface>
+        </div>
+      ) : null}
+      {props.artifactLibraryOpen &&
+      props.openedSharedTarget !== undefined &&
+      props.connectHub !== undefined ? (
+        <div className="artifact-library-layer">
+          <LazyRailSurface label="Shared artifact">
+            <SharedArtifactPage
+              hub={props.connectHub}
+              onClose={() => props.onCloseShared?.()}
+              {...(props.onOpenCopiedShared === undefined
+                ? {}
+                : { onOpenCopied: props.onOpenCopiedShared })}
+              serverUrl={props.serverUrl}
+              target={props.openedSharedTarget}
             />
           </LazyRailSurface>
         </div>

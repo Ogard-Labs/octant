@@ -102,8 +102,12 @@ export interface SpreadsheetBlockProps {
 
 const MIN_COLUMN_PX = 48;
 const MAX_COLUMN_PX = 480;
-/** Under this width the actions on the selected cells stand in one menu. */
+/** Under this width **Filter rows** takes a row of its own under the formula. */
 const NARROW_SHEET = 448;
+/** Under this width the actions on the selected cells stand in one menu, not on a second row. */
+const ONE_ROW_OF_ACTIONS = 640;
+/** The widest a column grows by itself to use the room a wide sheet has. */
+const MAX_GROWN_COLUMN_PX = 2 * DEFAULT_COLUMN_PX;
 /** The row-number column, which every frozen column is pinned after. */
 const ROW_HEADER_PX = 44;
 /** How far one arrow-key press on a column's edge resizes it. */
@@ -127,6 +131,11 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
     const num = Number(trimmed);
     if (Number.isFinite(num)) return num;
   }
+  // Thousands set apart, by a space or as the grid itself draws them (1,320).
+  // No thousands start with a zero: 0,125 is a decimal and stays as written.
+  if (/^-?[1-9]\d{0,2}(?:([\s,])\d{3})(?:\1\d{3})*(?:\.\d+)?$/u.test(trimmed)) {
+    return Number(trimmed.replace(/[\s,]/gu, ""));
+  }
   return raw;
 }
 
@@ -145,6 +154,25 @@ function rawCellEditorValue(cell: CanvasSpreadsheetCellValue | undefined): strin
 
 function columnWidth(column: CanvasSpreadsheetColumn): number {
   return column.widthPx ?? DEFAULT_COLUMN_PX;
+}
+
+/**
+ * The columns' widths in a sheet to edit: those nobody set a width for share
+ * the room the others leave, up to twice their own width, so a small sheet in
+ * a wide window is not a corner of it. A set width is always kept, and
+ * nothing is stored.
+ */
+function grownColumnWidths(
+  columns: ReadonlyArray<CanvasSpreadsheetColumn>,
+  room: number | undefined,
+): ReadonlyArray<number> {
+  const own = columns.map(columnWidth);
+  const free = columns.filter((column) => column.widthPx === undefined).length;
+  if (room === undefined || free === 0) return own;
+  const spare = room - ROW_HEADER_PX - own.reduce((sum, width) => sum + width, 0);
+  if (spare <= 0) return own;
+  const grown = Math.min(MAX_GROWN_COLUMN_PX, DEFAULT_COLUMN_PX + Math.floor(spare / free));
+  return columns.map((column) => column.widthPx ?? grown);
 }
 
 function clampWidth(width: number): number {
@@ -523,12 +551,13 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const frozenColumns = Math.min(activeSheet?.frozenColumns ?? 0, colCount);
   const filling = drag.kind === "fill" ? fillTarget(selection, drag.target) : undefined;
 
+  const room = editRuntime === undefined ? undefined : sheetSize?.width;
   const widths = useMemo(
     () =>
-      (activeSheet?.columns ?? []).map((column, col) =>
-        widthDraft?.col === col ? widthDraft.width : columnWidth(column),
+      grownColumnWidths(activeSheet?.columns ?? [], room).map((width, col) =>
+        widthDraft?.col === col ? widthDraft.width : width,
       ),
-    [activeSheet, widthDraft],
+    [activeSheet, room, widthDraft],
   );
   const frozenOffsets = useMemo(() => {
     const offsets: number[] = [];
@@ -1258,6 +1287,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   };
 
   const narrow = sheetSize !== undefined && sheetSize.width < NARROW_SHEET;
+  const fewActions = sheetSize !== undefined && sheetSize.width < ONE_ROW_OF_ACTIONS;
   const virtualItems = virtualizeRows ? rowVirtualizer.getVirtualItems() : [];
   const firstItem = virtualItems[0];
   const lastItem = virtualItems[virtualItems.length - 1];
@@ -1284,7 +1314,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 <Plus aria-hidden="true" size={16} />
                 Add column
               </OctantButton>
-              {narrow ? (
+              {fewActions ? (
                 <SpreadsheetMoreMenu
                   canChart={selection.right !== selection.left && activeSheet.rows.length > 0}
                   deleteLabel={
@@ -1298,7 +1328,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 />
               ) : null}
             </div>
-            {narrow ? null : (
+            {fewActions ? null : (
               <div className="canvas-spreadsheet__action-group">
                 {addBlockAfter === undefined ? null : (
                   <OctantButton

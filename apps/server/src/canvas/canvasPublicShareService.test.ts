@@ -346,7 +346,7 @@ describe("public links", () => {
     const definition = buildThreadSnapshot({
       title: "Release",
       entries,
-      changes: "src/lib.ts\n+first",
+      changes: { excerpts: ["src/lib.ts\n+first"], missingTurns: 0 },
     });
     const h = harness({ doc: { ...canvas([]), ...definition } });
     h.turnOn();

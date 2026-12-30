@@ -1,4 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { TURN_ENDED_FOR_LEVEL } from "@octant/domain/turn-outcome-words";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
@@ -2518,6 +2519,33 @@ describe("CheckoutWorkspace", () => {
     expect(await queue()).toHaveTextContent("The last turn failed.");
   });
 
+  it("shows a planning turn the person's approval ended without a failure mark", () => {
+    const ended = (reason: string) => (
+      <CheckoutWorkspace
+        controller={controller({
+          turnStatus: "interrupted",
+          conversation: [
+            { id: "turn:user", role: "user", text: "Plan the move" },
+            {
+              id: "turn:assistant",
+              role: "assistant",
+              text: "First the store.",
+              status: "interrupted",
+              failureReason: reason,
+            },
+          ] as never,
+        })}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(ended("The provider went away."));
+    expect(screen.getByText("Interrupted")).toBeVisible();
+
+    rerender(ended(TURN_ENDED_FOR_LEVEL.leavePlan));
+    expect(screen.getByText(TURN_ENDED_FOR_LEVEL.leavePlan)).toBeVisible();
+    expect(screen.queryByText("Interrupted")).not.toBeInTheDocument();
+  });
+
   it("keeps a refused send's reason visible when no failed turn reached the transcript", () => {
     // A send the host refuses before any turn exists adds no transcript row,
     // so the composer's pill is the only place its reason is ever read.
@@ -2874,6 +2902,44 @@ describe("CheckoutWorkspace", () => {
     expect(screen.getByText("Failed")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Edit and resend" }));
     expect(setPendingDraft).toHaveBeenLastCalledWith("Update it", "Update it".length);
+  });
+
+  it("leads to the provider's settings when the account stopped the turn, also after a half reply", async () => {
+    const onOpenSettings = vi.fn();
+    const failed = (reason: string) => (
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "Update it",
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "I will read it first.",
+              failureReason: reason,
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+        })}
+        onOpenSettings={onOpenSettings}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(failed("Claude reported a billing problem on this account."));
+    await userEvent.click(screen.getByRole("button", { name: "Provider settings" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Edit and resend" })).toBeVisible();
+
+    rerender(failed("Claude stopped before it finished."));
+    expect(screen.queryByRole("button", { name: "Provider settings" })).toBeNull();
   });
 
   it("says why a turn failed over its half reply, and offers no message the person did not write", () => {
@@ -3355,7 +3421,10 @@ describe("CheckoutWorkspace", () => {
     // The assistant reply carries no checkout snapshot, so only the message
     // that started the turn offers to put the files back.
     await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
-    await user.click(screen.getByRole("button", { name: "Restore files" }));
+    // Restoring can be undone, so its button is not the red one of a deletion.
+    const restore = screen.getByRole("button", { name: "Restore files" });
+    expect(restore).not.toHaveAttribute("data-variant", "destructive");
+    await user.click(restore);
 
     // This thread decides effects by approval, and the approval was declined:
     // nothing may reach the checkout.
@@ -4901,7 +4970,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(
       screen.getByLabelText("Reason for the agent (optional)"),
       "Run only the web tests.",
@@ -4943,7 +5012,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Not this one.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(declineProviderApproval).toHaveBeenCalledOnce());

@@ -125,6 +125,7 @@ import { continuationResolver } from "./continuationDesign";
 import { previewHtmlForThread, publishedVisualText } from "./canvas/htmlVisualPreview";
 import { activeProjectOfMode } from "./canvasRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
+import { threadsMarkedDoneBy } from "./threadArchiveWatch";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
@@ -280,8 +281,10 @@ import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
+import { createConnectorsHostPort } from "./extensions/connectorsAgentTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
+import { createWorktreePreviewGateway } from "./worktreePreviewGateway";
 
 export { MAX_FOLDERLESS_ATTACHMENT_BYTES };
 
@@ -927,6 +930,9 @@ export function startOctantServer(
       resolveSelectedExtensions,
       effectiveSkills,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       newThreadOfferIds,
       connectorOff,
       reviewedModelManifest,
@@ -962,7 +968,11 @@ export function startOctantServer(
       externalContentIngestionStore,
       externalLinkedWorktrees,
       githubExtensionSnapshot,
+      isPairedDeviceScope,
       isRestrictedDeviceScope,
+      liveTurns,
+      machineChangeFeed,
+      onWaitingAsk,
       latencyStats,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -977,6 +987,7 @@ export function startOctantServer(
       version,
       windowAuthorityStore,
       folderThreadProjection,
+      folderTurnProjection,
     });
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
@@ -1327,12 +1338,15 @@ export function startOctantServer(
       canvasCommentService,
       canvasEnclosureCollector,
       canvasEnclosures,
+      canvasEventStore,
+      canvasFontCatalog,
       canvasNetworkAccess,
       canvasPublicShareService,
       canvasSharePasses,
       canvasRoutes,
       canvasService,
       canvasVersionImages,
+      designRunTickets,
       forgetPurgedCanvasImages,
       replicaArtifactSync,
       resolveCanvasWorkspace,
@@ -1581,6 +1595,8 @@ export function startOctantServer(
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince(THREAD_ROUTE.checkout, threadIds) ?? new Map(),
+      threadsWithAgentsAtWork: (threadIds) =>
+        threadWaitsService?.threadsWithAgentsAtWork(THREAD_ROUTE.checkout, threadIds) ?? new Set(),
       windowAuthorityStore,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -1706,6 +1722,7 @@ export function startOctantServer(
       browserToolApprovalService,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
       resolveThreadExtraFolders,
       roots,
       runtimeOutsideContentMarks,
@@ -2294,6 +2311,9 @@ export function startOctantServer(
       resolveCanvasWorkspace,
       resolveSelectedExtensions,
       pinnedExtensionIds,
+      suppressedExtensionIds,
+      readThreadMcpDiagnostics,
+      connectorOfferProposals,
       roots,
       routeCheckoutThreadService,
       runtimeOutsideContentMarks,
@@ -2423,7 +2443,11 @@ export function startOctantServer(
             : { status: "refused", message: failed.reason };
         },
         workingManagedSinceByParent: (mode) =>
-          persistence.agentRunProjection.workingChildrenSinceByParent(mode),
+          persistence.agentRunProjection.workingChildrenSinceByParent(
+            mode,
+            agentRunOrchestration.waitsOnItsOwn(),
+          ),
+        waitsOnItsOwn: () => agentRunOrchestration.waitsOnItsOwn(),
         readObservations: (threadId) => {
           const parent = safeParentThreadId(threadId);
           return parent === undefined
@@ -2988,6 +3012,7 @@ export function startOctantServer(
       agentRunInteractions,
       browserToolApprovalService,
       extensionToolApprovalService,
+      connectorOfferProposals,
       serviceOffers,
       windowCanOpenThread,
       projectMemoryAccess,
@@ -3059,6 +3084,7 @@ export function startOctantServer(
     const {
       artifactSyncService,
       connectLibrary,
+      connectShared,
       replicaMembershipRoutes,
       replicaMembershipService,
       replicaStoreSettingsRoutes,
@@ -3070,9 +3096,15 @@ export function startOctantServer(
       canvasCommentService,
       canvasEnclosureCollector,
       canvasEnclosures,
+      canvasEventStore,
+      canvasFontCatalog,
+      canvasNetworkAccess,
       canvasService,
+      designRunTickets,
       externalContentIngestionStore,
       folderBrowseService,
+      folderlessThreadService,
+      issueVideoClipTicket: (input) => issueVideoClipTicketSlot?.(input),
       options,
       persistence,
       providerDataDirectory,
@@ -3143,6 +3175,17 @@ export function startOctantServer(
       onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
+    onWindowRevoked((window) => connectorOfferProposals.revokeWindow(window));
+    projectService.onProjectArchived((project) =>
+      connectorOfferProposals.forgetProject(String(project.id)),
+    );
+    onThreadArchived((threadId) => connectorOfferProposals.forgetThread(threadId));
+    const unsubscribeConnectorProposalDone = persistence.journal.subscribeCommitted((append) => {
+      for (const threadId of threadsMarkedDoneBy(append)) {
+        connectorOfferProposals.forgetThread(threadId);
+      }
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeConnectorProposalDone));
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
     const commandRoutes = commandCredentialRoutes(
       commands,
@@ -3436,6 +3479,26 @@ export function startOctantServer(
           ...(input.threadId === undefined ? {} : { sourceThreadId: input.threadId }),
           service: threadFolderService,
         }),
+        ...(() => {
+          const connectors = createConnectorsHostPort({
+            windowId: input.windowId,
+            mode: input.mode,
+            threadId: input.threadId,
+            projectId: input.projectId,
+            isHostRun: workflowsHostRun,
+            isRestrictedDevice: isRestrictedDeviceScope(input.windowId),
+            inspectThread: () =>
+              readThreadMcpDiagnostics(
+                { mode: input.mode, threadId: input.threadId },
+                { actsAsHostPerson: false },
+              ),
+            inPlan: () => input.readPosture?.() === "plan",
+            fullAccess: () => input.readPosture?.() === "full-access",
+            ...(input.mode === THREAD_ROUTE.checkout ? { proposals: connectorOfferProposals } : {}),
+            allowed: () => scopeAllows(),
+          });
+          return connectors === undefined ? {} : { connectors };
+        })(),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -4178,6 +4241,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
       connectLibrary,
+      connectShared,
       readWindowReach,
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
@@ -4246,6 +4310,8 @@ export function startOctantServer(
       canvasCommentService,
       imageJobService,
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
+      forgetConnectorOfferProposalsForProject: (projectId) =>
+        connectorOfferProposals.forgetProject(projectId),
       liveTurns,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -4522,11 +4588,15 @@ export function startOctantServer(
             ],
             { fallbackOnMiss: false },
           );
+          const withWorktreePreview = createWorktreePreviewGateway(
+            windowAuthorityStore,
+            options.desktopBridgeSecret,
+          );
           const localServer = await serve({
             hostname: options.hostname,
             port: options.port,
             maxRequestBodySize: MAX_FOLDERLESS_ATTACHMENT_BYTES,
-            fetch: async (request) => {
+            fetch: withWorktreePreview(async (request) => {
               const url = new URL(request.url);
               if (url.pathname === "/health") {
                 return healthResponse(
@@ -4582,7 +4652,7 @@ export function startOctantServer(
                 (await webAssets(request)) ??
                 new Response("Not Found", { status: 404 })
               );
-            },
+            }),
           });
           // Warming keeps one idle runtime per enabled provider so the first
           // turn of a new thread does not pay provider startup. It starts only
@@ -4702,6 +4772,9 @@ export function startOctantServer(
       }).pipe(Effect.onError(() => Effect.promise(() => cloudSessions.service.close()))),
       (server) =>
         Effect.promise(async () => {
+          // First, before anything a running turn needs is closed under it.
+          folderTurnService.holdForShutdown();
+          folderlessThreadService.holdForShutdown();
           hostResourceBudget.dispose();
           hostAutoUpdateScheduler?.dispose();
           await sshHostSessions.dispose();

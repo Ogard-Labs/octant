@@ -400,3 +400,44 @@ describe("a relaunch asked for from Settings", () => {
     expect(relaunch).toHaveBeenCalledOnce();
   });
 });
+
+describe("worktree frontend availability", () => {
+  it("requires a packaged Nightly running its own host on macOS or Linux", async () => {
+    const { allowsWorktreeFrontend } = await import("./worktreeFrontendPolicy");
+    const own = {
+      packaged: true,
+      flavor: nightly.flavor,
+      role: startupRole().kind,
+      pairedClient: false,
+      platform: "darwin",
+    };
+    expect(allowsWorktreeFrontend(own)).toBe(true);
+    expect(allowsWorktreeFrontend({ ...own, platform: "linux" })).toBe(true);
+    for (const change of [
+      { packaged: false },
+      { flavor: "stable" },
+      { flavor: "candidate" },
+      { platform: "win32" },
+      { platform: "freebsd" },
+      { pairedClient: true },
+      { role: "octant-client" },
+      { role: "host" },
+    ]) {
+      expect(allowsWorktreeFrontend({ ...own, ...change })).toBe(false);
+    }
+  });
+});
+
+it("refuses preview on an override pointing at Octant data or a linked test directory", async () => {
+  const { hasSeparateWorktreeData } = await import("./nightlyTestData");
+  const octant = join(appData, "Octant");
+  await mkdir(octant, { recursive: true });
+  await mkdir(testData);
+  expect(hasSeparateWorktreeData(testData, octant)).toBe(true);
+  expect(hasSeparateWorktreeData(octant, octant)).toBe(false);
+  expect(hasSeparateWorktreeData(home, octant)).toBe(false);
+  const linked = join(storage, "linked");
+  await symlink(octant, linked);
+  expect(hasSeparateWorktreeData(linked, octant)).toBe(false);
+  expect(hasSeparateWorktreeData(testData, join(testData, "missing"))).toBe(false);
+});

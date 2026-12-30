@@ -558,6 +558,16 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(screen.getByLabelText("Second label")).toBeVisible();
   });
 
+  it("says what a run can work with for each kind of thread", async () => {
+    render(<AutomationDefinitionEditor {...editorProps()} />);
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
+    expect(screen.getByText(/the Project's code, in a separate worktree/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Folder threads" }));
+    expect(screen.getByText(/the files in the Project's folder/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
+    expect(screen.getByText(/only writes an answer/)).toBeVisible();
+  });
+
   it("offers file arrivals for Code and refuses them for Chat", async () => {
     render(<AutomationDefinitionEditor {...editorProps()} />);
     await userEvent.click(screen.getByRole("button", { name: "General threads" }));
@@ -672,7 +682,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
     expect(screen.queryByLabelText("Access")).toBeNull();
     expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
-    expect(screen.getByText(/without access to files, commands or Git/)).toBeVisible();
+    expect(screen.getByText(/It has no files, commands or Git/)).toBeVisible();
     // A Chat routine may also continue in a text thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");

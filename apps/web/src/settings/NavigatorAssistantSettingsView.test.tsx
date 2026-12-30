@@ -151,7 +151,7 @@ describe("NavigatorAssistantSettingsView", () => {
     );
 
     expect(
-      screen.getByText("Navigator never picks one for you, so it stays off until you do."),
+      screen.getByText("The model Navigator answers with; Navigator is off until you choose one."),
     ).toBeVisible();
 
     expect(screen.queryByRole("option", { name: /Model A/ })).not.toBeInTheDocument();

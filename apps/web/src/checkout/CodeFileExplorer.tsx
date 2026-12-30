@@ -106,7 +106,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   }, [directoryPaths, props.selectedPath]);
   // A folder opened later lists its children after everything already known,
   // so the rows are put in tree order here: each folder's children directly
-  // under it, siblings in the order the listing gave them.
+  // under it, folders before files, each in the order the listing gave them.
   const ordered = useMemo(
     () => treeOrderedEntries(props.entries, directoryPaths),
     [directoryPaths, props.entries],
@@ -351,6 +351,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           {
             kind: "button",
             id: "refresh",
+            order: 1,
             label: "Refresh files",
             icon: RefreshCw,
             onSelect: props.onRefresh,
@@ -644,9 +645,9 @@ function availabilityLabel(
 
 /**
  * The entries in the order the tree draws them: every folder's children
- * directly under it, depth first, siblings in the order they were given. An
- * entry whose folder is not listed (a partial listing) hangs from its nearest
- * listed ancestor, or from the top.
+ * directly under it, depth first, its folders before its files and each of the
+ * two in the order they were given. An entry whose folder is not listed (a
+ * partial listing) hangs from its nearest listed ancestor, or from the top.
  */
 export function treeOrderedEntries(
   entries: ReadonlyArray<CodeFileExplorerEntry>,
@@ -662,7 +663,11 @@ export function treeOrderedEntries(
   const ordered: CodeFileExplorerEntry[] = [];
   const opened = new Set<string>();
   const visit = (parent: string): void => {
-    for (const entry of children.get(parent) ?? []) {
+    const siblings = children.get(parent) ?? [];
+    for (const entry of [
+      ...siblings.filter((sibling) => sibling.kind === "directory"),
+      ...siblings.filter((sibling) => sibling.kind !== "directory"),
+    ]) {
       ordered.push(entry);
       const path = String(entry.path);
       if (entry.kind !== "directory" || opened.has(path)) continue;

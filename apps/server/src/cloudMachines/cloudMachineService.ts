@@ -91,6 +91,13 @@ const IN_BETWEEN_STATES: ReadonlySet<string> = new Set([
 const MAX_DETAIL = 512;
 /** Long enough to read the dialog, short enough that a stale one cannot be replayed later. */
 const DESTROY_CONFIRMATION_MS = 5 * 60_000;
+/**
+ * How long after the request a provider that lists no machine is believed. A
+ * creation whose answer was lost can still show up at the provider for a while.
+ */
+const CREATION_SETTLED_MS = 10 * 60_000;
+const CONNECTION_PENDING_MESSAGE =
+  "The machine exists, but Octant cannot connect to it yet. Wait until it is running, then choose Bind Project again, or destroy it.";
 
 /** The named refusal every call to a suspended machine's server, and every turn there, gets. */
 export const CLOUD_MACHINE_SUSPENDED_MESSAGE =
@@ -109,7 +116,7 @@ export type CloudMachinePrincipal =
   | "remote-device"
   | "agent"
   | "routine";
-export type CloudMachineAct = "create" | "describe" | "suspend" | "resume" | "destroy";
+export type CloudMachineAct = "create" | "find" | "describe" | "suspend" | "resume" | "destroy";
 
 type AdmittedCloudMachinePrincipal =
   | {
@@ -222,6 +229,16 @@ export class CloudMachineService {
       CLOUD_MACHINES_AGGREGATE,
     )) {
       this.#versions.set(String(aggregateId), aggregateVersion);
+    }
+    // No creation survives a restart, so its answer is lost: look for the machine instead.
+    for (const [machineId, machine] of this.#machines) {
+      if (machine.lifecycle !== "creating") continue;
+      this.#machines.set(machineId, {
+        ...machine,
+        lifecycle: "creation-uncertain",
+        detail:
+          "Octant stopped before the provider answered. A machine may exist in your cloud account; choose Check again.",
+      });
     }
   }
 
@@ -400,17 +417,19 @@ export class CloudMachineService {
         let answer;
         try {
           answer = await target.create({
+            requestId: machineId,
             name: requested.machine.name,
             recipe: requested.machine.recipe,
             credential,
             ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
           });
         } catch {
-          return this.#creationEnded(
+          return await this.#recoverLostCreation(
             machineId,
-            "uncertain",
-            "The provider did not answer. A machine may exist in your cloud account; check there before creating another.",
-            admitted.actor,
+            target,
+            credential,
+            "The provider did not finish answering. A machine may exist in your cloud account; choose Check again before creating another.",
+            admitted,
           );
         }
         if (answer.status === "refused") {
@@ -419,11 +438,12 @@ export class CloudMachineService {
         }
         const described = decodeCloudMachineDescription(answer.machine);
         if (described._tag === "None" || described.value.endpoint === undefined) {
-          return this.#creationEnded(
+          return await this.#recoverLostCreation(
             machineId,
-            "uncertain",
-            "The provider's answer could not be read. A machine may exist in your cloud account; check there.",
-            admitted.actor,
+            target,
+            credential,
+            "The provider's answer could not be read. A machine may exist in your cloud account; choose Check again.",
+            admitted,
           );
         }
         const created = {
@@ -465,6 +485,10 @@ export class CloudMachineService {
     if (this.#busy.has(input.machineId)) return refused("machine-busy");
     this.#busy.add(input.machineId);
     try {
+      if (machine.endpoint === undefined) {
+        const recovered = await this.#findAgain(machine, admitted);
+        if (recovered.kind === "refused") return recovered;
+      }
       return await this.#bind(input.machineId, admitted);
     } finally {
       this.#busy.delete(input.machineId);
@@ -610,7 +634,8 @@ export class CloudMachineService {
    * Asks the provider where a machine stands now and journals its answer.
    * This is how a machine left in between states (a suspend, resume or
    * destroy the provider accepted and finishes later) is reconciled; the
-   * same read runs before any act on such a machine.
+   * same read runs before any act on such a machine. A creation whose answer
+   * was lost is looked for by its request id, and bound when it is found ready.
    */
   async refresh(input: {
     readonly machineId: string;
@@ -618,6 +643,23 @@ export class CloudMachineService {
   }): Promise<CloudMachinesChange> {
     const admitted = this.#admit(input.principal);
     if (admitted === undefined) return refused("needs-person");
+    const unanswered = this.#machines.get(input.machineId);
+    if (unanswered?.lifecycle === "creating" || unanswered?.lifecycle === "creation-uncertain") {
+      if (this.#busy.has(input.machineId)) return refused("machine-busy");
+      this.#busy.add(input.machineId);
+      try {
+        const recovered = await this.#findAgain(unanswered, admitted);
+        if (
+          recovered.kind === "refused" ||
+          this.#machines.get(input.machineId)?.endpoint === undefined
+        ) {
+          return recovered;
+        }
+        return await this.#bind(input.machineId, admitted);
+      } finally {
+        this.#busy.delete(input.machineId);
+      }
+    }
     const ready = this.#ready(input.machineId);
     if (ready.kind === "refused") return ready;
     this.#busy.add(input.machineId);
@@ -722,6 +764,127 @@ export class CloudMachineService {
           : CLOUD_MACHINES_EVENT_NAMES.stateChanged;
       if (!this.#record(machineId, eventName, payload, admitted.actor))
         return refused("unavailable");
+    }
+    return { kind: "changed", machine: this.#machines.get(machineId) ?? machine };
+  }
+
+  /**
+   * Looks for the machine of a creation that got no usable answer, with the
+   * handle that creation still holds. Found, it is recorded so the person can
+   * destroy it even when it cannot be connected to; otherwise the creation
+   * stays uncertain, never refused: the provider may list it a moment later.
+   */
+  async #recoverLostCreation(
+    machineId: string,
+    target: CloudMachineTarget,
+    credential: CloudCredentialHandle,
+    detail: string,
+    admitted: AdmittedCloudMachinePrincipal,
+  ): Promise<CloudMachinesChange> {
+    const machine = this.#machines.get(machineId);
+    const result =
+      machine === undefined ? undefined : await this.#find(machine, target, credential);
+    if (machine === undefined || result?.status !== "accepted") {
+      return this.#creationEnded(machineId, "uncertain", detail, admitted.actor);
+    }
+    const recorded = this.#recordFound(machine, result.machine, admitted);
+    if (recorded.kind === "refused" || result.machine.endpoint === undefined) return recorded;
+    return this.#bind(machineId, admitted);
+  }
+
+  /** The person's own look for a machine whose creation or connection never finished. */
+  async #findAgain(
+    machine: CloudMachine,
+    admitted: AdmittedCloudMachinePrincipal,
+  ): Promise<CloudMachinesChange> {
+    const target = this.#target(machine.targetId);
+    if (target === undefined) return refused("target-not-offered");
+    const credential = await this.#options.credentialHandle({
+      reference: machine.credentialReference,
+      targetId: machine.targetId,
+      act: "find",
+    });
+    if (credential === undefined) return refused("credential-unavailable");
+    let result: CloudMachineActResult | undefined;
+    try {
+      result = await this.#find(machine, target, credential);
+    } finally {
+      this.#options.releaseCredentialHandle?.(credential);
+    }
+    if (result === undefined) return refused("provider-failed");
+    if (result.status === "refused") return refused("provider-refused", bounded(result.detail));
+    if (result.status === "accepted") {
+      const recorded = this.#recordFound(machine, result.machine, admitted);
+      return machine.lifecycle === "created" && result.machine.endpoint === undefined
+        ? refused("provider-failed", CONNECTION_PENDING_MESSAGE)
+        : recorded;
+    }
+    // A machine once recorded is only ever ended by describing it.
+    if (machine.lifecycle === "created") {
+      return refused(
+        "provider-failed",
+        "Your provider does not list this machine. Choose Refresh to check whether it still exists.",
+      );
+    }
+    if (this.#options.now() - Date.parse(machine.requestedAt) < CREATION_SETTLED_MS) {
+      return refused(
+        "provider-failed",
+        "Your provider lists no machine for this request yet. Check again in a few minutes.",
+      );
+    }
+    const machineId = String(machine.id);
+    void this.#options.sshKeys?.delete(machineId);
+    this.#creationEnded(
+      machineId,
+      "refused",
+      "Your provider has no machine for this request.",
+      admitted.actor,
+    );
+    return { kind: "changed", machine: this.#machines.get(machineId) ?? machine };
+  }
+
+  /** The provider's answer about a request's machine, or nothing when it gave none that decodes. */
+  async #find(
+    machine: CloudMachine,
+    target: CloudMachineTarget,
+    credential: CloudCredentialHandle,
+  ): Promise<CloudMachineActResult | undefined> {
+    try {
+      const sshPublicKey = await this.#options.sshKeys?.publicKey(String(machine.id));
+      const result = await target.find({
+        requestId: String(machine.id),
+        name: machine.name,
+        credential,
+        ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
+      });
+      if (result.status !== "accepted") return result;
+      const described = decodeCloudMachineDescription(result.machine);
+      if (described._tag === "None") return undefined;
+      // A recorded machine keeps its identity; another one is never put in its place.
+      if (
+        machine.providerMachineId !== undefined &&
+        machine.providerMachineId !== described.value.providerMachineId
+      ) {
+        return undefined;
+      }
+      return { status: "accepted", machine: described.value };
+    } catch {
+      return undefined;
+    }
+  }
+
+  #recordFound(
+    machine: CloudMachine,
+    found: CloudMachineDescription,
+    admitted: AdmittedCloudMachinePrincipal,
+  ): CloudMachinesChange {
+    const machineId = String(machine.id);
+    const payload = { machineId: machine.id, machine: found, observedAt: this.#options.clock() };
+    if (!this.#record(machineId, CLOUD_MACHINES_EVENT_NAMES.created, payload, admitted.actor)) {
+      return refused(
+        "unavailable",
+        "The machine was found but could not be recorded. Check your cloud account.",
+      );
     }
     return { kind: "changed", machine: this.#machines.get(machineId) ?? machine };
   }
@@ -948,8 +1111,9 @@ export class CloudMachineService {
     if (existing === undefined || machineId === undefined) return;
     if (eventName === CLOUD_MACHINES_EVENT_NAMES.created) {
       const created = decodeCreated(payload);
+      const { detail: _lost, ...known } = existing;
       this.#machines.set(machineId, {
-        ...existing,
+        ...known,
         lifecycle: "created",
         providerMachineId: created.machine.providerMachineId,
         state: created.machine.state,

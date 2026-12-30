@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { connectorPackageName } from "@octant/domain";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type {
   ExtensionCommand,
@@ -163,6 +164,73 @@ describe("ExtensionsSettingsView — Connectors surface", () => {
     expect(within(detail).getByRole("button", { name: "GitHub repositories" })).toBeVisible();
     expect(within(detail).getByRole("button", { name: "GitHub OAuth App" })).toBeVisible();
     expect(addUserMcpServer).not.toHaveBeenCalled();
+  });
+  it("passes 3-way Project overrides into installed Connector detail on the Connectors surface", async () => {
+    const user = userEvent.setup();
+    const projectId = "72000000-0000-4000-8000-00000000000a";
+    const base = installedSnapshot({
+      activation: baseActivation({ trusted: true, pluginDesired: true, componentDesired: true }),
+    });
+    const [pkg] = base.packages;
+    if (pkg === undefined) throw new Error("Expected a package");
+    const linearSnapshot: ExtensionSnapshot = {
+      ...base,
+      newThreadOffers: [extensionId as never],
+      packages: [
+        {
+          ...pkg,
+          slug: connectorPackageName("linear") as never,
+          displayName: "Linear",
+          addedInSettings: true as const,
+        },
+      ],
+    };
+    const listing = {
+      projects: [{ projectId, name: "Studio", type: "code" }],
+      pins: [],
+      overrides: [],
+    };
+    const projectPins = vi
+      .fn()
+      .mockResolvedValueOnce(listing)
+      .mockResolvedValueOnce({
+        ...listing,
+        overrides: [{ projectId, extensionId, mode: "suppress" }],
+      });
+    const connectorAccess = vi.fn(async () => ({
+      kind: "access" as const,
+      mode: "ask" as const,
+      revision: 1,
+      offeredInNewThreads: true,
+      needsConfirmation: false,
+    }));
+    render(
+      <ExtensionsSettingsView
+        client={{
+          ...client({ snapshot: linearSnapshot }),
+          projectPins,
+          connectorAccess,
+          toolGrantsAvailable: true,
+        }}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
+    const [linearButton] = await screen.findAllByRole("button", { name: "Linear" });
+    await user.click(linearButton!);
+    const dialog = await screen.findByRole("dialog", { name: "Linear" });
+    await within(dialog).findByRole("switch", { name: "Offer in every new thread" });
+    await user.click(within(dialog).getByText("Use in a Project"));
+    const group = await within(dialog).findByRole("group", { name: "Use in Studio" });
+    await user.click(within(group).getByRole("button", { name: "Only with @" }));
+    await waitFor(() =>
+      expect(projectPins).toHaveBeenLastCalledWith({
+        kind: "set-offer",
+        projectId,
+        extensionId,
+        mode: "suppress",
+      }),
+    );
   });
 });
 
@@ -349,8 +417,11 @@ describe("ExtensionsSettingsView — Skills surface", () => {
     } as unknown as ExtensionSnapshot;
     render(<ExtensionsSettingsView client={client({ snapshot })} scope={scope} surface="skills" />);
     fireEvent.click(await screen.findByRole("button", { name: "Show details for Writing helper" }));
-    expect(screen.getByText("On.")).toBeVisible();
+    expect(screen.getByText("Agents can use it when it fits what you ask.")).toBeVisible();
     expect(screen.getAllByText(/Bundled/)).toHaveLength(1);
+    expect(screen.getByText("Comes with Octant")).toBeInTheDocument();
+    expect(screen.queryByText("Reviewed by you")).not.toBeInTheDocument();
+    expect(screen.queryByText("Trusted by you")).not.toBeInTheDocument();
   });
 
   it("keeps enabling disabled while runtime cleanup is pending, but allows disabling desired-on skills", async () => {
