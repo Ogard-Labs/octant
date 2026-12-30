@@ -25,7 +25,7 @@ import {
   publicFrontOrigin,
   readPublicFronts,
 } from "@octant/domain";
-import type { HubStatePort, PublicEntranceState } from "./hubStateStore";
+import { holdsGroup, type HubStatePort, type PublicEntranceState } from "./hubStateStore";
 import {
   startPublicEntrance,
   type PublicEntrance,
@@ -178,16 +178,13 @@ export class PublicEntranceService {
   #role(): PublicEntranceHostRole {
     const state = this.#options.state.load();
     const owner = state.publicEntrance?.localHostId;
-    if (owner)
-      return !state.link && !state.hub && owner === this.#options.hostId?.() ? "local" : "none";
+    if (owner) return !holdsGroup(state) && owner === this.#options.hostId?.() ? "local" : "none";
     // Losing a membership must never reopen a previous listener or expose retained copies.
     if (
       this.#options.hostId &&
-      !state.link &&
-      !state.hub &&
+      !holdsGroup(state) &&
       !state.publicEntrance?.enabled &&
       !state.webhookHub &&
-      !state.webhooks &&
       !state.visitorHub &&
       !state.visitors &&
       !state.relayHub &&
@@ -439,7 +436,12 @@ export class PublicEntranceService {
     const role = this.#role();
     const open = !this.#closed && saved?.enabled === true && !paused && role !== "none";
     if (saved?.funnel === undefined) this.#funnelOffOwed = false;
-    if (!open && saved?.funnel !== undefined && (paused || role === "none")) {
+    // The end of a group closes the entrance and leaves its front to be turned off here.
+    if (
+      !open &&
+      saved?.funnel !== undefined &&
+      (paused || role === "none" || saved.enabled !== true)
+    ) {
       this.#funnelOffOwed = true;
     }
     if (

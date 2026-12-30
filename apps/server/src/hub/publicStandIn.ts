@@ -21,7 +21,7 @@ import { authorizeHubRequest } from "@octant/domain";
 import { listenerPinFromDigest, publicKeyFingerprint } from "./hubCrypto";
 import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
-import type { HubLinkState, HubState, HubStatePort } from "./hubStateStore";
+import { holdsGroup, type HubLinkState, type HubState, type HubStatePort } from "./hubStateStore";
 import { memberOrigin } from "./memberOrigin";
 import type { HubTransport } from "./pinnedHubTransport";
 import { hubSignedAnchor } from "./spokeLinkService";
@@ -32,7 +32,7 @@ export function localPublicHost(
   identity?: () => HubHostIdentity,
 ): string | undefined {
   const entrance = state.publicEntrance;
-  if (!entrance?.enabled || !entrance.localHostId || state.hub || state.link) return;
+  if (!entrance?.enabled || !entrance.localHostId || holdsGroup(state)) return;
   if (identity && String(identity().hostId) !== entrance.localHostId) return;
   return entrance.localHostId;
 }

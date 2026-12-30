@@ -9,7 +9,7 @@ import { hubAdministrationOf, type OctantHostBridge } from "../shell/hostBridge"
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { OctantToast } from "../ui/base/OctantToast";
 import { useSettingsDisplay } from "../privacy/displayMask";
-import { describeNoticeToast, useChangeNotices } from "./changeNoticeState";
+import { describeGroupEnded, describeNoticeToast, useChangeNotices } from "./changeNoticeState";
 import type { RestartNoticeThread } from "./hostRestartNotice";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { useHostMemoryNotice, type HostMemoryStatusSource } from "./useHostMemoryNotice";
@@ -82,9 +82,11 @@ export function HostNoticeToasts(props: {
         <OctantToast
           action={{ label: "Review", onSelect: props.onReview }}
           detail={
-            newest.kind === "provider-key-replaced"
-              ? "Revoke who did it in Settings › Computers & devices. A replaced key has no Undo."
-              : "Undo it or revoke who did it in Settings › Computers & devices."
+            newest.kind === "group-ended"
+              ? describeGroupEnded(newest, display.enabled)
+              : newest.kind === "provider-key-replaced"
+                ? "Revoke who did it in Settings › Computers & devices. A replaced key has no Undo."
+                : "Undo it or revoke who did it in Settings › Computers & devices."
           }
           key={newest.noticeId}
           onDismiss={() => void act("dismiss", newest.noticeId)}

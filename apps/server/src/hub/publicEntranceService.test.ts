@@ -537,4 +537,22 @@ describe("the tailnet name Funnel serves", () => {
     expect(calls).toEqual([]);
     expect(service.funnelName()).toBeUndefined();
   });
+
+  it("turns off the front an ended group left on, and opens again only when the person asks", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const { service, state, calls } = setup({ role: "none", hostId });
+    state.save({
+      publicEntrance: { enabled: false, port: 4_481, funnel: { port: 443 } },
+      webhooks: { endpoints: [], deliveries: [], claimed: [], log: [], unpublished: true },
+    });
+
+    await service.reconcile();
+
+    expect(calls.some((call) => call[0] === "funnel" && call.at(-1) === "off")).toBe(true);
+    expect(state.load().publicEntrance).toEqual({ enabled: false, port: 4_481 });
+    expect(service.status()).toMatchObject({ enabled: false, listening: false, role: "local" });
+
+    expect(await service.setEnabled(true, WINDOW)).toEqual({ status: "changed", enabled: true });
+    expect(state.load().publicEntrance?.localHostId).toBe(hostId);
+  });
 });

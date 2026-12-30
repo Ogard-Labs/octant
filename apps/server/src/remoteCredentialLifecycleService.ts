@@ -46,6 +46,9 @@ export const HUB_ACT_WITHDRAWN_REASON = "hub-act-withdrawn";
  */
 export const HUB_OWNER_STANDING_ENDED_REASON = "hub-owner-standing-ended";
 
+/** Why a device a group of computers let in was revoked: the group ended on this computer. */
+export const GROUP_ENDED_REASON = "group-ended";
+
 export type RemoteCredentialLifecycleErrorCategory = "invalid" | "not-found" | "conflict";
 
 export class RemoteCredentialLifecycleError extends Error {

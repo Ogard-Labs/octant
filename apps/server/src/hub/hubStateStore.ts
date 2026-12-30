@@ -895,6 +895,22 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Whether a group of computers is still in the state. The person's own push
+ * choice is all a computer that was never a hub keeps in the hub's block.
+ */
+export function holdsGroup(state: HubState): boolean {
+  if (state.link !== undefined) return true;
+  if (state.hub === undefined) return false;
+  const { enabled, members, joinTickets, directPush: _ownChoice, ...rest } = state.hub;
+  return (
+    enabled ||
+    members.length > 0 ||
+    joinTickets.length > 0 ||
+    Object.values(rest).some((value) => value !== undefined)
+  );
+}
+
 export interface HubStatePort {
   readonly load: () => HubState;
   readonly save: (state: HubState) => void;

@@ -95,14 +95,35 @@ export const AccessActivityList = Schema.Struct({
 });
 export type AccessActivityList = typeof AccessActivityList.Type;
 
-/** Who a notice names: only a paired device or an agent grant raises one. */
+/** Who a change names: only a paired device or an agent grant raises one. */
 export const ChangeNoticeActor = Schema.Union([
   AccessChangeActor.members[2],
   AccessChangeActor.members[3],
 ]);
 export type ChangeNoticeActor = typeof ChangeNoticeActor.Type;
 
-export const ChangeNotice = Schema.Union([
+/**
+ * This computer ended the group of computers it was still in, at its first
+ * start with a version that has no groups. Journaled once with the devices
+ * that had access only through the group, so the person is told which went.
+ */
+export const GROUP_ENDED = "remote.group-ended@1";
+export const GROUP_ENDED_AGGREGATE_TYPE = "remote-group";
+export const GroupEndedDevice = Schema.Struct({ deviceId: GuidString, label });
+export type GroupEndedDevice = typeof GroupEndedDevice.Type;
+export const GroupEnded = Schema.Struct({
+  endedAt: Schema.String,
+  /** A digest of the group state that was dropped, so a start after a crash does not record it twice. */
+  stateDigest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+  devices: Schema.Array(GroupEndedDevice).check(Schema.isMaxLength(1_024)),
+  /** The public entrance was on for the group and is off now. */
+  entranceClosed: Schema.Boolean,
+});
+export type GroupEnded = typeof GroupEnded.Type;
+export const decodeGroupEnded = Schema.decodeUnknownSync(GroupEnded, STRICT_DECODE_OPTIONS);
+
+/** A change one of the person's devices or agents made, which names who did it. */
+export const ActorChangeNotice = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("thread-level-raised"),
     noticeId: GuidString,
@@ -135,6 +156,24 @@ export const ChangeNotice = Schema.Union([
     ),
   }),
 ]);
+export type ActorChangeNotice = typeof ActorChangeNotice.Type;
+
+/**
+ * The group this computer was in has ended. Given only to a window on this
+ * computer: an older phone reads the list strictly and knows no such notice.
+ */
+export const GroupEndedNotice = Schema.Struct({
+  kind: Schema.Literal("group-ended"),
+  noticeId: GuidString,
+  at: Schema.String,
+  /** The first devices that lost their access, by name; `deviceCount` counts them all. */
+  devices: Schema.Array(label).check(Schema.isMaxLength(20)),
+  deviceCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  entranceClosed: Schema.Boolean,
+});
+export type GroupEndedNotice = typeof GroupEndedNotice.Type;
+
+export const ChangeNotice = Schema.Union([...ActorChangeNotice.members, GroupEndedNotice]);
 export type ChangeNotice = typeof ChangeNotice.Type;
 
 export const ChangeNoticeList = Schema.Struct({

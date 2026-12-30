@@ -340,6 +340,19 @@ export function readDeviceApprovedByPerson(
   return rows.length > 0 && rows.every((row) => isPersonApproval(row.reasonCode));
 }
 
+/** Every device a group's member list introduced, whether or not it still stands. */
+export function readIntroducedDeviceIds(connection: SqliteConnection): ReadonlyArray<string> {
+  return (
+    connection
+      .prepare(
+        `SELECT DISTINCT device_id AS deviceId FROM remote_security_audit_projection
+         WHERE event_kind = 'device-approved' AND reason_code = 'hub-introduced'
+           AND device_id IS NOT NULL`,
+      )
+      .all() as ReadonlyArray<{ readonly deviceId: string }>
+  ).map((row) => row.deviceId);
+}
+
 /** A phone choosing a move or opening a location must be the person's own direct pairing. */
 export function readFullDirectDevices(connection: SqliteConnection) {
   if (readRemoteAccessPaused(connection)) return [];

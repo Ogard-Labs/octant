@@ -228,6 +228,7 @@ import { OwnerApprovalAnswerUnlock } from "../hub/ownerApprovalAnswerUnlock";
 import { createHubMembershipJournal } from "../hub/hubMembershipJournal";
 import { FailoverService } from "../hub/failoverService";
 import { HubService, type HubPairingPort } from "../hub/hubService";
+import { endLeftoverGroup } from "../hub/groupWithdrawal";
 import { createHubStateStore, type HubLinkState } from "../hub/hubStateStore";
 import { createPinnedHubTransport } from "../hub/pinnedHubTransport";
 import { PushService } from "../hub/pushService";
@@ -940,6 +941,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const gateway = createRemoteGateway({
         ...services,
         ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
+        refusesDevice: groupWithdrawal.refuses,
         listenerKeyTransition: () => listenerCertificates.transition(),
         refreshRoutes: () => privateListenerController.refreshRoutes(),
         productDispatch: services.productDispatch ?? authenticatedProductDispatch,
@@ -1054,6 +1056,20 @@ export function wireRemote(deps: RemoteDependencies) {
     connection: persistence.connection,
     hostId: () => String(resolveHubIdentity().hostId),
     localActorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    now: Date.now,
+  });
+  // Before any listener opens or a service below reads the state: a computer
+  // still in a group from before groups were removed ends it here.
+  const groupWithdrawal = endLeftoverGroup({
+    state: hubStateStore,
+    connection: persistence.connection,
+    journal: persistence.journal,
+    dataDirectory: providerDataDirectory,
+    pushTokens: pushNotificationTokenStore,
+    dropAlert: (deviceId) => void pairedDeviceAlerts.dropDevice(deviceId),
+    hostId: () => String(resolveHubIdentity().hostId),
+    actorId: OCTANT_LOCAL_ACTOR_ID,
     uuid: randomUUID,
     now: Date.now,
   });

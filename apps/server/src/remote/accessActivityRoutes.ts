@@ -153,6 +153,9 @@ export function createAccessActivityRouteHandler(dependencies: AccessActivityRou
     if (record === undefined) {
       return refuse(404, "That notice is gone or was already handled.", origin);
     }
+    if (record.notice.kind === "group-ended" && path !== CHANGE_NOTICE_ACTION_PATHS.dismiss) {
+      return refuse(409, "That the group ended cannot be undone.", origin);
+    }
     if (
       viewer.deviceId === undefined &&
       (path === CHANGE_NOTICE_ACTION_PATHS.revoke ||
@@ -239,6 +242,7 @@ export function createAccessActivityRouteHandler(dependencies: AccessActivityRou
 
   async function undo(record: ChangeNoticeRecord, viewer: Viewer): Promise<Outcome> {
     const notice = record.notice;
+    if (notice.kind === "group-ended") return refused("That the group ended cannot be undone.");
     if (notice.kind !== "thread-level-raised") {
       if (notice.kind === "provider-key-replaced") {
         return refused(
@@ -287,6 +291,9 @@ export function createAccessActivityRouteHandler(dependencies: AccessActivityRou
   }
 
   function revoke(record: ChangeNoticeRecord, viewer: Viewer): Outcome {
+    if (record.notice.kind === "group-ended") {
+      return refused("The devices the group let in have already lost their access.");
+    }
     const actor = record.notice.actor;
     return actor.kind === "agent"
       ? dependencies.endAgentGrant(actor.grantId, viewer.actor)

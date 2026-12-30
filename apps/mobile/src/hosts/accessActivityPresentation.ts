@@ -1,7 +1,7 @@
 import type {
   AccessActivityEntry,
   AccessChangeActor,
-  ChangeNotice,
+  ActorChangeNotice,
 } from "@octant/contracts/access-activity";
 import { DEVICE_ACCESS_LEVEL_LABELS } from "@octant/contracts/remote-access";
 import { accessLevelName } from "@octant/domain/access-level-names";
@@ -54,7 +54,7 @@ export function accessActorPhrase(actor: AccessChangeActor): string {
 }
 
 /** One line naming who changed what. */
-export function describeChangeNotice(notice: ChangeNotice): string {
+export function describeChangeNotice(notice: ActorChangeNotice): string {
   const who =
     notice.actor.kind === "agent" ? t`The agent ${notice.actor.name}` : notice.actor.label;
   if (notice.kind === "thread-level-raised") {
@@ -79,7 +79,7 @@ export interface ChangeNoticeActions {
   readonly revokeConfirmLabel: string;
 }
 
-export function changeNoticeActions(notice: ChangeNotice): ChangeNoticeActions {
+export function changeNoticeActions(notice: ActorChangeNotice): ChangeNoticeActions {
   const agent = notice.actor.kind === "agent";
   const name = notice.actor.kind === "agent" ? notice.actor.name : notice.actor.label;
   // A key added with no key id named may no longer be the provider's newest;

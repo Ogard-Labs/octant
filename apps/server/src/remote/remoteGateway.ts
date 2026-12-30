@@ -162,6 +162,11 @@ export interface RemoteGatewayServices {
    * host honors as its person. Asked at each request; absent, none is.
    */
   readonly ownerDeviceActsAsPerson?: (deviceId: string) => boolean;
+  /**
+   * Whether a device is turned away although it is still registered: one an
+   * ended group let in, whose revoke could not be written yet.
+   */
+  readonly refusesDevice?: (deviceId: string) => boolean;
   /** How long a device paired now stays paired; the host setting, 30 days when absent. */
   readonly registrationLifetime?: () => PairedDeviceLifetime;
   /** Told once when a person approves a device pairing directly, so every connected device hears of it. */
@@ -779,6 +784,7 @@ function assembleServices(
   const proof = new RemoteRequestProofService(options.connection, {
     now,
     resolveNegotiation: (input) => protocol.resolveNegotiation(input),
+    ...(options.refusesDevice === undefined ? {} : { refusesDevice: options.refusesDevice }),
     // A device registered on the primary signs in and makes requests on any
     // address the host serves now.
     servedOrigins: () => ({ primary: identity.origin, origins: servedRef.origins() }),
