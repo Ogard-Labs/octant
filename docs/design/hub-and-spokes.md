@@ -2027,10 +2027,10 @@ is needed ([decision H36](#decisions)). It serves its own devices only.
 - **How it is built.** The device answers the entrance's challenge with
   `octant/relay/v1|<challenge>|<host>|<hub>` signed by its device key, where both ids
   name this computer. The entrance admits it only if the person allowed that key,
-  then opens a WebSocket on the computer's own listener at
-  `/api/hub/relay/<fingerprint>` over the pinned private transport. The listener
-  checks the allowance and the pause again, and serves the bytes
-  with its own certificate through the same remote boundary, with
+  then opens a tunnel to the remote boundary inside the same process, with no
+  route of its own on the private listener. The switch, the allowance and the
+  pause are checked again there, and the bytes are served
+  with the computer's own certificate through the same remote boundary, with
   each relayed device on its own admission key. A relayed request reaches
   only the routes a paired device uses with its session: the signed hello,
   negotiation and device sign-in, then the authenticated product routes.

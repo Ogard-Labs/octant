@@ -518,10 +518,8 @@ export const HubPublicOrigin = Schema.String.check(
 export type HubPublicOrigin = typeof HubPublicOrigin.Type;
 
 /**
- * The hub's answer to a spoke's grant list. The acting hub names its public
- * origin while visitor links and its entrance are on and it knows that
- * address, so it reaches each spoke over the pinned, signed hub link and never
- * through the public entrance.
+ * The entrance's answer to the list of visitor links. It names its public
+ * origin while visitor links and the entrance are on and that address is known.
  */
 export const HubVisitorGrantsReceipt = Schema.Struct({
   status: Schema.Literal("recorded"),
@@ -716,10 +714,9 @@ export type RelayAddress = typeof RelayAddress.Type;
 export const decodeRelayAddress = Schema.decodeUnknownSync(RelayAddress, STRICT_DECODE_OPTIONS);
 
 /**
- * The hub's answer to a host's device list. The hub names its relay address
- * while its relay switch is on and it knows its own public address, so the
- * address reaches each host over the pinned, signed hub link and never through
- * the public entrance.
+ * The entrance's answer to the list of devices it may relay. It names its relay
+ * address while the relay switch is on and its public address is known. A device
+ * learns that address on the private network, never through the entrance.
  */
 export const HubRelayDevicesReceipt = Schema.Struct({
   status: Schema.Literal("recorded"),
