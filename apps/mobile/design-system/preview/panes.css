@@ -331,6 +331,20 @@
 .dock .transcript {
   margin-top: auto;
 }
+/* What scrolls fades out under the page's own line, and over the message box,
+   so no text shows behind the box or below it. */
+.page > .scroll {
+  mask: linear-gradient(transparent, #000 10px);
+}
+.page.dock > .scroll {
+  --end: calc(100% - var(--clear));
+  mask: linear-gradient(
+    transparent,
+    #000 10px,
+    #000 var(--end),
+    transparent calc(var(--end) + 14px)
+  );
+}
 
 /* ---------- side panes ---------- */
 
