@@ -501,9 +501,10 @@ then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before some commands."), the
 gated call in a well when the runtime named what that call runs, folded after
-three lines behind Show all. The head names the tool and the start of the call,
-at most 120 characters of it, and the well holds the call whole, as the host
-worded it ([What an approval names](approvals.md#pending-requests-and-turn-decisions)).
+three lines behind Show all. The head asks in words ("Run this command?") and the
+well holds the call whole, as the host worded it. The folded line, a list and a
+notification have no well, so they name the tool and the start of the call, at
+most 120 characters of it ([What an approval names](approvals.md#pending-requests-and-turn-decisions)).
 An ask whose words name no call shows the line of the call's own row instead
 (its command line or the file's checkout-relative path, redacted and bounded to
 one line by the host and journaled on the row apart from its progress text). Deny comes first, followed by the available secondary choices, then

@@ -3375,9 +3375,18 @@ describe("FolderWorkspace", () => {
       action: "Bash",
       asks: "Bash outside the sandbox · git push",
       heading: "Decline this command",
+      question: "Run this command outside the sandbox?",
+      call: "git push",
     },
-    { action: "Edit", asks: "Edit · notes.md", heading: "Decline this request" },
-  ])("heads the declining step of $action as “$heading”", async ({ action, asks, heading }) => {
+    {
+      action: "Edit",
+      asks: "Edit · notes.md",
+      heading: "Decline this request",
+      question: "Change this file?",
+      call: "notes.md",
+    },
+  ])("heads the declining step of $action as “$heading”", async (ask) => {
+    const { action, asks, heading, question, call } = ask;
     const user = userEvent.setup();
     const request = {
       requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
@@ -3402,7 +3411,8 @@ describe("FolderWorkspace", () => {
     await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
     const card = within(screen.getByRole("group", { name: "Provider approval" }));
     expect(card.getByText(heading)).toBeVisible();
-    expect(card.getByText(asks)).toBeVisible();
+    expect(card.getByText(question)).toBeVisible();
+    expect(card.getAllByText(call)).toHaveLength(1);
   });
 
   describe("a message sent now while approvals wait", () => {

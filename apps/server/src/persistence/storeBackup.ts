@@ -385,25 +385,42 @@ const BACKUP_FILE =
  * The path stays here: what is said about it crosses to clients.
  */
 export function newestStoreBackup(dataDirectory: string): HostControlStatus["lastBackup"] {
-  let newest: { readonly time: number; readonly byteLength: number } | undefined;
-  try {
-    for (const name of readdirSync(dataDirectory)) {
-      if (!BACKUP_FILE.test(name)) continue;
-      const file = statSync(join(dataDirectory, name), { throwIfNoEntry: false });
-      if (file?.isFile() !== true) continue;
-      if (newest === undefined || file.mtimeMs > newest.time) {
-        newest = { time: file.mtimeMs, byteLength: file.size };
-      }
-    }
-  } catch {
-    return undefined;
-  }
+  const newest = newestBackupFile(dataDirectory);
   return newest === undefined
     ? undefined
     : {
         at: decodeUtcTimestamp(new Date(newest.time).toISOString()),
         byteLength: newest.byteLength,
       };
+}
+
+/**
+ * The backup a restore puts back: the newest finished one, whichever name it
+ * was given, which is the one Settings and the status speak of.
+ */
+export function newestStoreBackupPath(dataDirectory: string): string | undefined {
+  return newestBackupFile(dataDirectory)?.path;
+}
+
+function newestBackupFile(
+  dataDirectory: string,
+): { readonly path: string; readonly time: number; readonly byteLength: number } | undefined {
+  let newest:
+    | { readonly path: string; readonly time: number; readonly byteLength: number }
+    | undefined;
+  try {
+    for (const name of readdirSync(dataDirectory)) {
+      if (!BACKUP_FILE.test(name)) continue;
+      const file = statSync(join(dataDirectory, name), { throwIfNoEntry: false });
+      if (file?.isFile() !== true) continue;
+      if (newest === undefined || file.mtimeMs > newest.time) {
+        newest = { path: join(dataDirectory, name), time: file.mtimeMs, byteLength: file.size };
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return newest;
 }
 
 function byteLength(path: string): number {

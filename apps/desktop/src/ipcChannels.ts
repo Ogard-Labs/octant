@@ -62,6 +62,8 @@ export const DESKTOP_IPC_CHANNELS = {
   dataFolderCancelMove: "octant:data-folder:cancel-move",
   dataFolderTrashPrevious: "octant:data-folder:trash-previous",
   revealDataFolder: "octant:data-folder:reveal",
+  backupRestoreState: "octant:backup-restore:state",
+  backupRestore: "octant:backup-restore:run",
   keepAwakeStatus: "octant:keep-awake:status",
   keepAwakeRefresh: "octant:keep-awake:refresh",
   computerUseStatus: "octant:computer-use:status",

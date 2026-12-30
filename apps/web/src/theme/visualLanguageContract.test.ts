@@ -990,6 +990,11 @@ describe("the public-block visual language", () => {
     const tail = block(cards, ".ask-card__tail");
     expect(tail).toContain("padding: 0 var(--oct-space-4) var(--oct-space-4);");
     expect(tail).not.toMatch(/border|background/);
+    // A slot whose section has nothing to say takes no room either (maintainer
+    // decision, 2026-12-30): it left an empty strip under the answers.
+    expect(cards.replace(/\/\*[^]*?\*\//g, "").replace(/\s+/g, " ")).toContain(
+      ".ask-card__tail > :not(:has(> * > *)), .ask-card__tail:not(:has(> * > * > *)) { display: none; }",
+    );
     expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
       'element.className = "ask-card__tail";',
     );

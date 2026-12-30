@@ -70,6 +70,9 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   dataFolderCancelMove: "octant-only",
   dataFolderTrashPrevious: "octant-only",
   revealDataFolder: "octant-only",
+  // Only the app that owns the host can stop it to put a backup back.
+  backupRestoreState: "octant-only",
+  backupRestore: "octant-only",
   // Sleep prevention belongs to the app that owns the host.
   keepAwakeStatus: "octant-only",
   keepAwakeRefresh: "octant-only",

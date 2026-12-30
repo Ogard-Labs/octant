@@ -3920,7 +3920,12 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   parts on its own surface without request navigation.
 - **Head.** The first line is the question itself, 16px from the card's
   edges: the kind's 16px glyph, 8px, then the question at 16px in the
-  strong ink. The glyph is the card's only colour, the held amber on a
+  strong ink. Where the well under it holds the call, the question is words
+  alone ("Run this command?", "Change this file?", "Run this command outside
+  the sandbox?") and never the call again (maintainer decision, 2026-12-30: the
+  same command stood on the card twice). An agent's own title for the call
+  stays, since it says more. The folded line has no well, so it still names the
+  call. The glyph is the card's only colour, the held amber on a
   Permission (shield) and the accent on a Question (question mark), Input (speech
   bubble), Sign-in (key) and Proposal (sparkles); the kind's name is read by a screen
   reader and is not drawn, since the question says it. When several requests wait, put **Previous request**
@@ -3946,7 +3951,9 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Tail.** In a thread, the composer lends the shown card its note field
   (a running lead's notes) and the message queue's folded line: they are the
   card's last rows under the answers, 16px apart from them and 8px apart from
-  each other, and leave with the card (maintainer decision, 2026-12-18: card,
+  each other, and leave with the card. A row with nothing to say takes no room,
+  and with none there is no tail (maintainer decision, 2026-12-30: a lead with
+  no notes left an empty strip under the answers) (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
   thread; now there are two). The queue with no card is
   [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
@@ -3985,7 +3992,10 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Question card** (maintainer request, 2026-11-29). Compact, so a set of
   questions does not fill the window. The title names the set; beside it, a
   set shown one at a time reads "Question 2 of 3" (so it is not read as the
-  card's place) and a set shown all at once how many are answered. A
+  card's place) and a set shown all at once how many are answered. Shown all
+  at once, every question also starts with its own place ("1 of 2"), before its
+  short header, since the next one can lie below the edge the list scrolls at
+  (maintainer decision, 2026-12-30). A
   question's short header and a limit on its choices are the UI face at the
   detail size in the secondary ink, never the code face; its prompt is the
   primary ink at 500. Each option is one row with a 10px corner and 8px inside it: the number key that picks it on a 20px tile, the words at the row label size,

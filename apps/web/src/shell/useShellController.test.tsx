@@ -3206,6 +3206,49 @@ describe("useShellController", () => {
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(String(original.paneId));
   });
 
+  it("puts the panes a reset replaced back, and refuses once something else is open there", async () => {
+    const server = statefulClient();
+    const thread = (n: number) => decodeThreadId(`00000000-0000-4000-8000-00000000088${n}`);
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => result.current.openThread("code", { id: thread(1), title: "First" }));
+    const left = firstPane(result.current.workspace!.layouts.code);
+    await act(async () => result.current.splitPane(left.paneId, "vertical"));
+    await act(async () => result.current.openThread("code", { id: thread(2), title: "Second" }));
+    const before = result.current.workspace!;
+
+    // Nothing was reset yet, so there is nothing to put back.
+    let undone = true;
+    await act(async () => {
+      undone = await result.current.undoLayoutReset();
+    });
+    expect(undone).toBe(false);
+    expect(result.current.workspace!.layouts.code).toEqual(before.layouts.code);
+
+    await act(async () => result.current.resetActiveLayout());
+    // Reset again on the start pane it left keeps the first one's panes to undo.
+    await act(async () => result.current.resetActiveLayout());
+    expect(result.current.workspace!.layouts.code.kind).toBe("pane");
+    await act(async () => {
+      undone = await result.current.undoLayoutReset();
+    });
+    expect(undone).toBe(true);
+    expect(result.current.workspace!.layouts.code).toEqual(before.layouts.code);
+    expect(result.current.workspace!.activePaneIds.code).toEqual(before.activePaneIds.code);
+    expect(result.current.announcement).toBe("Pane layout put back.");
+
+    await act(async () => result.current.resetActiveLayout());
+    await act(async () => result.current.openThread("code", { id: thread(3), title: "Third" }));
+    const later = result.current.workspace!.layouts.code;
+    await act(async () => {
+      undone = await result.current.undoLayoutReset();
+    });
+    expect(undone).toBe(false);
+    expect(result.current.workspace!.layouts.code).toEqual(later);
+  });
+
   it("makes a clicked pane the one the window is about without journaling no-ops", async () => {
     const server = statefulClient();
     const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");

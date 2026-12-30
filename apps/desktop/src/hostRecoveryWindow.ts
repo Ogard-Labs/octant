@@ -96,7 +96,7 @@ export async function showHostRecovery(options: {
           return;
         }
         await render({ busy: true });
-        const outcome = await runMaintenance({ ...options, action });
+        const outcome = await runHostMaintenance({ ...options, action });
         if (outcome.status === "repaired") screen = { ...screen, actions: ["retry", "quit"] };
         busy = false;
         await render({ outcome });
@@ -161,7 +161,8 @@ async function confirmRestore(parent: BrowserWindow): Promise<boolean> {
   return answer.response === 1;
 }
 
-async function runMaintenance(options: {
+/** Runs one offline repair on a stopped host's store, and says what it did. */
+export async function runHostMaintenance(options: {
   readonly packaged: boolean;
   readonly root: string;
   readonly execPath: string;

@@ -29,6 +29,8 @@ import type {
   AttentionNotificationRequest,
   BackgroundHostChange,
   BackgroundHostState,
+  BackupRestoreOutcome,
+  BackupRestoreState,
   BoundProjectType,
   DataFolderChoice,
   DataFolderMoveStart,
@@ -99,6 +101,8 @@ export type {
   AttentionNotificationRequest,
   BackgroundHostChange,
   BackgroundHostState,
+  BackupRestoreOutcome,
+  BackupRestoreState,
   DataFolderChoice,
   DataFolderMoveStart,
   DataFolderRefusal,
@@ -784,6 +788,10 @@ export interface OctantHostBridge
   readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
   /** Moves the folder the last move copied from to the Trash. */
   readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
+  /** Whether Settings can put a backup back on this computer; absent on a client of another host. */
+  readonly readBackupRestore?: () => Promise<BackupRestoreState>;
+  /** Stops the host, puts the newest backup back and starts the host again; every window reloads. */
+  readonly restoreBackup?: () => Promise<BackupRestoreOutcome>;
   /**
    * Shows the data folder in Finder; macOS only. It takes no folder: the
    * desktop main process shows the one it runs on.

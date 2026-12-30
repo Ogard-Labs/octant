@@ -539,8 +539,18 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                 key={question.id}
               >
                 <legend className={titleIsQuestion || paged ? "visually-hidden" : undefined}>
-                  {question.header === undefined ? null : (
-                    <span className="questionnaire__header">{question.header}</span>
+                  {/* The next question can lie below the edge the list scrolls at,
+                      so each one says how many there are. The title and the
+                      group's own words say it aloud. */}
+                  {question.header === undefined && questions.length === 1 ? null : (
+                    <span className="questionnaire__header">
+                      {questions.length === 1 ? null : (
+                        <span aria-hidden="true" className="questionnaire__place">
+                          {`${index + 1} of ${questions.length}`}
+                        </span>
+                      )}
+                      {question.header}
+                    </span>
                   )}{" "}
                   <span className="questionnaire__prompt">{question.prompt}</span>
                 </legend>
