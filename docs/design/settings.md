@@ -1534,8 +1534,11 @@ two fields opens in `SettingsFormDialog` instead. Stacked under the row or
 running the card's width, these forms read as a page of their own dropped into
 a list of rows. Keybindings have their own
 destination. A **Shortcuts** row leads it with a search field in its control
-slot, and each area (App, Composer, Code, Review, Terminal) is a
-section of its own, the page's **On this page** links. The search filters by what a shortcut
+slot, and each area (App, Threads, Composer, Files, Review, Terminal) is a
+section of its own, the page's **On this page** links. Rows of one subject
+stand together (the panels, then Zen), not in the order the actions were added,
+and the first row that names a part of Octant says what it is in one line under
+its name (Navigator, Zen, a Zen space, a coordinator). The search filters by what a shortcut
 does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
 (Mod+Shift+P); each chord is drawn in full ink with one spelling per key on
 every page (⌘⌥↓), since the key is the thing a person reads the list for, on the
@@ -1544,12 +1547,13 @@ fill around it drew a box in a box; an
 action with no chord reads **Not set** as words in the meta ink, and neither has
 the button's fill until the pointer is on it, since drawn as a keycap it read as a key
 named "Not set". While a row records, its button is outlined and reads
-**Press the keys, or Esc to cancel**, and the line about a shared or refused
+**Press the keys, Delete to clear or Esc to cancel**, and the line about a shared or refused
 chord stands under the row, so the key stays on the rows' control edge. Both
 rows of a shared chord say it: the one that loses names the holder, and the one
 that keeps the keys names what will not run. Open thread 1 to 9 is one row, **Open thread 1 to 9**, whose
 shortcut is one chord with the digit left open; nine rows of one sentence buried
-the App area. A **Changed** filter beside the search shows only what differs from
+the list. A cleared shortcut reads **Not set**, stays off its default until
+**Reset**, and is an empty chord in the JSON. A **Changed** filter beside the search shows only what differs from
 the defaults, and **Reset all** stands beside it, off until something does; it acts at
 once and offers **Undo** in the window's notice ("Shortcuts reset"), which puts
 the person's own shortcuts back. A search with no match keeps

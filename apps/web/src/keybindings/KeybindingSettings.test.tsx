@@ -224,7 +224,7 @@ describe("KeybindingSettings", () => {
 
     const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
     await user.click(zen);
-    expect(zen).toHaveTextContent("Press the keys, or Esc to cancel");
+    expect(zen).toHaveTextContent("Press the keys, Delete to clear or Esc to cancel");
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
@@ -346,6 +346,26 @@ describe("KeybindingSettings", () => {
     }
   });
 
+  it("clears a shortcut with the delete key alone, and Reset brings its default back", async () => {
+    const user = userEvent.setup();
+    const { hook, rerender } = renderSettings(memoryStore());
+
+    const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
+    await user.click(zen);
+    fireEvent.keyDown(zen, { key: "Backspace" });
+
+    expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "" });
+    expect(hook.result.current.keybindings.bindings.has("zen-mode")).toBe(false);
+    expect(hook.result.current.keybindings.rejected).toEqual([]);
+    rerender();
+    expect(zen).toHaveTextContent("Not set");
+
+    await user.click(
+      screen.getByRole("button", { name: "Reset Toggle Zen desk to its default shortcut" }),
+    );
+    expect(hook.result.current.keybindings.bindings.has("zen-mode")).toBe(true);
+  });
+
   it("lists the terminal's way out and records it as a modified Escape", async () => {
     const user = userEvent.setup();
     const { hook } = renderSettings(memoryStore());
@@ -359,7 +379,7 @@ describe("KeybindingSettings", () => {
     await user.click(next);
     // A bare Escape cancels recording; one held with a modifier is the chord.
     fireEvent.keyDown(next, { key: "Escape" });
-    expect(next).not.toHaveTextContent("Press the keys, or Esc to cancel");
+    expect(next).not.toHaveTextContent("Press the keys, Delete to clear or Esc to cancel");
     await user.click(next);
     fireEvent.keyDown(next, { key: "Escape", altKey: true });
 
