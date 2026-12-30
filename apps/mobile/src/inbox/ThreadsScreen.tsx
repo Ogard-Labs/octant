@@ -210,23 +210,8 @@ export function ThreadsScreen(props: {
     saved === undefined &&
     heldProject === "all" &&
     props.role === "all";
-  // Empty folders and zero counts belong only in the whole list.
+  // Empty folders belong only in the whole list.
   const whole = fullHostRows && inboxHostFilter === "all";
-  // A snooze that runs out moves its thread with no word from the computer.
-  const now = useMinute();
-  const groups = useMemo(
-    () =>
-      arrangeMobileThreads({
-        rows: shown,
-        arrangement,
-        projectName,
-        isScratchProject,
-        folders: threadFolders.current,
-        whole,
-        now,
-      }),
-    [isScratchProject, now, projectName, arrangement, shown, threadFolders, whole],
-  );
   // A computer in the view may have its first matching row on a later page.
   const viewHosts = hosts
     .map((h) => h.hostId)
@@ -245,6 +230,22 @@ export function ThreadsScreen(props: {
     shared.focus.active === "urgent"
       ? 0
       : viewHosts.reduce((count, id) => count + (olderSettledByHost.get(id) ?? 0), 0);
+  // A snooze that runs out moves its thread with no word from the computer.
+  const now = useMinute();
+  const groups = useMemo(
+    () =>
+      arrangeMobileThreads({
+        rows: shown,
+        arrangement,
+        projectName,
+        isScratchProject,
+        folders: threadFolders.current,
+        whole,
+        olderSettled,
+        now,
+      }),
+    [isScratchProject, now, olderSettled, projectName, arrangement, shown, threadFolders, whole],
+  );
   const hasSettledGroup = groups.some((group) => group.id === "settled");
   const listItems = useMemo<ReadonlyArray<ThreadListItem>>(() => {
     const items = flattenThreadGroups(

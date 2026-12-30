@@ -792,7 +792,7 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("keeps counted shelves below the main list on phone and unfolded, and uses one list when short", async () => {
+  it("keeps the shelves that hold something below the main list on phone and unfolded, and uses one list when short", async () => {
     const { clientWidth, clientHeight } = document.documentElement;
     const { folded } = livePlaceListState.threads.read();
     const size = async (width: number, height: number) => {
@@ -812,8 +812,9 @@ describe("the phone's navigation", () => {
       const main = () => seen("mobile-home-thread-list");
       expect(foot()?.contains(busy()!)).toBe(true);
       expect(main()?.contains(seen("mobile-home-thread-row-code-first")!)).toBe(true);
-      expect(foot()?.textContent).toMatch(/Working1.*Snoozed0Settled0/);
-      expect(seen("mobile-home-group-snoozed-toggle")?.getAttribute("role")).toBe("heading");
+      expect(foot()?.textContent).toContain("Working1");
+      expect(seen("mobile-home-group-snoozed-toggle")).toBeUndefined();
+      expect(seen("mobile-home-group-settled-toggle")).toBeUndefined();
       await press("mobile-home-group-working-toggle");
       expect(busy()).toBeUndefined();
       await size(1000, 704);
