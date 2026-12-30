@@ -38,6 +38,16 @@ run many agents — every provider in one place, plus app-managed tools the
 providers' own apps lack — never a locked-down workspace stricter than the
 native apps.
 
+The same test holds for how the app looks. A rule about look, layout, order or
+wording alone is today's choice and not a law, unless it protects what always
+stays, a principle or a floor in [DESIGN.md](../DESIGN.md#what-binds). A better
+design may replace it, shown before and after, and so may another framework or
+library. This covers the look alone: what someone may do, what a person is told
+before they allow something, keyboard focus, privacy, money, stored data, what is
+fetched, and when something starts or stops keep their own rules, also where one
+sentence holds both. When it is unclear whether a rule is about the look, it
+stands.
+
 1. **The person's ecosystem, the person's call.** Octant runs on their
    machine, with their accounts, folders, and tools. Their explicit choice
    beats Octant's caution.

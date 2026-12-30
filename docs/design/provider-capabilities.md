@@ -97,7 +97,7 @@
   The image profiles (`openai-image`, `gemini-native-image`, `bfl-image`,
   `ideogram-image`) and video profiles (`gemini-video`, `runway-video`,
   `fal-video`) run media jobs only. The matrix covers active turn driver
-  kinds. [Historical provider records](extensions.md#retired-packages-and-replay)
+  kinds. [Historical provider records](extensions.md#extensions-and-skills)
   grant no capabilities.
 
   Where each provider is weaker than Claude Code and Codex:

@@ -9,16 +9,16 @@ person turns it off per key provider account
 (maintainer decision, 2026-11-14: Octant adds capabilities and never takes a
 provider's core features away; it replaces the earlier off-by-default rule of
 2026-11-12). A provider's global memory
-follows its own rules into every Project, outside Octant's controls, which
-the setting says: with the setting off Codex runs
+follows its own rules into every Project, outside Octant's controls, which the
+setting says. With the setting off Codex runs
 with `features.memories` off, which also keeps its memory folder out of its
 sandbox's readable roots, and Claude runs with its auto-memory guard and no
 setting sources. Octant keeps
 two memories of its own instead: Project memory, scoped to one Project, and
 person memory below.
 
-The setting is **Use <provider>'s own memory** in Settings › Providers & Models, beside
-Run as itself (built for Claude Code and Codex). It is `ownMemory` on the
+The setting is **Use <provider>'s own memory** in Settings › Providers & Models
+(built for Claude Code and Codex). It is `ownMemory` on the
 provider account: absent is on, `false` is the person's off, and a `true`
 an older record carries reads as on. It is changed only by `set-provider-own-memory` from a local
 window or a device the host's own person paired (maintainer decision,
@@ -94,19 +94,20 @@ authoritative.
   card in the thread until the person answers it, the turn stops, the thread
   is archived, or the raising window goes away (built). The
   pending-requests read (Needs you) lists it to that window as a waiting ask,
-  answerable from the list when the row holds the whole change (maintainer
-  decision, 2026-11-13). Plan access refuses every write before asking; a turn
+  to be answered from the list when the row holds the whole change (maintainer
+  decision, 2026-11-13). Today no row does, so it opens the thread, whose card
+  decides it ([Approval policies](approvals.md#approval-policies)). Plan access
+  refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
   host-person-paired Full device's turn is offered the card on that device
   (paired browser, desktop paired-computer view, and phone app), as a window's
   turn is, and confirmations record the paired device's `EventActor` (maintainer
   decision, 2026-11-12); restricted, read-only, unproved,
-  agent-grant, and revoked or expired devices fail closed. Rationale: memory
-  reaches every later turn in the Project,
-  so below
-  Full access an
-  unreviewed write would be a lasting prompt-injection path. No answer is
+  agent-grant, and revoked or expired devices fail closed. Rationale for the
+  card when
+  the setting is off: memory reaches every later turn in the Project, so an
+  unreviewed write can be a lasting prompt-injection path. No answer is
   ever remembered: a write on a thread that read outside content asks like
   any other, and its card names what the thread read.
 - **Agent-written provenance.** A confirmed agent write is authored by the
@@ -114,10 +115,11 @@ authoritative.
   and id; a write accepted without a confirmation carries the same mark with
   `unconfirmed: true` and names no confirming person: its author field holds
   the host's local user only because every entry has one, and Project
-  Overview shows "Nobody was asked" in place of "Approved by". An agent's
+  Overview says that nobody was asked instead of naming an approver. An agent's
   retraction keeps the entry's own provenance and records the retracting
-  thread beside it as `retractionOrigin`. Project Overview shows "Written by an agent in a … thread" with the
-  thread, and data export carries the provenance with the entry. The
+  thread beside it as `retractionOrigin`. Project Overview says that an agent
+  wrote it and names
+  the thread, and data export carries the provenance with the entry. The
   person retracts such an entry like any other. A thread purge removes the
   thread id from the entry, and from its retraction, and keeps the entry.
   Older events decode unchanged: the new provenance is one more variant, and
@@ -315,8 +317,8 @@ default and can be shared among the person's own computers.
   protected path is dropped.
 - **The model call.** One tool-less, single-use session per ended thread, in a
   scratch folder outside every Project, on the thread's own provider with that
-  provider's smallest model, unless Settings › Providers & Models › Automatic
-  model calls picks another account. Its usage
+  provider's smallest model, unless Settings › Navigator & background tasks ›
+  Automatic model calls picks another account. Its usage
   is recorded against the thread as a `person-memory` usage row, so the person
   sees it in the usage dashboard. A reply that read outside content is thrown
   away. Right before it is stored, the thread's facts are read again (that one thread, not the list): a thread moved into a Project kept out, set to leave no trace, or deleted while a long pass ran stores nothing, and one that moved is stored under its Project as it is. The call sits behind one seam (`personMemoryDistillationAllowed`) that
@@ -392,14 +394,11 @@ default and can be shared among the person's own computers.
   thread transcript, no file, and no other Project's folder, and it grants no
   file, shell, or Project authority: what it returns is what memory already
   holds. Each call shows in the thread as a tool step.
-- **Controls (Settings › Memory).** The page opens on **What Octant
-  remembers**, every note with its kind and where it came from, since what is
-  kept is what a person comes to see, change or delete; with
-  nothing stored it is one grey line, **Nothing is
-  remembered yet.** Its note says what the notes are and where they are saved.
-  Whether Octant learns, and which threads are told, is said at the switch that
-  decides it, so the note holds whatever is switched off (2026-12-28).
-  Then **Across threads**: one switch for all of it, on by default:
+- **Controls (Settings › Memory).** The page shows every note with its kind and
+  where it came from, since what is kept is what a person comes to see, change or
+  delete, and says where the notes are saved. Whether Octant learns, and which
+  threads are told, is said at the switch that decides it (2026-12-28).
+  One switch covers all of it, on by default:
   off stops writing, the block, and the tool, and keeps what is stored until
   the person forgets it. A second switch for searching past threads. Per
   Project, Keep a Project out: that Project's threads are not distilled,
@@ -408,17 +407,15 @@ default and can be shared among the person's own computers.
   Per thread, Leave no trace (from the thread's menu, listed in Settings
   where it can be undone): the thread is not distilled, gets no block and no
   tool, and what was already remembered from it is erased when it is marked.
-  **Erase memory**, last on the page and in a destructive group of its own,
-  holds **Forget everything**, which asks first and is held while there is
-  nothing to erase. A change that was refused is said beside the part of the
-  page it was made in.
-  Its Claude [runtime scratch](runtime-claude.md#runtime-scratch) lasts only as
+  Such a thread's Claude [runtime scratch](runtime-claude.md#runtime-scratch)
+  lasts only as
   long as each launch, and the scratch the thread kept is erased when it is
   marked, and again as each runtime that still held it exits (maintainer
   request, 2026-12-13).
+  **Forget everything** asks first and is held while there is nothing to erase.
+  A change that was refused is said where it was made.
 - **Sync across my computers (Settings › Memory).** It starts Off on each
-  computer. While it is off, one row says so and holds the choice of computer
-  and **Enable sync**; a window that may not change it is told where to turn it
+  computer. A window that may not change it is told where to turn it
   on (2026-12-29). At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each
   replica independently opts in at its own local window. The memory-specific

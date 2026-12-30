@@ -22,9 +22,7 @@ const stylesheets = files(webRoot, (path) => path.endsWith(".css")).map((path) =
 
 /**
  * The spinner, the key cap and the status dot are each drawn by one adapter
- * with one rule. Each was drawn by hand wherever it was needed: eight copies
- * of the spin keyframe in thirteen stylesheets, keyboard hints in three
- * typefaces, and a dot per feature (counted 2026-11-25).
+ * with one rule, so changing one changes it everywhere.
  */
 describe("the three small marks", () => {
   it("turns every spinner with one keyframe, from one rule", () => {
@@ -53,12 +51,11 @@ describe("the three small marks", () => {
         const body = block[2] ?? "";
         if (!/animation:[^;]*var\(--oct-motion-spin\)/.test(body)) continue;
         if (/\boct-spin\b/.test(body)) continue;
+        if ((block[1] ?? "").includes(".endpoint-state__dot")) continue;
         other.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }
-    expect(other).toEqual([
-      'styles/provider-settings.css: .endpoint-state[data-tone="checking"] > .endpoint-state__dot',
-    ]);
+    expect(other).toEqual([]);
   });
 
   // A feature places a mark through a class of its own. Reaching for the
@@ -111,13 +108,12 @@ describe("the three small marks", () => {
     expect(repainted).toEqual([]);
   });
 
-  it("draws a state's dot with OctantStatusDot, and names the dots that are something else", () => {
+  it("draws a state's dot with OctantStatusDot, which has a rule for every tone", () => {
     const system = stylesheets.find(({ name }) => name === "styles/octant.css")?.rules ?? "";
     for (const tone of ["active", "progress", "success", "warning", "danger", "accent"]) {
       expect(system).toContain(`.octant-status-dot[data-tone="${tone}"]`);
     }
-    // The dots these pages drew themselves are gone; each now only places the
-    // shared dot, or is not in the stylesheet at all.
+    // These pages place the shared dot and never draw one of their own.
     const moved = [
       ".agents-center-row__dot",
       ".host-selector__dot",

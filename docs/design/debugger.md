@@ -71,10 +71,9 @@ presets are still never bundled or auto-installed by Octant; they detect
 standard adapters already installed on host `PATH`, and users may configure
 custom absolute binary paths directly in **Settings › Editor & terminal**
 without authoring an extension package. The known adapters that were not found
-on the host's `PATH` are named together in one **Not found** row there, with
-**Check again**, which looks there once more and starts nothing. One installed
-outside that `PATH` is not found, so the row points to the custom entry, which
-takes its full path.
+on the host's `PATH` are named there together, with **Check again**, which looks
+there once more and starts nothing. One installed outside that `PATH` is not
+found, so the page points to the custom entry, which takes its full path.
 
 ## Debug configurations
 
@@ -135,48 +134,46 @@ format nobody has).
 
 ## Approval and starting
 
-- **Confirming is the shell-command approval.** The person, at a local window or on a device they paired, confirms a configuration on a card that shows
-  the adapter, the program, its
-  arguments, its working folder, each environment entry, and, for an imported
-  one, the ignored fields. Confirming appends
+- **Confirming is the shell-command approval.** The person, at a local window or
+  on a device they paired, confirms a configuration on a card that shows the
+  adapter, the program, its arguments, its working folder, each environment
+  entry, and, for an imported one, the ignored fields. Confirming appends
   `checkout.debug-configuration-approved@1` on the Project's
   `code-debug-configuration` aggregate, in the `shell-commands` approval class,
   scoped to one checkout or to the Project. It covers one configuration digest
-  and one adapter package state (extension, component, package digest,
-  lifecycle version), as slice 6's approval does. One that cannot be appended
-  is not in force.
-- **Starting.** A person starts a session at a local window or on a device
-  they paired, and an agent may start one under
-  [Debugger authority](#debugger-authority). Below Full
-  access a start succeeds only while an approval covers the configuration's
-  current digest and the adapter's current package state. Any edit of the
-  configuration, or any change to the package (update, switch, trust,
-  uninstall), needs a new confirmation. At Full access a start needs no
-  confirmation; Plan refuses it
-  ([the Full access rule](approvals.md#guardrail-levels-and-strict);
-  maintainer request, 2026-11-12). Built on the host: the start decision
-  launches an unconfirmed configuration at Full access, for a person at a
-  local window and for an agent, and a session there keeps running with no
-  approval on record until the thread leaves Full access, which ends it as
-  `network-changed`. An agent starts through `octant_debug`, and below
-  Full access its start needs no approval on record: the person's answer to
-  that session's ask, on a card that shows the configuration, stands in for
-  one for that session only (maintainer decision, 2026-11-13;
-  [Agent debug tool rules](#agent-debug-tool-rules)). The Run and debug panel
-  offers Start directly on an unconfirmed repository configuration when the
-  thread is at Full access outside Strict, while keeping confirmation required
-  below Full access.
-- **Launch decision.** A pure `decideDebugSessionStart` takes the host
-  platform, the thread's mode, posture and Strict value, who caused the
-  start, the approval, and whether the configuration's paths still resolve.
-  It returns a launch shape (confinement `none` and the open network on
-  Windows outside Strict) or the first refusal in this order:
-  `unsupported-platform` (Strict on Windows among it),
-  `mode-prohibited`, `plan-read-only`, `local-host-required` (a paired
-  device), `approval-required` (below Full access only),
-  `configuration-invalid`. The read-side checks of the companion (`no-reach`,
-  `thread-inactive`, `checkout-mismatch`, `checkout-unavailable`) run first,
-  and `confinement-unavailable` last; nothing launches until all pass.
+  and one adapter package state (extension, component, package digest, lifecycle
+  version), as slice 6's approval does. One that cannot be appended is not in
+  force.
+- **Starting.** A person starts a session at a local window or on a device they
+  paired, and an agent may start one under [Debugger
+  authority](#debugger-authority). Below Full access a start succeeds only while
+  an approval covers the configuration's current digest and the adapter's
+  current package state. Any edit of the configuration, or any change to the
+  package (update, switch, trust, uninstall), needs a new confirmation. At Full
+  access a start needs no confirmation; Plan refuses it ([the Full access
+  rule](approvals.md#guardrail-levels-and-strict); maintainer request,
+  2026-11-12). Built on the host: the start decision launches an unconfirmed
+  configuration at Full access, for a person at a local window and for an agent,
+  and a session there keeps running with no approval on record until the thread
+  leaves Full access, which ends it as `network-changed`. An agent starts
+  through `octant_debug`, and below Full access its start needs no approval on
+  record: the person's answer to that session's ask, on a card that shows the
+  configuration, stands in for one for that session only (maintainer decision,
+  2026-11-13; [Agent debug tool rules](#agent-debug-tool-rules)). The Run and
+  debug panel offers Start directly on an unconfirmed repository configuration
+  when the thread is at Full access outside Strict, while keeping confirmation
+  required below Full access.
+- **Launch decision.** A pure `decideDebugSessionStart` takes the host platform,
+  the thread's mode, posture and Strict value, who caused the start, the
+  approval, and whether the configuration's paths still resolve. It returns a
+  launch shape (confinement `none` and the open network on Windows outside
+  Strict) or the first refusal in this order: `unsupported-platform` (Strict on
+  Windows among it), `mode-prohibited`, `plan-read-only`, `local-host-required`
+  (a device session the host's own person did not pair), `approval-required`
+  (below Full access only), `configuration-invalid`. The read-side checks of the
+  companion (`no-reach`, `thread-inactive`, `checkout-mismatch`,
+  `checkout-unavailable`) run first, and `confinement-unavailable` last; nothing
+  launches until all pass.
 - **One session per thread.** A thread holds at most one debug session, and a
   host at most four. A second Start on a thread asks to stop the first.
 
@@ -213,20 +210,18 @@ trains people to click through).
 - **No restart on its own.** A crashed adapter is not restarted. Restarting
   would run the program again, which only the person may cause.
 
-**Decision DB4: adapter and program share
-one capsule; DAP on stdio; no `runInTerminal`, no `attach`.** Recommended
-because debugging needs the adapter and the program in one process tree (on
-Linux a separate PID namespace hides one from the other; on macOS crossing
-sandboxes needs task-port rights Octant should not grant), and stdio needs no
-listener. Rejected: honouring `runInTerminal` to start the program in a
-second capsule (the adapter would choose the argv, environment, and folder of a
-process the host launches); an adapter reached as a TCP debug server (a
-listener another local process could reach); `attach` to a process by id or
-address (the process sits outside the session's confinement, and attaching
-reads its memory). [DB9](#child-processes) adds `attach` for a program's
-child processes, which stay inside the capsule. Attach to a process that
-already runs is decided for the agent's tool at Full access only, outside the
-capsule, and not built
+**Decision DB4: adapter and program share one capsule; DAP on stdio; no
+`runInTerminal`, no `attach`.** Recommended because debugging needs the adapter
+and the program in one process tree (on Linux a separate PID namespace hides one
+from the other; on macOS crossing sandboxes needs task-port rights Octant should
+not grant), and stdio needs no listener. Rejected: honouring `runInTerminal` to
+start the program in a second capsule (the adapter would choose the argv,
+environment, and folder of a process the host launches); an adapter reached as a
+TCP debug server (a listener another local process could reach); `attach` to a
+process by id or address (the process sits outside the session's confinement,
+and attaching reads its memory). [DB9](#child-processes) adds `attach` for a
+program's child processes, which stay inside the capsule. Attach to a process
+that already runs is allowed at Full access only and runs outside the capsule
 ([Attach to a running process](#attach-to-a-running-process)).
 
 ## Session network
@@ -302,41 +297,40 @@ frame ends the session. Each request has a 10-second deadline and reports
 
 - **What Octant sends** (closed list): `initialize`, `launch` (the adapter's
   `launchArguments` with its placeholders filled; on the session's own
-  connection only), `attach` (once, on a child connection only, per
-  [Child processes](#child-processes)), `configurationDone`,
-  `setBreakpoints`, `setExceptionBreakpoints` (only filters the adapter
-  advertised), `threads`, `stackTrace`, `scopes`, `variables`, `source` (by
-  source reference only), `exceptionInfo`, `continue`, `next`, `stepIn`,
-  `stepOut`, `pause`, `evaluate`, `terminate`, `disconnect`, and `cancel`.
-  `evaluate` carries only an expression the person typed or a watch they
-  added, in the `repl`, `watch`, or `hover` context. Each later request is
-  added on purpose with its own contract. Not sent: `attach` on the session's
-  own connection, `restart`
-  (Octant stops and starts), `setVariable`, `setExpression`, `goto`,
-  `stepBack`, `reverseContinue`, `readMemory`, `writeMemory`, `disassemble`,
-  and data or instruction breakpoints.
-- **What an adapter may ask.** `runInTerminal` and `startDebugging` get an
-  error and have no effect. Measured in 8b with debugpy 1.8.22: it never asks
-  for `startDebugging`. It announces a child process with its own
-  `debugpyAttach` event, which is not on the accepted list, so Octant drops it
-  and does not debug the child; with debugpy's `subProcess` on, a Python child
-  then waits for a client that never comes, so a debugpy package sets
-  `subProcess: false` in its `launch` body. Debugging child processes needs
-  its own rule, under [Child processes](#child-processes): an adapter that
-  declares children has its declared announcement taken, and any other
-  adapter's is dropped as above.
+  connection only), `attach` (once, on a child connection only, per [Child
+  processes](#child-processes)), `configurationDone`, `setBreakpoints`,
+  `setExceptionBreakpoints` (only filters the adapter advertised), `threads`,
+  `stackTrace`, `scopes`, `variables`, `source` (by source reference only),
+  `exceptionInfo`, `continue`, `next`, `stepIn`, `stepOut`, `pause`, `evaluate`,
+  `terminate`, `disconnect`, and `cancel`. `evaluate` carries only an expression
+  the person or the thread's agent wrote. The protocol allows the `repl`,
+  `watch`, and `hover` contexts; the panel has no watches or hover evaluation
+  yet, so it sends `repl`. Each later request is added on purpose with its own
+  contract. Not sent: `attach` on the session's own connection, `restart`
+  (Octant stops and starts), `setVariable`, `setExpression`, `goto`, `stepBack`,
+  `reverseContinue`, `readMemory`, `writeMemory`, `disassemble`, and data or
+  instruction breakpoints.
+- **What an adapter may ask.** `runInTerminal` and `startDebugging` get an error
+  and have no effect. Measured in 8b with debugpy 1.8.22: it never asks for
+  `startDebugging`. It announces a child process with its own `debugpyAttach`
+  event, which is not on the accepted list, so Octant drops it and does not
+  debug the child; with debugpy's `subProcess` on, a Python child then waits for
+  a client that never comes, so a debugpy package sets `subProcess: false` in
+  its `launch` body. Debugging child processes needs its own rule, under [Child
+  processes](#child-processes): an adapter that declares children has its
+  declared announcement taken, and any other adapter's is dropped as above.
 - **Events accepted.** `initialized`, `stopped`, `continued`, `exited`,
-  `terminated`, `thread`, `output` (`console`, `stdout`, `stderr`,
-  `important`), `breakpoint`, `capabilities`, `invalidated`, `process`, and
-  the progress events. `telemetry` output and every other event are dropped.
+  `terminated`, `thread`, `output` (`console`, `stdout`, `stderr`, `important`),
+  `breakpoint`, `capabilities`, `invalidated`, `process`, and the progress
+  events. `telemetry` output and every other event are dropped.
 - **Contracts.** A stack frame is a bounded name (256 characters) and a source
   location that is checkout-relative or `outside-checkout` with a label, as a
   definition is; host paths in frame names and output are rewritten as
-  diagnostic messages are. A variable is a name (256), a value truncated at
-  4 KiB with a `truncated` flag, a type (256), and an expansion reference;
-  pages hold at most 200. Stack traces hold at most 200 frames. A source
-  fetched by reference is shown read-only, at most 1 MiB. Octant opens no file
-  outside the checkout.
+  diagnostic messages are. A variable is a name (256), a value truncated at 4
+  KiB with a `truncated` flag, a type (256), and an expansion reference; pages
+  hold at most 200. Stack traces hold at most 200 frames. A source fetched by
+  reference is shown read-only, at most 1 MiB. Octant opens no file outside the
+  checkout.
 
 ## Debugger authority
 
@@ -394,32 +388,28 @@ not checked on a paired browser.
 
 **Decision DB8: the agent debug tool follows the thread's level,** outside
 Strict too, as a provider's own shell does (maintainer decision, 2026-12-08,
-under the rule that Octant's own tools otherwise show no card outside
-Strict). An agent
-starts, controls, reads, and stops a debug session through the plugin-shaped
-`octant_debug` tool: unasked at Full access, approval-gated below it (one
-answer in the thread per session, on a card that shows the configuration;
-maintainer decision, 2026-11-13, which replaces a confirmed configuration
-followed by that answer), and refused in Plan (maintainer decision,
-2026-11-12). A paired
-device drives a session as a local window does (DB7); the delivery notes and
-evidence below that still refuse one (`local-host-required`, `403`) record
-what is built today. Recommended because at Full access the same agent
-already runs the program from an unwrapped shell and reads what it prints, so
-refusing the debugger there protects nothing. Rejected: no agent debug tools,
-the earlier rule; a read-only agent tool for the stopped state only; a start
-that takes a command line or a configuration the agent wrote (the agent
-would choose the program, where today it only picks one the Project holds);
-an ask at every step (the session's program is what the answer named, and a
-prompt per step trains people to click through); a confirmation in the Run
-and debug panel before the ask, the first build (the person was shown the
-same program twice, in two places, and the second showed less than the
-first); asking afresh for each expression once the thread has read outside
-content, the first build (every read of a session marks the thread, so it
-asked at nearly every expression, for code that runs in the program the
-answer named and inside the same capsule). Built. Attach to a running
-process is built
-([Attach to a running process](#attach-to-a-running-process)).
+under the rule that Octant's own tools otherwise show no card outside Strict).
+An agent starts, controls, reads, and stops a debug session through the
+plugin-shaped `octant_debug` tool: unasked at Full access, approval-gated below
+it (one answer in the thread per session, on a card that shows the
+configuration; maintainer decision, 2026-11-13, which replaces a confirmed
+configuration followed by that answer), and refused in Plan (maintainer
+decision, 2026-11-12). A device the host's own person paired drives a session as
+a local window does (DB7); every other device is refused (`local-host-required`,
+`403`). Recommended because at Full access the same agent already runs the
+program from an unwrapped shell and reads what it prints, so refusing the
+debugger there protects nothing. Rejected: no agent debug tools, the earlier
+rule; a read-only agent tool for the stopped state only; a start that takes a
+command line or a configuration the agent wrote (the agent would choose the
+program, where today it only picks one the Project holds); an ask at every step
+(the session's program is what the answer named, and a prompt per step trains
+people to click through); a confirmation in the Run and debug panel before the
+ask, the first build (the person was shown the same program twice, in two
+places, and the second showed less than the first); asking afresh for each
+expression once the thread has read outside content, the first build (every read
+of a session marks the thread, so it asked at nearly every expression, for code
+that runs in the program the answer named and inside the same capsule). Attach
+is described in [Attach to a running process](#attach-to-a-running-process).
 
 ## Debugger data and privacy
 
@@ -454,30 +444,30 @@ process is built
 
 ## Debugger threat model
 
-| Threat                                                                            | Mitigation                                                                                                                                                     | Residual                                                                                   |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A repository file starts a program                                                | Repository files are only proposals. Nothing starts without a configuration the person confirmed at a local window and a Start they pressed                    | The person can confirm a hostile program; it then runs confined as a terminal command does |
-| A launch file hides what runs (tasks, runtime executables, command variables)     | Only six fields map; every other field is listed as unused; `${command:}`, `${env:}`, `${input:}`, `${config:}` make an entry unmappable; Octant runs no tasks | None beyond what the card shows                                                            |
-| A confirmed configuration changes later                                           | The approval covers one configuration digest and one adapter package state; any change asks again                                                              | None                                                                                       |
-| The program or adapter writes outside the checkout                                | One capsule confined as a terminal: checkout and session state writable only                                                                                   | It can change the checkout, as a terminal command can                                      |
-| Source or secrets leave the machine                                               | Below Full access, `proxied` under the thread's rules with taint suspending standing rules; Full access is the person's choice of `allow`                      | Allowed hosts can receive data, as for the thread's commands                               |
-| The adapter asks the host to run or open something                                | `runInTerminal` and `startDebugging` refused; no request outside the closed list is honoured                                                                   | None                                                                                       |
-| The session reads or controls a process outside its confinement                   | No `attach`; no memory requests; Linux PID namespace; native debugging on macOS refused until measured                                                         | Same-user processes on macOS stay visible to the capsule's broad read, as to a terminal    |
-| Another local process drives the program's debug port                             | Linux: the port lives in the capsule's private namespace. macOS: one host-chosen port per session, nothing else on loopback                                    | On macOS a same-user process can connect to that port during the session                   |
-| Variable values or output leak to the journal, exports, a paired device, or agent | Never journaled or exported; no remote action; no agent tool; output never enters a prompt                                                                     | Values on the local screen                                                                 |
-| Authority drifts: Plan, archive, rebound window, package change, Project erase    | Every request is checked when it runs; each of these ends the session at once                                                                                  | A step already taken stays taken                                                           |
-| Credentials reach the program                                                     | Allow-listed environment; `OCTANT_*` and stripped credential keys refused in a configuration                                                                   | A value the person typed into `env` is theirs to choose                                    |
-| Resource exhaustion                                                               | Frame cap, request deadline, bounded output, frames, variables, and sources; one session per thread and four per host; receipts reaped after a restart         | No OS memory cap on macOS; the person stops a runaway program                              |
+| Threat                                                                            | Mitigation                                                                                                                                                                       | Residual                                                                                   |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A repository file starts a program                                                | Repository files are only proposals. Nothing starts without a configuration the person confirmed at a local window and a Start they pressed                                      | The person can confirm a hostile program; it then runs confined as a terminal command does |
+| A launch file hides what runs (tasks, runtime executables, command variables)     | Only six fields map; every other field is listed as unused; `${command:}`, `${env:}`, `${input:}`, `${config:}` make an entry unmappable; Octant runs no tasks                   | None beyond what the card shows                                                            |
+| A confirmed configuration changes later                                           | The approval covers one configuration digest and one adapter package state; any change asks again                                                                                | None                                                                                       |
+| The program or adapter writes outside the checkout                                | One capsule confined as a terminal: checkout and session state writable only                                                                                                     | It can change the checkout, as a terminal command can                                      |
+| Source or secrets leave the machine                                               | Below Full access, `proxied` under the thread's rules with taint suspending standing rules; Full access is the person's choice of `allow`                                        | Allowed hosts can receive data, as for the thread's commands                               |
+| The adapter asks the host to run or open something                                | `runInTerminal` and `startDebugging` refused; no request outside the closed list is honoured                                                                                     | None                                                                                       |
+| The session reads or controls a process outside its confinement                   | `attach` only at Full access, to the same user's program in the checkout; no memory requests; Linux PID namespace; native debugging on macOS refused until measured              | Same-user processes on macOS stay visible to the capsule's broad read, as to a terminal    |
+| Another local process drives the program's debug port                             | Linux: the port lives in the capsule's private namespace. macOS: one host-chosen port per session, nothing else on loopback                                                      | On macOS a same-user process can connect to that port during the session                   |
+| Variable values or output leak to the journal, exports, a paired device, or agent | Never journaled or exported; no remote action except on a device the host's own person paired; an agent sees only its tool's bounded, redacted result, marked as outside content | Values on the local screen                                                                 |
+| Authority drifts: Plan, archive, rebound window, package change, Project erase    | Every request is checked when it runs; each of these ends the session at once                                                                                                    | A step already taken stays taken                                                           |
+| Credentials reach the program                                                     | Allow-listed environment; `OCTANT_*` and stripped credential keys refused in a configuration                                                                                     | A value the person typed into `env` is theirs to choose                                    |
+| Resource exhaustion                                                               | Frame cap, request deadline, bounded output, frames, variables, and sources; one session per thread and four per host; receipts reaped after a restart                           | No OS memory cap on macOS; the person stops a runaway program                              |
 
 ## Debugger seam rules
 
-Sub-slice 8a settled these details, taking the more restrictive option where
-the addendum left a choice open.
+These details take the more restrictive option wherever the decisions above
+leave a choice open.
 
 - **Launch body.** Any `{{` or `}}` in a string that is not exactly one whole
   placeholder is refused, an unknown `{{name}}` included, and an object key
-  holds neither. The body must contain `{{program}}`, so the program the
-  person confirmed is the one that runs. `{{debugPort}}` appears exactly when
+  holds neither. The body must contain `{{program}}`, so the program the person
+  confirmed is the one that runs. `{{debugPort}}` appears exactly when
   `debugPorts` is `1`: a declared port the adapter never receives is a grant
   nothing uses. The body is plain JSON (finite numbers, no `__proto__` key,
   nested at most 16 deep), and the 8 KiB bound is its UTF-8 JSON text.
@@ -488,160 +478,162 @@ the addendum left a choice open.
 - **Package.** `octant-debug-adapter.json` is read by
   `@octant/plugin-api/debug-adapter-package`, sharing the language server
   package's authored-manifest rules. A folder holding it is read as a debug
-  adapter and nothing else (8b; until then the host refused it), and a folder
-  holding two Octant package documents is refused.
-- **Configuration.** An absent `cwd` is the checkout's root. `env` is a list
-  of `{ key, value }` entries with unique keys, so no key can become an
-  object's prototype. Argument and value bounds are UTF-8 bytes, and a NUL is
-  refused. `OCTANT_` is refused in any letter case, and the credential names
-  the host keeps from children are the closed list
-  `HOST_CREDENTIAL_ENVIRONMENT_KEYS` in `@octant/contracts/code-debug`
-  (provider keys and tokens, and the GitHub CLI's `GH_TOKEN`, `GITHUB_TOKEN`,
-  `GH_ENTERPRISE_TOKEN`, and `GITHUB_ENTERPRISE_TOKEN`).
-- **Start decision.** `decideDebugSessionStart` refuses a thread that is not
-  a Code thread as `mode-prohibited`, after `unsupported-platform` and before
-  `plan-read-only`, because the kind is Code only. As built today, a start from anything but a local window or a device the host's own person paired (DB7), an agent included, is `local-host-required` (DB8 admits an agent and is not built yet). The
-  policy decides coverage itself: an approval covers a start only for the
-  same configuration digest, extension, component, package digest, and
-  lifecycle version, in its checkout or its Project. The launch shape names
-  one capsule for adapter and program, `proxied-under-thread-rules` below Full
-  access and `allow` under it, and the debug port: none, inside the capsule's
-  namespace on Linux, or one host-chosen `localhost` port on macOS. The
-  contract's start refusals list the read-side checks first, then the
-  decision's reasons, then `confinement-unavailable`.
-- **Import mapping.** The host passes the parsed file, the checkout's
-  folder, the editor's current file, and the effective adapters. A file with
-  no `configurations` list is unreadable, and at most 64 entries are proposed,
-  with `truncated` set past that. An entry whose `type` more than one
-  effective adapter imports is unmappable (`adapter-ambiguous`) rather than
-  given to one. A variable outside the closed set anywhere in an entry,
-  unused fields included, makes it unmappable, because the entry asked the
-  editor to read host state or run a command. A current-file variable with no
-  file open is `needs-open-file`. A relative program or folder is taken from
-  the checkout's root, and an absolute one maps only inside the checkout;
-  these checks are lexical, and the host contains the result again with
-  symlinks resolved. Path variables in arguments and environment values
-  resolve to host paths, as the file meant. A missing or mistyped value, a
-  value out of the configuration's bounds, more than 64 unused fields, or a
-  field name over 128 characters is `invalid`.
+  adapter and nothing else, and a folder holding two Octant package documents is
+  refused.
+- **Configuration.** An absent `cwd` is the checkout's root. `env` is a list of
+  `{ key, value }` entries with unique keys, so no key can become an object's
+  prototype. Argument and value bounds are UTF-8 bytes, and a NUL is refused.
+  `OCTANT_` is refused in any letter case, and the credential names the host
+  keeps from children are the closed list `HOST_CREDENTIAL_ENVIRONMENT_KEYS` in
+  `@octant/contracts/code-debug` (provider keys and tokens, and the GitHub CLI's
+  `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and
+  `GITHUB_ENTERPRISE_TOKEN`).
+- **Start decision.** `decideDebugSessionStart` refuses a thread that is not a
+  Code thread as `mode-prohibited`, after `unsupported-platform` and before
+  `plan-read-only`, because the kind is Code only. A start from anything but a
+  local window, a device the host's own person paired (DB7), or the thread's
+  agent through its tool (DB8) is `local-host-required`. The policy decides
+  coverage itself: an approval covers a start only for the same configuration
+  digest, extension, component, package digest, and lifecycle version, in its
+  checkout or its Project. The launch shape names one capsule for adapter and
+  program, `proxied-under-thread-rules` below Full access and `allow` under it,
+  and the debug port: none, inside the capsule's namespace on Linux, or one
+  host-chosen `localhost` port on macOS. The contract's start refusals list the
+  read-side checks first, then the decision's reasons, then
+  `confinement-unavailable`.
+- **Import mapping.** The host passes the parsed file, the checkout's folder,
+  the editor's current file, and the effective adapters. A file with no
+  `configurations` list is unreadable, and at most 64 entries are proposed, with
+  `truncated` set past that. An entry whose `type` more than one effective
+  adapter imports is unmappable (`adapter-ambiguous`) rather than given to one.
+  A variable outside the closed set anywhere in an entry, unused fields
+  included, makes it unmappable, because the entry asked the editor to read host
+  state or run a command. A current-file variable with no file open is
+  `needs-open-file`. A relative program or folder is taken from the checkout's
+  root, and an absolute one maps only inside the checkout; these checks are
+  lexical, and the host contains the result again with symlinks resolved. Path
+  variables in arguments and environment values resolve to host paths, as the
+  file meant. A missing or mistyped value, a value out of the configuration's
+  bounds, more than 64 unused fields, or a field name over 128 characters is
+  `invalid`.
 
 ## Debugger session rules
 
-Sub-slice 8b settled these details, taking the more restrictive option where
-the addendum left a choice open.
+These details take the more restrictive option wherever the decisions above
+leave a choice open.
 
 - **Configuration digest.** `sha256:` over the canonical text
-  `canonicalDebugConfigurationText` builds in `@octant/domain`: a versioned
-  JSON array of the name, adapter, program, arguments, folder (`null` when
-  absent), environment entries sorted by name, and `stopOnEntry`. Only the
-  environment's order is not an edit; a renamed configuration is a new one,
-  since the record is of what the person confirmed.
-- **Package and review.** An adapter's folder is read as a language server's
-  is: a local folder only, the host states the identity under its own
-  namespace, the binary is the package's only executable file, and the
-  review names the binary, its own digest, the runtimes, the `launch` body,
-  and the debug port, with the grant in words (Settings shows it). An
-  installed adapter is offered only while the activation ladder makes it
-  effective in Code.
+  `canonicalDebugConfigurationText` builds in `@octant/domain`: a versioned JSON
+  array of the name, adapter, program, arguments, folder (`null` when absent),
+  environment entries sorted by name, and `stopOnEntry`. Only the environment's
+  order is not an edit; a renamed configuration is a new one, since the record
+  is of what the person confirmed.
+- **Package and review.** An adapter's folder is read as a language server's is:
+  a local folder only, the host states the identity under its own namespace, the
+  binary is the package's only executable file, and the review names the binary,
+  its own digest, the runtimes, the `launch` body, and the debug port, with the
+  grant in words (Settings shows it). An installed adapter is offered only while
+  the activation ladder makes it effective in Code.
 - **Refusal order.** The read-side checks, then `no-debug-adapter` (a
   configuration naming an adapter that is not effective, reading the same as
-  none so a refusal never says which disabled adapters exist), then the
-  start decision, then `confinement-unavailable`. As built today, listing configurations, confirming, and every request on a session refuse anything but a local window, a device the host's own person paired (DB7), or, except confirming, the thread's agent through its tool first (`local-host-required`), before
-  reading anything; a start
-  follows the decision's order. The routes answer `403` to a paired device
-  before reading its body, and the remote gate classifies every path under
-  `/api/code/debug/` as having no action, whatever its method.
+  none so a refusal never says which disabled adapters exist), then the start
+  decision, then `confinement-unavailable`. Listing configurations, confirming,
+  and every request on a session refuse anything but a local window, a device
+  the host's own person paired (DB7), or, except confirming, the thread's agent
+  through its tool first (`local-host-required`), before reading anything; a
+  start follows the decision's order. The routes answer `403` to a device
+  session the host's own person did not pair before reading its body, and the
+  remote gate classifies every path under `/api/code/debug/` as having no action
+  for such a session, whatever its method.
 - **Native code on macOS.** An adapter that declares the runtime `native` is
-  refused as `unsupported-platform` on macOS. The declaration has no other
-  field that says so; an adapter that needs the task port without declaring
-  it is refused by Seatbelt itself, which grants no task-port rights.
-- **Confirming.** `checkout.debug-configuration-approved@1` holds the approval id,
-  Project, `shell-commands` class, digest, the configuration, the adapter's
+  refused as `unsupported-platform` on macOS. The declaration has no other field
+  that says so; an adapter that needs the task port without declaring it is
+  refused by Seatbelt itself, which grants no task-port rights.
+- **Confirming.** `checkout.debug-configuration-approved@1` holds the approval
+  id, Project, `shell-commands` class, digest, the configuration, the adapter's
   package state, and the scope. Every check a start makes runs first with the
   confirmation taken as given, so Plan refuses and nothing is recorded for a
   configuration the thread could not start; the paths are contained with links
   followed, the program a regular file and the folder a directory. A
   confirmation not appended answers `not-recorded`.
 - **Limits.** A second Start on a thread with a session answers `busy`
-  (`thread-has-session`) and the panel asks to stop the first; a fifth
-  session on a host answers `busy` (`host-limit`). A Start counts toward both
-  from the moment its checks pass, so two at once cannot both run.
+  (`thread-has-session`) and the panel asks to stop the first; a fifth session
+  on a host answers `busy` (`host-limit`). A Start counts toward both from the
+  moment its checks pass, so two at once cannot both run.
 - **Start.** The start record is appended before anything launches; one that
-  cannot be appended means nothing runs (`launch-failed`). A stored binary
-  that no longer matches the reviewed digest runs nothing
-  (`adapter-unverified`). Then `initialize`, `launch` with the body filled,
-  the window's breakpoints once the adapter is `initialized`, the adapter's
-  default exception filters, and `configurationDone`; `launch` is awaited
-  last because adapters (debugpy among them) answer it only after
-  `configurationDone`. An error or a missed deadline anywhere ends the
-  session as `start-failed` and answers `adapter-refused`.
+  cannot be appended means nothing runs (`launch-failed`). A stored binary that
+  no longer matches the reviewed digest runs nothing (`adapter-unverified`).
+  Then `initialize`, `launch` with the body filled, the window's breakpoints
+  once the adapter is `initialized`, the adapter's default exception filters,
+  and `configurationDone`; `launch` is awaited last because adapters (debugpy
+  among them) answer it only after `configurationDone`. An error or a missed
+  deadline anywhere ends the session as `start-failed` and answers
+  `adapter-refused`.
 - **Capsule.** The configuration's environment comes first, so the person may
   set `PATH` or the locale; `HOME`, `TMPDIR`, and the proxy variables are the
   host's and come last. Without the person's entries the environment is
   `PATH=/usr/bin:/bin` and the host's `LANG`. Sibling sessions' state folders
   are denied, and the state root is cleared at host start, so a crashed run's
   folder does not outlive it. A debug port on Linux is a free port the host
-  picks (never the egress forwarder's) inside the capsule's namespace; on
-  macOS the profile allows binding, inbound, and outbound on
-  `localhost:<port>` only. Those Seatbelt rules are unmeasured: no Mac has
-  run an adapter with a debug port yet, and 8d measures whether they work.
-- **Network.** The session's egress launch id is its session id, so its
-  records on `code-debug-egress` and its journaled start (which names the
-  configuration digest) are one launch. Decisions use the thread's and its
-  Project's rules with the thread's taint, through the same egress rules a
-  command uses, so a revocation or a taint change rechecks its open tunnels;
-  refusals are proposed on the thread when the session ends. Full access
-  runs on `allow` with no proxy.
+  picks (never the egress forwarder's) inside the capsule's namespace; on macOS
+  the profile allows binding, inbound, and outbound on `localhost:<port>` only.
+  Those Seatbelt rules are unmeasured: no Mac has run an adapter with a debug
+  port yet, and 8d measures whether they work.
+- **Network.** The session's egress launch id is its session id, so its records
+  on `code-debug-egress` and its journaled start (which names the configuration
+  digest) are one launch. Decisions use the thread's and its Project's rules
+  with the thread's taint, through the same egress rules a command uses, so a
+  revocation or a taint change rechecks its open tunnels; refusals are proposed
+  on the thread when the session ends. Full access runs on `allow` with no
+  proxy.
 - **Ending.** A session ends once: `disconnect` with `terminateDebuggee`, the
-  capsule's group stopped after five seconds, the end journaled, the output
-  ring cleared. End reasons are `stopped`, `program-exited`,
-  `adapter-exited`, `protocol-violation`, `start-failed`, `thread-inactive`,
-  `plan-read-only`, `network-changed` (the posture crossed Full access),
-  `checkout-unavailable`, `approval-ended` (no confirmation covers the
-  configuration and the adapter as it stands, or the adapter's package
-  changed since the session started, even if confirmed again), `project-erased`,
-  `host-shutdown`, and `host-restarted`, which a host appends at its next
-  start for every session a previous run left open. That start also answers
-  a panel still following such a session with its `host-restarted` end, and
-  the panel offers **Restart** beside the confirmed configuration of the same
-  name: an ordinary Start, checked against the confirmation and the thread as
-  they stand then, so nothing the ended session held carries over. Every request re-checks
-  these before it runs, and committed `thread.checkout`, `code-checkout`,
-  extension, and confirmation events run the check once the call that
-  committed them has finished, because a window leaving its own session grant
-  of Full access commits the thread's event before it drops the grant. A
-  thread purge ends the thread's session before it removes anything, and a
-  Start the host's shutdown overtakes launches nothing. A window reading a
-  session that ended learns why
-  (the last 64 endings are remembered, never their values). The posture is
-  the thread's as the window that pressed Start holds it, because Full access
-  can be that window's own session grant; a grant that lapses without a
-  journal event (the window closed) is noticed at the next request or the
-  minute's sweep.
+  capsule's group stopped after five seconds, the end journaled, the output ring
+  cleared. End reasons are `stopped`, `program-exited`, `adapter-exited`,
+  `protocol-violation`, `start-failed`, `thread-inactive`, `plan-read-only`,
+  `network-changed` (the posture crossed Full access), `checkout-unavailable`,
+  `approval-ended` (no confirmation covers the configuration and the adapter as
+  it stands, or the adapter's package changed since the session started, even if
+  confirmed again), `project-erased`, `host-shutdown`, and `host-restarted`,
+  which a host appends at its next start for every session a previous run left
+  open. That start also answers a panel still following such a session with its
+  `host-restarted` end, and the panel offers **Restart** beside the confirmed
+  configuration of the same name: an ordinary Start, checked against the
+  confirmation and the thread as they stand then, so nothing the ended session
+  held carries over. Every request re-checks these before it runs, and committed
+  `thread.checkout`, `code-checkout`, extension, and confirmation events run the
+  check once the call that committed them has finished, because a window leaving
+  its own session grant of Full access commits the thread's event before it
+  drops the grant. A thread purge ends the thread's session before it removes
+  anything, and a Start the host's shutdown overtakes launches nothing. A window
+  reading a session that ended learns why (the last 64 endings are remembered,
+  never their values). The posture is the thread's as the window that pressed
+  Start holds it, because Full access can be that window's own session grant; a
+  grant that lapses without a journal event (the window closed) is noticed at
+  the next request or the minute's sweep.
 - **Answers.** Lines and columns are one-based, as the editor numbers them. A
   frame's source is placed by its resolved path; one outside the checkout is
-  `elsewhere`, or `adapter-source` with its reference. Host paths are
-  rewritten in frame, thread, and scope names, messages, and output, not in
-  variable values, which are the program's own data. Output entries are cut
-  at 64 KiB, kept in a 1 MiB ring, and answered at most 512 at a time after
-  the window's last sequence, with `outputDropped` when some were lost. The
-  adapter's own stderr is drained and never shown. Only exception filters the
-  adapter advertised are sent. An adapter's error answer reaches the window
-  as one bounded, path-rewritten message.
+  `elsewhere`, or `adapter-source` with its reference. Host paths are rewritten
+  in frame, thread, and scope names, messages, and output, not in variable
+  values, which are the program's own data. Output entries are cut at 64 KiB,
+  kept in a 1 MiB ring, and answered at most 512 at a time after the window's
+  last sequence, with `outputDropped` when some were lost. The adapter's own
+  stderr is drained and never shown. Only exception filters the adapter
+  advertised are sent. An adapter's error answer reaches the window as one
+  bounded, path-rewritten message.
 - **Launch file.** `POST /api/code/debug/configurations` reads
   `.vscode/launch.json` through the checkout's containment (a missing file or
-  one that leads out of the checkout is `absent`), as UTF-8 JSON with line
-  and block comments and trailing commas, and maps it with the import
-  policy. A comment between a trailing comma and its bracket reads as
-  `unreadable` rather than guessed at.
+  one that leads out of the checkout is `absent`), as UTF-8 JSON with line and
+  block comments and trailing commas, and maps it with the import policy. A
+  comment between a trailing comma and its bracket reads as `unreadable` rather
+  than guessed at.
 - **Diagnostics.** A diagnostics export carries `debugSessions`: over the
-  journal growth window, how many sessions started and how many ended for
-  each end reason, read by one grouped query on the journal's time index. It
-  names no session, configuration, thread, or Project, the contract admits
-  only the closed end reasons, and a packet that carries it is version 3. A
-  host where no session started or ended in the window exports no section,
-  so its packets stay version 2. A purged thread's or erased Project's
-  sessions are no longer counted, since their records are gone.
+  journal growth window, how many sessions started and how many ended for each
+  end reason, read by one grouped query on the journal's time index. It names no
+  session, configuration, thread, or Project, the contract admits only the
+  closed end reasons, and a packet that carries it is version 3. A host where no
+  session started or ended in the window exports no section, so its packets stay
+  version 2. A purged thread's or erased Project's sessions are no longer
+  counted, since their records are gone.
 
 ## Agent debug tool rules
 
@@ -810,95 +802,90 @@ under the rules below.
 
 ## Debugger panel rules
 
-Sub-slice 8c settled these details, taking the more restrictive option where
-the addendum left a choice open.
+These details take the more restrictive option wherever the decisions above
+leave a choice open.
 
-- **Where it lives.** Run and debug is a Code dock tool drawn on the side
-  panel's own ground, like the other tools, never a white sheet. It reads the
-  thread and checkout the dock follows and calls the five local-window
+- **Where it lives.** Run and debug is a tool in a Code thread's side panel. It
+  reads the thread and checkout the dock follows and calls the five local-window
   routes through `@octant/client-runtime/code-debug-client`; it decides no
-  refusal itself. The listing names the thread's running session, so a
-  session this window did not start (the thread's agent's, or another
-  window's) is shown, and can be stopped, when the panel opens or is
-  refreshed; the panel does not poll for one. An answer of `403`, which the remote gate and the routes
-  give a device session the host's own person did not pair, shows that
-  debugging stays on this computer and offers nothing to start or confirm.
-  With no adapter switched on, the panel says **No debugger switched on**, says
-  in one plain line what one is for, and offers **Open Editor & terminal**, which
-  opens Debug adapters there, beside **Check again**, each a button: a link in
-  the sentence hid the second step, and naming the settings page in the sentence
-  and on the button said it twice.
-- **What it draws.** The panel is a tool that is read
-  ([DESIGN.md](../../DESIGN.md)). With nothing running its parts are the
-  configurations, each with **Start**, the running processes a person can
-  attach to (only while an adapter that is switched on can attach, 2026-12-29),
-  what a launch file proposes, and the breakpoints. A session's head is the configuration's name over what the program does now, "Paused at
-  total.ts, line 14" in the warning ink while it waits on the person. The
-  controls stand in one bar under it, continue, pause and the three steps
-  first and **Stop** apart at the end in the danger ink, each with its name in
-  its tooltip. Then the variables, the call stack, the breakpoints and the
-  debug console, in the order a person asks for them at a stop.
-- **Breakpoints.** A line breakpoint is set from the editor's glyph gutter
-  or with F9 on the cursor's line, so the pointer is never the only way.
-  They are shared by the editor and panel and saved as configuration only.
-  Reload or host restart never starts or attaches a debug session. Restored
-  entries begin unresolved until ordinary authorized reads confirm the current
-  Project, checkout, file ID, device/inode and digest. The content client verifies
-  length and SHA-256 for the host's immutable content reference; a metadata
-  digest by itself is not proof of returned bytes. Reads are bounded to selected
-  files, four at once, 5 MiB each and an absolute 15-second validation deadline.
-  Missing, unreadable, changed, dirty or out-of-range locations remain listed and
-  are not sent to the adapter; line numbers are never silently moved or clamped.
-  A fresh clean read allows explicit **Use current locations** to accept a changed
-  file. The person's unsaved draft, including a draft retained across pane
-  remounts, blocks acceptance until saved or discarded; an unrelated clean
-  reader cannot clear it. A toggle past 256 lines in a file or 64 files takes
-  none and says which bound it reached. The list can remove a location without
-  opening its file. Start rechecks every selected file and refuses to start while
-  any remains unresolved. While a session runs, only verified lines are sent by
-  `set-breakpoints`; invalidation clears that file's active lines.
+  refusal itself. The listing names the thread's running session, so a session
+  this window did not start (the thread's agent's, or another window's) is
+  shown, and can be stopped, when the panel opens or is refreshed; the panel
+  does not poll for one. An answer of `403`, which the remote gate and the
+  routes give a device session the host's own person did not pair, shows that
+  debugging stays on this computer and offers nothing to start or confirm. With
+  no adapter switched on, the panel says **No debugger switched on**, says in
+  one plain line what one is for, and offers a button that opens Debug adapters
+  on Settings › Editor & terminal, where one is added, beside **Check again**.
+- **What it shows.** With nothing running the panel holds the configurations,
+  each with **Start**, the running processes a person can attach to (only while
+  an adapter that is switched on can attach), what a launch file proposes, and
+  the breakpoints. A session says which configuration runs and what the program
+  does now, naming the file and line where it is paused. Continue, pause, step
+  over, step into, step out and **Stop** each have a name a person can read and
+  a screen reader hears. The variables, the call stack, the breakpoints and the
+  debug console follow.
+- **Breakpoints.** A line breakpoint is set from the editor's glyph gutter or
+  with F9 on the cursor's line, so the pointer is never the only way. They are
+  shared by the editor and panel and saved as configuration only. Reload or host
+  restart never starts or attaches a debug session. Restored entries begin
+  unresolved until ordinary authorized reads confirm the current Project,
+  checkout, file ID, device/inode and digest. The content client verifies length
+  and SHA-256 for the host's immutable content reference; a metadata digest by
+  itself is not proof of returned bytes. Reads are bounded to selected files,
+  four at once, 5 MiB each and an absolute 15-second validation deadline.
+  Missing, unreadable, changed, dirty or out-of-range locations remain listed
+  and are not sent to the adapter; line numbers are never silently moved or
+  clamped. A fresh clean read allows explicit **Use current locations** to
+  accept a changed file. The person's unsaved draft, including a draft retained
+  across pane remounts, blocks acceptance until saved or discarded; an unrelated
+  clean reader cannot clear it. A toggle past 256 lines in a file or 64 files
+  takes none and says which bound it reached. The list can remove a location
+  without opening its file. Start rechecks every selected file and refuses to
+  start while any remains unresolved. While a session runs, only verified lines
+  are sent by `set-breakpoints`; invalidation clears that file's active lines.
   The canonical origin identifies an endpoint, not physical-host continuity:
   moving to another origin does not migrate settings, and reusing an origin for
   another host still requires the exact authorized file match. No new host ID or
   debug authority is introduced. Storage failures warn that changes may be held
-  only in memory, and corrupt records are refused rather than silently replaced. The panel offers no conditions, exception filters,
-  watches, or hover evaluation yet: the adapter's default exception filters
-  apply, as the host sends them.
-- **The current file.** A launch file's current-file variables are filled
-  from the editor file the person last opened or focused for the thread,
-  and the panel lists again when it changes.
-- **Confirming.** A proposal or a written configuration opens the same card:
-  the adapter with the package and version it came from (the host lists
-  both, as Settings names the package), program, each argument, the
-  working folder, each environment entry, whether it pauses at the first line, every field Octant does not
-  use, and that the values are kept in the Project's record. A written
-  configuration is checked against the contract's shape before the card;
-  the host checks paths and everything else when it is confirmed. Where two
+  only in memory, and corrupt records are refused rather than silently replaced.
+  The panel offers no conditions, exception filters, watches, or hover
+  evaluation yet: the adapter's default exception filters apply, as the host
+  sends them.
+- **The current file.** A launch file's current-file variables are filled from
+  the editor file the person last opened or focused for the thread, and the
+  panel lists again when it changes.
+- **Confirming.** A proposal or a written configuration opens the same card: the
+  adapter with the package and version it came from (the host lists both, as
+  Settings names the package), program, each argument, the working folder, each
+  environment entry, whether it pauses at the first line, every field Octant
+  does not use, and that the values are kept in the Project's record. A written
+  configuration is checked against the contract's shape before the card; the
+  host checks paths and everything else when it is confirmed. Where two
   effective adapters share a name, the list and the adapter picker name each
   one's package and version too, and its id when even those match.
-- **One session per thread.** While a session runs, the panel shows it in
-  place of the configuration list, so a person stops it before starting
-  another. A `busy` answer for a session the panel does not hold (another
-  window's, or one from before a reload) says so and offers nothing: no
-  route names a thread's running session, so the panel cannot stop it.
-- **Reading a session.** The panel asks for the state every 400 ms while
-  the program runs and every second while it is paused, one request at a
-  time. At each new revision while paused it reads the stack, the top
-  frame's scopes, and the first scope that is not marked expensive; an
-  expensive scope is read when opened, and nested values open on demand to a
-  depth of eight. What it read is dropped when the program runs again or
-  the session ends; the console keeps its last 1,000 lines in the
-  renderer's memory for the session only. A notice that the host could not
-  be reached clears at the host's next answer, so a recovered poll leaves
-  no stale warning.
+- **One session per thread.** While a session runs, the panel shows it in place
+  of the configuration list, so a person stops it before starting another. A
+  `busy` answer for a session the panel does not hold (another window's, or one
+  from before a reload) says so. Refreshing the panel lists that session, and it
+  can be stopped from there.
+- **Reading a session.** The panel asks for the state every 400 ms while the
+  program runs and every second while it is paused, one request at a time. At
+  each new revision while paused it reads the stack, the top frame's scopes, and
+  the first scope that is not marked expensive; an expensive scope is read when
+  opened, and nested values open on demand to a depth of eight. What it read is
+  dropped when the program runs again or the session ends; the console keeps its
+  last 1,000 lines in the renderer's memory for the session only. A notice that
+  the host could not be reached clears at the host's next answer, so a recovered
+  poll leaves no stale warning.
 - **The stopped place.** At each stop the top frame's checkout file opens
-  through the ordinary file-open path at its line, and the editor marks the
-  line until the program runs, the session ends, or the Run and debug tool
-  closes. With the tool closed nothing polls the session, so a kept mark
-  could name a line the program has left; the session keeps running, and
-  reopening the tool reads the stop and marks it again. A frame outside the
-  checkout opens nothing; an `adapter-source` frame's text is fetched by
-  reference and shown read-only in the panel.
+  through the ordinary file-open path at its line, and the editor marks the line
+  until the program runs, the session ends, or the Run and debug tool closes.
+  With the tool closed nothing polls the session, so a kept mark could name a
+  line the program has left; the session keeps running, and reopening the tool
+  reads the stop and marks it again. A frame outside the checkout opens nothing;
+  an `adapter-source` frame's text is fetched by reference and shown read-only
+  in the panel.
 - **Evaluate.** The console sends what the person typed as `repl` in the
   selected frame; the adapter's error answer is a console line.
 
@@ -926,90 +913,87 @@ decision.
 The rule:
 
 - **Declared, not assumed.** An adapter that debugs children declares
-  `childSessions: 1` (default `0`) in `debugAdapter` and names how it
-  announces a child: the standard DAP `startDebugging` request, or one event
-  name of its own (`debugpyAttach` for debugpy). Raising `childSessions` or
-  changing the announcement is a capability expansion: quarantine, trust, and
-  switches cleared. The review card says the adapter also debugs the child
-  processes of the program it starts. An adapter that declares nothing keeps
-  today's behaviour.
-- **Discovery is the announcement, on the session's own connection.** The
-  host never scans processes, reads another process's state, or attaches by
-  process id. An announcement counts only while its parent session runs and
-  is not ending. A session holds at most 8 children at once and 32 over its
-  life; past either bound the announcement is dropped and the panel says a
-  child ran undebugged.
-- **The host chooses the port.** A session whose adapter declares children
-  gets one host-chosen child port, set by the host as
-  `OCTANT_DEBUG_CHILD_PORT` in the capsule's environment after the person's
-  entries, as `HOME` and `TMPDIR` are. The adapter's package makes its child
-  listener use that port. An announcement whose host is not loopback, or whose
-  port is not the session's child port, is refused, and the host connects
-  nowhere. Reason: under Full access on Linux the capsule shares the host's
-  network, so a port the adapter named could be any local service, Octant's
-  own listener included.
+  `childSessions: 1` (default `0`) in `debugAdapter` and names how it announces
+  a child: the standard DAP `startDebugging` request, or one event name of its
+  own (`debugpyAttach` for debugpy). Raising `childSessions` or changing the
+  announcement is a capability expansion: quarantine, trust, and switches
+  cleared. The review card says the adapter also debugs the child processes of
+  the program it starts. An adapter that declares nothing keeps today's
+  behaviour.
+- **Discovery is the announcement, on the session's own connection.** The host
+  never scans processes, reads another process's state, or attaches by process
+  id. An announcement counts only while its parent session runs and is not
+  ending. A session holds at most 8 children at once and 32 over its life; past
+  either bound the announcement is dropped and the panel says a child ran
+  undebugged.
+- **The host chooses the port.** A session whose adapter declares children gets
+  one host-chosen child port, set by the host as `OCTANT_DEBUG_CHILD_PORT` in
+  the capsule's environment after the person's entries, as `HOME` and `TMPDIR`
+  are. The adapter's package makes its child listener use that port. An
+  announcement whose host is not loopback, or whose port is not the session's
+  child port, is refused, and the host connects nowhere. Reason: under Full
+  access on Linux the capsule shares the host's network, so a port the adapter
+  named could be any local service, Octant's own listener included.
 - **Reaching the child port.** On Linux under `proxied`, the capsule's private
   namespace hides its loopback from the host, so a relay started inside the
-  capsule beside the egress forwarder listens on a Unix socket in the
-  session's state folder and connects only to the child port inside the
-  namespace. The program can write that folder, so the host never connects
-  by its path: the forwarder starts the adapter only after the host's first
-  connection, and before it the host refuses anything but a socket at that
-  path and hard links the socket into a folder beside the state folder that
-  no capsule can see. Every child connection uses that link. Reason: a review
-  on 2026-10-28 reproduced a program swapping the socket for a link
-  to a socket outside the capsule, which a host connecting by path follows.
-  On Linux under Full access the
-  host connects to the child port on loopback. On macOS the profile allows
-  binding, inbound, and outbound on `localhost:<child port>`, as DB6 allows
-  the debug port.
+  capsule beside the egress forwarder listens on a Unix socket in the session's
+  state folder and connects only to the child port inside the namespace. The
+  program can write that folder, so the host never connects by its path: the
+  forwarder starts the adapter only after the host's first connection, and
+  before it the host refuses anything but a socket at that path and hard links
+  the socket into a folder beside the state folder that no capsule can see.
+  Every child connection uses that link. Reason: a review on 2026-10-28
+  reproduced a program swapping the socket for a link to a socket outside the
+  capsule, which a host connecting by path follows. On Linux under Full access
+  the host connects to the child port on loopback. On macOS the profile allows
+  binding, inbound, and outbound on `localhost:<child port>`, as DB6 allows the
+  debug port.
 - **The child reaching the adapter.** Before it is announced, a debugpy child
   connects back to the adapter on a second listener. On Linux that connection
   stays inside the capsule's namespace, or on the open loopback under Full
   access. On macOS Seatbelt denies it unless that listener also uses a
   host-chosen port, so an adapter that declares children gets a second one,
-  `OCTANT_DEBUG_CHILD_SERVER_PORT`, on the same terms. The host sets both
-  ports on every platform, so one package serves both. _Measured on
-  2026-10-28_ with debugpy 1.8.22 on CPython 3.14 on macOS: no supported flag
-  or `launch` field pins either listener (the stdio adapter refuses `--port`,
-  and its listener for the program's processes takes a free port). The Mac
-  Python preset's wrapper around `debugpy.common.sockets.serve`
-  binds the `Client` listener to `OCTANT_DEBUG_CHILD_PORT` and the `Server`
-  listener to `OCTANT_DEBUG_CHILD_SERVER_PORT`. With it, the announcement
-  named the child port, and under `sandbox-exec` with loopback denied except
-  the session's ports, a child stopped at its breakpoint; with the child
-  server port left closed the child never connected back. So children are
-  not refused on macOS. The parent also opens a `Launcher` listener, which
-  the preset binds to the declared debug port (see DB6). A process test on 2026-10-29 measured the
+  `OCTANT_DEBUG_CHILD_SERVER_PORT`, on the same terms. The host sets both ports
+  on every platform, so one package serves both. _Measured on 2026-10-28_ with
+  debugpy 1.8.22 on CPython 3.14 on macOS: no supported flag or `launch` field
+  pins either listener (the stdio adapter refuses `--port`, and its listener for
+  the program's processes takes a free port). The Mac Python preset's wrapper
+  around `debugpy.common.sockets.serve` binds the `Client` listener to
+  `OCTANT_DEBUG_CHILD_PORT` and the `Server` listener to
+  `OCTANT_DEBUG_CHILD_SERVER_PORT`. With it, the announcement named the child
+  port, and under `sandbox-exec` with loopback denied except the session's
+  ports, a child stopped at its breakpoint; with the child server port left
+  closed the child never connected back. So children are not refused on macOS.
+  The parent also opens a `Launcher` listener, which the preset binds to the
+  declared debug port (see DB6). A process test on 2026-10-29 measured the
   parent session stopping at its breakpoint under Seatbelt.
-- **What the host sends on a child connection.** The closed list is
-  unchanged, except that `attach` takes the place of `launch`, sent once. Its
-  body is the announced configuration, bounded at 8 KiB, with `connect`
-  removed; the host adds nothing. The `attach` reaches the same adapter in the
-  same capsule, so it reaches only processes the capsule already reaches: on
-  Linux the PID namespace hides every other process, and on macOS Seatbelt
-  grants no task port. A parent session still refuses `attach`.
-- **Approval.** The configuration's approval covers the children of the
-  program it starts, with no prompt per child. Reason: the child is code the
-  confirmed program chose to run, in the same capsule and network, and it can
-  already run undebugged. A child session is not a Start: it counts toward
-  neither the per-thread nor the per-host session limit.
+- **What the host sends on a child connection.** The closed list is unchanged,
+  except that `attach` takes the place of `launch`, sent once. Its body is the
+  announced configuration, bounded at 8 KiB, with `connect` removed; the host
+  adds nothing. The `attach` reaches the same adapter in the same capsule, so it
+  reaches only processes the capsule already reaches: on Linux the PID namespace
+  hides every other process, and on macOS Seatbelt grants no task port. A parent
+  session still refuses `attach`.
+- **Approval.** The configuration's approval covers the children of the program
+  it starts, with no prompt per child. Reason: the child is code the confirmed
+  program chose to run, in the same capsule and network, and it can already run
+  undebugged. A child session is not a Start: it counts toward neither the
+  per-thread nor the per-host session limit.
 - **Same confinement.** A child runs in its parent's capsule, with the same
-  filesystem, environment, network level, egress proxy and rules, and
-  receipt. The host launches nothing for a child; the Linux relay is one per
-  session.
+  filesystem, environment, network level, egress proxy and rules, and receipt.
+  The host launches nothing for a child; the Linux relay is one per session.
 - **Ending.** A child session ends when its process exits, when the adapter
   closes the child connection, or when the person stops that child, with
-  `disconnect` and `terminateDebuggee: true`. An announcement the host drops
-  is not answered further: an adapter whose child waits for its debugger
-  (debugpy's does) leaves that child waiting until the session ends. Every end of the parent ends its
-  children first; a child's end never ends the parent. The parent's
-  `checkout.debug-session-ended@1` record adds how many children were attached,
-  as a count only.
-- **Authority and data.** As the parent: a local window or a device the host's own person paired (DB7), and no agent (DB8 is not built yet), and nothing from a child
-  journaled or exported. The panel
-  lists children under the session; the window's breakpoints apply to the
-  parent and every child.
+  `disconnect` and `terminateDebuggee: true`. An announcement the host drops is
+  not answered further: an adapter whose child waits for its debugger (debugpy's
+  does) leaves that child waiting until the session ends. Every end of the
+  parent ends its children first; a child's end never ends the parent. The
+  parent's `checkout.debug-session-ended@1` record adds how many children were
+  attached, as a count only.
+- **Authority and data.** As the parent: a local window, a device the host's own
+  person paired (DB7), or the thread's agent through its tool (DB8), and nothing
+  from a child journaled or exported. The panel lists children under the
+  session; the window's breakpoints apply to the parent and every child.
 
 **Decision DB9: debug a program's children under the rule above.** Accepted
 by the maintainer on 2026-10-28. The host may open a connection into a running

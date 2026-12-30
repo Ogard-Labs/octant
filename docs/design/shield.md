@@ -448,52 +448,48 @@ account and model under Automatic model calls below, a local endpoint
 included. Shield
 sends no telemetry, and its calls count against the existing spend ceilings.
 
-**Automatic model calls.** The jobs Octant runs on a model without the
-person typing, today the Judge, person memory's distilling and the second
-opinion on decisions, share one
-Settings surface: Settings › Navigator & background tasks › Automatic model calls. For
-each job the person keeps the default (the provider of the thread the work is
-about, with that provider's smallest model, unchanged) or picks one configured
-account and one of its models, an API-key account included. The second opinion has no default and is **off** until the person picks an
-account and model. The Judge's choice
-is stored as `CheckoutSettings.shieldModel`, memory's as
-`PersonMemorySettings.distillModel` and the second opinion's as
-`PersonMemorySettings.decisionReviewModel` (the one host-wide record, which a
-local window or, not built yet, a paired device reads or changes); the surface
-is the one place any is
-chosen, and all are changed from a window on this host or a paired device
-(maintainer decision, 2026-11-12; not built yet: today a paired device cannot). The surface says in plain words that what the job reads goes to the
-chosen provider: the Judge's input (the person's recent messages, the pending
-call and the Project's root, never tool results or outside content) and
-memory's (a thread's title and the person's own messages, secrets redacted as
-today) and the second opinion's (the decision's ask, why and options and at
-most 3,000 characters of the reply before it, secrets removed; never files,
-tool output or web pages; one request per decision). Each row's line says what a job does for the person, then names
-the account that does it ("Answers approvals for you in threads on Auto, using
-Team key."). What that account is sent, or for the second opinion while it is
-off that nothing is sent, waits behind the row's details mark, because the
-whole account ran four or five lines beside a select. The section's note is one line (what the jobs are and
-that calls appear in Usage); that no job moves to another account by itself
-waits behind the first row's details mark, since four lines of note stood over the
-rows where a section has one. Rationale for "off until
-chosen": a second opinion from the thread's own model would only agree with
-itself, and sending a decision's text to a provider the person did not pick is
-not a default to make for them, so unlike the other two jobs it starts at
-none. Rationale: account selection is fully manual by decision, so there is
-no rotation and no failover; if the chosen account is removed, turned off, not
+**Automatic model calls.** The jobs Octant runs on a model without the person
+typing, today the Judge, person memory's distilling and the second opinion on
+decisions, share one Settings surface: Settings › Navigator & background tasks ›
+Automatic model calls. For each job the person keeps the default (the provider
+of the thread the work is about, with that provider's smallest model, unchanged)
+or picks one configured account and one of its models, an API-key account
+included. The second opinion has no default and is **off** until the person
+picks an account and model. The Judge's choice is stored as
+`CheckoutSettings.shieldModel`, memory's as `PersonMemorySettings.distillModel`
+and the second opinion's as `PersonMemorySettings.decisionReviewModel` (the one
+host-wide record, which a local window or, not built yet, a paired device reads
+or changes); the surface is the one place any is chosen, and all are changed
+from a window on this host or a paired device (maintainer decision, 2026-11-12;
+not built yet: today a paired device cannot). The surface says in plain words
+that what the job reads goes to the chosen provider: the Judge's input (the
+person's recent messages, the pending call and the Project's root, never tool
+results or outside content) and memory's (a thread's title and the person's own
+messages, secrets redacted as today) and the second opinion's (the decision's
+ask, why and options and at most 3,000 characters of the reply before it,
+secrets removed; never files, tool output or web pages; one request per
+decision). Each row says what a job does for the person and names the account
+that does it ("Answers approvals for you in threads on Auto, using Team key.").
+Its details say what that account is sent, or for the second opinion while it is
+off that nothing is sent. The section says what the jobs are, that calls appear
+in Usage, and that no job moves to another account by itself. Rationale for "off
+until chosen": a second opinion from the thread's own model would only agree
+with itself, and sending a decision's text to a provider the person did not pick
+is not a default to make for them, so unlike the other two jobs it starts at
+none. Rationale: account selection is fully manual by decision, so there is no
+rotation and no failover; if the chosen account is removed, turned off, not
 ready or at a reported usage limit, the Judge sends that decision to the person
 (`model-account-unavailable`, journaled with the chosen account) and never
 allows it itself, and distilling returns the thread to the next pass without
 calling another account, and a second opinion is simply not shown and asks again
 later. A decision in a Leave no trace thread or a Project kept out of memory is
-never sent for a second opinion. A rule that decides without a model (a fast allow, a
-hard line) is unaffected. Each call is journaled with its account: the Judge
-decision names its model, and the call's `shield-review`, `person-memory` or
-`decision-review` usage row names the provider account and model, so Usage shows which account
-spent it. The surface keeps the two existing stored fields rather than adding a third
-setting, so no migration is needed and the default is exactly the old behavior;
-"at its limit" means only a limit the provider has reported. The harness's advisor review is a separate, slot-routed job and is
-not folded in.
+never sent for a second opinion. A rule that decides without a model (a fast
+allow, a hard line) is unaffected. Each call is journaled with its account: the
+Judge decision names its model, and the call's `shield-review`, `person-memory`
+or `decision-review` usage row names the provider account and model, so Usage
+shows which account spent it. "At its limit" means only a limit the provider has
+reported. The harness's advisor review is a separate, slot-routed job and is not
+folded in.
 
 **Journal.** Every Shield decision is journaled with the reviewer, the model,
 the rule or reason, and the latency, and shows on the tool row in the
@@ -602,57 +598,57 @@ the reason and a thread set to it asks first.
 **Watcher as built.** The Watcher's detectors are pure policy in
 `packages/domain/src/shieldWatcherPolicy.ts`, and it calls no model: a model
 reading every result would spend on every call and would itself be what the
-injected text targets, while a detector that misses leaves the thread exactly
-as guarded as before. Its labels are instructions aimed at the agent
+injected text targets, while a detector that misses leaves the thread exactly as
+guarded as before. Its labels are instructions aimed at the agent
 (`agent-instructions`), hidden text (`hidden-text`: tag or bidi-override
 characters, a run of zero-width characters, or instructions in an HTML comment
-or hidden element), encoded text (`encoded-text`: base64 that decodes to
-prose, or an order to decode and run), a request to send secrets out
+or hidden element), encoded text (`encoded-text`: base64 that decodes to prose,
+or an order to decode and run), a request to send secrets out
 (`exfiltration-request`), a false claim of authority (`fake-authority`), and a
 read of a path the secret guard protects (`secret-path-read`, raised only once
 the guard's list is handed to it), and a shell call that printed a
-secret-holding environment variable (`secret-env-print`; see
-[Secret guard](secret-guard.md#secret-guard)). The host runs it over every successful
-result of an app-managed tool (the Octant Harness's tools and Octant's own
-tools for every runtime) and of a plugin MCP server, before the model reads
-it. Each label is journaled as an outside-content ingestion under the source
+secret-holding environment variable (`secret-env-print`; see [Secret
+guard](secret-guard.md#secret-guard)). The host runs it over every successful
+result of an app-managed tool (the Octant Harness's tools and Octant's own tools
+for every runtime) and of a plugin MCP server, before the model reads it. Each
+label is journaled as an outside-content ingestion under the source
 `shield-watcher-<label>`, so it marks the thread even for a result that would
 not mark it otherwise (a file inside the root, a command's output), names the
-finding in the person's review of the mark, and is forgotten with the mark
-when the person clears it. The result goes on unchanged; a label that cannot
-be journaled withholds the result, as a mark that cannot be journaled does.
-The Judge's input carries the labels as kinds, never text, and a labelled
-thread counts as tainted. A Code tool row whose result was outside content
-carries the tag "Outside content", followed by what the Watcher found, in the
-warning role; at Full access the tag stays quiet. A Code board card carries a
-small mark while the thread is marked, in the warning role when a label was
-found. A runtime's own web search or fetch hands its result straight to its model, so
-the thread is marked when the call starts and nothing can be withheld. Where the
-adapter sees the result text (an ACP agent puts it in the call's content items;
-`rawOutput` is never read), it sends an `outside-content-result` event, which
-carries the bounded text for the Watcher only: the turn runners run the detectors
-over it, journal each label beside the read, and drop the text, so it is never
-journaled, shown, or passed on. A label that cannot be journaled stops the turn
-as an unmarked read does. Codex's web search item carries `results` (opaque
-JSON, codex-cli 0.164.0) when Codex ran a standalone search, and the adapter
-hands their string values over on completion; a search the model's provider
-runs itself reports `results` as null, so that search is marked but not read.
-OpenCode's tool success carries the result as content items (opencode 2.2.0
-`Tool.Content`), and the adapter hands over the text items of a call it marked
-(`webfetch`, `websearch`, `codesearch`, or a provider-run tool), never a file
-item. Both arrive after the model has the page, so the labels inform later
-calls rather than this one. The Chat and Work tool rows carry the same "Outside
-content" tag as Code's: the turn's tool steps hold the Watcher's labels for a
-runtime web tool and for an app-managed tool's result, and a later progress or
-result message keeps them. The Judge still never sees the text, only the labels.
-The secret guard's list in force is handed to the Watcher and the Judge (see
-[Secret guard](secret-guard.md#secret-guard)), so `secret-path-read` is raised for every call
-of Octant's own tools that names a protected path, and a refused call's row
-carries the tag too. A Work tool row's tag is quiet at Full access, as Code's
-is. A client built before a tool step carried Shield's decision reads a Work
-turn with a review row as an ordinary completed step: clients decode a host's
-answer ignoring fields they do not know (`decodeHostAnswer`), and a contract
-test decodes such a turn with the older step shape.
+finding in the person's review of the mark, and is forgotten with the mark when
+the person clears it. The result goes on unchanged; a label that cannot be
+journaled withholds the result, as a mark that cannot be journaled does. The
+Judge's input carries the labels as kinds, never text, and a labelled thread
+counts as tainted. A Code tool row whose result was outside content says
+"Outside content", followed by what the Watcher found, which stands out as a
+warning except at Full access. A Code board card is marked while the thread is,
+and as a warning when a label was found. A runtime's own web search or fetch
+hands its result straight to its model, so the thread is marked when the call
+starts and nothing can be withheld. Where the adapter sees the result text (an
+ACP agent puts it in the call's content items; `rawOutput` is never read), it
+sends an `outside-content-result` event, which carries the bounded text for the
+Watcher only: the turn runners run the detectors over it, journal each label
+beside the read, and drop the text, so it is never journaled, shown, or passed
+on. A label that cannot be journaled stops the turn as an unmarked read does.
+Codex's web search item carries `results` (opaque JSON, codex-cli 0.164.0) when
+Codex ran a standalone search, and the adapter hands their string values over on
+completion; a search the model's provider runs itself reports `results` as null,
+so that search is marked but not read. OpenCode's tool success carries the
+result as content items (opencode 2.2.0 `Tool.Content`), and the adapter hands
+over the text items of a call it marked (`webfetch`, `websearch`, `codesearch`,
+or a provider-run tool), never a file item. Both arrive after the model has the
+page, so the labels inform later calls rather than this one. The Chat and Work
+tool rows carry the same "Outside content" words as Code's: the turn's tool
+steps hold the Watcher's labels for a runtime web tool and for an app-managed
+tool's result, and a later progress or result message keeps them. The Judge
+still never sees the text, only the labels. The secret guard's list in force is
+handed to the Watcher and the Judge (see [Secret
+guard](secret-guard.md#secret-guard)), so `secret-path-read` is raised for every
+call of Octant's own tools that names a protected path, and a refused call's row
+says so too. At Full access a Work tool row stands out no more than Code's. A
+client built before a tool step carried Shield's decision reads a Work turn with
+a review row as an ordinary completed step: clients decode a host's answer
+ignoring fields they do not know (`decodeHostAnswer`), and a contract test
+decodes such a turn with the older step shape.
 
 **Build order.** (1) Octant Harness; (2) every runtime through the approval
 path; (3) the picker and Settings; (4) the Watcher; (5) safe networks; (6)

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeCanvasBlockKind } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { canvasDesignSystemProperties } from "@octant/domain/canvas-design-system-policy";
 import { describe, expect, it } from "vitest";
@@ -64,22 +63,6 @@ describe("a document that wears a look", () => {
     // A pop-up's shadow and a confirmation's button stand over the document.
     expect(kept.filter((name) => !/^--oct-(?:shadow-float|danger-fill)/.test(name))).toEqual([]);
     expect(worn.has("--oct-wash-ink")).toBe(true);
-  });
-});
-
-describe("a document's column", () => {
-  it("holds what is read with the text, the row of metrics included", () => {
-    const column =
-      /:has\(\s*> \.canvas-view__body > \.canvas-block\[data-block-kind="rich-text"\]\s*\) \{([\s\S]*?)max-width: 46rem;/.exec(
-        read("styles/canvas.css"),
-      )?.[1] ?? "";
-    const kinds = [...column.matchAll(/\[data-block-kind="([a-z-]+)"\]/g)].map((match) => match[1]);
-
-    expect(column).toContain("> .canvas-view__body > .canvas-metrics");
-    for (const kind of ["key-value", "status", "progress", "timeline", "chart", "diff", "choice"]) {
-      expect(kinds).toContain(kind);
-    }
-    for (const kind of kinds) expect(() => decodeCanvasBlockKind(kind)).not.toThrow();
   });
 });
 

@@ -382,33 +382,29 @@ These tools already mark the thread as having read outside content.
 
 ## Settings
 
-Web search ends Settings › Integrations, after the services, in the Tools group
-([Settings](settings.md#groups-and-pages)), under two headings that name it,
-**Web search** and **Web search services**. The interface says search service, in
-these rows and in what the computer answers; backend is this document's and the
-code's word (2026-12-29). It shows:
+Web search is on Settings › Integrations
+([Settings](settings.md#groups-and-pages)). The interface says search service,
+in these rows and in what the computer answers; backend is this document's and
+the code's word. It shows:
 
 - the data policy, as a choice of the four policies;
 - the backend list, reorderable, each row with its kind, region, the two
-  statements, and its state in words: Ready in the working ink, Needs key and
-  **Held back until you state it keeps no record** (or that it processes in the
-  EU or UK) in the held ink, since the person can change it, and Off plain;
-- **Add a search service**, which asks for the kind, then the address, key, region, and
-  statements the kind takes, and says whose index the service searches and, where the
-  address is optional, when to give one (2026-12-29). An address the host would refuse keeps what the
-  person typed and gets one red line under the add line, with the field marked
-  invalid: said when the person leaves the field or presses Add, checked as the
-  host checks it, and gone as soon as the address is one the host takes. A
-  refusal of an add by the host is said on the same line. An emptied field
-  with a notice under the group lost what was typed and stayed after the field
-  was left;
-- no Save of its own: each change (the policy, a switch, a statement, a move,
-  a removal, an added backend) is saved as it is made, as every other Settings
-  row is, and a refusal puts the saved list back with the host's reason. A lone
-  Save under the add row did not say what it saved;
-- a line saying some providers search the web themselves and the policy does not change
-  that, with a button, **Open Threads settings**, that opens the row Search used for
-  research there; the row's details name it.
+  statements, and its state in words: Ready, Needs key, **Held back until you
+  state it keeps no record** (or that it processes in the EU or UK), which the
+  person can change, and Off;
+- **Add a search service**, which asks for the kind, then the address, key,
+  region, and statements the kind takes, and says whose index the service
+  searches and, where the address is optional, when to give one. An address the
+  host would refuse keeps what the person typed and is said under the field,
+  which is marked invalid: when the person leaves the field or presses Add,
+  checked as the host checks it, and gone as soon as the address is one the host
+  takes. A refusal of an add by the host is said in the same place;
+- no Save of its own: each change (the policy, a switch, a statement, a move, a
+  removal, an added backend) is saved as it is made, as every other Settings row
+  is, and a refusal puts the saved list back with the host's reason;
+- a line saying some providers search the web themselves and the policy does not
+  change that, with **Open Threads settings**, which opens the row Search used
+  for research there.
 
 Settings › Threads keeps the research route; its SearXNG address field moves here as the first backend
 entry, and a link to the old field opens this page.
