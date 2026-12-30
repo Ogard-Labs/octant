@@ -300,7 +300,7 @@ function modelRoleAsksFirstMessage(named: HelperModelRole, asking: HelperModelRo
     String(asking.id) === String(named.id)
       ? ""
       : `${named.name} has no models of its own and uses ${asking.name}'s. `;
-  return `${borrowed}${asking.name} has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off where the role's models are chosen (Settings → Agents & limits → Model roles, the Project's models, or a coordinator's Model routing), or tag a model for this helper.`;
+  return `${borrowed}${asking.name} has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off where the role's models are chosen (Settings → Orchestration → Model roles, the Project's models, or a coordinator's Model routing), or tag a model for this helper.`;
 }
 
 /**
@@ -730,7 +730,7 @@ export async function startAgentRunDelegation(
     return {
       status: "refused",
       reason: "creation-posture-off",
-      message: "Subagents are turned off in Settings → Agents & limits → Agents.",
+      message: "Subagents are turned off in Settings → Orchestration → Agents.",
     };
   // A paused run starts nothing, so nobody is asked on its behalf.
   if (options.isPaused?.())

@@ -962,7 +962,7 @@ describe("octant_agents delegation by a named model role", () => {
   const reviewer: RoleFixture = { id: "slow", candidates: [routeChild, routeLead] };
   const liveQa: RoleFixture = { id: "live-qa", label: "Live QA", candidates: [routeChild] };
   const ASKS_FIRST =
-    "has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off where the role's models are chosen (Settings → Agents & limits → Model roles, the Project's models, or a coordinator's Model routing), or tag a model for this helper.";
+    "has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off where the role's models are chosen (Settings → Orchestration → Model roles, the Project's models, or a coordinator's Model routing), or tag a model for this helper.";
 
   it("starts a helper on the named role's main model in a thread a person started, where model roles otherwise do not apply, and journals the route with the role", async () => {
     const pair = delegationPair({ hostRoles: [builder, reviewer], projectRoles: [] });

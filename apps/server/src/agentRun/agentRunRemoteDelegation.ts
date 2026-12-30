@@ -526,9 +526,9 @@ export async function startRemoteAgentRunDelegation(input: {
       result: {
         status: "refused",
         reason: "creation-posture-off",
-        message: "Subagents are turned off in Settings → Agents & limits → Agents.",
+        message: "Subagents are turned off in Settings → Orchestration → Agents.",
       },
-      message: "Subagents are turned off in Settings → Agents & limits → Agents.",
+      message: "Subagents are turned off in Settings → Orchestration → Agents.",
     };
   }
   if (options.isPaused?.() === true) {

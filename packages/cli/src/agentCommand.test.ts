@@ -856,7 +856,7 @@ describe("octant agent command line", () => {
     });
     expect(code).toBe(0);
     expect(stdout.text()).toBe(
-      "No model roles are set up yet. Set them up in Settings › Agents & limits › Model roles.\n",
+      "No model roles are set up yet. Set them up in Settings › Orchestration › Model roles.\n",
     );
   });
 
