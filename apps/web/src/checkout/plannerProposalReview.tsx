@@ -247,6 +247,7 @@ export function PlannerProposalReviewDialog(props: PlannerReviewDialogProps) {
       onApprove={props.onApproveAsProposed}
       onClose={props.onClose}
       projectName={name}
+      providerGroups={props.providerGroups}
       reviewed={review}
       unresolved={readPlannerAttempt(entry ?? review).status !== "none"}
     />

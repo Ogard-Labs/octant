@@ -484,12 +484,12 @@ describe("a proposal for another Project on the phone", () => {
   it.each([
     [
       { branchBase: "trunk", destinationFolder: "/repos/website/docs" },
-      "Arbeider i Website · Mappe: /repos/website/docs · Basebranch: trunk",
+      "Jobber i Website · Mappe: /repos/website/docs · Basebranch: trunk",
     ],
-    [{}, "Arbeider i Website · Basebranch: prosjektets egen"],
+    [{}, "Jobber i Website · Basebranch: prosjektets egen"],
     [
       { baseFromDependency: true },
-      "Arbeider i Website · Starter fra grenen til arbeidet den venter på",
+      "Jobber i Website · Starter fra branchen til arbeidet den venter på",
     ],
   ])("says where the work goes in the phone's language: %j", async (workerOptions, line) => {
     speak("nb", catalogueFor("nb"));
@@ -506,19 +506,28 @@ describe("a proposal for another Project on the phone", () => {
     expect(container.textContent).toContain("Works in another Project · Base: trunk");
   });
 
-  it.each([
-    [403, "This phone can't decide here."],
-    [500, "The decision reply was lost. Refresh before deciding again."],
-  ])("says what a %i answer means and keeps the button", async (status, said) => {
+  const LOST = "The decision reply was lost. Refresh before deciding again.";
+  it.each(
+    ["Approve and start", "Decline"].flatMap((pressed) => [
+      [pressed, "a 403", 403, "This phone can't decide here."] as const,
+      [pressed, "a 500", 500, LOST] as const,
+      [pressed, "a timeout", "timeout", LOST] as const,
+    ]),
+  )("after %s, says what %s means and keeps both buttons", async (pressed, _name, status, said) => {
     const host = pairedHost("running", {
       pending: away(),
       answer: { category: "unauthorized", message: "This phone can't decide here." },
       status,
     });
     const container = await renderPanel(host.transport, true, undefined, nameOf);
-    await approve(container);
+    await approve(container, pressed);
     expect(container.textContent).toContain(said);
-    expect(button(container, "Approve and start")?.getAttribute("aria-disabled")).not.toBe("true");
+    const decisions = host.calls.filter(({ path }) => path.endsWith("/proposals/commands"));
+    expect(decisions).toHaveLength(1);
+    for (const label of ["Approve and start", "Decline"]) {
+      expect(button(container, label)).toBeDefined();
+      expect(button(container, label)?.getAttribute("aria-disabled")).not.toBe("true");
+    }
   });
 
   it("says why a held one cannot be approved, and takes it off hold", async () => {
@@ -584,7 +593,7 @@ function pairedHost(
     readonly firstMessage?: "sent" | "not-sent";
     /** What the host answers a decision that creates nothing. */
     readonly answer?: Record<string, unknown>;
-    readonly status?: number;
+    readonly status?: number | "timeout";
   } = {},
 ) {
   const pending = options.pending ?? PENDING;
@@ -615,6 +624,8 @@ function pairedHost(
           proposals: created === undefined ? [pending] : [],
         });
       if (request.path === "/api/code/planner/proposals/commands") {
+        if (options.status === "timeout")
+          throw new DOMException("The operation timed out.", "TimeoutError");
         if (options.answer !== undefined)
           return Response.json(options.answer, { status: options.status ?? 200 });
         created = {

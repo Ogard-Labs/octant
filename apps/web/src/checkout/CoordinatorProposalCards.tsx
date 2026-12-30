@@ -8,9 +8,10 @@ import {
   type CoordinatorProposalEntry,
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
-import { WORKER_ROLE_NAMES } from "@octant/domain";
+import { WORKER_ROLE_NAMES, type PickerGroup } from "@octant/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -336,7 +337,7 @@ export function CoordinatorProposalCards(
       ) : null}
       {proposals.map((entry) => {
         const attempt = readPlannerAttempt(entry);
-        const line = roleLine(entry.proposal);
+        const line = roleLine(entry.proposal, props.providerGroups ?? []);
         const destination = destinationOf(entry);
         // A coordinator that stopped here can only have its work declined, also
         // before the host's next read says why.
@@ -519,7 +520,10 @@ function composerBelow(control: HTMLElement): HTMLElement | undefined {
  * "Hard problems · Opus 5.5 · <why>": the role the host chose from, the
  * model, and the coordinator's reason, for a proposal chosen from the roles.
  */
-function roleLine(proposal: CodePlannerWorkProposal): string | undefined {
+function roleLine(
+  proposal: CodePlannerWorkProposal,
+  groups: ReadonlyArray<PickerGroup>,
+): string | undefined {
   const options = proposal.workerOptions;
   if (options === undefined) return undefined;
   const parts: string[] = [];
@@ -528,7 +532,13 @@ function roleLine(proposal: CodePlannerWorkProposal): string | undefined {
     const note = choice.why === undefined ? coordinatorChoiceNote(choice) : choice.why;
     for (const part of [
       WORKER_ROLE_NAMES[choice.role],
-      options.modelName ?? options.modelId,
+      options.modelName ??
+        (options.modelId === undefined
+          ? undefined
+          : modelDisplayName(groups, {
+              providerInstanceId: options.providerInstanceId,
+              modelId: options.modelId,
+            })),
       note,
     ]) {
       if (part !== undefined) parts.push(part);

@@ -7,8 +7,9 @@ import {
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import type { ThreadWithCheckout } from "@octant/contracts";
-import { accessLevelName } from "@octant/domain";
+import { accessLevelName, type PickerGroup } from "@octant/domain";
 import { useId, useRef } from "react";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -27,6 +28,8 @@ export function AwayProposalReviewDialog(props: {
   readonly reviewed: CoordinatorProposalEntry;
   readonly coordinator: ThreadWithCheckout | undefined;
   readonly projectName: string;
+  /** The models this window knows, for a proposal that names its model by id alone. */
+  readonly providerGroups?: ReadonlyArray<PickerGroup> | undefined;
   /** Why the window can decide nothing now: another decision runs, or its list is old. */
   readonly waitingFor: string | undefined;
   readonly unresolved: boolean;
@@ -38,8 +41,12 @@ export function AwayProposalReviewDialog(props: {
   const reasonId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const { proposal } = reviewed;
+  const asked =
+    coordinator === undefined ? undefined : coordinatorProposalModel(proposal, coordinator);
   const model =
-    coordinator === undefined ? undefined : coordinatorProposalModel(proposal, coordinator).name;
+    asked === undefined || asked.name !== String(asked.modelId)
+      ? asked?.name
+      : modelDisplayName(props.providerGroups ?? [], asked);
   const waits = coordinatorProposalHasPrerequisites(reviewed);
   const held =
     entry === undefined || entry.proposalVersion !== reviewed.proposalVersion

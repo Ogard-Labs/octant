@@ -1591,7 +1591,7 @@ describe("CoordinatorProposalCards", () => {
       await waitFor(() => expect(review).toBeEnabled());
       fireEvent.click(review);
       const dialog = await screen.findByRole("dialog");
-      expect(dialog).toHaveTextContent("Model: model-a");
+      expect(dialog).toHaveTextContent("Model: Model A");
       fireEvent.click(within(dialog).getByRole("button", { name: "Approve and start" }));
       expect(await screen.findByText("1 started.")).toBeInTheDocument();
       expect(h.executePlannerProposal).toHaveBeenCalledExactlyOnceWith(
@@ -1668,6 +1668,75 @@ describe("CoordinatorProposalCards", () => {
           );
       },
     );
+
+    it.each(
+      (["the card", "the overview"] as const).flatMap((from) => [
+        [from, "a 403", 403, "This window can't decide here."] as const,
+        [from, "a 500", 500, /^The decision reply was lost\./u] as const,
+        [from, "a timeout", "timeout", /^The decision reply was lost\./u] as const,
+      ]),
+    )(
+      "says what the host's answer to Decline from %s means after %s",
+      async (from, _n, status, said) => {
+        const h = approving("sent");
+        h.executePlannerProposal.mockRejectedValue(
+          status === "timeout"
+            ? new DOMException("The operation timed out.", "TimeoutError")
+            : new CheckoutThreadClientFailure(
+                { category: "unauthorized", message: "This window can't decide here." },
+                status,
+              ),
+        );
+        if (from === "the card") cards(h.value);
+        else overview(h.value);
+        const decline = await screen.findByRole("button", { name: /^Decline( proposal)?$/u });
+        await waitFor(() => expect(decline).toBeEnabled());
+        fireEvent.click(decline);
+        expect(await screen.findByText(said)).toBeVisible();
+        await waitFor(() => expect(decline).toBeEnabled());
+        expect(screen.getByRole("button", { name: "Review and approve" })).toBeEnabled();
+        expect(h.executePlannerProposal).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ kind: "decline-planner-work-proposal" }),
+        );
+      },
+    );
+
+    it("keeps an approval back once its answer timed out, since a worker may exist", async () => {
+      const h = approving("sent");
+      h.executePlannerProposal.mockRejectedValue(
+        new DOMException("The operation timed out.", "TimeoutError"),
+      );
+      cards(h.value);
+      const review = await screen.findByRole("button", { name: "Review and approve" });
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Approve and start" }));
+      expect(await screen.findByText(/^The decision reply was lost\./u)).toBeVisible();
+      expect(h.executePlannerProposal).toHaveBeenCalledOnce();
+    });
+
+    it("names a model the way the model picker does when the proposal has only its id", async () => {
+      const h = approving(
+        "sent",
+        away({
+          workerOptions: { executionPolicy: "approval-gated", ...awayModel, modelName: undefined },
+        }),
+      );
+      const providerGroups = [
+        {
+          instance: { id: awayModel.providerInstanceId, displayName: "Provider" },
+          sections: [
+            { models: [{ model: { id: awayModel.modelId, displayName: "Builder Large" } }] },
+          ],
+        },
+      ];
+      cards(h.value, { providerGroups });
+      const review = await screen.findByRole("button", { name: "Review and approve" });
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      expect(await screen.findByRole("dialog")).toHaveTextContent("Model: Builder Large");
+    });
 
     it("unlocks a card at home once the host turned its approval away", async () => {
       const entry = proposal("01", {});

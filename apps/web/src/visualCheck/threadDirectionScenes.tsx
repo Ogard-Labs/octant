@@ -267,7 +267,7 @@ export const THREAD_DIRECTION_RENDERERS: ReadonlyArray<{
         answer={{
           status: "refused",
           message:
-            "The provider rule of Customer payments and billing service does not allow claude-sonnet-5-6, which this coordinator or one of the threads it directs uses.",
+            "The provider rule of Customer payments and billing service does not allow Claude Sonnet 5.6, which this coordinator or one of the threads it directs uses.",
         }}
       />
     ),

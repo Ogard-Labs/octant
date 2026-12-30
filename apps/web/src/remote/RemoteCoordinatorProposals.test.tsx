@@ -555,8 +555,11 @@ describe("a coordinator's proposals on a paired browser", () => {
     it.each([
       [403, "This browser can't decide here."],
       [500, "The decision reply was lost. Refresh before deciding again."],
-    ])("says what a %i answer means and keeps the buttons", async (status, said) => {
-      shown([away()], () => {
+      ["timeout", "The decision reply was lost. Refresh before deciding again."],
+    ] as const)("says what a %s answer means and keeps the buttons", async (status, said) => {
+      const host = shown([away()], () => {
+        if (status === "timeout")
+          throw new DOMException("The operation timed out.", "TimeoutError");
         throw new CheckoutThreadClientFailure(
           { category: "unauthorized", message: "This browser can't decide here." },
           status,
@@ -568,6 +571,10 @@ describe("a coordinator's proposals on a paired browser", () => {
         expect(await screen.findByText(said)).toBeVisible();
         await waitFor(() => expect(within(card).getByRole("button", { name })).toBeEnabled());
       }
+      expect(host.executePlannerProposal.mock.calls.map(([command]) => command.kind)).toEqual([
+        "confirm-planner-work-proposal",
+        "decline-planner-work-proposal",
+      ]);
     });
 
     it("says why a held one cannot be approved, and takes it off hold", async () => {

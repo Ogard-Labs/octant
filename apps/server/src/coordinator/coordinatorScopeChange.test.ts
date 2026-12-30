@@ -219,7 +219,16 @@ describe("saving where a coordinator works", () => {
         h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-b`);
       },
       [AWAY],
-      "model-b",
+      "does not allow Model B,",
+    ],
+    [
+      "a Project that refuses a model the host has a name for",
+      (h: Host) => {
+        Object.assign(h.base.ports, { candidateFacts: () => ({ label: "Builder Large" }) });
+        h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+      },
+      [AWAY],
+      "does not allow Builder Large,",
     ],
     [
       "a Project beside one it already has that refuses another worker's model",

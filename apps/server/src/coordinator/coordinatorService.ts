@@ -146,6 +146,7 @@ import {
   type WorkerRoles,
   type WorkerSpendInput,
 } from "@octant/domain";
+import { readableModelId } from "@octant/domain/readable-model-id";
 import { agentThreadMessageWakePrompt } from "@octant/domain/agent-thread-message";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import {
@@ -6947,7 +6948,17 @@ export class CoordinatorService {
     });
     if (refusal === undefined) return undefined;
     const name = this.#ports.readProject(refusal.projectId as ProjectId)?.name ?? "A Project";
-    return `The provider rule of ${name} does not allow ${refusal.model.modelId}, which this coordinator or one of the threads it directs uses. Every model must be allowed in all of its Projects.`;
+    const home = this.#ports.readProject(coordinator.projectId);
+    const modelId = String(refusal.model.modelId);
+    const label =
+      home === undefined
+        ? undefined
+        : this.#ports.candidateFacts?.(home, {
+            providerInstanceId: refusal.model.providerInstanceId as ProviderInstanceId,
+            modelId: refusal.model.modelId as ProviderModelId,
+          }).label;
+    const model = label === undefined || label === modelId ? readableModelId(modelId) : label;
+    return `The provider rule of ${name} does not allow ${model}, which this coordinator or one of the threads it directs uses. Every model must be allowed in all of its Projects.`;
   }
 
   /**
