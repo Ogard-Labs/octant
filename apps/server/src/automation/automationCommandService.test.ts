@@ -131,6 +131,84 @@ function created(harness: Harness, id: AutomationId): AutomationDefinition {
 }
 
 describe("automation command service", () => {
+  it("creates an event automation a thread set up only with a source the host prepared for a person", async () => {
+    const h = createHarness();
+    const originThreadId = decodeAutomationThreadId("ba000000-0000-4000-8000-0000000000aa");
+    let sourceAvailable = true;
+    const prepared = await prepareAutomationEventDefinition({
+      definition: automationDefinitionDraftFixture({
+        displayName: "Build failed",
+        missedRunPolicy: "skip",
+        trigger: {
+          kind: "integration-event",
+          integrationId: "webhook",
+          sourceId: "incoming",
+          filters: { endpointId: "endpoint-1", replayKey: "{{body.id}}" },
+          pollMinutes: 1,
+          automaticStartLimit: 8,
+        },
+      }),
+      sources: {
+        choices: async () => [],
+        bind: async () => ({
+          identity: "a".repeat(64),
+          label: "Build failed",
+          semantics: "append" as const,
+          current: () => sourceAvailable,
+          read: async () => ({ kind: "complete" as const, events: [] }),
+        }),
+      },
+      rearm: false,
+      current: () => true,
+      signal: new AbortController().signal,
+      now: () => now as UtcTimestamp,
+    });
+    if (prepared === undefined) throw new Error("expected a prepared source");
+    const create = (id: AutomationId, overrides: Record<string, unknown> = {}) =>
+      createCommand(id, { definition: prepared.definition, ...overrides });
+    const blocked = { kind: "automation-command-failed", reason: "blocked" };
+
+    // The thread's own words prove no source, and a device below Full access is not the person.
+    expect(h.service.execute(create(automationId("7701")), { originThreadId })).toMatchObject(
+      blocked,
+    );
+    expect(
+      h.service.execute(
+        create(automationId("7702"), { principal: automationRemoteDevicePrincipal() }),
+        { originThreadId },
+        undefined,
+        prepared,
+      ),
+    ).toMatchObject(blocked);
+    // A definition that says anything else than what was prepared is refused too.
+    expect(
+      h.service.execute(
+        createCommand(automationId("7703"), {
+          definition: { ...prepared.definition, taskPrompt: "Something else." },
+        }),
+        { originThreadId },
+        undefined,
+        prepared,
+      ),
+    ).toMatchObject(blocked);
+
+    const made = h.service.execute(
+      create(automationId("7704")),
+      { originThreadId },
+      undefined,
+      prepared,
+    );
+    expect(made).toMatchObject({
+      kind: "automation-created",
+      automation: { originThreadId, trigger: { kind: "integration-event" } },
+    });
+
+    sourceAvailable = false;
+    expect(
+      h.service.execute(create(automationId("7705")), { originThreadId }, undefined, prepared),
+    ).toMatchObject(blocked);
+  });
+
   it("refuses public creation and conversion of workflow bindings before appending anything", () => {
     const h = createHarness();
     const id = automationId("3991");

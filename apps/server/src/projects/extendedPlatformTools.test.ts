@@ -89,6 +89,7 @@ describe("extended routine proposals and management", () => {
       },
       isAutomationOrigin: false,
       proposals,
+      askWebhookConfirm: async () => "approved",
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,
@@ -211,7 +212,7 @@ describe("extended routine proposals and management", () => {
     }
   });
 
-  it("requires confirmation with full prompt for webhook routines under Strict below Full access, refuses oversized prompts, and creates one paused with no card when Strict is off", async () => {
+  it("requires confirmation with full prompt for webhook routines under and outside Strict, refuses oversized prompts, and creates an allowed one active", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000002",
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
@@ -228,7 +229,11 @@ describe("extended routine proposals and management", () => {
       paused: false,
     }));
     proposals.bindWebhookCreator(createWebhook);
-    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    let answer: "approved" | "denied" = "denied";
+    const askWebhookConfirm = vi.fn(
+      async (_summary: string, _signal?: AbortSignal, _options?: { readonly personOnly?: true }) =>
+        answer,
+    );
     let strict = true;
     const tools = createRoutineProposalTools({
       windowId,
@@ -280,19 +285,34 @@ describe("extended routine proposals and management", () => {
     expect(createWebhook).not.toHaveBeenCalled();
 
     strict = false;
-    expect(
-      await tools.execute({
+    const again = () =>
+      tools.execute({
         name: ROUTINE_PROPOSAL_TOOL_NAME,
         inputJson: JSON.stringify({
           name: "Release hook",
           prompt: "Summarize the release payload",
           trigger: "webhook",
           webhookEndpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+          requestedByPerson: true,
         }),
-      }),
-    ).toMatchObject({ result: { status: "created" } });
-    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
-    expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+      });
+    // The agent's word that the person asked does not stand in for their yes.
+    expect(await again()).toMatchObject({ result: { status: "declined" } });
+    expect(createWebhook).not.toHaveBeenCalled();
+    answer = "approved";
+    expect(await again()).toMatchObject({ result: { status: "created" } });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(3);
+    expect(askWebhookConfirm.mock.calls[2]?.[2]).toEqual({ personOnly: true });
+    expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: true }));
+
+    // A turn that could not set one up is told so before the person is asked.
+    proposals.bindEventSourceRefusal(({ newWebhook }) => ({
+      reason: newWebhook ? "public-not-granted" : "person-only",
+      message: "Not from here.",
+    }));
+    expect(await again()).toMatchObject({ isError: true, result: { reason: "person-only" } });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(3);
+    expect(createWebhook).toHaveBeenCalledTimes(1);
   });
 
   it("stores the creating turn's level on an agent's webhook routine in its own thread and names it on the card", async () => {
@@ -312,7 +332,7 @@ describe("extended routine proposals and management", () => {
       paused: false,
     }));
     proposals.bindWebhookCreator(createWebhook);
-    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const askWebhookConfirm = vi.fn(async (_summary: string) => "approved" as const);
     const toolsAt = (strict: boolean) =>
       createRoutineProposalTools({
         windowId,
@@ -340,12 +360,9 @@ describe("extended routine proposals and management", () => {
     await expect(
       toolsAt(false).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson }),
     ).resolves.toMatchObject({ result: { status: "created" } });
-    expect(askWebhookConfirm).not.toHaveBeenCalled();
     expect(createWebhook).toHaveBeenCalledWith(
       expect.objectContaining({ inThread: true, runLevel: "ask-first", active: true }),
     );
-
-    await toolsAt(true).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson });
     expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain(
       "Each incoming delivery is a new turn in this thread, asking first,",
     );
@@ -1296,7 +1313,7 @@ const proposalToolsAt = (
   });
 
 describe("an agent's routine on an agent-settable event source", () => {
-  it("creates an opened-issues routine from an agent's call with no card, and its first check starts nothing", async () => {
+  it("creates an opened-issues routine from an agent's call once the person allows it, and its first check starts nothing", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000011",
       now: () => Date.parse("2026-12-07T16:00:00.000Z"),
@@ -1363,7 +1380,7 @@ describe("an agent's routine on an agent-settable event source", () => {
       inputJson: JSON.stringify(openedInput),
     });
     expect(result).toMatchObject({ result: { status: "created", routineId, paused: false } });
-    expect(ask).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledOnce();
     expect(created[0]).toMatchObject({
       mode: "work",
       trigger: {
@@ -1679,6 +1696,7 @@ describe("an agent's routine on an agent-settable event source", () => {
       create.mockClear();
       await proposalToolsAt(proposals, {
         posture: () => posture,
+        ask: async () => "approved",
         ...(level === undefined ? {} : { level: () => level }),
       }).execute({
         name: ROUTINE_PROPOSAL_TOOL_NAME,

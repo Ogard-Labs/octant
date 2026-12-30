@@ -140,6 +140,14 @@ export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
 ) => Promise<WebhookRoutineCreateOutcome>;
 
+/** Why a turn could not set up what starts an automation from outside, or nothing when it could. */
+export type EventSourceRefusal = (input: {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+  /** It would make a new webhook address, which needs the public entrance on. */
+  readonly newWebhook: boolean;
+}) => { readonly reason: string; readonly message: string } | undefined;
+
 /** The thread whose agent set an endpoint's secret, and whether the person confirmed it on a card. */
 export interface WebhookSecretAsker {
   readonly threadId: string;
@@ -223,6 +231,7 @@ export class RoutineProposalService {
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #eventSourceRefusal: EventSourceRefusal | undefined;
   #setWebhookSecret: WebhookSecretSetter | undefined;
   #countEndpointRoutines: ((endpointId: string) => number) | undefined;
   #eventRoutines: EventRoutineCreator | undefined;
@@ -254,6 +263,15 @@ export class RoutineProposalService {
    */
   bindWebhookCreator(create: WebhookRoutineCreator): void {
     this.#createWebhook = create;
+  }
+
+  bindEventSourceRefusal(refusal: EventSourceRefusal): void {
+    this.#eventSourceRefusal = refusal;
+  }
+
+  /** Why this turn could not set up an event source, read before the person is asked to allow one. */
+  eventSourceRefusal(input: Parameters<EventSourceRefusal>[0]): ReturnType<EventSourceRefusal> {
+    return this.#eventSourceRefusal?.(input);
   }
 
   bindWebhookSecretSetter(set: WebhookSecretSetter): void {

@@ -1397,7 +1397,9 @@ export function decideRoutineFromAgent(input: {
  * content, change nothing here. A turn whose level cannot be read asks, as
  * the routine tools do, because Plan cannot then be ruled out. A new routine
  * is created active, except at Full access when the person's Settings keep a
- * routine an agent creates there paused.
+ * routine an agent creates there paused. A new one waits for the person's card
+ * whatever this says, since only they may set up what starts an automation from
+ * outside; for it, this says only whether it starts active.
  */
 export function decideEventTriggerFromAgent(input: {
   /** The posture the turn runs at when the call is made. */

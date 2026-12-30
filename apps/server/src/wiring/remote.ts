@@ -1293,6 +1293,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
   webhookEndpointSlot.bind({
+    publicGranted: () => spokeWebhooks.publicGranted(),
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
     setSecret: (endpointId, secret, asked) => spokeWebhooks.setSecret(endpointId, secret, asked),

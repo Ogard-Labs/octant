@@ -2794,6 +2794,7 @@ describe("webhook routines an agent proposes", () => {
       thread: { id: THREAD, mode: "work", projectId: PROJECT },
       isAutomationOrigin: false,
       proposals,
+      askWebhookConfirm: async () => "approved",
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,
@@ -2907,6 +2908,7 @@ describe("webhook routines an agent proposes", () => {
       isAutomationOrigin: false,
       proposals,
       webhookSecrets: secretCard(options.handles),
+      askWebhookConfirm: async () => "approved",
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,
@@ -2941,10 +2943,9 @@ describe("webhook routines an agent proposes", () => {
         ...extra,
       });
       expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
-      // Created at once, with no card, at the person's own request.
       expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
         threadId: THREAD,
-        confirmedOnCard: false,
+        confirmedOnCard: true,
       });
       expect(JSON.stringify(answer)).not.toContain(value);
       expect(JSON.stringify(answer)).not.toContain("handle-1");
@@ -2983,7 +2984,6 @@ describe("webhook routines an agent proposes", () => {
       },
       readPosture: () => "approval-gated",
       startsActiveAtFullAccess: () => false,
-      // Outside Strict an agent's own webhook suggestion is created with no card.
       readStrict: () => true,
       readOutsideContent: () => false,
       now: () => NOW_MS,
@@ -3085,6 +3085,7 @@ describe("webhook routines an agent proposes", () => {
     expect(shown).toHaveLength(1);
     // The card confirms the replacement; the routine Strict creates paused stays paused.
     expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+    expect(shown[0]).toContain("It starts paused, until you turn it on in Automations.");
     expect(shown[0]).toContain(
       "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 2 automations use.",
     );
@@ -3095,12 +3096,13 @@ describe("webhook routines an agent proposes", () => {
     });
   });
 
-  it("with Strict off replaces an existing endpoint's signing secret with no card, and the result names the endpoint and how many automations use it", async () => {
+  it("with Strict off also asks before replacing an existing endpoint's signing secret, and the result names the endpoint and how many automations use it", async () => {
     const { answer, shown, setSecret, value } = await replaceExistingSecret(false);
-    expect(shown).toHaveLength(0);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).not.toContain("It starts paused");
     expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
       threadId: THREAD,
-      confirmedOnCard: false,
+      confirmedOnCard: true,
     });
     expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
     expect((answer.result as { message: string }).message).toContain(
@@ -3151,6 +3153,7 @@ describe("webhook routines an agent proposes", () => {
       thread: { id: THREAD, mode: "work", projectId: PROJECT },
       isAutomationOrigin: false,
       proposals,
+      askWebhookConfirm: async () => "approved",
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,

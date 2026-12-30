@@ -42,6 +42,19 @@ describe("approvalAsk", () => {
     });
   });
 
+  it("heads an ask of several lines with its question and keeps the lines whole in the well", () => {
+    const under =
+      'New webhook endpoint (github)\nOnly when: body.action is "opened"\nPrompt:\nReview it.';
+    expect(approvalAsk(`Create webhook automation "Review"?\n${under}`, undefined)).toEqual({
+      summary: 'Create webhook automation "Review"?',
+      question: 'Create webhook automation "Review"?',
+      command: under,
+    });
+    // Lines under anything but a question are part of the sentence.
+    const sentence = "Bash: git status\n  && git diff";
+    expect(approvalAsk(sentence, undefined)).toEqual({ summary: sentence });
+  });
+
   it("shows the call the host named over the step's own shortened line", () => {
     expect(approvalAsk("Write · ~/notes/gen.py", ofRuntime, "…/gen.py")).toEqual({
       summary: "Write · ~/notes/gen.py",
