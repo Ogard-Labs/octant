@@ -1661,6 +1661,10 @@ describe("cloud documents in the Document tool", () => {
         result.outcome === "conflict" || result.outcome === "write-refused" ? "alert" : "status",
       );
       expect(screen.queryByText(/Your edits are still here/)).toBeNull();
+      // A lost change says how to go on: the field already holds the original.
+      expect(screen.queryAllByText(/Make your change again here/)).toHaveLength(
+        result.outcome === "conflict" ? 1 : 0,
+      );
       expect(button("Save")).toBeDisabled();
       fireEvent.change(screen.getByDisplayValue("Current"), { target: { value: "New edit" } });
       expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");

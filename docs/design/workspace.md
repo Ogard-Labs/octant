@@ -2160,7 +2160,11 @@ paragraph, cell range or slide shape and edit that selection where allowed.
 selection beside the proposed change when access still permits. **Save a copy…**
 requires a name and an authorized destination that supports the displayed
 format. **Check result** checks an unconfirmed operation without sending it
-again. Every field keeps a visible label, an unavailable **Create copy** or
+again. When a change was lost to a conflict and its words are gone, say so and
+that the field holds the original as it is now, to make the change again there.
+A Google account shows a folder, a Microsoft account a cloud and a mailbox an
+envelope. Every field keeps a visible label, an address's own beside it on one
+line, an unavailable **Create copy** or
 **Create document** names what it waits for, and a pane with nothing to list
 says so in its middle: an empty folder or mailbox, a search with no match and
 its **Clear search**, or a listing that could not be loaded. While account names
@@ -2251,7 +2255,8 @@ field once, when the selection opens. Use the [workbook
 controls](workspace-presentation.md#content-tabs) for moving, selecting and
 editing by keyboard.
 
-One line stands over the table, 12px from it: "Formats and formula results
+One line stands under the table, 12px from it, so the cells come first in a
+narrow pane: "Formats and formula results
 aren't shown." It begins with "These cells can only be read here." where the
 account can write and this file can be neither saved nor copied. The address is
 in its own field and in the table's letters and numbers, so the line leaves it
@@ -2755,12 +2760,12 @@ The filter is the shared 28px field with 13px text and one Clear of its own
 file open the editor shows the mark, **No file open** and the line "Choose a
 file to open it here.", as every tool's empty state does; the sentence alone was
 the one empty state with no title.
+In every folder the folders come first and the files after them.
 An opened folder's children stand directly under it, whatever order the
 listing reached the window in (a folder opened later drew its children at the
 tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
 letter, in one column at the row's end with the name running up to it (4px
-In every folder the folders come first and the files after them.
 apart), and names the change on hover and keyboard focus. When open files
 share a name, their tabs and close controls use paths and the editor keeps
 the path visible even for a file at the root. A unique top-level filename

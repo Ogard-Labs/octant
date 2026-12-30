@@ -40,12 +40,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   }
   return (
     <>
-      {(title || props.note) && (
-        <div>
-          {title}
-          {props.note && <p className="oct-meta">{props.note}</p>}
-        </div>
-      )}
+      {title}
       <SheetRangeGrid
         key={props.anchor}
         name={props.anchor}
@@ -53,6 +48,8 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
         editing={props.editing}
         {...range}
       />
+      {/* Under the table, so the cells come first in a narrow pane. */}
+      {props.note && <p className="oct-meta">{props.note}</p>}
     </>
   );
 });
