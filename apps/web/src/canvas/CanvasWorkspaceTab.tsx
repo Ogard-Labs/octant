@@ -4345,6 +4345,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       )}
       <div
         className="canvas-workspace-tab__body"
+        data-drawer={commentsAvailable && commentsOpen ? "open" : undefined}
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
         data-reading={readingView && !isStudioDocument ? "true" : undefined}
         data-column={

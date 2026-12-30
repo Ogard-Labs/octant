@@ -246,7 +246,9 @@ export function paintWindow(state: WindowState): PaintedWindow {
         box("right-utility-dock", box("right-utility-dock__surface", box("dock-tile"))),
         box("bottom-utility-panel"),
       ),
-      ...(state.picture === true ? { backdrop: box("app-backdrop") } : {}),
+      ...(state.picture === true
+        ? { backdrop: { kind: "photo", layer: box("app-backdrop") } }
+        : {}),
       ...(state.unthemed === true
         ? {}
         : {

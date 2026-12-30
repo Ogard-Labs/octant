@@ -1,9 +1,9 @@
 import { render } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it } from "vitest";
 import { act } from "react";
-import { markHolds, useMarkedPlace } from "./holds";
+import { markHolds, readHolds, useMarkedPlace } from "./holds";
 
 const settled = () => act(async () => await Promise.resolve());
 
@@ -24,6 +24,23 @@ describe("markHolds", () => {
     rerender(<Place shown={false} />);
     await settled();
     expect(place).toHaveAttribute("data-holds", "nothing");
+  });
+
+  it("is right in the commit a part is drawn in, for the part that measures itself there", () => {
+    const seen: Array<string | undefined> = [];
+    const Part = (props: { readonly place: HTMLElement }) => {
+      useLayoutEffect(() => {
+        readHolds(props.place);
+        seen.push(props.place.dataset["holds"]);
+      }, [props.place]);
+      return createPortal(<i>drawn</i>, props.place);
+    };
+    const place = document.createElement("div");
+    const unmark = markHolds(place);
+    expect(place).toHaveAttribute("data-holds", "nothing");
+    render(<Part place={place} />);
+    expect(seen).toEqual(["something"]);
+    unmark?.();
   });
 
   it("keeps the place for its owner, and marks what another part draws into it", async () => {

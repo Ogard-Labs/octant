@@ -13183,14 +13183,14 @@ function LaunchedShell(
           <ShellFrame
             onReady={props.hostBridge?.worktreeFrontendReady}
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
-            {...(shellBackdrop === undefined
+            {...(shellBackdrop === undefined || resolvedAppBackground === undefined
               ? {}
               : {
-                  backdrop: shellBackdrop,
-                  backdropCoversSidebar: shellBackdropCoversSidebar,
-                  ...(resolvedAppBackground === undefined
-                    ? {}
-                    : { backdropKind: resolvedAppBackground.kind }),
+                  backdrop: {
+                    kind: resolvedAppBackground.kind,
+                    layer: shellBackdrop,
+                    coversSidebar: shellBackdropCoversSidebar,
+                  },
                 })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(props.availableFonts === undefined

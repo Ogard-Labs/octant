@@ -499,7 +499,7 @@ describe("ShellFrame", () => {
   it("lays the ground in the frame before the sidebar, the chrome and the workspace", () => {
     const { container } = render(
       <ShellFrame
-        backdrop={<div data-testid="shell-ground" />}
+        backdrop={{ kind: "pixels", layer: <div data-testid="shell-ground" /> }}
         chrome={<header>Chrome</header>}
         contextSidebarWidth={360}
         material="opaque"
