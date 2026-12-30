@@ -694,6 +694,10 @@ that is still too long gives up the start of its team prefix, never its number
 ("…FORM-12345"), a branch or Project name of a few letters stands whole or
 leaves the line ("main" once read "m…"), and the whole prefix where a whole ellipsis no longer fits before
 it ("12345", 2026-12-28); its tooltip and name keep the whole key.
+In Activity a row narrow for its type (under 14 of its own letter sizes, as at interface size 18 in a
+280px sidebar) keeps the start of the Project's name ("Board …") where the whole of it does not
+fit, and under 10 (size 24 and up) the state is its mark without the word and the computer's name is cut
+as well, so a row never says its Project by the badge alone.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a

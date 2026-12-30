@@ -2137,6 +2137,35 @@ html[data-octant-density="compact"]
   }
 }
 
+/* Type set large against the row leaves the Project's name less than its eight
+   letters. A short start of it, under an ellipsis, still tells the row's Project;
+   the badge alone did not. Larger still, the state is its mark, whose word is in
+   the row's name and tooltip, and the computer's name is cut as well. */
+@container thread-row (max-width: 14em) {
+  .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
+    &,
+    &[data-floor="none"] {
+      grid-template-columns: minmax(3ch, max-content);
+    }
+
+    &:has(> :not(.sidebar-navigation__thread-project-label)) {
+      grid-template-columns: auto minmax(3ch, max-content);
+    }
+  }
+}
+
+@container thread-row (max-width: 10em) {
+  .project-nav[data-activity-feed] {
+    & .sidebar-navigation__thread-state-word > :not(.status-mark) {
+      display: none;
+    }
+
+    & .sidebar-navigation__thread-environment > .sidebar-navigation__thread-environment-label {
+      flex-basis: 5ch;
+    }
+  }
+}
+
 /* At the narrowest the one line of a thread at rest keeps its title over its
    linked work. */
 @container thread-row (max-width: 176px) {
