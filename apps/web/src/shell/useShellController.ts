@@ -1436,15 +1436,15 @@ export function useShellController(options: ShellControllerOptions) {
     const mode = replaced.workspace.activeMode;
     const start = now.layouts[mode];
     if (now.activeMode !== mode || start.kind !== "pane" || !isStartPane(start)) return false;
-    const steps = layoutReplay({
+    const replay = layoutReplay({
       mode,
       layout: replaced.workspace.layouts[mode],
       activePaneId: replaced.workspace.activePaneIds[mode],
-      startPaneId: start.paneId,
+      start,
     });
-    for (const [index, operation] of steps.entries()) {
+    for (const [index, operation] of replay.steps.entries()) {
       // One sentence for the whole of it: a screen reader need not hear each pane.
-      const message = index === steps.length - 1 ? "Pane layout put back." : "";
+      const message = index === replay.steps.length - 1 ? "Pane layout put back." : "";
       if (
         !(await enqueueMutation({
           kind: "workspace",
@@ -1454,11 +1454,10 @@ export function useShellController(options: ShellControllerOptions) {
         return false;
     }
     // The files and previews opened in a pane are its tabs, kept by this window.
-    const first = firstPane(replaced.workspace.layouts[mode]).paneId;
     setContentTabs((current) => {
       const next = new Map(current);
       for (const [paneId, tabs] of replaced.tabs) {
-        const target = String(paneId) === String(first) ? start.paneId : paneId;
+        const target = replay.paneId(paneId);
         if (next.has(target)) next.set(target, tabs);
       }
       return next;

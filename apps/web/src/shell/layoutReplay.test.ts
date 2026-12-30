@@ -42,16 +42,21 @@ const split = (
   second,
 });
 
+const start = defaultWindowWorkspace(decodeWindowId(id(1)));
+const startPane = () => {
+  const pane = start.layouts.code;
+  if (pane.kind !== "pane") throw new Error("A new workspace starts on one pane.");
+  return pane;
+};
+
 function replayed(layout: WorkspaceLayoutNode, activePane: number) {
-  const start = defaultWindowWorkspace(decodeWindowId(id(1)));
-  const first = start.layouts.code;
-  if (first.kind !== "pane") throw new Error("A new workspace starts on one pane.");
+  const first = startPane();
   const result = layoutReplay({
     mode: "code",
     layout,
     activePaneId: decodePaneId(id(activePane + 300)),
-    startPaneId: first.paneId,
-  }).reduce((workspace, step) => applyWorkspaceOperation(workspace, step), start);
+    start: first,
+  }).steps.reduce((workspace, step) => applyWorkspaceOperation(workspace, step), start);
   return { layout: result.layouts.code, active: result.activePaneIds.code, startPane: first };
 }
 
@@ -84,5 +89,32 @@ describe("layoutReplay", () => {
   it("makes the first pane the active one again after the splits", () => {
     const back = replayed(split(1, "horizontal", 0.5, pane(1), pane(2)), 1);
     expect(back.active).toBe(back.startPane.paneId);
+  });
+
+  it.each([
+    ["a thread", pane(1)],
+    ["a start page", pane(1, { ...startPane().surface, id: decodeWorkspaceTabId(id(900)) })],
+  ])("brings back the original pane when %s stands to its left", (_, left) => {
+    // The reset hands the original pane's ids to the start pane it leaves.
+    const original = startPane();
+    const layout = split(1, "horizontal", 0.4, left, split(2, "vertical", 0.6, original, pane(3)));
+    const replay = layoutReplay({
+      mode: "code",
+      layout,
+      activePaneId: original.paneId,
+      start: original,
+    });
+    const back = replay.steps.reduce(
+      (workspace, step) => applyWorkspaceOperation(workspace, step),
+      start,
+    ).layouts.code;
+    const shape = (node: WorkspaceLayoutNode): unknown =>
+      node.kind === "pane"
+        ? [node.surface.kind, node.surface.kind === "thread" ? node.surface.threadId : ""]
+        : [node.orientation, node.ratio, shape(node.first), shape(node.second)];
+    expect(shape(back)).toEqual(shape(layout));
+    expect(String(replay.paneId(original.paneId))).toBe(id(301));
+    expect(String(replay.paneId(decodePaneId(id(301))))).toBe(String(original.paneId));
+    expect(String(replay.paneId(decodePaneId(id(303))))).toBe(id(303));
   });
 });
