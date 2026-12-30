@@ -1419,6 +1419,26 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The words stand at the end of the key's own line: on a line of their own the
+   room they keep parted the chart from its caption. */
+.canvas-block__chart > .chart-legend:has(+ .canvas-block__tools) {
+  padding-inline-end: calc(var(--oct-space-8) * 5);
+}
+
+.canvas-block__chart > .chart-legend + .canvas-block__tools {
+  margin-top: -28px;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  > summary {
+    width: fit-content;
+    margin-inline-start: auto;
+  }
+}
+
 .canvas-block__chart-data summary {
   margin-inline: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
@@ -2507,6 +2527,24 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   margin-bottom: var(--oct-space-2);
+}
+
+.canvas-block__table-toolbar[data-under] {
+  margin-block: var(--oct-space-2) 0;
+}
+
+/* A caption belongs to its table, so the tools under the table follow it. */
+.canvas-block--figure:has(.canvas-block__table-toolbar[data-under]) {
+  display: flex;
+  flex-direction: column;
+
+  > .canvas-block__table {
+    display: contents;
+  }
+
+  .canvas-block__table-toolbar {
+    order: 1;
+  }
 }
 
 /* Copy data stands on the fields' line: the row keeps to its top for the
@@ -3628,6 +3666,10 @@
   pointer-events: none;
 }
 
+.canvas-whiteboard__words[data-hint="true"] {
+  fill: var(--oct-muted);
+}
+
 .canvas-whiteboard__words[data-role="title"] {
   font-weight: var(--oct-weight-strong);
 }
@@ -4580,7 +4622,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  min-height: 60vh;
+  /* Never taller than the dialog leaves for it, so the stage's middle is seen. */
+  min-height: min(60vh, 37.5rem);
 }
 
 .canvas-flow-player__bar {
@@ -4634,6 +4677,12 @@
 .canvas-flow-player__screen {
   display: grid;
   overflow: hidden;
+}
+
+/* A wireframe is played at its device's own height, however little is on it:
+   cut to its content it left the lower half of the window blank. */
+.canvas-flow-player__mockup > .canvas-mockup__frame {
+  height: 100%;
 }
 
 /* A transition with motion moves to its screen the way a deck moves between
@@ -6434,6 +6483,36 @@
   color: var(--oct-muted);
 }
 
+/* What reaches other people stands over what the person keeps, each under its
+   own small heading, so "nothing is uploaded" is never read as the whole of it. */
+.canvas-share__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding-bottom: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-soft);
+}
+
+.canvas-share__part-title {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-share__export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.canvas-public-links__make {
+  justify-self: start;
+  align-self: flex-start;
+}
+
 .canvas-share__form {
   display: flex;
   flex-direction: column;
@@ -7359,6 +7438,12 @@
   .canvas-mockup__node--modal {
     background: Canvas;
   }
+}
+
+.canvas-export__blocked {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
 }
 
 .canvas-export__note {
@@ -9088,6 +9173,11 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   overflow: auto;
   border-radius: var(--oct-radius-md);
   box-shadow: inset 0 0 0 1px var(--oct-border);
+}
+
+/* A sheet to edit is as tall as the window has room for, over its tabs. */
+.canvas-spreadsheet[data-editable] > .canvas-spreadsheet__scroll {
+  max-height: max(480px, 64dvh);
 }
 
 .canvas-spreadsheet__grid {

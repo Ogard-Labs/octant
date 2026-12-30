@@ -9,6 +9,7 @@ import {
   type CanvasWhiteboardBlock,
 } from "@octant/contracts/canvas";
 import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
+import { CANVAS_BOARD_STARTER_TEXT } from "@octant/domain/canvas-quick-starts";
 import type { DesignAssetRuntime } from "./designDocument";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 import { WhiteboardBlock, type CanvasWhiteboardAgentRuntime } from "./WhiteboardBlock";
@@ -148,6 +149,32 @@ describe("WhiteboardBlock", () => {
     expect(screen.queryByRole("button", { name: "Edit words" })).not.toBeInTheDocument();
     fireEvent.doubleClick(screen.getByRole("button", { name: "Note: Draft the sample Project" }));
     expect(screen.queryByLabelText("Words")).not.toBeInTheDocument();
+  });
+
+  it("starts empty on the starter's note, and keeps its hint when nothing is written", async () => {
+    const user = userEvent.setup();
+    const { onUpdateBlock, runtime } = editing();
+    const board = decodeCanvasBlock({
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [{ itemId: "first-note", type: "note", text: CANVAS_BOARD_STARTER_TEXT, x: 0, y: 0 }],
+    });
+    if (board.kind !== "whiteboard") throw new Error("Expected a whiteboard.");
+    render(<WhiteboardBlock block={board} editRuntime={runtime} />);
+
+    const note = screen.getByRole("button", { name: `Note: ${CANVAS_BOARD_STARTER_TEXT}` });
+    await user.dblClick(note);
+    const words = screen.getByLabelText("Words");
+    expect(words).toHaveValue("");
+    expect(words).toHaveAttribute("placeholder", CANVAS_BOARD_STARTER_TEXT);
+    fireEvent.blur(words);
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    await user.dblClick(note);
+    await user.type(screen.getByLabelText("Words"), "Book the hall");
+    fireEvent.blur(screen.getByLabelText("Words"));
+    expect(savedBoard(onUpdateBlock).items[0]).toMatchObject({ text: "Book the hall" });
   });
 
   it("journals a dragged note's new position as one move", () => {

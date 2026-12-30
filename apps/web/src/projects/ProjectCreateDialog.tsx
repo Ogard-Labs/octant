@@ -137,6 +137,8 @@ function ProjectNameField(props: {
 
 /** What a folder or checkout Project does with its folder, said once above the form. */
 const FOLDER_SENTENCE = "Agents in this Project read and change files in this folder.";
+/** Before a folder is picked there is no "this folder" to speak of. */
+const CHOOSE_FOLDER_SENTENCE = "Agents read and change files in the folder.";
 
 /** Why Add Project waits, said once at the footer's leading edge. */
 function createHeldReason(name: string): string | undefined {
@@ -483,8 +485,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
-  // A second way in, at the end of the Folder label's line, or under the
-  // sentence where no folder has a line yet: in the answers' row it took the
+  // A second way in, at the end of the Folder label's line, or of the
+  // sentence's where no folder has a line yet: in the answers' row it took the
   // leading edge, where the footer says why Add Project waits.
   const addSeveral =
     addCodeFolders === undefined ? null : (
@@ -504,7 +506,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const folderBody =
     props.hostBridge !== undefined ? (
       <form noValidate onSubmit={submit}>
-        <p className="project-dialog__about">{FOLDER_SENTENCE}</p>
+        <p className="project-dialog__about">
+          {folder === undefined ? CHOOSE_FOLDER_SENTENCE : FOLDER_SENTENCE}
+        </p>
         <ProjectNameField inputRef={nameInputRef} name={name} onChange={setName} />
         <div className="project-dialog__folder-head">
           <p className="project-dialog__field-label" id="project-folder-label">
@@ -566,8 +570,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
       </form>
     ) : (
       <>
-        <p className="project-dialog__about">{FOLDER_SENTENCE}</p>
-        {addSeveral}
+        <div className="project-dialog__folder-head">
+          <p className="project-dialog__about">{CHOOSE_FOLDER_SENTENCE}</p>
+          {addSeveral}
+        </div>
         <AddProjectFailure>{failure}</AddProjectFailure>
         <OctantDialogFooter>
           <OctantButton onClick={requestClose} type="button" variant="outline">

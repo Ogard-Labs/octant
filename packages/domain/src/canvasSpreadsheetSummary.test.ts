@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasSpreadsheetBlock,
+  type CanvasScalar,
   type CanvasSpreadsheetSheet,
   type CanvasSpreadsheetSummary,
 } from "@octant/contracts/canvas";
@@ -195,6 +196,119 @@ describe("a sheet's summaries", () => {
     expect(table?.formats.map((format) => format.type)).toEqual(["text", "text", "number"]);
   });
 
+  /** A sheet typed into a blank grid, whose columns have only their letters. */
+  function typed(
+    cells: ReadonlyArray<ReadonlyArray<CanvasScalar | { readonly formula: string }>>,
+    extra: Readonly<Record<string, unknown>> = {},
+  ): CanvasSpreadsheetSheet {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "typed",
+      kind: "spreadsheet",
+      title: "Untitled sheet",
+      sheets: [
+        {
+          sheetId: "sheet",
+          name: "Sheet 1",
+          columns: ["A", "B", "C", "D"].map((label) => ({
+            id: `col-${label.toLowerCase()}`,
+            label,
+            type: "text",
+          })),
+          rows: cells.map((row, index) => ({
+            id: `r${String(index)}`,
+            cells: [0, 1, 2, 3].map((col) => row[col] ?? null),
+          })),
+          ...extra,
+        },
+      ],
+    });
+    return evaluateCanvasSpreadsheet(block).sheets[0];
+  }
+
+  /** What Summarize draws for a sheet with only its first cell chosen. */
+  function summarized(sheet: CanvasSpreadsheetSheet) {
+    const made = spreadsheetSelectionSummary({
+      sheet,
+      range: { top: 0, bottom: 0, left: 0, right: 0 },
+      summaryId: "made",
+    });
+    return made.kind === "summary" ? spreadsheetSummaryTable(sheet, made.summary) : undefined;
+  }
+
+  it("names the columns by a heading row typed into the grid and leaves empty and total rows out", () => {
+    const sheet = typed([
+      ["Month", "Revenue", "Costs"],
+      ["July", 1320, 990],
+      ["August", 1355, 1012],
+      [null, { formula: "=SUM(B2:B3)" }, { formula: "=C2/0" }],
+      [],
+      [],
+    ]);
+    const table = summarized(sheet);
+    expect(table).toMatchObject({
+      title: "Revenue and Costs by Month",
+      columns: ["Month", "Total of Revenue", "Total of Costs"],
+      rows: [
+        ["July", 1320, 990],
+        ["August", 1355, 1012],
+      ],
+      total: [SPREADSHEET_SUMMARY_ALL_ROWS, 2675, 2002],
+    });
+    expect(table?.formats.map((format) => format.type)).toEqual(["text", "number", "number"]);
+  });
+
+  it("totals figures written as text with spaces, commas, and a currency", () => {
+    const amounts = (...written: ReadonlyArray<string>) =>
+      summarized(typed([["Item", "Amount"], ...written.map((text) => ["Rent", text])]));
+    expect(amounts("1,320", "$990.50", "(10)")?.total[1]).toBe(2300.5);
+    expect(amounts("1 320", "1\u00a0000 kr", "kr 990,-")?.total[1]).toBe(3310);
+    // A decimal comma in the column reads every figure that way.
+    expect(amounts("1.320,50", "12,5", "1,125")?.total[1]).toBe(1334.125);
+    // Two currencies, or a word among the figures, are counted.
+    expect(amounts("$10", "\u20ac20")?.columns[1]).toBe("Count of Amount");
+    expect(amounts("10", "about 20")?.total).toEqual([SPREADSHEET_SUMMARY_ALL_ROWS, 2]);
+  });
+
+  it("keeps a first row that is data", () => {
+    expect(
+      summarized(
+        typed([
+          ["July", 1320],
+          ["August", 1355],
+        ]),
+      )?.rows,
+    ).toEqual([
+      ["July", 1320],
+      ["August", 1355],
+    ]);
+    // Words alone do not show which row is the heading, unless it is frozen.
+    const words = [
+      ["Name", "Place"],
+      ["Ada", "Oslo"],
+    ];
+    expect(summarized(typed(words))?.columns).toEqual(["A", "Count of B"]);
+    expect(summarized(typed(words, { frozenRows: 1 }))?.columns).toEqual([
+      "Name",
+      "Count of Place",
+    ]);
+    // Columns a person named keep their names, whatever the first row reads.
+    expect(summarized(plans())?.rows).toHaveLength(3);
+  });
+
+  it("refuses an empty sheet with what to do", () => {
+    expect(
+      spreadsheetSelectionSummary({
+        sheet: typed([[], []]),
+        range: { top: 0, bottom: 0, left: 0, right: 0 },
+        summaryId: "made",
+      }),
+    ).toEqual({
+      kind: "refused",
+      reason: "Fill in some rows first, then choose Summarize.",
+    });
+  });
+
   it("summarizes a selection by its first column, totalling numbers and counting the rest", () => {
     const sheet = plans();
     expect(
@@ -215,11 +329,11 @@ describe("a sheet's summaries", () => {
         ],
       },
     });
-    // One column counts its own rows.
+    // Several cells of one column count its own rows.
     expect(
       spreadsheetSelectionSummary({
         sheet,
-        range: { top: 0, bottom: 0, left: 1, right: 1 },
+        range: { top: 0, bottom: 2, left: 1, right: 1 },
         summaryId: "made",
       }),
     ).toMatchObject({

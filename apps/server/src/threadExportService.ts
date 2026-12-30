@@ -67,7 +67,11 @@ import {
 } from "@octant/domain/message-sender-policy";
 import { redactHostSecretsInValue } from "./process/secretRedaction";
 
-import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
+import {
+  buildThreadSnapshot,
+  MAX_CHANGE_BYTES,
+  type ThreadFileChanges,
+} from "./threadShareSnapshot";
 
 const IN_PROGRESS = new Set(["queued", "streaming", "waiting", "running", "accepted"]);
 const MAX_CODE_EXPORT_CONVERSATION_PAGES = 100;
@@ -333,7 +337,7 @@ export class ThreadExportService {
 
   async shareSnapshot(windowId: WindowId, input: unknown) {
     const request = decodeThreadExportRequest(input);
-    const changes: string[] = [];
+    const changes: ThreadFileChanges = { excerpts: [], missingTurns: 0 };
     const source =
       request.mode === THREAD_ROUTE.checkout
         ? await this.#assembleCode(windowId, request.threadId, false, false, sharedWords, changes)
@@ -349,7 +353,7 @@ export class ThreadExportService {
         title: bundle.octant.title,
         entries: bundle.transcript.entries.filter((entry) => entry.status !== "unreadable"),
         omissions: bundle.omissions,
-        ...(request.mode === THREAD_ROUTE.checkout ? { changes: changes.join("\n\n") } : {}),
+        ...(request.mode === THREAD_ROUTE.checkout ? { changes } : {}),
       }),
     };
   }
@@ -656,7 +660,7 @@ export class ThreadExportService {
     withCaptures: boolean,
     hostExportScope: boolean,
     write: WriteMessage,
-    changes?: string[],
+    changes?: ThreadFileChanges,
     moveTurns?: Array<CheckoutConversationPage["turns"][number]>,
   ): Promise<ThreadExportSource | undefined> {
     const hostCheckout = hostExportScope ? this.#hostExportCheckout : undefined;
@@ -722,7 +726,7 @@ export class ThreadExportService {
     threadId: ThreadId,
     hostCheckout: ThreadExportHostCheckoutPort | undefined,
     write: WriteMessage,
-    changes?: string[],
+    changes?: ThreadFileChanges,
     collected: Array<CheckoutConversationPage["turns"][number]> = [],
   ): Promise<{
     readonly entries: ReadonlyArray<ThreadExportTranscriptEntry>;
@@ -802,11 +806,10 @@ export class ThreadExportService {
       // A capture is evidence of what changed while the turn ran, never
       // attribution. Never fall back to the checkout's current contents.
       let bytes = 0;
-      let missing = 0;
       for (const turn of collected.toReversed()) {
         const capture = turn.reviewPreview?.capture;
         if (!capture?.final) {
-          missing++;
+          changes.missingTurns++;
           continue;
         }
         if (bytes >= MAX_CHANGE_BYTES) break;
@@ -828,15 +831,9 @@ export class ThreadExportService {
             diff ?? "[Captured diff unavailable]",
           ].join("\n"),
         );
-        changes.push(excerpt);
+        changes.excerpts.push(excerpt);
         bytes += new TextEncoder().encode(excerpt).length;
       }
-      if (missing)
-        changes.unshift(
-          "Final captures unavailable for " + missing + (missing === 1 ? " turn." : " turns."),
-        );
-      if (!changes.length && collected.length)
-        changes.push("No changes recorded in the available captures.");
     }
     return { entries, inProgress, unreadable, truncated };
   }

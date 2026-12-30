@@ -508,6 +508,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const canvasGenerator = useCanvasGenerator();
   // Update carries the exact address from Share through the export review.
   const [updateLink, setUpdateLink] = useState<string>();
+  // Making a public link from Share opens Export with that destination chosen.
+  const [exportTarget, setExportTarget] = useState<string>();
   // Studio opens Export on the frames the person chose; any other way in, and
   // closing the dialog, exports the whole Canvas again.
   const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
@@ -518,6 +520,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     if (dialog !== "export") {
       setExportFrames(undefined);
       setUpdateLink(undefined);
+      setExportTarget(undefined);
     }
   }, [dialog]);
   const [compare, setCompare] = useState<
@@ -3697,6 +3700,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 void loadExportOffers();
                 setDialog("export");
               },
+              onCreate: () => {
+                setExportTarget("public-link");
+                void loadExportOffers();
+                setDialog("export");
+              },
             })}
         revision={headSequence}
       />
@@ -3870,7 +3878,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           }
           triggerTooltip={
             activeDirection === undefined
-              ? "Design directions"
+              ? "Other versions of this design to compare"
               : `Design directions, ${activeDirection.name}`
           }
           triggerVariant="ghost"
@@ -3881,6 +3889,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             data-testid="canvas-directions-bar"
             role="toolbar"
           >
+            {(displayedDefinition.directions ?? []).length > 0 ? null : (
+              <span className="canvas-workspace-tab__tool-label">
+                A direction is another version of this design, kept beside it to compare.
+              </span>
+            )}
             {(displayedDefinition.directions ?? []).map((dir) => (
               <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
                 <OctantButton
@@ -4747,6 +4760,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 expectedSequence={expectedSequence}
                 holdsDesign={holdsDesign}
                 onClose={() => setDialog(undefined)}
+                {...(overflowItems.some((item) => item.value === "export" && !item.disabled)
+                  ? {
+                      onExport: () => {
+                        void loadExportOffers();
+                        setDialog("export");
+                      },
+                    }
+                  : {})}
                 onOpen={handleOpenShare}
                 onRevoke={handleRevokeShare}
                 onShare={handleShare}
@@ -4804,6 +4825,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             onDownload={(choice) => {
               setDialog(undefined);
               void takeHtmlFile(choice);
+            }}
+            onPrint={() => {
+              setDialog(undefined);
+              globalThis.print?.();
             }}
           />
         ) : null}
@@ -4874,6 +4899,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(updateLink === undefined ? {} : { updateLink })}
+                {...(exportTarget === undefined ? {} : { startTarget: exportTarget })}
+                publicLinks={publicShares !== undefined}
                 offers={exportOffers}
                 refreshing={exportRefresh === "loading"}
                 {...(exportRefresh === "failed"

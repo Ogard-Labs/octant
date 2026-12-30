@@ -6,6 +6,7 @@ import {
   type CanvasBlock,
 } from "@octant/contracts/canvas";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
+import { CANVAS_BOARD_STARTER_TEXT } from "./canvasQuickStarts";
 
 /**
  * The document a Canvas opens with when a person starts it from a recipe.
@@ -76,7 +77,7 @@ export function canvasRecipeStarterBlocks(
           {
             itemId: "first-note",
             type: "note",
-            text: "Write the first idea here, or add a note.",
+            text: CANVAS_BOARD_STARTER_TEXT,
             x: 0,
             y: 0,
           },

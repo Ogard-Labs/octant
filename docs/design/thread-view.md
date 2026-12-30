@@ -1073,9 +1073,10 @@ switched on: two paragraphs in two sizes, with a third rule named in terms the
 dialog never explained, read as fine print.
 
 The standard 28px dialog action row sits directly on the dialog surface
-with an outlined way out and solid **Clear mark**.
-The way out reads **Keep asking** while the mark has effect and **Cancel** at
-Full access, where nothing asks because of the mark outside Strict. An approval's outside-content note names its
+with one filled button. While the mark has effect that is **Keep asking**, the
+answer that keeps the questions, beside an outlined **Clear mark**. At Full
+access, where nothing asks because of the mark outside Strict, the way out reads
+**Cancel** and is outlined, and **Clear mark** is filled. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card
 ([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
 was, its source rows plain text whether or not the Review dialog has opened

@@ -1589,6 +1589,7 @@ function StudioFrameCanvas({
     >
       <div className="design-studio__frame-bar">
         <OctantButton
+          aria-label={widthOverride === undefined ? undefined : caption}
           className="design-studio__frame-label"
           data-testid={
             widthOverride === undefined ? `design-studio-frame-label-${frameId}` : undefined
@@ -1604,10 +1605,21 @@ function StudioFrameCanvas({
           type="button"
           variant="bare"
         >
-          <span title={caption}>{caption}</span>
-          <span className="design-studio__frame-dims">
-            {`${String(dims.width)} × ${String(dims.height)}`}
-          </span>
+          {widthOverride === undefined ? (
+            <>
+              <span title={caption}>{caption}</span>
+              <span className="design-studio__frame-dims">
+                {`${String(dims.width)} × ${String(dims.height)}`}
+              </span>
+            </>
+          ) : (
+            // The width is what tells the copies apart, so it is never cut; the
+            // rest stands beside it where a copy is drawn wide enough.
+            <>
+              <span title={caption}>{`${String(widthOverride)} px`}</span>
+              <span className="design-studio__frame-dims">and narrower</span>
+            </>
+          )}
         </OctantButton>
         {entrance === undefined ? null : (
           <span

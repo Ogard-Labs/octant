@@ -1102,8 +1102,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   at a local window, changes it.
 - **Workers panel.** A Code coordinator’s pane header keeps **Workers**
   visible with its count and an accessible count of workers needing a decision.
-  It opens a panel beside the transcript, or over it when the pane is narrow,
-  as it is beside an open tool. The
+  It opens a panel beside the transcript, or over it when the pane is under
+  720px, as it can be beside an open tool. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
@@ -3526,9 +3526,10 @@ active"), and its menu ends with Reset filters while anything is on. No room is
 kept for an absent count: an empty slot left the word short of the edge the
 controls around it end on.
 The form for an automation is one column in three parts under the name and the
-task: **Where it runs** (the kind of thread, Project beside Environment, Model
-beside Access with one line that says what the chosen level means, and whether
-each run starts a thread or continues in one), **When it runs** and
+task: **Where it runs** (the kind of thread with one line that says what a run of that
+kind can work with, Project beside Environment, Model on a line of its own so
+the provider and the model both show, Access with one line that says what the
+chosen level means, and whether each run starts a thread or continues in one), **When it runs** and
 **Afterwards**. Its fields are the 28px ones, two abreast where both are short.
 The fields scroll between the form's title and its foot, which holds the
 confirmation, Cancel and Save, so Save is never below the window's edge. A Save
@@ -4352,7 +4353,7 @@ A restart fails a clone that was still queued (`restart-interrupted`) rather tha
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
 **Several local folders.** Code's Add Project dialog offers "Add several folders…" (a
-small outlined button under the dialog's sentence, or at the end of the Folder line, never in the
+small outlined button at the end of the sentence's line, or of the Folder line, never in the
 footer, whose leading edge says why the answer waits), and the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in

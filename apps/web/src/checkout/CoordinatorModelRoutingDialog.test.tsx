@@ -412,6 +412,21 @@ describe("a coordinator's Model routing dialog", () => {
     },
   );
 
+  it("says what runs, and what to do, while no Builder and no review flows are set up", async () => {
+    renderDialog({
+      host: configuration({}),
+      flows: { ...FLOWS, document: { ...FLOWS.document, flows: [] } },
+      keepsNone: "project-conversation",
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Model routing" });
+    expect(
+      await within(dialog).findByText(/workers run on the same model as this conversation/),
+    ).toBeVisible();
+    const flows = within(dialog).getByRole("group", { name: "Review flows" });
+    expect(flows).toHaveTextContent(/before it is done\..*None made yet.*made in Settings/);
+    expect(flows).not.toHaveTextContent("On");
+  });
+
   it("shows the host's reason for a refused change and reads the roles again", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async () => ({

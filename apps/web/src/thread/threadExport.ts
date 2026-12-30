@@ -13,7 +13,7 @@ export async function prepareThreadLink(
 ): Promise<string> {
   const outcome = await prepareThreadSnapshot(prepare, mode, threadId, open);
   return outcome.kind === "prepared"
-    ? "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Computers & devices → Public links."
+    ? "Private copy made, without files or tool records. Read it through, then choose Share and Make a public link. If public links are off, turn them on in Settings › Computers & devices › Public links."
     : outcome.message;
 }
 

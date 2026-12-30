@@ -48,6 +48,9 @@ interface RowGroup {
   readonly rows: ReadonlyArray<RowView>;
 }
 
+/** Up to this many rows, a table's foot is as near as its head. */
+const SHORT_TABLE_ROWS = 10;
+
 const NO_GROUP = "";
 const NO_SUMMARY = "";
 const SUMMARY_LABEL: Readonly<Record<GroupSummaryKind, string>> = {
@@ -540,81 +543,83 @@ export function TableBlock({
     });
   };
 
+  // A short table has its tools under it: over it, the row they keep stood as
+  // an empty gap between the table and the heading it belongs to.
+  const toolsUnder = block.rows.length <= SHORT_TABLE_ROWS;
+  const toolbar = still ? null : (
+    <div
+      className="canvas-block__table-toolbar canvas-block__tools"
+      data-under={toolsUnder ? "" : undefined}
+      data-in-use={query !== "" || groupBy !== undefined || hidden.size > 0 ? "true" : undefined}
+    >
+      <OctantInput
+        aria-label="Filter rows"
+        className="canvas-block__table-filter"
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Filter rows"
+        type="search"
+        value={query}
+      />
+      <OctantSelectField
+        aria-label="Group rows"
+        className="canvas-block__table-select"
+        onValueChange={chooseGroup}
+        options={groupOptions}
+        value={groupBy === undefined ? NO_GROUP : String(groupBy)}
+      />
+      {groupBy === undefined || numberColumns.length === 0 ? null : (
+        <OctantSelectField
+          aria-label="Group summary"
+          className="canvas-block__table-select"
+          onValueChange={chooseSummary}
+          options={summaryOptions}
+          value={summary === undefined ? NO_SUMMARY : `${summary.kind}:${String(summary.columnId)}`}
+        />
+      )}
+      <OctantCollapsible
+        chevron="end"
+        chevronSize={12}
+        className="canvas-block__table-columns"
+        summary="Columns"
+        summaryClassName="canvas-block__table-columns-summary oct-field rounded-lg border"
+      >
+        <ul>
+          {columnViews.map(({ column }) => {
+            const shown = !hidden.has(column.id);
+            const isPinned = pinned.has(column.id);
+            return (
+              <li key={String(column.id)}>
+                <label>
+                  <OctantCheckbox
+                    checked={shown}
+                    disabled={shown && block.columns.length - hidden.size === 1}
+                    onChange={() => toggleColumn(column.id)}
+                  />
+                  {column.label}
+                </label>
+                <OctantButton
+                  aria-label={`Pin ${column.label}`}
+                  aria-pressed={isPinned}
+                  className="canvas-block__table-pin"
+                  onClick={() => togglePin(column.id)}
+                  title={isPinned ? "Unpin from the left edge" : "Pin to the left edge"}
+                  type="button"
+                  variant="bare"
+                >
+                  <Pin aria-hidden="true" size={12} />
+                </OctantButton>
+              </li>
+            );
+          })}
+        </ul>
+      </OctantCollapsible>
+      <CopyDataButton source={() => grid.current} />
+    </div>
+  );
+
   return (
     <div className="canvas-block__table">
-      {still ? null : (
-        <div
-          className="canvas-block__table-toolbar canvas-block__tools"
-          data-in-use={
-            query !== "" || groupBy !== undefined || hidden.size > 0 ? "true" : undefined
-          }
-        >
-          <OctantInput
-            aria-label="Filter rows"
-            className="canvas-block__table-filter"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter rows"
-            type="search"
-            value={query}
-          />
-          <OctantSelectField
-            aria-label="Group rows"
-            className="canvas-block__table-select"
-            onValueChange={chooseGroup}
-            options={groupOptions}
-            value={groupBy === undefined ? NO_GROUP : String(groupBy)}
-          />
-          {groupBy === undefined || numberColumns.length === 0 ? null : (
-            <OctantSelectField
-              aria-label="Group summary"
-              className="canvas-block__table-select"
-              onValueChange={chooseSummary}
-              options={summaryOptions}
-              value={
-                summary === undefined ? NO_SUMMARY : `${summary.kind}:${String(summary.columnId)}`
-              }
-            />
-          )}
-          <OctantCollapsible
-            chevron="end"
-            chevronSize={12}
-            className="canvas-block__table-columns"
-            summary="Columns"
-            summaryClassName="canvas-block__table-columns-summary oct-field rounded-lg border"
-          >
-            <ul>
-              {columnViews.map(({ column }) => {
-                const shown = !hidden.has(column.id);
-                const isPinned = pinned.has(column.id);
-                return (
-                  <li key={String(column.id)}>
-                    <label>
-                      <OctantCheckbox
-                        checked={shown}
-                        disabled={shown && block.columns.length - hidden.size === 1}
-                        onChange={() => toggleColumn(column.id)}
-                      />
-                      {column.label}
-                    </label>
-                    <OctantButton
-                      aria-label={`Pin ${column.label}`}
-                      aria-pressed={isPinned}
-                      className="canvas-block__table-pin"
-                      onClick={() => togglePin(column.id)}
-                      title={isPinned ? "Unpin from the left edge" : "Pin to the left edge"}
-                      type="button"
-                      variant="bare"
-                    >
-                      <Pin aria-hidden="true" size={12} />
-                    </OctantButton>
-                  </li>
-                );
-              })}
-            </ul>
-          </OctantCollapsible>
-          <CopyDataButton source={() => grid.current} />
-        </div>
-      )}
+      {toolsUnder ? null : toolbar}
       <div
         className="canvas-block__table-scroll"
         ref={scrollRegionRef}
@@ -717,6 +722,7 @@ export function TableBlock({
           )}
         </table>
       </div>
+      {toolsUnder ? toolbar : null}
     </div>
   );
 }

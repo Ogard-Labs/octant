@@ -157,6 +157,11 @@ describe("RichTextEditor", () => {
     // Any step in the editor reads what was typed before the caret.
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     const menu = await screen.findByRole("listbox", { name: "Insert" });
+    // The two kinds of table are told apart by what each is for.
+    expect(within(menu).getByText("In the text")).toBeInTheDocument();
+    expect(within(menu).getByText("Below the text")).toBeInTheDocument();
+    expect(within(menu).getByRole("option", { name: "Simple table" })).toBeInTheDocument();
+    expect(within(menu).getByRole("option", { name: /To sort and filter/ })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("option", { name: /Callout/ }));
     expect(onInsertBlock).toHaveBeenCalledWith("callout");
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("Intro."));
