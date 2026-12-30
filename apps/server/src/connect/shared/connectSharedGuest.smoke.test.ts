@@ -2002,4 +2002,115 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     await anna.looks();
     expect(anna.status.own.some((o) => o.share === share)).toBe(true);
   }, 20_000);
+
+  it("revalidates refreshed successor membership and rights before capturing nextHead so a temporary concurrent upgrade never sticks", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+
+    const written = await anna.has.write("View-Only Review");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "view");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "view",
+      hasCompared: false,
+    });
+    await anna.looks();
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+    await annaTwo.has.write("View-Only Review", { canvasId });
+    await ben.looks();
+
+    const reviewOf = async (host: SharingHost) => {
+      const { list } = await host.does({ kind: "list", share });
+      return [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+    };
+
+    // 1. Interrupt initial replacement after transferring Ben (view-only) into `nextShare`.
+    let nextShareId: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (nextShareId !== undefined) return { status: "refused", kind: "unavailable" };
+      return await anna.service.add(request);
+    };
+    const reviewedView = await reviewOf(anna);
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: reviewedView }),
+    ).toBe("unavailable");
+    delete anna.instead.add;
+    expect(nextShareId).toBeDefined();
+
+    // 2. Anna resumes `begin-anew` with Ben reviewed as view-only.
+    //    During Anna's second `state()` call (the pre-give refresh AFTER reconciliation),
+    //    Anna-2 temporarily upgrades Ben to `edit` on `share`, resumes replacement (upgrading Ben
+    //    to `edit` on `nextShare`), fails on closing `share`, and restores `share` back to `view`!
+    let stateCalls = 0;
+    let injectedUpgrade = false;
+    anna.instead.state = async () => {
+      stateCalls += 1;
+      if (stateCalls === 2 && !injectedUpgrade) {
+        injectedUpgrade = true;
+        await annaTwo.looks();
+        await annaTwo.does({ kind: "change-right", share, person: 1, may: "edit" });
+        const reviewedEdit = await reviewOf(annaTwo);
+        annaTwo.instead.add = async (req2) => {
+          if (req2.share === share) return { status: "refused", kind: "unavailable" };
+          return await annaTwo.service.add(req2);
+        };
+        expect(
+          await annaTwo.refusal({ kind: "begin-anew", shares: [share], reviewed: reviewedEdit }),
+        ).toBe("unavailable");
+        delete annaTwo.instead.add;
+        await annaTwo.does({ kind: "change-right", share, person: 1, may: "view" });
+      }
+      return await anna.service.state();
+    };
+
+    // 3. Anna's refresh imports Ben's edit upgrade on `nextShare` while `share` again matches
+    //    `reviewedView`. Anna MUST detect the successor discrepancy and refuse to close!
+    const refusal = await anna.refusal({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: reviewedView,
+    });
+    delete anna.instead.state;
+    expect(injectedUpgrade).toBe(true);
+    expect(refusal).toBe("membership-changed");
+    await anna.looks();
+    expect(anna.status.own.some((o) => o.share === share)).toBe(true);
+
+    // 4. Retrying `begin-anew` with `reviewedView` reconciles `nextShare` back to view-only and closes cleanly.
+    const completed = await anna.does({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: reviewedView,
+    });
+    expect(completed.begunAnew).toEqual([{ from: share, next: nextShareId, reinvite: [] }]);
+    await ben.looks();
+    const benNext = ben.status.others.find((o) => o.share === nextShareId);
+    expect(benNext?.may).toBe("view");
+  }, 20_000);
 });

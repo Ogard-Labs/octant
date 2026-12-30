@@ -762,17 +762,26 @@ export class ConnectSharedService {
         continue;
       }
       let nextHead: ConnectSharedAddRequest["nextHead"];
+      let expectedReviewed: ConnectSharedHostBeginAnewReviewed | undefined;
       if (next !== undefined) {
+        const targets = membershipTargetsOf(kept);
+        expectedReviewed = reviewedSnapshotOf(kept);
         const reconciled = await reconcileSuccessorMembership(
           engine,
           next,
-          membershipTargetsOf(kept),
+          targets,
           share as Share,
         );
         if (!this.#isStill(opened)) return;
         if (reconciled !== undefined) continue;
         const nextKept = engine.computer.share(next);
-        if (nextKept === undefined || nextKept.end !== undefined) continue;
+        if (
+          nextKept === undefined ||
+          nextKept.end !== undefined ||
+          !successorMatchesTargets(nextKept, targets)
+        ) {
+          continue;
+        }
         nextHead = {
           place: nextKept.book.place as NonNullable<ConnectSharedAddRequest["nextHead"]>["place"],
           entry: nextKept.book.last as NonNullable<ConnectSharedAddRequest["nextHead"]>["entry"],
@@ -783,7 +792,12 @@ export class ConnectSharedService {
         share,
         "close",
         next as Share | undefined,
-        nextHead === undefined ? undefined : { nextHead },
+        nextHead === undefined && expectedReviewed === undefined
+          ? undefined
+          : {
+              ...(expectedReviewed === undefined ? {} : { expectedReviewed }),
+              ...(nextHead === undefined ? {} : { nextHead }),
+            },
       );
       if (!this.#isStill(opened)) return;
       if (stop === undefined && engine.computer.share(share)?.end !== undefined) {
@@ -2006,15 +2020,19 @@ export class ConnectSharedService {
           const member = reconciledNext.book.people[nextPerson];
           if (member === undefined || !member.isIn) continue;
           const matched = matchTarget(member.cards);
-          if (matched !== undefined && member.may === matched.may) {
+          if (
+            matched !== undefined &&
+            member.may === matched.may &&
+            member.cards.every((card) => matched.cards.has(card))
+          ) {
             settled.add(matched.person);
           }
         }
       }
 
-      // Revalidate predecessor state and membership against Connect right before transferring
-      // any guest into the successor so concurrent removal or stop on another computer is caught
-      // before granting access to successor content.
+      // Revalidate both predecessor AND successor state/membership against Connect right before
+      // transferring remaining guests so concurrent removal, stop, or successor privilege changes
+      // imported by the refresh are caught immediately.
       const preGiveRead = await sync.read({ begins: false });
       if (preGiveRead !== undefined) return preGiveRead;
       const oldBeforeGive = computer.share(oldShare);
@@ -2022,6 +2040,13 @@ export class ConnectSharedService {
         return "share-over";
       }
       if (!membershipMatchesReviewed(oldBeforeGive, expected)) {
+        return "membership-changed";
+      }
+      const nextBeforeGive = computer.share(nextShare);
+      if (nextBeforeGive === undefined || nextBeforeGive.end !== undefined) {
+        return "share-over";
+      }
+      if (!successorMatchesTargets(nextBeforeGive, reviewedTargets)) {
         return "membership-changed";
       }
 
@@ -2064,6 +2089,15 @@ export class ConnectSharedService {
 
       const verifiedNext = computer.share(nextShare);
       if (verifiedNext === undefined || verifiedNext.end !== undefined) return "share-over";
+      const reinvitePeople = new Set(reinvite.map((entry) => entry.person));
+      if (
+        !successorMatchesTargets(verifiedNext, reviewedTargets, {
+          allowMissing: reinvitePeople,
+          requireAllTargets: true,
+        })
+      ) {
+        return "membership-changed";
+      }
       const nextHead: NonNullable<ConnectSharedAddRequest["nextHead"]> = {
         place: verifiedNext.book.place as NonNullable<ConnectSharedAddRequest["nextHead"]>["place"],
         entry: verifiedNext.book.last as NonNullable<ConnectSharedAddRequest["nextHead"]>["entry"],
@@ -2269,9 +2303,52 @@ function membershipTargetsOf(kept: KeptShare): ReadonlyArray<ReconcileTarget> {
   );
 }
 
+function reviewedSnapshotOf(kept: KeptShare): ConnectSharedHostBeginAnewReviewed {
+  return {
+    share: kept.book.share as Share,
+    people: kept.book.people.flatMap(({ cards, isIn, may }, person) =>
+      isIn && person !== SHARED_OWNER && may !== "own" ? [{ person, may, cards: [...cards] }] : [],
+    ),
+  } as ConnectSharedHostBeginAnewReviewed;
+}
+
+/**
+ * Verifies that live non-owner membership, rights, and cards in `nextKept` strictly match
+ * `targets`, with no unreviewed guests, rights, or cards. When `requireAllTargets` is true,
+ * every target not in `allowMissing` must also be active in `nextKept`.
+ */
+function successorMatchesTargets(
+  nextKept: KeptShare,
+  targets: ReadonlyArray<ReconcileTarget>,
+  options?: {
+    readonly allowMissing?: ReadonlySet<number>;
+    readonly requireAllTargets?: boolean;
+  },
+): boolean {
+  const matchedTargets = new Set<number>();
+  for (let nextPerson = 1; nextPerson < nextKept.book.people.length; nextPerson += 1) {
+    const member = nextKept.book.people[nextPerson];
+    if (member === undefined || !member.isIn) continue;
+    const matched = targets.find((target) => member.cards.some((card) => target.cards.has(card)));
+    if (matched === undefined) return false;
+    if (matchedTargets.has(matched.person)) return false;
+    if (member.may !== matched.may) return false;
+    if (member.cards.some((card) => !matched.cards.has(card))) return false;
+    matchedTargets.add(matched.person);
+  }
+  if (options?.requireAllTargets === true) {
+    const allowMissing = options.allowMissing;
+    for (const target of targets) {
+      if (allowMissing?.has(target.person) === true) continue;
+      if (!matchedTargets.has(target.person)) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Reconciles live non-owner membership and rights in `nextShare` against `targets`,
- * revoking anyone excluded (with key rotation) and updating changed rights.
+ * revoking anyone excluded or holding unreviewed cards (with key rotation) and updating changed rights.
  */
 async function reconcileSuccessorMembership(
   { computer, sync }: Engine,
@@ -2287,7 +2364,7 @@ async function reconcileSuccessorMembership(
     const member = nextKept.book.people[nextPerson];
     if (member === undefined || !member.isIn) continue;
     const matched = matchTarget(member.cards);
-    if (matched === undefined) {
+    if (matched === undefined || member.cards.some((card) => !matched.cards.has(card))) {
       const revokeStop = await sync.say(
         nextShare,
         (run) => {
