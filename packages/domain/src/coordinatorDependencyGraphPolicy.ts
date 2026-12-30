@@ -295,10 +295,14 @@ export function buildCoordinatorDependencyGraph(input: {
     // preserve a terminal worker state if that worker left the active roster
     // (archived or purged) — never regressing to `queued` or a capacity wait.
     if (outcome === "dispatched" || staged.workerThreadId !== undefined) {
+      // A start recorded as blocked made its worker, and the first turn did
+      // not begin. With the thread gone that record is all the host knows,
+      // so the node keeps it and never reads as finished.
+      const neverRan = outcome === "blocked";
       nodesById.set(id, {
         assignmentId: id,
         kind: "worker",
-        status: "finished",
+        status: neverRan ? "blocked" : "finished",
         title: staged.title,
         ...(staged.summary === undefined ? {} : { summary: staged.summary }),
         ...(staged.workerThreadId === undefined ? {} : { threadId: staged.workerThreadId }),
@@ -320,6 +324,14 @@ export function buildCoordinatorDependencyGraph(input: {
           ? {}
           : { selectionReason: staged.selectionReason }),
         ...(staged.accessLevel === undefined ? {} : { accessLevel: staged.accessLevel }),
+        ...(neverRan && staged.blockReason !== undefined
+          ? {
+              waitingReason: {
+                kind: "missing-prerequisites" as const,
+                message: clampGraphText(staged.blockReason, 400),
+              },
+            }
+          : {}),
         ...(staged.queuedAt === undefined
           ? {}
           : { createdAt: staged.queuedAt, updatedAt: staged.queuedAt }),

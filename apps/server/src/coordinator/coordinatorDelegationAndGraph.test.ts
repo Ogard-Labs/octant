@@ -1829,6 +1829,38 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
   });
 
+  it("keeps an approved start waiting while its Project is archived, and starts it when the Project is restored", async () => {
+    let lifecycle: "active" | "archived" = "active";
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      ports: {
+        readProject: () =>
+          ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle }) as Project,
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+    // An agent can archive a Project with Strict off, and nobody is asked.
+    lifecycle = "archived";
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    // The start is not stopped for good. It waits, and the graph says for what.
+    expect(harness.createdCommands).toHaveLength(0);
+    expect(
+      harness.stagedStarts.openFor(String(COORD_ID)).map((entry) => entry.stagedStartId),
+    ).toEqual([harness.stagedStartId]);
+    expect(
+      harness.service
+        .workspaceGraphSnapshot(String(COORD_ID))
+        ?.nodes.find((node) => node.assignmentId === harness.proposalId)?.waitingReason?.message,
+    ).toBe("Waiting for its Project to be restored.");
+
+    lifecycle = "active";
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(1);
+  });
+
   it("does not hold an approved start to the hourly limit a second time", async () => {
     const harness = makeQueuedProposalHarness({
       coordinator: {

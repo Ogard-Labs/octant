@@ -589,7 +589,10 @@ on). The person's fallback list is their consent (maintainer decision,
   and a person can retry it, so work queued after it waits for that worker.
   Until a turn begins on that worker the graph shows it as blocked with the
   recorded reason, never as finished, so the wait has a cause a person can
-  read. Deleting a thread keeps no record that it had settled,
+  read. It keeps reading so when the worker's thread is deleted. A worker
+  started at once whose first turn was refused has no such record. The
+  coordinator is told in the start's answer, and the graph still shows that
+  worker as finished. Deleting a thread keeps no record that it had settled,
   so the host does not count a deleted prerequisite as done. Marking the
   coordinator Done cancels its queue. The host therefore never settles a
   thread by itself while that thread has a queued start, whether for
@@ -1337,7 +1340,10 @@ first-turn replacement model requires consent.
   coordinator's own next starts then. A ready approved assignment waits while
   the coordinator's running workers are at the open-worker limit or its spend
   is at the ceiling, also when either is reached between the host's check
-  and the start, and starts on a later sweep when there is room. It needs a
+  and the start, and starts on a later sweep when there is room. It waits
+  the same way while its Project is archived and starts once a person
+  restores the Project. An agent can archive a Project with Strict off, and
+  that must not drop work a person approved. It needs a
   free place among the running workers only, so queued assignments never
   hold one another up. Approving is refused once running and queued workers
   together reach the limit. Any other refusal blocks the assignment with its

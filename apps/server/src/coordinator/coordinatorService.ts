@@ -5999,8 +5999,18 @@ export class CoordinatorService {
     }
   }
 
-  /** Why a ready, approved start cannot run yet, when the reason passes by itself. */
+  /**
+   * Why a ready, approved start cannot run yet, when the reason can pass and
+   * the start should therefore wait, not fail.
+   */
   #stagedCapacityWait(coordinator: ThreadWithCheckout): string | undefined {
+    // An archived Project runs nothing, and a person can restore it. An agent
+    // can archive a Project with Strict off, and that must not drop work a
+    // person approved, so the start waits there.
+    const project = this.#ports.readProject(coordinator.projectId);
+    if (project !== undefined && project.lifecycle !== "active") {
+      return "Waiting for its Project to be restored.";
+    }
     const openLimit = this.#ports.readSettings()?.coordinatorOpenWorkerLimit ?? 6;
     const open =
       this.#openWorkers(coordinator).length +

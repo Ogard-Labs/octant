@@ -312,6 +312,29 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(waiting?.status).toBe("queued");
     expect(waiting?.waitingReason?.prerequisiteIds).toEqual([String(BUILD_ID)]);
 
+    // With the thread deleted, the record of a first turn that did not begin
+    // is all the host knows. The node keeps it and does not turn finished.
+    const deleted = buildCoordinatorDependencyGraph({
+      workers: [],
+      stagedStarts: [
+        {
+          stagedStartId: "90000000-0000-4000-8000-000000000001",
+          assignmentId: String(BUILD_ID),
+          title: "Build release candidate",
+          outcome: "blocked",
+          workerThreadId: BUILD_ID,
+          blockReason: "Turns are unavailable.",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [],
+        },
+      ],
+      proposals: [],
+    });
+    const gone = deleted.nodes.find((node) => node.assignmentId === String(BUILD_ID));
+    expect(gone?.status).toBe("blocked");
+    expect(gone?.waitingReason?.message).toBe("Turns are unavailable.");
+
     // A turn that began since ends the block: the worker reads by its thread.
     const running = buildCoordinatorDependencyGraph({
       workers: [{ ...worker, status: "working" }],
