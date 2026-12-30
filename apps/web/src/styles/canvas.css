@@ -1419,6 +1419,26 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The words stand at the end of the key's own line: on a line of their own the
+   room they keep parted the chart from its caption. */
+.canvas-block__chart > .chart-legend:has(+ .canvas-block__tools) {
+  padding-inline-end: calc(var(--oct-space-8) * 5);
+}
+
+.canvas-block__chart > .chart-legend + .canvas-block__tools {
+  margin-top: -28px;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  > summary {
+    width: fit-content;
+    margin-inline-start: auto;
+  }
+}
+
 .canvas-block__chart-data summary {
   margin-inline: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
@@ -2507,6 +2527,24 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   margin-bottom: var(--oct-space-2);
+}
+
+.canvas-block__table-toolbar[data-under] {
+  margin-block: var(--oct-space-2) 0;
+}
+
+/* A caption belongs to its table, so the tools under the table follow it. */
+.canvas-block--figure:has(.canvas-block__table-toolbar[data-under]) {
+  display: flex;
+  flex-direction: column;
+
+  > .canvas-block__table {
+    display: contents;
+  }
+
+  .canvas-block__table-toolbar {
+    order: 1;
+  }
 }
 
 /* Copy data stands on the fields' line: the row keeps to its top for the

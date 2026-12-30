@@ -3223,10 +3223,13 @@ keeps the untrusted surface to XML text and the limits in one place.
 ## Copying out
 
 A table's toolbar (**Filter rows**, grouping, **Columns**) and a chart's
-**View chart data** keep their row and show while the block is pointed at,
+**View chart data** keep their place and show while the block is pointed at,
 holds focus or has a menu or a list of its own open, as a sheet's formula bar
 does, and stay while they are in use: a
 filtered or grouped table, a table with a hidden column, an open disclosure.
+The place they keep never parts what belongs together: a table of up to ten rows
+has its toolbar under it, after its caption, so its heading stands close, and
+**View chart data** stands at the end of the key's line, so the caption does.
 At rest a document is its content alone, and nothing in it moves when the tools
 come. The block's own menu leads to them (**Filter, group and copy**, **Chart
 data**), and where nothing can hover they are always drawn. They offer
