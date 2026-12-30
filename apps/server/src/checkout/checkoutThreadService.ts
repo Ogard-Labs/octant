@@ -6097,6 +6097,13 @@ export class CheckoutThreadService {
         throw this.#failure("unsupported", "This provider cannot keep the sandbox at Full access.");
     }
     checkScratch?.();
+    // An approved worker takes the same last looks here as one in a worktree of
+    // its own: before anything is made, and again as the thread is recorded.
+    const requireWanted = () => {
+      const refusal = executionContext?.creationRefusal?.();
+      if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+    };
+    requireWanted();
     executionContext?.onCreationBoundary?.();
     if (openingConversation) {
       const { projectId } = thread;
@@ -6137,6 +6144,7 @@ export class CheckoutThreadService {
       thread.id,
       inheritedMark ?? terminalSession?.mark,
       () => {
+        requireWanted();
         // A routine's run is never the person, on the checkout as on a
         // worktree: its thread is journaled as the host's.
         this.#append(

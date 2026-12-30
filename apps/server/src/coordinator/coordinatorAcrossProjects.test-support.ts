@@ -255,6 +255,11 @@ export function acrossProjectsWithPlanner(
   extra: Partial<CoordinatorServicePorts> = {},
   /** Given, an approval creates its worker through the host's own wrapper and thread service. */
   managedThreadCreation?: unknown,
+  /** The checkout a worker without a worktree of its own starts in, as the host reads it. */
+  existingCheckout?: {
+    readonly observe: () => Promise<unknown>;
+    readonly checkout: unknown;
+  },
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-across-planner-"));
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -277,6 +282,7 @@ export function acrossProjectsWithPlanner(
     readAssignmentProposal: (id) => planner.assignmentProposal(id),
     holdProposal: (id, reason, actor) => planner.holdForReview(id, reason, actor),
     inUnit: (body) => journal.transaction(body),
+    recoverApproval: (id) => planner.recoverApproval(id),
     proposalStarted: (id, workerId) => planner.markQueuedProposalStarted(id, workerId as ThreadId),
     propose: (coordinatorId, draft, options, assignmentId, destinationId) => {
       const outcome = planner.proposeForCoordinator(
@@ -316,6 +322,8 @@ export function acrossProjectsWithPlanner(
       isMarkedWithOutsideContent: () => false,
       proposalInScope: (proposal) => service.proposalInScope(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
+      approvedWorkerMade: (proposal, workerId, sending) =>
+        service.approvedWorkerMade(proposal, workerId, sending),
       startApprovedWorker: (proposal, workerId) => service.startApprovedWorker(proposal, workerId),
       createThread: async (callerWindow, creation, signal, context) => {
         if (managedThreadCreation !== undefined) {
@@ -391,7 +399,9 @@ export function acrossProjectsWithPlanner(
       readThreadsWithCheckout: () => [...base.threads.values()],
       readCheckoutSettings: () => undefined,
       readRoutesForThreadId: () => [],
+      readCodeCheckout: () => existingCheckout?.checkout,
     },
+    ...(existingCheckout === undefined ? {} : { checkouts: existingCheckout }),
     access: { canBrowseProject: () => true, canAccessProject },
     ...(managedThreadCreation === undefined
       ? {}

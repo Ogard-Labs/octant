@@ -195,7 +195,16 @@ export interface CodePlannerServiceOptions {
   readonly proposalInScope?: (proposal: CodePlannerWorkProposal) => boolean;
   /** The host's own scope, under which such an approval creates its worker. */
   readonly hostWindowId?: WindowId;
-  /** Sends a worker approved from such a window its first message; false when it did not start. */
+  /**
+   * Told in the step that confirms a proposal whose worker has no first message
+   * yet and no client that is known to send it. `sending` says the host does.
+   */
+  readonly approvedWorkerMade?: (
+    proposal: CodePlannerWorkProposal,
+    workerId: ThreadId,
+    sending: boolean,
+  ) => void;
+  /** Sends a worker approved from such a window its first message; false when no turn began. */
   readonly startApprovedWorker?: (
     proposal: CodePlannerWorkProposal,
     workerId: ThreadId,
@@ -269,6 +278,7 @@ export class CodePlannerService {
   readonly #proposalInScope: CodePlannerServiceOptions["proposalInScope"];
   readonly #hostWindowId: CodePlannerServiceOptions["hostWindowId"];
   readonly #startApprovedWorker: CodePlannerServiceOptions["startApprovedWorker"];
+  readonly #approvedWorkerMade: CodePlannerServiceOptions["approvedWorkerMade"];
   readonly #prerequisiteInReach: CodePlannerServiceOptions["prerequisiteInReach"];
   readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
   readonly #cancelQueuedProposalStart: CodePlannerServiceOptions["cancelQueuedProposalStart"];
@@ -288,6 +298,7 @@ export class CodePlannerService {
     this.#proposalInScope = options.proposalInScope;
     this.#hostWindowId = options.hostWindowId;
     this.#startApprovedWorker = options.startApprovedWorker;
+    this.#approvedWorkerMade = options.approvedWorkerMade;
     this.#prerequisiteInReach = options.prerequisiteInReach;
     this.#queueStagedProposal = options.queueStagedProposal;
     this.#cancelQueuedProposalStart = options.cancelQueuedProposalStart;
@@ -573,6 +584,20 @@ export class CodePlannerService {
       actor ?? { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
     );
     return true;
+  }
+
+  /**
+   * Confirms a proposal whose worker an approval made before the host stopped.
+   * Host-only, for the coordinator's sweep. It sends nothing.
+   */
+  recoverApproval(proposalId: string): void {
+    if (this.#creating.has(proposalId)) return;
+    const projected = readCodePlannerProposal(
+      this.#persistence.connection,
+      decodeCodePlannerProposalId(proposalId),
+    );
+    if (projected !== undefined)
+      this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion);
   }
 
   proposeForCoordinator(
@@ -1025,7 +1050,13 @@ export class CodePlannerService {
         resolvedAt: decodeTimestamp(this.#clock()),
         createdThreadId: submittedId,
       };
-      this.#appendProposal(confirmed, admittedVersion, actor);
+      const record = () => this.#appendProposal(confirmed, Number(admittedVersion), actor);
+      if (throughScope)
+        this.#persistence.journal.transaction(() => {
+          record();
+          this.#approvedWorkerMade?.(confirmed, submittedId, true);
+        });
+      else record();
       const outcome = {
         status: "confirmed",
         proposal: this.#requireProposal(confirmed.id),
@@ -1681,16 +1712,20 @@ export class CodePlannerService {
     if (thread === undefined || String(thread.projectId) !== String(proposal.projectId))
       return false;
     try {
-      this.#appendProposal(
-        {
-          ...proposal,
-          status: "confirmed",
-          resolvedAt: decodeTimestamp(this.#clock()),
-          createdThreadId: thread.id,
-        },
-        version,
-        { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
-      );
+      const confirmed: CodePlannerWorkProposal = {
+        ...proposal,
+        status: "confirmed",
+        resolvedAt: decodeTimestamp(this.#clock()),
+        createdThreadId: thread.id,
+      };
+      this.#persistence.journal.transaction(() => {
+        this.#appendProposal(confirmed, version, {
+          kind: "system",
+          actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID),
+        });
+        // Whoever was to send the first message is gone. The person sends it.
+        this.#approvedWorkerMade?.(confirmed, thread.id, false);
+      });
       return true;
     } catch {
       return false;

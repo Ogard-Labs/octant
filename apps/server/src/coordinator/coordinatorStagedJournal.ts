@@ -57,10 +57,8 @@ export const CoordinatorStagedStartQueued = Schema.Struct({
   /** The scope entry the work was queued under, in another Project. */
   scopeEntryId: Schema.optional(Id),
   windowId: Id,
-  after: Schema.Array(Id).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
-  ),
+  /** Empty for a worker made at once, which waits only for its first turn. */
+  after: Schema.Array(Id).check(Schema.isMaxLength(MAX_COORDINATOR_START_AFTER)),
   baseFromDependency: Schema.optional(Schema.Literal(true)),
   profileAllowsStart: Schema.Boolean,
   assignmentId: Schema.optional(Id),

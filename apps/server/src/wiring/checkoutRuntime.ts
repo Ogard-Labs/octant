@@ -4186,6 +4186,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       approvedCreation: (input) => coordinatorService.approvedCreation(input),
       proposalInScope: (proposal) => coordinatorService.proposalInScope(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
+      approvedWorkerMade: (proposal, workerId, sending) =>
+        coordinatorService.approvedWorkerMade(proposal, workerId, sending),
       startApprovedWorker: (proposal, workerId) =>
         coordinatorService.startApprovedWorker(proposal, workerId),
       prerequisiteInReach: (coordinatorThreadId, workerThreadId) =>
@@ -4589,6 +4591,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       holdProposal: (proposalId, reason, actor) =>
         codePlannerService.holdForReview(proposalId, reason, actor),
       inUnit: (body) => persistence.journal.transaction(body),
+      recoverApproval: (proposalId) => codePlannerService.recoverApproval(proposalId),
       proposalStarted: (proposalId, workerThreadId) =>
         codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
       readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),

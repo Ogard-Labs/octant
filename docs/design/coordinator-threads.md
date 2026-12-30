@@ -350,7 +350,13 @@ home Project alone, as every coordinator did before scopes existed.
   approve, edit, decline, hold and resume a coordinator's own proposal from a
   local window, or a device paired at Full, that reaches the coordinator's home
   Project while the proposal's destination stands in the scope. The host then
-  sends the worker its first message. An agent turn, a restricted device and a
+  sends the worker its first message, and the answer says whether it was sent.
+  It says not sent only when no turn began. A worker the host made and could not
+  start, or whose first message the host never got to before it stopped, shows
+  as blocked with the reason until a turn begins. The host never sends that
+  message later on its own, so the person decides. A coordinator with a scope
+  gets the same for its home workers when the host stopped before it recorded
+  the approval. An agent turn, a restricted device and a
   grant gain nothing from this. Any other window needs to show the destination
   Project. The host asks again whether the work may go there. It then takes
   the base branch and remote from the Project and ignores what the approving
@@ -365,14 +371,15 @@ home Project alone, as every coordinator did before scopes existed.
   is gone, a start the coordinator queued on its own ends with a reason, and a
   start a person approved is held for them. Work queued behind held work waits
   for that proposal, and starts once the person approves it again and it
-  settles. Marking the coordinator Done puts approved work that has not started
-  on hold too. Only a person's act drops work a person approved.
+  settles. Marking the coordinator Done or archiving it puts approved work that
+  has not started on hold too. Only a person's act drops work a person approved.
 - **A last look.** The host checks the destination again just before it makes the
   worktree, and again in the step that records the worker. If the person removed
   the Project or folder, removed and added it again, closed it or stopped the coordinator
   meanwhile, the host takes the worktree back and records no worker. Work a
   person approved goes back to its proposal, on hold when they stopped the
-  coordinator, marked it Done or took the place out. This look is for a
+  coordinator, marked it Done, archived it or took the place out. The look is the
+  same for a worker that starts in a checkout the Project already has. This look is for a
   coordinator with a scope, at home too. A coordinator in one Project that is
   stopped while a start is under way still gets that worker. A
   destination that fails is never swapped for another. The hard line is that
@@ -794,8 +801,11 @@ on). The person's fallback list is their consent (maintainer decision,
   inactivity, a quiet routine or a merged pull request. This matters for a
   Project conversation that proposes work, which is not a marked coordinator
   and so is within reach of those rules. The hard line is that approved work
-  is dropped only by a person's act. A person's Mark done still cancels it.
-  Archiving a thread cancels its queue as settling does. An agent's settle or
+  is dropped only by a person's act. When a person marks the coordinator Done or
+  archives it, a start the coordinator queued on its own is cancelled. Work a
+  person approved leaves the queue too, and its proposal goes back to the person
+  on hold with the reason. Nothing reads as queued without a place in the queue.
+  An agent's settle or
   archive of a thread with approved work queued is therefore refused when no
   person was asked about it. Under Strict the person approves that very
   action first, so it goes through as theirs. Starts a thread queued by

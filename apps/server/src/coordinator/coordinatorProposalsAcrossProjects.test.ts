@@ -2,6 +2,7 @@ import { type CheckoutSettings, type CodePlannerProposalOutcome } from "@octant/
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
+import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
 import {
   acrossProjectsWithPlanner,
   AWAY,
@@ -207,6 +208,149 @@ describe("a proposal for work in another Project", () => {
     expect((await decideAs(h, id, "queue-planner-work-proposal")).status).toBe("queued");
   });
 
+  describe("whose worker never got its first message", () => {
+    const noticeOf = (h: Host) => {
+      const node = h
+        .coordinator()
+        .workspaceGraphSnapshot(COORDINATOR, { canViewProject: () => true })
+        ?.nodes.find(({ status }) => status === "blocked");
+      return node?.waitingReason?.message;
+    };
+    const never = () => new Promise<never>(() => undefined);
+    const fromHome = async (h: Host) => {
+      const id = await propose(h);
+      h.shown.delete(AWAY);
+      return id;
+    };
+    /** The approval begins, and the host stops at the point where it hangs. */
+    const cutOff = async (h: Host, id: string) => {
+      void approve(h, id);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(h.base.threads.has(NEW_THREAD)).toBe(true);
+      h.restart();
+    };
+
+    it("tells the person after a crash between the confirmation and the message, and sends nothing", async () => {
+      let hangs = true;
+      const h: Host = host(AWAY_SCOPE, {
+        startHostTurn: async (threadId, prompt) => {
+          if (hangs) return never();
+          h.base.hostTurns.push({ threadId: String(threadId), prompt });
+          return { status: "started", operationId: "turn" };
+        },
+      });
+      const id = await fromHome(h);
+      await cutOff(h, id);
+      expect(proposalOf(h, id).proposal.status).toBe("confirmed");
+      hangs = false;
+      await h.coordinator().sweep();
+      await h.coordinator().sweep();
+      expect(noticeOf(h)).toContain("first turn did not start");
+      expect(h.base.hostTurns.map(({ threadId }) => threadId)).toEqual([COORDINATOR]);
+      // Once the person's own message starts a turn, there is nothing left to say.
+      h.base.turns.set(NEW_THREAD, { id: "turn", failed: false });
+      expect(noticeOf(h)).toBeUndefined();
+    });
+
+    it.each([
+      ["away", AWAY],
+      ["at home in the checkout the Project has", HOME],
+    ])(
+      "tells the person after a crash before the confirmation of work %s",
+      async (_n, projectId) => {
+        const h = host();
+        const id = await propose(h, { projectId });
+        const { executeCode } = h.base.ports;
+        Object.assign(h.base.ports, {
+          executeCode: async (...input: Parameters<typeof executeCode>) => {
+            const made = await executeCode(...input);
+            const worker = h.base.threads.get(NEW_THREAD);
+            // Such a worker does not name its coordinator.
+            if (worker !== undefined && projectId === HOME)
+              h.base.threads.set(NEW_THREAD, {
+                ...worker,
+                coordinatorThreadId: undefined,
+              } as never);
+            return input[1].kind === THREAD_COMMAND.checkout.createManaged ? never() : made;
+          },
+        });
+        await cutOff(h, id);
+        expect(h.planner().assignmentProposal(id)?.status).toBe("pending");
+        await h.coordinator().sweep();
+        expect(proposalOf(h, id).proposal.status).toBe("confirmed");
+        expect(noticeOf(h)).toContain("first turn did not start");
+        expect(h.base.hostTurns.map(({ threadId }) => threadId)).toEqual([COORDINATOR]);
+      },
+    );
+
+    it("keeps the notice when the host could not send it, also with no client left to read the answer", async () => {
+      const h = host(AWAY_SCOPE, {
+        startHostTurn: async () => ({ status: "refused", message: "The provider is off." }),
+      });
+      expect(await approve(h, await fromHome(h))).toMatchObject({
+        status: "confirmed",
+        firstMessage: "not-sent",
+      });
+      expect(noticeOf(h)).toBe("The provider is off.");
+      h.restart();
+      expect(noticeOf(h)).toBe("The provider is off.");
+    });
+
+    it("says it was sent when the turn began and a later write failed", async () => {
+      const h = host();
+      const id = await fromHome(h);
+      Object.assign(h.base.ports.counts, {
+        recordHostTurn: () => {
+          throw new Error("disk");
+        },
+      });
+      h.restart();
+      expect(await approve(h, id)).toMatchObject({ firstMessage: "sent" });
+      await h.coordinator().sweep();
+      expect(noticeOf(h)).toBeUndefined();
+    });
+
+    it.each([
+      ["refused", async () => ({ status: "refused" as const, message: "It failed." })],
+      [
+        "thrown",
+        async () => {
+          throw new Error("lost");
+        },
+      ],
+    ])(
+      "says it was sent when the turn is on record though the answer was %s",
+      async (_n, answer) => {
+        const h: Host = host(AWAY_SCOPE, {
+          startHostTurn: async (threadId) => {
+            h.base.turns.set(String(threadId), { id: "turn", failed: true });
+            return answer();
+          },
+        });
+        expect(await approve(h, await fromHome(h))).toMatchObject({ firstMessage: "sent" });
+        expect(noticeOf(h)).toBeUndefined();
+      },
+    );
+
+    it("leaves no open start behind once the message went out, and lists none while it does", async () => {
+      let during: ReadonlyArray<{ readonly kind: string }> = [];
+      const h: Host = host(AWAY_SCOPE, {
+        startHostTurn: async (threadId, prompt) => {
+          h.base.hostTurns.push({ threadId: String(threadId), prompt });
+          during = (await h.preview({ kind: "stop" })).effects;
+          await h.coordinator().sweep();
+          return { status: "started", operationId: "turn" };
+        },
+      });
+      expect(await approve(h, await fromHome(h))).toMatchObject({ firstMessage: "sent" });
+      expect(during.map(({ kind }) => kind)).not.toContain("approval-held");
+      expect(during.map(({ kind }) => kind)).not.toContain("start-cancelled");
+      expect(h.queued()).toMatchObject([{ status: "dispatched", workerThreadId: NEW_THREAD }]);
+      await h.coordinator().sweep();
+      expect(h.base.hostTurns).toEqual([{ threadId: NEW_THREAD, prompt: "Fix the build." }]);
+    });
+  });
+
   it("leaves the first message to a window that shows the Project", async () => {
     const h = host();
     const outcome = await approve(h, await propose(h));
@@ -362,6 +506,106 @@ describe("a proposal for work in another Project", () => {
     },
   );
 
+  describe("that starts in the checkout the Project already has", () => {
+    const checkout = {
+      id: "30000000-0000-4000-8000-000000000001",
+      repositoryId: `repo_${"a".repeat(64)}`,
+      kind: "existing-worktree",
+      availability: "available",
+      head: { kind: "branch", name: "main", oid: "a".repeat(40) },
+      observedAt: NOW,
+    };
+    const inCheckout = (act: (h: Host) => void) => {
+      const h: Host = host(
+        AWAY_SCOPE,
+        {},
+        {},
+        {
+          checkout,
+          observe: async () => {
+            act(h);
+            return { bindingRevisionId: checkoutThread(COORDINATOR).bindingRevisionId, checkout };
+          },
+        },
+      );
+      return h;
+    };
+    const approvePlain = async (h: Host) => {
+      const id = await propose(h, { projectId: HOME });
+      const outcome = await h.planner().resolveProposal(windowId, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: id,
+        expectedVersion: entryOf(h, id).proposalVersion,
+        creation: {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: checkoutThread(NEW_THREAD, {
+            title: entryOf(h, id).proposal.title,
+            executionPolicy: "approval-gated",
+          }),
+        },
+      });
+      return { id, outcome };
+    };
+    const recorded = (h: Host) => readThreadWithCheckout(h.connection, NEW_THREAD as never);
+
+    it("starts there while nothing changed", async () => {
+      const h = inCheckout(() => undefined);
+      expect((await approvePlain(h)).outcome.status).toBe("confirmed");
+      expect(recorded(h)?.id).toBe(NEW_THREAD);
+    });
+
+    it("waits on hold when Stop overtakes it, as a worktree's start does", async () => {
+      const h = inCheckout(() =>
+        h.base.threads.set(COORDINATOR, {
+          ...h.base.threads.get(COORDINATOR),
+          coordinator: undefined,
+          coordinatorScope: undefined,
+        } as never),
+      );
+      const { id, outcome } = await approvePlain(h);
+      expect(outcome).toMatchObject({ status: "refused", reason: "creation-not-started" });
+      expect(recorded(h)).toBeUndefined();
+      expect(entryOf(h, id).proposal).toMatchObject({
+        status: "pending",
+        held: { reason: expect.stringContaining("stopped the coordinator") },
+      });
+    });
+
+    it("asks once more in the step that records the thread", async () => {
+      const h = inCheckout(() => undefined);
+      let asked = 0;
+      const id = await propose(h, { projectId: HOME });
+      const approvedCreation = h.coordinator().approvedCreation.bind(h.coordinator());
+      h.coordinator().approvedCreation = async (input) => {
+        const placed = await approvedCreation(input);
+        return placed.status !== "ok"
+          ? placed
+          : {
+              ...placed,
+              // The first look finds nothing. The person stops it before the second.
+              creationRefusal: () =>
+                (asked += 1) === 1 ? undefined : "You stopped the coordinator.",
+            };
+      };
+      const outcome = await h.planner().resolveProposal(windowId, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: id,
+        expectedVersion: entryOf(h, id).proposalVersion,
+        creation: {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: checkoutThread(NEW_THREAD, { executionPolicy: "approval-gated" }),
+        },
+      });
+      expect(asked).toBe(2);
+      expect(outcome.status).toBe("refused");
+      expect(recorded(h)).toBeUndefined();
+      expect(entryOf(h, id).proposal).toMatchObject({
+        status: "pending",
+        creationAttempt: { status: "failed" },
+      });
+    });
+  });
+
   it.each([
     ["the person removed the Project", (h: Host) => setScope(h, AWAY_REMOVED), "scope"],
     ["the coordinator lost its scope", (h: Host) => setScope(h, undefined), "scope"],
@@ -438,6 +682,27 @@ describe("a proposal for work in another Project", () => {
       expect(entryOf(h, id).proposal).toMatchObject({
         status: "pending",
         held: { reason: expect.stringContaining("stopped the coordinator") },
+      });
+    },
+  );
+
+  it.each(
+    [AWAY, HOME].flatMap((projectId) => [
+      [projectId, "marked Done", { completedAt: NOW, markedDoneAt: NOW }] as const,
+      [projectId, "archived", { lifecycle: "archived" }] as const,
+    ]),
+  )(
+    "waits on hold when a direct approval in %s is overtaken by a coordinator %s",
+    async (projectId, reason, fields) => {
+      const h = host();
+      const id = await propose(h, { projectId });
+      h.base.whileCreating = () =>
+        h.base.threads.set(COORDINATOR, { ...h.base.threads.get(COORDINATOR), ...fields } as never);
+      expect((await approve(h, id)).status).toBe("refused");
+      expect(h.base.threads.has(NEW_THREAD)).toBe(false);
+      expect(entryOf(h, id).proposal).toMatchObject({
+        status: "pending",
+        held: { reason: expect.stringContaining(reason) },
       });
     },
   );

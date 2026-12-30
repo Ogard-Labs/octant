@@ -8,6 +8,7 @@ import { rebuildProjections } from "../persistence/projection";
 import {
   acrossProjectsWithPlanner,
   AWAY,
+  AWAY_SCOPE,
   AWAY_WORKER,
   codeProject,
   COORDINATOR,
@@ -502,6 +503,38 @@ describe("work whose worker is being made as the person changes something", () =
     await h.coordinator().sweep();
     expect(h.base.threads.get(id)?.projectId).toBe(AWAY);
   });
+
+  it.each([
+    ["while its worker is made", AWAY_SCOPE, true],
+    ["before its worker is made", AWAY_SCOPE, false],
+    ["in one Project", null, false],
+  ])(
+    "hands approved work back when the coordinator is archived %s",
+    async (_name, scope, making) => {
+      const h = host(scope);
+      const projectId = scope === null ? HOME : AWAY;
+      const id = (await start(h, true, "Work", { projectId, after: [HOME_WORKER] })).proposalId;
+      const queued = await isQueued(h, id);
+      const own = (await start(h, false, "Unasked", { projectId, after: [HOME_WORKER] }))
+        .stagedStartId;
+      const archive = async () => change(h, COORDINATOR, { lifecycle: "archived" });
+      ready(h);
+      if (making) during(h, archive);
+      else await archive();
+      await h.coordinator().sweep();
+      expect(h.base.threads.has(id)).toBe(false);
+      expect(held(h, id)).toMatchObject({
+        status: "pending",
+        held: { reason: expect.stringContaining("archived") },
+      });
+      for (const entryId of [queued, own]) expect(settled(h, entryId)?.status).toBe("cancelled");
+      change(h, COORDINATOR, { lifecycle: "active" });
+      await decide(h, "resume-planner-work-proposal", id);
+      await isQueued(h, id);
+      await h.coordinator().sweep();
+      expect(String(h.base.threads.get(id)?.projectId)).toBe(projectId);
+    },
+  );
 
   it.each([
     ["the removal", { kind: "scope", places: places([]) }, "removed this place"],

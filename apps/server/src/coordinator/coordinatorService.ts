@@ -148,6 +148,7 @@ import {
   reviewFlowStartUnavailable,
 } from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { coordinatorSender, workerWake } from "../messageSender/messageSender";
 import {
   approvedWorkingFolderChoices,
@@ -424,6 +425,8 @@ export interface CoordinatorServicePorts {
     reason: string,
     actor: EventActor | undefined,
   ) => boolean;
+  /** Confirms a proposal whose worker exists though the approval was cut off. Host-only. */
+  readonly recoverApproval?: (proposalId: string) => void;
   /** Runs several journal writes as one unit. Absent, each stands alone. */
   readonly inUnit?: (body: () => void) => void;
   /** Start, wake, and hop counts in host storage, so a restart keeps the bounds. */
@@ -560,6 +563,7 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const REMOVED_REASON = "You removed this place from the coordinator before the work started.";
 const STOPPED_REASON = "You stopped the coordinator before the work started.";
 const DONE_REASON = "The coordinator was marked Done before the work started.";
+const ARCHIVED_REASON = "The coordinator was archived before the work started.";
 
 /** Work whose worker the host is making now. No thread stands for it yet. */
 interface WorkBeingMade {
@@ -877,6 +881,10 @@ export class CoordinatorService {
   /** Turns the host started with words the person sent earlier, until they start. */
   readonly #resentTurns = new Set<string>();
   readonly #dispatchingStaged = new Map<string, WorkBeingMade>();
+  /** Proposals whose worker exists and whose first message the host is sending now. */
+  readonly #sendingFirstMessage = new Set<string>();
+  /** Whether this host looked for approvals the one before it was cut off in. */
+  #recoveredApprovals = false;
   /** Every worker being made now, also from an approval that never stood in the queue. */
   readonly #beingMade = new Set<WorkBeingMade>();
   /**
@@ -2367,23 +2375,106 @@ export class CoordinatorService {
     );
   }
 
-  /** Sends a worker a person approved from another Project its first message, as the queue does. */
+  /**
+   * Puts a worker that exists before its first message on the queue's record,
+   * in the step that confirms its proposal. The queue settles it by whether a
+   * turn began, so a host that stops in between still tells the person that the
+   * first turn did not start. A coordinator in one Project keeps its behaviour.
+   */
+  approvedWorkerMade(
+    proposal: CodePlannerWorkProposal,
+    workerId: ThreadId,
+    /** The host sends the first message now, and settles this itself. */
+    sending: boolean,
+  ): void {
+    const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
+    if (
+      proposal.fromCoordinator !== true ||
+      coordinator === undefined ||
+      (coordinator.coordinatorScope === undefined &&
+        String(coordinator.projectId) === String(proposal.projectId)) ||
+      this.#startOfApproved(proposal) !== undefined
+    ) {
+      return;
+    }
+    const place = this.#placeOfProposal(proposal);
+    this.#queueStagedStart(
+      this.#approvedQueueItem({
+        proposal,
+        coordinator,
+        place: place === "folder-gone" ? { projectId: proposal.projectId } : place,
+        entryId: undefined,
+        windowId: this.#ports.hostDispatchWindowId ?? ROUTINE_HOST_SCOPE_ID,
+        after: (this.#ports.readThread(String(workerId))?.coordinatorAfter ?? []).map(String),
+        stagedStartId: this.#ports.uuid(),
+      }),
+    );
+    if (sending) this.#sendingFirstMessage.add(String(proposal.id));
+    else this.#sendingFirstMessage.delete(String(proposal.id));
+  }
+
+  #startOfApproved(proposal: CodePlannerWorkProposal): QueuedCoordinatorStart | undefined {
+    return this.#openStagedFor(String(proposal.plannerThreadId)).find(
+      (item) => item.assignmentId === String(proposal.id),
+    );
+  }
+
+  /**
+   * Sends a worker a person approved from another Project its first message, as
+   * the queue does. False only when no turn began, so nobody sends it twice.
+   */
   async startApprovedWorker(
     proposal: CodePlannerWorkProposal,
     workerId: ThreadId,
   ): Promise<boolean> {
-    const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
-    if (coordinator === undefined) return false;
-    const hop = this.#hopFrom(String(coordinator.id));
-    const turn = await this.#ports.startHostTurn(
-      workerId,
-      proposal.intent,
-      coordinatorSender(coordinator),
-      "held",
-    );
-    if (turn.status !== "started") return false;
-    this.#ports.counts.recordHostTurn(String(workerId), { operationId: turn.operationId, hop });
-    return true;
+    let message: string | undefined;
+    let began = false;
+    try {
+      const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
+      if (coordinator !== undefined) {
+        const hop = this.#hopFrom(String(coordinator.id));
+        const turn = await this.#ports.startHostTurn(
+          workerId,
+          proposal.intent,
+          coordinatorSender(coordinator),
+          "held",
+        );
+        if (turn.status === "started") {
+          began = true;
+          this.#ports.counts.recordHostTurn(String(workerId), {
+            operationId: turn.operationId,
+            hop,
+          });
+        } else {
+          message = turn.message;
+        }
+      }
+    } catch (error) {
+      this.#ports.onError?.("An approved worker's first message could not be followed up.", error);
+    }
+    // A turn that began and then failed has the message on record all the same.
+    began ||= this.#ports.threadActivity(String(workerId)).latestTurn !== undefined;
+    try {
+      const item = this.#startOfApproved(proposal);
+      if (item !== undefined && began) {
+        this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
+          workerThreadId: String(workerId),
+        });
+      } else if (item !== undefined) {
+        await this.#recordStagedWorker(item, {
+          workerThreadId: String(workerId),
+          reference: `${String(workerId)}@${String(proposal.projectId)}`,
+          firstTurn: "not-started",
+          message,
+        });
+      }
+    } catch (error) {
+      // The start stays on the queue's record, and the next sweep settles it.
+      this.#ports.onError?.("An approved worker's start could not be recorded.", error);
+    } finally {
+      this.#sendingFirstMessage.delete(String(proposal.id));
+    }
+    return began;
   }
 
   /**
@@ -2516,7 +2607,7 @@ export class CoordinatorService {
 
   /**
    * Why work a person approved is held for them when no worker was made: they
-   * stopped the coordinator, took the place out, or it was marked Done. A Project that only closed
+   * ended the coordinator or took the place out. A Project that only closed
    * holds nothing.
    */
   #holdReason(
@@ -2525,8 +2616,9 @@ export class CoordinatorService {
     entryId: string | undefined,
   ): string | undefined {
     const coordinator = this.#ports.readThread(coordinatorId);
-    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return STOPPED_REASON;
-    if (this.#isCoordinatorDone(coordinator)) return DONE_REASON;
+    if (coordinator === undefined) return STOPPED_REASON;
+    if (!this.#readsAsCoordinator(coordinator) || this.#isCoordinatorDone(coordinator))
+      return this.#endedReason(coordinator);
     const decision = this.#decideDestination(coordinator, place, []);
     if (decision.status === "closed") return undefined;
     return decision.status === "ok" && decision.entryId === entryId ? undefined : REMOVED_REASON;
@@ -2639,7 +2731,7 @@ export class CoordinatorService {
     const coordinator = this.#ports.readThread(input.coordinatorId);
     if (coordinator === undefined) return "The coordinator is gone.";
     const away = String(input.place.projectId) !== String(coordinator.projectId);
-    if (!this.#readsAsCoordinator(coordinator) || (away && this.#isCoordinatorDone(coordinator))) {
+    if (!this.#readsAsCoordinator(coordinator) || this.#isCoordinatorDone(coordinator)) {
       return "The coordinator stopped before the worker was made.";
     }
     const decision = this.#decideDestination(coordinator, input.place, [input.model]);
@@ -5630,6 +5722,34 @@ export class CoordinatorService {
         ),
       };
     }
+    const stagedStartId = input.stagedStartId ?? this.#ports.uuid();
+    this.#queueStagedStart(
+      this.#approvedQueueItem({
+        ...input,
+        coordinator,
+        place,
+        entryId: destination.entryId,
+        stagedStartId,
+      }),
+    );
+    return {
+      status: "queued",
+      stagedStartId,
+      waitingFor: [...input.after],
+    };
+  }
+
+  /** The queue's record of work a person approved: what they saw, as it was then. */
+  #approvedQueueItem(input: {
+    readonly proposal: CodePlannerWorkProposal;
+    readonly coordinator: ThreadWithCheckout;
+    readonly place: WorkerPlace;
+    readonly entryId: string | undefined;
+    readonly windowId: WindowId;
+    readonly after: ReadonlyArray<string>;
+    readonly stagedStartId: string;
+  }): QueuedCoordinatorStart {
+    const { coordinator, place } = input;
     const options = input.proposal.workerOptions;
     const approvedExecutionPolicy: ProviderExecutionPolicy =
       options?.executionPolicy ?? "approval-gated";
@@ -5658,15 +5778,14 @@ export class CoordinatorService {
       ...(options?.needsImages === true ? { needsImages: true } : {}),
       ...(options?.choice?.why === undefined ? {} : { why: options.choice.why }),
       ...(options?.flow === undefined ? {} : { flow: options.flow }),
-      after: [...input.after],
+      ...(input.after.length === 0 ? {} : { after: [...input.after] }),
       ...(options?.baseFromDependency === true ? { baseFromDependency: true } : {}),
     };
-    const stagedStartId = input.stagedStartId ?? this.#ports.uuid();
-    const item: QueuedCoordinatorStart = {
-      stagedStartId,
+    return {
+      stagedStartId: input.stagedStartId,
       coordinatorThreadId: String(coordinator.id),
       projectId: String(input.proposal.projectId),
-      ...(destination.entryId === undefined ? {} : { scopeEntryId: destination.entryId }),
+      ...(input.entryId === undefined ? {} : { scopeEntryId: input.entryId }),
       windowId: String(input.windowId),
       after: [...input.after],
       ...(options?.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
@@ -5687,12 +5806,6 @@ export class CoordinatorService {
       ...(options?.reviewedProviderKind === undefined
         ? {}
         : { approvedReviewedProviderKind: options.reviewedProviderKind }),
-    };
-    this.#queueStagedStart(item);
-    return {
-      status: "queued",
-      stagedStartId,
-      waitingFor: [...input.after],
     };
   }
 
@@ -6194,7 +6307,12 @@ export class CoordinatorService {
       const making = this.#dispatchingStaged.get(item.stagedStartId);
       if (
         making?.guarded === false ||
-        this.#ports.readThread(item.assignmentId ?? item.stagedStartId) !== undefined
+        this.#workerMadeForStaged(
+          item,
+          item.assignmentId === undefined
+            ? undefined
+            : this.#ports.readAssignmentProposal?.(item.assignmentId),
+        ) !== undefined
       ) {
         continue;
       }
@@ -7724,9 +7842,39 @@ export class CoordinatorService {
     return coordinator.completedAt !== undefined || coordinator.markedDoneAt !== undefined;
   }
 
+  /** Why a coordinator that works no more leaves approved work to the person. */
+  #endedReason(coordinator: ThreadWithCheckout): string {
+    if (coordinator.lifecycle !== "active") return ARCHIVED_REASON;
+    return this.#isCoordinatorDone(coordinator) ? DONE_REASON : STOPPED_REASON;
+  }
+
+  /** Confirms the proposals whose worker an earlier host made and never got to record. */
+  #recoverCutOffApprovals(): void {
+    if (this.#recoveredApprovals || this.#ports.recoverApproval === undefined) return;
+    this.#recoveredApprovals = true;
+    for (const coordinator of this.#ports.readThreads()) {
+      for (const { proposal } of this.#ownProposals(coordinator)) {
+        const oneProject =
+          coordinator.coordinatorScope === undefined &&
+          String(proposal.projectId) === String(coordinator.projectId);
+        if (oneProject || proposal.creationAttempt?.status !== "creating") continue;
+        try {
+          this.#ports.recoverApproval(String(proposal.id));
+        } catch (error) {
+          this.#ports.onError?.("A cut-off approval could not be recovered.", error);
+        }
+      }
+    }
+  }
+
   async #processStagedStarts(): Promise<void> {
+    this.#recoverCutOffApprovals();
     for (const listed of this.#openStagedAll()) {
-      if (this.#dispatchingStaged.has(listed.stagedStartId)) continue;
+      if (
+        this.#dispatchingStaged.has(listed.stagedStartId) ||
+        (listed.assignmentId !== undefined && this.#sendingFirstMessage.has(listed.assignmentId))
+      )
+        continue;
       // Making an earlier worker took a while. The person may have cancelled
       // or held this start since the list was read.
       const item = this.#openStagedFor(listed.coordinatorThreadId).find(
@@ -7778,8 +7926,8 @@ export class CoordinatorService {
         !this.#readsAsCoordinator(coordinator)
       ) {
         if (
-          coordinator?.lifecycle === "active" &&
-          this.#returnApproved(item, coordinatorDone ? DONE_REASON : STOPPED_REASON)
+          coordinator !== undefined &&
+          this.#returnApproved(item, this.#endedReason(coordinator))
         ) {
           continue;
         }
@@ -7884,11 +8032,11 @@ export class CoordinatorService {
         const live = this.#ports.readThread(item.coordinatorThreadId);
         if (
           answer.isError &&
-          live?.lifecycle === "active" &&
+          live !== undefined &&
           (this.#isCoordinatorDone(live) || !this.#readsAsCoordinator(live))
         ) {
-          // The coordinator was stopped or marked Done while the worker was being made.
-          const reason = this.#isCoordinatorDone(live) ? DONE_REASON : STOPPED_REASON;
+          // The coordinator ended while the worker was being made.
+          const reason = this.#endedReason(live);
           if (!this.#returnApproved(item, reason)) {
             this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
               reason,
@@ -7993,11 +8141,10 @@ export class CoordinatorService {
     item: QueuedCoordinatorStart,
     proposal: CodePlannerWorkProposal | undefined,
   ): ThreadWithCheckout | undefined {
-    const worker = this.#ports.readThread(
-      proposal?.status === "confirmed"
-        ? String(proposal.createdThreadId)
-        : (item.assignmentId ?? item.stagedStartId),
-    );
+    if (proposal?.status === "confirmed") {
+      return this.#ports.readThread(String(proposal.createdThreadId));
+    }
+    const worker = this.#ports.readThread(item.assignmentId ?? item.stagedStartId);
     return worker !== undefined && String(worker.coordinatorThreadId) === item.coordinatorThreadId
       ? worker
       : undefined;
