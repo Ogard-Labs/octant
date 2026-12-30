@@ -167,7 +167,7 @@
 }
 
 .decisions-view__card [data-confirm-choice] .pending-request__text,
-.decisions-view__card h3.oct-row-label {
+.inbox-card.decisions-view__card h3.oct-row-label {
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-meta);
@@ -339,10 +339,57 @@
   gap: var(--oct-space-1);
 }
 
-/* The suggestion is the row's title; the thread it came from is named above it. */
 .decisions-view__origin > .decision-thread {
   flex: 1;
+}
+
+/* On the Inbox page every item reads alike: the thread's name leads, and what it
+   asks stands under it in the quiet ink, a suggestion's question included. */
+.inbox-row.decisions-view__card h3.oct-row-label {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-snug);
+}
+
+/* The mark stands in a column of its own, under the Project's, so the name, the
+   ask and the actions start on one edge. The open question is a card, and keeps
+   its own. */
+.inbox-row.decisions-view__card:not([data-open]) {
+  --inbox-mark-column: calc(16px + var(--oct-space-2));
+
+  :is(.pending-request__head, .decision-thread, .decision-thread__name) {
+    column-gap: var(--oct-space-2);
+  }
+
+  > :is(h3, p, .decisions-view__actions),
+  .pending-request > :not(.pending-request__head),
+  .inbox-view__row > .decision-question {
+    width: auto;
+    margin-inline-start: var(--inbox-mark-column);
+  }
+
+  /* A row's actions are words, as an answer's are. The first starts on the
+     words' edge, with its hover fill outside it. */
+  .decisions-view__actions > button > svg:not(:only-child),
+  .decision-snooze > svg {
+    display: none;
+  }
+
+  .decisions-view__actions,
+  .pending-request > .pending-request__actions:has(> [data-ask-answer="way-out"]:first-child) {
+    margin-inline-start: calc(var(--inbox-mark-column) - var(--oct-space-2) - 1px);
+  }
+
+  .decision-thread,
+  .pending-request__title.pending-request__title {
+    font-size: var(--oct-text-detail);
+    font-weight: var(--oct-weight-medium);
+  }
+
+  .decision-question > .oct-row-label {
+    color: var(--oct-fg-2);
+  }
 }
 
 .decisions-view__context {

@@ -745,14 +745,15 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         >
           {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
           approvedOnlyInThread(request) ? (
-            <OctantButton
+            // Opens the thread as Answer… does, so the two look alike.
+            <AskAnswer
+              disabled={busy}
+              movesStep
               onClick={() => openRequest(request)}
-              size="sm"
-              type="button"
-              variant="outline"
+              tone="proceed"
             >
               Review request
-            </OctantButton>
+            </AskAnswer>
           ) : questionnaire !== undefined ? (
             <AskAnswer
               disabled={busy}
