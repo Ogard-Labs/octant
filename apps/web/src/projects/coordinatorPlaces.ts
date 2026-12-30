@@ -62,7 +62,7 @@ export function coordinatorPlaceRows(input: {
   readonly places: CoordinatorPlaces;
 }): ReadonlyArray<CoordinatorPlaceRow> {
   const { home, places } = input;
-  const rows = input.projects.flatMap((project): ReadonlyArray<CoordinatorPlaceRow> => {
+  const rows = input.projects.flatMap((project): CoordinatorPlaceRow[] => {
     if (project.type !== THREAD_ROUTE.checkout) return [];
     const isHome = same(project.id, home);
     const chosen = places.projectIds.some((id) => same(id, project.id));
@@ -89,14 +89,15 @@ export function coordinatorPlaceRows(input: {
     .filter((id) => !rows.some((row) => same(row.projectId, id)))
     .map((projectId) => ({
       projectId,
-      name: "Project not in this window",
+      name: "A Project this window does not show",
       home: false,
       closed: "No work starts here while it is closed.",
       folders: folderRows(projectId, [], places),
     }));
-  return [...rows, ...missing].sort(
+  const named = rows.sort(
     (left, right) => Number(right.home) - Number(left.home) || left.name.localeCompare(right.name),
   );
+  return [...named, ...missing];
 }
 
 function folderRows(

@@ -1041,8 +1041,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   submenu, **Projects & folders…** opens the list New thread uses, with the
   level in the same dialog, and **Make coordinator** saves both. A coordinator's
   own menu has **Projects & folders…** too. There, a save that reaches work
-  already given out first lists that work by what happens to it, and **Cancel**
-  returns to the list with every tick kept. A Project conversation and a
+  already given out first lists that work by what happens to it, as a second
+  step of the same dialog. **Back** and Escape return to the list with every tick
+  kept, and **Save changes** saves. The dialog keeps its size and place between
+  the steps. A Project conversation and a
   designated planner stay with their Project and offer neither; on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
   the coordinator's host-checked **Done when** conditions (view, add, remove,

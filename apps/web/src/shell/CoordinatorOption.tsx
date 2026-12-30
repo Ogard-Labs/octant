@@ -86,14 +86,34 @@ interface CoordinatorModelRouting {
  * Whether the thread about to start is a coordinator, as one option beside the
  * access level (docs/design/coordinator-threads.md). It is a choice about a
  * new thread and not a page of its own, so turning it on or off keeps the
- * words, the model and the place. On, it stands in the accent. Projects &
- * folders before it says where its workers may start, and Limits what they may
- * do and which models they run on.
+ * words, the model and the place. On, it stands in the accent.
  */
 export function CoordinatorOption(props: {
-  /** The draft's coordinator while the option is on. */
-  readonly coordinator: CoordinatorDraft | undefined;
-  readonly onStart: () => void;
+  /** Whether the draft is a coordinator. */
+  readonly on: boolean;
+  readonly onChange: () => void;
+  readonly disabled: boolean;
+}) {
+  return (
+    <OctantButton
+      aria-pressed={props.on}
+      className="composer-option"
+      disabled={props.disabled}
+      onClick={props.onChange}
+      size="sm"
+      title={props.on ? "Start an ordinary thread instead" : COORDINATOR_NOTE}
+      type="button"
+      variant="ghost"
+    >
+      <Network aria-hidden="true" size={16} />
+      <span>Coordinator</span>
+    </OctantButton>
+  );
+}
+
+/** What the option opens while it is on: Projects & folders, and Limits. */
+export function CoordinatorOptionDetails(props: {
+  readonly coordinator: CoordinatorDraft;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly project: ProjectSummary;
   /** Every Project of this computer. */
@@ -101,40 +121,24 @@ export function CoordinatorOption(props: {
   readonly disabled: boolean;
 }) {
   const { coordinator } = props;
+  if (coordinator.onChoicesChange === undefined) return null;
   return (
     <>
-      {coordinator?.onChoicesChange === undefined ? null : (
-        <>
-          <CoordinatorPlacesOption
-            choices={coordinator.choices ?? {}}
-            disabled={props.disabled}
-            onChoicesChange={coordinator.onChoicesChange}
-            project={props.project}
-            projects={props.projects}
-          />
-          <CoordinatorLimits
-            choices={coordinator.choices ?? {}}
-            disabled={props.disabled}
-            groups={props.groups}
-            modelRouting={coordinator.modelRouting}
-            onChoicesChange={coordinator.onChoicesChange}
-            project={props.project}
-          />
-        </>
-      )}
-      <OctantButton
-        aria-pressed={coordinator !== undefined}
-        className="composer-option"
+      <CoordinatorPlacesOption
+        choices={coordinator.choices ?? {}}
         disabled={props.disabled}
-        onClick={() => (coordinator === undefined ? props.onStart() : coordinator.onCancel())}
-        size="sm"
-        title={coordinator === undefined ? COORDINATOR_NOTE : "Start an ordinary thread instead"}
-        type="button"
-        variant="ghost"
-      >
-        <Network aria-hidden="true" size={16} />
-        <span>Coordinator</span>
-      </OctantButton>
+        onChoicesChange={coordinator.onChoicesChange}
+        project={props.project}
+        projects={props.projects}
+      />
+      <CoordinatorLimits
+        choices={coordinator.choices ?? {}}
+        disabled={props.disabled}
+        groups={props.groups}
+        modelRouting={coordinator.modelRouting}
+        onChoicesChange={coordinator.onChoicesChange}
+        project={props.project}
+      />
     </>
   );
 }

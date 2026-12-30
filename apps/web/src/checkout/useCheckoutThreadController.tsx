@@ -4069,8 +4069,19 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [restCommand],
   );
   const setThreadCoordinatorScope = useCallback(
-    (threadId: ThreadId, places: CoordinatorPlaces, digest?: string) =>
-      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorScope(thread, places, digest)),
+    (
+      threadId: ThreadId,
+      places: CoordinatorPlaces,
+      digest?: string,
+      version?: ThreadWithCheckout["version"],
+    ) =>
+      restCommand(threadId, (thread) =>
+        setCheckoutThreadCoordinatorScope(
+          version === undefined ? thread : { ...thread, version },
+          places,
+          digest,
+        ),
+      ),
     [restCommand],
   );
   const previewThreadCoordinatorChange = useCallback(

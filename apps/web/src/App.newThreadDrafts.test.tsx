@@ -3283,6 +3283,11 @@ describe("Work scratch folders and Turn into Project", () => {
             execute,
             putEvidence: vi.fn(async () => ({ digest: "d".repeat(64) })),
             executeOperation: startTurn,
+            thread: vi.fn(async () => ({
+              thread,
+              checkout: { id: thread.checkoutId },
+              lastSequence: 0,
+            })),
           } as unknown as typeof base
         }
         contextClient={contextClient()}
@@ -3330,6 +3335,18 @@ describe("Work scratch folders and Turn into Project", () => {
       expect(
         await screen.findAllByText(/The coordinator was created for its home Project only/),
       ).not.toHaveLength(0);
+      expect(startTurn).not.toHaveBeenCalled();
+      // The words go back into that thread's draft, and still nothing is sent.
+      await user.click(await screen.findByRole("button", { name: "Restore draft" }));
+      await waitFor(() =>
+        expect(
+          [...disk.recovered.values()].map(({ draft, firstSend, location }) => [
+            draft.text,
+            location.threadId,
+            firstSend,
+          ]),
+        ).toContainEqual(["Plan the release", thread.id, undefined]),
+      );
       expect(startTurn).not.toHaveBeenCalled();
     } else {
       await waitFor(() => expect(startTurn).toHaveBeenCalledOnce());

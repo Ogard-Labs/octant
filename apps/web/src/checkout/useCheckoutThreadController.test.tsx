@@ -78,6 +78,53 @@ describe("useCheckoutThreadController", () => {
     expect(result.current.execute).toBe(execute);
   });
 
+  it("asks the host what a coordinator's places change, and saves them on the version they were shown at", async () => {
+    const places = { projectIds: [], folders: [] };
+    const sent: CheckoutThreadCommand[] = [];
+    const client = fakeClient({
+      execute: vi.fn(
+        async (command: CheckoutThreadCommand): Promise<CheckoutThreadCommandResult> => {
+          sent.push(command);
+          if (command.kind === THREAD_COMMAND.checkout.previewCoordinatorChange) {
+            return {
+              kind: "coordinator-change-previewed",
+              threadId: command.threadId,
+              digest: "a".repeat(64),
+              effects: [],
+            } as CheckoutThreadCommandResult;
+          }
+          throw { category: "stale", message: "State changed. Reload and try again." };
+        },
+      ),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    const threadId = result.current.bootstrap!.threads[0]!.id;
+    await act(async () => {
+      expect(
+        await result.current.previewThreadCoordinatorChange(threadId, { kind: "scope", places }),
+      ).toEqual({ status: "ready", digest: "a".repeat(64), effects: [] });
+      // An older version than the list holds now: the host refuses it, not this window.
+      expect(
+        await result.current.setThreadCoordinatorScope(
+          threadId,
+          places,
+          "a".repeat(64),
+          77 as never,
+        ),
+      ).toEqual({ status: "refused", message: "State changed. Reload and try again." });
+    });
+    expect(sent).toMatchObject([
+      { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+        expectedVersion: 77,
+        previewDigest: "a".repeat(64),
+        places,
+      },
+    ]);
+  });
+
   it("preserves bootstrap after retrieving worktree remote facts", async () => {
     const client = fakeClient({
       execute: vi.fn(

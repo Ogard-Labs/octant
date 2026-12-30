@@ -48,13 +48,20 @@ const SPREAD: CoordinatorPlaces = {
   ],
 };
 
+const LONGEST_REFUSAL =
+  "The provider rule of Customer payments and billing service does not allow claude-sonnet-5-6-20261001-long-context, which this coordinator or one of its open workers uses. Every model must be allowed in all of its Projects.";
+
 const subject = (end: number) => `00000000-0000-4000-8000-0000000009${String(end)}` as AggregateId;
 
 /**
  * Projects & folders of a running coordinator. Taking a Project out reaches
  * work already given out, so Save lists it before anything changes.
  */
-export function CoordinatorPlacesScene(props: { readonly spread: boolean }) {
+export function CoordinatorPlacesScene(props: {
+  readonly spread: boolean;
+  /** The host refuses every save, with the longest reason it gives. */
+  readonly refuses?: boolean;
+}) {
   const [open, setOpen] = useState(true);
   if (!open) return null;
   return (
@@ -63,25 +70,29 @@ export function CoordinatorPlacesScene(props: { readonly spread: boolean }) {
       onClose={() => setOpen(false)}
       onSave={async () => undefined}
       places={props.spread ? SPREAD : NO_PLACES}
-      preview={async () => ({
-        status: "ready",
-        digest: "a".repeat(64),
-        effects: [
-          {
-            kind: "worker-goes-on",
-            projectId: OCTANT_SITE.id,
-            subjectId: subject(31),
-            title: "Rewrite the install page",
-          },
-          {
-            kind: "approval-held",
-            projectId: OCTANT_SITE.id,
-            subjectId: subject(32),
-            title: "Add the changelog page",
-          },
-          { kind: "done-when-unmet", projectId: OCTANT_SITE.id, subjectId: subject(33) },
-        ],
-      })}
+      preview={async () =>
+        props.refuses === true
+          ? { status: "refused", message: LONGEST_REFUSAL }
+          : {
+              status: "ready",
+              digest: "a".repeat(64),
+              effects: [
+                {
+                  kind: "worker-goes-on",
+                  projectId: OCTANT_SITE.id,
+                  subjectId: subject(31),
+                  title: "Rewrite the install page",
+                },
+                {
+                  kind: "approval-held",
+                  projectId: OCTANT_SITE.id,
+                  subjectId: subject(32),
+                  title: "Add the changelog page",
+                },
+                { kind: "done-when-unmet", projectId: OCTANT_SITE.id, subjectId: subject(33) },
+              ],
+            }
+      }
       projects={PLACE_PROJECTS}
       thread="Release 1.4"
     />

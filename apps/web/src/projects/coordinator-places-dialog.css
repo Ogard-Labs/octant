@@ -13,6 +13,48 @@
   flex: none;
 }
 
+/* A long title gives way, and the sentence around it stays whole. */
+.coordinator-places-dialog__about {
+  display: flex;
+  white-space: pre;
+}
+
+.coordinator-places-dialog__about > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* Both steps lie in one cell. The list's height is the cell's in both, and
+   what a change reaches scrolls in it. */
+.coordinator-places-dialog > .coordinator-places-dialog__steps {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: calc(var(--oct-space-6) * 6);
+}
+
+.coordinator-places-dialog__step {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  min-height: 0;
+}
+
+.coordinator-places-dialog__step > * {
+  flex: none;
+  margin-block: 0;
+}
+
+.coordinator-places-dialog__step[inert] {
+  visibility: hidden;
+}
+
+.coordinator-places-dialog__step[data-reach] {
+  contain: size;
+}
+
 .coordinator-places-dialog__level {
   display: grid;
   grid-template-columns: minmax(0, 1fr) calc(var(--oct-space-6) * 9);
@@ -30,7 +72,7 @@
 
 /* The list is what gives way in a low window. The rows' own washes and rings
    reach its edge, so it holds them a step in. */
-.coordinator-places-dialog > .coordinator-places-dialog__list {
+.coordinator-places-dialog__step > .coordinator-places-dialog__list {
   flex: 0 1 auto;
   min-height: calc(var(--oct-space-6) * 4);
   max-height: calc(var(--oct-space-6) * 14);
@@ -38,7 +80,7 @@
 }
 
 /* A list that is searched keeps its height while its rows come and go. */
-.coordinator-places-dialog > .coordinator-places-dialog__list[data-searched] {
+.coordinator-places-dialog__step > .coordinator-places-dialog__list[data-searched] {
   flex-basis: calc(var(--oct-space-6) * 14);
 }
 
@@ -70,21 +112,25 @@
   overflow-wrap: anywhere;
 }
 
-/* Room for two lines or for a refusal, whichever stands here. */
+/* The room is the same for a line and for the longest refusal, so no message
+   moves a row. On a phone the longest scrolls in it. */
 .coordinator-places-dialog__status {
   display: grid;
-  align-content: center;
-  min-height: calc(var(--oct-space-6) * 2);
+  align-content: safe center;
+  height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
+  overflow-y: auto;
 }
 
 .coordinator-places-dialog__status p {
   margin: 0;
 }
 
-.coordinator-places-dialog__reach {
+.coordinator-places-dialog__step > .coordinator-places-dialog__reach {
   display: grid;
+  flex: 0 1 auto;
+  align-content: start;
   gap: var(--oct-space-3);
-  max-height: calc(var(--oct-space-6) * 10);
+  min-height: 0;
   overflow-y: auto;
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);

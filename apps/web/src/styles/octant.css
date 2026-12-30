@@ -5147,12 +5147,6 @@ html[data-octant-reduced-motion="true"]
   .composer-row[data-start] > .composer-row__where:empty {
     display: none;
   }
-  /* This line starts at the left, so what Coordinator opens stands after the
-     access level: before it, turning Coordinator on pushed it from under the
-     pointer. */
-  .composer-row[data-start] .composer-option:not([aria-pressed]) {
-    order: 1;
-  }
 }
 /* A phone's width. A thread's strip stays one line, and the level is in the
    model's menu. Half a branch beside half a model told neither, so the place

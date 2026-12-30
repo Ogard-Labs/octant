@@ -44,7 +44,7 @@ function setup(thread: object | undefined) {
   const { rerender } = render(view(thread));
   return { controller, onClose, relist: (next: object | undefined) => rerender(view(next)) };
 }
-const ordinary = { id: THREAD, title: "Backlog", projectId: home };
+const ordinary = { id: THREAD, title: "Backlog", projectId: home, version: 4 };
 const scope = {
   projects: [{ projectId: docs, entryId: "e", addedAt: "2026-12-01T00:00:00.000Z" }],
 };
@@ -71,6 +71,7 @@ describe("Projects & folders of a thread", () => {
       THREAD,
       places,
       DIGEST,
+      4,
     );
     expect(controller.setThreadCoordinator).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
@@ -98,8 +99,9 @@ describe("Projects & folders of a thread", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // The list now holds the thread as a coordinator, and the dialog stays.
-    relist({ ...ordinary, coordinator: true });
-    await user.click(make);
+    relist({ ...ordinary, coordinator: true, version: 5 });
+    expect(screen.getByRole("combobox", { name: "Workers start at" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(controller.setThreadCoordinator).toHaveBeenCalledOnce();
     expect(controller.setThreadCoordinatorScope).toHaveBeenCalledTimes(2);
@@ -116,12 +118,16 @@ describe("Projects & folders of a thread", () => {
   });
 
   it("goes away when the thread stops coordinating or leaves the list", async () => {
-    const { relist } = setup({ ...ordinary, coordinator: true });
-    await act(() => vi.dynamicImportSettled());
-    await screen.findByRole("dialog", { name: "Projects & folders" });
-    relist(ordinary);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    relist(undefined);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    for (const next of [ordinary, undefined]) {
+      const { relist, onClose } = setup({ ...ordinary, coordinator: true });
+      await act(() => vi.dynamicImportSettled());
+      await screen.findByRole("dialog", { name: "Projects & folders" });
+      expect(onClose).not.toHaveBeenCalled();
+      relist(next);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      // The app forgets the thread, so the menu opens the dialog again.
+      expect(onClose).toHaveBeenCalled();
+      cleanup();
+    }
   });
 });

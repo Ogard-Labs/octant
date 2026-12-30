@@ -464,7 +464,7 @@ wherever the window can start one: in a Code Project of this computer.
   workers get done?", and **Projects & folders** and **Limits** stand before
   it. Turning it on or off keeps the words, the files, the model and the place,
   and moves nothing. Where the line wraps it starts at the left, so the two
-  stand after the access level there.
+  stand after the access level there, for the keyboard and a screen reader too.
 - **Projects & folders** opens a list of the Code Projects on this computer,
   each with the folders approved in it beside its main one. The home Project is
   the draft's own. It stands first, ticked, and cannot be unticked. A Project's
@@ -475,7 +475,8 @@ wherever the window can start one: in a Code Project of this computer.
   takes the place of the line under the question, on one line with the whole in
   its title. A list of nine Projects or more can be searched. The host checks
   the places when the thread exists. If it refuses them, the thread coordinates
-  its home Project alone, says why, and the first message is not sent.
+  its home Project alone, says why, and the first message is not sent. Turning
+  Coordinator off, or loading the page again, forgets the places and the limits.
 - **Limits** opens **New coordinator**: what level the workers start at, the
   three bounds with their defaults filled in, and which models the workers run
   on with the two places that is changed

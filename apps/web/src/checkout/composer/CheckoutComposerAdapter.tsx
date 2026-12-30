@@ -256,6 +256,8 @@ export interface CheckoutComposerAdapterProps {
   readonly placeholder?: string;
   /** Choices about the thread itself, ahead of its access level on the line under the box. */
   readonly startOptions?: ReactNode;
+  /** What those choices open on the same line. */
+  readonly startDetails?: ReactNode;
   readonly createLabel?: string;
   readonly createDisabledReason?: string;
   readonly onCancelFirstTurn?: () => void;
@@ -2126,6 +2128,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                   />
                 ),
               startOptions: props.startOptions,
+              startDetails: props.startDetails,
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true || props.fixedPrompt !== undefined}

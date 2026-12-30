@@ -228,6 +228,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // the home Project alone.
   { id: "coordinator-places", narrow: true },
   { id: "coordinator-places-home" },
+  // The same after the host refused a save, with the longest reason it gives.
+  { id: "coordinator-places-refused" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",

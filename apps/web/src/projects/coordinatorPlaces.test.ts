@@ -50,7 +50,7 @@ describe("where a coordinator works", () => {
       ["Octant", undefined],
       ["Docs", "Archived. No work starts here."],
       ["Private", "Keeps agents in other Projects out."],
-      ["Project not in this window", "No work starts here while it is closed."],
+      ["A Project this window does not show", "No work starts here while it is closed."],
     ]);
   });
 

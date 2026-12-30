@@ -2133,6 +2133,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...COORDINATOR_RENDERERS,
   { id: "new-thread-coordinator-places", render: () => <NewThreadScene coordinator /> },
   { id: "coordinator-places", render: () => <CoordinatorPlacesScene spread /> },
+  {
+    id: "coordinator-places-refused",
+    render: () => <CoordinatorPlacesScene refuses spread={false} />,
+  },
   { id: "coordinator-places-home", render: () => <CoordinatorPlacesScene spread={false} /> },
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
