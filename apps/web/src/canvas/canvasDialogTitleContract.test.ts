@@ -9,12 +9,10 @@ function dialogTags(source: string): ReadonlyArray<string> {
 }
 
 /**
- * A dialog is named by a title a person can see: the shared title block, in
- * the dialog title role, with its sentence in the detail role under it. Named
- * only for a screen reader, a Canvas dialog opened on a line of body text,
- * and its first sentence read as a row of the list under it.
+ * A dialog is named by the title a person can see, in the shared title block,
+ * so what a screen reader says and what stands on the screen are one name.
  */
-describe("the Canvas's dialogs", () => {
+describe("an artifact's dialogs", () => {
   it.each(["CanvasWorkspaceTab.tsx", "CanvasGeneratorDialog.tsx"])(
     "names every dialog in %s by its visible title",
     (file) => {

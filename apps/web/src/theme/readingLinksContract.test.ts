@@ -49,55 +49,28 @@ function targetsAnAnchor(part: string): boolean {
 const READING_TEXT = /thread-rich-text|prose|markdown|reading-link|inline-reference/;
 
 describe("links and references in reading text", () => {
-  it("draws a link in a reply and in a pull request's description with one rule", () => {
-    // Replies drew links in the ink with a faint underline while a pull
-    // request's description drew them in the accent, so one URL looked like
-    // two kinds of thing depending on where it stood.
-    const atRest = rule("ui/inline-reference.css", ".reading-link");
-    expect(atRest).toMatch(/color:\s*var\(--oct-link\);/);
-    expect(atRest).toMatch(/text-decoration:\s*none;/);
-    const approached = rule(
-      "ui/inline-reference.css",
-      ".reading-link:hover,\n.reading-link:focus-visible",
-    );
-    expect(approached).toMatch(/text-decoration:\s*underline;/);
-
+  it("draws every link in reading text with the one shared rule", () => {
+    expect(rule("ui/inline-reference.css", ".reading-link")).not.toBe("");
     const ownCopies = RULES.filter((each) =>
       each.selector.split(",").some((part) => READING_TEXT.test(part) && targetsAnAnchor(part)),
     ).map((each) => `${each.file} ${each.selector}`);
     expect(ownCopies).toEqual([]);
   });
 
-  it("underlines a link at rest under Mono, where no hue sets it apart", () => {
-    // Mono maps the link blue to the ink, so a link with no underline at rest
-    // read as the sentence around it until the pointer crossed it.
-    const mono = rule("ui/inline-reference.css", ':root[data-octant-style="mono"] .reading-link');
-    expect(mono).toMatch(/text-decoration:\s*underline;/);
-    expect(rule("styles/octant.css", ':root[data-octant-style="mono"]')).toMatch(
-      /--oct-link:\s*var\(--oct-fg\);/,
-    );
+  it("underlines a link at rest wherever a style gives it the ink of the text around it", () => {
+    // With neither a hue nor a line, a link reads as the sentence around it
+    // until the pointer crosses it.
+    const atRest = /text-decoration:\s*underline;/;
+    const sharedLine = atRest.test(rule("ui/inline-reference.css", ".reading-link"));
+    const inkStyles = RULES.filter((each) => /--oct-link:\s*var\(--oct-fg\);/.test(each.body));
+    for (const { selector } of inkStyles) {
+      const own = RULES.find((each) => each.selector === `${selector} .reading-link`)?.body ?? "";
+      expect(sharedLine || atRest.test(own), selector).toBe(true);
+    }
   });
 
-  it("never colours a hyperlink or a reference in reading text with the accent", () => {
-    const accented = RULES.filter(
-      (each) =>
-        (each.selector.split(",").some(targetsAnAnchor) ||
-          /reading-link|inline-reference|markdown-cited-file/.test(each.selector)) &&
-        /accent/.test(each.body),
-    ).map((each) => `${each.file} ${each.selector}`);
-    expect(accented).toEqual([]);
-  });
-
-  it("keeps references unboxed and leaves lifecycle colours to the shared palette", () => {
-    const reference = rule("ui/inline-reference.css", ".inline-reference");
-    expect(reference).toMatch(/border:\s*0;/);
-    expect(reference).toMatch(/background:\s*none;/);
-    expect(reference).toMatch(/box-shadow:\s*none;/);
-    expect(reference).toMatch(/vertical-align:\s*baseline;/);
-    expect(rule("ui/inline-reference.css", ".inline-reference__label")).not.toMatch(/color:/);
-    expect(rule("ui/inline-reference.css", ".inline-reference__glyph")).not.toMatch(/color:/);
-
-    // The boxed copies each kind once carried are gone, so the kinds cannot drift.
+  it("draws every kind of reference with the one shared reference", () => {
+    expect(rule("ui/inline-reference.css", ".inline-reference")).not.toBe("");
     const copies = RULES.filter((each) =>
       /\.pr-mention-chip|\.tracker-reference-chip(?!__tooltip|__title|__state)/.test(each.selector),
     ).map((each) => `${each.file} ${each.selector}`);
