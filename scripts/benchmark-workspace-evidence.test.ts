@@ -168,6 +168,52 @@ describe("workspace performance evidence aggregation", () => {
     });
   });
 
+  it("keeps seeded renderer phases separate and flags a stale or missing phase", () => {
+    const attempt = {
+      requestedThreadId: "a",
+      renderedThreadId: "a",
+      requestedAtMs: 10,
+      transcriptReadyAtMs: 18,
+      composerUsableAtMs: 22,
+    };
+    const report = buildWorkspaceEvidenceReport({
+      revision: "abc1234",
+      runtime: "bun",
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      requestedSize: "both",
+      hostSwitches: {
+        small: {
+          ...sampleScaleData(40),
+          renderedSwitches: [
+            { ...attempt, phase: "idle" },
+            { ...attempt, phase: "streaming", renderedThreadId: "b" },
+          ],
+        },
+        large: {
+          ...sampleScaleData(2000),
+          renderedSwitches: [{ ...attempt, phase: "streaming", composerUsableAtMs: 200 }],
+        },
+      },
+    });
+    expect(report.renderedThreadSwitches).toMatchObject({
+      completedCount: 2,
+      rejectedCount: 1,
+      byWorkload: [
+        { threads: 120, phase: "idle", latency: { medianMs: 12 } },
+        { threads: 120, phase: "streaming", latency: { status: "missing" } },
+        { threads: 6000, phase: "idle", latency: { status: "missing" } },
+        { threads: 6000, phase: "streaming", latency: { medianMs: 190 } },
+      ],
+    });
+    expect(report.missingEvidence).toContain("renderedThreadSwitches.small.idle");
+    expect(report.missingEvidence).toContain("renderedThreadSwitches.small.streaming");
+    expect(report.missingEvidence).toContain("renderedThreadSwitches.large.idle");
+    const text = renderWorkspaceEvidenceMarkdown(report);
+    expect(text).toContain("6000 threads, streaming");
+    expect(text).not.toContain("synthetic pane DOM");
+  });
+
   it("renders all sections including rounds vs switch samples, rendered switches, and paired traffic", () => {
     const report = buildWorkspaceEvidenceReport({
       revision: "abc1234",
@@ -217,6 +263,10 @@ describe("workspace performance evidence aggregation", () => {
     expect(report.missingEvidence).toContain("startup.largeFirst");
     expect(report.missingEvidence).toContain("hostThreadSwitches.large");
     expect(report.missingEvidence).not.toContain("idleAndBackground.pairedClientTraffic");
+    // Older standalone captures still render, but cannot prove the seeded
+    // workloads or the shared scheduler's per-client phases.
+    expect(report.missingEvidence).toContain("renderedThreadSwitches.seeded");
+    expect(report.missingEvidence).toContain("idleAndBackground.pairedClientTraffic.3.phases");
     expect(report.renderedThreadSwitches).toMatchObject({
       status: "measured",
       completedCount: 1,
@@ -562,39 +612,61 @@ describe("workspace performance evidence aggregation", () => {
     );
   });
 
-  it("captures loopback paired traffic through production scheduleVisibleInterval visibility gating", async () => {
+  it("uses the shared refresh owner, accounts for each client and releases it after reconnect", async () => {
     const profiles = await capturePairedClientTraffic({
-      windowDurationMs: 120,
-      pollIntervalMs: 30,
+      windowDurationMs: 210,
+      pollIntervalMs: 90,
     });
     expect(profiles).toHaveLength(2);
     const [single, triple] = profiles;
-    expect(single?.transport).toBe("loopback-paired-visibility-harness");
-    expect(triple?.transport).toBe("loopback-paired-visibility-harness");
+    expect(single?.transport).toBe("loopback-shared-paired-refresh");
+    expect(triple?.transport).toBe("loopback-shared-paired-refresh");
     expect(single?.computerCount).toBe(1);
     expect(triple?.computerCount).toBe(3);
-    expect(single?.coveredFocusState).toBe("unfocused-visible");
-    expect(triple?.coveredFocusState).toBe("unfocused-visible");
-    expect(single?.visibleIdleRequests).toBeGreaterThan(0);
-    expect((single?.visibleIdleRequests ?? 0) % 2).toBe(0);
-    expect(single?.coveredIdleRequests).toBeGreaterThan(0);
-    expect((single?.coveredIdleRequests ?? 0) % 2).toBe(0);
-    expect(single?.hiddenIdleRequests).toBe(0);
-    expect(single?.hiddenIdleBytes).toBe(0);
-    expect(single?.optionalReadsDuringIdle).toBe(0);
-    expect(single?.coveredOptionalReadsDuringIdle).toBe(0);
-    expect(single?.restoredAndReconnectRequests).toBe(4);
-    expect(triple?.visibleIdleRequests).toBeGreaterThan(0);
-    expect((triple?.visibleIdleRequests ?? 0) % 6).toBe(0);
-    expect(triple?.coveredIdleRequests).toBeGreaterThan(0);
-    expect((triple?.coveredIdleRequests ?? 0) % 6).toBe(0);
-    expect(triple?.hiddenIdleRequests).toBe(0);
-    expect(triple?.hiddenIdleBytes).toBe(0);
-    expect(triple?.optionalReadsDuringIdle).toBe(0);
-    expect(triple?.coveredOptionalReadsDuringIdle).toBe(0);
-    expect(triple?.restoredAndReconnectRequests).toBe(12);
-    expect(triple?.restoredAndReconnectBytes).toBeGreaterThan(
-      single?.restoredAndReconnectBytes ?? 0,
-    );
+    for (const profile of profiles) {
+      expect(profile.phases?.map(({ phase }) => phase)).toEqual([
+        "visible",
+        "covered",
+        "hidden",
+        "restored",
+        "switching",
+        "streaming",
+        "reconnect",
+      ]);
+      expect(profile.coveredFocusState).toBe("unfocused-visible");
+      expect(profile.visibleIdleRequests).toBeGreaterThan(0);
+      expect(profile.coveredIdleRequests).toBeGreaterThan(0);
+      expect(profile.hiddenIdleRequests).toBe(0);
+      expect(profile.hiddenIdleBytes).toBe(0);
+      expect(profile.optionalReadsDuringIdle).toBe(0);
+      expect(profile.coveredOptionalReadsDuringIdle).toBe(0);
+      let restoredRequests = 0;
+      for (const sample of profile.phases ?? []) {
+        expect(sample.clients).toHaveLength(profile.computerCount);
+        expect(sample.process.elapsedMs).toBeGreaterThan(0);
+        expect(sample.process.peakMiB).toBeGreaterThanOrEqual(sample.process.endMiB);
+        if (sample.phase === "hidden")
+          expect(sample).toMatchObject({ sidebarRefreshes: 0, todoRefreshes: 0 });
+        for (const client of sample.clients) {
+          expect(client.requests).toBe(
+            client.navigation + client.pending + client.thread + client.live + client.optional,
+          );
+          // On a busy runner another poll can fall inside a short measurement.
+          // The fake-clock tests in the web app cover the exact tick counts.
+          expect(client.pending).toBeLessThanOrEqual(sample.sidebarRefreshes);
+          if (sample.phase === "hidden") expect(client.requests).toBe(0);
+          if (sample.phase === "restored" || sample.phase === "reconnect") {
+            expect(client.pending).toBeGreaterThan(0);
+            expect(client.navigation).toBe(client.pending);
+            expect(client.live).toBe(sample.phase === "reconnect" ? 1 : 0);
+            restoredRequests += client.requests;
+          }
+          if (sample.phase === "switching") expect(client.thread).toBe(6);
+          if (sample.phase === "streaming") expect(client.live).toBeGreaterThan(1);
+        }
+      }
+      expect(profile.restoredAndReconnectRequests).toBe(restoredRequests);
+      expect(profile.restoredAndReconnectBytes).toBeGreaterThan(0);
+    }
   });
 });

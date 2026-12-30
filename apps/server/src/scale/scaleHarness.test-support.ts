@@ -78,6 +78,12 @@ export interface ScaleHost {
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
   readonly windowShell: ShellClient;
+  readonly renderer: {
+    readonly origin: string;
+    readonly windowId: string;
+    readonly capability: string;
+    readonly fetch: typeof globalThis.fetch;
+  };
   readonly windowGet: (path: string) => Promise<Response>;
   readonly windowChanges: MachineChangeClient;
   readonly phoneChanges: MachineChangeClient;
@@ -172,11 +178,12 @@ export async function withScaleHost<A>(input: {
           const dispatchLocal = localFetch;
           const dispatchRemote = remoteFetch;
           const capability = "A".repeat(43);
+          const windowId = randomUUID();
           const registered = await dispatchLocal(
             new Request(`${localOrigin}/api/desktop/window-authorities`, {
               method: "POST",
               headers: { "x-octant-desktop-secret": desktopBridgeSecret },
-              body: JSON.stringify({ windowId: randomUUID(), capability }),
+              body: JSON.stringify({ windowId, capability }),
             }),
           );
           expect(registered.ok).toBe(true);
@@ -252,7 +259,10 @@ export async function withScaleHost<A>(input: {
           const windowFetch: typeof fetch = Object.assign(
             async (...args: Parameters<typeof fetch>) => {
               const request = new Request(...args);
-              if (new URL(request.url).pathname.startsWith("/api/shell/"))
+              if (
+                request.method === "POST" ||
+                new URL(request.url).pathname.startsWith("/api/shell/")
+              )
                 request.headers.set("origin", localOrigin);
               return dispatchLocal(request);
             },
@@ -263,6 +273,7 @@ export async function withScaleHost<A>(input: {
               persistence,
               summary,
               databasePath: join(directory, "octant.sqlite3"),
+              renderer: { origin: localOrigin, windowId, capability, fetch: windowFetch },
               get,
               windowShell: createShellClient({
                 baseUrl: localOrigin,

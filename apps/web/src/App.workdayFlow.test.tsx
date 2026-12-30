@@ -47,7 +47,7 @@ import {
   projectId,
   projectWindowCapability,
   projects,
-  providers,
+  providersWithToolModel,
   windowId,
 } from "./App.test-fixtures";
 import CoordinatorPlaybooksPanel from "./checkout/CoordinatorPlaybooksPanel";
@@ -1063,6 +1063,7 @@ describe("end-to-end workday flow", () => {
         const projectApi = projects(multiModeProjects());
         const { folderThreadClient, folderTurnClient } = workThreadsFixture();
         const automationApi = automationClientFixture();
+        const providerApi = providersWithToolModel();
 
         const mountShell = () =>
           render(
@@ -1076,7 +1077,7 @@ describe("end-to-end workday flow", () => {
               launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
               projectClient={projectApi}
               projectWindowCapability={projectWindowCapability}
-              providerClient={providers()}
+              providerClient={providerApi}
               shellClient={shellApi}
             />,
           );
@@ -1128,6 +1129,9 @@ describe("end-to-end workday flow", () => {
         await user.click(within(chooser).getByRole("option", { name: /^Octant/ }));
         const draftRegion = within(await screen.findByRole("region", { name: "New thread" }));
         const composer = await draftRegion.findByRole("textbox", { name: "First message" });
+        expect(
+          await draftRegion.findByRole("button", { name: "Provider and model" }),
+        ).toBeEnabled();
         await user.type(composer, "Draft for Octant release");
         await user.click(await draftRegion.findByRole("button", { name: /^Project: / }));
         await user.click(await screen.findByRole("option", { name: /^Companion/ }));
@@ -1282,22 +1286,22 @@ describe("end-to-end workday flow", () => {
           await returnedRegion.findByRole("button", { name: "Project: Companion" }),
         ).toBeVisible();
 
-        if (!isNarrow) {
-          firstRender.unmount();
-          const reopenedRender = mountShell();
-          await backFromLaunchHome(user);
-          const reopenedRegion = within(await screen.findByRole("region", { name: "New thread" }));
-          const reopenedComposer = await reopenedRegion.findByRole("textbox", {
-            name: "First message",
-          });
-          await waitFor(() => expect(reopenedComposer).toHaveValue("Draft for Octant release"));
-          expect(
-            await reopenedRegion.findByRole("button", { name: "Project: Companion" }),
-          ).toBeVisible();
-          reopenedRender.unmount();
-        } else {
-          firstRender.unmount();
-        }
+        firstRender.unmount();
+        const reopenedRender = mountShell();
+        await backFromLaunchHome(user);
+        const reopenedRegion = within(await screen.findByRole("region", { name: "New thread" }));
+        const reopenedComposer = await reopenedRegion.findByRole("textbox", {
+          name: "First message",
+        });
+        await waitFor(() => expect(reopenedComposer).toHaveValue("Draft for Octant release"));
+        expect(
+          await reopenedRegion.findByRole("button", { name: "Project: Companion" }),
+        ).toBeVisible();
+        expect(
+          await reopenedRegion.findByRole("button", { name: "Provider and model" }),
+        ).toBeEnabled();
+        await waitFor(() => expect(reopenedComposer).toHaveFocus());
+        reopenedRender.unmount();
       } finally {
         fetchSpy.mockRestore();
       }

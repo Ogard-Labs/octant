@@ -3,9 +3,12 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { decodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterAll, expect, it } from "vitest";
 import { SCALE_FIXTURE } from "./scaleFixture";
+import { measureRenderedSwitches } from "./renderedSwitches.test-support";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
 import { createStatementCounter } from "./statementCounter.test-support";
 import { startStreamingTurns } from "./streamingTurns.test-support";
@@ -45,7 +48,15 @@ it.skipIf(!enabled)(
       directory,
       counter: createStatementCounter(),
       fixture,
-      body: async ({ persistence, summary, databasePath, get, windowGet, windowShell }) => {
+      body: async ({
+        persistence,
+        summary,
+        databasePath,
+        get,
+        windowGet,
+        windowShell,
+        renderer,
+      }) => {
         persistence.connection.pragma("wal_checkpoint(TRUNCATE)");
         mkdirSync(join(out, "data"), { recursive: true });
         copyFileSync(databasePath, join(out, "data", "octant.sqlite3"));
@@ -151,6 +162,7 @@ it.skipIf(!enabled)(
         let burstRound = 0;
         let pairedCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
         let localCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
+        let renderedSwitches: Awaited<ReturnType<typeof measureRenderedSwitches>> | undefined;
         try {
           pairedCodeSwitchDuringStreaming = await switches(get, {
             beforeRound: () => streaming.burst(burstRound++),
@@ -159,11 +171,44 @@ it.skipIf(!enabled)(
             open: openLocalThread,
             beforeRound: () => streaming.burst(burstRound++),
           });
+          stalls.disable();
+          if (process.env.OCTANT_SCALE_RENDERER === "1") {
+            // The large sidebar initially renders only part of the history. Pin the
+            // same pair used by the host series through the normal window client, after
+            // those samples and the startup store copy, before Chromium opens.
+            const client = createCheckoutThreadClient({
+              baseUrl: renderer.origin,
+              windowCapability: renderer.capability,
+              fetch: renderer.fetch,
+            });
+            for (const id of targets) {
+              // Each target can belong to a different Project. Its open
+              // pane grants this window access to the corresponding thread.
+              await openLocalThread(id);
+              const threadId = decodeThreadId(id);
+              const { thread } = await client.thread(threadId);
+              const pinned = await client.execute({
+                kind: THREAD_COMMAND.checkout.pin,
+                threadId,
+                expectedVersion: thread.version,
+                pinned: true,
+              });
+              if (pinned.kind !== "thread-updated" || !pinned.thread.pinned)
+                throw new Error("Could not pin the rendered switch target");
+            }
+            renderedSwitches = await measureRenderedSwitches({
+              ...renderer,
+              targets,
+              warmupRuns: WARM_UP_RUNS,
+              measuredRuns: MEASURED_RUNS,
+              burst: () => streaming.burst(burstRound++),
+            });
+          }
         } finally {
           streaming.stop();
         }
-        stalls.disable();
         return {
+          renderedSwitches,
           warmupRuns: WARM_UP_RUNS,
           measuredRuns: MEASURED_RUNS,
           transport: {
@@ -184,5 +229,12 @@ it.skipIf(!enabled)(
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "scale-benchmark.json"), `${JSON.stringify(report, null, 2)}\n`);
     expect(Object.keys(report.reads).length).toBeGreaterThan(0);
+    if (process.env.OCTANT_SCALE_RENDERER === "1") {
+      for (const phase of ["idle", "streaming"]) {
+        expect(report.renderedSwitches?.filter((entry) => entry.phase === phase)).toHaveLength(
+          2 * MEASURED_RUNS,
+        );
+      }
+    }
   },
 );
