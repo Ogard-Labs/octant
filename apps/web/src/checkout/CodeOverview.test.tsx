@@ -1476,6 +1476,12 @@ describe("CoordinatorProposalCards", () => {
 
   describe("for work in another Project", () => {
     const awayId = "20000000-0000-4000-8000-000000000002";
+    /** The host always names a model together with its provider. */
+    const awayModel = {
+      providerInstanceId: "30000000-0000-4000-8000-0000000000b1",
+      modelId: "model-b",
+      modelName: "Model B",
+    };
     const projects = [
       { id: awayId, name: "Website", type: "code", lifecycle: "active" },
     ] as unknown as ReadonlyArray<ProjectSummary>;
@@ -1487,8 +1493,7 @@ describe("CoordinatorProposalCards", () => {
         projectId: awayId,
         workerOptions: {
           executionPolicy: "approval-gated",
-          modelId: "model-b",
-          modelName: "Model B",
+          ...awayModel,
           branchBase: "trunk",
           destinationFolder: "/repos/website/docs",
         },
@@ -1558,6 +1563,30 @@ describe("CoordinatorProposalCards", () => {
         />,
       );
 
+    it("shows the coordinator's model when the proposal names none it can start on", async () => {
+      const h = approving(
+        "sent",
+        away({
+          workerOptions: {
+            executionPolicy: "approval-gated",
+            modelId: "model-b",
+            modelName: "Model B",
+          },
+        }),
+      );
+      cards(h.value);
+      const review = await screen.findByRole("button", { name: "Review and approve" });
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent("Model: model-a");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Approve and start" }));
+      expect(await screen.findByText("1 started.")).toBeInTheDocument();
+      expect(h.executePlannerProposal).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ creation: expect.objectContaining({ modelId: "model-a" }) }),
+      );
+    });
+
     it.each([
       ["sends no first message when the host sent it", "the card", "sent", 0],
       ["sends one when the host did not", "the card", "not-sent", 1],
@@ -1584,7 +1613,11 @@ describe("CoordinatorProposalCards", () => {
           expect.objectContaining({
             kind: "confirm-planner-work-proposal",
             expectedVersion: 2,
-            creation: expect.objectContaining({ projectId: awayId, modelId: "model-a" }),
+            creation: expect.objectContaining({
+              projectId: awayId,
+              providerInstanceId: awayModel.providerInstanceId,
+              modelId: awayModel.modelId,
+            }),
           }),
         );
         expect(h.putEvidence).toHaveBeenCalledTimes(sends);

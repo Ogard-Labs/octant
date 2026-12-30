@@ -484,7 +484,8 @@ home Project alone, as every coordinator did before scopes existed.
   limit, for an unfinished prerequisite or after the proposal changed. The window
   may then decide again at once. It keeps the approval as unresolved in every other
   case, such as a lost answer, an approval already under way, or a thread
-  the host did not confirm, so nobody starts the same work twice.
+  the host did not confirm, so nobody starts the same work twice. A request the host
+  turns away as invalid or not allowed wrote nothing, so it unlocks the window as well.
 - **Where a person meets it.** A card above the composer of the coordinator's
   thread and the row in the Project overview name the Project the work goes to,
   its folder and its base branch. **Review and approve** opens a review of its
@@ -492,7 +493,8 @@ home Project alone, as every coordinator did before scopes existed.
   review shows what the coordinator asked for and offers no other checkout. It
   closes the approval when the proposal changes under it. Whenever Approve is
   unavailable, the card, the row and the review say why. A proposal on hold
-  gives its reason and offers **Resume**. One left by a thread that no longer
+  gives its reason and offers **Resume**. Holding one that is on hold changes
+  nothing and keeps the reason it had. One left by a thread that no longer
   coordinates, or whose place was taken out, can only be declined, and says so.
   The reason is for a reader who may see both the coordinator's Project and the
   one the work goes to. Any other reader hears only that it can't be approved now.
@@ -501,9 +503,16 @@ home Project alone, as every coordinator did before scopes existed.
   The thread keeps the cards it left after **Stop coordinating**, without the
   delegation plan. The Project overview lists them also when that thread is Done
   or archived.
-- **Which window sends the first message.** The answer to an approval says
-  whether the host sent it. A window that reads that it was sent sends nothing. One
-  that reads that it was not sends it once.
+- **Which window sends the first message.** The answer to an approval says when
+  the host sent it. A window that reads that it was sent sends nothing. Any other
+  answer to a confirmed approval leaves the message to that window, which sends it
+  once. When it cannot, it says so and offers to open the worker.
+- **What the request carries.** The host says on each undecided proposal whether it
+  places the work. For work in another Project the request names the worker's id, that
+  Project, the title, the model with its options and the level, and nothing about a
+  checkout, a branch, a remote or a folder. The host drops those when a client names
+  them, and refuses a request without them for work at home, where the person
+  reviews them. The model shown before an approval is the one the request names.
 - **Work that waits.** A start may name `after` workers in any of its
   coordinator's Projects. A worker in a closed Project reads as unfinished, so
   nothing starts on what happened there until the Project opens. That holds when
@@ -1085,7 +1094,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer". Work for another Project names that Project, its folder and its base branch there too, or reads "another Project" when the device cannot see it. Approving it prepares no checkout, and the client sends the first message only when the host says it did not. A proposal on hold gives its reason and offers **Resume**. One a stopped coordinator left gives the reason and offers only **Decline**. **Approve all** counts only what can be approved.
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer". Work for another Project names that Project, its folder and its base branch there too, or reads "another Project" when the device cannot see it. Approving it prepares no checkout, and the client sends the first message unless the host says it already did. A proposal on hold gives its reason and offers **Resume**. One a stopped coordinator left gives the reason and offers only **Decline**. **Approve all** counts only what can be approved.
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started

@@ -68,11 +68,19 @@ function proposalEntry(suffix: string, title: string): CodePlannerView["proposal
 
 describe("approving a proposal for another Project from the coordinator's home", () => {
   const AWAY_ID = "10000000-0000-4000-8000-0000000000a1";
-  function awayApproval(firstMessage: "sent" | "not-sent" | undefined, readable = true) {
+  function awayApproval(
+    firstMessage: "sent" | "not-sent" | undefined,
+    readable = true,
+    workerOptions?: Record<string, unknown>,
+  ) {
     const entry = proposalEntry("41", "Fix the site");
     const away: CodePlannerView["proposals"][number] = {
       ...entry,
-      proposal: { ...entry.proposal, projectId: AWAY_ID as never },
+      proposal: {
+        ...entry.proposal,
+        projectId: AWAY_ID as never,
+        ...(workerOptions && { workerOptions: workerOptions as never }),
+      },
     };
     const coordinator = coordinatorThread();
     const port = {
@@ -111,9 +119,62 @@ describe("approving a proposal for another Project from the coordinator's home",
         entry: away,
         coordinator,
         now: () => new Date(NOW),
+        uuid: () => "50000000-0000-4000-8000-000000000001",
       }),
     };
   }
+
+  it.each([
+    [
+      "the coordinator's model when the proposal names none",
+      undefined,
+      { providerInstanceId: PROVIDER_ID, modelId: "model-a", executionPolicy: "approval-gated" },
+    ],
+    [
+      "the coordinator's model when the proposal names no provider with it",
+      { modelId: "model-b", modelName: "Model B", modelOptionValues: { effort: "high" } },
+      { providerInstanceId: PROVIDER_ID, modelId: "model-a", executionPolicy: "approval-gated" },
+    ],
+    [
+      "what the proposal names",
+      {
+        providerInstanceId: "10000000-0000-4000-8000-0000000000b1",
+        modelId: "model-b",
+        modelName: "Model B",
+        modelOptionValues: { effort: "high" },
+        executionPolicy: "plan",
+        branchBase: "trunk",
+        destinationFolder: "/repos/site/docs",
+      },
+      {
+        providerInstanceId: "10000000-0000-4000-8000-0000000000b1",
+        modelId: "model-b",
+        modelOptionValues: { effort: "high" },
+        executionPolicy: "plan",
+      },
+    ],
+  ])("sends only what the host uses: %s", async (_name, workerOptions, chosen) => {
+    const { port, result } = awayApproval("sent", true, workerOptions);
+    await result;
+    expect(port.execute).not.toHaveBeenCalled();
+    expect(port.executePlannerProposal.mock.calls).toEqual([
+      [
+        {
+          kind: "confirm-planner-work-proposal",
+          proposalId: "20000000-0000-4000-8000-000000000041",
+          expectedVersion: 1,
+          creation: {
+            kind: "create-host-placed-worker",
+            threadId: "50000000-0000-4000-8000-000000000001",
+            projectId: AWAY_ID,
+            title: "Fix the site",
+            permissionPersistence: "current-session",
+            ...chosen,
+          },
+        },
+      ],
+    ]);
+  });
 
   it("prepares nothing there and sends no second message once the host sent it", async () => {
     const { port, result } = awayApproval("sent");

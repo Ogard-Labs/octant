@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -783,6 +785,153 @@ describe("branch combination preview from Workers panel", () => {
     expect(within(panel).queryByRole("button", { name: "Preview branches" })).toBeNull();
     rerender(panelWith([home, row("w-second", "in-review")]));
     expect(within(panel).getByRole("button", { name: "Preview branches" })).toBeVisible();
+  });
+
+  it("offers no branch of a worker in another Project to combine", async () => {
+    const ts = "2026-11-15T12:00:00.000Z";
+    const HOME = "10000000-0000-4000-8000-000000000001";
+    const AWAY = "10000000-0000-4000-8000-000000000002";
+    const id = (group: number, index: number) =>
+      `${group}0000000-0000-4000-8000-00000000000${index}`;
+    const coordinatorId = id(2, 1);
+    const thread = (index: number, projectId: string, branch: string) =>
+      decodeThreadWithCheckout({
+        id: id(2, index),
+        projectId,
+        bindingRevisionId: id(4, 1),
+        repositoryId: `repo_${"a".repeat(64)}`,
+        checkoutId: id(3, index),
+        title: `Work ${branch}`,
+        lifecycle: "active",
+        providerInstanceId: id(5, 1),
+        modelId: "model-a",
+        executionPolicy: "approval-gated",
+        permissionPersistence: "current-session",
+        deliveryTarget: {
+          branchIntent: `octant/${branch}`,
+          remoteName: "origin",
+          proposedBaseRepository: "origin",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: ts,
+        },
+        ...(index === 1 ? { coordinator: true } : { coordinatorThreadId: coordinatorId }),
+        version: 1,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    const coordinatorThread = thread(1, HOME, "coordinator");
+    const workers = [thread(2, HOME, "api"), thread(3, HOME, "ui"), thread(4, AWAY, "site")];
+    const panelWith = (shown: typeof workers) => (
+      <CoordinatorWorkersPanel
+        branchPreview={{
+          projectId: coordinatorThread.projectId,
+          projectName: "Octant",
+          coordinatorThread,
+          checkoutThreadClient: { previewBranches: vi.fn() } as never,
+          threads: [coordinatorThread, ...shown],
+          checkouts: shown.map((worker) => ({
+            id: worker.checkoutId,
+            repositoryId: worker.repositoryId,
+            kind: "managed-worktree" as const,
+            availability: "available" as const,
+            head: {
+              kind: "branch" as const,
+              name: worker.deliveryTarget.branchIntent as never,
+              oid: "2".repeat(40) as never,
+            },
+            ownershipReceiptId: "70000000-0000-4000-8000-000000000001" as never,
+            observedAt: ts as never,
+          })),
+        }}
+        coordinatorThreadId={coordinatorId}
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: shown.map((worker) =>
+            row(
+              String(worker.id),
+              "in-review",
+              String(worker.projectId) === AWAY ? { projectName: "Website" } : {},
+            ),
+          ),
+          homeProjectId: HOME,
+          onOpenWorker: vi.fn(),
+        }}
+      />
+    );
+    const { rerender } = render(panelWith([workers[0]!, workers[2]!]));
+    // One branch here and one elsewhere are nothing to combine.
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    rerender(panelWith(workers));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Preview branches" }));
+    const dialog = await screen.findByRole("dialog", { name: "Preview branches" });
+    expect(within(dialog).getByLabelText("Select octant/api from Work api")).toBeChecked();
+    expect(within(dialog).getByLabelText("Select octant/ui from Work ui")).toBeChecked();
+    expect(dialog).not.toHaveTextContent("octant/site");
+  });
+
+  it("does not name a Project the window may not see on work that waits", async () => {
+    const queued = (id: string, projectId: string, extra: Record<string, unknown>) => ({
+      assignmentId: id,
+      kind: "queued",
+      status: "queued",
+      title: `Assignment ${id}`,
+      destination: { projectId, ...extra },
+      modelName: "Sonnet 5.6",
+      waitingReason: { kind: "capacity-wait", message: "Waiting for worker capacity." },
+    });
+    const coordinatorId = "20000000-0000-4000-8000-000000000001";
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId={coordinatorId}
+        coordinatorTitle="Release 2.0"
+        graphContext={{
+          coordinatorThreadId: coordinatorId as never,
+          client: {
+            readCoordinatorGraph: vi.fn(async () => ({
+              coordinatorThreadId: coordinatorId,
+              nodes: [
+                queued("closed", "p-closed", { projectName: "Secret merger", restricted: true }),
+                queued("open", "p-open", { projectName: "Website" }),
+                queued("home", "p-home", { projectName: "Octant" }),
+              ],
+              edges: [],
+              fallbackReviews: [],
+              doneWhen: [],
+              automaticRecords: [],
+            })),
+          } as never,
+        }}
+        now={NOW}
+        source={{ rows: [], homeProjectId: "p-home", onOpenWorker: vi.fn() }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
+    const row = (name: RegExp) => within(panel).findByRole("button", { name });
+    expect(await row(/Assignment closed/)).toHaveTextContent("Will work in Another Project");
+    expect(await row(/Assignment open/)).toHaveTextContent("Will work in Website");
+    expect(await row(/Assignment home/)).not.toHaveTextContent("Will work in");
+    expect(document.body.innerHTML).not.toContain("Secret merger");
+  });
+
+  it("lets the Project name give way before the model", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c-long"
+        coordinatorTitle="Release 2.0"
+        now={NOW}
+        source={{
+          rows: [row("w", "working", { projectName: "A Project with a very long name" })],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const model = document.querySelector('.coordinator-workers-panel__model[data-fact="model"]');
+    expect(model).toHaveTextContent(row("w", "working").modelLabel);
+    const css = readFileSync(join(process.cwd(), "src/checkout/coordinator-workers.css"), "utf8");
+    const rule = /\.coordinator-workers-panel__model\[data-fact="model"\] \{([^}]*)\}/.exec(css);
+    expect(rule?.[1]).toContain("flex: none;");
   });
 
   it("shows flat inline waiting reasons on worker list rows and omits the List/Graph toggle when graphContext is absent", () => {

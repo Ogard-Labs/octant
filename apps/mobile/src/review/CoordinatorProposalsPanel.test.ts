@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeThreadWithCheckout, decodeThreadWithFolderGrant } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
+import { catalogueFor } from "../language/catalogues";
+import { speak } from "../language/translate";
 import { CoordinatorProposalsPanel } from "./CoordinatorProposalsPanel";
 import type { ThreadRoutineScope } from "./threadRoutineScope";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -21,6 +23,7 @@ const roots: Root[] = [];
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  speak("en", undefined);
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
 });
@@ -476,6 +479,25 @@ describe("a proposal for another Project on the phone", () => {
     expect(kinds).not.toContain("prepare-code-project-checkout");
     expect(kinds.filter((kind) => kind === "start-provider-turn")).toHaveLength(times);
     expect(host.calls.filter((call) => call.path === "/api/code/evidence")).toHaveLength(times);
+  });
+
+  it.each([
+    [
+      { branchBase: "trunk", destinationFolder: "/repos/website/docs" },
+      "Arbeider i Website · Mappe: /repos/website/docs · Basebranch: trunk",
+    ],
+    [{}, "Arbeider i Website · Basebranch: prosjektets egen"],
+    [
+      { baseFromDependency: true },
+      "Arbeider i Website · Starter fra grenen til arbeidet den venter på",
+    ],
+  ])("says where the work goes in the phone's language: %j", async (workerOptions, line) => {
+    speak("nb", catalogueFor("nb"));
+    const host = pairedHost("running", {
+      pending: away({ workerOptions: { executionPolicy: "approval-gated", ...workerOptions } }),
+    });
+    const container = await renderPanel(host.transport, true, undefined, nameOf);
+    expect(container.textContent).toContain(line);
   });
 
   it("names no Project the phone does not know", async () => {

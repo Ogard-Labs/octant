@@ -9,7 +9,7 @@ import {
   approveMobileWorkCoordinatorProposal,
   coordinatorProposalApprovalBlock,
   coordinatorProposalHasPrerequisites,
-  coordinatorProposalPlaceFacts,
+  coordinatorProposalPlace,
   coordinatorProposalResumable,
   declineCoordinatorProposal,
   declineMobileWorkCoordinatorProposal,
@@ -330,7 +330,7 @@ function ThreadProposals(props: CoordinatorProposalProps) {
                     placeName === undefined
                       ? t("Works in another Project")
                       : t`Works in ${placeName}`,
-                    ...coordinatorProposalPlaceFacts(away).map((fact) => tShared(fact)),
+                    ...placeFacts(away),
                   ].join(" · ")}
                 </Text>
               )}
@@ -412,6 +412,22 @@ function ThreadProposals(props: CoordinatorProposalProps) {
       )}
     </View>
   );
+}
+
+/**
+ * Where work for another Project goes. Each label is a phrase of its own with
+ * the folder or branch in it, so it is translated whatever the name is.
+ */
+function placeFacts(proposal: Parameters<typeof coordinatorProposalPlace>[0]) {
+  const { folder, base } = coordinatorProposalPlace(proposal);
+  return [
+    ...(folder === undefined ? [] : [t`Folder: ${folder}`]),
+    "branch" in base
+      ? t`Base: ${base.branch}`
+      : base.from === "prerequisite"
+        ? t("Branches from prerequisite")
+        : t("Base: its own base branch"),
+  ];
 }
 
 const styles = StyleSheet.create({

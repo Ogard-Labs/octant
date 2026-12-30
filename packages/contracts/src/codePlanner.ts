@@ -20,6 +20,7 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ReviewFlowName } from "./reviewFlowNames";
 import {
+  PermissionPersistence,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
@@ -294,12 +295,38 @@ export const CheckoutPlannerThreadCreation = Schema.Union([
 ]);
 export type CheckoutPlannerThreadCreation = typeof CheckoutPlannerThreadCreation.Type;
 
+/**
+ * What a client sends to approve a coordinator's work for another Project.
+ * The host places that work itself, so the folder, base branch, branch name,
+ * remote and checkout stay out of the request.
+ */
+export const HostPlacedWorkerCreation = Schema.Struct({
+  kind: Schema.Literal("create-host-placed-worker"),
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: NonEmptyTrimmedString,
+  providerInstanceId: ProviderInstanceId,
+  modelId: ProviderModelId,
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
+  executionPolicy: ProviderExecutionPolicy,
+  permissionPersistence: PermissionPersistence,
+});
+export type HostPlacedWorkerCreation = typeof HostPlacedWorkerCreation.Type;
+
+/** What an approval may ask for. The host turns host-placed work into a managed creation. */
+export const ApprovedPlannerWorkCreation = Schema.Union([
+  CreateManagedCheckoutThreadCommand,
+  CreateCheckoutThreadCommand,
+  HostPlacedWorkerCreation,
+]);
+export type ApprovedPlannerWorkCreation = typeof ApprovedPlannerWorkCreation.Type;
+
 export const CodePlannerProposalCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("confirm-planner-work-proposal"),
     proposalId: CodePlannerProposalId,
     expectedVersion: AggregateVersion,
-    creation: CheckoutPlannerThreadCreation,
+    creation: ApprovedPlannerWorkCreation,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-planner-work-proposal"),

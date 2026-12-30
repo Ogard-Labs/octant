@@ -3,6 +3,7 @@ import {
   coordinatorProposalPlaceFacts,
   coordinatorProposalHasPrerequisites,
   coordinatorProposalLevel,
+  coordinatorProposalModel,
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import type { ThreadWithCheckout } from "@octant/contracts";
@@ -37,8 +38,8 @@ export function AwayProposalReviewDialog(props: {
   const reasonId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const { proposal } = reviewed;
-  const options = proposal.workerOptions;
-  const model = options?.modelName ?? options?.modelId ?? coordinator?.modelId;
+  const model =
+    coordinator === undefined ? undefined : coordinatorProposalModel(proposal, coordinator).name;
   const waits = coordinatorProposalHasPrerequisites(reviewed);
   const held =
     entry === undefined || entry.proposalVersion !== reviewed.proposalVersion
@@ -64,7 +65,7 @@ export function AwayProposalReviewDialog(props: {
           {[
             `Project: ${props.projectName}`,
             ...coordinatorProposalPlaceFacts(proposal),
-            ...(model === undefined ? [] : [`Model: ${String(model)}`]),
+            ...(model === undefined ? [] : [`Model: ${model}`]),
             `Access: ${accessLevelName(coordinatorProposalLevel(reviewed))}`,
           ].join(" · ")}
         </p>

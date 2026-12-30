@@ -160,7 +160,11 @@ function WorkerRow(props: {
               {row.projectName}
             </span>
           )}
-          <span className="coordinator-workers-panel__model" title={row.modelLabel}>
+          <span
+            className="coordinator-workers-panel__model"
+            data-fact="model"
+            title={row.modelLabel}
+          >
             {row.modelLabel}
           </span>
           {/* The flow the worker was started with: one more fact on the line,
@@ -549,12 +553,15 @@ export default function CoordinatorWorkersPanel(props: {
                               {node.projectName}
                             </span>
                           )}
-                          <span
-                            className="coordinator-workers-panel__model"
-                            title={node.modelLabel}
-                          >
-                            {node.modelLabel}
-                          </span>
+                          {node.modelLabel === undefined ? null : (
+                            <span
+                              className="coordinator-workers-panel__model"
+                              data-fact="model"
+                              title={node.modelLabel}
+                            >
+                              {node.modelLabel}
+                            </span>
+                          )}
                         </span>
                       )}
                     </OctantButton>

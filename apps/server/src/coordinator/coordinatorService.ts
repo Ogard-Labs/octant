@@ -14,6 +14,7 @@ import {
   MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   SIBLING_THREAD_EVENT_NAMES,
   type AggregateVersion,
+  type ApprovedPlannerWorkCreation,
   type CheckoutPlannerThreadCreation,
   type CheckoutThreadCommand,
   type CheckoutThreadCommandResult,
@@ -618,6 +619,8 @@ function underDirection(thread: ThreadWithCheckout | undefined, at: string): boo
 }
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
+const WORK_AT_HOME =
+  "The host places only work for another Project. Reload and review this proposal again.";
 const REMOVED_REASON = "You removed this place from the coordinator before the work started.";
 const LOST_ORIGIN_REASON =
   "The device this work came from no longer has Full access, so it starts nothing outside the coordinator's own Project folder.";
@@ -2689,7 +2692,7 @@ export class CoordinatorService {
   async approvedCreation(input: {
     readonly windowId: WindowId;
     readonly proposal: CodePlannerWorkProposal;
-    readonly creation: CheckoutPlannerThreadCreation;
+    readonly creation: ApprovedPlannerWorkCreation;
   }): Promise<
     | {
         readonly status: "ok";
@@ -2715,9 +2718,7 @@ export class CoordinatorService {
       title: proposal.title,
       subjectId: String(proposal.id),
       threadId: String(
-        creation.kind === THREAD_COMMAND.checkout.createManaged
-          ? creation.threadId
-          : creation.thread.id,
+        creation.kind === THREAD_COMMAND.checkout.create ? creation.thread.id : creation.threadId,
       ),
       approved: true,
       guarded:
@@ -2746,11 +2747,16 @@ export class CoordinatorService {
       ({ status: "refused", reason: "creation-not-started", message }) as const;
     const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
     if (proposal.fromCoordinator !== true || coordinator?.coordinatorScope === undefined) {
-      return coordinator !== undefined &&
+      if (
+        coordinator !== undefined &&
         String(coordinator.projectId) !== String(proposal.projectId)
-        ? refused(
-            this.#destinationMessage({ projectId: proposal.projectId }, { status: "out-of-scope" }),
-          )
+      ) {
+        return refused(
+          this.#destinationMessage({ projectId: proposal.projectId }, { status: "out-of-scope" }),
+        );
+      }
+      return creation.kind === "create-host-placed-worker"
+        ? refused(WORK_AT_HOME)
         : { status: "ok", creation };
     }
     const proposed = this.#placeOfProposal(proposal);
@@ -2760,8 +2766,7 @@ export class CoordinatorService {
       );
     }
     const managed = creation.kind === THREAD_COMMAND.checkout.createManaged ? creation : undefined;
-    const model =
-      creation.kind === THREAD_COMMAND.checkout.createManaged ? creation : creation.thread;
+    const model = creation.kind === THREAD_COMMAND.checkout.create ? creation.thread : creation;
     const away = String(proposed.projectId) !== String(coordinator.projectId);
     // At home the person's review offers the Project's folders, and the one
     // they chose there has to stand in the scope as well. Elsewhere only the
@@ -2787,14 +2792,20 @@ export class CoordinatorService {
       work?.overtaken ??
       this.#holdReason(String(coordinator.id), place, (entryId) => entryId === decision.entryId);
     const checks = { creationRefusal, holdReason };
-    if (!away && place.folderId === undefined) return { status: "ok", creation, ...checks };
-    if (managed === undefined) {
-      return refused("This worker needs a worktree of its own. Choose a new worktree for it.");
+    const needsWorktree = () =>
+      refused("This worker needs a worktree of its own. Choose a new worktree for it.");
+    if (!away) {
+      if (creation.kind === "create-host-placed-worker") return refused(WORK_AT_HOME);
+      if (place.folderId === undefined) return { status: "ok", creation, ...checks };
+      if (managed === undefined) return needsWorktree();
+      const { workingDirectory: _directory, workingFolderId: _folder, ...rest } = managed;
+      return {
+        status: "ok",
+        creation: { ...rest, workingFolderId: place.folderId },
+        ...checks,
+      };
     }
-    const { workingDirectory: _directory, workingFolderId: _folder, ...rest } = managed;
-    const placed =
-      place.folderId === undefined ? rest : { ...rest, workingFolderId: place.folderId };
-    if (!away) return { status: "ok", creation: placed, ...checks };
+    if (creation.kind === THREAD_COMMAND.checkout.create) return needsWorktree();
     const project = this.#ports.readProject(place.projectId);
     const target =
       project === undefined
@@ -2805,11 +2816,23 @@ export class CoordinatorService {
     // stands on another branch now.
     const sourceBranch =
       proposal.workerOptions?.branchBase ?? target.deliveryTarget.proposedBaseBranch;
-    const { sourceRevision: _revision, remoteName: _remote, ...own } = placed;
+    // Only what a person decides is taken from the request. A client may send
+    // more, copied from the coordinator, which says nothing about this Project.
     return {
       status: "ok",
       creation: {
-        ...own,
+        kind: THREAD_COMMAND.checkout.createManaged,
+        threadId: creation.threadId,
+        projectId: place.projectId,
+        title: creation.title,
+        providerInstanceId: creation.providerInstanceId,
+        modelId: creation.modelId,
+        ...(creation.modelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: creation.modelOptionValues }),
+        executionPolicy: creation.executionPolicy,
+        permissionPersistence: creation.permissionPersistence,
+        ...(place.folderId === undefined ? {} : { workingFolderId: place.folderId }),
         bindingRevisionId: target.bindingRevisionId,
         deliveryTarget: {
           ...target.deliveryTarget,
@@ -2818,7 +2841,7 @@ export class CoordinatorService {
             windowId: input.windowId,
             projectId: place.projectId,
             prefix: this.#branchPrefixOf(place.projectId),
-            threadId: String(managed.threadId),
+            threadId: String(creation.threadId),
             sourceBranch,
           }),
         },

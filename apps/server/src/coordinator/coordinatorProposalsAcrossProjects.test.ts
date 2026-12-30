@@ -123,6 +123,26 @@ const approve = (
     },
   });
 };
+/** What a client sends for work elsewhere: nothing about where it runs. */
+const approvePlaced = (h: Host, id: string, creation: Record<string, unknown> = {}) => {
+  const { proposal, proposalVersion } = proposalOf(h, id);
+  return h.planner().resolveProposal(windowId, {
+    kind: "confirm-planner-work-proposal",
+    proposalId: id,
+    expectedVersion: proposalVersion,
+    creation: {
+      kind: "create-host-placed-worker",
+      threadId: NEW_THREAD,
+      projectId: proposal.projectId,
+      title: proposal.title,
+      providerInstanceId: PROVIDER,
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      ...creation,
+    },
+  });
+};
 const creations = (h: Host) =>
   h.base.executed.flatMap(({ command }) =>
     command.kind === THREAD_COMMAND.checkout.createManaged ? [command] : [],
@@ -336,6 +356,51 @@ describe("a proposal for work in another Project", () => {
     const third = await refusedBy();
     expect(third).toMatchObject({ status: "refused" });
     expect(third).not.toHaveProperty("nothingMade");
+  });
+
+  it("makes the same worker for a request that names no place, checked as any other", async () => {
+    const h = host();
+    expect((await approve(h, await propose(h))).status).toBe("confirmed");
+    const lean = host();
+    const id = await propose(lean);
+    // A level above the proposed one is refused before the host places anything.
+    expect(await approvePlaced(lean, id, { executionPolicy: "full-access" })).toMatchObject({
+      status: "refused",
+      reason: "creation-above-proposed-level",
+    });
+    expect(creations(lean)).toEqual([]);
+    expect((await approvePlaced(lean, id)).status).toBe("confirmed");
+    expect(creations(lean)).toEqual(creations(h));
+  });
+
+  it("places no work at home, where the person reviews the branch and folder", async () => {
+    const h = host();
+    const id = await propose(h, { projectId: HOME });
+    expect(await approvePlaced(h, id)).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("only work for another Project"),
+      nothingMade: true,
+    });
+    expect(creations(h)).toEqual([]);
+    expect((await approve(h, id)).status).toBe("confirmed");
+  });
+
+  it("takes nothing more from a client that names a place all the same", async () => {
+    const h = host();
+    const id = await propose(h);
+    const sent = {
+      startFromOrigin: false,
+      sourceRevision: "c".repeat(40),
+      workingDirectory: "elsewhere",
+      forkedFrom: {
+        threadId: HOME_WORKER,
+        throughOperationId: "20000000-0000-4000-8000-0000000000ac",
+      },
+      profileId: "20000000-0000-4000-8000-0000000000ad",
+    };
+    expect((await approve(h, id, sent)).status).toBe("confirmed");
+    const { startFromOrigin: _start, ...copied } = sent;
+    for (const field of Object.keys(copied)) expect(creations(h)[0]).not.toHaveProperty(field);
   });
 
   it("leaves an approval at home as the client sent it", async () => {

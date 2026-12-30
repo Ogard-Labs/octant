@@ -25,6 +25,7 @@ import {
   type CodePlannerDesignation,
   type CodePlannerProposalOutcome,
   type CodePlannerProposalRefusalReason,
+  type ApprovedPlannerWorkCreation,
   type CheckoutPlannerThreadCreation,
   type CodePlannerView,
   type CodePlannerWorkProposal,
@@ -177,7 +178,7 @@ export interface CodePlannerServiceOptions {
   readonly approvedCreation?: (input: {
     readonly windowId: WindowId;
     readonly proposal: CodePlannerWorkProposal;
-    readonly creation: CheckoutPlannerThreadCreation;
+    readonly creation: ApprovedPlannerWorkCreation;
   }) => Promise<
     | {
         readonly status: "ok";
@@ -1122,7 +1123,7 @@ export class CodePlannerService {
       dependencyBaseBranch = afterCheck.baseBranch;
       if (
         dependencyBaseBranch !== undefined &&
-        command.creation.kind !== THREAD_COMMAND.checkout.createManaged
+        command.creation.kind === THREAD_COMMAND.checkout.create
       ) {
         return {
           status: "refused",
@@ -1177,10 +1178,13 @@ export class CodePlannerService {
         this.#recordNotAdmitted(admitted, approved.message, actor, endedSince());
         return approved;
       }
-      const creationWithOptions = this.#withProposedModelOptionValues(
-        decision.proposal,
-        approved?.creation ?? command.creation,
-      );
+      const placed = approved?.creation ?? command.creation;
+      if (placed.kind === "create-host-placed-worker") {
+        const message = "This host cannot place this work. Reload and review it again.";
+        this.#recordNotAdmitted(admitted, message, actor, endedSince());
+        return { status: "refused", reason: "creation-not-started", message };
+      }
+      const creationWithOptions = this.#withProposedModelOptionValues(decision.proposal, placed);
       const creationCommand: CheckoutPlannerThreadCreation =
         dependencyBaseBranch !== undefined &&
         creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
@@ -2283,32 +2287,26 @@ function designationChanged(): CodePlannerCommandOutcome {
   };
 }
 
-function creationProjectId(creation: CheckoutPlannerThreadCreation): ProjectId {
-  return creation.kind === THREAD_COMMAND.checkout.createManaged
-    ? creation.projectId
-    : creation.thread.projectId;
+function creationProjectId(creation: ApprovedPlannerWorkCreation): ProjectId {
+  return creationFields(creation).projectId;
 }
 
-function creationLevel(creation: CheckoutPlannerThreadCreation) {
-  return creation.kind === THREAD_COMMAND.checkout.createManaged
-    ? creation.executionPolicy
-    : creation.thread.executionPolicy;
+function creationLevel(creation: ApprovedPlannerWorkCreation) {
+  return creationFields(creation).executionPolicy;
 }
 
-function creationProvider(creation: CheckoutPlannerThreadCreation): ProviderInstanceId {
-  return creation.kind === THREAD_COMMAND.checkout.createManaged
-    ? creation.providerInstanceId
-    : creation.thread.providerInstanceId;
+function creationProvider(creation: ApprovedPlannerWorkCreation): ProviderInstanceId {
+  return creationFields(creation).providerInstanceId;
 }
 
-function creationModel(creation: CheckoutPlannerThreadCreation): ProviderModelId {
-  return creation.kind === THREAD_COMMAND.checkout.createManaged
-    ? creation.modelId
-    : creation.thread.modelId;
+function creationModel(creation: ApprovedPlannerWorkCreation): ProviderModelId {
+  return creationFields(creation).modelId;
 }
 
-function createdThreadId(creation: CheckoutPlannerThreadCreation): ThreadId {
-  return creation.kind === THREAD_COMMAND.checkout.createManaged
-    ? creation.threadId
-    : creation.thread.id;
+function createdThreadId(creation: ApprovedPlannerWorkCreation): ThreadId {
+  return creation.kind === THREAD_COMMAND.checkout.create ? creation.thread.id : creation.threadId;
+}
+
+function creationFields(creation: ApprovedPlannerWorkCreation) {
+  return creation.kind === THREAD_COMMAND.checkout.create ? creation.thread : creation;
 }

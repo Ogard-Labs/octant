@@ -2230,6 +2230,12 @@ describe("WorkspaceView coordinator composer", () => {
                   title: "Fix the parser",
                   coordinatorThreadId: codeIds.thread,
                 },
+                {
+                  threadId: "40000000-0000-4000-8000-0000000000ac",
+                  projectId: "20000000-0000-4000-8000-0000000000ff",
+                  title: "Fix the site",
+                  coordinatorThreadId: codeIds.thread,
+                },
               ],
             } as never
           }
@@ -2243,6 +2249,13 @@ describe("WorkspaceView coordinator composer", () => {
     );
     expect(panel.closest(".project-conversation")).not.toBeNull();
     expect(panel).toHaveTextContent("Fix the parser");
+    // The window does not know the other worker's Project, so it says no more.
+    expect(within(panel).getByRole("button", { name: /Fix the site/ })).toHaveTextContent(
+      "Works in Another Project",
+    );
+    expect(within(panel).getByRole("button", { name: /Fix the parser/ })).not.toHaveTextContent(
+      "Works in",
+    );
   });
 
   it("keeps the proposals of a thread that stopped coordinating above its composer", async () => {
@@ -2302,7 +2315,8 @@ describe("WorkspaceView coordinator composer", () => {
       { timeout: 4_000 },
     );
     expect(card).toHaveTextContent("no longer a coordinator. It can't be approved now");
-    expect(within(card).getByRole("button", { name: "Review and approve" })).toBeDisabled();
+    expect(within(card).queryByRole("button", { name: "Review and approve" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Decline" })).toBeEnabled();
   });
 
   // Two workers of one coordinator, the first two tasks into a list of five.

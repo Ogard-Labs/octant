@@ -2,6 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCheckoutThreadCommand,
   decodeCodeOperationCommand,
+  decodeCodePlannerProposalCommand,
   PROPOSAL_ONLY_DECLINED,
   type CheckoutThreadCommand,
   type CheckoutThreadCommandResult,
@@ -15,6 +16,7 @@ import {
   type CodePlannerWorkProposal,
   type ProviderInstanceId,
   type ProviderModelId,
+  type ProviderModelOptionValues,
   type ThreadWithCheckout,
   type ThreadId,
   type ProviderExecutionPolicy,
@@ -81,16 +83,69 @@ export function coordinatorProposalApprovalBlock(
 }
 
 /** The folder and branch of work for another Project, which the host takes from that Project. */
+export function coordinatorProposalPlace(
+  proposal: Pick<CodePlannerWorkProposal, "workerOptions">,
+): {
+  readonly folder?: string;
+  readonly base: { readonly from: "prerequisite" | "project" } | { readonly branch: string };
+} {
+  const options = proposal.workerOptions;
+  return {
+    ...(options?.destinationFolder === undefined
+      ? {}
+      : { folder: String(options.destinationFolder) }),
+    base:
+      options?.baseFromDependency === true
+        ? { from: "prerequisite" }
+        : options?.branchBase === undefined
+          ? { from: "project" }
+          : { branch: String(options.branchBase) },
+  };
+}
+
+/** The same as English facts on one line. */
 export function coordinatorProposalPlaceFacts(
   proposal: Pick<CodePlannerWorkProposal, "workerOptions">,
 ): ReadonlyArray<string> {
-  const options = proposal.workerOptions;
+  const { folder, base } = coordinatorProposalPlace(proposal);
   return [
-    ...(options?.destinationFolder === undefined ? [] : [`Folder: ${options.destinationFolder}`]),
-    options?.baseFromDependency === true
-      ? "Branches from prerequisite"
-      : `Base: ${options?.branchBase ?? "its own base branch"}`,
+    ...(folder === undefined ? [] : [`Folder: ${folder}`]),
+    "branch" in base
+      ? `Base: ${base.branch}`
+      : base.from === "prerequisite"
+        ? "Branches from prerequisite"
+        : "Base: its own base branch",
   ];
+}
+
+/**
+ * The model an approval starts the worker on: the one the proposal names with
+ * its provider, else the coordinator's own. `name` is what the person reads.
+ */
+export function coordinatorProposalModel(
+  proposal: Pick<CodePlannerWorkProposal, "workerOptions">,
+  coordinator: Pick<ThreadWithCheckout, "providerInstanceId" | "modelId">,
+): {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
+  readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly name: string;
+} {
+  const { providerInstanceId, modelId, modelName, modelOptionValues } =
+    proposal.workerOptions ?? {};
+  if (providerInstanceId === undefined || modelId === undefined) {
+    return {
+      providerInstanceId: coordinator.providerInstanceId,
+      modelId: coordinator.modelId,
+      name: String(coordinator.modelId),
+    };
+  }
+  return {
+    providerInstanceId,
+    modelId,
+    ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
+    name: modelName ?? String(modelId),
+  };
 }
 
 /** Whether the person can take this proposal off hold. */
@@ -116,9 +171,9 @@ export function coordinatorProposalLevel(entry: CoordinatorProposalEntry): Provi
  * thread in one versioned command and journals the device as the actor, and
  * the proposal's request is then sent as the worker's first message.
  *
- * Work for another Project needs nothing prepared here: the host puts that
- * Project's own checkout, base branch and remote in place of what this sends.
- * It also sends the first message itself where the approving window does not
+ * Work for another Project needs nothing prepared here, and the request names
+ * no checkout, branch or remote: the host takes them from that Project. The
+ * host also sends the first message itself where the approving window does not
  * show that Project, and says so, so the message never goes out twice.
  *
  * A paired client has no creation review, so it offers only what was asked;
@@ -144,9 +199,20 @@ export async function approveCoordinatorProposal(input: {
       message: "This proposal is no longer waiting in this coordinator. Refresh before deciding.",
     };
   }
-  const away = String(proposal.projectId) !== String(coordinator.projectId);
-  let bindingRevisionId = coordinator.bindingRevisionId;
-  if (!away) {
+  const threadId = (input.uuid ?? (() => globalThis.crypto.randomUUID()))();
+  const { name: _name, ...model } = coordinatorProposalModel(proposal, coordinator);
+  const worker = {
+    threadId,
+    projectId: proposal.projectId,
+    title: proposal.title,
+    ...model,
+    executionPolicy: coordinatorProposalLevel(entry),
+    permissionPersistence: "current-session",
+  };
+  let creation: Record<string, unknown>;
+  if (String(proposal.projectId) !== String(coordinator.projectId)) {
+    creation = { kind: "create-host-placed-worker", ...worker };
+  } else {
     const prepared = await input.port.execute(
       decodeCheckoutThreadCommand({
         kind: "prepare-code-project-checkout",
@@ -156,35 +222,15 @@ export async function approveCoordinatorProposal(input: {
     if (prepared?.kind !== "checkout-prepared") {
       return { status: "refused", message: "The host could not prepare the Project's checkout." };
     }
-    bindingRevisionId = prepared.bindingRevisionId;
-  }
-  const threadId = (input.uuid ?? (() => globalThis.crypto.randomUUID()))();
-  // A worker starts from the base branch on a branch of its own; the
-  // coordinator's own open outcome proposal stays with the coordinator.
-  const { proposedOutcome: _proposal, ...deliveryTarget } = coordinator.deliveryTarget;
-  const requested = proposal.workerOptions;
-  const named =
-    requested?.providerInstanceId !== undefined && requested.modelId !== undefined
-      ? { providerInstanceId: requested.providerInstanceId, modelId: requested.modelId }
-      : { providerInstanceId: coordinator.providerInstanceId, modelId: coordinator.modelId };
-  const prefix = await input.port.readBranchPrefix?.().catch(() => undefined);
-  const existingBranches = await takenBranchNames(input.port.execute, proposal.projectId, prefix);
-  let creation: CheckoutThreadCommand;
-  try {
-    creation = decodeCheckoutThreadCommand({
+    // A worker starts from the base branch on a branch of its own; the
+    // coordinator's own open outcome proposal stays with the coordinator.
+    const { proposedOutcome: _proposal, ...deliveryTarget } = coordinator.deliveryTarget;
+    const prefix = await input.port.readBranchPrefix?.().catch(() => undefined);
+    const existingBranches = await takenBranchNames(input.port.execute, proposal.projectId, prefix);
+    creation = {
       kind: THREAD_COMMAND.checkout.createManaged,
-      threadId,
-      projectId: proposal.projectId,
-      bindingRevisionId,
-      title: proposal.title,
-      ...named,
-      ...(requested?.modelOptionValues !== undefined &&
-      requested.providerInstanceId !== undefined &&
-      requested.modelId !== undefined
-        ? { modelOptionValues: requested.modelOptionValues }
-        : {}),
-      executionPolicy: coordinatorProposalLevel(entry),
-      permissionPersistence: "current-session",
+      ...worker,
+      bindingRevisionId: prepared.bindingRevisionId,
       deliveryTarget: {
         ...deliveryTarget,
         branchIntent: deriveDeliveryBranch({
@@ -198,19 +244,20 @@ export async function approveCoordinatorProposal(input: {
       sourceBranch: deliveryTarget.proposedBaseBranch,
       startFromOrigin: false,
       ...(deliveryTarget.remoteName === undefined ? {} : { remoteName: deliveryTarget.remoteName }),
+    };
+  }
+  let command: CodePlannerProposalCommand;
+  try {
+    command = decodeCodePlannerProposalCommand({
+      kind: "confirm-planner-work-proposal",
+      proposalId: proposal.id,
+      expectedVersion: entry.proposalVersion,
+      creation,
     });
   } catch {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
-  if (creation.kind !== THREAD_COMMAND.checkout.createManaged) {
-    return { status: "refused", message: "The worker could not be described for this host." };
-  }
-  const outcome = await decided(input.port, {
-    kind: "confirm-planner-work-proposal",
-    proposalId: proposal.id,
-    expectedVersion: entry.proposalVersion,
-    creation,
-  });
+  const outcome = await decided(input.port, command);
   if (outcome.status === "refused") return { status: "refused", message: outcome.message };
   if (
     outcome.status !== "confirmed" ||
