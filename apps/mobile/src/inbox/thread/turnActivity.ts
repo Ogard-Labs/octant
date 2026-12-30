@@ -10,7 +10,11 @@ import type {
 import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import { callTimingLabel } from "@octant/domain/tool-kinds";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
-import { toolCallStopped } from "@octant/domain/turn-outcome-words";
+import {
+  deniedCallReason,
+  toolCallDenied,
+  toolCallStopped,
+} from "@octant/domain/turn-outcome-words";
 import type { ToolCall, ToolCallStatus } from "../../ui/ToolActivity";
 import { tShared } from "../../language/translate";
 
@@ -150,12 +154,14 @@ function callsAndReviews(
       });
       continue;
     }
-    const ran = completedCallDurationMs(entry.timing);
+    // A denied call never ran: its word says so, which leaves the reason to say.
+    const denied = toolCallDenied(entry);
+    const ran = denied ? undefined : completedCallDurationMs(entry.timing);
     calls.push({
       toolCallId: entry.toolCallId,
       name: entry.name,
       status: callStatus(entry, live),
-      summary: entry.summary ?? "",
+      summary: (denied ? deniedCallReason(entry.summary ?? "") : entry.summary) ?? "",
       ...(entry.argument === undefined ? {} : { argument: entry.argument }),
       ...(ran === undefined
         ? {}
@@ -187,14 +193,17 @@ function sentMessages(
 
 /**
  * A call its turn left unfinished is not still running, and it did not fail
- * either; nor did one the person's Stop ended.
+ * either; nor did one the person's Stop ended, or one that was denied and never ran.
  */
 function callStatus(
   call: { readonly state: string; readonly summary?: string | undefined },
   live: boolean,
 ): ToolCallStatus {
   if (call.state === "completed") return "done";
-  if (call.state === "failed") return toolCallStopped(call) ? "stopped" : "failed";
+  if (call.state === "failed") {
+    if (toolCallDenied(call)) return "denied";
+    return toolCallStopped(call) ? "stopped" : "failed";
+  }
   return live ? "running" : "unfinished";
 }
 

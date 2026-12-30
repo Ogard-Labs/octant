@@ -61,7 +61,11 @@ import {
   toolPreview,
   type ToolKind,
 } from "@octant/domain/tool-kinds";
-import { reviewVerdictWords, toolCallStopped } from "@octant/domain/turn-outcome-words";
+import {
+  reviewVerdictWords,
+  toolCallDenied,
+  toolCallStopped,
+} from "@octant/domain/turn-outcome-words";
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -252,8 +256,17 @@ function stoppedTool(row: DisclosureRow): boolean {
   return row.kind === "tool" && toolCallStopped(row);
 }
 
-/** A call's timing in the meta ink, and "stopped" after it when Stop ended the call. */
+/** A call that was refused when it asked, so it never ran and did not fail. */
+function deniedTool(row: DisclosureRow): boolean {
+  return row.kind === "tool" && toolCallDenied(row);
+}
+
+/**
+ * A call's timing in the meta ink, and "stopped" after it when Stop ended the
+ * call. A denied call never ran, so the word stands alone.
+ */
 function callTimingLine(row: Extract<DisclosureRow, { readonly kind: "tool" }>): string {
+  if (deniedTool(row)) return "Denied";
   // A call that took no time worth reading, and held no one up, names none: "0 ms".
   const timing =
     row.durationMs === undefined || (row.durationMs < 10 && (row.waitedMs ?? 0) <= 0)
@@ -266,6 +279,7 @@ function callTimingLine(row: Extract<DisclosureRow, { readonly kind: "tool" }>):
 function outcomeLabel(row: DisclosureRow, settled = false): string {
   if (unfinishedTool(row, settled)) return "unfinished";
   if (stoppedTool(row)) return "stopped";
+  if (deniedTool(row)) return "denied";
   switch (row.state) {
     // A started tool is running: the host journals "started" when the call
     // begins and "completed" or "failed" when the provider reports its end.
@@ -291,8 +305,8 @@ function outcomeLabel(row: DisclosureRow, settled = false): string {
  */
 function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "running" | undefined {
   // A call Stop ended says so in words after its timing: an empty circle read
-  // as waiting, and a stop square as an unticked checkbox.
-  if (stoppedTool(row)) return undefined;
+  // as waiting, and a stop square as an unticked checkbox. So does a denied one.
+  if (stoppedTool(row) || deniedTool(row)) return undefined;
   if (unfinishedTool(row, settled)) return Circle;
   switch (row.state) {
     case "started":
@@ -621,7 +635,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const open = disclosures.isOpen(
       id,
       opening.toolDetail ||
-        (row.state === "failed" && !stoppedTool(row)) ||
+        (row.state === "failed" && !stoppedTool(row) && !deniedTool(row)) ||
         row.state === "waiting",
     );
     // A fragment for every row, app or not, so a call that gains its app as
@@ -1149,7 +1163,7 @@ function ActivityDisclosure(props: {
   const label = collapsedName(row);
   const name = mask && row.kind === "tool" ? mask(label) : label;
   const argument =
-    row.kind === "tool" && !(stoppedTool(row) && row.argument === undefined)
+    row.kind === "tool" && !((stoppedTool(row) || deniedTool(row)) && row.argument === undefined)
       ? toolPreview(
           toolKind(row.toolName),
           row.argument ?? (row.summary === NOTHING_TO_SAY ? undefined : row.summary),
@@ -1173,7 +1187,9 @@ function ActivityDisclosure(props: {
             ? "unfinished"
             : stoppedTool(row)
               ? "stopped"
-              : row.state
+              : deniedTool(row)
+                ? "denied"
+                : row.state
       }
       onToggle={props.onToggle}
       open={props.open}
@@ -1206,7 +1222,8 @@ function ActivityDisclosure(props: {
         ) : null}
         {props.turnStartedAt !== undefined ? (
           <TurnElapsed startedAt={props.turnStartedAt} />
-        ) : row.kind === "tool" && (row.durationMs !== undefined || stoppedTool(row)) ? (
+        ) : row.kind === "tool" &&
+          (row.durationMs !== undefined || stoppedTool(row) || deniedTool(row)) ? (
           <span className="turn-activity__duration">{callTimingLine(row)}</span>
         ) : null}
         {/* One reserved slot, so a row that finishes changes its mark and
@@ -1291,6 +1308,7 @@ function activityDetail(
   if (stoppedTool(row)) {
     return <p className="turn-activity__empty-detail">You stopped this before it finished.</p>;
   }
+  if (deniedTool(row)) return <p className="turn-activity__empty-detail">{summary}</p>;
   const clipped = clipSummary(summary, props.revealed);
   return (
     <>

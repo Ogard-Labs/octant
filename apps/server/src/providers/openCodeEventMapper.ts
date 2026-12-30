@@ -540,6 +540,7 @@ export function mapOpenCodeEvent(
     case "permission.v2.asked": {
       const requestId = normalizeText(event.properties.id);
       const action = normalizeText(event.properties.action);
+      const toolCallId = normalizeText(event.properties.source?.callID ?? "");
       return requestId === undefined || action === undefined
         ? []
         : [
@@ -548,6 +549,7 @@ export function mapOpenCodeEvent(
               requestId,
               action,
               description: "Approval is required for this action.",
+              ...(toolCallId === undefined ? {} : { toolCallId }),
             }),
           ];
     }

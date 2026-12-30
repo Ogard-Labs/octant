@@ -184,6 +184,47 @@ export function toolCallStopped(call: {
   return call.state === "failed" && call.summary?.trim() === STOPPED_CALL;
 }
 
+/** The host's sentence for a call whose approval was denied. */
+const DENIED_CALL = "Denied, so it did not run.";
+
+/** One line of the reason: the whole of it went to the agent. */
+const DENIED_REASON_MAX_CHARACTERS = 240;
+
+const DENIED_REASON_LEAD = " Reason: ";
+
+/** What a denied call's row says, with the reason given for the denial, if any. */
+export function deniedCallSentence(reason?: string): string {
+  const said = reason?.replace(/\s+/g, " ").trim() ?? "";
+  if (said === "") return DENIED_CALL;
+  const characters = Array.from(said);
+  const shown =
+    characters.length <= DENIED_REASON_MAX_CHARACTERS
+      ? said
+      : `${characters
+          .slice(0, DENIED_REASON_MAX_CHARACTERS - 1)
+          .join("")
+          .trimEnd()}…`;
+  return `${DENIED_CALL}${DENIED_REASON_LEAD}${shown}`;
+}
+
+/**
+ * Whether this tool call was denied and so never ran. The host records it as
+ * failed, but nothing went wrong, so it is neither drawn nor counted as a
+ * failure.
+ */
+export function toolCallDenied(call: {
+  readonly state: string;
+  readonly summary?: string | undefined;
+}): boolean {
+  return call.state === "failed" && call.summary?.trimStart().startsWith(DENIED_CALL) === true;
+}
+
+/** The reason a denied call's sentence carries, where the row already says it was denied. */
+export function deniedCallReason(summary: string): string | undefined {
+  const [, reason] = summary.split(`${DENIED_CALL}${DENIED_REASON_LEAD}`);
+  return reason;
+}
+
 const SHIELD_VERDICT_WORDS = {
   allow: "Octant Shield allowed",
   ask: "Octant Shield asked you",

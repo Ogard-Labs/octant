@@ -272,6 +272,38 @@ describe("TurnActivityRows", () => {
     expect(within(row).getByText("You stopped this before it finished.")).toBeInTheDocument();
     expect(row).not.toHaveTextContent("App-managed");
   });
+  it("reads a denied call as denied, shut and unmarked, with the reason inside", () => {
+    const { container } = render(
+      <TurnActivityRows
+        activity={{
+          rows: [
+            {
+              kind: "tool",
+              id: "denied",
+              toolName: "bash",
+              argument: "bun run build",
+              state: "failed",
+              summary: "Denied, so it did not run. Reason: Ask Sam first.",
+              durationMs: 30_000,
+            },
+          ],
+          reasoning: "",
+        }}
+        running={false}
+        settled
+      />,
+    );
+    const row = container.querySelector<HTMLDetailsElement>('details[data-state="denied"]')!;
+    expect(row.open).toBe(false);
+    // It never ran, so the time spent on the question is not its time.
+    expect(row.querySelector(".turn-activity__duration")).toHaveTextContent(/^Denied$/);
+    expect(row.querySelector(".turn-activity__status svg")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^bash.*, denied$/ }));
+    expect(
+      within(row).getByText("Denied, so it did not run. Reason: Ask Sam first."),
+    ).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/failed/i);
+  });
   it("follows a stopped call's timing with the word stopped", () => {
     render(
       <TurnActivityRows
