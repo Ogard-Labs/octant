@@ -4160,7 +4160,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             {restoreTarget === undefined ? null : (
               <OctantConfirmDialog
                 confirmLabel="Restore files"
-                destructive
                 onCancel={() => setConfirmingRestore(undefined)}
                 onConfirm={() => void restoreCheckpoint(restoreTarget)}
                 pending={restoring}

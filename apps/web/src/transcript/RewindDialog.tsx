@@ -110,7 +110,7 @@ export function RewindDialog(props: RewindDialogProps) {
         {props.removedTurns === undefined
           ? "Reading what this would change…"
           : takesConversation
-            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model${props.returnsMessage ? ", and your message comes back to the composer to edit" : ""}.`
+            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model${props.returnsMessage ? ", and your message comes back to the composer to edit" : ""}.${takesFiles ? " The files below go back to how they were before it." : ""}`
             : "Your conversation stays as it is. Selected files go back to how they were before this message."}
       </p>
       {scopes.length > 1 ? (
@@ -133,55 +133,55 @@ export function RewindDialog(props: RewindDialogProps) {
           ))}
         </OctantToggleGroup>
       ) : null}
-      <section aria-labelledby={filesId} className="rewind-dialog__section">
-        <h3 className="oct-section-label" id={filesId}>
-          Files
-        </h3>
-        {props.files.kind === "loading" ? (
-          <p className="oct-row-detail" role="status">
-            Comparing the files with this point…
-          </p>
-        ) : props.files.kind === "unchanged" ? (
-          <p className="oct-row-detail">
-            No file differs from this point, so files stay as they are.
-          </p>
-        ) : props.files.kind === "unavailable" ? (
-          <p className="oct-row-detail">{props.files.reason}</p>
-        ) : takesFiles ? (
-          <>
-            {props.files.threadPaths.length > 0 ? (
-              <RewindPaths
-                label="Changed during this thread’s turns"
-                outcome="Goes back"
-                paths={props.files.threadPaths}
-              />
-            ) : null}
-            {props.files.total > props.files.threadPaths.length ? (
-              <RewindPaths
-                hidden={hidden}
-                label="Other edits"
-                outcome={wholeFolder ? "Goes back" : "Stays"}
-                paths={props.files.otherPaths}
-              />
-            ) : null}
-            <label className="rewind-dialog__folder oct-row-detail">
-              <OctantCheckbox
-                checked={wholeFolder}
-                disabled={props.busy}
-                onChange={(event) => setWholeFolder(event.target.checked)}
-              />
-              Restore the whole folder
-            </label>
-            {wholeFolder ? (
-              <p className="oct-meta">
-                This also overwrites your later edits and work from other threads.
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <p className="oct-row-detail">Files stay as they are.</p>
-        )}
-      </section>
+      {/* A heading and a line only where there are files to read under them. */}
+      {props.files.kind === "changes" && takesFiles ? (
+        <section aria-labelledby={filesId} className="rewind-dialog__section">
+          <h3 className="oct-section-label" id={filesId}>
+            Files
+          </h3>
+          {props.files.threadPaths.length > 0 ? (
+            <RewindPaths
+              label="Changed during this thread’s turns"
+              outcome="Goes back"
+              paths={props.files.threadPaths}
+            />
+          ) : null}
+          {props.files.total > props.files.threadPaths.length ? (
+            <RewindPaths
+              hidden={hidden}
+              label="Other edits"
+              outcome={wholeFolder ? "Goes back" : "Stays"}
+              paths={props.files.otherPaths}
+            />
+          ) : null}
+          <label className="rewind-dialog__folder oct-row-detail">
+            <OctantCheckbox
+              checked={wholeFolder}
+              disabled={props.busy}
+              onChange={(event) => setWholeFolder(event.target.checked)}
+            />
+            Restore the whole folder
+          </label>
+          {wholeFolder ? (
+            <p className="oct-meta">
+              This also overwrites your later edits and work from other threads.
+            </p>
+          ) : null}
+        </section>
+      ) : (
+        <p
+          className="oct-row-detail rewind-dialog__detail"
+          {...(props.files.kind === "loading" ? { role: "status" } : {})}
+        >
+          {props.files.kind === "loading"
+            ? "Comparing the files with this point…"
+            : props.files.kind === "unavailable"
+              ? props.files.reason
+              : props.files.kind === "unchanged"
+                ? "No file differs from this point, so files stay as they are."
+                : "Files stay as they are."}
+        </p>
+      )}
       {/* Said only where it costs something: a provider that goes on from the
           kept turns itself is what everyone expects. */}
       {takesConversation && props.rollback === "handoff" ? (
