@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectHub, connectStatus, signedInAs } from "../connect/connectHub.test-support";
 import { HostPlatformContext } from "../platform";
 import type { DataFolderState } from "../shell/hostBridge";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
@@ -733,9 +734,11 @@ describe("FirstRunOnboarding", () => {
     const view = mount({ ...readyHandoff(), allowNoProject: true });
     await user.click(screen.getByRole("button", { name: "Change Project" }));
     expect(screen.getByRole("button", { name: "No Project" })).toBeDisabled();
-    const picker = screen.queryByRole("combobox", { name: "First thread folder" });
-    if (picker !== null) await user.click(picker);
-    await user.click(await screen.findByText("octant"));
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "First thread folder" }),
+      "octant",
+    );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(screen.getByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));

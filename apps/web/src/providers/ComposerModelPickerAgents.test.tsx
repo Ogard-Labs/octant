@@ -72,6 +72,15 @@ const agentsRow = () => screen.getByRole("button", { name: /^Agents: / });
 const agentsList = () => screen.queryByRole("dialog", { name: "Agents' model" });
 const findAgentsList = () => screen.findByRole("dialog", { name: "Agents' model" });
 
+/** Enter chooses the row that has the focus, which follows each key a frame later. */
+async function chooseLast(user: ReturnType<typeof userEvent.setup>) {
+  const items = await screen.findAllByRole("menuitemradio");
+  await waitFor(() => expect(items).toContain(document.activeElement));
+  await user.keyboard("{End}");
+  await waitFor(() => expect(items.at(-1)).toHaveFocus());
+  await user.keyboard("{Enter}");
+}
+
 /** The open menu's choices, each with the line under it. */
 async function expectChoices(expected: ReadonlyArray<readonly [name: string, line: string]>) {
   const items = await screen.findAllByRole("menuitemradio");
@@ -310,9 +319,8 @@ describe("the Agents row of a thread's model picker", () => {
 
     agentsRow().focus();
     await user.keyboard("{Enter}");
-    const items = await screen.findAllByRole("menuitemradio");
-    expect(items.length).toBe(4);
-    await user.keyboard("{End}{Enter}");
+    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(4);
+    await chooseLast(user);
     expect(await findAgentsList()).toBeVisible();
     // Focus lands in the search field, so typing filters the list.
     await waitFor(() =>
@@ -329,8 +337,7 @@ describe("the Agents row of a thread's model picker", () => {
     // Back by keyboard returns the same way. The list takes focus as it
     // opens, so Back is reached once focus has landed.
     await user.keyboard("{Enter}");
-    await screen.findAllByRole("menuitemradio");
-    await user.keyboard("{End}{Enter}");
+    await chooseLast(user);
     const back = await screen.findByRole("button", { name: "Back" });
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search models" })).toHaveFocus(),
@@ -342,8 +349,7 @@ describe("the Agents row of a thread's model picker", () => {
 
     // The arrows walk the list and Enter chooses, then focus returns to the row.
     await user.keyboard("{Enter}");
-    await screen.findAllByRole("menuitemradio");
-    await user.keyboard("{End}{Enter}");
+    await chooseLast(user);
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search models" })).toHaveFocus(),
     );
