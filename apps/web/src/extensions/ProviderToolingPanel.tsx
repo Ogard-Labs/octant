@@ -119,12 +119,15 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
     }
   }, [account, props.accounts]);
 
+  // Settings hands over a new account object each time it draws. Only another
+  // account may read the list again and close what the person has open.
+  const selectedId = account?.id;
   const refresh = useCallback(async () => {
-    if (account === undefined || !props.localHost) return;
+    if (selectedId === undefined || !props.localHost) return;
     const current = ++generation.current;
     setLoaded({ kind: "loading" });
     try {
-      const result = await client.list(account.id as never);
+      const result = await client.list(selectedId as never);
       if (current !== generation.current) return;
       setLoaded(
         result.status === "listed"
@@ -138,7 +141,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
         message: "Octant could not reach this computer. Leave Settings and open it again to retry.",
       });
     }
-  }, [account, client, props.localHost]);
+  }, [client, props.localHost, selectedId]);
 
   useEffect(() => {
     planRequest.current += 1;
