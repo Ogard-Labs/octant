@@ -90,7 +90,7 @@ describe("PersonMemorySettings", () => {
   it("offers no erasing while there is nothing to erase", async () => {
     const { client } = fakeClient(view({ entries: [], rememberedThreads: 0 }));
     render(<PersonMemorySettings client={client} projectNames={projectNames} />);
-    expect(await screen.findByText("Nothing is remembered yet.")).toBeVisible();
+    expect(await screen.findByText(/^Nothing yet\. Notes come after threads finish/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Forget everything" })).toBeDisabled();
   });
 

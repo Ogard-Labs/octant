@@ -70,7 +70,7 @@ function fixture() {
 describe("sandbox restrictions settings", () => {
   it("draws every setting row inside the section's card, as other Settings pages do", async () => {
     render(<SandboxRestrictionsSettings client={fixture()} />);
-    await screen.findByText("Effective protection");
+    await screen.findByText("In force now");
     const rows = screen.getAllByTestId("setting-row");
     expect(rows.length).toBeGreaterThan(2);
     for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
@@ -263,7 +263,7 @@ describe("sandbox restrictions settings", () => {
     }));
     render(<SandboxRestrictionsSettings client={client} />);
     expect(
-      await screen.findByText("Multiple running protection states · changes pending"),
+      await screen.findByText("Differs between running threads · a change waits for new work"),
     ).toBeVisible();
     expect(screen.getByText(/Running work uses different admitted policies/)).toBeVisible();
   });
@@ -282,7 +282,7 @@ describe("sandbox restrictions settings", () => {
     await user.click(screen.getByRole("button", { name: "Add local service" }));
     expect(screen.getByText("127.0.0.1:5173")).toBeVisible();
     expect(input).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Save sandbox restrictions" }));
+    await user.click(screen.getByRole("button", { name: "Save protections" }));
     expect(client.change).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "set-policy",
@@ -341,7 +341,7 @@ describe("sandbox restrictions settings", () => {
         initialScope={{ kind: "session", threadId }}
       />,
     );
-    expect(await screen.findByText(/Stop the affected turn or terminal/)).toBeVisible();
+    expect(await screen.findByText(/Stop it and start again to use a change/)).toBeVisible();
     expect(client.settings).toHaveBeenCalledWith(
       { kind: "session", threadId },
       expect.any(AbortSignal),
@@ -375,10 +375,10 @@ describe("sandbox restrictions settings", () => {
       summary: "The admitted Strict policy remains active.",
     }));
     expect(
-      await screen.findByText(/Strict active.*changes pending/, {}, { timeout: 5000 }),
+      await screen.findByText(/Strict on for running work.*a change waits/, {}, { timeout: 5000 }),
     ).toBeVisible();
     expect(screen.getByText("/shared/unsaved")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save sandbox restrictions" }));
+    await user.click(screen.getByRole("button", { name: "Save protections" }));
     expect(client.change).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 2 }));
   });
 
@@ -391,7 +391,7 @@ describe("sandbox restrictions settings", () => {
     expect(screen.getByText("0 extra folders")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByText("1 extra folder")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save sandbox restrictions" }));
+    await user.click(screen.getByRole("button", { name: "Save protections" }));
     expect(
       await screen.findByText(
         "Settings changed. Reload before saving. Reload discards your draft.",

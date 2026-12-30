@@ -376,7 +376,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             >
               {view.brokerAvailable
                 ? "Octant asks it for a key each time one is needed, and never stores, logs or shows the key."
-                : "You can link 1Password in the Octant app on a Mac, or on a Linux desktop that saves passwords."}
+                : "You can link 1Password in the Octant app on a Mac, or on Linux with a password store such as GNOME Keyring or KWallet."}
             </SettingsEmptyPage>
           </SettingAnchor>
           {notReady}

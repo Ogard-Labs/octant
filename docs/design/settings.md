@@ -2111,7 +2111,7 @@ The fold's rows sit in groups (`.setgroup`), like every other Settings page: App
 session's thread title cut after a whole word at about 40 characters, since the
 list is as wide as its select and a long title wrapped onto three lines; cut to
 one line, two sessions that began alike read as one) in one group whose last row is one notice (the Strict line,
-then enrollment and running-work notes when they apply), since a run of stacked info lines read as a second notice style; Effective protection through
+then enrollment and running-work notes when they apply), since a run of stacked info lines read as a second notice style; **In force now** (the Strict state for new or running work, in words) through
 Personal files and credentials in the next, whose selects are 240px wide so
 "Follow Safe networks settings" is never cut (its add fields keep the page's
 180px; a refused folder is said under its field), ending on the Advanced
@@ -2119,8 +2119,9 @@ protections and limitations fold row (its own lines in plain words: what a
 turn "can also read" and "can also write"), a **Recently blocked actions** row that
 says how many wait (each then follows with its Allow, Remember and Keep blocked
 answers) or, when none does, is followed by the one grey line "Nothing has been
-blocked lately." (a "None" at the row's end was one more empty look), and a **Save these protections** row with Reload, Use
-inherited policy and Save sandbox restrictions at its end. The panel shows effective Strict state and source, full folder paths, supported
+blocked lately." (a "None" at the row's end was one more empty look), and a **Save these protections** row with Reload, Clear
+the choice made here and Save protections at its end. A row whose protection
+waits for Strict says "Off while Strict is off", never that it is saved for it. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
 separately in expanded details. Unsupported requirements and enrollment limits

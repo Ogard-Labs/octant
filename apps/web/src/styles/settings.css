@@ -1032,6 +1032,14 @@
   margin-top: 0;
 }
 
+/* That third track pulled a name with no sentence above the middle of its
+   control, so with nothing refused the name spans the row. */
+.setrow:has(> .setrow-control > .setadd):not(:has(.setadd > [data-slot="field-error"]))
+  > .setrow-label:has(+ .setrow-hint:empty) {
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
 /* The reason is as wide as the line and starts at the field's edge: the
    error line adds nothing to the control column's width, and at the line's
    end it stood 0px wide, one word to a line. */
