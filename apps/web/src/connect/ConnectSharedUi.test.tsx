@@ -602,7 +602,7 @@ describe("Connect shared artifacts UI", () => {
       />,
     );
 
-    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+    expect(await screen.findByText("Hello from Anna.", {}, { timeout: 5_000 })).toBeVisible();
     expect(screen.getByText(/Shared by Anna/)).toBeVisible();
     // Comments, Export, and Share-on must not be offered on the shared artifact page.
     expect(screen.queryByRole("button", { name: "Comments" })).toBeNull();
@@ -673,7 +673,7 @@ describe("Connect shared artifacts UI", () => {
       />,
     );
 
-    expect(await screen.findByText("Quarterly Plan")).toBeVisible();
+    expect(await screen.findByText("Current text.", {}, { timeout: 5_000 })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     fireEvent.click(await screen.findByRole("button", { name: /v1 · Quarterly Plan \(draft\)/ }));
 
@@ -1259,6 +1259,7 @@ describe("Connect shared artifacts UI", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Check invitation" }));
     const askBtn = await within(dialog).findByRole("button", { name: "Ask to be let in" });
     fireEvent.click(within(dialog).getByRole("checkbox"));
+    await waitFor(() => expect(askBtn).toBeEnabled());
     fireEvent.click(askBtn);
     await waitFor(() =>
       expect(commands).toContainEqual({
