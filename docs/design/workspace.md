@@ -3524,9 +3524,10 @@ active"), and its menu ends with Reset filters while anything is on. No room is
 kept for an absent count: an empty slot left the word short of the edge the
 controls around it end on.
 The form for an automation is one column in three parts under the name and the
-task: **Where it runs** (the kind of thread, Project beside Environment, Model
-beside Access with one line that says what the chosen level means, and whether
-each run starts a thread or continues in one), **When it runs** and
+task: **Where it runs** (the kind of thread with one line that says what a run of that
+kind can work with, Project beside Environment, Model on a line of its own so
+the provider and the model both show, Access with one line that says what the
+chosen level means, and whether each run starts a thread or continues in one), **When it runs** and
 **Afterwards**. Its fields are the 28px ones, two abreast where both are short.
 The fields scroll between the form's title and its foot, which holds the
 confirmation, Cancel and Save, so Save is never below the window's edge. A Save
