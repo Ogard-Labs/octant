@@ -195,6 +195,8 @@ export interface CodePlannerServiceOptions {
    * from a window that shows the coordinator's home Project alone.
    */
   readonly proposalInScope?: (proposal: CodePlannerWorkProposal) => boolean;
+  /** Why the host would refuse to approve a coordinator's proposal now, naming no Project. */
+  readonly approvalBlocked?: (proposal: CodePlannerWorkProposal) => string | undefined;
   /**
    * Why work a person approved waits on hold when no worker was made for it,
    * read from the coordinator as it is on record now.
@@ -287,6 +289,7 @@ export class CodePlannerService {
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
   readonly #proposalInScope: CodePlannerServiceOptions["proposalInScope"];
+  readonly #approvalBlocked: CodePlannerServiceOptions["approvalBlocked"];
   readonly #approvalHoldReason: CodePlannerServiceOptions["approvalHoldReason"];
   readonly #hostWindowId: CodePlannerServiceOptions["hostWindowId"];
   readonly #startApprovedWorker: CodePlannerServiceOptions["startApprovedWorker"];
@@ -308,6 +311,7 @@ export class CodePlannerService {
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#approvedCreation = options.approvedCreation;
     this.#proposalInScope = options.proposalInScope;
+    this.#approvalBlocked = options.approvalBlocked;
     this.#approvalHoldReason = options.approvalHoldReason;
     this.#hostWindowId = options.hostWindowId;
     this.#startApprovedWorker = options.startApprovedWorker;
@@ -333,7 +337,14 @@ export class CodePlannerService {
     return decodeCodePlannerView({
       designation: this.#designation(projectId),
       designationVersion: readCodePlannerAggregateVersion(this.#persistence.connection, projectId),
-      proposals: this.#proposalsReadFrom(projectId),
+      proposals: this.#proposalsReadFrom(projectId).map((entry) => {
+        const { proposal } = entry;
+        const blocked =
+          proposal.status === "pending" && proposal.fromCoordinator === true
+            ? this.#approvalBlocked?.(proposal)
+            : undefined;
+        return blocked === undefined ? entry : { ...entry, approvalBlocked: blocked };
+      }),
     });
   }
 

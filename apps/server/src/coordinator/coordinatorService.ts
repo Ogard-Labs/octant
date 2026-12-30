@@ -2401,6 +2401,32 @@ export class CoordinatorService {
   }
 
   /**
+   * Why no approval of this proposal can go through now, whatever model it
+   * names. Whoever reads the coordinator's Project sees it, so it names no
+   * other Project.
+   */
+  approvalBlocked(proposal: CodePlannerWorkProposal): string | undefined {
+    const coordinator = this.#ports.readThread(String(proposal.plannerThreadId));
+    if (coordinator === undefined) return "The thread that proposed this is gone.";
+    if (coordinator.lifecycle !== "active")
+      return "The coordinator that proposed this is archived.";
+    if (this.#isCoordinatorDone(coordinator))
+      return "The coordinator that proposed this is marked Done.";
+    if (!this.#readsAsCoordinator(coordinator))
+      return "The thread that proposed this is no longer a coordinator.";
+    const place = this.#placeOfProposal(proposal);
+    const decision: CoordinatorDestinationDecision =
+      place === "folder-gone"
+        ? { status: "folder-gone" }
+        : this.#decideDestination(coordinator, place, []);
+    if (decision.status === "ok") return undefined;
+    if (decision.status === "closed") return "Its Project is closed to this coordinator now.";
+    return decision.status === "folder-gone"
+      ? "Its folder is no longer approved in the Project."
+      : "You removed this place from the coordinator.";
+  }
+
+  /**
    * Puts a worker that exists before its first message on the queue's record,
    * in the step that confirms its proposal. The queue settles it by whether a
    * turn began, so a host that stops in between still tells the person that the

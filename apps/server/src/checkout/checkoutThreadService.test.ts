@@ -7181,6 +7181,24 @@ describe("CheckoutThreadService commands", () => {
     await expect(make()).resolves.toMatchObject({ kind: "thread-updated" });
   });
 
+  it("names the shown threads that stopped coordinating and left proposals, and no other", async () => {
+    const coordinates = thread({
+      id: "00000000-0000-4000-8000-000000000096" as never,
+      coordinator: true,
+    });
+    const fixture = serviceFixture({ threads: [thread(), coordinates] });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toBeUndefined();
+    Object.assign(fixture.persistence, {
+      readOpenCoordinatorProposerIds: () => [ids.thread, coordinates.id, "not-shown"].map(String),
+    });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toEqual([
+      ids.thread,
+    ]);
+    expect((await fixture.service.bootstrap(ids.window)).leftProposalThreadIds).toEqual([
+      ids.thread,
+    ]);
+  });
+
   it("answers setting the role a thread already has without appending anything", async () => {
     const already = thread({ coordinator: true, messageWake: true });
     const fixture = serviceFixture({ threads: [already], project: rememberedFullAccessProject });

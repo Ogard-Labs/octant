@@ -407,6 +407,15 @@ export const CodePlannerView = Schema.Struct({
     Schema.Struct({
       proposal: CodePlannerWorkProposal,
       proposalVersion: AggregateVersion,
+      /**
+       * Why the host would refuse to approve this coordinator proposal now,
+       * whatever model it names: its coordinator ended, or its place is taken
+       * out or closed. Absent when the host knows no such reason. Declining
+       * still works. It names no Project.
+       */
+      approvalBlocked: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
+      ),
     }),
   ),
 });

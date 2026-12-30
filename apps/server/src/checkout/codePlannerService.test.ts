@@ -22,7 +22,10 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { CodePlannerService, type CodePlannerServiceOptions } from "./codePlannerService";
-import { CheckoutThreadProjection } from "../persistence/checkoutThreadProjection";
+import {
+  CheckoutThreadProjection,
+  readOpenCoordinatorProposerIds,
+} from "../persistence/checkoutThreadProjection";
 import { rebuildProjection } from "../persistence/projection";
 import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -298,6 +301,8 @@ describe("a coordinator's proposed worker", () => {
       executionPolicy: "approval-gated",
     });
     if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    const { connection } = world.persistence;
+    expect(readOpenCoordinatorProposerIds(connection)).toEqual([ids.thread]);
     expect(proposed.proposal.workerOptions).toEqual({ executionPolicy: "approval-gated" });
     const above = await world.service.resolveProposal(windowId, {
       kind: "confirm-planner-work-proposal",
@@ -314,6 +319,7 @@ describe("a coordinator's proposed worker", () => {
       creation: managedCreation(),
     });
     expect(at).toMatchObject({ status: "confirmed" });
+    expect(readOpenCoordinatorProposerIds(connection)).toEqual([]);
   });
 });
 

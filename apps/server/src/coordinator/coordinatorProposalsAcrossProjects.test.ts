@@ -39,6 +39,9 @@ const setScope = (h: Host, coordinatorScope: unknown) =>
     coordinatorScope,
   } as never);
 
+const change = (h: Host, threadId: string, fields: Record<string, unknown>) =>
+  void h.base.threads.set(threadId, { ...h.base.threads.get(threadId), ...fields } as never);
+
 async function propose(h: Host, fields: Record<string, unknown> = {}) {
   const answer = await h.coordinator().start({
     callerThreadId: COORDINATOR,
@@ -498,6 +501,42 @@ describe("a proposal for work in another Project", () => {
       expect(homeView(h)).toEqual([[id, AWAY]]);
       expect((await decideAs(h, id, "decline-planner-work-proposal")).status).toBe("declined");
       expect(homeView(h)).toEqual([]);
+    });
+
+    it.each([
+      ["stands", () => undefined, undefined],
+      ["stopped", (h: Host) => h.person(STOP), /no longer a coordinator/],
+      [
+        "is archived",
+        (h: Host) => change(h, COORDINATOR, { lifecycle: "archived" }),
+        /is archived/,
+      ],
+      ["is marked Done", (h: Host) => change(h, COORDINATOR, { markedDoneAt: NOW }), /marked Done/],
+      ["lost the place", (h: Host) => setScope(h, AWAY_REMOVED), /removed this place/],
+      [
+        "finds the Project closed",
+        (h: Host) =>
+          void h.base.projects.set(AWAY, {
+            ...h.base.projects.get(AWAY),
+            crossProjectThreadReads: "disabled",
+          } as never),
+        /closed to this coordinator/,
+      ],
+    ])("says why no approval goes through when the coordinator %s", async (_name, arrange, why) => {
+      const h = host();
+      const id = await propose(h);
+      await arrange(h);
+      const [entry] = h.planner().readView(windowId, HOME).proposals;
+      if (why === undefined) expect(entry?.approvalBlocked).toBeUndefined();
+      else {
+        expect(entry?.approvalBlocked).toMatch(why);
+        expect(entry?.approvalBlocked).not.toContain(codeProject(AWAY).name);
+        const refusal = await approve(h, id).catch((error: unknown) => ({
+          status: "refused",
+          error,
+        }));
+        expect(refusal.status).toBe("refused");
+      }
     });
 
     it("lists nothing of another coordinator or of a window without that Project", async () => {

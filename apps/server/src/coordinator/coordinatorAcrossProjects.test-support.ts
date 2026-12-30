@@ -383,6 +383,7 @@ export function acrossProjectsWithPlanner(
       canAccessProject,
       isMarkedWithOutsideContent: () => false,
       proposalInScope: (proposal) => service.proposalInScope(proposal),
+      approvalBlocked: (proposal) => service.approvalBlocked(proposal),
       approvalHoldReason: (proposal) => service.approvalHoldReason(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
       approvedWorkerMade: (proposal, workerId, sending) =>

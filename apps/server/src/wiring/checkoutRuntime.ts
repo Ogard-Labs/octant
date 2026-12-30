@@ -4194,6 +4194,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters, destinationId),
       approvedCreation: (input) => coordinatorService.approvedCreation(input),
       proposalInScope: (proposal) => coordinatorService.proposalInScope(proposal),
+      approvalBlocked: (proposal) => coordinatorService.approvalBlocked(proposal),
       approvalHoldReason: (proposal) => coordinatorService.approvalHoldReason(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
       approvedWorkerMade: (proposal, workerId, sending) =>

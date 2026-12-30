@@ -22,6 +22,7 @@ vi.mock("../wiring/foundations", recording("wireFoundations"));
 vi.mock("../wiring/childTools", recording("wireChildTools"));
 vi.mock("./coordinatorService", recording("CoordinatorService"));
 vi.mock("../agentMessage/agentMessageService", recording("AgentMessageService"));
+vi.mock("../checkout/codePlannerService", recording("CodePlannerService"));
 vi.mock("../checkout/checkoutThreadService", recording("CheckoutThreadService"));
 vi.mock("../checkout/codeOperationRuntime", recording("createCodeOperationRuntime"));
 vi.mock("../playbook/playbookService", recording("PlaybookService"));
@@ -197,6 +198,15 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
     expect(scopeOrigins.read(HOME_WORKER, work)).toEqual({});
     recordScopedAct({ ...act, named: undefined });
     expect(scopeOrigins.read(HOME_WORKER, work)).toBeUndefined();
+  });
+
+  it("says with a proposal why it cannot be approved, and finds who left one", () => {
+    const { approvalBlocked } = wired.inputs.get("CodePlannerService");
+    expect(approvalBlocked({ plannerThreadId: "20000000-0000-4000-8000-0000000000ef" })).toContain(
+      "gone",
+    );
+    const { persistence } = wired.inputs.get("CheckoutThreadService");
+    expect(persistence.readOpenCoordinatorProposerIds()).toEqual([]);
   });
 
   it("reads a playbook run's origin where the coordinator's wake asks for it", () => {

@@ -2657,6 +2657,13 @@ export type CheckoutThreadNavigationRuntime = typeof CheckoutThreadNavigationRun
  */
 const CheckoutPlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
 
+/**
+ * The visible threads that stopped coordinating and left proposals nobody has
+ * declined, so a client shows those on the thread. Absent with none and from
+ * an older host.
+ */
+const LeftProposalThreadIds = Schema.optional(Schema.Array(ThreadId));
+
 export const CheckoutThreadBootstrap = Schema.Struct({
   settings: CheckoutSettings,
   threads: Schema.Array(ThreadWithCheckout),
@@ -2685,6 +2692,7 @@ export const CheckoutThreadBootstrap = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  leftProposalThreadIds: LeftProposalThreadIds,
 });
 export type CheckoutThreadBootstrap = typeof CheckoutThreadBootstrap.Type;
 
@@ -2705,6 +2713,7 @@ export const CheckoutThreadNavigation = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  leftProposalThreadIds: LeftProposalThreadIds,
 });
 export type CheckoutThreadNavigation = typeof CheckoutThreadNavigation.Type;
 

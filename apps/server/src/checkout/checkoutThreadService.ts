@@ -674,6 +674,8 @@ export interface CheckoutThreadPersistencePort {
   ) => CheckoutTranscriptSearchRows;
   /** The thread a checkout Project designated as its planner; absent where the host keeps none. */
   readonly readCheckoutPlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
+  /** The threads that proposed work as coordinators and still wait for the person. */
+  readonly readOpenCoordinatorProposerIds?: () => ReadonlyArray<string>;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCheckoutRuntimeWorks: (
@@ -2181,6 +2183,7 @@ export class CheckoutThreadService {
       ),
       ...planners,
       ...conversations,
+      ...this.#leftProposals(threads),
     };
   }
 
@@ -2430,6 +2433,7 @@ export class CheckoutThreadService {
       ),
       ...planners,
       ...conversations,
+      ...this.#leftProposals(threads),
     };
   }
 
@@ -2799,6 +2803,18 @@ export class CheckoutThreadService {
       })
       .map((thread) => thread.id);
     return { plannerThreadIds };
+  }
+
+  /** The visible threads that stopped coordinating and left proposals behind. */
+  #leftProposals(threads: ReadonlyArray<ThreadWithCheckout>): {
+    readonly leftProposalThreadIds?: ReadonlyArray<ThreadId>;
+  } {
+    const proposers = new Set(this.#persistence.readOpenCoordinatorProposerIds?.() ?? []);
+    if (proposers.size === 0) return {};
+    const left = threads
+      .filter((thread) => thread.coordinator !== true && proposers.has(String(thread.id)))
+      .map((thread) => thread.id);
+    return left.length === 0 ? {} : { leftProposalThreadIds: left };
   }
 
   #boundConversation(projectId: ProjectId): ThreadWithCheckout | undefined {
