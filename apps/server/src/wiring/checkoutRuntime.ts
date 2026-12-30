@@ -776,6 +776,8 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "codeEvidence"
     | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
+    | "threadModelRule"
+    | "threadModelRuleSlot"
     | "providerRuntimeRegistry"
     | "selectCheckoutConversation"
     | "codeSessionConversation"
@@ -1845,8 +1847,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               readTranscript: readCheckoutTranscript,
               coordinatorReach: (callerId, targetId) =>
                 coordinatorWorkersHolder.reach?.(callerId, targetId),
-              assignmentModelRefusal: (targetId, model) =>
-                coordinatorWorkersHolder.modelRefusal?.(targetId, model),
+              modelRule: deps.threadModelRule,
               ...(deps.threadQueueSlot === undefined
                 ? {}
                 : {
@@ -2494,17 +2495,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           readReviewFindings: persistence.readCodeReviewFindings,
         },
         probeProvider: probeProviderForThreads,
-        isProviderModelAllowed: (thread) =>
-          isCodeProviderModelAllowed({
-            projectId: thread.projectId,
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          }),
-        assignmentModelRefusal: (thread) =>
-          coordinatorWorkersHolder.modelRefusal?.(String(thread.id), {
-            providerInstanceId: String(thread.providerInstanceId),
-            modelId: String(thread.modelId),
-          }),
+        modelRule: deps.threadModelRule,
         projectAccessLimit: (thread) => {
           const project = persistence.readProject(thread.projectId);
           return project?.type === THREAD_ROUTE.checkout ? project.accessLimit : undefined;
@@ -3863,7 +3854,6 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               canAccessCheckoutProject(windowId, projectId) ||
               personReadsScopedWorker(windowId, projectId),
           }),
-        (threadId, model) => coordinatorService.assignmentModelRefusal(String(threadId), model),
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;
@@ -4940,7 +4930,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     coordinatorWorkersHolder.readableBy = readableBy;
     coordinatorWorkersHolder.reach = (callerId, targetId) =>
       coordinatorService.coordinatorReach(callerId, targetId);
-    coordinatorWorkersHolder.modelRefusal = (threadId, model) =>
+    deps.threadModelRuleSlot.assignment = (threadId, model) =>
       coordinatorService.assignmentModelRefusal(threadId, model);
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);

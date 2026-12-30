@@ -70,6 +70,7 @@ import {
   type StrictReads,
 } from "../strictResolution";
 import type { ProjectId } from "@octant/contracts";
+import { createThreadModelRule, type ThreadModelRuleSlot } from "../threadModelRule";
 import type { ThreadWakeupHolder } from "../wakeups/threadWakeupService";
 import type { UsageLimitHandoffContinuationHolder } from "../usage/usageLimitHandoffContinuation";
 
@@ -279,6 +280,15 @@ export function wireFoundations(deps: FoundationsDependencies) {
       ?.models.find((candidate) => String(candidate.id) === String(modelId));
     return isProviderAllowedByProjectPolicy(project, provider, model);
   };
+  // The one question every path asks before it sends a thread's text to a
+  // model. The coordinator service and the server Projects bind their slots.
+  const threadModelRuleSlot: ThreadModelRuleSlot = {};
+  const threadModelRule = createThreadModelRule({
+    readThread: (threadId) => persistence.readThread(decodeThreadId(threadId)),
+    readProject: (projectId) => persistence.readProject(projectId),
+    projectAllows: isProjectPolicyTargetAllowed,
+    slot: threadModelRuleSlot,
+  });
   // A child's parent context and a provider switch's handoff read a Code
   // thread through one selector, so both carry the same bounds, attribution,
   // taint and omissions.
@@ -405,6 +415,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
     hostMemoryGuard,
     readResourceMemory,
     isProjectPolicyTargetAllowed,
+    threadModelRule,
+    threadModelRuleSlot,
     personDevices,
     providerRuntimeRegistry,
     selectCheckoutConversation,

@@ -9,6 +9,7 @@ import {
 import { basename } from "node:path";
 import type { RepositoryAgentAction } from "./threadRepositoryTools";
 import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
+import type { ThreadModelRule } from "../threadModelRule";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import { projectConversationId } from "./projectConversationBinding";
 import {
@@ -1202,8 +1203,8 @@ export interface CheckoutThreadServiceOptions {
    * or archiving it cancels that queue, so the host never settles it by
    * itself. `approved` means at least one queued start is work a person
    * approved, which only a person's own act drops. `own` means the thread
-   * queued every one of them by itself. A person's Mark done still cancels
-   * either.
+   * queued every one of them by itself. A person's Mark done cancels those
+   * and hands approved work back on hold.
    */
   readonly queuedCoordinatorStarts?: (threadId: string) => "approved" | "own" | undefined;
   /**
@@ -1215,11 +1216,8 @@ export interface CheckoutThreadServiceOptions {
     coordinator: ThreadWithCheckout,
     change: CoordinatorChange,
   ) => CoordinatorChangePlan;
-  /** Why a coordinator that spans Projects, or a worker of one, may not change to a model. */
-  readonly assignmentModelRefusal?: (
-    threadId: ThreadId,
-    model: { readonly providerInstanceId: string; readonly modelId: string },
-  ) => string | undefined;
+  /** Why a thread may not change to a model, which reads its text on the next turn. */
+  readonly modelRule?: ThreadModelRule;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1992,7 +1990,7 @@ export class CheckoutThreadService {
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
   readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
   readonly #coordinatorChangePlan: CheckoutThreadServiceOptions["coordinatorChangePlan"];
-  readonly #assignmentModelRefusal: CheckoutThreadServiceOptions["assignmentModelRefusal"];
+  readonly #modelRule: CheckoutThreadServiceOptions["modelRule"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2112,7 +2110,7 @@ export class CheckoutThreadService {
     this.#openFollowUps = options.openFollowUps;
     this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
     this.#coordinatorChangePlan = options.coordinatorChangePlan;
-    this.#assignmentModelRefusal = options.assignmentModelRefusal;
+    this.#modelRule = options.modelRule;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -4628,23 +4626,11 @@ export class CheckoutThreadService {
           },
         );
       }
-      if (
-        this.#isProviderModelAllowed?.({
-          projectId: current.projectId,
-          providerInstanceId: command.providerInstanceId,
-          modelId: command.modelId,
-        }) === false
-      ) {
-        throw this.#failure(
-          "unauthorized",
-          "This provider or model is not allowed by this Project's provider policy.",
-        );
-      }
-      const refusal = this.#assignmentModelRefusal?.(current.id, {
-        providerInstanceId: String(command.providerInstanceId),
-        modelId: String(command.modelId),
+      const refusal = this.#modelRule?.(String(current.id), {
+        providerInstanceId: command.providerInstanceId,
+        modelId: command.modelId,
       });
-      if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+      if (refusal !== undefined) throw this.#failure("unauthorized", refusal.message);
     }
     // The choice takes effect when the next turn launches its provider; a
     // running turn keeps the launch it started with.

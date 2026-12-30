@@ -37,6 +37,7 @@ import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedF
 import { turnBlocksInPlaceRestore } from "@octant/domain/checkout-thread-policy";
 import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { describe, expect, it, vi } from "vitest";
+import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
 import {
   CodeOperationService,
   CodeOperationServiceError,
@@ -1629,7 +1630,7 @@ describe("CodeOperationService", () => {
       evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
       events: events as never,
       // The Project's policy changed while the turn was open.
-      isProviderModelAllowed: () => false,
+      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -3144,7 +3145,9 @@ describe("CodeOperationService", () => {
   });
 
   it("refuses a Code follow-up when its Project provider policy no longer accepts it", async () => {
-    const fixture = providerTurnFixture({ isProviderModelAllowed: () => false });
+    const fixture = providerTurnFixture({
+      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
+    });
 
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       kind: "operation-failed",
@@ -3159,7 +3162,9 @@ describe("CodeOperationService", () => {
 
   it("starts and resumes no turn on a model a coordinator's other Project refuses", async () => {
     const message = "The provider rule of Project 2 does not allow this model.";
-    const fixture = providerTurnFixture({ assignmentModelRefusal: () => message });
+    const fixture = providerTurnFixture({
+      modelRule: () => ({ rule: "assignment" as const, message }),
+    });
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       kind: "operation-failed",
       failure: { category: "unauthorized", message },
@@ -3173,7 +3178,7 @@ describe("CodeOperationService", () => {
     let refuses = false;
     const fixture = providerTurnFixture({
       recordEvents: true,
-      assignmentModelRefusal: () => (refuses ? message : undefined),
+      modelRule: () => (refuses ? { rule: "assignment", message } : undefined),
     });
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       state: "running",
@@ -5844,8 +5849,7 @@ function providerTurnFixture(
       | "runtimeScratch"
       | "describeImages"
       | "git"
-      | "isProviderModelAllowed"
-      | "assignmentModelRefusal"
+      | "modelRule"
       | "projectAccessLimit"
       | "agentRuns"
       | "onSideTaskReportAdmitted"

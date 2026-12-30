@@ -47,6 +47,7 @@ import {
 } from "@octant/domain";
 import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
 import { Schema } from "effect";
+import type { ThreadModelRule } from "../threadModelRule";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
   ExternalContentIngestionResult,
@@ -180,11 +181,8 @@ export interface CheckoutThreadLifecycleDeps {
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
   /** How a coordinator and its own worker stand to each other now; see `CoordinatorReach`. */
   readonly coordinatorReach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
-  /** Why a coordinator that spans Projects, or a worker of one, may not change to a model. */
-  readonly assignmentModelRefusal?: (
-    threadId: string,
-    model: { readonly providerInstanceId: string; readonly modelId: string },
-  ) => string | undefined;
+  /** Why a thread may not change to a model, which reads its text on the next turn. */
+  readonly modelRule?: ThreadModelRule;
   readonly onUnreadMarked?: (threadId: ThreadId) => Promise<void> | void;
   readonly regenerateTitle?: (
     windowId: WindowId,
@@ -1156,11 +1154,8 @@ export function createCheckoutThreadLifecyclePort(
         requestedReasoning = resolvedOption.reasoning;
         nextModelOptionValues = resolvedOption.modelOptionValues;
       }
-      const modelRefusal = deps.assignmentModelRefusal?.(String(target.id), {
-        providerInstanceId: String(providerInstanceId),
-        modelId: String(modelId),
-      });
-      if (modelRefusal !== undefined) return fail("model-not-allowed", modelRefusal);
+      const modelRefusal = deps.modelRule?.(String(target.id), { providerInstanceId, modelId });
+      if (modelRefusal !== undefined) return fail("model-not-allowed", modelRefusal.message);
       const gate = await requireApproval(
         input.callerThreadId,
         input.strict,

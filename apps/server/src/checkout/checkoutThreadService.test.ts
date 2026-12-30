@@ -5185,8 +5185,8 @@ describe("CheckoutThreadService commands", () => {
 
   it("refuses a model a coordinator's other Project refuses, before journaling", async () => {
     const message = "The provider rule of Project 2 does not allow this model.";
-    const assignmentModelRefusal = vi.fn(() => message);
-    const fixture = serviceFixture({ threads: [thread()], assignmentModelRefusal });
+    const modelRule = vi.fn(() => ({ rule: "assignment" as const, message }));
+    const fixture = serviceFixture({ threads: [thread()], modelRule });
     await expect(
       fixture.service.execute(ids.window, {
         kind: THREAD_COMMAND.checkout.changeProvider,
@@ -5196,7 +5196,7 @@ describe("CheckoutThreadService commands", () => {
         modelId: "model-b",
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
-    expect(assignmentModelRefusal).toHaveBeenCalledWith(ids.thread, {
+    expect(modelRule).toHaveBeenCalledWith(ids.thread, {
       providerInstanceId: ids.provider,
       modelId: "model-b",
     });
@@ -11568,7 +11568,7 @@ function serviceFixture(
     readonly recordExternalContentIngestion?: CheckoutThreadServiceOptions["recordExternalContentIngestion"];
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly isProviderModelAllowed?: CheckoutThreadServiceOptions["isProviderModelAllowed"];
-    readonly assignmentModelRefusal?: CheckoutThreadServiceOptions["assignmentModelRefusal"];
+    readonly modelRule?: CheckoutThreadServiceOptions["modelRule"];
     readonly serverCheckout?: CheckoutThreadServiceOptions["serverCheckout"];
     readonly readCodeFileReferencesByContentId?: CheckoutThreadPersistencePort["readCodeFileReferencesByContentId"];
     readonly threadStrict?: CheckoutThreadServiceOptions["threadStrict"];
@@ -11805,9 +11805,7 @@ function serviceFixture(
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
-    ...(options.assignmentModelRefusal === undefined
-      ? {}
-      : { assignmentModelRefusal: options.assignmentModelRefusal }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.forkConversation === undefined
       ? {}
       : { forkConversation: options.forkConversation }),

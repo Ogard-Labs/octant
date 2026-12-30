@@ -18,11 +18,7 @@ import {
   windowId,
   type AcrossProjectsHarness,
 } from "../coordinator/coordinatorAcrossProjects.test-support";
-import {
-  assignmentAdmitsHelper,
-  createCoordinatorWorkerAccess,
-  queuedSenderStands,
-} from "./coordinatorWorkerAccess";
+import { createCoordinatorWorkerAccess, queuedSenderStands } from "./coordinatorWorkerAccess";
 
 const opened: AcrossProjectsHarness[] = [];
 afterEach(() => {
@@ -175,18 +171,4 @@ describe("a message queued between a coordinator and its worker", () => {
     ).toBe(true);
     expect(h.service.isCoordinator(COORDINATOR)).toBe(true);
   });
-});
-
-it("runs a helper of a coordinator or worker only on a model every Project in scope allows", () => {
-  const h = host();
-  h.refusedModels.add(`${HOME} ${PROVIDER}:model-b`);
-  const admits = (parentThreadId: string, modelId: string) =>
-    assignmentAdmitsHelper(
-      { modelRefusal: (id, model) => h.service.assignmentModelRefusal(id, model) },
-      { parentThreadId },
-      { providerInstanceId: PROVIDER, modelId },
-    );
-  expect(admits(AWAY_WORKER, "model-a")).toBe(true);
-  expect(admits(AWAY_WORKER, "model-b")).toBe(false);
-  expect(admits(COORDINATOR, "model-b")).toBe(false);
 });

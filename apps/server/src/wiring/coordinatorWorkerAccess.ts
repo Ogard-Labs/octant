@@ -101,22 +101,3 @@ export function queuedSenderStands(
     deps.modelAllowed(project, from.providerInstanceId, from.modelId)
   );
 }
-
-/** Whether a helper may run on a model for a thread in a coordinator's assignment. */
-export function assignmentAdmitsHelper(
-  assignment: {
-    readonly modelRefusal?: (
-      threadId: string,
-      model: { readonly providerInstanceId: string; readonly modelId: string },
-    ) => string | undefined;
-  },
-  run: { readonly parentThreadId: unknown },
-  model: { readonly providerInstanceId: unknown; readonly modelId: unknown },
-): boolean {
-  return (
-    assignment.modelRefusal?.(String(run.parentThreadId), {
-      providerInstanceId: String(model.providerInstanceId),
-      modelId: String(model.modelId),
-    }) === undefined
-  );
-}

@@ -133,11 +133,12 @@ export interface PersonMemoryModelPort {
     };
   }) => { readonly model: PersonMemoryModelChoice; readonly driverKind: string } | undefined;
   /**
-   * Whether the thread's Project lets this model see its conversation: the rule
-   * a turn passes before it sends. Absent, every model is allowed.
+   * Whether this model may see the thread's conversation: the rule a turn
+   * passes before it sends. Absent, every model is allowed.
    */
   readonly projectAllows?: (input: {
     readonly projectId: string | undefined;
+    readonly threadId: string;
     readonly model: PersonMemoryModelChoice;
   }) => boolean;
   /**
@@ -503,7 +504,10 @@ export class PersonMemorySweep {
     }
     // The Project's provider rule and the spend ceilings, both settled before
     // anything is sent, as a turn and a Shield review settle theirs.
-    if (model.projectAllows?.({ projectId: facts.projectId, model: resolved.model }) === false) {
+    if (
+      model.projectAllows?.({ projectId: facts.projectId, threadId, model: resolved.model }) ===
+      false
+    ) {
       return { outcome: "not-allowed", settle: "refused" };
     }
     const prompt = personMemoryDistillPrompt({

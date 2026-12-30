@@ -3,6 +3,7 @@ import {
   decodeNativeHarnessRoutingSettings,
 } from "@octant/contracts";
 import { expect, it, vi } from "vitest";
+import type { ThreadModelRule } from "../threadModelRule";
 import { createRepoLessonModel } from "./repoLessonModel";
 import type { RepoLessonRoot } from "./repoLessonService";
 
@@ -42,7 +43,7 @@ it("uses the configured summary job once and respects the Project's model rules"
   });
   const answer = '{"rule":"Keep adapters transport-neutral.","section":"Lessons"}';
   const complete = vi.fn(async () => ({ status: "completed" as const, text: answer }));
-  const allowed = vi.fn(() => true);
+  const modelRule = vi.fn<ThreadModelRule>(() => undefined);
   const ask = createRepoLessonModel({
     persistence: {
       readProject: () => ({ id: projectId, type: "work", lifecycle: "active" }),
@@ -54,7 +55,7 @@ it("uses the configured summary job once and respects the Project's model rules"
     } as never,
     routing: { host: () => config, projectOverride: () => undefined },
     accountUnavailable: () => undefined,
-    allowed,
+    modelRule,
     resolveDriver: () => ({}) as never,
     scratchRoot: "/host/scratch",
     complete,
@@ -72,7 +73,12 @@ it("uses the configured summary job once and respects the Project's model rules"
       projectRoot: "/host/scratch",
     }),
   );
-  allowed.mockReturnValue(false);
+  // The rule is asked with the thread the correction came from.
+  expect(modelRule).toHaveBeenCalledWith(String(scope.scopeId), {
+    providerInstanceId: providerId,
+    modelId: "small",
+  });
+  modelRule.mockReturnValue({ rule: "assignment", message: "Not there." });
   await expect(ask(root, scope, correction)).resolves.toBeUndefined();
   expect(complete).toHaveBeenCalledTimes(1);
 });

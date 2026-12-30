@@ -4,6 +4,7 @@ import {
   type NativeHarnessSlotCandidate,
   type ProviderFailure,
 } from "@octant/contracts";
+import type { ThreadModelRule } from "../threadModelRule";
 import type { NativeHarnessEndpoint } from "./nativeHarnessEndpointRegistry";
 import type { NativeHarnessRouter } from "./nativeHarnessRouter";
 import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
@@ -16,6 +17,11 @@ import type {
 
 export interface NativeHarnessLeadFallbackOptions {
   readonly router: Pick<NativeHarnessRouter, "resolve" | "reportFailure">;
+  /**
+   * Why a thread's text may not go to a model. Only the rule of a coordinator's
+   * Projects holds here. The fallback models are chosen for the host or Project.
+   */
+  readonly modelRule?: ThreadModelRule;
   readonly sessions: Pick<NativeHarnessSessionStore, "recordRouteDecision">;
   readonly hostId: string;
   /** The direct endpoint behind a provider instance, when it is one that runs the harness. */
@@ -139,6 +145,13 @@ export class NativeHarnessLeadFallbackService implements NativeHarnessLeadFallba
         refusal ??= { status: "none", reason: decision.reason };
       } else if (tried.has(nativeHarnessSlotCandidateKey(decision.candidate))) {
         refusal ??= { status: "none", reason: "no-other-model" };
+      } else if (
+        group.some(
+          (scope) =>
+            this.#options.modelRule?.(scope.threadId, decision.candidate)?.rule === "assignment",
+        )
+      ) {
+        refusal ??= { status: "none", reason: "refused" };
       } else {
         chosen.set(key, decision.candidate);
       }

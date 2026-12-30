@@ -30,6 +30,8 @@ import type {
   ProviderSessionCompaction,
   ProviderSessionResume,
 } from "@octant/provider-sdk/driver";
+import { PROJECT_MODEL_REFUSAL, type ThreadModelRefusal } from "../threadModelRule";
+import { isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { deriveCatalogEpoch } from "./capabilityCatalog";
 import { ContextHarnessService, type SessionConversationMessage } from "./contextHarnessService";
 import { SUMMARY_PROMPT_FRAMING } from "./contextSummaryGenerator";
@@ -825,13 +827,12 @@ describe("compacting a session on request", () => {
 
   describe("a folder thread's Project provider policy", () => {
     const otherProvider = decodeProviderInstanceId("82000000-0000-4000-8000-0000000000ff");
-    const folderThread = (providerPolicy?: ProjectProviderPolicy): SessionCompactionThread => ({
+    const folderThread: SessionCompactionThread = {
       mode: "work",
       projectId: "82000000-0000-4000-8000-0000000000aa",
       providerInstanceId,
       modelId,
-      ...(providerPolicy === undefined ? {} : { providerPolicy }),
-    });
+    };
 
     it.each<{ readonly name: string; readonly policy: ProjectProviderPolicy }>([
       {
@@ -847,7 +848,8 @@ describe("compacting a session on request", () => {
       ({ policy }) => {
         const world = createWorld();
         planSession(world, workSubject);
-        world.state.thread = folderThread(policy);
+        world.state.thread = folderThread;
+        world.state.providerPolicy = policy;
         const head = world.fixture.journal.headSequence();
 
         // The window is never offered a compaction the command would refuse.
@@ -872,6 +874,23 @@ describe("compacting a session on request", () => {
       },
     );
 
+    it("refuses to compact while a Project in the coordinator's scope refuses the model, and compacts once none does", async () => {
+      const world = createWorld();
+      planSession(world, workSubject);
+      world.state.thread = folderThread;
+      world.state.spanRefusal = { rule: "assignment", message: "Project 2 refuses it." };
+      expect(refusalOf(() => world.service.start(command(workSubject), "local-window"))).toBe(
+        "provider-unavailable",
+      );
+      expect(world.reads.drivers).toBe(0);
+      expect(world.provider.sends).toBe(0);
+      world.state.spanRefusal = undefined;
+      world.service.start(command(workSubject), "local-window");
+      await world.service.settled();
+      expect(world.provider.sends).toBe(1);
+      world.close();
+    });
+
     it.each<{
       readonly name: string;
       readonly policy: ProjectProviderPolicy | undefined;
@@ -890,7 +909,8 @@ describe("compacting a session on request", () => {
     ])("compacts as before under $name", async ({ policy, dataTags }) => {
       const world = createWorld();
       planSession(world, workSubject);
-      world.state.thread = folderThread(policy);
+      world.state.thread = folderThread;
+      world.state.providerPolicy = policy;
       world.state.provider = providerInstance(dataTags === undefined ? {} : { dataTags });
 
       expect(world.service.inspect(workSubject, undefined, "local-window").compaction).toEqual({
@@ -2337,6 +2357,10 @@ interface WorldState {
   /** What the thread kind's own turn decision says of the thread. */
   standing: SessionCompactionTurnRefusal | undefined;
   harnessPaused: boolean;
+  /** The rule of the Project the thread is in. */
+  providerPolicy: ProjectProviderPolicy | undefined;
+  /** The refusal of another Project in its coordinator's scope. */
+  spanRefusal: ThreadModelRefusal | undefined;
   harnessDraining: boolean;
   turnRunning: boolean;
   modeEnabled: boolean;
@@ -2385,6 +2409,8 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
     thread: { mode: "chat", providerInstanceId, modelId },
     standing: undefined,
     harnessPaused: false,
+    providerPolicy: undefined,
+    spanRefusal: undefined,
     harnessDraining: false,
     turnRunning: false,
     modeEnabled: true,
@@ -2439,6 +2465,13 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
     windowOpen: (windowId) => String(windowId) !== CLOSED_WINDOW,
     conversationOwner: () => (state.ownership === "provider" ? "runtime" : "host"),
     providerFacts: () => ({ provider: state.provider }),
+    modelRule: () =>
+      isProviderAllowedByProjectPolicy(
+        state.providerPolicy === undefined ? {} : { providerPolicy: state.providerPolicy },
+        state.provider,
+      )
+        ? state.spanRefusal
+        : { rule: "project", message: PROJECT_MODEL_REFUSAL },
     harnessAdmission: () =>
       state.harnessDraining ? "draining" : state.harnessPaused ? "paused" : "admitted",
     availableDriver: () => {
@@ -2819,6 +2852,7 @@ function createRuntimeWorld(
     modeEnabled: () => state.modeEnabled,
     conversationOwner: () => "runtime",
     runtimeCompaction: () => state.support,
+    modelRule: () => undefined,
     providerFacts: () => ({
       provider: codexInstance(),
       ...(state.model === undefined ? {} : { model: state.model }),

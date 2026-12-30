@@ -1,6 +1,7 @@
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import type { ThreadModelRule } from "../threadModelRule";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
@@ -1832,10 +1833,11 @@ export interface CodeOperationServiceOptions {
     /** The turn repeats the prompt a usage limit stopped, by itself or on Resume now. */
     readonly resent?: true;
   }) => void;
-  /** Refuses a new provider turn when the Project policy changed since thread creation. */
-  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
-  /** Why a coordinator that spans Projects, or a worker of one, may not run on its model now. */
-  readonly assignmentModelRefusal?: (thread: ThreadWithCheckout) => string | undefined;
+  /**
+   * Why a thread may not run on a model. Asked again
+   * before every turn: the rule every path asks before its text goes out.
+   */
+  readonly modelRule?: ThreadModelRule;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
@@ -3366,9 +3368,7 @@ export class CodeOperationService {
 
   /** Why the thread's model may not take a turn now, by its own Project or its coordinator's. */
   #modelRefusal(thread: ThreadWithCheckout): string | undefined {
-    return this.#options.isProviderModelAllowed?.(thread) === false
-      ? "This provider or model is not allowed by this Project's provider policy."
-      : this.#options.assignmentModelRefusal?.(thread);
+    return this.#options.modelRule?.(String(thread.id), thread)?.message;
   }
 
   /**

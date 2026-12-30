@@ -827,10 +827,8 @@ export interface CodeOperationRuntimeOptions {
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
   readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
-  /** Refuses every new checkout turn whose current Project policy no longer accepts its provider/model. */
-  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
-  /** Why a coordinator that spans Projects, or a worker of one, may not run on its model now. */
-  readonly assignmentModelRefusal?: CodeOperationServiceOptions["assignmentModelRefusal"];
+  /** Refuses every new checkout turn whose thread may no longer send its text to its model. */
+  readonly modelRule?: CodeOperationServiceOptions["modelRule"];
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
    * Read access to journaled subagent runs, for verifying the delivery mark a
@@ -2234,12 +2232,7 @@ export function createCodeOperationRuntime(
     ...(options.serverRepositoryTests === undefined
       ? {}
       : { serverRepositoryTests: options.serverRepositoryTests }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
-    ...(options.assignmentModelRefusal === undefined
-      ? {}
-      : { assignmentModelRefusal: options.assignmentModelRefusal }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.projectAccessLimit === undefined
       ? {}
       : { projectAccessLimit: options.projectAccessLimit }),
@@ -3345,9 +3338,7 @@ export function createCodeOperationRuntime(
         const modelRefusal =
           thread === undefined
             ? undefined
-            : options.isProviderModelAllowed?.(thread) === false
-              ? "This provider or model is not allowed by this Project's provider policy."
-              : options.assignmentModelRefusal?.(thread);
+            : options.modelRule?.(String(thread.id), thread)?.message;
         if (modelRefusal !== undefined) {
           throw new CheckoutThreadServiceError(
             decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),

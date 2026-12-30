@@ -27,6 +27,7 @@ import {
 import type { ShieldBrakeLimits } from "@octant/domain/shield-judge-policy";
 import type { ShieldServerRule } from "@octant/domain/shield-server-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ThreadModelRule } from "../threadModelRule";
 import type { SpendCeilingService } from "../spendCeilingService";
 import {
   OctantShield,
@@ -85,6 +86,13 @@ export interface HostShieldDependencies {
    * sentence; undefined when it can. The decision then goes to the person.
    */
   readonly chosenModelUnavailable?: (choice: ShieldModelChoice) => string | undefined;
+  /**
+   * Why a thread's text may not go to a model. The Judge reads what the thread
+   * runs, so a model that a Project in its coordinator's scope refuses is not
+   * asked. The model the host reviews with is not judged by the thread's own
+   * Project's rule.
+   */
+  readonly modelRule?: ThreadModelRule;
   /**
    * Why a provider account cannot be used as the default Shield Judge (e.g. an
    * agent whose personal sign-in refuses background model calls); undefined
@@ -195,14 +203,18 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     };
   };
   const modelFor = (thread: {
+    readonly id: ThreadId;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
   }): ShieldModelPort | undefined => {
     const chosen = deps.chosenModel?.();
     const unavailable = chosen === undefined ? undefined : deps.chosenModelUnavailable?.(chosen);
-    if (chosen !== undefined && unavailable !== undefined) {
-      return { model: chosen, unavailable, complete: async () => ({ status: "unreached" }) };
-    }
+    const asksNobody = (model: ShieldModelChoice, reason: string): ShieldModelPort => ({
+      model,
+      unavailable: reason,
+      complete: async () => ({ status: "unreached" }),
+    });
+    if (chosen !== undefined && unavailable !== undefined) return asksNobody(chosen, unavailable);
     const model = resolveShieldModel({
       chosen,
       thread: { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId },
@@ -213,6 +225,8 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
         ? deps.backgroundModelUnavailable?.(model.providerInstanceId)
         : undefined;
     if (defaultUnavailable !== undefined) return undefined;
+    const span = deps.modelRule?.(String(thread.id), model);
+    if (span?.rule === "assignment") return asksNobody(model, span.message);
     const driver = deps.resolveDriver(model.providerInstanceId);
     return driver === undefined
       ? undefined

@@ -331,7 +331,18 @@ home Project alone, as every coordinator did before scopes existed.
   started, at home too, and again as its thread is recorded. Every turn of the
   coordinator and of its workers passes the same rule before it starts, because
   a thread's history goes to its new model with the next turn. That holds
-  whoever chose the model, and for the model a helper runs on. A change to a
+  whoever chose the model, and for the model a helper runs on. One host check
+  joins this rule with the provider rule of the thread's own Project, and every
+  path that sends a thread's text to a model asks it. Those are compaction, the
+  title, image descriptions, repository lessons, the person's memory, the guess
+  at the next message, the review of a decision, the advisor, Octant Shield's
+  Judge and the model a harness turn falls back to. A path that is refused does
+  what it does when the thread's own Project refuses the model. It sends nothing
+  and the thread goes on. A thread whose own model is refused can neither take a
+  turn nor compact until its model changes. Shield then leaves the
+  decision to the person and says why. The advisor, Shield and the fallback of a
+  harness turn use models chosen for the host, so the thread's own Project's rule
+  does not hold there. A change to a
   model that one of these Projects refuses is refused at once and names that
   Project. The role card shows
   a model that any of these Projects refuses as not allowed. A coordinator in one

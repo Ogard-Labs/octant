@@ -60,9 +60,10 @@ export interface DecisionReviewDependencies {
   readonly chosenModel: () => DecisionReviewModel | undefined;
   /** Why the chosen account cannot be asked now; undefined when it can. */
   readonly accountUnavailable: (providerInstanceId: ProviderInstanceId) => string | undefined;
-  /** Whether the decision's Project lets its content go to this account and model. */
+  /** Whether the decision's thread may send its content to this account and model. */
   readonly projectAllows: (input: {
     readonly projectId: string;
+    readonly threadId: string;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
   }) => boolean;
@@ -222,6 +223,7 @@ export class DecisionReviews {
     if (
       !this.#dependencies.projectAllows({
         projectId: String(decision.projectId),
+        threadId: String(decision.threadId),
         providerInstanceId: chosen.providerInstanceId,
         modelId: chosen.modelId,
       })

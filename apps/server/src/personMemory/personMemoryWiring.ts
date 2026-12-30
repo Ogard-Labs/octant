@@ -1,5 +1,6 @@
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import type { ThreadModelRule } from "../threadModelRule";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
@@ -430,6 +431,8 @@ export function createPersonMemorySweep(input: {
   readonly resolveDriver: (providerInstanceId: ProviderInstanceId) => ProviderDriver | undefined;
   /** Why the account the person chose cannot be asked now; undefined when it can. */
   readonly accountUnavailable: (providerInstanceId: ProviderInstanceId) => string | undefined;
+  /** Why a thread's text may not go to a model. */
+  readonly modelRule: ThreadModelRule;
   readonly scratchRoot: string;
   readonly protectedSecretPath: (path: string) => boolean;
   /** The thread's and its Project's spend ceilings, asked before each call. */
@@ -583,19 +586,7 @@ export function createPersonMemorySweep(input: {
     sources: [textSource, folderSource, checkoutSource],
     namesProtectedPath: (text) => namesProtectedPath(text, input.protectedSecretPath),
     model: {
-      projectAllows: ({ projectId, model }) => {
-        if (projectId === undefined) return true;
-        const project = persistence.readProject(decodeProjectId(projectId));
-        // A memory Project keeps no provider rule; any other Project's rule judges
-        // the provider and model that would read its threads.
-        if (project === undefined || project.type === THREAD_ROUTE.text) return true;
-        const instance = persistence.readProviderInstance(model.providerInstanceId);
-        if (instance === undefined) return false;
-        const facts = persistence
-          .readProviderCatalog?.(model.providerInstanceId)
-          ?.models.find((candidate) => candidate.id === model.modelId);
-        return isProviderAllowedByProjectPolicy(project, instance, facts);
-      },
+      projectAllows: ({ threadId, model }) => input.modelRule(threadId, model) === undefined,
       admit: personMemorySpend({
         ...(input.spendCeiling === undefined ? {} : { spendCeiling: input.spendCeiling }),
         modelFacts: (model) =>

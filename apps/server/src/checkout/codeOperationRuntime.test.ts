@@ -49,6 +49,7 @@ import {
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
   linkSync,
@@ -2986,7 +2987,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      isProviderModelAllowed: () => false,
+      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -3011,7 +3012,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(providerConnection(queue)),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      assignmentModelRefusal: () => message,
+      modelRule: () => ({ rule: "assignment" as const, message }),
     });
     await expect(
       fixture.runtime.execute(windowId, {
@@ -18939,8 +18940,7 @@ function runtimeFixture(options: {
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
-  isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
-  assignmentModelRefusal?: (thread: ThreadWithCheckout) => string | undefined;
+  modelRule?: Parameters<typeof createCodeOperationRuntime>[0]["modelRule"];
   readProjectExtraFolders?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
@@ -19531,12 +19531,7 @@ function runtimeFixture(options: {
     ...(options.firstRunSessionAccounts === undefined
       ? {}
       : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
-    ...(options.assignmentModelRefusal === undefined
-      ? {}
-      : { assignmentModelRefusal: options.assignmentModelRefusal }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.compactionRunning === undefined
       ? {}
       : { compactionRunning: options.compactionRunning }),

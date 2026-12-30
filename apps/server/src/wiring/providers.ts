@@ -840,6 +840,7 @@ export type ProvidersDependencies = Pick<
     | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveHostStrict"
+    | "threadModelRule"
   > & {
     readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
     /** A connector app's thread reads, bound once the Canvas routes are built. */
@@ -2953,6 +2954,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // only run once a turn is under way.
     const nativeHarnessLeadFallback = new NativeHarnessLeadFallbackService({
       router: nativeHarnessRouter,
+      modelRule: deps.threadModelRule,
       sessions: nativeHarnessSessions,
       hostId: String(LOCAL_HOST_ID),
       // Building the driver is what registers its endpoint, so a fallback onto an

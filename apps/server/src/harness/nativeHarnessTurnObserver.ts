@@ -20,6 +20,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ThreadModelRule } from "../threadModelRule";
 import type { ContextHarnessService } from "../context/contextHarnessService";
 import { nativeHarnessGoalContext } from "./nativeHarnessGoal";
 import { harnessTodayInstruction, nativeHarnessInstructions } from "./nativeHarnessInstructions";
@@ -61,6 +62,11 @@ export interface NativeHarnessTurnScope {
 export interface NativeHarnessTurnObserverOptions {
   readonly sessions: NativeHarnessSessionStore;
   readonly router: Pick<NativeHarnessRouter, "resolve">;
+  /**
+   * Why the thread's text may not go to a model. Only the rule of a
+   * coordinator's Projects holds here. The advisor is chosen for the host.
+   */
+  readonly modelRule?: ThreadModelRule;
   readonly isHarnessProvider: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly resolveDriver: (providerInstanceId: ProviderInstanceId) => ProviderDriver | undefined;
   readonly hostId: string;
@@ -341,6 +347,9 @@ export class NativeHarnessTurnObserver {
   ): Promise<void> {
     const decision = this.#options.router.resolve({ job: "advisor", projectId: input.projectId });
     if (decision.kind === "unroutable") return;
+    if (this.#options.modelRule?.(input.threadId, decision.candidate)?.rule === "assignment") {
+      return;
+    }
     const driver = this.#options.resolveDriver(decision.candidate.providerInstanceId);
     if (driver === undefined) return;
     const digest = {

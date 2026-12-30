@@ -125,7 +125,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
    * list, so a host that has not attached the engine yet lists none.
    */
   readonly scriptedWorkflowQuestions?: PendingRequestSources["workflowQuestions"];
-} & Pick<FoundationsWiring, "isProjectPolicyTargetAllowed" | "readWindowReach"> &
+} & Pick<FoundationsWiring, "threadModelRule" | "readWindowReach"> &
   Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -190,7 +190,6 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     agentRunOrchestration,
     agentRunPersistence,
     decisionReviewModelPort,
-    isProjectPolicyTargetAllowed,
     baseRouteCheckoutThreadService,
     browserToolApprovalService,
     extensionToolApprovalService,
@@ -388,16 +387,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     ...decisionReviewModelPort,
     journal: persistence.journal,
     connection: persistence.connection,
-    // A Project that limits providers decides whether its decision may go to
-    // the reviewer's account, as it does for a child run's target.
-    projectAllows: ({ projectId, providerInstanceId, modelId }) => {
-      const project = persistence.readProject(decodeProjectId(projectId));
-      return (
-        project !== undefined &&
-        project.type !== THREAD_ROUTE.text &&
-        isProjectPolicyTargetAllowed(project, providerInstanceId, modelId)
-      );
-    },
+    // The reviewer's account reads the thread's own words, so it passes the
+    // rule a turn passes.
+    projectAllows: ({ threadId, providerInstanceId, modelId }) =>
+      deps.threadModelRule(threadId, { providerInstanceId, modelId }) === undefined,
     readOpen: (decision) => {
       if (attention.resolved(decisionKeyFor(decision))) return undefined;
       if (decision.mode === THREAD_ROUTE.folder) {

@@ -241,6 +241,7 @@ export function createThreadImageDescriptionHostPort(
     isAvailable: () =>
       (input.requireTextOnlyModel === true ? !input.readsImages : true) &&
       input.describer.available({
+        threadId: input.threadId,
         projectId: input.projectId,
         threadModel: input.threadModel,
       }).kind === "available",
