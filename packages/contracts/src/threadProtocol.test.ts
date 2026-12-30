@@ -123,8 +123,6 @@ describe("released thread protocol", () => {
     expect(THREAD_PROTOCOL).toMatchObject({
       waits: "/api/code-thread-waits",
       stopWait: "/api/code-thread-waits/stop",
-      ownerWakeRead: "/api/hub/owner/code-threads/wake/read",
-      ownerWakeChange: "/api/hub/owner/code-threads/wake/change",
       checkoutRequired: "not-a-code-thread",
     });
   });

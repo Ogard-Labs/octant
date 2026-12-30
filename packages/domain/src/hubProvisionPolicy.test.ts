@@ -1,11 +1,6 @@
 import { decodeHubOfferBody, HUB_OFFER_KINDS } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import {
-  allowedUpdateChannels,
-  decideAutoApply,
-  decideOfferAdmission,
-  settleProposals,
-} from "./hubProvisionPolicy";
+import { allowedUpdateChannels, decideAutoApply, decideOfferAdmission } from "./hubProvisionPolicy";
 
 const plugin = decodeHubOfferBody({
   kind: "plugin",
@@ -109,15 +104,5 @@ describe("applying on arrival", () => {
       false,
     );
     expect(decideAutoApply({ kind: "model-endpoint", autoApply: ["update-channel"] })).toBe(false);
-  });
-});
-
-describe("proposals that lapse", () => {
-  it("splits open from expired by the clock", () => {
-    const held = [{ expiresAtMs: 100 }, { expiresAtMs: 200 }];
-    expect(settleProposals(held, 150)).toEqual({
-      open: [{ expiresAtMs: 200 }],
-      expired: [{ expiresAtMs: 100 }],
-    });
   });
 });

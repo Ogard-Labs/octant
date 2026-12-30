@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeHubMembershipChangedPayload } from "./hubMembership";
-import {
-  decodeHubPushAnswer,
-  decodeHubPushCopy,
-  decodeHubPushGrantAnswer,
-  decodeHubPushHandoffV2,
-  decodeHubPushSwitchRequest,
-} from "./hubPush";
+import { decodeHubPushAnswer, decodeHubPushHandoffV2 } from "./hubPush";
 
 const handoff = {
   version: 2 as const,
@@ -60,13 +54,6 @@ describe("hub push wire shapes", () => {
     expect(() =>
       decodeHubPushAnswer({ status: "forwarded", outcome: "accepted", message: "text" }),
     ).toThrow();
-  });
-
-  it("decodes the grant answer, the standby's copy of the switch, and the person's switch", () => {
-    expect(decodeHubPushGrantAnswer({ status: "granted" }).status).toBe("granted");
-    expect(decodeHubPushCopy({ enabled: true }).enabled).toBe(true);
-    expect(decodeHubPushSwitchRequest({ enabled: false }).enabled).toBe(false);
-    expect(() => decodeHubPushSwitchRequest({})).toThrow();
   });
 
   it("journals a forward as a size and a reason word, with nothing that could carry content", () => {

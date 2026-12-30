@@ -3,7 +3,8 @@ import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { PushMessageV2, RemotePushPlatform, RemotePushToken } from "./remotePushNotifications";
 
 /**
- * The most a spoke may hand the hub for one notification. A v2 handoff holds a
+ * The most a computer (`spoke` in these names) may hand the linked computer that
+ * sends for it (`hub`) for one notification. A v2 handoff holds a
  * platform, a push token, and one checked push message (alert or live status),
  * well below this bound.
  */
@@ -82,27 +83,6 @@ export const HubPushReason = Schema.Literals([
 ]);
 export type HubPushReason = typeof HubPushReason.Type;
 
-/** What a spoke answers when the hub, or a standby, asks whether its grant ticks Push. */
-export const HubPushGrantAnswer = Schema.Struct({ status: Schema.Literal("granted") });
-export type HubPushGrantAnswer = typeof HubPushGrantAnswer.Type;
-export const decodeHubPushGrantAnswer = Schema.decodeUnknownSync(
-  HubPushGrantAnswer,
-  STRICT_DECODE_OPTIONS,
-);
-
-/** The hub tells a standby whether its push switch is on, so the standby sends only when it is. */
-export const HubPushCopy = Schema.Struct({ enabled: Schema.Boolean });
-export type HubPushCopy = typeof HubPushCopy.Type;
-export const decodeHubPushCopy = Schema.decodeUnknownSync(HubPushCopy, STRICT_DECODE_OPTIONS);
-
-/** The person turning the hub's push switch on or off in a window. */
-export const HubPushSwitchRequest = Schema.Struct({ enabled: Schema.Boolean });
-export type HubPushSwitchRequest = typeof HubPushSwitchRequest.Type;
-export const decodeHubPushSwitchRequest = Schema.decodeUnknownSync(
-  HubPushSwitchRequest,
-  STRICT_DECODE_OPTIONS,
-);
-
-/** How the last forward for one spoke ended, for Settings and `octant hub status`. */
+/** How the last forward for one spoke ended, for Settings. */
 export const HubPushResult = Schema.Literals(["forwarded", "refused", "failed"]);
 export type HubPushResult = typeof HubPushResult.Type;

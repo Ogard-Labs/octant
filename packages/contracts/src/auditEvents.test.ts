@@ -157,6 +157,11 @@ describe("audit contracts", () => {
       kind: "remote-device",
       deviceId: ids.device,
     });
+    // Written while owner devices existed; a journal still holds them.
+    expect(decodeAuditActingPrincipal({ kind: "owner-unlock", memberId: ids.device })).toEqual({
+      kind: "owner-unlock",
+      memberId: ids.device,
+    });
     expect(() => decodeAuditActingPrincipal({ kind: "local-user" })).toThrow();
   });
 });

@@ -1,4 +1,5 @@
-// Pure rules of hub-started sign-in: whether a spoke takes the hub's request to
+// Pure rules of asking a linked computer to sign in. The hub is the computer
+// that asks and the spoke the one asked: whether a spoke takes the hub's request to
 // sign in to a provider account, when a request lapses, and how many a requester
 // may send in an hour. A request is a question for the person on the spoke; none
 // of these rules starts a sign-in, and the hub learns only an outcome word.

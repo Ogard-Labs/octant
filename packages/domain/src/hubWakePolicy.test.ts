@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildWakeOnLanPacket,
-  decideWakeNudge,
-  normalizeHardwareAddress,
-  wakeIsDue,
-} from "./hubWakePolicy";
+import { buildWakeOnLanPacket, normalizeHardwareAddress, wakeIsDue } from "./hubWakePolicy";
 
 describe("hardware addresses", () => {
   it("accepts colon and dash forms in either case and writes one canonical form", () => {
@@ -41,35 +36,6 @@ describe("the magic packet", () => {
 
   it("is not built for text that is not an address", () => {
     expect(buildWakeOnLanPacket("not-an-address")).toBeUndefined();
-  });
-});
-
-describe("believing a nudge", () => {
-  const base = {
-    ownNextDueAtMs: 1_000_000,
-    occurrenceAtMs: 1_000_000,
-    nowMs: 990_000,
-    matchWindowMs: 60_000,
-    maxLeadMs: 600_000,
-  };
-
-  it("accepts the spoke's own next occurrence when it is near", () => {
-    expect(decideWakeNudge(base)).toEqual({ status: "accept" });
-    expect(decideWakeNudge({ ...base, occurrenceAtMs: 1_030_000 })).toEqual({ status: "accept" });
-  });
-
-  it("ignores an occurrence that is not the spoke's own next one", () => {
-    expect(decideWakeNudge({ ...base, occurrenceAtMs: 1_200_000 })).toEqual({
-      status: "ignore",
-      kind: "time-mismatch",
-    });
-  });
-
-  it("ignores a nudge that comes long before the occurrence", () => {
-    expect(decideWakeNudge({ ...base, nowMs: 100_000 })).toEqual({
-      status: "ignore",
-      kind: "too-early",
-    });
   });
 });
 

@@ -3,7 +3,6 @@ import { decodeAuditActingPrincipal } from "./auditEvents";
 import {
   decodeHubAndSpokesPrincipal,
   decodeHubGrant,
-  decodeNewMemberConfirmation,
   decodePeerGrant,
   decodeSignedHubRoster,
   encodeSignedHubRoster,
@@ -149,20 +148,5 @@ describe("hub and spokes contracts", () => {
         delegation: { ...peerGrant.delegation, fullAccess: { ...choice, projects: [] } },
       }),
     ).toThrow();
-  });
-
-  it("decodes a new-member confirmation and refuses one without a signature", () => {
-    const confirmation = {
-      spokeId: ids.laptop,
-      memberId: ids.phone,
-      identityKeyFingerprint: key,
-      confirmedBy: ids.hub,
-      unlockKeyFingerprint: key,
-      confirmedAt: at,
-      signature: "c2lnbmF0dXJl",
-    };
-    expect(decodeNewMemberConfirmation(confirmation).memberId).toBe(ids.phone);
-    expect(() => decodeNewMemberConfirmation({ ...confirmation, signature: "" })).toThrow();
-    expect(() => decodeNewMemberConfirmation({ ...confirmation, note: "ok" })).toThrow();
   });
 });

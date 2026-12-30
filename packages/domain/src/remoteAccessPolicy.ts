@@ -222,8 +222,7 @@ const REMOTE_OWN_ATTENTION_ACTIONS = new Set(["thread.read-position.move"]);
 /**
  * What only the host's own person does: at a local window, or on a device they
  * paired. The comments below say "stays on the host" of the sessions this list
- * still holds: a device the hub's roster introduced, an agent grant, and any
- * pairing that is not proved.
+ * still holds: an agent grant and any device whose pairing is not proved.
  */
 const LOCAL_HOST_ACTIONS = new Set([
   "desktop.enable-listener",
@@ -307,8 +306,7 @@ export function classifyRemoteAction(action: string): RemoteActionDecision {
  * is that person, and passes wherever a local window passes (maintainer
  * decisions, 2026-11-12 and 2026-11-22). `remote-device` is every other
  * authenticated device session (a device the person paired at a narrower
- * level, a device the hub's roster introduced, an agent grant, a principal
- * whose pairing is not proved) and stays held to the remote action catalogue.
+ * level, an agent grant, a device whose pairing is not proved) and stays held to the remote action catalogue.
  */
 export type PrincipalKind = "local-window" | "person-paired-device" | "remote-device";
 
@@ -523,22 +521,6 @@ export function retimeDeviceRegistration(input: {
   if (input.state !== "active" || input.now >= input.expiresAt) return { kind: "unchanged" };
   const expiresAt = deviceRegistrationDeadline(input);
   return expiresAt === input.expiresAt ? { kind: "unchanged" } : { kind: "retimed", expiresAt };
-}
-
-export function evaluateDeviceRegistration(input: {
-  readonly state: "active" | "revoked" | "expired";
-  readonly now: number;
-  readonly expiresAt: number;
-}):
-  | { readonly kind: "active" }
-  | { readonly kind: "expired"; readonly reason: "registration-expired" }
-  | { readonly kind: "rejected"; readonly reason: "revoked" | "already-expired" } {
-  if (input.state === "revoked") return { kind: "rejected", reason: "revoked" };
-  if (input.state === "expired") return { kind: "rejected", reason: "already-expired" };
-  if (!Number.isFinite(input.expiresAt) || input.now >= input.expiresAt) {
-    return { kind: "expired", reason: "registration-expired" };
-  }
-  return { kind: "active" };
 }
 
 export function evaluateSession(input: {

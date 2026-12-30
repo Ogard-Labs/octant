@@ -8,8 +8,6 @@ import {
   classifyRemoteListenerAddress,
   privateListenerAddresses,
   remoteListenerOrigin,
-  deviceRegistrationDeadline,
-  evaluateDeviceRegistration,
   NEVER_EXPIRES_AT_MS,
   retimeDeviceRegistration,
   evaluatePairingClaim,
@@ -449,35 +447,6 @@ describe("remote access policy", () => {
       kind: "rejected",
       reason: "invalid-label",
     });
-  });
-
-  it("expires a device at its registration deadline without inventing recovery", () => {
-    const createdAt = 1_000;
-    const expiresAt = deviceRegistrationDeadline({ createdAt, lifetime: "30-days" });
-    expect(expiresAt).toBe(createdAt + 30 * 24 * 60 * 60 * 1_000);
-    expect(evaluateDeviceRegistration({ state: "active", now: expiresAt - 1, expiresAt })).toEqual({
-      kind: "active",
-    });
-    expect(evaluateDeviceRegistration({ state: "active", now: expiresAt, expiresAt })).toEqual({
-      kind: "expired",
-      reason: "registration-expired",
-    });
-    expect(evaluateDeviceRegistration({ state: "revoked", now: createdAt + 1, expiresAt })).toEqual(
-      { kind: "rejected", reason: "revoked" },
-    );
-  });
-
-  it("keeps a never-expiring pairing current past every other length", () => {
-    const createdAt = 1_000;
-    const expiresAt = deviceRegistrationDeadline({ createdAt, lifetime: "never" });
-    expect(expiresAt).toBe(NEVER_EXPIRES_AT_MS);
-    expect(
-      evaluateDeviceRegistration({
-        state: "active",
-        now: createdAt + 50 * 365 * 24 * 60 * 60 * 1_000,
-        expiresAt,
-      }),
-    ).toEqual({ kind: "active" });
   });
 
   it("moves only a still-current registration when the length changes, from its pairing time", () => {

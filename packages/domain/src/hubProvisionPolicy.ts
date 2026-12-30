@@ -1,6 +1,7 @@
-// Pure rules of provisioning through the hub: whether a spoke takes an offer as
-// a proposal, which release channels it follows, which kinds may apply without
-// asking, and when a proposal lapses. An offer is data the spoke weighs; none
+// Pure rules of setup offers between two linked computers. `hub` in these names
+// is the computer that offers and `spoke` the one that decides: whether it takes an offer as
+// a proposal, which release channels it follows, and which kinds may apply without
+// asking. An offer is data the spoke weighs; none
 // of these rules lets one install, trust, enable, or widen anything.
 
 import {
@@ -85,15 +86,4 @@ export function decideAutoApply(input: {
   readonly autoApply: ReadonlyArray<HubAutoApplyKind>;
 }): boolean {
   return isAutoApplyKind(input.kind) && input.autoApply.includes(input.kind);
-}
-
-/** Splits proposals into those still open and those that lapsed. */
-export function settleProposals<T extends { readonly expiresAtMs: number }>(
-  proposals: ReadonlyArray<T>,
-  nowMs: number,
-): { readonly open: ReadonlyArray<T>; readonly expired: ReadonlyArray<T> } {
-  return {
-    open: proposals.filter((proposal) => proposal.expiresAtMs > nowMs),
-    expired: proposals.filter((proposal) => proposal.expiresAtMs <= nowMs),
-  };
 }
