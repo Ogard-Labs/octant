@@ -27,7 +27,7 @@ import {
 } from "@octant/contracts/code-operations";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
-import { threadFailureWords } from "@octant/contracts/thread-responses";
+import { CheckoutThreadClientFailure } from "./checkoutThreadClientFailure";
 import type {
   CodeProviderFileReviewRead,
   CodeProviderFileReviewDecisionRequest,
@@ -523,18 +523,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   ): AsyncIterable<CodeOperationStreamFrame>;
 }
 
-export class CheckoutThreadClientFailure extends Error {
-  readonly category: CheckoutThreadFailure["category"];
-  /** The HTTP status when the host answered one the client reads as more than a category. */
-  readonly status: number | undefined;
-
-  constructor(failure: CheckoutThreadFailure, status?: number) {
-    super(threadFailureWords(failure.message));
-    this.name = "CheckoutThreadClientFailure";
-    this.category = failure.category;
-    this.status = status;
-  }
-}
+export { CheckoutThreadClientFailure };
 
 export class CheckoutThreadClientSnapshotRequiredError extends Error {
   readonly code = "snapshot-required";

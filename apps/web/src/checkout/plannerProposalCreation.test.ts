@@ -4,6 +4,7 @@ import {
   type CheckoutPlannerThreadCreation,
   type CodePlannerView,
 } from "@octant/contracts";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { describe, expect, it, vi } from "vitest";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import { createPlannerProposalTask } from "./plannerProposalCreation";
@@ -85,6 +86,63 @@ describe("creating the task a person approved from a planner proposal", () => {
       expect(outcome).toMatchObject({ status: "unconfirmed" });
       expect(readPlannerAttempt(review, storage).status).toBe(expected);
     }
+  });
+
+  it.each([
+    [400, "none"],
+    [401, "none"],
+    [403, "none"],
+    [500, "blocked"],
+    [503, "blocked"],
+  ])("answers a host that turned the approval away with %i", async (status, expected) => {
+    const storage = attemptStorage();
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: async () => {
+          throw new CheckoutThreadClientFailure(
+            { category: "unauthorized", message: "This window can't decide here." },
+            status,
+          );
+        },
+        thread: async () => {
+          throw new Error("No such thread.");
+        },
+      },
+      review,
+      creation,
+      storage,
+    );
+    expect(readPlannerAttempt(review, storage).status).toBe(expected);
+    if (expected === "none")
+      expect(outcome).toEqual({
+        status: "unconfirmed",
+        message: "This window can't decide here. This approval made no worker.",
+      });
+    else expect(outcome).toMatchObject({ message: expect.stringContaining("reply was lost") });
+  });
+
+  it("offers no new decision on a proposal another window already approved", async () => {
+    const storage = attemptStorage();
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: async () => ({
+          status: "refused" as const,
+          reason: "proposal-not-pending" as const,
+          message: "This proposal was already decided.",
+          nothingMade: true as const,
+        }),
+        thread: async () => {
+          throw new Error("No such thread.");
+        },
+      },
+      review,
+      creation,
+      storage,
+    );
+    expect(outcome).toEqual({
+      status: "unconfirmed",
+      message: "This proposal was already decided. This approval made no worker.",
+    });
   });
 
   it("releases a retained identity only after a newer authoritative noncreation result for explicit retry", async () => {

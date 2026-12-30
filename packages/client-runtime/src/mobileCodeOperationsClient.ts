@@ -42,6 +42,7 @@ import {
   type TerminalBrowserGrantRefusalReason,
 } from "@octant/contracts";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
+import { CheckoutThreadClientFailure } from "./checkoutThreadClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { fetchMobileCheckoutSettings } from "./mobileHostSettings";
 import { iterateNdjsonLineBatches } from "./ndjsonStream";
@@ -155,16 +156,23 @@ export function mobileCoordinatorProposalPort(
         decodeHostAnswer(CheckoutThreadCommandResult),
         "The host could not prepare the worker.",
       ),
-    executePlannerProposal: async (command) =>
-      decodeJson(
-        await transport.authenticatedFetch({
-          method: "POST",
-          path: "/api/code/planner/proposals/commands",
-          body: serializeThreadCommand(command),
-        }),
-        decodeHostAnswer(CodePlannerProposalOutcome),
-        "The proposal decision could not reach the host.",
-      ),
+    executePlannerProposal: async (command) => {
+      const response = await transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/code/planner/proposals/commands",
+        body: serializeThreadCommand(command),
+      });
+      const said = "The proposal decision could not reach the host.";
+      if (response.ok)
+        return decodeJson(response, decodeHostAnswer(CodePlannerProposalOutcome), said);
+      let failure: CheckoutThreadFailure;
+      try {
+        failure = decodeHostAnswer(CheckoutThreadFailure)(await response.json());
+      } catch {
+        throw new MobileInboxFailure(response.status === 403 ? "rejected" : "unavailable", said);
+      }
+      throw new CheckoutThreadClientFailure(failure, response.status);
+    },
     putEvidence: async (threadId, text) =>
       decodeJson(
         await transport.authenticatedFetch({

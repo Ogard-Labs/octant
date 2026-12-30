@@ -345,9 +345,23 @@ export class CodePlannerService {
           proposal.status === "pending" && proposal.fromCoordinator === true
             ? this.#approvalBlocked?.(proposal)
             : undefined;
-        return blocked === undefined ? entry : { ...entry, approvalBlocked: blocked };
+        return {
+          ...entry,
+          ...(blocked === undefined ? {} : { approvalBlocked: blocked }),
+          ...(this.#hostPlaces(proposal) ? { placedByHost: true as const } : {}),
+        };
       }),
     });
+  }
+
+  /** Whether undecided work goes to another Project than its coordinator's, where the host places it. */
+  #hostPlaces(proposal: CodePlannerWorkProposal): boolean {
+    return (
+      proposal.fromCoordinator === true &&
+      (proposal.status === "pending" || proposal.status === "queued") &&
+      String(this.#persistence.readThreadWithCheckout(proposal.plannerThreadId)?.projectId) !==
+        String(proposal.projectId)
+    );
   }
 
   /**
@@ -1207,7 +1221,9 @@ export class CodePlannerService {
           message: "The proposal changed while the thread was being created.",
         };
       }
-      throw error;
+      // A client reads a refused request as one that wrote nothing. This one
+      // had an approval on record, so its answer says the outcome is unknown.
+      throw admittedVersion === undefined ? error : this.#unavailable();
     } finally {
       this.#creating.delete(key);
       if (approved?.status === "ok") approved.done?.();
@@ -1594,6 +1610,8 @@ export class CodePlannerService {
         message: "This proposal is already creating its thread.",
       };
     }
+    // Work on hold keeps the reason it was held for.
+    if (proposal.held !== undefined) return { status: "updated", proposal };
     const held: CodePlannerWorkProposal = {
       ...proposal,
       held: {

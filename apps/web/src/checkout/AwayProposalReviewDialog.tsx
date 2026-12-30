@@ -26,8 +26,8 @@ export function AwayProposalReviewDialog(props: {
   readonly reviewed: CoordinatorProposalEntry;
   readonly coordinator: ThreadWithCheckout | undefined;
   readonly projectName: string;
-  /** Another decision is under way, or the window's view is not current. */
-  readonly disabled: boolean;
+  /** Why the window can decide nothing now: another decision runs, or its list is old. */
+  readonly waitingFor: string | undefined;
   readonly unresolved: boolean;
   readonly onApprove: (entry: CoordinatorProposalEntry) => void;
   readonly onClose: () => void;
@@ -47,7 +47,7 @@ export function AwayProposalReviewDialog(props: {
         ? "An earlier approval is unresolved. Inspect its thread first."
         : coordinator === undefined
           ? "The coordinator's thread is not in this window's list."
-          : coordinatorProposalApprovalBlock(entry);
+          : (coordinatorProposalApprovalBlock(entry) ?? props.waitingFor);
   return (
     <OctantDialog
       className="code-project-planner__review"
@@ -81,7 +81,7 @@ export function AwayProposalReviewDialog(props: {
         </OctantButton>
         <OctantButton
           {...(held === undefined ? {} : { "aria-describedby": reasonId })}
-          disabled={held !== undefined || props.disabled}
+          disabled={held !== undefined}
           onClick={() => {
             if (entry === undefined) return;
             props.onApprove(entry);

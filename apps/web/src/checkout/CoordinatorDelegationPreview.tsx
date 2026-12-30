@@ -299,11 +299,11 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   const coordinatorLevel = props.coordinatorThread?.executionPolicy ?? "approval-gated";
   const homeId = props.coordinatorThread?.projectId;
   const destinationOf = useCallback(
-    (proposal: CodePlannerWorkProposal) =>
+    (entry: CoordinatorProposalEntry) =>
       proposalDestination(
-        proposal,
+        entry,
         {
-          projectId: homeId ?? proposal.projectId,
+          projectId: homeId ?? entry.proposal.projectId,
           projectName: props.projectName,
           accessLimit: props.projectAccessLimit,
         },
@@ -317,7 +317,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     return proposals.map((entry) => {
       const id = String(entry.proposal.id);
       const options = entry.proposal.workerOptions;
-      const destination = destinationOf(entry.proposal);
+      const destination = destinationOf(entry);
       const draftIssue = draftIssues[id];
       const providerInstanceId =
         options?.providerInstanceId ?? props.coordinatorThread?.providerInstanceId;
@@ -577,7 +577,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(entry.proposal.workerOptions),
-      projectAccessLimit: destinationOf(entry.proposal).accessLimit,
+      projectAccessLimit: destinationOf(entry).accessLimit,
     });
     if (!localValidation.valid) {
       setDraftIssues((current) => ({
@@ -640,17 +640,21 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     if (props.client.executePlannerProposal === undefined || holdable.length === 0) return;
     const executePlannerProposal = props.client.executePlannerProposal;
     const holdNext = !allHeld;
+    // One already on hold keeps the reason it is held for.
+    const changing = holdNext
+      ? holdable.filter((entry) => entry.proposal.held === undefined)
+      : holdable;
     props.onDecide(async () => {
       const outcome = await setCoordinatorProposalBatchHold({
         port: { executePlannerProposal },
-        entries: holdable,
+        entries: changing,
         held: holdNext,
       });
       props.onRefreshGraph?.();
       if (outcome.failure !== undefined) {
         return {
           status: "refused",
-          message: `${holdNext ? "Held" : "Resumed"} ${String(outcome.updated)} of ${String(holdable.length)}: ${outcome.failure}`,
+          message: `${holdNext ? "Held" : "Resumed"} ${String(outcome.updated)} of ${String(changing.length)}: ${outcome.failure}`,
         };
       }
       return {
@@ -970,6 +974,12 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                               )}
                             </div>
                           ) : null}
+
+                          {entry.proposal.held?.reason === undefined ? null : (
+                            <p className="delegation-preview__meta">
+                              {`On hold. ${entry.proposal.held.reason}`}
+                            </p>
+                          )}
 
                           {item.blockedReason === undefined ? null : (
                             <p className="delegation-preview__error" role="status">
@@ -1366,7 +1376,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
 export function hasBlockedOrHeldProposal(
   proposals: ReadonlyArray<CoordinatorProposalEntry>,
   coordinatorLevel: ProviderExecutionPolicy,
-  accessLimitOf: (proposal: CodePlannerWorkProposal) => ProjectAccessLimit | undefined,
+  accessLimitOf: (entry: CoordinatorProposalEntry) => ProjectAccessLimit | undefined,
 ): boolean {
   return proposals.some((entry) => {
     if (entry.proposal.held !== undefined || entry.approvalBlocked !== undefined) return true;
@@ -1377,7 +1387,7 @@ export function hasBlockedOrHeldProposal(
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(options),
-      projectAccessLimit: accessLimitOf(entry.proposal),
+      projectAccessLimit: accessLimitOf(entry),
     });
     return !validation.valid;
   });

@@ -647,6 +647,36 @@ describe("a proposal for work in another Project", () => {
       }
     });
 
+    it("says in both Projects' lists that the host places it, and not for work at home", async () => {
+      const h = host();
+      const away = await propose(h);
+      const home = await propose(h, { projectId: HOME });
+      const placed = (projectId: string) =>
+        h
+          .planner()
+          .readView(windowId, projectId)
+          .proposals.map(({ proposal, placedByHost }) => [String(proposal.id), placedByHost]);
+      expect(placed(AWAY)).toEqual([[away, true]]);
+      expect(Object.fromEntries(placed(HOME))).toEqual({ [away]: true, [home]: undefined });
+      await decideAs(h, away, "decline-planner-work-proposal");
+      expect(placed(AWAY)).toEqual([[away, undefined]]);
+    });
+
+    it("keeps the reason of work on hold when a client holds it again", async () => {
+      const h = host();
+      const id = await propose(h);
+      await decideAs(h, id, "hold-planner-work-proposal", undefined, { reason: "Wait for Ada." });
+      const before = entryOf(h, id);
+      const again = await decideAs(h, id, "hold-planner-work-proposal", undefined, {
+        reason: "Held from the preview.",
+      });
+      expect(again).toMatchObject({
+        status: "updated",
+        proposal: { held: { reason: "Wait for Ada." } },
+      });
+      expect(entryOf(h, id)).toEqual(before);
+    });
+
     it("lists nothing of another coordinator or of a window without that Project", async () => {
       const h = host();
       await propose(h);

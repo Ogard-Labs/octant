@@ -390,20 +390,23 @@ export function readOpenCodePlannerProposalsElsewhere(
   );
 }
 
-/** Every thread that proposed work as a coordinator nobody has decided for good yet. */
+/**
+ * Every thread that proposed work as a coordinator nobody has decided for good
+ * yet, each once. The read answers a thread once for each status, because
+ * naming the status keeps it a plain search of the index with nothing to sort.
+ */
 export function readOpenCoordinatorProposerIds(
   connection: SqliteConnection,
 ): ReadonlyArray<string> {
-  return (
-    connection
-      .prepare(
-        `SELECT DISTINCT json_extract(proposal_json, '$.plannerThreadId') AS thread_id
-         FROM checkout_planner_proposal_projection
-         WHERE status IN ('pending', 'queued')
-           AND json_extract(proposal_json, '$.fromCoordinator') = 1`,
-      )
-      .all() as ReadonlyArray<{ readonly thread_id: string }>
-  ).map((row) => row.thread_id);
+  const rows = connection
+    .prepare(
+      `SELECT DISTINCT status, json_extract(proposal_json, '$.plannerThreadId') AS thread_id
+       FROM checkout_planner_proposal_projection
+       WHERE status IN ('pending', 'queued')
+         AND json_extract(proposal_json, '$.fromCoordinator') = 1`,
+    )
+    .all() as ReadonlyArray<{ readonly thread_id: string }>;
+  return [...new Set(rows.map((row) => row.thread_id))];
 }
 
 /** Every proposal, in any Project, whose approval is on record as making its worker. */

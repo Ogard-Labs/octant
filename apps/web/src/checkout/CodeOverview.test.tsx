@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeBoardCard, CodeBoardView, ProjectSummary } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,7 +11,8 @@ import { AwayProposalReviewDialog } from "./AwayProposalReviewDialog";
 import { CodeOverview } from "./CodeOverview";
 import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
 import { reservePlannerAttempt, finishPlannerAttempt } from "./plannerProposalAttempt";
-import type { PlannerProposalReview } from "./plannerProposalCreation";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
+import { createPlannerProposalTask, type PlannerProposalReview } from "./plannerProposalCreation";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 describe("CodeOverview", () => {
@@ -1593,13 +1595,142 @@ describe("CoordinatorProposalCards", () => {
       },
     );
 
+    it.each([
+      ["the card", 403, "1 remaining: This window can't decide here."],
+      ["the overview", 403, "1 remaining: This window can't decide here."],
+      ["the card", 500, /^The decision reply was lost\./u],
+    ] as const)(
+      "says the host's reason from %s after a %i, and lets the person decide again",
+      async (from, status, said) => {
+        const h = approving("sent");
+        h.executePlannerProposal.mockRejectedValue(
+          new CheckoutThreadClientFailure(
+            { category: "unauthorized", message: "This window can't decide here." },
+            status,
+          ),
+        );
+        if (from === "the card") cards(h.value);
+        else overview(h.value);
+        const review = await screen.findByRole("button", { name: "Review and approve" });
+        await waitFor(() => expect(review).toBeEnabled());
+        fireEvent.click(review);
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Approve and start" }));
+        expect(await screen.findByText(said)).toBeInTheDocument();
+        if (status === 403)
+          await waitFor(() =>
+            expect(screen.getByRole("button", { name: /^Decline( proposal)?$/u })).toBeEnabled(),
+          );
+      },
+    );
+
+    it("unlocks a card at home once the host turned its approval away", async () => {
+      const entry = proposal("01", {});
+      const value = coordinatorController([entry]);
+      let asked = 0;
+      const attempt = async (status: number) => {
+        const { bootstrap } = value;
+        const thread = {
+          ...bootstrap?.threads[0],
+          id: otherCoordinator,
+          projectId: entry.proposal.projectId,
+        };
+        await createPlannerProposalTask(
+          {
+            executePlannerProposal: async () => {
+              asked += 1;
+              throw new CheckoutThreadClientFailure(
+                { category: "unauthorized", message: "Not here." },
+                status,
+              );
+            },
+            thread: async () => {
+              throw new Error("No such thread.");
+            },
+          },
+          entry as unknown as PlannerProposalReview,
+          { kind: THREAD_COMMAND.checkout.create, thread } as never,
+        );
+        const drawn = cards(value, { onCreateThread: vi.fn() });
+        const review = await screen.findByRole("button", { name: "Review and approve" });
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Decline" }).hasAttribute("disabled")).toBe(
+            status !== 403,
+          ),
+        );
+        expect(review.hasAttribute("disabled")).toBe(status !== 403);
+        drawn.unmount();
+      };
+      await attempt(403);
+      await attempt(500);
+      expect(asked).toBe(2);
+      sessionStorage.clear();
+    });
+
+    it("reviews work the host places as proposed, also from its own Project's list", async () => {
+      const entry = away({ projectId: ids.project }, { placedByHost: true });
+      const h = approving("sent", entry);
+      overview(h.value);
+      const review = await screen.findByRole("button", { name: "Review and approve" });
+      // The ordinary creation review needs a window that can create; this does not.
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent("Project: Octant");
+      expect(dialog).toHaveTextContent("Base: trunk");
+      expect(within(dialog).queryByRole("textbox")).toBeNull();
+      expect(within(dialog).getByRole("button", { name: "Approve and start" })).toBeEnabled();
+    });
+
+    it("takes a held proposal off hold from the Project overview", async () => {
+      const value = coordinatorController([
+        away({ held: { heldAt: "2026-11-10T00:00:00.000Z", reason: "The disk is full." } }),
+      ]);
+      value.decline.mockResolvedValue({ status: "updated", proposal: away().proposal } as never);
+      overview(value);
+      const resume = await screen.findByRole("button", { name: "Resume" });
+      expect(
+        screen.getByText("On hold. The disk is full. Resume it before you approve it."),
+      ).toBeVisible();
+      await waitFor(() => expect(resume).toBeEnabled());
+      fireEvent.click(resume);
+      await waitFor(() =>
+        expect(value.decline).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ kind: "resume-planner-work-proposal", expectedVersion: 2 }),
+        ),
+      );
+      expect(await screen.findByText("Resumed Worker 01.")).toBeVisible();
+    });
+
+    it("says why the review can't approve while the window waits", () => {
+      const reviewed = away() as unknown as PlannerProposalReview;
+      render(
+        <AwayProposalReviewDialog
+          coordinator={controller().bootstrap?.threads[0]}
+          entry={reviewed}
+          heading="Review the proposed worker"
+          onApprove={vi.fn()}
+          onClose={vi.fn()}
+          projectName="Website"
+          reviewed={reviewed}
+          unresolved={false}
+          waitingFor="Another decision is being recorded. Wait for it to finish."
+        />,
+      );
+      const approve = screen.getByRole("button", { name: "Approve and start" });
+      expect(approve).toBeDisabled();
+      expect(approve).toHaveAccessibleDescription(
+        "Another decision is being recorded. Wait for it to finish.",
+      );
+    });
+
     it("keeps the approval back when the proposal changed after the person opened it", () => {
       const reviewed = away() as unknown as PlannerProposalReview;
       const onApprove = vi.fn();
       const dialog = (entry: PlannerProposalReview | undefined) => (
         <AwayProposalReviewDialog
           coordinator={controller().bootstrap?.threads[0]}
-          disabled={false}
+          waitingFor={undefined}
           entry={entry}
           heading="Review the proposed worker"
           onApprove={onApprove}
@@ -1636,7 +1767,7 @@ describe("CoordinatorProposalCards", () => {
       const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
       expect(within(card).getByText(endedWords)).toBeVisible();
       expect(within(card).getByText(/Works in Website/u)).toBeVisible();
-      expect(within(card).getByRole("button", { name: "Review and approve" })).toBeDisabled();
+      expect(within(card).queryByRole("button", { name: "Review and approve" })).toBeNull();
       expect(screen.queryByRole("region", { name: /Delegation preview/iu })).toBeNull();
       expect(readCoordinatorGraph).not.toHaveBeenCalled();
       const decline = within(card).getByRole("button", { name: "Decline" });
@@ -1645,12 +1776,36 @@ describe("CoordinatorProposalCards", () => {
       await waitFor(() => expect(value.decline).toHaveBeenCalledTimes(1));
     });
 
+    it("offers only Decline on a stopped coordinator's cards from the first paint", async () => {
+      cards(
+        coordinatorController([
+          away({
+            held: { heldAt: "2026-11-10T00:00:00.000Z" },
+            workerOptions: {
+              executionPolicy: "approval-gated",
+              choice: { role: "hard", rank: "first" },
+            },
+          }),
+        ]),
+        { coordinates: false },
+      );
+      const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
+      expect(
+        within(card)
+          .getAllByRole("button")
+          .map(({ textContent }) => textContent),
+      ).toEqual(["Decline"]);
+      expect(card).toHaveTextContent(
+        "This thread is no longer a coordinator. The worker can't be approved now, only declined.",
+      );
+    });
+
     it("lets the person take a held proposal off hold from its card", async () => {
       const value = coordinatorController([
         away({ held: { heldAt: "2026-11-10T00:00:00.000Z", reason: "The disk is full." } }),
       ]);
       value.decline.mockResolvedValue({ status: "updated", proposal: away().proposal } as never);
-      cards(value, { coordinates: false });
+      cards(value);
       const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
       expect(card).toHaveTextContent("On hold. The disk is full. Resume it before you approve it.");
       expect(within(card).getByRole("button", { name: "Review and approve" })).toBeDisabled();

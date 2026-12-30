@@ -4,6 +4,7 @@ import type {
   ProjectId,
   ProviderExecutionPolicy,
 } from "@octant/contracts";
+import { plannerDecisionRefusal } from "@octant/client-runtime/planner-decision-refusal";
 import { useEffect, useRef, useState } from "react";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
@@ -177,9 +178,11 @@ export function usePlannerState(props: {
                 decidedAmong: new Set(openProposalIds(view)),
               },
         );
-      } catch {
+      } catch (error) {
         setNotice({
-          text: "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
+          text:
+            plannerDecisionRefusal(error) ??
+            "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
         });
       } finally {
         inFlight.current = false;
@@ -221,8 +224,8 @@ interface PlannerReviewDialogProps extends PlannerReviewProps {
 /** The review of one proposal, in the coordinator's own Project or for another one. */
 export function PlannerProposalReviewDialog(props: PlannerReviewDialogProps) {
   const { planner, review } = props;
-  const { away, name } = proposalDestination(review.proposal, props, props.projects);
-  if (!away) return <HomeProposalReviewDialog {...props} />;
+  const { asProposed, name } = proposalDestination(review, props, props.projects);
+  if (!asProposed) return <HomeProposalReviewDialog {...props} />;
   const entry = planner.view?.proposals.find(
     ({ proposal }) =>
       String(proposal.id) === String(review.proposal.id) && proposal.status === "pending",
@@ -232,7 +235,13 @@ export function PlannerProposalReviewDialog(props: PlannerReviewDialogProps) {
       coordinator={props.controller.bootstrap?.threads.find(
         ({ id }) => String(id) === String(review.proposal.plannerThreadId),
       )}
-      disabled={!planner.current || planner.busy || props.creating === true}
+      waitingFor={
+        !planner.current
+          ? "Refresh the proposals first. This window's list may be out of date."
+          : planner.busy || props.creating === true
+            ? "Another decision is being recorded. Wait for it to finish."
+            : undefined
+      }
       entry={entry}
       heading={props.heading}
       onApprove={props.onApproveAsProposed}

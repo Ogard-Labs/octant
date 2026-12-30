@@ -35,6 +35,7 @@
     "./rewind-files": "./src/rewindFiles.ts",
     "./checkout-thread-client": "./src/checkoutThreadClient.ts",
     "./coordinator-proposal-approval": "./src/coordinatorProposalApproval.ts",
+    "./planner-decision-refusal": "./src/plannerDecisionRefusal.ts",
     "./taken-branch-names": "./src/takenBranchNames.ts",
     "./work-mutation-client": "./src/workMutationClient.ts",
     "./work-file-listing-client": "./src/workFileListingClient.ts",

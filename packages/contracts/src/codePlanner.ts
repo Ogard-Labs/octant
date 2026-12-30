@@ -421,6 +421,12 @@ export const CodePlannerView = Schema.Struct({
       approvalBlocked: Schema.optional(
         Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
       ),
+      /**
+       * The work goes to another Project than its coordinator's, so the host
+       * takes the checkout, base branch and remote from that Project. The person
+       * approves it as proposed, in whichever Project's list it stands.
+       */
+      placedByHost: Schema.optional(Schema.Literal(true)),
     }),
   ),
 });

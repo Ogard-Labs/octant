@@ -484,6 +484,21 @@ describe("a proposal for another Project on the phone", () => {
     expect(container.textContent).toContain("Works in another Project · Base: trunk");
   });
 
+  it.each([
+    [403, "This phone can't decide here."],
+    [500, "The decision reply was lost. Refresh before deciding again."],
+  ])("says what a %i answer means and keeps the button", async (status, said) => {
+    const host = pairedHost("running", {
+      pending: away(),
+      answer: { category: "unauthorized", message: "This phone can't decide here." },
+      status,
+    });
+    const container = await renderPanel(host.transport, true, undefined, nameOf);
+    await approve(container);
+    expect(container.textContent).toContain(said);
+    expect(button(container, "Approve and start")?.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("says why a held one cannot be approved, and takes it off hold", async () => {
     const host = pairedHost("running", {
       pending: away(HELD),
@@ -547,6 +562,7 @@ function pairedHost(
     readonly firstMessage?: "sent" | "not-sent";
     /** What the host answers a decision that creates nothing. */
     readonly answer?: Record<string, unknown>;
+    readonly status?: number;
   } = {},
 ) {
   const pending = options.pending ?? PENDING;
@@ -577,7 +593,8 @@ function pairedHost(
           proposals: created === undefined ? [pending] : [],
         });
       if (request.path === "/api/code/planner/proposals/commands") {
-        if (options.answer !== undefined) return Response.json(options.answer);
+        if (options.answer !== undefined)
+          return Response.json(options.answer, { status: options.status ?? 200 });
         created = {
           ...coordinator,
           id: body.creation.threadId,

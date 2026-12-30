@@ -8,6 +8,7 @@ import type {
   ThreadWithCheckout,
   ThreadId,
 } from "@octant/contracts";
+import { plannerDecisionRefusal } from "@octant/client-runtime/planner-decision-refusal";
 import {
   finishPlannerAttempt,
   plannerAttemptStorage,
@@ -127,7 +128,7 @@ export async function createPlannerProposalTask(
         finishPlannerAttempt(review, storage);
         return {
           status: "unconfirmed",
-          message: `${result.message} No worker was made. You can still approve or decline this proposal.`,
+          message: `${result.message} This approval made no worker.`,
         };
       }
       if (result.status === "refused" && result.reason === "creation-not-started")
@@ -139,7 +140,12 @@ export async function createPlannerProposalTask(
         result.status === "refused"
           ? result.message
           : "This computer did not confirm thread creation.";
-    } catch {
+    } catch (error) {
+      const refused = plannerDecisionRefusal(error);
+      if (refused !== undefined) {
+        finishPlannerAttempt(review, storage);
+        return { status: "unconfirmed", message: `${refused} This approval made no worker.` };
+      }
       message = "The approval reply was lost. The thread may already have been created.";
     }
   // Creation can precede a concurrent-decline refusal. This read never creates

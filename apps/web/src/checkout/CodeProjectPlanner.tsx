@@ -2,7 +2,9 @@ import type { CodePlannerCommand, ProjectId } from "@octant/contracts";
 import {
   coordinatorProposalApprovalBlock,
   coordinatorProposalPlaceFacts,
+  coordinatorProposalResumable,
   declineCoordinatorProposalBatch,
+  resumeCoordinatorProposal,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useState } from "react";
 import { onFirstPress } from "../ui/base/AskAnswer";
@@ -217,7 +219,7 @@ export function CodeProjectPlannerSection({
         {proposals.map((entry) => {
           const attempt = readPlannerAttempt(entry);
           const destination = proposalDestination(
-            entry.proposal,
+            entry,
             { projectId: props.projectId, projectName: props.projectName },
             props.projects,
           );
@@ -309,7 +311,7 @@ export function CodeProjectPlannerSection({
                         disabled ||
                         blocked !== undefined ||
                         attempt.status !== "none" ||
-                        (!destination.away && props.onCreateThread === undefined) ||
+                        (!destination.asProposed && props.onCreateThread === undefined) ||
                         client.executePlannerProposal === undefined
                       }
                       onClick={() => setReview(entry)}
@@ -317,6 +319,34 @@ export function CodeProjectPlannerSection({
                       Review and approve
                     </OctantButton>
                   )}
+                  {client.executePlannerProposal !== undefined &&
+                  coordinatorProposalResumable(entry) ? (
+                    <OctantButton
+                      type="button"
+                      variant="ghost"
+                      disabled={disabled}
+                      onClick={onFirstPress(
+                        () =>
+                          void mutate(async () => {
+                            const { executePlannerProposal } = client;
+                            if (executePlannerProposal === undefined)
+                              return {
+                                status: "refused",
+                                message: "Proposal decisions are unavailable.",
+                              };
+                            const outcome = await resumeCoordinatorProposal({
+                              port: { executePlannerProposal },
+                              entry,
+                            });
+                            return outcome.status === "refused"
+                              ? outcome
+                              : { status: "updated", message: `Resumed ${entry.proposal.title}.` };
+                          }),
+                      )}
+                    >
+                      Resume
+                    </OctantButton>
+                  ) : null}
                   {coordinator !== undefined &&
                   blocked !== undefined &&
                   entry.approvalBlocked === undefined ? (

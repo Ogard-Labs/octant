@@ -229,6 +229,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".code-project-planner__review",
   },
   { id: "coordinator-away-proposal-held", narrow: true },
+  // The plan of two proposed workers, where the one on hold keeps its reason.
+  { id: "coordinator-away-plan-held", narrow: true },
   { id: "coordinator-left-proposal", narrow: true },
   // The same proposals in the Project overview, and workers named by their Project.
   {

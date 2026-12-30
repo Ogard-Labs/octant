@@ -505,6 +505,32 @@ describe("CoordinatorDelegationPreview", () => {
       ).toHaveLength(3);
     });
 
+    // Holding the rest leaves the one already on hold with the reason it had.
+    proposalCommands.length = 0;
+    rerender(
+      <CoordinatorDelegationPreview
+        client={client}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        defaultOpen
+        disabled={false}
+        graphSnapshot={makeSnapshot()}
+        onBatchNotStarted={vi.fn()}
+        onDecide={(action) => void action()}
+        onOpenThread={vi.fn()}
+        projectName="Release 2.0"
+        projectRoot="/repo"
+        proposals={release2Proposals({
+          site: { held: { heldAt: NOW, reason: "The branch name is taken." } },
+        })}
+        providerGroups={providerGroups}
+        threads={[coordinatorThread, buildWorker]}
+      />,
+    );
+    expect(screen.getByText("On hold. The branch name is taken.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hold plan for review" }));
+    await waitFor(() => expect(proposalCommands).toHaveLength(2));
+
     // Approving starts the 2 parallel assignments and queues the 1 dependent review.
     rerender(
       <CoordinatorDelegationPreview

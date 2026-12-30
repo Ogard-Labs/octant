@@ -1,6 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeCodePlannerView, decodeThreadWithCheckout } from "@octant/contracts";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 
@@ -549,6 +550,24 @@ describe("a coordinator's proposals on a paired browser", () => {
       );
       expect(host.putEvidence).toHaveBeenCalledTimes(times);
       expect(host.executeOperation).toHaveBeenCalledTimes(times);
+    });
+
+    it.each([
+      [403, "This browser can't decide here."],
+      [500, "The decision reply was lost. Refresh before deciding again."],
+    ])("says what a %i answer means and keeps the buttons", async (status, said) => {
+      shown([away()], () => {
+        throw new CheckoutThreadClientFailure(
+          { category: "unauthorized", message: "This browser can't decide here." },
+          status,
+        );
+      });
+      const card = await cardOf("01");
+      for (const name of ["Approve and start", "Decline"]) {
+        fireEvent.click(within(card).getByRole("button", { name }));
+        expect(await screen.findByText(said)).toBeVisible();
+        await waitFor(() => expect(within(card).getByRole("button", { name })).toBeEnabled());
+      }
     });
 
     it("says why a held one cannot be approved, and takes it off hold", async () => {

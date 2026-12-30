@@ -166,9 +166,9 @@ export function CoordinatorProposalCards(
   const coordinatorThread = props.controller.bootstrap?.threads.find(
     (candidate) => String(candidate.id) === String(props.coordinatorThreadId),
   );
-  const destinationOf = (proposal: CodePlannerWorkProposal) =>
+  const destinationOf = (entry: PlannerProposalReview) =>
     proposalDestination(
-      proposal,
+      entry,
       {
         projectId: props.projectId,
         projectName: props.projectName,
@@ -197,7 +197,7 @@ export function CoordinatorProposalCards(
   const blockedOrHeld = hasBlockedOrHeldProposal(
     batchEligible,
     coordinatorThread?.executionPolicy ?? "approval-gated",
-    (proposal) => destinationOf(proposal).accessLimit,
+    (entry) => destinationOf(entry).accessLimit,
   );
   const canBatchDecide =
     batchEligible.length >= 2 &&
@@ -337,8 +337,14 @@ export function CoordinatorProposalCards(
       {proposals.map((entry) => {
         const attempt = readPlannerAttempt(entry);
         const line = roleLine(entry.proposal);
-        const destination = destinationOf(entry.proposal);
-        const blocked = coordinatorProposalApprovalBlock(entry);
+        const destination = destinationOf(entry);
+        // A coordinator that stopped here can only have its work declined, also
+        // before the host's next read says why.
+        const declineOnly = !coordinates;
+        const blocked =
+          declineOnly && entry.approvalBlocked === undefined
+            ? "This thread is no longer a coordinator. The worker can't be approved now, only declined."
+            : coordinatorProposalApprovalBlock(entry);
         const { executePlannerProposal } = client;
         return (
           <OctantApprovalCard
@@ -370,7 +376,9 @@ export function CoordinatorProposalCards(
                     Inspect submitted thread
                   </AskAnswer>
                 ) : null}
-                {executePlannerProposal !== undefined && coordinatorProposalResumable(entry) ? (
+                {!declineOnly &&
+                executePlannerProposal !== undefined &&
+                coordinatorProposalResumable(entry) ? (
                   <AskAnswer
                     disabled={disabled}
                     onClick={() =>
@@ -390,7 +398,8 @@ export function CoordinatorProposalCards(
                     Resume
                   </AskAnswer>
                 ) : null}
-                {entry.approvalBlocked !== undefined ||
+                {declineOnly ||
+                entry.approvalBlocked !== undefined ||
                 entry.proposal.workerOptions?.choice === undefined ||
                 entry.proposal.workerOptions.choice.role === "default" ? null : (
                   <AskAnswer
@@ -415,22 +424,24 @@ export function CoordinatorProposalCards(
                     Use Builder instead
                   </AskAnswer>
                 )}
-                <AskAnswer
-                  disabled={
-                    disabled ||
-                    blocked !== undefined ||
-                    attempt.status !== "none" ||
-                    (!destination.away && props.onCreateThread === undefined) ||
-                    client.executePlannerProposal === undefined
-                  }
-                  onClick={() => {
-                    press();
-                    setReview(entry);
-                  }}
-                  tone="proceed"
-                >
-                  Review and approve
-                </AskAnswer>
+                {declineOnly ? null : (
+                  <AskAnswer
+                    disabled={
+                      disabled ||
+                      blocked !== undefined ||
+                      attempt.status !== "none" ||
+                      (!destination.asProposed && props.onCreateThread === undefined) ||
+                      client.executePlannerProposal === undefined
+                    }
+                    onClick={() => {
+                      press();
+                      setReview(entry);
+                    }}
+                    tone="proceed"
+                  >
+                    Review and approve
+                  </AskAnswer>
+                )}
               </>
             }
             context={

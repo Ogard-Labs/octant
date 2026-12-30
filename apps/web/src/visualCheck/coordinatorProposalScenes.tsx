@@ -90,8 +90,13 @@ const PAGE = [
   "Write the release page",
   "Write the page for this release from the finished work, with one picture for each change.",
 ] as const;
+const LINKS = ["Check the shop's links", "Open every link on the shop's front page."] as const;
 const HELD = {
-  held: { heldAt: AT, reason: "This device no longer has Full access." },
+  held: {
+    heldAt: AT,
+    reason:
+      "The device this work came from no longer has Full access, so it starts nothing outside the coordinator's own Project folder.",
+  },
 };
 
 const plannerView = (proposals: ReadonlyArray<unknown>) =>
@@ -125,11 +130,16 @@ function controllerWith(
 // One controller per scene for the life of the page, as a window keeps its own.
 const WAITING = controllerWith([proposal(1, ...PRICES)], true);
 const ON_HOLD = controllerWith([proposal(1, ...PRICES, HELD)], true);
+const PLAN = controllerWith(
+  [proposal(1, ...PRICES, HELD), proposal(2, ...PAGE, { projectId: OCTANT_SITE.id })],
+  true,
+);
 const LEFT = controllerWith([proposal(1, ...PRICES, {}, { approvalBlocked: ENDED })], false);
 const OVERVIEW = controllerWith(
   [
     proposal(1, ...PRICES),
-    proposal(2, ...PAGE, { projectId: OCTANT_SITE.id }, { approvalBlocked: ENDED }),
+    proposal(2, ...PAGE, { ...HELD, projectId: OCTANT_SITE.id }),
+    proposal(3, ...LINKS, {}, { approvalBlocked: ENDED }),
   ],
   true,
 );
@@ -233,15 +243,7 @@ const PAIRED = {
     plannerView([
       proposal(1, ...PRICES),
       proposal(2, ...PAGE, { ...HELD, projectId: OCTANT_SITE.id }),
-      proposal(
-        3,
-        "Check the shop's links",
-        "Open every link on the shop's front page.",
-        {},
-        {
-          approvalBlocked: ENDED,
-        },
-      ),
+      proposal(3, ...LINKS, {}, { approvalBlocked: ENDED }),
     ]),
 };
 
@@ -281,6 +283,11 @@ export const COORDINATOR_PROPOSAL_RENDERERS = [
     id: "coordinator-away-proposal-held",
     render: () => <ProposalsScene controller={ON_HOLD} />,
     settled: cardDrawn,
+  },
+  {
+    id: "coordinator-away-plan-held",
+    render: () => <ProposalsScene controller={PLAN} />,
+    settled: drawn(".delegation-preview"),
   },
   {
     id: "coordinator-left-proposal",

@@ -19,6 +19,7 @@ import {
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { deriveDeliveryBranch } from "@octant/domain";
+import { plannerDecisionRefusal } from "./plannerDecisionRefusal";
 import { takenBranchNames } from "./takenBranchNames";
 
 /** One pending proposal as the planner view returns it, with the version a decision echoes. */
@@ -202,7 +203,7 @@ export async function approveCoordinatorProposal(input: {
   if (creation.kind !== THREAD_COMMAND.checkout.createManaged) {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "confirm-planner-work-proposal",
     proposalId: proposal.id,
     expectedVersion: entry.proposalVersion,
@@ -256,6 +257,26 @@ export async function approveCoordinatorProposal(input: {
   );
 }
 
+/**
+ * Sends one decision. A host that turned it away before it wrote anything gave
+ * a refusal like any other. A lost reply still throws: nobody knows its outcome.
+ */
+async function decided(
+  port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">,
+  command: CodePlannerProposalCommand,
+): Promise<
+  | CodePlannerProposalOutcome
+  | { readonly status: "refused"; readonly reason?: undefined; readonly message: string }
+> {
+  try {
+    return await port.executePlannerProposal(command);
+  } catch (error) {
+    const message = plannerDecisionRefusal(error);
+    if (message === undefined) throw error;
+    return { status: "refused", message };
+  }
+}
+
 /** Decline a coordinator's proposed worker; nothing is created. */
 export async function declineCoordinatorProposal(input: {
   readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
@@ -263,7 +284,7 @@ export async function declineCoordinatorProposal(input: {
 }): Promise<
   { readonly status: "declined" } | { readonly status: "refused"; readonly message: string }
 > {
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "decline-planner-work-proposal",
     proposalId: input.entry.proposal.id,
     expectedVersion: input.entry.proposalVersion,
@@ -317,7 +338,7 @@ export async function editCoordinatorProposal(input: {
   readonly modelId?: ProviderModelId;
   readonly executionPolicy?: ProviderExecutionPolicy;
 }): Promise<CoordinatorProposalMutationResult> {
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "edit-planner-work-proposal",
     proposalId: input.entry.proposal.id,
     expectedVersion: input.entry.proposalVersion,
@@ -335,7 +356,9 @@ export async function editCoordinatorProposal(input: {
   }
   return {
     status: "refused",
-    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    ...(outcome.status === "refused" && outcome.reason !== undefined
+      ? { reason: outcome.reason }
+      : {}),
     message: outcome.status === "refused" ? outcome.message : "The host did not record the change.",
   };
 }
@@ -345,7 +368,7 @@ export async function holdCoordinatorProposal(input: {
   readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
   readonly entry: CoordinatorProposalEntry;
 }): Promise<CoordinatorProposalMutationResult> {
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "hold-planner-work-proposal",
     proposalId: input.entry.proposal.id,
     expectedVersion: input.entry.proposalVersion,
@@ -358,7 +381,9 @@ export async function holdCoordinatorProposal(input: {
   }
   return {
     status: "refused",
-    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    ...(outcome.status === "refused" && outcome.reason !== undefined
+      ? { reason: outcome.reason }
+      : {}),
     message:
       outcome.status === "refused" ? outcome.message : "The host could not hold the proposal.",
   };
@@ -369,7 +394,7 @@ export async function resumeCoordinatorProposal(input: {
   readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
   readonly entry: CoordinatorProposalEntry;
 }): Promise<CoordinatorProposalMutationResult> {
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "resume-planner-work-proposal",
     proposalId: input.entry.proposal.id,
     expectedVersion: input.entry.proposalVersion,
@@ -382,7 +407,9 @@ export async function resumeCoordinatorProposal(input: {
   }
   return {
     status: "refused",
-    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    ...(outcome.status === "refused" && outcome.reason !== undefined
+      ? { reason: outcome.reason }
+      : {}),
     message:
       outcome.status === "refused" ? outcome.message : "The host could not resume the proposal.",
   };
@@ -393,7 +420,7 @@ export async function queueCoordinatorProposal(input: {
   readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
   readonly entry: CoordinatorProposalEntry;
 }): Promise<CoordinatorProposalMutationResult> {
-  const outcome = await input.port.executePlannerProposal({
+  const outcome = await decided(input.port, {
     kind: "queue-planner-work-proposal",
     proposalId: input.entry.proposal.id,
     expectedVersion: input.entry.proposalVersion,
@@ -408,7 +435,9 @@ export async function queueCoordinatorProposal(input: {
   }
   return {
     status: "refused",
-    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    ...(outcome.status === "refused" && outcome.reason !== undefined
+      ? { reason: outcome.reason }
+      : {}),
     message:
       outcome.status === "refused" ? outcome.message : "The host could not queue the proposal.",
   };
