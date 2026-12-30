@@ -1247,7 +1247,11 @@ describe("beginning anew", () => {
     // One at a time, or a chain of them would be more than an account may have.
     const more = new TestShare();
     expect(await anna.says(more, says.open(cards, after))).toBe("not-next");
-    const further = { ...after, share: next.share };
+    const further = {
+      share: next.share,
+      place: next.last.place as never,
+      entry: next.last.entry,
+    };
     expect(await anna.says(more, says.open(cards, further))).toBe("not-next");
     expect(await anna.says(share, { kind: "close", next: next.share })).toBe("done");
     expect(await anna.says(more, says.open(cards, further))).toBe("done");
@@ -1498,6 +1502,46 @@ describe("how much there may be", () => {
     expect(await anna.says(pred2, { kind: "close", next: next2.share })).toBe("done");
     expect(word(await shares.stop(anna.person.asking(anna.first), pred2.share))).toBe("done");
     expect(theStore().shares.share(next2.share)?.overAt).toBeUndefined();
+
+    // 3. Stale replacement head and concurrent guest removal/downgrade on predecessor are rejected atomically.
+    const otherShare = await anna.begins();
+    expect(await anna.lets(ben, otherShare, "edit")).toBe(1);
+    const pred3 = await anna.begins();
+    expect(await anna.lets(ben, pred3, "edit")).toBe(1);
+    const staleAfter = {
+      share: pred3.share,
+      place: pred3.last.place as never,
+      entry: pred3.last.entry,
+    };
+    // Remove Ben from pred3 (advancing pred3 head): opening successor with stale head MUST fail with not-next.
+    expect(await anna.says(pred3, says.end(1), says.key)).toBe("done");
+    expect(await anna.says(new TestShare(), says.open([anna.first.card], staleAfter))).toBe(
+      "not-next",
+    );
+    // Even if successor opened BEFORE Ben was removed, Connect rejects giving Ben the successor once removed from pred3
+    // (even though Ben still shares `otherShare` with Anna!), and rejects upgrading a downgraded right or writing a 2nd version while open.
+    const pred4 = await anna.begins();
+    expect(await anna.lets(ben, pred4, "edit")).toBe(1);
+    const next4 = await anna.begins({ after: pred4 });
+    expect(await anna.writes(next4)).toBe("done");
+    expect(await anna.writes(next4)).toBe("not-next");
+    expect(await anna.says(pred4, says.right(1, "view"))).toBe("done");
+    expect(await anna.says(next4, says.give(1, "edit", [ben.first.card]))).toBe("not-next");
+    expect(await anna.says(pred4, says.end(1), says.key)).toBe("done");
+    expect(await anna.says(next4, says.give(1, "view", [ben.first.card]))).toBe("not-next");
+    // Opening a replacement for an already-closed predecessor is also rejected with not-next.
+    expect(await anna.says(next4, says.close)).toBe("done");
+    expect(await anna.says(pred4, says.close)).toBe("done");
+    expect(
+      await anna.says(
+        new TestShare(),
+        says.open([anna.first.card], {
+          share: pred4.share,
+          place: pred4.last.place as never,
+          entry: pred4.last.entry,
+        }),
+      ),
+    ).toBe("not-next");
   });
 
   test("is two thousand that somebody is in, and ten thousand books of one owner", async () => {

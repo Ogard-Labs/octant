@@ -787,7 +787,7 @@ describe("WorkspaceRailLayers", () => {
     const sharedPage = await screen.findByTestId("shared-artifact-page");
     expect(sharedPage).toBeVisible();
     expect(
-      within(sharedPage).getByRole("heading", { name: "Quarterly Plan", level: 1 }),
+      await within(sharedPage).findByRole("heading", { name: "Quarterly Plan", level: 1 }),
     ).toBeVisible();
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
 

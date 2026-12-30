@@ -1919,6 +1919,12 @@ export class ConnectSharedService {
           if (definitiveReject && computer.share(nextShare) === undefined) {
             this.#removePendingReplacement(opened.store, oldShare);
           }
+          if (begun.status === "not-taken" && begun.why === "not-next") {
+            await sync.read({ begins: false });
+            const refreshedOld = computer.share(oldShare);
+            if (refreshedOld === undefined || refreshedOld.end !== undefined) return "share-over";
+            if (!membershipMatchesReviewed(refreshedOld, expected)) return "membership-changed";
+          }
           return refusalOf(begun);
         }
       }
@@ -1976,6 +1982,19 @@ export class ConnectSharedService {
         }
       }
 
+      // Revalidate predecessor state and membership against Connect right before transferring
+      // any guest into the successor so concurrent removal or stop on another computer is caught
+      // before granting access to successor content.
+      const preGiveRead = await sync.read({ begins: false });
+      if (preGiveRead !== undefined) return preGiveRead;
+      const oldBeforeGive = computer.share(oldShare);
+      if (oldBeforeGive === undefined || oldBeforeGive.end !== undefined) {
+        return "share-over";
+      }
+      if (!membershipMatchesReviewed(oldBeforeGive, expected)) {
+        return "membership-changed";
+      }
+
       // Give the new share to every reviewed guest still pending; only `not-met` / `no-card` means reinvite.
       const reinvite: Array<{
         readonly person: number;
@@ -2000,6 +2019,12 @@ export class ConnectSharedService {
           replacement = { ...replacement, settled: [...settled], reinvite };
           this.#upsertPendingReplacement(opened.store, replacement);
           continue;
+        }
+        if (stop.status === "not-taken" && stop.why === "not-next") {
+          await sync.read({ begins: false });
+          const refreshedOld = computer.share(oldShare);
+          if (refreshedOld === undefined || refreshedOld.end !== undefined) return "share-over";
+          return "membership-changed";
         }
         // Transient, quota, or permission failure: keep replacement resumable and abort.
         return refusalOf(stop);

@@ -1673,8 +1673,11 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(racedNextShare).toBeDefined();
     expect(leaving.status).toBe("incomplete");
 
-    // Even a newly admitted owner computer sees the predecessor still open and keeps publishing suspended!
+    // Even a newly admitted owner computer (explicitly admitted to the book!) sees the predecessor
+    // still open and keeps publishing suspended!
     const annaThree = await anna.accepts("Anna-3");
+    await annaThree.looks();
+    await annaTwo.looks();
     await annaThree.looks();
     await annaThree.has.write("Confidential after removal", { canvasId });
     await annaThree.passes(70_000);
@@ -1686,5 +1689,102 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     if (benRead.outcome.kind === "ready") {
       expect(texts(benRead.outcome.version.definition)).toEqual({ t1: "Concurrent Race" });
     }
+  }, 20_000);
+
+  it("blocks delayed replacement from disclosing confidential edits to a guest concurrently removed on another owner computer", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+
+    // Ben shares ANOTHER artifact with Anna so Ben remains a known guest of Anna's even after removal from `share`.
+    const otherWritten = await anna.has.write("Other Shared Doc");
+    const { code: otherCode, share: otherShare } = await gives(
+      anna,
+      String(otherWritten.canvasId),
+      "view",
+    );
+    await ben.does({ kind: "ask", pasted: otherCode, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const otherAsk = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: otherAsk.invitation,
+      answer: otherAsk.answer,
+      may: "view",
+      hasCompared: false,
+    });
+
+    const written = await anna.has.write("Initial Public Text");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await anna.looks();
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+    await annaTwo.has.write("Confidential after removal", { canvasId });
+    await ben.looks();
+
+    const { list } = await annaTwo.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+
+    // Variant 1: Right after `annaTwo` opens the successor and uploads "Confidential after removal",
+    // `anna` removes Ben from the predecessor BEFORE `annaTwo` grants Ben the successor!
+    let nextShareId: string | undefined;
+    let removedMidFlight = false;
+    annaTwo.instead.add = async (request) => {
+      if (request.share !== share && request.share !== otherShare) {
+        if (nextShareId === undefined) {
+          nextShareId = request.share;
+        } else if (
+          !removedMidFlight &&
+          request.entries.some(
+            (entry) =>
+              (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+          )
+        ) {
+          removedMidFlight = true;
+          await anna.does({ kind: "end", share, person: 1 });
+        }
+      }
+      return await annaTwo.service.add(request);
+    };
+
+    const refusal = await annaTwo.refusal({ kind: "begin-anew", shares: [share], reviewed });
+    delete annaTwo.instead.add;
+    expect(removedMidFlight).toBe(true);
+    expect(nextShareId).toBeDefined();
+    expect(refusal).toBe("membership-changed");
+
+    // Ben MUST NEVER gain access to the successor or read "Confidential after removal"!
+    await ben.looks();
+    expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(false);
+    const leaked = await ben.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    expect(leaked.outcome.kind).toBe("unavailable");
   }, 20_000);
 });

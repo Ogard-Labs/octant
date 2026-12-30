@@ -382,7 +382,7 @@ class Run {
         const { answer, may } = says;
         const cards = says.cards.map(cardNameOf);
         const given = answer === undefined ? this.#known(cards) : this.#answered(answer, cards);
-        this.#mayGive(given);
+        this.#mayGive(given, may);
         const gives = { person: says.person, accountId: given, may };
         return { gives, answer, comes: { person: says.person, cards } };
       }
@@ -408,8 +408,28 @@ class Run {
       case "key":
         if (person !== SHARED_OWNER) this.#countToday(this.#on.keys, accountId, 1);
         return {};
-      case "version":
+      case "version": {
+        const afterShare = this.#book?.after?.share;
+        if (afterShare !== undefined) {
+          const from = this.#on.store.shares.share(afterShare);
+          if (from !== undefined) {
+            if (from.overAt === undefined) {
+              // While replacement of a live (non-held) predecessor is still in flight, only the
+              // single initial standing version before any guests are transferred may be written.
+              if (
+                !from.isHeld &&
+                ((this.#book?.versions.length ?? 0) >= 1 ||
+                  this.#book?.people.slice(1).some((entry) => entry.isIn) === true)
+              ) {
+                throw no("not-next");
+              }
+            } else if (this.#on.store.shares.book(from.share)?.closed?.next !== this.#share) {
+              throw no("not-next");
+            }
+          }
+        }
         return { files: this.#filesOf(says) };
+      }
       case "close": {
         if (this.#onlyIfEmpty) {
           const hasGuests = before?.people.slice(1).some((entry) => entry.isIn) === true;
@@ -448,8 +468,15 @@ class Run {
     const { shares } = this.#on.store;
     const { accountId } = this.#asker;
     const from = after === undefined ? undefined : shares.share(after.share);
-    if (from !== undefined) {
+    if (after !== undefined && from !== undefined) {
       if (from.ownerId !== accountId) throw no("broken");
+      // Cannot open a replacement for a predecessor that Connect already knows has ended.
+      if (from.overAt !== undefined) throw no("not-next");
+      // On a live (non-held) predecessor, `after` must match Connect's exact live head so a
+      // delayed replacement cannot proceed after concurrent guest removal or right changes.
+      if (!from.isHeld && (after.place !== from.place || after.entry !== from.last)) {
+        throw no("not-next");
+      }
       // One at a time, or a chain of them would be a way around how many there may be.
       const before = from.after === undefined ? undefined : shares.share(from.after);
       const isUnderWay = before !== undefined && before.overAt === undefined;
@@ -490,7 +517,7 @@ class Run {
     return account;
   }
 
-  #mayGive(given: string): void {
+  #mayGive(given: string, may: "view" | "edit"): void {
     this.#mayTakeNew();
     const { allowances, shares } = this.#on.store;
     const { accountId } = this.#asker;
@@ -516,6 +543,21 @@ class Run {
       shares.countIn(given, accountId, replacingShareId) >= MOST.toOne
     ) {
       throw no("too-many");
+    }
+    if (from !== undefined) {
+      if (from.overAt !== undefined) {
+        // Never grant access on an orphaned successor whose predecessor closed without naming it.
+        if (shares.book(from.share)?.closed?.next !== this.#share) throw no("not-next");
+      } else if (!from.isHeld) {
+        // While replacement of a live predecessor is still in flight, only people currently in
+        // that predecessor (with at most their live right) may be transferred into the successor.
+        if (prior === undefined || prior.person <= 0 || prior.outAt !== undefined) {
+          throw no("not-next");
+        }
+        if (may === "edit" && prior.may !== "edit") {
+          throw no("not-next");
+        }
+      }
     }
   }
 
