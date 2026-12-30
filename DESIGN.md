@@ -944,7 +944,8 @@ interface size.
   Medium 800px or Wide 1040px. A new install starts with Medium size and width.
   Keep saved choices and the Small fallback for older rows without a size.
   Messages, reply paragraphs and list items share the reading line. Inline code
-  is one pixel smaller than its surrounding text. The interface, sidebar and
+  is one pixel smaller than its surrounding text, and in dark a step lighter in
+  weight, since the code face reads bolder than the words beside it there. The interface, sidebar and
   metadata keep their own scales. The column is
   `width: min(100% - 40px, measure)`. A start screen's composer is as wide as a thread's.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
@@ -2909,7 +2910,8 @@ every row. The whole list is one grid, so names, descriptions and keys each
 share an edge from the first row to the last: a name takes what it needs up to
 half the row and the description has the rest. The `@` list and the subagents'
 model list stand on the same columns. A list that runs on past its float, here
-and in the palette, fades over its last 24px (`scroll-fade`).
+and in the palette, fades over its last 24px (`scroll-fade`), and over 48px at the
+palette's lower edge, where a whole row would otherwise stand cut in half.
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
