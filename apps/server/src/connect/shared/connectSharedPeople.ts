@@ -151,6 +151,7 @@ export class SharedPeople {
     share: string,
     from: SharedPersonIn,
     may: ConnectSharedRight,
+    options?: { readonly replacing?: ConnectSharedId },
   ): Promise<SharedStop | SharedNotMet | undefined> {
     const readFrom = () => {
       const found = this.#own().find(({ book }) => book.share === from.share);
@@ -172,21 +173,25 @@ export class SharedPeople {
     };
     if (readFrom() === undefined) return NOT_MET;
     let notMet = false;
-    const stop = await this.#sync.say(share, (run, kept) => {
-      if (kept.isMet !== true || kept.end !== undefined || !this.#computer.isOwnersIn(kept)) {
-        return { status: "refused", kind: "not-allowed" };
-      }
-      const current = readFrom();
-      if (current === undefined) {
-        notMet = true;
+    const stop = await this.#sync.say(
+      share,
+      (run, kept) => {
+        if (kept.isMet !== true || kept.end !== undefined || !this.#computer.isOwnersIn(kept)) {
+          return { status: "refused", kind: "not-allowed" };
+        }
+        const current = readFrom();
+        if (current === undefined) {
+          notMet = true;
+          return undefined;
+        }
+        if (current.person.cards.some((card) => run.book.cards[card] !== undefined)) {
+          return { status: "not-taken", why: "is-in" };
+        }
+        run.give({ may, cards: current.cards, name: current.name });
         return undefined;
-      }
-      if (current.person.cards.some((card) => run.book.cards[card] !== undefined)) {
-        return { status: "not-taken", why: "is-in" };
-      }
-      run.give({ may, cards: current.cards, name: current.name });
-      return undefined;
-    });
+      },
+      options?.replacing === undefined ? undefined : { replacing: options.replacing },
+    );
     if (stop !== undefined) return stop;
     return notMet ? NOT_MET : undefined;
   }

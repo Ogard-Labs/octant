@@ -165,7 +165,7 @@ export class SharedAdding {
    */
   async add(
     asker: () => SharedAsker | undefined,
-    { entries, onlyIfEmpty, seals, share }: ConnectSharedAddRequest,
+    { entries, onlyIfEmpty, replacing, seals, share }: ConnectSharedAddRequest,
   ): Promise<{ readonly status: "done"; readonly told: ReadonlySet<string> } | Refused | NotTaken> {
     const { shares } = this.#on.store;
     const asks = asker();
@@ -178,7 +178,7 @@ export class SharedAdding {
     const told = new Set(shares.accountsIn(share));
     const run = new Run(
       { ...this.#on, cards: this.#cards, keys: this.#keys },
-      { asker: asks, onlyIfEmpty: onlyIfEmpty === true, share, seals, there },
+      { asker: asks, onlyIfEmpty: onlyIfEmpty === true, replacing, share, seals, there },
     );
     let gone: ReadonlyArray<string>;
     try {
@@ -249,6 +249,7 @@ class Run {
   readonly #asker: SharedAsker;
   readonly #share: string;
   readonly #onlyIfEmpty: boolean;
+  readonly #replacing: string | undefined;
   readonly #there: ReadonlyMap<string, string>;
   /** Those that no entry asked for yet, by the number of their key and the card. */
   readonly #seals: Map<string, ConnectSharedSeal>;
@@ -263,6 +264,7 @@ class Run {
     given: {
       readonly asker: SharedAsker;
       readonly onlyIfEmpty: boolean;
+      readonly replacing: string | undefined;
       readonly share: string;
       readonly seals: ReadonlyArray<ConnectSharedSeal>;
       readonly there: ReadonlyMap<string, string>;
@@ -271,6 +273,7 @@ class Run {
     this.#on = on;
     this.#asker = given.asker;
     this.#onlyIfEmpty = given.onlyIfEmpty;
+    this.#replacing = given.replacing;
     this.#share = given.share;
     this.#there = given.there;
     this.#seals = new Map(given.seals.map((seal) => [sealAt(seal.key, seal.card), seal]));
@@ -317,6 +320,19 @@ class Run {
       if (held.overAt !== undefined || held.ownerId === undefined) throw no("over");
       if (held.isHeld && read.some(({ entry }) => entry.says.kind !== "close")) throw no("held");
       this.#book = shares.book(this.#share);
+    }
+    if (this.#replacing !== undefined) {
+      // Replacement transfers/reconciliations must only apply while the named predecessor
+      // is still open (or genuinely absent from a restored backup without being forgotten).
+      if (this.#book?.after?.share !== this.#replacing) throw no("not-next");
+      const replaced = shares.share(this.#replacing);
+      if (
+        replaced === undefined
+          ? shares.isForgotten(this.#replacing)
+          : replaced.ownerId !== accountId || replaced.overAt !== undefined
+      ) {
+        throw no("not-next");
+      }
     }
     const bytes = read.reduce((sum, { signed }) => sum + sharedLengthOf(signed), 0);
     const ownerId = held?.ownerId ?? accountId;
@@ -382,12 +398,39 @@ class Run {
         const { answer, may } = says;
         const cards = says.cards.map(cardNameOf);
         const given = answer === undefined ? this.#known(cards) : this.#answered(answer, cards);
-        this.#mayGive(given, may);
+        this.#mayGive(given, may, cards);
         const gives = { person: says.person, accountId: given, may };
         return { gives, answer, comes: { person: says.person, cards } };
       }
-      case "right":
+      case "right": {
+        if (says.may === "edit") {
+          const afterShare = this.#book?.after?.share;
+          const from =
+            afterShare === undefined ? undefined : this.#on.store.shares.share(afterShare);
+          if (from !== undefined) {
+            if (from.overAt !== undefined) {
+              if (this.#on.store.shares.book(from.share)?.closed?.next !== this.#share) {
+                throw no("not-next");
+              }
+            } else if (!from.isHeld) {
+              const targetAccount = this.#on.store.shares.accountOf(this.#share, says.person);
+              const prior =
+                targetAccount === undefined
+                  ? undefined
+                  : this.#on.store.shares.personOf(from.share, targetAccount);
+              if (
+                prior === undefined ||
+                prior.person <= 0 ||
+                prior.outAt !== undefined ||
+                prior.may !== "edit"
+              ) {
+                throw no("not-next");
+              }
+            }
+          }
+        }
         return { right: { person: says.person, may: says.may } };
+      }
       case "admit": {
         const cards = this.#cardsOf(accountId, says.cards);
         this.#countToday(this.#on.cards, `${this.#share} ${String(person)}`, cards.length);
@@ -517,7 +560,7 @@ class Run {
     return account;
   }
 
-  #mayGive(given: string, may: "view" | "edit"): void {
+  #mayGive(given: string, may: "view" | "edit", cards: ReadonlyArray<string>): void {
     this.#mayTakeNew();
     const { allowances, shares } = this.#on.store;
     const { accountId } = this.#asker;
@@ -550,11 +593,19 @@ class Run {
         if (shares.book(from.share)?.closed?.next !== this.#share) throw no("not-next");
       } else if (!from.isHeld) {
         // While replacement of a live predecessor is still in flight, only people currently in
-        // that predecessor (with at most their live right) may be transferred into the successor.
+        // that predecessor (with at most their live right and cards active there) may be
+        // transferred into the successor.
         if (prior === undefined || prior.person <= 0 || prior.outAt !== undefined) {
           throw no("not-next");
         }
         if (may === "edit" && prior.may !== "edit") {
+          throw no("not-next");
+        }
+        const fromBook = shares.book(from.share);
+        if (
+          fromBook === undefined ||
+          cards.some((card) => fromBook.cards[card]?.person !== prior.person)
+        ) {
           throw no("not-next");
         }
       }

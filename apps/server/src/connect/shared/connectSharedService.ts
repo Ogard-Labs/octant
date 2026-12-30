@@ -763,6 +763,7 @@ export class ConnectSharedService {
           engine,
           next,
           membershipTargetsOf(kept),
+          share as Share,
         );
         if (!this.#isStill(opened)) return;
         if (reconciled !== undefined) continue;
@@ -1963,8 +1964,21 @@ export class ConnectSharedService {
         may: entry.may,
         cards: new Set(entry.cards),
       }));
-      const reconcileStop = await reconcileSuccessorMembership(engine, nextShare, reviewedTargets);
-      if (reconcileStop !== undefined) return refusalOf(reconcileStop);
+      const reconcileStop = await reconcileSuccessorMembership(
+        engine,
+        nextShare,
+        reviewedTargets,
+        oldShare,
+      );
+      if (reconcileStop !== undefined) {
+        if (reconcileStop.status === "not-taken" && reconcileStop.why === "not-next") {
+          await sync.read({ begins: false });
+          const refreshedOld = computer.share(oldShare);
+          if (refreshedOld === undefined || refreshedOld.end !== undefined) return "share-over";
+          return "membership-changed";
+        }
+        return refusalOf(reconcileStop);
+      }
 
       // Derive already-transferred targets directly from the reconciled successor book.
       const matchTarget = (cards: ReadonlyArray<string>) =>
@@ -2003,7 +2017,9 @@ export class ConnectSharedService {
       }> = [];
       for (const { may, person } of replacement.targetPeople) {
         if (settled.has(person)) continue;
-        const stop = await people.give(nextShare, { share: oldShare, person }, may);
+        const stop = await people.give(nextShare, { share: oldShare, person }, may, {
+          replacing: oldShare,
+        });
         const alreadyIn = stop?.status === "not-taken" && stop.why === "is-in";
         if (stop === undefined || alreadyIn) {
           settled.add(person);
@@ -2232,6 +2248,7 @@ async function reconcileSuccessorMembership(
   { computer, sync }: Engine,
   nextShare: string,
   targets: ReadonlyArray<ReconcileTarget>,
+  replacing: Share,
 ): Promise<SharedStop | undefined> {
   const nextKept = computer.share(nextShare);
   if (nextKept === undefined || nextKept.end !== undefined) return undefined;
@@ -2242,18 +2259,26 @@ async function reconcileSuccessorMembership(
     if (member === undefined || !member.isIn) continue;
     const matched = matchTarget(member.cards);
     if (matched === undefined) {
-      const revokeStop = await sync.say(nextShare, (run) => {
-        if (run.book.people[nextPerson]?.isIn !== true) return;
-        run.say({ kind: "end", person: nextPerson });
-        run.key();
-      });
+      const revokeStop = await sync.say(
+        nextShare,
+        (run) => {
+          if (run.book.people[nextPerson]?.isIn !== true) return;
+          run.say({ kind: "end", person: nextPerson });
+          run.key();
+        },
+        { replacing },
+      );
       if (revokeStop !== undefined) return revokeStop;
     } else if (member.may !== matched.may) {
-      const rightStop = await sync.say(nextShare, (run) => {
-        if (run.book.people[nextPerson]?.isIn !== true) return;
-        if (run.book.people[nextPerson]?.may === matched.may) return;
-        run.say({ kind: "right", person: nextPerson, may: matched.may });
-      });
+      const rightStop = await sync.say(
+        nextShare,
+        (run) => {
+          if (run.book.people[nextPerson]?.isIn !== true) return;
+          if (run.book.people[nextPerson]?.may === matched.may) return;
+          run.say({ kind: "right", person: nextPerson, may: matched.may });
+        },
+        { replacing },
+      );
       if (rightStop !== undefined) return rightStop;
     }
   }

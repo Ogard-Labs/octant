@@ -509,6 +509,16 @@ export class SharedRecords {
     return row === null ? undefined : personOf(row);
   }
 
+  /** The account of one person number in a share, if still kept. */
+  accountOf(share: string, person: number): string | undefined {
+    const row = this.#db
+      .query<{ account_id: string | null }, [string, number]>(
+        "SELECT account_id FROM shared_people WHERE share_id = ? AND person = ?",
+      )
+      .get(share, person);
+    return row?.account_id ?? undefined;
+  }
+
   /** The accounts that are in it, the owner's among them. */
   accountsIn(share: string): ReadonlyArray<string> {
     return this.#db

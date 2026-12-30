@@ -82,6 +82,12 @@ describe("what a computer hears about shares", () => {
 describe("what a computer sends", () => {
   it("adds one entry or more, and never none", () => {
     expect(() => decodeConnectSharedAddRequest({ share: SHARE, entries: [], seals: [] })).toThrow();
+    const entry = { text: "{}", signature: `${"A".repeat(86)}==` };
+    const withReplacing = { share: SHARE, entries: [entry], seals: [], replacing: SHARE };
+    expect(decodeConnectSharedAddRequest(withReplacing)).toEqual(withReplacing);
+    expect(() =>
+      decodeConnectSharedAddRequest({ ...withReplacing, replacing: "not-a-share-id" }),
+    ).toThrow();
   });
 
   it("invites with a locked note of the one size that all have", () => {

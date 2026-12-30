@@ -1527,8 +1527,12 @@ describe("how much there may be", () => {
     expect(await anna.writes(next4)).toBe("not-next");
     expect(await anna.says(pred4, says.right(1, "view"))).toBe("done");
     expect(await anna.says(next4, says.give(1, "edit", [ben.first.card]))).toBe("not-next");
+    // Transferring Ben as view-only works while in pred4, but upgrading back to edit while pred4 has view-only is rejected.
+    expect(await anna.says(next4, says.give(1, "view", [ben.first.card]))).toBe("done");
+    expect(await anna.says(next4, says.right(1, "edit"))).toBe("not-next");
+    expect(await anna.says(next4, says.end(1), says.key)).toBe("done");
     expect(await anna.says(pred4, says.end(1), says.key)).toBe("done");
-    expect(await anna.says(next4, says.give(1, "view", [ben.first.card]))).toBe("not-next");
+    expect(await anna.says(next4, says.give(2, "view", [ben.first.card]))).toBe("not-next");
     // Opening a replacement for an already-closed predecessor is also rejected with not-next.
     expect(await anna.says(next4, says.close)).toBe("done");
     expect(await anna.says(pred4, says.close)).toBe("done");
@@ -1542,6 +1546,28 @@ describe("how much there may be", () => {
         }),
       ),
     ).toBe("not-next");
+
+    // 4. Delayed replacement `give` (carrying `replacing: pred`) is rejected atomically once another
+    //    computer completes replacement (closing `pred` with `next`), while a legitimate post-replacement
+    //    normal `give` (without `replacing`) still succeeds.
+    const pred5 = await anna.begins();
+    expect(await anna.lets(ben, pred5, "edit")).toBe(1);
+    const next5 = await anna.begins({ after: pred5 });
+    expect(await anna.writes(next5)).toBe("done");
+    // Another owner computer removes Ben and completes replacement with an empty guest list.
+    expect(await anna.says(pred5, says.end(1), says.key)).toBe("done");
+    expect(await anna.says(pred5, { kind: "close", next: next5.share })).toBe("done");
+    // Delayed replacement `give(Ben)` carrying `replacing: pred5` is atomically rejected.
+    const delayedGive = next5.run(
+      anna.first.card,
+      clock.now,
+      says.give(1, "edit", [ben.first.card]),
+    );
+    expect(await anna.adds({ ...delayedGive.request, replacing: pred5.share })).toBe("not-next");
+    expect(ben.hears(next5)).toBeUndefined();
+    // Legitimate new post-replacement `give` (without `replacing`) succeeds cleanly.
+    expect(await anna.says(next5, says.give(1, "view", [ben.first.card]))).toBe("done");
+    expect(ben.hears(next5)).toBeDefined();
   });
 
   test("is two thousand that somebody is in, and ten thousand books of one owner", async () => {

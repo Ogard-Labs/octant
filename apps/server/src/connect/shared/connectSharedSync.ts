@@ -473,7 +473,10 @@ export class SharedSync {
       run: SharedRun,
       kept: KeptShare,
     ) => SharedStop | undefined | void | Promise<SharedStop | undefined>,
-    options?: { readonly onlyIfEmpty?: true },
+    options?: {
+      readonly onlyIfEmpty?: true;
+      readonly replacing?: ConnectShareHead["share"];
+    },
   ): Promise<SharedStop | undefined> {
     const computer = this.#computer;
     let stop: SharedStop | undefined;
@@ -494,9 +497,11 @@ export class SharedSync {
       }
       const { made, request } = run;
       if (request.entries.length === 0) return undefined;
-      const reply = await this.#client.add(
-        options?.onlyIfEmpty === true ? { ...request, onlyIfEmpty: true } : request,
-      );
+      const reply = await this.#client.add({
+        ...request,
+        ...(options?.onlyIfEmpty === true ? { onlyIfEmpty: true as const } : {}),
+        ...(options?.replacing === undefined ? {} : { replacing: options.replacing }),
+      });
       if (reply.status === "done") {
         computer.wrote(share, { entries: request.entries, keys: made });
         return undefined;
@@ -505,8 +510,18 @@ export class SharedSync {
       const isBehind =
         reply.status === "not-taken" && (reply.why === "not-next" || reply.why === "key-due");
       if (!isBehind) return reply;
+      const previousPlace = kept.book.place;
       const notRead = await this.#readBook(share);
       if (notRead !== undefined) return notRead;
+      // When Connect rejects a replacement write with `not-next` even though `share` itself
+      // did not advance, the replacement condition failed (predecessor closed or changed).
+      if (
+        options?.replacing !== undefined &&
+        reply.why === "not-next" &&
+        computer.share(share)?.book.place === previousPlace
+      ) {
+        return reply;
+      }
     }
     return stop;
   }

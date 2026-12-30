@@ -197,6 +197,11 @@ export const ConnectSharedAddRequest = Schema.Struct({
   seals: Schema.Array(ConnectSharedSeal).check(Schema.isMaxLength(CONNECT_SHARED_SENT_MOST.seals)),
   /** For an idle-empty close: refuse atomically if any guest or open invitation is present. */
   onlyIfEmpty: Schema.optional(Schema.Literal(true)),
+  /**
+   * For a replacement transfer or reconciliation into a successor book: refuse atomically unless
+   * this book replaces the named predecessor and that predecessor has not ended.
+   */
+  replacing: Schema.optional(ConnectSharedId),
 });
 export type ConnectSharedAddRequest = typeof ConnectSharedAddRequest.Type;
 export const decodeConnectSharedAddRequest = Schema.decodeUnknownSync(
