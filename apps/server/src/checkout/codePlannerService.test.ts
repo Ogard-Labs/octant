@@ -579,6 +579,29 @@ describe("planner work proposals", () => {
     expect(createThread).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the outcome open when another thread than the submitted one came back", async () => {
+    const { service } = fixture({
+      createThread: async () => ({
+        kind: "thread-created",
+        thread: {
+          id: "20000000-0000-4000-8000-0000000000ff",
+          projectId: ids.project,
+        } as unknown as ThreadWithCheckout,
+      }),
+    });
+    await designate(service);
+    const proposed = service.propose(threadId, draft);
+    if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    const outcome = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: proposed.proposal.id,
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(outcome).toMatchObject({ message: expect.stringContaining("did not confirm") });
+    expect(outcome).not.toHaveProperty("nothingMade");
+  });
+
   it("permits explicit repair retry only after the host records definitive noncreation at a newer version", async () => {
     let calls = 0;
     const createThread = vi.fn<CodePlannerServiceOptions["createThread"]>(

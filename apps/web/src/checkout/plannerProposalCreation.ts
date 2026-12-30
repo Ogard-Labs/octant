@@ -121,6 +121,15 @@ export async function createPlannerProposalTask(
           ...(result.firstMessage === "sent" ? { firstMessageSent: true as const } : {}),
         };
       }
+      if (result.status === "refused" && result.nothingMade === true) {
+        // The host is sure, so the window may decide again without waiting for
+        // the proposal to say so at a newer version.
+        finishPlannerAttempt(review, storage);
+        return {
+          status: "unconfirmed",
+          message: `${result.message} No worker was made. You can still approve or decline this proposal.`,
+        };
+      }
       if (result.status === "refused" && result.reason === "creation-not-started")
         return {
           status: "unconfirmed",

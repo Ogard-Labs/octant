@@ -9,7 +9,9 @@ import {
 import {
   readCheckoutThreadsWithIssueHistory,
   readCodePlannerProposals,
+  readCoordinatorEndedSinceApproval,
   readPullRequestSettleCandidates,
+  readUnsettledApprovalIds,
 } from "../persistence/checkoutThreadProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
@@ -4610,6 +4612,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         codePlannerService.holdForReview(proposalId, reason, actor),
       inUnit: (body) => persistence.journal.transaction(body),
       recoverApproval: (proposalId) => codePlannerService.recoverApproval(proposalId),
+      unsettledApprovals: () => readUnsettledApprovalIds(persistence.connection),
+      coordinatorEndedSinceApproval: (proposalId) =>
+        readCoordinatorEndedSinceApproval(persistence.connection, proposalId),
       proposalStarted: (proposalId, workerThreadId) =>
         codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
       readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),

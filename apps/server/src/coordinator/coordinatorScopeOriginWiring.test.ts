@@ -209,6 +209,13 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
     expect(persistence.readOpenCoordinatorProposerIds()).toEqual([]);
   });
 
+  it("asks the record which approvals an earlier host left, and how their coordinator ended", () => {
+    const { unsettledApprovals, coordinatorEndedSinceApproval } =
+      wired.inputs.get("CoordinatorService");
+    expect(unsettledApprovals()).toEqual([]);
+    expect(coordinatorEndedSinceApproval("nobody")).toBeUndefined();
+  });
+
   it("reads a playbook run's origin where the coordinator's wake asks for it", () => {
     const { scopeOrigins, playbooks } = wired.inputs.get("CoordinatorService");
     const runs = wired.inputs.get("PlaybookService");

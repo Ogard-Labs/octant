@@ -5,6 +5,7 @@ import {
   type CodePlannerView,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { readPlannerAttempt } from "./plannerProposalAttempt";
 import { createPlannerProposalTask } from "./plannerProposalCreation";
 
 const now = "2026-11-02T00:00:00.000Z";
@@ -59,6 +60,33 @@ function attemptStorage() {
 }
 
 describe("creating the task a person approved from a planner proposal", () => {
+  it.each([
+    ["unlocks when the host is sure nothing was made", { nothingMade: true as const }, "none"],
+    ["stays locked when the host does not say so", {}, "blocked"],
+  ])("%s", async (_name, sure, expected) => {
+    const storage = attemptStorage();
+    for (const reason of ["proposal-changed", "creation-not-started", "proposal-held"] as const) {
+      const outcome = await createPlannerProposalTask(
+        {
+          executePlannerProposal: async () => ({
+            status: "refused" as const,
+            reason,
+            message: "Not now.",
+            ...sure,
+          }),
+          thread: async () => {
+            throw new Error("No such thread.");
+          },
+        },
+        review,
+        creation,
+        storage,
+      );
+      expect(outcome).toMatchObject({ status: "unconfirmed" });
+      expect(readPlannerAttempt(review, storage).status).toBe(expected);
+    }
+  });
+
   it("releases a retained identity only after a newer authoritative noncreation result for explicit retry", async () => {
     const storage = attemptStorage();
     const executePlannerProposal = vi.fn(async () => {

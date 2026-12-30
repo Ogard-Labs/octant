@@ -391,6 +391,11 @@ export const CodePlannerProposalOutcome = Schema.Union([
     status: Schema.Literal("refused"),
     reason: CodePlannerProposalRefusalReason,
     message: NonEmptyTrimmedString,
+    /**
+     * The host knows this approval left no worker and none on its way, so the
+     * window that sent it may decide again. Absent, the outcome is open.
+     */
+    nothingMade: Schema.optional(Schema.Literal(true)),
   }),
 ]);
 export type CodePlannerProposalOutcome = typeof CodePlannerProposalOutcome.Type;

@@ -24,8 +24,11 @@ import {
 } from "../checkout/checkoutThreadService";
 import { CodePlannerService } from "../checkout/codePlannerService";
 import {
+  readCheckoutCoordinatorThreads,
   readCodePlannerProposals,
+  readCoordinatorEndedSinceApproval,
   readThreadWithCheckout,
+  readUnsettledApprovalIds,
 } from "../persistence/checkoutThreadProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -345,6 +348,18 @@ export function acrossProjectsWithPlanner(
     holdProposal: (id, reason, actor) => planner.holdForReview(id, reason, actor),
     inUnit: (body) => journal.transaction(body),
     recoverApproval: (id) => planner.recoverApproval(id),
+    unsettledApprovals: () => readUnsettledApprovalIds(connection),
+    coordinatorEndedSinceApproval: (id) => readCoordinatorEndedSinceApproval(connection, id),
+    // The coordinator is listed as the host's own projection lists it. Its
+    // workers here stand in no journal.
+    readThreads: () => {
+      const listed = new Set(
+        readCheckoutCoordinatorThreads(connection).map(({ id }) => String(id)),
+      );
+      return [...base.threads.values()].filter(
+        ({ id }) => String(id) !== COORDINATOR || listed.has(COORDINATOR),
+      );
+    },
     proposalStarted: (id, workerId) => planner.markQueuedProposalStarted(id, workerId as ThreadId),
     propose: (coordinatorId, draft, options, assignmentId, destinationId) => {
       const outcome = planner.proposeForCoordinator(
@@ -461,6 +476,33 @@ export function acrossProjectsWithPlanner(
     base.threads.set(COORDINATOR, saved);
     return saved;
   };
+  /** Saves the coordinator as another part of the host does, such as Done or archive. */
+  const record = (fields: Record<string, unknown>) => {
+    const current = base.threads.get(COORDINATOR);
+    if (current === undefined) throw new Error("The coordinator is gone.");
+    journal.append({
+      aggregate: { aggregateType: "thread.checkout", aggregateId: COORDINATOR },
+      expectedVersion: current.version,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread.updated@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: LOCAL,
+          occurredAt: NOW,
+          payload: {
+            kind: "thread-updated",
+            // As JSON, so a field named undefined is one taken away.
+            thread: JSON.parse(
+              JSON.stringify({ ...current, ...fields, version: current.version + 1 }),
+            ),
+          },
+        },
+      ],
+    } as never);
+    return reload();
+  };
   const threadService = new CheckoutThreadService({
     persistence: {
       connection,
@@ -540,6 +582,7 @@ export function acrossProjectsWithPlanner(
     agentUnasked,
     preview,
     reload,
+    record,
     /** Previews and saves the places, as the person does. */
     saveScope: async (projectIds: ReadonlyArray<string>, folders: ReadonlyArray<unknown> = []) => {
       const places = { projectIds, folders };

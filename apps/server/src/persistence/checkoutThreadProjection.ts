@@ -406,6 +406,55 @@ export function readOpenCoordinatorProposerIds(
   ).map((row) => row.thread_id);
 }
 
+/** Every proposal, in any Project, whose approval is on record as making its worker. */
+export function readUnsettledApprovalIds(connection: SqliteConnection): ReadonlyArray<string> {
+  return (
+    connection
+      .prepare(
+        `SELECT proposal_id FROM checkout_planner_proposal_projection
+         WHERE status = 'pending'
+           AND json_extract(proposal_json, '$.creationAttempt.status') = 'creating'
+         ORDER BY last_sequence`,
+      )
+      .all() as ReadonlyArray<{ readonly proposal_id: string }>
+  ).map((row) => row.proposal_id);
+}
+
+/**
+ * How a coordinator first ended after an approval that is still making its
+ * worker was saved. The coordinator may work again since, so its record now
+ * does not say.
+ */
+export function readCoordinatorEndedSinceApproval(
+  connection: SqliteConnection,
+  proposalId: string,
+): "archived" | "done" | "stopped" | undefined {
+  const row = connection
+    .prepare(
+      `SELECT ended FROM (
+         SELECT event.global_sequence AS sequence, CASE
+           WHEN json_extract(event.payload_json, '$.thread.lifecycle') = 'archived' THEN 'archived'
+           WHEN json_extract(event.payload_json, '$.thread.completedAt') IS NOT NULL
+             OR json_extract(event.payload_json, '$.thread.markedDoneAt') IS NOT NULL THEN 'done'
+           WHEN json_extract(event.payload_json, '$.thread.coordinator') IS NULL
+             AND json_extract(thread.thread_json, '$.coordinator') = 1 THEN 'stopped'
+         END AS ended
+         FROM checkout_planner_proposal_projection proposal
+         JOIN event_journal event
+           ON event.stream = 'thread.checkout'
+          AND event.aggregate_id = json_extract(proposal.proposal_json, '$.plannerThreadId')
+          AND event.global_sequence > proposal.last_sequence
+         JOIN thread_projection thread
+           ON thread.stream = event.stream AND thread.thread_id = event.aggregate_id
+         WHERE proposal.proposal_id = ?
+           AND json_extract(proposal.proposal_json, '$.creationAttempt.status') = 'creating'
+           AND json_extract(event.payload_json, '$.thread.id') IS NOT NULL
+       ) WHERE ended IS NOT NULL ORDER BY sequence LIMIT 1`,
+    )
+    .get(proposalId) as { readonly ended: "archived" | "done" | "stopped" } | undefined;
+  return row?.ended;
+}
+
 function proposalsWhere(
   connection: SqliteConnection,
   condition: string,

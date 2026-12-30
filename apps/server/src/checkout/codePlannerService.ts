@@ -57,6 +57,7 @@ import {
 } from "@octant/domain";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { Schema } from "effect";
+import { clampBoundedText } from "../coordinator/boundedText";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { PersistenceService } from "../persistence/persistenceService";
 import {
@@ -621,7 +622,7 @@ export class CodePlannerService {
       decodeCodePlannerWorkProposal({
         ...undecided,
         status: "pending",
-        held: { heldAt: this.#clock(), reason: reason.slice(0, 240) },
+        held: { heldAt: this.#clock(), reason: clampBoundedText(reason, 240) },
       }),
       projected.proposalVersion,
       actor ?? { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
@@ -738,6 +739,42 @@ export class CodePlannerService {
     signal?: AbortSignal,
     /** Who resolved it, as the route resolved them; absent means the person at this host. */
     actor?: EventActor,
+  ): Promise<CodePlannerProposalOutcome> {
+    const outcome = await this.#resolveProposal(authenticatedWindowId, input, signal, actor);
+    if (outcome.status !== "refused") return outcome;
+    const command = decodeCodePlannerProposalCommand(input);
+    return command.kind === "confirm-planner-work-proposal" && this.#madeNothing(command)
+      ? { ...outcome, nothingMade: true }
+      : outcome;
+  }
+
+  /**
+   * Whether a refused approval certainly left no worker and none on its way,
+   * read from the record. The window that sent it may then decide again. While
+   * an attempt is on record as making one, or a thread has the submitted id,
+   * the answer stays open.
+   */
+  #madeNothing(
+    command: Extract<
+      ReturnType<typeof decodeCodePlannerProposalCommand>,
+      { readonly kind: "confirm-planner-work-proposal" }
+    >,
+  ): boolean {
+    const { proposalId } = command;
+    const current = readCodePlannerProposal(this.#persistence.connection, proposalId)?.proposal;
+    return (
+      !this.#creating.has(String(proposalId)) &&
+      current?.creationAttempt?.status !== "creating" &&
+      this.#persistence.readThreadWithCheckout(createdThreadId(command.creation)) === undefined
+    );
+  }
+
+  async #resolveProposal(
+    authenticatedWindowId: WindowId,
+    input: unknown,
+    signal: AbortSignal | undefined,
+    /** Who resolved it, as the route resolved them; absent means the person at this host. */
+    actor: EventActor | undefined,
   ): Promise<CodePlannerProposalOutcome> {
     let command: ReturnType<typeof decodeCodePlannerProposalCommand>;
     try {
@@ -1028,6 +1065,10 @@ export class CodePlannerService {
     const holdReason = () =>
       (approved?.status === "ok" ? approved.holdReason?.() : undefined) ??
       this.#approvalHoldReason?.(admitted);
+    // A coordinator that had ended before the approval holds nothing. One that
+    // ends while the host still finds the place does, as a Stop does then.
+    const endedBefore = this.#approvalHoldReason?.(admitted) !== undefined;
+    const endedSince = () => (endedBefore ? undefined : this.#approvalHoldReason?.(admitted));
     try {
       approved = await this.#approvedCreation?.({
         windowId: actingWindowId,
@@ -1035,7 +1076,7 @@ export class CodePlannerService {
         creation: command.creation,
       });
       if (approved?.status === "refused") {
-        this.#recordNotAdmitted(admitted, approved.message, actor);
+        this.#recordNotAdmitted(admitted, approved.message, actor, endedSince());
         return approved;
       }
       const creationWithOptions = this.#withProposedModelOptionValues(
@@ -1143,14 +1184,18 @@ export class CodePlannerService {
         return this.#creationFailed(admitted, admittedVersion, message, message, holdReason());
       }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
-      if (error instanceof ConcurrencyConflict) {
-        if (admittedVersion === undefined) {
-          this.#recordNotAdmitted(
-            admitted,
-            "The proposal changed before its worker was made.",
-            actor,
-          );
-        }
+      const changed = error instanceof ConcurrencyConflict;
+      if (admittedVersion === undefined) {
+        this.#recordNotAdmitted(
+          admitted,
+          changed
+            ? "The proposal changed before its worker was made."
+            : "The host could not make this worker.",
+          actor,
+          endedSince(),
+        );
+      }
+      if (changed) {
         return {
           status: "refused",
           reason: "proposal-changed",
@@ -1173,6 +1218,7 @@ export class CodePlannerService {
     admitted: CodePlannerWorkProposal,
     message: string,
     actor: EventActor | undefined,
+    heldFor: string | undefined,
   ): void {
     const attempt = admitted.creationAttempt;
     const current = readCodePlannerProposal(this.#persistence.connection, admitted.id);
@@ -1188,7 +1234,14 @@ export class CodePlannerService {
       this.#appendProposal(
         {
           ...current.proposal,
-          creationAttempt: { ...attempt, status: "failed", message: message.slice(0, 1_024) },
+          creationAttempt: {
+            ...attempt,
+            status: "failed",
+            message: clampBoundedText(message, 1_024),
+          },
+          ...(heldFor === undefined || current.proposal.held !== undefined
+            ? {}
+            : { held: { heldAt: decodeTimestamp(this.#clock()), reason: heldFor } }),
         },
         current.proposalVersion,
         actor,
@@ -1211,7 +1264,11 @@ export class CodePlannerService {
     this.#appendProposal(
       {
         ...admitted,
-        creationAttempt: { ...attempt, status: "failed", message: recorded.slice(0, 1_024) },
+        creationAttempt: {
+          ...attempt,
+          status: "failed",
+          message: clampBoundedText(recorded, 1_024),
+        },
         ...(heldFor === undefined
           ? {}
           : { held: { heldAt: decodeTimestamp(this.#clock()), reason: heldFor } }),

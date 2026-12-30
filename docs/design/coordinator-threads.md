@@ -412,22 +412,32 @@ home Project alone, as every coordinator did before scopes existed.
   notice, as in one Project. An agent turn, a restricted device and a
   grant gain nothing from this. Any other window needs to show the destination
   Project. The host asks again whether the work may go there. It then takes
-  the base branch and remote from the Project and ignores what the approving
-  client sent for them. The worker always gets a worktree of its own there. An
+  the base branch and remote from the Project, names the worker's branch by that
+  Project's own prefix past the names taken there, and takes a folder only from
+  the proposal. It ignores what the approving client sent for any of them. The
+  worker always gets a worktree of its own there. At home the person may choose
+  another folder in the review, and one outside the scope is refused. An
   approval the host refuses leaves the proposal undecided.
   Whoever reads the coordinator's Project sees the undecided and queued
   proposals its coordinators made for other Projects there too, also after Stop,
   Done or archive, because they count toward the limit and can be declined there.
 - **An approval that makes no worker.** When the creation of an approved worker
   fails and no thread is on record, the proposal goes back to the person with the
-  reason. It never stays as being created. The host does the same after it
-  stopped in the middle, once it runs again. The proposal is on hold when the
+  reason. It never stays as being created. The host does the same as it starts
+  for every approval it was making when it stopped, whatever became of the
+  coordinator since. The proposal is on hold when the
   coordinator was stopped, marked Done or archived meanwhile, or the place was
-  taken out, also when the person put it back since. The host reads that from what is
+  taken out, also when the person undid that since. The host reads that from what is
   on record, so a restart changes nothing. An approval that ended before the
-  host began to make anything is recorded as failed too, so the window that sent
-  it may decide again. This holds for every coordinator's proposal. A planner's
+  host began to make anything is recorded as failed too. This holds for every
+  coordinator's proposal. A planner's
   proposal still waits for a person to look.
+- **Deciding again after a refusal.** The host says with a refused approval when
+  it is sure that no worker exists and none is on its way, such as at the worker
+  limit, for an unfinished prerequisite or after the proposal changed. The window
+  may then decide again at once. It keeps the approval as unresolved in every other
+  case, such as a lost answer, an approval already under way, or a thread
+  the host did not confirm, so nobody starts the same work twice.
 - **Work that waits.** A start may name `after` workers in any of its
   coordinator's Projects. A worker in a closed Project reads as unfinished, so
   nothing starts on what happened there until the Project opens. That holds when
@@ -873,7 +883,8 @@ on). The person's fallback list is their consent (maintainer decision,
   on hold with the reason. Approved work that cannot start, because the checkout
   cannot be read, its model is at a limit or what it waited for ended, goes back
   on hold the same way, and the person resumes it. Nothing reads as queued
-  without a place in the queue.
+  without a place in the queue. A start the host cannot settle stays queued and
+  is tried again on each sweep. It never holds up the work after it.
   An agent's settle or
   archive of a thread with approved work queued, or with an approved worker
   being made, is therefore refused when no person was asked about it. Under Strict the person approves that very
