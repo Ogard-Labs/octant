@@ -189,6 +189,7 @@ import {
   coordinatorTurnPosture,
   decideRunMerge,
   describedImageText,
+  directorOf,
   FILE_MENTION_UNREADABLE_CONTEXT,
   runMergeRefusalText,
   THREAD_MENTION_UNREADABLE_CONTEXT,
@@ -2116,6 +2117,10 @@ export interface CodeOperationServiceOptions {
   ) => string | undefined;
   /** The origin a turn started under a window's or a device's scope is recorded with. */
   readonly coordinatorScopeOriginOf?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
+  /** The origin a turn on record holds now, less what it lost since it started. */
+  readonly coordinatorScopeOriginOfTurn?: (
+    operationId: string,
+  ) => CoordinatorScopeOrigin | undefined;
   readonly carryAgentMessages?: (
     threadId: string,
   ) => Promise<ReadonlyArray<{ readonly messageId: string; readonly text: string }>>;
@@ -2741,7 +2746,9 @@ export class CodeOperationService {
             // may hold less, and never adds to it.
             this.#coordinatorScopeOrigin(windowId, scope.thread, options) === undefined
               ? undefined
-              : recordedCoordinatorScopeOrigin(replay.frames),
+              : this.#options.coordinatorScopeOriginOfTurn === undefined
+                ? recordedCoordinatorScopeOrigin(replay.frames)
+                : this.#options.coordinatorScopeOriginOfTurn(String(command.operationId)),
           ),
         );
       }
@@ -9060,7 +9067,7 @@ export class CodeOperationService {
   }
 
   /**
-   * Where a turn of a coordinator or its worker came from, or nothing when it
+   * Where a turn of a coordinator or a thread it directs came from, or nothing when it
    * holds no scope. A routine's prompt can be an agent's, so its run holds none
    * whoever pressed Run now.
    */
@@ -9070,7 +9077,7 @@ export class CodeOperationService {
     options: Pick<CodeOperationExecuteOptions, "coordinatorScopeOrigin" | "routineRun">,
   ): CoordinatorScopeOrigin | undefined {
     if (options.routineRun !== undefined) return undefined;
-    if (thread.coordinator !== true && thread.coordinatorThreadId === undefined) return undefined;
+    if (thread.coordinator !== true && directorOf(thread) === undefined) return undefined;
     return scopeOriginUnder(
       windowId,
       "coordinatorScopeOrigin" in options ? { origin: options.coordinatorScopeOrigin } : undefined,

@@ -3440,6 +3440,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             holdsScope: turnHoldsCoordinatorScope(origin, turnScopeFacts),
           }),
         coordinatorScopeOriginOf: (windowId) => scopeOriginOfWindow(windowId),
+        coordinatorScopeOriginOfTurn: (operationId) =>
+          readCoordinatorScopeOrigin(persistence.journal, operationId),
         carryAgentMessages: (threadId) => agentMessageService.carryIntoTurn(threadId),
         confirmAgentMessagesDelivered: (messageIds) =>
           agentMessageService.confirmDelivered(messageIds),
@@ -4831,10 +4833,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       };
       // Asked at each use, so a device that is not paired at Full any more
       // takes the scope from what its turn does next.
-      const standingScopeOrigin = () =>
-        turnHoldsCoordinatorScope(coordinatorScopeOrigin, turnScopeFacts)
-          ? coordinatorScopeOrigin
-          : undefined;
+      const standingScopeOrigin = () => {
+        const origin = coordinatorScopeOrigin?.();
+        return turnHoldsCoordinatorScope(origin, turnScopeFacts) ? origin : undefined;
+      };
       const coordinatorScopeOriginOn = (targetId: string) =>
         targetId === String(thread.id) || coordinatorService.joins(String(thread.id), targetId)
           ? standingScopeOrigin()

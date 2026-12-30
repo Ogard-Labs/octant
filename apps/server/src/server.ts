@@ -458,6 +458,8 @@ export function startOctantServer(
       browserCaptureStore,
       browserCaptures,
       browserModelBindings,
+      joinsRunningTurn,
+      scopeOriginOfWindow,
       codeActiveTurns,
       codeApprovalStore,
       codeParentActiveTurn,
@@ -1092,6 +1094,8 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      joinsRunningTurn,
+      scopeOriginOfWindow,
       readWindowReach,
       projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
@@ -2156,6 +2160,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      joinsRunningTurn,
       agentRunOrchestration,
       coordinatorWorkersHolder,
       nativeHarnessRoutingStore,
@@ -2530,6 +2535,7 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const continuation = yield* wireContinuation({
+      joinsRunningTurn,
       agentResultHolds,
       helperQuestions,
       nativeHarnessQuestions,

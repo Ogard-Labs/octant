@@ -19016,6 +19016,9 @@ function runtimeFixture(options: {
   coordinatorScopeOriginOf?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["coordinatorScopeOriginOf"];
+  coordinatorScopeOriginOfTurn?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOfTurn"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
   runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
@@ -19306,6 +19309,9 @@ function runtimeFixture(options: {
     ...(options.coordinatorScopeOriginOf === undefined
       ? {}
       : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    ...(options.coordinatorScopeOriginOfTurn === undefined
+      ? {}
+      : { coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn }),
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
@@ -21671,9 +21677,14 @@ it("offers messaging in the threads tool to a checkout turn and withholds it fro
 });
 
 it("tells a turn's threads tool where a turn of the host's came from, and nothing when it named nothing", async () => {
-  const told = async (origin: { readonly deviceId?: string } | undefined, operation: number) => {
+  const told = async (
+    origin: { readonly deviceId?: string } | undefined,
+    operation: number,
+    left: typeof origin | null = origin,
+  ) => {
     const seen: unknown[] = [];
     const fixture = runtimeFixture({
+      coordinatorScopeOriginOfTurn: () => left ?? undefined,
       provider: providerDriver(
         providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>())),
       ),
@@ -21684,7 +21695,7 @@ it("tells a turn's threads tool where a turn of the host's came from, and nothin
         readPosture,
         coordinatorScopeOrigin,
       }) => {
-        seen.push(coordinatorScopeOrigin);
+        seen.push(coordinatorScopeOrigin?.());
         return createThreadsTools({
           mode: "code",
           windowId: turnWindowId,
@@ -21717,6 +21728,8 @@ it("tells a turn's threads tool where a turn of the host's came from, and nothin
   const device = { deviceId: String(windowId) };
   for (const origin of await told(device, 85)) expect(origin).toEqual(device);
   for (const origin of await told(undefined, 86)) expect(origin).toBeUndefined();
+  // Words that joined it since took what it had.
+  for (const origin of await told(device, 87, null)) expect(origin).toBeUndefined();
 });
 
 describe("language reads on checkout turns", () => {
@@ -21918,6 +21931,7 @@ describe("the threads tool on checkout turns", () => {
     readonly turnLevel?: ThreadWithCheckout["executionPolicy"];
     readonly routineRun?: true;
     readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
+    readonly originNow?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOfTurn"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -21927,6 +21941,9 @@ describe("the threads tool on checkout turns", () => {
       supportsAppManagedTools: true,
       moveThreadToWorktree,
       ...(options.originOf === undefined ? {} : { coordinatorScopeOriginOf: options.originOf }),
+      ...(options.originNow === undefined
+        ? {}
+        : { coordinatorScopeOriginOfTurn: options.originNow }),
       resolveStrict: options.strict,
       actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
@@ -22059,6 +22076,30 @@ describe("the threads tool on checkout turns", () => {
       }
     },
   );
+
+  it("names nothing after the move once words took the turn's origin", async () => {
+    let held: { readonly deviceId?: string } | undefined = {};
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      strict: () => false,
+      operation: 1303,
+      originOf: () => ({}),
+      originNow: () => held,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Go on." });
+      await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+      held = undefined;
+      await turn.complete();
+      await vi.waitFor(() => expect(turn.moveThreadToWorktree).toHaveBeenCalledOnce());
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalledWith(
+        expect.objectContaining({ coordinatorScopeOrigin: {} }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
 
   it("schedules a continuation longer than the card can show outside Strict, and refuses one longer than a turn's prompt", async () => {
     const turn = await worktreeMoveTurn({

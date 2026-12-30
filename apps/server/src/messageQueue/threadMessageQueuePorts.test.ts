@@ -1785,10 +1785,18 @@ describe("a message sent while the thread's turn runs", () => {
   it("waits for its own turn when the running one holds more of a coordinator's scope", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
     const takes = vi.fn(() => false);
-    const { send, record, asking } = steering(steer, takes);
+    const { send, record, asking, declined } = steering(steer, takes);
     expect(await send("Start one in the other Project.")).toBe("unavailable");
     expect(takes).toHaveBeenCalledWith(String(threadId), { deviceId: "one" });
     for (const effect of [steer, record, asking]) expect(effect).not.toHaveBeenCalled();
+    // What the turn was held to for this message is lifted, and a message the
+    // turn cannot take for its device takes no origin from it.
+    expect(declined).toHaveBeenCalledOnce();
+    takes.mockClear();
+    expect(await send("Go on.", decodeWindowId("92000000-0000-4000-8000-000000000030"))).toBe(
+      "unavailable",
+    );
+    expect(takes).not.toHaveBeenCalled();
     takes.mockReturnValue(true);
     expect(await send("Start one in the other Project.")).toBe("steered");
   });

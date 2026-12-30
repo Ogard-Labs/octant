@@ -130,6 +130,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
     | "agentRunPersistence"
     | "agentRunsCutOffByRestart"
     | "toolEffectLedger"
+    | "joinsRunningTurn"
     | "liveTurns"
   > &
   Pick<
@@ -512,6 +513,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
         (runId) => agentRunPersistence.scopeOriginOf(runId),
       ),
     });
+    // A helper's words hold the origin of the turn that started it, less what
+    // a lesser sender took from it.
+    const helperWordsJoin = (run: AgentRun) =>
+      deps.joinsRunningTurn(String(run.parentThreadId), agentRunPersistence.scopeOriginOf(run.id));
     const agentResultDeliveryService = new AgentResultDeliveryService({
       journal: persistence.journal,
       agentRuns: agentRunPersistence,
@@ -525,6 +530,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       steer: createAgentResultSteering({
         liveTurn: (threadId) => deps.liveTurns.connection(threadId),
         resultText: (id) => agentRunPersistence.resultText(id),
+        joins: helperWordsJoin,
         startedFromSideTask,
         // The turn that took the results is the parent's newest: it was
         // running when the runtime accepted them.
@@ -633,6 +639,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         const liveTurn = helperQuestionTurn(entry.run);
         if (liveTurn === undefined) return "not-steered";
         if (liveTurn !== turnKey) return "turn-changed";
+        if (!helperWordsJoin(entry.run)) return "not-steered";
         // The runtime frames a host-relayed helper's words apart from the person's.
         const outcome = await Effect.runPromise(
           steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(

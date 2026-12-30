@@ -558,11 +558,14 @@ export function createThreadMessageQueuePort(
             String(live.providerInstanceId) !== String(facts.thread.providerInstanceId)
           )
             return "unavailable";
-          if (steering.takesOrigin?.(String(scope.threadId), coordinatorScopeOrigin) === false)
-            return "unavailable";
-          // Last, since it may hold the running turn to a device's limits.
+          // Late, since it may hold the running turn to a device's limits.
           const admission = steering.admit(scope, windowId);
           if (admission === undefined) return "unavailable";
+          // Last, since the turn may lose its origin to words that join it.
+          if (steering.takesOrigin?.(String(scope.threadId), coordinatorScopeOrigin) === false) {
+            admission.declined();
+            return "unavailable";
+          }
           asking?.();
           const outcome = await Effect.runPromise(
             steerTurn({ sessionId: live.sessionId, message: text, source: "person" }).pipe(

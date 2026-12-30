@@ -16,6 +16,11 @@ import {
   isPlanChangeToolName,
   parseTurnDecision,
 } from "@octant/domain";
+import {
+  recordedScopeOrigin,
+  type CoordinatorScopeOrigins,
+  type ScopedWork,
+} from "../coordinator/coordinatorScopeOrigins";
 import type { Journal } from "../persistence/journal";
 
 type CodeProviderTurnResult = Extract<
@@ -233,14 +238,38 @@ export function readCodeProviderTurnQuietFacts(
 }
 
 /**
- * Where a turn came from, as its start recorded it. A host that runs the turn
- * again passes this on, so its own id gives the turn no scope it did not hold.
- * A start that recorded nothing, or cannot be read, held none.
+ * The origin a turn holds now: the one its start recorded, less what it lost
+ * when words with no standing origin joined it. Every reader asks here, so a
+ * turn the host runs again, a wake, a helper and a message all copy the lesser
+ * one. A start that recorded nothing, or cannot be read, held none.
  */
 export function readCoordinatorScopeOrigin(
   journal: Pick<Journal, "replayAggregate">,
   operationId: string,
 ): CoordinatorScopeOrigin | undefined {
+  const start = startOfTurn(journal, operationId);
+  if (start?.origin === undefined) return undefined;
+  const lowered = recordedScopeOrigin(journal, start.threadId, turnWork(operationId));
+  return lowered === undefined ? start.origin : lowered.origin;
+}
+
+/** Takes the origin from a turn for good. It writes once, and nothing for a turn that holds none. */
+export function loseCoordinatorScopeOrigin(
+  journal: Pick<Journal, "replayAggregate">,
+  origins: Pick<CoordinatorScopeOrigins, "lower">,
+  operationId: string,
+): void {
+  const start = startOfTurn(journal, operationId);
+  if (start?.origin === undefined) return;
+  origins.lower(start.threadId, turnWork(operationId), undefined, start.origin);
+}
+
+const turnWork = (id: string): ScopedWork => ({ subject: "turn", id });
+
+function startOfTurn(
+  journal: Pick<Journal, "replayAggregate">,
+  operationId: string,
+): { readonly threadId: string; readonly origin: CoordinatorScopeOrigin | undefined } | undefined {
   const first = journal.replayAggregate({
     aggregateType: THREAD_PROTOCOL.checkoutOperation,
     aggregateId: operationId,
@@ -249,8 +278,9 @@ export function readCoordinatorScopeOrigin(
   });
   for (const committed of first) {
     if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
-    const { event } = decodeCodeOperationEventFrame(committed.payload);
-    if (event.kind === "conversation-turn-started") return event.coordinatorScopeOrigin;
+    const { event, threadId } = decodeCodeOperationEventFrame(committed.payload);
+    if (event.kind === "conversation-turn-started")
+      return { threadId: String(threadId), origin: event.coordinatorScopeOrigin };
   }
   return undefined;
 }

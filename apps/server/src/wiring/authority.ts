@@ -53,7 +53,13 @@ import {
   readRemoteSessionInvalidation,
 } from "../persistence/remoteAccessProjection";
 import { AgentRunEventStore } from "../agentRun/agentRunEventStore";
+import {
+  loseCoordinatorScopeOrigin,
+  readCoordinatorScopeOrigin,
+} from "../checkout/codeProviderTurnRecordedState";
 import { createCoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
+import { createScopedSteering } from "../coordinator/scopedSteering";
+import { coordinatorScopeOriginOf, turnHoldsCoordinatorScope } from "../turnScope";
 import { AgentRunPersistenceService } from "../agentRun/agentRunPersistenceService";
 import type { AgentRunControlAdmissionDependencies } from "../agentRun/agentRunControlAdmission";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -465,6 +471,23 @@ export function wireAuthority(deps: AuthorityDependencies) {
   });
   const codeActiveTurns: CodeActiveTurns = new Map();
   const { onWaitingAsk, waitingAskAnnouncement } = waitingAsksForTurns(codeActiveTurns);
+  const scopeOrigins = createCoordinatorScopeOrigins(persistence);
+  const scopeFacts = {
+    registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+    isPairedDeviceScope,
+    isRestrictedDeviceScope,
+  };
+  const scopeOriginOfWindow = (windowId: string) =>
+    coordinatorScopeOriginOf(decodeWindowId(windowId), scopeFacts);
+  // Every path that puts words into a running turn asks this one.
+  const joinsRunningTurn = createScopedSteering({
+    runningTurn: (threadId) => codeActiveTurns.get(threadId),
+    originOfTurn: (operationId) => readCoordinatorScopeOrigin(persistence.journal, operationId),
+    loseOrigin: (operationId) =>
+      loseCoordinatorScopeOrigin(persistence.journal, scopeOrigins, operationId),
+    readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+    originStands: (origin) => turnHoldsCoordinatorScope(origin, scopeFacts),
+  });
   const extensionToolApprovalService = new ExtensionToolApprovalService({
     uuid: randomUUID,
     onAsked: onWaitingAsk,
@@ -711,7 +734,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     connection: persistence.connection,
-    scopeOrigins: createCoordinatorScopeOrigins(persistence),
+    scopeOrigins,
   });
   // Restart continuation decides, once the rest of the host is wired, which
   // of these the host resumes by itself (wiring/continuation.ts).
@@ -725,6 +748,8 @@ export function wireAuthority(deps: AuthorityDependencies) {
     clock: () => new Date().toISOString(),
   });
   return {
+    joinsRunningTurn,
+    scopeOriginOfWindow,
     agentRunParentAuthority,
     agentRunPersistence,
     agentRunsCutOffByRestart,

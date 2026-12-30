@@ -1033,8 +1033,8 @@ export interface CodeOperationRuntimeOptions {
   readonly threads?: (input: {
     readonly operationId: string;
     readonly windowId: WindowId;
-    /** Where the turn came from, when that lets it hold its coordinator's scope. */
-    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
+    /** The origin the turn holds now, asked at each use: it can lose it while it runs. */
+    readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
     readonly thread: ThreadWithCheckout;
     readonly readPosture: () => ThreadWithCheckout["executionPolicy"];
     /**
@@ -1507,6 +1507,8 @@ export interface CodeOperationRuntimeOptions {
   readonly isCoordinatorThread?: CodeOperationServiceOptions["isCoordinatorThread"];
   readonly coordinatorContext?: CodeOperationServiceOptions["coordinatorContext"];
   readonly coordinatorScopeOriginOf?: CodeOperationServiceOptions["coordinatorScopeOriginOf"];
+  /** The origin a turn holds now, less what it lost since it started. */
+  readonly coordinatorScopeOriginOfTurn?: CodeOperationServiceOptions["coordinatorScopeOriginOfTurn"];
   /** Records that a provider has accepted the turn carrying those messages. */
   readonly confirmAgentMessagesDelivered?: CodeOperationServiceOptions["confirmAgentMessagesDelivered"];
   /**
@@ -2431,6 +2433,9 @@ export function createCodeOperationRuntime(
     ...(options.coordinatorScopeOriginOf === undefined
       ? {}
       : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    ...(options.coordinatorScopeOriginOfTurn === undefined
+      ? {}
+      : { coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn }),
     ...(options.carryAgentMessages === undefined
       ? {}
       : { carryAgentMessages: options.carryAgentMessages }),
@@ -7337,6 +7342,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return checkoutWriters(this.#ownership.active.values(), checkoutRoot, exceptThreadId);
   }
 
+  /** The origin the turn holds now: words that joined it can have taken the one it started with. */
+  #scopeOriginNow(active: ActiveTurn): CoordinatorScopeOrigin | undefined {
+    if (active.coordinatorScopeOrigin === undefined) return undefined;
+    return this.#options.coordinatorScopeOriginOfTurn === undefined
+      ? active.coordinatorScopeOrigin
+      : this.#options.coordinatorScopeOriginOfTurn(String(active.operationId));
+  }
+
   #operationFrames(active: ActiveTurn): ReadonlyArray<CodeOperationEventFrame> {
     const frames: CodeOperationEventFrame[] = [];
     let afterCursor = 0;
@@ -8582,7 +8595,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.planApproved = true;
       active.planApprovedFrom =
         input.windowId === undefined || isRoutineHostScope(input.windowId)
-          ? active.coordinatorScopeOrigin
+          ? this.#scopeOriginNow(active)
           : this.#options.coordinatorScopeOriginOf?.(input.windowId);
     }
     active.state = "interrupted";
@@ -9585,7 +9598,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           windowId: active.windowId,
           ...(active.coordinatorScopeOrigin === undefined
             ? {}
-            : { coordinatorScopeOrigin: active.coordinatorScopeOrigin }),
+            : { coordinatorScopeOrigin: () => this.#scopeOriginNow(active) }),
           thread: active.thread,
           readPosture: () =>
             activeTurnLevel(
@@ -10534,6 +10547,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // over; the host's move command decides it afresh.
         const move = active.pendingWorktreeMove;
         if (move !== undefined) {
+          const scopeOrigin = this.#scopeOriginNow(active);
           void this.#options
             .moveThreadToWorktree?.({
               windowId: active.windowId,
@@ -10556,9 +10570,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(active.coordinatorHostTurn === true && active.routineRun === undefined
                 ? { coordinatorHostTurn: true as const }
                 : {}),
-              ...(active.coordinatorScopeOrigin === undefined
-                ? {}
-                : { coordinatorScopeOrigin: active.coordinatorScopeOrigin }),
+              ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);

@@ -23,6 +23,7 @@ import {
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { COORDINATOR_SCOPE_ORIGIN_AGGREGATE_TYPE } from "../coordinator/coordinatorScopeOrigins";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { createUsageResumePorts, type UsageResumePortDependencies } from "./usageResumePorts";
 
@@ -250,8 +251,10 @@ function checkoutTurnJournal(start?: EventEnvelope): UsageResumePortDependencies
   const stop = { ...waitingProviderTurnFrame(), aggregateVersion: 2 } as EventEnvelope;
   const frames = start === undefined ? [stop] : [start, stop];
   return {
-    replayAggregate: ({ afterVersion }) =>
-      frames.filter((frame) => frame.aggregateVersion > afterVersion),
+    replayAggregate: ({ aggregateType, afterVersion }) =>
+      aggregateType === COORDINATOR_SCOPE_ORIGIN_AGGREGATE_TYPE
+        ? []
+        : frames.filter((frame) => frame.aggregateVersion > afterVersion),
   };
 }
 

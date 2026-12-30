@@ -12,7 +12,8 @@ import { sharedScopeOrigin } from "../turnScope";
  * Where work that later wakes a coordinator came from. A turn keeps its own
  * origin; this keeps it for what has no turn of its own to read: a queued
  * start, a worker's request, a playbook run, a helper that a lesser turn sent
- * words to, and what a person settled or asked to be woken for. The turn the
+ * words to, what a person settled or asked to be woken for, and a running turn
+ * that took words with no standing origin. The turn the
  * host starts for it copies the origin from here
  * (docs/design/coordinator-threads.md). One aggregate per thread that owns the
  * work, so purging the thread takes its records.
@@ -28,6 +29,7 @@ export const CoordinatorScopeOriginRecorded = Schema.Struct({
     "playbook-run",
     "settled",
     "staged-start",
+    "turn",
   ]),
   id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_096)),
   /** Absent when the work came from no turn or person that holds the scope. */
@@ -75,6 +77,36 @@ function sameOrigin(
   return one === undefined || other === undefined ? one === other : one.deviceId === other.deviceId;
 }
 
+/** What is on record for one piece of a thread's work, the latest of several. */
+export function recordedScopeOrigin(
+  journal: Pick<Journal, "replayAggregate">,
+  threadId: string,
+  work: ScopedWork,
+): { readonly origin: CoordinatorScopeOrigin | undefined } | undefined {
+  let found: { readonly origin: CoordinatorScopeOrigin | undefined } | undefined;
+  let afterVersion = 0;
+  for (;;) {
+    const batch = journal.replayAggregate({
+      aggregateType: COORDINATOR_SCOPE_ORIGIN_AGGREGATE_TYPE,
+      aggregateId: threadId,
+      afterVersion,
+      limit: REPLAY_BATCH_SIZE,
+    });
+    for (const { aggregateVersion, payload } of batch) {
+      afterVersion = aggregateVersion;
+      try {
+        const entry = decodeRecorded(payload);
+        if (entry.subject === work.subject && entry.id === work.id)
+          found = { origin: entry.origin };
+      } catch {
+        // A record this host cannot read may be about this work.
+        found = { origin: undefined };
+      }
+    }
+    if (batch.length < REPLAY_BATCH_SIZE) return found;
+  }
+}
+
 export function createCoordinatorScopeOrigins(options: {
   readonly journal: Pick<Journal, "append" | "replayAggregate">;
   readonly connection: SqliteConnection;
@@ -83,30 +115,8 @@ export function createCoordinatorScopeOrigins(options: {
 }): CoordinatorScopeOrigins {
   const uuid = options.uuid ?? randomUUID;
   const clock = options.clock ?? (() => new Date().toISOString());
-  const recorded: CoordinatorScopeOrigins["recorded"] = (threadId, work) => {
-    let found: { readonly origin: CoordinatorScopeOrigin | undefined } | undefined;
-    let afterVersion = 0;
-    for (;;) {
-      const batch = options.journal.replayAggregate({
-        aggregateType: COORDINATOR_SCOPE_ORIGIN_AGGREGATE_TYPE,
-        aggregateId: threadId,
-        afterVersion,
-        limit: REPLAY_BATCH_SIZE,
-      });
-      for (const { aggregateVersion, payload } of batch) {
-        afterVersion = aggregateVersion;
-        try {
-          const entry = decodeRecorded(payload);
-          if (entry.subject === work.subject && entry.id === work.id)
-            found = { origin: entry.origin };
-        } catch {
-          // A record this host cannot read may be about this work.
-          found = { origin: undefined };
-        }
-      }
-      if (batch.length < REPLAY_BATCH_SIZE) return found;
-    }
-  };
+  const recorded: CoordinatorScopeOrigins["recorded"] = (threadId, work) =>
+    recordedScopeOrigin(options.journal, threadId, work);
   const append = (
     threadId: string,
     { subject, id }: ScopedWork,

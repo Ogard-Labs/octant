@@ -243,6 +243,8 @@ export function createCheckoutAgentResultDeliveryPort(
 export function createAgentResultSteering(input: {
   readonly liveTurn: (threadId: string) => LiveTurnConnection | undefined;
   readonly resultText: (runId: AgentRunId) => string | undefined;
+  /** Whether a run's words may join its parent's running turn (`createScopedSteering`). */
+  readonly joins?: (run: AgentRun) => boolean;
   /** As the delivery ports read it: a steered result is worded the same way. */
   readonly startedFromSideTask?: AgentRunFromSideTask;
   /**
@@ -265,6 +267,7 @@ export function createAgentResultSteering(input: {
       input.resultText,
       input.startedFromSideTask,
     );
+    if (input.joins !== undefined && !runs.every(input.joins)) return "not-steered";
     const outcome = await Effect.runPromise(
       steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
         Effect.catch(() => Effect.succeed("unsupported" as const)),

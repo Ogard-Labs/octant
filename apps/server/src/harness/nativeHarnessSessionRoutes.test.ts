@@ -700,14 +700,18 @@ describe("one harness session on every surface", () => {
 
   it("tells the host that the person wrote only when a steering note of theirs is queued", async () => {
     const store = journaledStore();
-    let outcome: "queued" | "full" | "cleared" | "no-session" = "queued";
+    let outcome: "queued" | "full" | "cleared" | "no-session" | "needs-own-turn" = "queued";
     const onPersonWrote = vi.fn();
+    const byAgent: boolean[] = [];
     const handler = createNativeHarnessSessionRouteHandler({
       windowAuthorityStore: new WindowAuthorityStore(),
       store,
       followUps: {} as never,
       authorizeThread: () => true,
-      steer: ({ command }) => (command.kind === "take" ? { taken: [] } : outcome),
+      steer: ({ command, fromAgent }) => {
+        byAgent.push(fromAgent);
+        return command.kind === "take" ? { taken: [] } : outcome;
+      },
       onPersonWrote,
     });
     const device = {
@@ -737,6 +741,9 @@ describe("one harness session on every surface", () => {
     expect(await steer({ kind: "local-window" }, note)).toBe(409);
     outcome = "no-session";
     expect(await steer({ kind: "local-window" }, note)).toBe(409);
+    outcome = "needs-own-turn";
+    expect(await steer({ ...device, origin: "octant-agent-access" }, note)).toBe(409);
+    expect(byAgent).toEqual([false, false, true, false, false, false, false, true]);
     expect(onPersonWrote).toHaveBeenCalledTimes(2);
   });
 

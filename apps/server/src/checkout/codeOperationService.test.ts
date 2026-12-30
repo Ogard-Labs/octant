@@ -3304,6 +3304,28 @@ describe("CodeOperationService", () => {
       expect(recorded(fixture)).toBeUndefined();
     });
 
+    it("is recorded for a thread the person put under a coordinator", async () => {
+      const directed = {
+        ...thread(),
+        coordinatorDirection: {
+          directionId: "42424242-4242-4242-8242-424242424241",
+          coordinatorThreadId: "42424242-4242-4242-8242-424242424240",
+          since: "2026-07-21T08:00:00.000Z",
+        },
+      } as never;
+      const fixture = originFixture({}, { thread: directed });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(recorded(fixture)).toEqual({});
+    });
+
+    it("is what the turn has left when it is taken up again", async () => {
+      const fixture = originFixture({}, { coordinatorScopeOriginOfTurn: () => undefined });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start.mock.calls[0]?.[0].coordinatorScopeOrigin).toEqual({});
+      expect(fixture.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toBeUndefined();
+    });
+
     it("stays what the first start recorded when the turn is taken up again", async () => {
       let origin: { readonly deviceId?: string } | undefined = undefined;
       const fixture = originFixture(undefined, { coordinatorScopeOriginOf: () => origin });
@@ -5895,6 +5917,7 @@ function providerTurnFixture(
       | "isCoordinatorThread"
       | "coordinatorContext"
       | "coordinatorScopeOriginOf"
+      | "coordinatorScopeOriginOfTurn"
       | "threadStrict"
       | "takeProductFeedbackForTurn"
       | "holdsServerThread"

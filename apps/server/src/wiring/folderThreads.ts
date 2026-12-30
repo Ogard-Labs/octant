@@ -28,12 +28,7 @@ import {
 } from "../scriptedWorkflows/scriptedWorkflowTools";
 import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
 import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
-import {
-  coordinatorScopeOriginOf,
-  turnHoldsCoordinatorScope,
-  turnScopeCurrent,
-  turnScopeTools,
-} from "../turnScope";
+import { coordinatorScopeOriginOf, turnScopeCurrent, turnScopeTools } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
@@ -118,7 +113,6 @@ import {
 import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import { threadWithActiveTurnPosture } from "../checkout/codeOperationRuntime";
 import { createPersonSteering } from "../messageQueue/deviceSteering";
-import { createScopedSteering } from "../coordinator/scopedSteering";
 import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createThreadMessageQueueAuthority } from "../messageQueue/threadMessageQueueAuthority";
@@ -353,6 +347,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
     | "codeActiveTurns"
+    | "joinsRunningTurn"
     | "liveTurns"
     | "onWindowRevoked"
     | "routineProposalService"
@@ -572,6 +567,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     videoJobService,
     linearIssueContextService,
     codeActiveTurns,
+    joinsRunningTurn,
     liveTurns,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
@@ -4040,16 +4036,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       attachments: queueAttachments,
       steering: {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
-        takesOrigin: createScopedSteering({
-          runningTurn: (threadId) => codeActiveTurns.get(threadId),
-          readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
-          originStands: (origin) =>
-            turnHoldsCoordinatorScope(origin, {
-              registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-              isPairedDeviceScope,
-              isRestrictedDeviceScope,
-            }),
-        }),
+        takesOrigin: joinsRunningTurn,
         admit: createPersonSteering({
           isLocalWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
           isPairedDevice: isPairedDeviceScope,

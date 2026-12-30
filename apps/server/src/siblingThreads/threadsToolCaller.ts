@@ -73,7 +73,7 @@ export interface CheckoutThreadsToolCaller extends ThreadsToolCaller<ThreadWithC
    * Where the turn came from, when that lets it hold its coordinator's scope.
    * A helper names none, so it reads by the ordinary rule between Projects.
    */
-  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
+  readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
 }
 
 export type FolderThreadsToolsFor = (caller: FolderThreadsToolCaller) => AppManagedToolSet;

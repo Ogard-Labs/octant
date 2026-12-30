@@ -300,16 +300,28 @@ home Project alone, as every coordinator did before scopes existed.
     of the two.
   - A worker a person moves to a fallback model starts again with the standing
     of the person who approved the move.
-- **Joining a running turn.** A steered message acts with all the turn has. In a
-  coordinator with a scope and in its workers, a message joins a running turn that
-  has an origin only when its own origin stands at that moment. So a person can
-  steer from a phone with Full access what they started at a window. A message
-  with no origin, or from a device that no longer has Full access, waits and gets
-  a turn of its own with its own origin. The running turn keeps the origin it
-  started with, whichever way the two differ, or any thread could take the scope
-  from a coordinator in the middle of its work. The hard line is that only the person chooses where a
+- **Joining a running turn.** Words that join a running turn act with all the turn
+  has. That covers a queued message, a helper's result, its question and a note to
+  a thread on the built-in harness. A turn keeps its origin only while every word
+  in it has one that stood when it joined. So a person can steer from a phone with
+  Full access what they started at a window.
+  - In a coordinator with a scope and in the threads it directs, words with no
+    origin, or from a device that no longer has Full access, wait and get a turn of
+    their own.
+  - With no scope yet, such words join at once, and the turn loses its origin for
+    good. If an agent wrote into the turn that is running when you add a Project,
+    the coordinator can use that Project from its next turn.
+  - The host writes the loss before it hands over the words. If it cannot write it,
+    the words wait. A restart keeps the loss, and whatever copies the turn's origin
+    copies what is left of it.
+  - A note can outlast the turn it was written in. A coordinator and the threads it
+    directs therefore refuse an agent's note and ask for a message instead.
+
+  Without this rule any thread could take the scope from a coordinator in the
+  middle of its work. The hard line is that only the person chooses where a
   coordinator's work reaches, so this holds with Strict off. In other threads no
   act depends on the origin, and steering works as before.
+
 - **When a device loses Full access.** The host asks whether the origin still
   stands before it makes anything in another Project or in an extra folder of
   the scope, also one at home, and again after the worktree is made. A start the coordinator queued on its own is cancelled with

@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
+import { Effect } from "effect";
+import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { wiredHost } from "../wiredHost.test-support";
 import {
@@ -19,6 +24,7 @@ import {
 const { recording, wired } = await vi.hoisted(() => import("../recordedWiring.test-support"));
 
 vi.mock("../wiring/foundations", recording("wireFoundations"));
+vi.mock("../wiring/authority", recording("wireAuthority"));
 vi.mock("../wiring/childTools", recording("wireChildTools"));
 vi.mock("./coordinatorService", recording("CoordinatorService"));
 vi.mock("../agentMessage/agentMessageService", recording("AgentMessageService"));
@@ -28,10 +34,17 @@ vi.mock("../checkout/codeOperationRuntime", recording("createCodeOperationRuntim
 vi.mock("../playbook/playbookService", recording("PlaybookService"));
 vi.mock("../messageQueue/threadMessageQueueService", recording("ThreadMessageQueueService"));
 vi.mock("../messageQueue/threadMessageQueuePorts", recording("createThreadMessageQueuePort"));
+vi.mock("../agentRun/agentResultDeliveryPorts", recording("createAgentResultSteering"));
+vi.mock("../agentRun/helperQuestionDeliveryService", recording("HelperQuestionDeliveryService"));
+vi.mock(
+  "../harness/nativeHarnessSessionRoutes",
+  recording("createNativeHarnessSessionRouteHandler"),
+);
 vi.mock("../siblingThreads/siblingThreadTools", recording("createThreadsTools"));
 vi.mock("../siblingThreads/hostSiblingThreadSource", recording("hostSiblingThreadSource"));
 vi.mock("../siblingThreads/threadLifecycleService", recording("createCheckoutThreadLifecyclePort"));
 
+const RUN = "80000000-0000-4000-8000-000000000001";
 const OUTSIDE = "20000000-0000-4000-8000-0000000000ee";
 const LOWERED: CoordinatorScopeOrigin = { deviceId: "10000000-0000-4000-8000-0000000000d2" };
 const threads = [
@@ -40,6 +53,41 @@ const threads = [
   checkoutThread(AWAY_WORKER, { coordinatorThreadId: COORDINATOR, projectId: AWAY }),
   checkoutThread(OUTSIDE),
 ];
+/** Puts a running turn that began with this origin in the host's own journal. */
+const runTurn = (threadId: string, origin: CoordinatorScopeOrigin | undefined) => {
+  const id = randomUUID();
+  journal().append({
+    aggregate: { aggregateType: "code-operation", aggregateId: id },
+    expectedVersion: 0,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "thread.checkout.operation-event-recorded@1",
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: { kind: "local-user", actorId: randomUUID() },
+        occurredAt: NOW,
+        payload: {
+          threadId,
+          operationId: id,
+          cursor: 1,
+          occurredAt: NOW,
+          event: {
+            kind: "conversation-turn-started",
+            providerInstanceId: PROVIDER,
+            modelId: "model-a",
+            sessionId: randomUUID(),
+            prompt: { contentId: randomUUID(), digest: "a".repeat(64), byteLength: 1 },
+            ...(origin === undefined ? {} : { coordinatorScopeOrigin: origin }),
+          },
+        },
+      },
+    ],
+  });
+  wired.inputs.get("createCodeOperationRuntime").activeTurns.set(threadId, { operationId: id });
+  return id;
+};
+const journal = () => wired.inputs.get("CheckoutThreadService").persistence.journal;
 const host = wiredHost(wired);
 const started = vi.fn(async (..._input: ReadonlyArray<any>) => ({
   kind: "provider-turn-state",
@@ -64,7 +112,9 @@ const turnOn = (threadId: string, coordinatorScopeOrigin?: CoordinatorScopeOrigi
     callerAccess: () => "auto-accept-edits",
     reader: { providerInstanceId: PROVIDER, modelId: "model-a" },
     ownTurn: { operationId: "50000000-0000-4000-8000-000000000001" },
-    ...(coordinatorScopeOrigin === undefined ? {} : { coordinatorScopeOrigin }),
+    ...(coordinatorScopeOrigin === undefined
+      ? {}
+      : { coordinatorScopeOrigin: () => coordinatorScopeOrigin }),
   });
   return wired.inputs.get("createThreadsTools");
 };
@@ -151,19 +201,120 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
     },
   );
 
-  it("keeps a message whose origin does not stand out of a coordinator's running turn", () => {
-    const { takesOrigin } = wired.inputs.get("createThreadMessageQueuePort").steering;
+  it("keeps words whose origin does not stand out of a coordinator's running turn", () => {
     const { activeTurns } = wired.inputs.get("createCodeOperationRuntime");
-    activeTurns.set(COORDINATOR, { coordinatorScopeOrigin: {} });
-    activeTurns.set(OUTSIDE, { coordinatorScopeOrigin: {} });
+    const { takesOrigin } = wired.inputs.get("createThreadMessageQueuePort").steering;
+    const { joins } = wired.inputs.get("createAgentResultSteering");
+    for (const thread of [COORDINATOR, HOME_WORKER, OUTSIDE]) runTurn(thread, {});
     try {
       expect(takesOrigin(COORDINATOR, undefined)).toBe(false);
       expect(takesOrigin(COORDINATOR, LOWERED)).toBe(false);
       expect(takesOrigin(COORDINATOR, {})).toBe(true);
       expect(takesOrigin(OUTSIDE, undefined)).toBe(true);
+      // A helper nobody recorded has no origin of its own.
+      expect(joins({ id: RUN, parentThreadId: COORDINATOR })).toBe(false);
+      expect(joins({ id: RUN, parentThreadId: HOME_WORKER })).toBe(false);
+      expect(joins({ id: RUN, parentThreadId: OUTSIDE })).toBe(true);
     } finally {
       activeTurns.clear();
     }
+  });
+
+  it("holds a helper's question to the same answer", async () => {
+    const { activeTurns } = wired.inputs.get("createCodeOperationRuntime");
+    const { steer } = wired.inputs.get("HelperQuestionDeliveryService");
+    const { liveTurns } = wired.results.get("wireAuthority");
+    const sent = vi.fn(() => Effect.succeed("steered" as const));
+    const connection = vi.spyOn(liveTurns, "connection").mockReturnValue({
+      connection: { steer: sent },
+      sessionId: "session",
+      providerInstanceId: PROVIDER,
+      takesSteeredResults: true,
+      takesHelperQuestions: true,
+    } as never);
+    try {
+      for (const [thread, joins] of [
+        [COORDINATOR, false],
+        [OUTSIDE, true],
+      ] as const) {
+        const turn = runTurn(thread, {});
+        const run = { id: RUN, parentThreadId: thread, workspaceReceipt: { mode: "code" } };
+        const answer = await steer({ run, requestId: "one" }, turn, "Which one?");
+        expect([answer, sent.mock.calls.length]).toEqual([
+          joins ? "steered" : "not-steered",
+          joins ? 1 : 0,
+        ]);
+      }
+    } finally {
+      connection.mockRestore();
+      activeTurns.clear();
+    }
+  });
+
+  it("refuses an agent's note to a coordinator, whose later turn could read it", () => {
+    const { steer } = wired.inputs.get("createNativeHarnessSessionRouteHandler");
+    const note = (threadId: string, fromAgent: boolean) =>
+      steer({
+        threadId,
+        command: { kind: "queue", text: "Go on." },
+        actor: { kind: "local-user", actorId: randomUUID() },
+        windowId,
+        fromAgent,
+      });
+    const { windowAuthorityStore } = wired.results.get("wireAuthority");
+    const registered = vi
+      .spyOn(windowAuthorityStore, "listWindowIds")
+      .mockReturnValue([windowId] as never);
+    try {
+      expect(note(COORDINATOR, true)).toBe("needs-own-turn");
+      expect(note(HOME_WORKER, true)).toBe("needs-own-turn");
+      expect(note(COORDINATOR, false)).not.toBe("needs-own-turn");
+      expect(note(OUTSIDE, true)).not.toBe("needs-own-turn");
+    } finally {
+      registered.mockRestore();
+    }
+  });
+
+  it("gives every reader what a turn has left once words took its origin", () => {
+    const { activeTurns, coordinatorScopeOriginOfTurn } = wired.inputs.get(
+      "createCodeOperationRuntime",
+    );
+    const readers = (turn: string): ReadonlyArray<CoordinatorScopeOrigin | undefined> => [
+      coordinatorScopeOriginOfTurn(turn),
+      wired.inputs.get("CoordinatorService").scopeOriginOfTurn(turn),
+      readCoordinatorScopeOrigin(journal(), turn),
+    ];
+    const scoped = threads[0]!;
+    threads[0] = checkoutThread(COORDINATOR, { coordinator: true });
+    try {
+      const turn = runTurn(COORDINATOR, {});
+      expect(readers(turn)).toEqual([{}, {}, {}]);
+      const { takesOrigin } = wired.inputs.get("createThreadMessageQueuePort").steering;
+      expect(takesOrigin(COORDINATOR, undefined)).toBe(true);
+      // The person adds a Project while the turn runs.
+      threads[0] = scoped;
+      expect(readers(turn)).toEqual([undefined, undefined, undefined]);
+    } finally {
+      threads[0] = scoped;
+      activeTurns.clear();
+    }
+  });
+
+  it("reads an origin off a turn's start in one place, which takes off what the turn lost", () => {
+    const source = join(import.meta.dirname, "..");
+    const readers = readdirSync(source, { recursive: true, encoding: "utf8" }).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        !/\.test(-support)?\.ts$/.test(file) &&
+        /event\.coordinatorScopeOrigin/.test(readFileSync(join(source, file), "utf8")),
+    );
+    expect(readers.toSorted()).toEqual([
+      // Only where no journal is at hand, as in its own tests.
+      "checkout/codeOperationService.ts",
+      "checkout/codeProviderTurnRecordedState.ts",
+      // Tells a frame that names an origin from one that does not.
+      "messageSender/streamFrameRecords.ts",
+    ]);
   });
 
   it("names a Project in a model refusal only for a window that shows it", () => {
@@ -184,10 +335,10 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
   it("asks the journal, not the runtime, whether a worker has a turn", () => {
     const { turnOnRecord } = wired.inputs.get("CoordinatorService");
     const events = wired.results.get("wireFoundations").codeBoardEventStore;
-    expect(turnOnRecord(HOME_WORKER)).toBe(false);
+    expect(turnOnRecord(AWAY_WORKER)).toBe(false);
     const page = { turns: [{}], hasMore: false, nextCursor: 1 };
     const read = vi.spyOn(events, "conversation").mockReturnValue(page as never);
-    expect(turnOnRecord(HOME_WORKER)).toBe(true);
+    expect(turnOnRecord(AWAY_WORKER)).toBe(true);
     read.mockRestore();
   });
 

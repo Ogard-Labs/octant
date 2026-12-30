@@ -210,6 +210,8 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "agentRunParentAuthority"
     | "codeParentActiveTurn"
     | "codeSessionAuthority"
+    | "joinsRunningTurn"
+    | "scopeOriginOfWindow"
     | "personMemory"
     | "conversationOwnershipSlot"
     | "liveTurns"
@@ -1030,7 +1032,7 @@ export function wireHarness(deps: HarnessDependencies) {
       nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret, attachments),
     decideApproval: ({ threadId, approvalId, decision, answer }) =>
       nativeHarnessApprovals.decide(threadId, approvalId, decision, answer),
-    steer: ({ threadId, command, actor }) => {
+    steer: ({ threadId, command, actor, windowId, fromAgent }) => {
       if (command.kind === "clear") {
         nativeHarnessSessions.clearSteering(threadId, "all", actor);
         return "cleared";
@@ -1038,6 +1040,14 @@ export function wireHarness(deps: HarnessDependencies) {
       if (command.kind === "take") {
         return { taken: nativeHarnessSessions.takeSteering(threadId, actor) };
       }
+      if (
+        !deps.joinsRunningTurn(
+          threadId,
+          fromAgent ? undefined : deps.scopeOriginOfWindow(windowId),
+          true,
+        )
+      )
+        return "needs-own-turn";
       return queueSteeringWhereDelivered(
         nativeHarnessSessions,
         leadDeliversSteering,
