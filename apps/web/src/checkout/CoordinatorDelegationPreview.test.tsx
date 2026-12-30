@@ -14,7 +14,8 @@ import type { PickerGroup } from "@octant/domain";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { batchApprovalResult, CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
+import { batchApprovalResult } from "./approveAsProposed";
+import { CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
 
 afterEach(() => {
   cleanup();

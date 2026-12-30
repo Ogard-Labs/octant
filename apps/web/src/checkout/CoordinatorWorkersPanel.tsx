@@ -35,6 +35,8 @@ import "./coordinator-workers.css";
 /** The workers a coordinator's thread shows, and the action that opens one. */
 export interface CoordinatorWorkersSource {
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  /** The coordinator's own Project; work anywhere else says where it is. */
+  readonly homeProjectId?: string;
   readonly onOpenWorker: (threadId: string) => void;
   readonly onOpenBeside?: ((threadId: string) => void) | undefined;
 }

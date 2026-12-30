@@ -59,6 +59,8 @@ function workerBranchChoices(
   for (const thread of context.threads) {
     if (
       String(thread.coordinatorThreadId) !== coordinatorThreadId ||
+      // Branches of two Projects never combine.
+      String(thread.projectId) !== String(context.projectId) ||
       thread.lifecycle !== "active"
     ) {
       continue;
@@ -148,6 +150,16 @@ function WorkerRow(props: {
           </span>
         )}
         <span className="coordinator-workers-panel__facts">
+          {row.projectName === undefined ? null : (
+            <span
+              className="coordinator-workers-panel__model"
+              data-fact="project"
+              title={`Works in ${row.projectName}`}
+            >
+              <span className="sr-only">Works in </span>
+              {row.projectName}
+            </span>
+          )}
           <span className="coordinator-workers-panel__model" title={row.modelLabel}>
             {row.modelLabel}
           </span>
@@ -255,6 +267,7 @@ export default function CoordinatorWorkersPanel(props: {
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
   const hasGraph = props.graphContext !== undefined;
+  const { homeProjectId } = props.source;
   const activeView = hasGraph ? state.view : "list";
   const graph = useCoordinatorWorkspaceGraph({
     client: props.graphContext?.client,
@@ -268,6 +281,7 @@ export default function CoordinatorWorkersPanel(props: {
       readonly title: string;
       readonly waitingReason: string;
       readonly modelLabel?: string;
+      readonly projectName?: string;
     }> = [];
     const nodes = graph.snapshot?.nodes;
     if (nodes === undefined) return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
@@ -303,13 +317,22 @@ export default function CoordinatorWorkersPanel(props: {
           title: node.title,
           waitingReason: text,
           ...(node.modelName === undefined ? {} : { modelLabel: node.modelName }),
+          ...(homeProjectId === undefined || String(node.destination.projectId) === homeProjectId
+            ? {}
+            : {
+                projectName:
+                  node.destination.restricted === true
+                    ? "Another Project"
+                    : node.destination.projectName,
+              }),
         });
       }
     }
     return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
-  }, [graph.snapshot]);
+  }, [graph.snapshot, homeProjectId]);
   const combinableCount = props.source.rows.filter(
-    (row) => row.state === "in-review" || row.state === "settled",
+    (row) =>
+      row.projectName === undefined && (row.state === "in-review" || row.state === "settled"),
   ).length;
   const branchChoices = useMemo(
     () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
@@ -514,8 +537,18 @@ export default function CoordinatorWorkersPanel(props: {
                       >
                         {node.waitingReason}
                       </span>
-                      {node.modelLabel === undefined ? null : (
+                      {node.modelLabel === undefined && node.projectName === undefined ? null : (
                         <span className="coordinator-workers-panel__facts">
+                          {node.projectName === undefined ? null : (
+                            <span
+                              className="coordinator-workers-panel__model"
+                              data-fact="project"
+                              title={`Will work in ${node.projectName}`}
+                            >
+                              <span className="sr-only">Will work in </span>
+                              {node.projectName}
+                            </span>
+                          )}
                           <span
                             className="coordinator-workers-panel__model"
                             title={node.modelLabel}

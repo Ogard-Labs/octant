@@ -62,6 +62,27 @@ export type CoordinatorProposalApproval =
   | { readonly status: "refused"; readonly message: string };
 
 /**
+ * Why this proposal cannot be approved now, in the words the person reads, or
+ * nothing when it can. The host says so when the coordinator ended or its place
+ * is gone. Declining always works.
+ */
+export function coordinatorProposalApprovalBlock(
+  entry: CoordinatorProposalEntry,
+): string | undefined {
+  if (entry.approvalBlocked !== undefined) {
+    return `${entry.approvalBlocked} It can't be approved now, only declined.`;
+  }
+  const { held } = entry.proposal;
+  if (held === undefined) return undefined;
+  return `On hold.${held.reason === undefined ? "" : ` ${held.reason}`} Resume it before you approve it.`;
+}
+
+/** Whether the person can take this proposal off hold. */
+export function coordinatorProposalResumable(entry: CoordinatorProposalEntry): boolean {
+  return entry.proposal.held !== undefined && entry.approvalBlocked === undefined;
+}
+
+/**
  * The level an approval from a paired client starts the worker at: the one
  * the coordinator asked for, never higher, since the host refuses a level
  * above it. A proposal that asked for no level starts at Ask first.

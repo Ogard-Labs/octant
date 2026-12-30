@@ -58,6 +58,8 @@ export interface CoordinatorWorkerRow {
   readonly threadId: string;
   readonly title: string;
   readonly projectId: CoordinatorWorkerSource["projectId"];
+  /** The Project's name, for a worker outside its coordinator's own Project alone. */
+  readonly projectName?: string;
   readonly state: CoordinatorWorkerState;
   readonly modelLabel: string;
   /**

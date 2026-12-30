@@ -346,6 +346,8 @@ export interface CheckoutThreadNavigationItem {
    * designation, so Make coordinator and Stop coordinating are not offered.
    */
   readonly planner?: true;
+  /** It stopped coordinating and left proposals nobody has declined. */
+  readonly leftProposals?: true;
   /** The coordinator that started this worker; the host records it at creation. */
   readonly coordinatorThreadId?: ThreadId;
   /** Mode of the owning coordinator; defaults to Code when same-mode. */
@@ -480,13 +482,21 @@ function withNavigationPlanners(
   current: CheckoutThreadBootstrap,
   next: CheckoutThreadNavigation,
 ): CheckoutThreadBootstrap {
-  const { plannerThreadIds: _previous, projectConversationIds: _conversations, ...rest } = current;
+  const {
+    plannerThreadIds: _previous,
+    projectConversationIds: _conversations,
+    leftProposalThreadIds: _left,
+    ...rest
+  } = current;
   return {
     ...rest,
     ...(next.plannerThreadIds === undefined ? {} : { plannerThreadIds: next.plannerThreadIds }),
     ...(next.projectConversationIds === undefined
       ? {}
       : { projectConversationIds: next.projectConversationIds }),
+    ...(next.leftProposalThreadIds === undefined
+      ? {}
+      : { leftProposalThreadIds: next.leftProposalThreadIds }),
   };
 }
 
@@ -1431,7 +1441,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(currentBootstrap.activity, next.activity) &&
           samePollingData(currentBootstrap.runtime, next.runtime) &&
           samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds) &&
+          samePollingData(currentBootstrap.leftProposalThreadIds, next.leftProposalThreadIds)
         )) {
           bootstrapRef.current = {
             ...withNavigationPlanners(currentBootstrap, next),
@@ -1448,7 +1459,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(current.activity, next.activity) &&
           samePollingData(current.runtime, next.runtime) &&
           samePollingData(current.projectConversationIds, next.projectConversationIds) &&
-          samePollingData(current.plannerThreadIds, next.plannerThreadIds)
+          samePollingData(current.plannerThreadIds, next.plannerThreadIds) &&
+          samePollingData(current.leftProposalThreadIds, next.leftProposalThreadIds)
         ) {
           return current;
         }
@@ -3248,6 +3260,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               : { lineageParentThreadId: String(thread.forkedFrom.threadId) }),
             ...(thread.coordinator === true || planner ? { coordinator: true as const } : {}),
             ...(planner ? { planner: true as const } : {}),
+            ...(bootstrap?.leftProposalThreadIds?.includes(thread.id) === true
+              ? { leftProposals: true as const }
+              : {}),
             ...(thread.coordinatorThreadId === undefined
               ? {}
               : {
