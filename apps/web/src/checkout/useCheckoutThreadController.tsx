@@ -4265,6 +4265,18 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       if (bootstrap === undefined) return false;
       let before = bootstrap.settings;
       let wanted: typeof input = input;
+      // The default access level is one choice kept in two fields. A page names
+      // the second only where the person picks the level, so a change that meets
+      // a newer save carries both or neither: mixed, they can give more access
+      // than either window chose.
+      const access =
+        input.defaultAutoApprove === undefined &&
+        input.defaultExecutionPolicy === before.defaultExecutionPolicy
+          ? {}
+          : {
+              defaultExecutionPolicy: input.defaultExecutionPolicy,
+              defaultAutoApprove: input.defaultAutoApprove ?? before.defaultAutoApprove === true,
+            };
       for (let attempt = 1; ; attempt += 1) {
         const result = await execute({
           kind: THREAD_COMMAND.checkout.updateSettings,
@@ -4292,7 +4304,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           { externalEditor: undefined, ...wanted },
           newest,
         );
-        wanted = { ...rest, ...(externalEditor === undefined ? {} : { externalEditor }) };
+        wanted = {
+          ...rest,
+          ...access,
+          ...(externalEditor === undefined ? {} : { externalEditor }),
+        };
         before = newest;
       }
     },

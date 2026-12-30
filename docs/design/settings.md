@@ -80,8 +80,12 @@ saved edit is marked by a small tick at the end of the row that changed, for two
 seconds and without moving anything; a screen reader hears "Saved", and a change
 with no row of its own says it in the row over the page's title. When another
 window saved these settings first, the change made here goes onto what it saved,
-one setting at a time, and neither is undone. A change that still cannot be
-saved says so in words. Selecting a
+one setting at a time, and neither is undone. Fields that make one choice, such
+as an access level or a model on its account, go together. A list whose entries
+have no id counts as one setting, and what was taken out of a list in either
+window stays out. A change that still cannot be saved says so in words: with the
+host's reason when it refused the change, or to make it again when another
+window or a lost connection was in the way. Selecting a
 result or opening a setting directly clears the search, so the destination is
 visible, and focus goes to the row, or to the page's title where a page was
 picked. Usage keeps its own full-window view.

@@ -27,31 +27,83 @@ export function reapplyChange<Wanted extends object>(
 
 function mergeValue(before: unknown, wanted: unknown, newest: unknown): unknown {
   if (sameValue(before, wanted)) return newest;
-  if (isNameList(before) && isNameList(wanted) && isNameList(newest)) {
-    return mergeNames(before, wanted, newest);
+  if (Array.isArray(before) && Array.isArray(wanted) && Array.isArray(newest)) {
+    return mergeLists(before, wanted, newest);
   }
   if (!isRecord(before) || !isRecord(wanted) || !isRecord(newest)) return wanted;
   // Another kind has other fields, so its parts do not fit together.
   if (before.kind !== wanted.kind || newest.kind !== wanted.kind) return wanted;
+  if (isOneChoice(wanted)) return wanted;
   const merged: Record<string, unknown> = { ...newest };
   for (const key of new Set([...Object.keys(before), ...Object.keys(wanted)])) {
     const value = mergeValue(before[key], wanted[key], newest[key]);
     if (value === undefined) delete merged[key];
     else merged[key] = value;
   }
+  for (const group of CHOSEN_TOGETHER) {
+    if (group.every((key) => sameValue(before[key], wanted[key]))) continue;
+    for (const key of group) {
+      if (wanted[key] === undefined) delete merged[key];
+      else merged[key] = wanted[key];
+    }
+  }
   return merged;
 }
 
-/** Keeps the person's order, without a name the other window took out and with one it added. */
-function mergeNames(
-  before: ReadonlyArray<string>,
-  wanted: ReadonlyArray<string>,
-  newest: ReadonlyArray<string>,
-): ReadonlyArray<string> {
+/** Fields one control sets together, so a change to either takes both. */
+const CHOSEN_TOGETHER = [["transcriptionEngine", "transcription"]] as const;
+
+/**
+ * Whether a record's fields make one choice: a model on its account, a program
+ * with its arguments, or the lines of a row, where each fact stands once. Parts
+ * of two such choices make a third nobody made.
+ */
+function isOneChoice(value: Readonly<Record<string, unknown>>): boolean {
+  return "providerInstanceId" in value || "executable" in value || "middle" in value;
+}
+
+/**
+ * Names and entries with an `id` merge one by one. Any other list is one
+ * setting, except that taking entries out takes the same ones out of what is
+ * saved now.
+ */
+function mergeLists(
+  before: ReadonlyArray<unknown>,
+  wanted: ReadonlyArray<unknown>,
+  newest: ReadonlyArray<unknown>,
+): ReadonlyArray<unknown> {
+  const from = byKey(before);
+  const chosen = byKey(wanted);
+  const onto = byKey(newest);
+  if (from === undefined || chosen === undefined || onto === undefined) {
+    const holds = (list: ReadonlyArray<unknown>, entry: unknown) =>
+      list.some((other) => sameValue(other, entry));
+    const onlyRemoves =
+      wanted.length < before.length && wanted.every((entry) => holds(before, entry));
+    return onlyRemoves
+      ? newest.filter((entry) => !holds(before, entry) || holds(wanted, entry))
+      : wanted;
+  }
+  // The person's order, without what the other window took out and with what it added.
   return [
-    ...wanted.filter((name) => newest.includes(name) || !before.includes(name)),
-    ...newest.filter((name) => !before.includes(name) && !wanted.includes(name)),
+    ...[...chosen].flatMap(([key, entry]) => {
+      if (!from.has(key)) return [entry];
+      if (!onto.has(key)) return [];
+      return [sameValue(from.get(key), entry) ? onto.get(key) : entry];
+    }),
+    ...[...onto].flatMap(([key, entry]) => (from.has(key) || chosen.has(key) ? [] : [entry])),
   ];
+}
+
+/** A list's entries by name or `id`; undefined when one has neither or two share one. */
+function byKey(list: ReadonlyArray<unknown>): ReadonlyMap<string, unknown> | undefined {
+  const entries = new Map<string, unknown>();
+  for (const entry of list) {
+    const key = isRecord(entry) ? entry.id : entry;
+    if (typeof key !== "string" || entries.has(key)) return undefined;
+    entries.set(key, entry);
+  }
+  return entries;
 }
 
 export function sameValue(left: unknown, right: unknown): boolean {
@@ -63,10 +115,6 @@ export function sameValue(left: unknown, right: unknown): boolean {
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) =>
     sameValue(left[key], right[key]),
   );
-}
-
-function isNameList(value: unknown): value is ReadonlyArray<string> {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

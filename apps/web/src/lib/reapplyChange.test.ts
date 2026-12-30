@@ -19,6 +19,70 @@ describe("reapplyChange", () => {
     ).toEqual(["A", "C", "D"]);
   });
 
+  it("takes a model with its account, and a program with its arguments", () => {
+    const model = (providerInstanceId: string, modelId: string) => ({
+      defaultModel: { providerInstanceId, modelId },
+    });
+    expect(reapplyChange(model("a", "one"), model("a", "two"), model("b", "three"))).toEqual(
+      model("a", "two"),
+    );
+    const editor = (executable: string, ...args: ReadonlyArray<string>) => ({
+      editor: { executable, arguments: args },
+    });
+    expect(
+      reapplyChange(editor("vi", "-R"), editor("vi", "-R", "-n"), editor("code", "--wait")),
+    ).toEqual(editor("vi", "-R", "-n"));
+  });
+
+  it("takes the engine and the endpoint that transcribe as one choice", () => {
+    const endpoint = (modelId: string) => ({ providerInstanceId: "a", modelId });
+    expect(
+      reapplyChange<{ voice: object }>(
+        { voice: { transcription: endpoint("one") } },
+        { voice: { transcription: endpoint("two") } },
+        { voice: { transcriptionEngine: "local", transcription: endpoint("one"), language: "nb" } },
+      ),
+    ).toEqual({ voice: { transcription: endpoint("two"), language: "nb" } });
+  });
+
+  it("merges a list by the id of its entries, and brings back none another window removed", () => {
+    const list = (...cards: ReadonlyArray<readonly [string, boolean]>) => ({
+      cards: cards.map(([id, visible]) => ({ id, visible })),
+    });
+    expect(
+      reapplyChange(
+        list(["a", true], ["b", true], ["c", true]),
+        list(["a", false], ["b", true], ["c", false]),
+        list(["a", true], ["b", false], ["d", true]),
+      ),
+    ).toEqual(list(["a", false], ["b", false], ["d", true]));
+  });
+
+  it("keeps a permission out that either window took away", () => {
+    const grants = (...apps: ReadonlyArray<string>) => ({ grants: apps.map((app) => ({ app })) });
+    expect(
+      reapplyChange(grants("mail", "notes", "maps"), grants("mail", "maps"), grants("maps", "new")),
+    ).toEqual(grants("maps", "new"));
+    // Changed any other way, a list without ids is the person's own.
+    expect(reapplyChange(grants("mail"), grants("notes"), grants("mail", "maps"))).toEqual(
+      grants("notes"),
+    );
+  });
+
+  it("takes the lines of a row together, so a fact stands on one line only", () => {
+    const row = (top: ReadonlyArray<string>, bottom: ReadonlyArray<string>) => ({
+      lines: {
+        top: top.map((field) => ({ field })),
+        middle: [],
+        bottom: bottom.map((field) => ({ field })),
+      },
+    });
+    const wanted = row(["title"], ["age", "branch"]);
+    expect(reapplyChange(row(["title", "age"], ["branch"]), wanted, row(["title"], []))).toEqual(
+      wanted,
+    );
+  });
+
   it("does not mix the fields of two different kinds", () => {
     expect(
       reapplyChange(

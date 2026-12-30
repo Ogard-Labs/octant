@@ -227,6 +227,51 @@ describe("useCheckoutThreadController", () => {
     );
   });
 
+  it.each([
+    ["Auto", { defaultExecutionPolicy: "approval-gated", defaultAutoApprove: true }],
+    ["Ask first", { defaultExecutionPolicy: "approval-gated", defaultAutoApprove: false }],
+  ] as const)(
+    "saves %s as it was picked when another window saved Full access meanwhile",
+    async (_level, picked) => {
+      const saved = {
+        ...bootstrap().settings,
+        defaultExecutionPolicy: "full-access" as const,
+        version: 2 as never,
+      };
+      const execute = vi
+        .fn()
+        .mockRejectedValueOnce({ category: "stale", message: "Reload first." })
+        .mockResolvedValue({ kind: "settings-updated", settings: { ...saved, version: 3 } });
+      const opened = {
+        ...bootstrap(),
+        settings: {
+          ...bootstrap().settings,
+          defaultExecutionPolicy: "approval-gated" as const,
+        },
+      };
+      const client = fakeClient({
+        bootstrap: vi
+          .fn()
+          .mockResolvedValueOnce(opened)
+          .mockResolvedValue({ ...opened, settings: saved }),
+        execute,
+      });
+      const { result } = renderHook(() => useCheckoutThreadController({ client }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      await act(async () => {
+        expect(
+          await result.current.updateSettings({
+            defaultPermissionPersistence: opened.settings.defaultPermissionPersistence,
+            ...picked,
+          } as never),
+        ).toBe(true);
+      });
+      expect(execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expectedVersion: 2, ...picked }),
+      );
+    },
+  );
+
   it("keeps the thread list available after the host refuses one command", async () => {
     const client = fakeClient({
       execute: vi.fn().mockRejectedValue({
