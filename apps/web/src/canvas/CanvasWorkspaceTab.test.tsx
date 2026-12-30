@@ -5246,11 +5246,10 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     await waitFor(() => expect(preview).toHaveFocus());
     expect(preview).toHaveTextContent("Image: A bounded diagram");
     expect(preview).toHaveTextContent(/Approved text\s*\[redacted\]/);
-    expect(preview).not.toHaveTextContent(/private|Signed Q3|Discarded budget|Volume|Requests/);
+    expect(preview).not.toHaveTextContent(/private|Signed Q3|Discarded budget|Requests/);
+    expect(preview).toHaveTextContent("Volume: ");
     expect(
-      dialog.getByText(
-        "The key figure and the chart are not in the file. Only a caption stands in for the image.",
-      ),
+      dialog.getByText("The chart is not in the file. Only a caption stands in for the image."),
     ).toBeInTheDocument();
     const table = within(preview).getByRole("table");
     expect(within(table).getAllByRole("columnheader").length).toBeGreaterThan(0);
@@ -5510,9 +5509,10 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
     const picker = dialog.getByRole("combobox", { name: "Deck" });
     expect(picker).toHaveTextContent("1. Report");
-    const download = dialog.getByRole("button", { name: "Download PPTX" });
-    expect(download).toBeDisabled();
-    expect(download).toHaveAccessibleDescription(/Slide 2.*PDF/);
+    // The first deck cannot be written, so its answer is the PDF instead.
+    expect(dialog.getByText(/^Slide 2 cannot be made editable/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Print / Save PDF" })).toBeEnabled();
+    expect(dialog.queryByRole("button", { name: "Download PPTX" })).toBeNull();
     await waitFor(() => expect(picker).toHaveFocus());
     await user.keyboard("{Enter}");
     const report = await screen.findByRole("option", { name: "2. Report" });
@@ -5546,7 +5546,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     await user.tab();
     expect(preview).toHaveFocus();
     await tabToDownload(user, dialog);
-    expect(download).toHaveFocus();
+    expect(dialog.getByRole("button", { name: "Download PPTX" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
       schemaVersion: 1,
