@@ -572,7 +572,12 @@ function GroundScene(props: {
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <ShellFrame
         {...(behindEverything
-          ? { backdrop: backdrop("shell"), backdropCoversSidebar: resolved.coversSidebar }
+          ? {
+              backdrop: {
+                layer: backdrop("shell"),
+                coversSidebar: resolved.coversSidebar,
+              },
+            }
           : {})}
         {...(shown && !behindEverything ? { welcomeGround: backdrop("welcome") } : {})}
         chrome={<header className="window-chrome" />}

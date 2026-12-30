@@ -2098,6 +2098,11 @@ describe("CanvasWorkspaceTab", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Comments" }));
     const drawer = screen.getByRole("complementary", { name: "Comments" });
+    // A wide tab gives the open drawer its own room beside the document.
+    expect(container.querySelector(".canvas-workspace-tab__body")).toHaveAttribute(
+      "data-drawer",
+      "open",
+    );
     const header = container.querySelector(".canvas-block__table-grid th");
     const document = container.querySelector(".canvas-workspace-tab__document");
     expect(header).not.toBeNull();
