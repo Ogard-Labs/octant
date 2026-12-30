@@ -9,6 +9,7 @@ const unused = async (): Promise<never> => {
 const target: CloudMachineTarget = {
   kind: "cloud-machine-target",
   create: unused,
+  find: unused,
   describe: unused,
   suspend: unused,
   resume: unused,

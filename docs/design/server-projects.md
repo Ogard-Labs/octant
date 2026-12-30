@@ -1115,6 +1115,30 @@ service stays out of scope
   account). `project-bound@1`, `state-changed@1` (suspend, resume, a destroy
   the provider is still finishing, or a refresh) and `destroyed@1` follow.
   The machines are rebuilt from the journal at startup.
+- **A lost creation can be found again.** The machine's journaled id goes to
+  the target as `requestId`, which the target puts on the machine in the same
+  request that creates it. When the provider's answer is lost, cannot be read,
+  or the machine never became ready to connect, the host asks the target to
+  `find` that request once before it ends the creation as `uncertain`. A
+  machine found is journaled `created@1` with its provider id, so the person
+  can always destroy it; its endpoint is recorded, and its Project bound, only
+  once it is ready to connect, and **Bind Project** looks for it again. An
+  uncertain creation, and one the host stopped in the middle of, shows **Check
+  again** (`refresh-cloud-machine`), which looks the same way. `find` creates
+  nothing and is the person's act like every other. A target that cannot tell
+  whether a listed machine is this one refuses, and never answers with another
+  machine. A provider that lists none ends the creation as `refused` only ten
+  minutes after the request, since a late creation can show up after its
+  answer was lost.
+- **Account secrets stay off the machine unless named.** A recipe may name the
+  provider's own `environment`, its bundle of account secrets, repository
+  access and sign-ins. Without one, the target creates the machine with
+  nothing from the account, whatever the provider does by default. The form
+  says that anything running on the machine can read what a named environment
+  holds, and the machine's row names it.
+  _Rationale:_ agents run code on the machine, so an account's default bundle
+  must be the person's choice, not a side effect of leaving a field out.
+  Signing in on the machine itself is the default instead.
 - **In-between states are reconciled, never gated on.** A provider may accept
   an act and finish it later, answering `suspending`, `resuming` or
   `destroying` (or `provisioning`, `unknown`). Before a suspend or resume on a
@@ -1211,7 +1235,9 @@ cannot stand in for the person's answer.
   with `snapshots: true` (sizes `small`, `default`, `large`, `xlarge`; stock
   `ubuntu-24.04`/`default` or a saved snapshot `snapshot:<name>` / `bsh_...`;
   region `auto`/`default`; optional `setupScript`; automatic fallback from
-  `ttlSeconds: null` to `7200` on 7-day trial accounts), waits for `ready`,
+  `ttlSeconds: null` to `7200` on 7-day trial accounts), sends `noEnv: true`
+  unless the recipe names an `environment`, labels the sandbox with the
+  request id and uses that id as its `Idempotency-Key`, waits for `ready`,
   authorizes the machine's `octant-key` via `POST /sandboxes/{id}/sshkey`
   (re-authorizing on resume), pins Boat's API-reported SSH host key, and
   deletes with `X-Ascii-Confirm-Delete` plus deletion-operation polling. Because

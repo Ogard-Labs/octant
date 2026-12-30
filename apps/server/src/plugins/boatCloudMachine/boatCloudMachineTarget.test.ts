@@ -10,12 +10,14 @@ import {
 import { BOAT_CLOUD_MACHINE_HOSTS, createBoatCloudMachineTarget } from "./boatCloudMachineTarget";
 
 const HANDLE = { handleId: "handle-boat-1" } as const;
+const REQUEST_ID = "c1000000-0000-4000-8000-000000000001";
 const SSH_PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOctantKeyForBoat";
 const HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleBoatHostKeyForPin";
 
 interface RecordedRequest {
   readonly method: string;
   readonly path: string;
+  readonly query: URLSearchParams;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: unknown;
 }
@@ -38,6 +40,7 @@ function recordedHttps(
       const recorded: RecordedRequest = {
         method: req.method,
         path,
+        query: url.searchParams,
         headers: req.headers ?? {},
         body: parsedBody,
       };
@@ -141,18 +144,17 @@ describe("Boat.dev cloud machine target", () => {
     });
 
     let clock = 1_000;
-    let idSeq = 0;
     const target = createBoatCloudMachineTarget({
       https,
       now: () => clock,
       sleep: async (ms) => {
         clock += ms;
       },
-      idempotencyKey: () => `idem-${++idSeq}`,
       pollIntervalMs: 100,
     });
 
     const result = await target.create({
+      requestId: REQUEST_ID,
       name: "Build box",
       recipe: {
         image: "ubuntu-24.04",
@@ -179,18 +181,20 @@ describe("Boat.dev cloud machine target", () => {
     expect(calls[0]).toMatchObject({
       method: "POST",
       path: "/sandboxes",
-      headers: expect.objectContaining({ "Idempotency-Key": "idem-1" }),
+      headers: expect.objectContaining({ "Idempotency-Key": REQUEST_ID }),
       body: expect.objectContaining({
         type: "default",
         snapshots: true,
         ttlSeconds: null,
         setupScript: "echo ready",
+        labels: { octantCloudMachine: "true", octantRequest: REQUEST_ID },
+        noEnv: true,
       }),
     });
     expect(calls[1]).toMatchObject({
       method: "POST",
       path: "/sandboxes",
-      headers: expect.objectContaining({ "Idempotency-Key": "idem-2" }),
+      headers: expect.objectContaining({ "Idempotency-Key": `${REQUEST_ID}-trial` }),
       body: expect.objectContaining({ ttlSeconds: 7_200 }),
     });
   });
@@ -208,6 +212,7 @@ describe("Boat.dev cloud machine target", () => {
 
     expect(
       await target.create({
+        requestId: REQUEST_ID,
         name: "Box",
         recipe: { image: "ubuntu-24.04", size: "giant", region: "auto" },
         credential: HANDLE,
@@ -216,6 +221,7 @@ describe("Boat.dev cloud machine target", () => {
     ).toMatchObject({ status: "refused", reason: "recipe-refused" });
     expect(
       await target.create({
+        requestId: REQUEST_ID,
         name: "Box",
         recipe: { image: "ubuntu-24.04", size: "default", region: "us-east-1" },
         credential: HANDLE,
@@ -224,6 +230,7 @@ describe("Boat.dev cloud machine target", () => {
     ).toMatchObject({ status: "refused", reason: "recipe-refused" });
     expect(
       await target.create({
+        requestId: REQUEST_ID,
         name: "Box",
         recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
         credential: HANDLE,
@@ -233,6 +240,7 @@ describe("Boat.dev cloud machine target", () => {
 
     expect(
       await target.create({
+        requestId: REQUEST_ID,
         name: "Big box",
         recipe: { image: "snapshot:my-dev-box", size: "xlarge", region: "auto" },
         credential: HANDLE,
@@ -244,6 +252,128 @@ describe("Boat.dev cloud machine target", () => {
       detail: "xlarge requires the $250/month plan.",
     });
     expect(calls[0]?.body).toMatchObject({ from: "my-dev-box", type: "xlarge" });
+  });
+
+  const recipe = { image: "ubuntu-24.04", size: "default", region: "auto" } as const;
+
+  it("puts account secrets on a machine only when the recipe names an environment", async () => {
+    const { https, calls } = recordedHttps(() => ({ status: 401 }));
+    const target = createBoatCloudMachineTarget({ https });
+    const input = {
+      requestId: REQUEST_ID,
+      name: "Box",
+      credential: HANDLE,
+      sshPublicKey: SSH_PUB,
+    };
+    await target.create({ ...input, recipe });
+    await target.create({ ...input, recipe: { ...recipe, environment: "agents" } });
+
+    expect(calls[0]?.body).toMatchObject({ noEnv: true });
+    expect(calls[0]?.body).not.toHaveProperty("environment");
+    expect(calls[1]?.body).toMatchObject({ environment: "agents" });
+    expect(calls[1]?.body).not.toHaveProperty("noEnv");
+  });
+
+  it("never reports a creation as refused while Boat may still be making it", async () => {
+    for (const code of ["idempotency_in_progress", "idempotency_key_reused"]) {
+      const { https } = recordedHttps(() => ({ status: 409, body: { ok: false, code } }));
+      await expect(
+        createBoatCloudMachineTarget({ https }).create({
+          requestId: REQUEST_ID,
+          name: "Box",
+          recipe,
+          credential: HANDLE,
+          sshPublicKey: SSH_PUB,
+        }),
+      ).rejects.toThrow();
+    }
+  });
+
+  describe("finding the machine of a lost creation", () => {
+    const labels = { octantCloudMachine: "true", octantRequest: REQUEST_ID };
+    const lookup = {
+      requestId: REQUEST_ID,
+      name: "Box",
+      credential: HANDLE,
+      sshPublicKey: SSH_PUB,
+    };
+    const boat = (
+      sandboxes: ReadonlyArray<Record<string, unknown>>,
+      sshkey: { readonly status: number; readonly body?: unknown } = {
+        status: 200,
+        body: { ok: true, machineIp: "203.0.113.42", sshUser: "user", hostKey: HOST_KEY },
+      },
+      hasMore = false,
+    ) =>
+      recordedHttps((req) =>
+        req.path === "/sandboxes"
+          ? { status: 200, body: { ok: true, sandboxes, pageInfo: { hasMore } } }
+          : sshkey,
+      );
+
+    it("asks for the request's label and returns the connected machine", async () => {
+      const { https, calls } = boat([{ id: "bx_1", state: "ready", labels }]);
+      expect(await createBoatCloudMachineTarget({ https }).find(lookup)).toEqual({
+        status: "accepted",
+        machine: {
+          providerMachineId: "bx_1",
+          state: "running",
+          endpoint: { host: "203.0.113.42", user: "user", hostKeys: [HOST_KEY] },
+        },
+      });
+      expect(calls[0]?.query.getAll("label")).toEqual([`octantRequest=${REQUEST_ID}`]);
+      expect(calls.every((call) => call.method === "GET" || call.path.endsWith("/sshkey"))).toBe(
+        true,
+      );
+    });
+
+    it("still returns a machine whose SSH key Boat will not take yet", async () => {
+      const { https } = boat([{ id: "bx_1", state: "ready", labels }], { status: 500 });
+      expect(await createBoatCloudMachineTarget({ https }).find(lookup)).toEqual({
+        status: "accepted",
+        machine: { providerMachineId: "bx_1", state: "running" },
+      });
+    });
+
+    it("never takes another machine for this one, even if Boat ignored the filter", async () => {
+      const { https, calls } = boat([
+        { id: "bx_other", name: "Other", state: "ready", labels: {} },
+        {
+          id: "bx_sibling",
+          name: "Box",
+          state: "ready",
+          labels: { octantCloudMachine: "true", octantRequest: "another-request" },
+        },
+      ]);
+      expect(await createBoatCloudMachineTarget({ https }).find(lookup)).toEqual({
+        status: "missing",
+      });
+      expect(calls.some((call) => call.path.endsWith("/sshkey"))).toBe(false);
+    });
+
+    it("does not claim there is no machine when it cannot tell", async () => {
+      const older = boat([
+        { id: "bx_old", name: "Box", state: "ready", labels: { octantCloudMachine: "true" } },
+      ]);
+      expect(await createBoatCloudMachineTarget({ https: older.https }).find(lookup)).toMatchObject(
+        { status: "refused", reason: "wrong-state" },
+      );
+      const twice = boat([
+        { id: "bx_1", state: "ready", labels },
+        { id: "bx_2", state: "ready", labels },
+      ]);
+      expect(await createBoatCloudMachineTarget({ https: twice.https }).find(lookup)).toMatchObject(
+        { status: "refused", reason: "wrong-state" },
+      );
+      const paged = boat([], undefined, true);
+      await expect(
+        createBoatCloudMachineTarget({ https: paged.https }).find(lookup),
+      ).rejects.toThrow();
+      const failing = recordedHttps(() => ({ status: 503 }));
+      await expect(
+        createBoatCloudMachineTarget({ https: failing.https }).find(lookup),
+      ).rejects.toThrow();
+    });
   });
 
   it("supports describe, suspend, resume with SSH key re-authorization, and confirmed destroy with async deletion polling", async () => {
@@ -453,6 +583,7 @@ describe("Boat.dev cloud machine target", () => {
 
     await expect(
       target.create({
+        requestId: REQUEST_ID,
         name: "Lost reply box",
         recipe: { image: "ubuntu-24.04", size: "small", region: "auto" },
         credential: HANDLE,
