@@ -6,6 +6,25 @@
   overflow-y: auto;
 }
 
+/* The mark stands on the head's first line, over its note, as close to its
+   words as the marks in the lists below. */
+.tool-head > .code-test-pane__mark {
+  height: calc(var(--oct-text-sm) * var(--oct-line-snug));
+  align-items: center;
+  align-self: flex-start;
+  margin-inline-end: calc(var(--oct-space-1) * -1);
+}
+
+.code-test-pane__waiting {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-2);
+}
+
+.code-test-pane__waiting > p {
+  margin: 0;
+}
+
 .code-test-pane__share {
   display: flex;
   height: 6px;

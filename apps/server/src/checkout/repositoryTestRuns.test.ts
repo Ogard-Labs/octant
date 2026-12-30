@@ -198,4 +198,34 @@ describe("repository test lifetime", () => {
       status: "ran",
     });
   });
+
+  it("answers what a run waits for, and that a stopped one never started", async () => {
+    const runs = new RepositoryTestRuns();
+    const settled = Promise.withResolvers<typeof passed>();
+    let wait: ((waitingFor: "paused" | undefined) => void) | undefined;
+    const tests = {
+      discover,
+      run: vi.fn((run: { readonly onWaiting?: (waitingFor: "paused" | undefined) => void }) => {
+        wait = run.onWaiting;
+        return settled.promise;
+      }),
+    };
+    const pending = runs.run({ kind: "host", tests, revision }, input);
+    await vi.waitFor(() => expect(wait).toBeDefined());
+    const standing = { testRunId: input.runId, definitionId: input.definition.id };
+    expect(runs.active(owner)).toEqual(standing);
+    wait?.("paused");
+    expect(runs.active(owner)).toEqual({ ...standing, waitingFor: "paused" });
+    expect(runs.cancel(owner)).toBe(true);
+    settled.resolve(
+      decodeCodeRepositoryTestRun({
+        ...passed,
+        termination: "cancelled",
+        exitCode: null,
+        verdict: "cancelled",
+      }),
+    );
+    expect(await pending).toMatchObject({ status: "ran", neverStarted: "paused" });
+    expect(runs.active(owner)).toBeUndefined();
+  });
 });

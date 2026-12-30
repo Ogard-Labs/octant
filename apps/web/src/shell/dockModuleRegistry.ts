@@ -152,6 +152,8 @@ export const dockModuleInputs = {
     "checkoutThreadController",
     "checkoutProviderGroups",
     "hostBridge",
+    "onOpenSettings",
+    "projects",
     "providerController",
     "serverUrl",
     "subject",

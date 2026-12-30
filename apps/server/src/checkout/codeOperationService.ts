@@ -127,6 +127,7 @@ import {
   type CodeRepositoryTestDefinition,
   type CodeRepositoryTestRun,
   type CodeRepositoryTestStatus,
+  type CodeRepositoryTestWait,
   type CodeReviewFinding,
   type ThreadWithCheckout,
   type CheckoutRuntimeRemoteStep,
@@ -783,6 +784,8 @@ export interface CodeOperationRepositoryTestPort {
     /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
     readonly strict?: boolean;
     readonly signal: AbortSignal;
+    /** Told what holds the run before its command starts, and `undefined` when it starts. */
+    readonly onWaiting?: (waitingFor: CodeRepositoryTestWait | undefined) => void;
   }) => Promise<CodeRepositoryTestRun>;
 }
 
@@ -4357,12 +4360,15 @@ export class CodeOperationService {
         threadId,
         checkoutId,
       });
+    const running = this.#testRuns.active({ threadId, checkoutId });
+    const active = running === undefined ? {} : { active: running };
     const history = this.#options.events.summaryForThread(threadId);
     if (history.status !== "ok")
       return decodeCodeRepositoryTestStatus({
         kind: "code-repository-test-status",
         threadId,
         checkoutId,
+        ...active,
       });
     let result: Extract<CodeOperationResult, { kind: "repository-test-state" }> | undefined;
     for (const frame of history.frames) {
@@ -4378,6 +4384,7 @@ export class CodeOperationService {
       threadId,
       checkoutId,
       ...(result === undefined ? {} : { result }),
+      ...active,
     });
   }
 
@@ -5996,6 +6003,8 @@ export class CodeOperationService {
         );
         if (outcome.status === "refused")
           return this.#failed(command.operationId, outcome.category, outcome.message);
+        const neverStarted =
+          outcome.neverStarted === undefined ? {} : { neverStarted: outcome.neverStarted };
         if (outcome.status === "interrupted")
           return decodeCodeOperationResult({
             kind: "repository-test-state",
@@ -6003,6 +6012,7 @@ export class CodeOperationService {
             testRunId: command.testRunId,
             state: "interrupted",
             concerns: [],
+            ...neverStarted,
           });
         const { run } = outcome;
         const evidence = this.#options.evidence.put(`${run.stdout.text}\n${run.stderr.text}`);
@@ -6020,6 +6030,7 @@ export class CodeOperationService {
           ...(state === "completed" ? { verdict: run.verdict } : {}),
           evidence,
           concerns: run.concerns,
+          ...neverStarted,
         });
       }
       case "cancel-repository-test": {

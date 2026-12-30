@@ -1708,6 +1708,18 @@ const TerminalStateResult = Schema.Union([
     state: Schema.Literals(["interrupted", "unavailable", "failed"]),
   }),
 ]);
+/**
+ * What a test run waits for before the host may start it: other apps keep the
+ * computer busy, its memory is short, new work is paused, or the commands
+ * already running fill the places there are.
+ */
+export const CodeRepositoryTestWait = Schema.Literals([
+  "computer-busy",
+  "low-memory",
+  "paused",
+  "other-commands",
+]);
+export type CodeRepositoryTestWait = typeof CodeRepositoryTestWait.Type;
 const RepositoryTestStateFields = {
   operationId: CodeOperationId,
   testRunId: CodeTestRunId,
@@ -1715,6 +1727,8 @@ const RepositoryTestStateFields = {
   concerns: Schema.Array(CodeRepositoryTestConcern).check(
     Schema.makeFilter((concerns) => new Set(concerns).size === concerns.length),
   ),
+  /** Set when the run ended before its command started: what it was still waiting for. */
+  neverStarted: Schema.optional(CodeRepositoryTestWait),
 } as const;
 const RepositoryTestResult = Schema.Union([
   Schema.Struct({
@@ -1737,12 +1751,22 @@ const RepositoryTestResult = Schema.Union([
  * the host replays it from the operation journal rather than keeping a second
  * history beside it. `result` is absent when the thread has run no test, and
  * the renderer shows "Not run" rather than inventing a remembered one.
+ *
+ * `active` is the run the host is working on now, which no journal holds yet;
+ * `waitingFor` is set while its command has not started.
  */
 export const CodeRepositoryTestStatus = Schema.Struct({
   kind: Schema.Literal("code-repository-test-status"),
   threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   result: Schema.optional(RepositoryTestResult),
+  active: Schema.optional(
+    Schema.Struct({
+      testRunId: CodeTestRunId,
+      definitionId: CodeRepositoryTestDefinition.fields.id,
+      waitingFor: Schema.optional(CodeRepositoryTestWait),
+    }),
+  ),
 });
 export type CodeRepositoryTestStatus = typeof CodeRepositoryTestStatus.Type;
 const ScaffoldResult = Schema.Struct({

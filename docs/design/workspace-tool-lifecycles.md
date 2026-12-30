@@ -486,11 +486,19 @@ doing on it.
 **Tests** runs the one command a person chose from what the folder defines, and
 reads what it printed. The head is the result ("1 failed, 19 passed") over the
 command, its folder and the time it took, with **Run** at the end and a bar of
-the two shares under it. Each failure stands first with the place it failed and
+the two shares under it. The line under the head names the folder only when it
+has a name, and the time stands apart from it with a dot. A run that has to wait
+says so in place of "Running": the head is "Waiting to start test", the sentence
+under it says what holds it (new work is paused, other commands run, memory is
+low, the computer is busy) and that it starts by itself, and **Open Settings**
+leads to This computer, where the limits and Resume are. Leaving the panel stops
+nothing: opening it again finds the run. A run cancelled before its command
+started reads "Not started", never as a failed or empty result. Each failure stands first with the place it failed and
 the two values it compared; **Ask the agent to fix it** adds the failure to the
 thread's unsent message for the person to read and send, and **Open file** opens
-its line. A pass carries a green check before the head, and no second sentence
-repeats it. The files that passed follow, then the artifacts and the whole
+its line. A pass carries a green check before the head and a failure a red cross,
+both in line with its first line, and no second sentence repeats either. The
+tests that passed follow by name where the runner names them, else the files that passed, then the artifacts and the whole
 output, folded. The reader (`testOutputReading.ts`) knows the plain reports of
 the common JavaScript and Python runners, Node's own among them, and never
 guesses: output it cannot read
