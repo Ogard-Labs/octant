@@ -2284,7 +2284,7 @@ describe("WorkspaceView coordinator composer", () => {
       ({
         ...(base.checkoutThreadController as object),
         status: "ready",
-        client: { ...checkoutThreadClient(), readPlanner },
+        client: { ...checkoutThreadClient(), readPlanner, executePlannerProposal: vi.fn() },
         navigation: [
           {
             threadId: codeIds.thread,
