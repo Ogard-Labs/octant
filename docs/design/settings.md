@@ -1471,7 +1471,9 @@ above one that only lists it as a keyword, mark each matched word whole in
 weight, with the [search hit's yellow](../../DESIGN.md#colour-roles-and-surfaces) behind it in light
 (2026-12-28; marking only the typed letters split a word in two weights), and name the page a row is on ("in Sync", its matched word marked
 too, so a row found by its page shows why; a tab is named with its page, "in
-Agents & limits › Limits"). A page whose own name holds the
+Agents & limits › Limits"). A row that neither its name nor its page ties to
+what was typed says the word it was found by ("in Appearance · matches
+“dark”"), so Contrast under a search for dark is not a riddle. A page whose own name holds the
 query ("browser", "diagnos") is the first result, with no note beside it (a
 **Page** tag beside "in X" on every other row read as a second kind of note),
 and its rows lead their tier; the list shows exactly the pages the results
