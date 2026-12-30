@@ -1100,8 +1100,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   at a local window, changes it.
 - **Workers panel.** A Code coordinator’s pane header keeps **Workers**
   visible with its count and an accessible count of workers needing a decision.
-  It opens a panel beside the transcript, or over it when the pane is narrow,
-  as it is beside an open tool. The
+  It opens a panel beside the transcript, or over it when the pane is under
+  720px, as it can be beside an open tool. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
@@ -4349,7 +4349,7 @@ A restart fails a clone that was still queued (`restart-interrupted`) rather tha
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
 **Several local folders.** Code's Add Project dialog offers "Add several folders…" (a
-small outlined button under the dialog's sentence, or at the end of the Folder line, never in the
+small outlined button at the end of the sentence's line, or of the Folder line, never in the
 footer, whose leading edge says why the answer waits), and the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in
