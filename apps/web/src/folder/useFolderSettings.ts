@@ -114,28 +114,28 @@ export function useFolderSettings(
       if (current === undefined || saved === undefined || saving.current) return false;
       saving.current = true;
       const beforeSave = generation.current;
-      const model =
-        "defaultModel" in change
-          ? change.defaultModel
-          : saved.defaultProviderInstanceId === undefined || saved.defaultModelId === undefined
-            ? undefined
-            : {
-                providerInstanceId: saved.defaultProviderInstanceId,
-                modelId: saved.defaultModelId,
-              };
       setBusy(true);
       setMessage(undefined);
-      try {
-        const result = await current.execute({
+      const command = (held: FolderSettings): Parameters<FolderThreadClient["execute"]>[0] => {
+        const model =
+          "defaultModel" in change
+            ? change.defaultModel
+            : held.defaultProviderInstanceId === undefined || held.defaultModelId === undefined
+              ? undefined
+              : {
+                  providerInstanceId: held.defaultProviderInstanceId,
+                  modelId: held.defaultModelId,
+                };
+        return {
           kind: THREAD_COMMAND.folder.updateSettings,
-          expectedVersion: saved.version,
+          expectedVersion: held.version,
           ...(model === undefined
             ? {}
             : {
                 defaultProviderInstanceId: model.providerInstanceId,
                 defaultModelId: model.modelId,
               }),
-          defaultAccess: change.defaultAccess ?? saved.defaultAccess,
+          defaultAccess: change.defaultAccess ?? held.defaultAccess,
           ...(change.defaultStrict === undefined ? {} : { defaultStrict: change.defaultStrict }),
           ...(change.defaultFullAccessSandbox === undefined
             ? {}
@@ -144,6 +144,17 @@ export function useFolderSettings(
           ...(change.restartContinuation === undefined
             ? {}
             : { restartContinuation: change.restartContinuation }),
+        };
+      };
+      try {
+        const result = await current.execute(command(saved)).catch(async (error: unknown) => {
+          // Another window saved first. This change goes onto what it saved.
+          if (!savedElsewhere(error)) throw error;
+          const newest = current.settings
+            ? await current.settings()
+            : (await current.bootstrap()).settings;
+          if (newest === undefined) throw error;
+          return await current.execute(command(newest));
         });
         if ("kind" in result && result.kind === "settings-updated") {
           if (current === clientRef.current) {
@@ -177,4 +188,9 @@ export function useFolderSettings(
   );
 
   return { status, settings, message, busy, update };
+}
+
+/** The host answers 409 to a save made from settings older than the ones it holds. */
+function savedElsewhere(error: unknown): boolean {
+  return error instanceof Error && "status" in error && error.status === 409;
 }

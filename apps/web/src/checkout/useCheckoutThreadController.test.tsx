@@ -186,6 +186,47 @@ describe("useCheckoutThreadController", () => {
     expect(result.current.bootstrap?.settings.defaultExecutionPolicy).toBe("plan");
   });
 
+  it("keeps another window's access level when a change here meets its newer save", async () => {
+    const saved = {
+      ...bootstrap().settings,
+      defaultExecutionPolicy: "plan" as const,
+      version: 2 as never,
+    };
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce({ category: "stale", message: "Reload first." })
+      .mockResolvedValue({
+        kind: "settings-updated",
+        settings: { ...saved, defaultPermissionPersistence: "current-session", version: 3 },
+      });
+    const client = fakeClient({
+      bootstrap: vi
+        .fn()
+        .mockResolvedValueOnce(bootstrap())
+        .mockResolvedValue({ ...bootstrap(), settings: saved }),
+      execute,
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current.bootstrap!.settings;
+    await act(async () => {
+      expect(
+        await result.current.updateSettings({
+          defaultExecutionPolicy: before.defaultExecutionPolicy,
+          defaultPermissionPersistence: before.defaultPermissionPersistence,
+          passCloudCredentialsToRuns: true,
+        } as never),
+      ).toBe(true);
+    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedVersion: 2,
+        defaultExecutionPolicy: "plan",
+        passCloudCredentialsToRuns: true,
+      }),
+    );
+  });
+
   it("keeps the thread list available after the host refuses one command", async () => {
     const client = fakeClient({
       execute: vi.fn().mockRejectedValue({

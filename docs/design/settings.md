@@ -78,7 +78,10 @@ starts under the window's own controls.
 The outline drawn while Settings loads has the same columns at every width. A
 saved edit is marked by a small tick at the end of the row that changed, for two
 seconds and without moving anything; a screen reader hears "Saved", and a change
-with no row of its own says it in the row over the page's title. Selecting a
+with no row of its own says it in the row over the page's title. When another
+window saved these settings first, the change made here goes onto what it saved,
+one setting at a time, and neither is undone. A change that still cannot be
+saved says so in words. Selecting a
 result or opening a setting directly clears the search, so the destination is
 visible, and focus goes to the row, or to the page's title where a page was
 picked. Usage keeps its own full-window view.

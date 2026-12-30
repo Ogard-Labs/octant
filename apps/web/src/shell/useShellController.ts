@@ -72,6 +72,7 @@ import {
 import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { threadSurface, type ThreadPaneTarget } from "./threadSurface";
@@ -1055,6 +1056,7 @@ export function useShellController(options: ShellControllerOptions) {
   async function commitSettings(
     previous: AuthoritativeShell,
     patch: Partial<ShellSettings>,
+    attempt = 1,
   ): Promise<boolean> {
     const generation = ++requestGeneration.current;
     const settings = { ...previous.settings, ...patch };
@@ -1119,8 +1121,31 @@ export function useShellController(options: ShellControllerOptions) {
       );
     } catch (error) {
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
-      await recoverCommandFailure(error);
-      return false;
+      if (shellFailure(error).category !== "conflict") {
+        await recoverCommandFailure(error);
+        return false;
+      }
+      // Another window saved first. Read what it saved and put this change on it.
+      await load("refresh");
+      const newest = committedShell.current;
+      if (!mounted.current || newest === undefined) return false;
+      if (
+        patch.mobileThreadViews !== undefined &&
+        !sameThreadViews(previous.settings.mobileThreadViews, newest.settings.mobileThreadViews)
+      ) {
+        return false;
+      }
+      if (attempt >= SAVE_ATTEMPTS) {
+        announce(
+          "That change was not saved, because another window changed the settings at the same time. Make it again to save it.",
+        );
+        return false;
+      }
+      return await commitSettings(
+        newest,
+        reapplyChange(previous.settings, patch, newest.settings),
+        attempt + 1,
+      );
     }
   }
 

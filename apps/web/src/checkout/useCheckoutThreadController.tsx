@@ -70,6 +70,7 @@ import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { prependEarlierTurns } from "@octant/domain";
 import { stoppedByPerson, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
@@ -4257,12 +4258,38 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       readonly cloneEnvFilesProjectIds?: ReadonlyArray<ProjectId>;
     }): Promise<boolean> => {
       if (bootstrap === undefined) return false;
-      const result = await execute({
-        kind: THREAD_COMMAND.checkout.updateSettings,
-        expectedVersion: bootstrap.settings.version,
-        ...input,
-      });
-      return result?.kind === "settings-updated";
+      let before = bootstrap.settings;
+      let wanted: typeof input = input;
+      for (let attempt = 1; ; attempt += 1) {
+        const result = await execute({
+          kind: THREAD_COMMAND.checkout.updateSettings,
+          expectedVersion: before.version,
+          ...wanted,
+        });
+        if (result !== undefined) return result.kind === "settings-updated";
+        // Another window saved first, and `execute` has read what it saved. An
+        // update names every page's access level, so only what the person
+        // changed goes onto the newer settings.
+        const refusal = lastExecuteError.current?.category;
+        const newest = bootstrapRef.current?.settings;
+        if (
+          (refusal !== "stale" && refusal !== "conflict") ||
+          newest === undefined ||
+          newest.version <= before.version ||
+          attempt >= SAVE_ATTEMPTS
+        ) {
+          return false;
+        }
+        // The host drops the editor when an update leaves it out, so one that
+        // left it out counts as a change to none.
+        const { externalEditor, ...rest } = reapplyChange(
+          before,
+          { externalEditor: undefined, ...wanted },
+          newest,
+        );
+        wanted = { ...rest, ...(externalEditor === undefined ? {} : { externalEditor }) };
+        before = newest;
+      }
     },
     [bootstrap, execute],
   );

@@ -3651,6 +3651,48 @@ describe("useShellController", () => {
     expect(result.current.announcement).toBe("This window was out of date and has been reloaded.");
   });
 
+  it("puts a settings change on what another window saved first", async () => {
+    let durable = initialBootstrap();
+    const execute = vi.fn<ShellClient["execute"]>(async (command) => {
+      if (command.kind !== "replace-settings") throw new Error("Unexpected command.");
+      if (command.expectedVersion !== durable.settingsVersion) {
+        throw {
+          category: "conflict",
+          message: "Shell state changed; reload and retry.",
+          expectedVersion: command.expectedVersion,
+          actualVersion: durable.settingsVersion,
+        };
+      }
+      durable = {
+        ...durable,
+        settings: command.settings,
+        settingsVersion: (durable.settingsVersion + 1) as ShellBootstrap["settingsVersion"],
+      };
+      return {
+        kind: "settings-replaced",
+        settings: durable.settings,
+        version: durable.settingsVersion,
+      };
+    });
+    const client: ShellClient = { bootstrap: vi.fn(async () => durable), execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    durable = {
+      ...durable,
+      settings: { ...durable.settings, sidebarWidth: 320 },
+      settingsVersion: (durable.settingsVersion + 1) as ShellBootstrap["settingsVersion"],
+    };
+
+    await act(async () => {
+      expect(await result.current.updateSettings({ providerTelemetry: true })).toBe(true);
+    });
+
+    expect(durable.settings).toMatchObject({ sidebarWidth: 320, providerTelemetry: true });
+    expect(result.current.settings).toMatchObject({ sidebarWidth: 320, providerTelemetry: true });
+  });
+
   it("reports a settings write the host discarded, even once the reload clears", async () => {
     const client: ShellClient = {
       bootstrap: vi.fn(async () => initialBootstrap()),
@@ -3679,6 +3721,9 @@ describe("useShellController", () => {
     await expect(write).resolves.toBe(false);
     expect(result.current.status).toBe("ready");
     expect(result.current.settings?.textThreadsEnabled).toBe(true);
+    await waitFor(() =>
+      expect(result.current.announcement).toMatch(/not saved, because another window changed/),
+    );
   });
 
   it.each(["workspace", "settings"] as const)(
