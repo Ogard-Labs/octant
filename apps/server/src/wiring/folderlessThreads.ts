@@ -3,7 +3,6 @@ import {
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
 } from "@octant/contracts/thread-protocol";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
@@ -147,7 +146,6 @@ export type FolderlessThreadDependencies = Pick<ServerStart, "options" | "persis
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
-  readonly hubActScopeSlot: HubActScopeSlot;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -1259,7 +1257,6 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       maxAttachmentBodySize: MAX_FOLDERLESS_ATTACHMENT_BYTES,
       waitForThreadChange: (signal) =>
         machineChangeFeed.waitForOutcome(THREAD_NAVIGATION_TOPIC.text, signal),
-      hubActScope: deps.hubActScopeSlot.current,
       resolveStrict: deps.resolveThreadStrict,
       citedHostContent: folderlessCitedHostContent,
       readPositions: (mode) => threadReadPositionService.positions(mode),

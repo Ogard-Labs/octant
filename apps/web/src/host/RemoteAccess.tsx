@@ -639,7 +639,6 @@ export function RemoteAccess({
       newDeviceAlerts === undefined ? null : (
         <NewDeviceAlerts
           client={newDeviceAlerts}
-          kinds={["paired-device"]}
           onRemoveDevice={async (deviceId) => {
             await bridge.revokeRemoteDevice(deviceId);
             await refreshInventory();
@@ -702,7 +701,7 @@ export function RemoteAccess({
           settingId={`paired-device-${device.deviceId}`}
         >
           <div className="host-settings__controls">
-            {/* A device the hub introduced has no level of its own. */}
+            {/* An unproved device has no level of its own. */}
             {device.accessLevel === undefined ? null : (
               <OctantSelectField
                 aria-label={`Access for ${nameOf(device)}`}
@@ -1007,7 +1006,7 @@ export function RemoteAccess({
           {paused === undefined ? null : (
             <SettingRow
               description="Refuses every paired device until you turn it off here."
-              more="Devices stay paired and keep their keys; this computer's own hub links are not affected."
+              more="Devices stay paired and keep their keys. Links to your other computers are not paused."
               focused={focusedSetting === "remote-access-pause"}
               label="Pause remote access"
               scope="host"

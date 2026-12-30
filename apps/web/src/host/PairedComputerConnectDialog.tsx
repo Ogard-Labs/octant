@@ -28,7 +28,7 @@ export interface PairedComputerConnectDialogProps {
  * Ordinary direct pairing opened from a Watching thread's "Connect to reply"
  * bar. Verifies the pasted pairing code matches this computer's origin and
  * expected pin before starting the comparison-code approval flow; on approval
- * the direct record replaces the hub-introduced one and the session reopens.
+ * the direct record replaces the unproved one and the session reopens.
  * On denial, cancellation, or mismatch the thread stays Watching.
  */
 export function PairedComputerConnectDialog(props: PairedComputerConnectDialogProps) {

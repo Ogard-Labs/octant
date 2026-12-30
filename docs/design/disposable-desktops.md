@@ -227,7 +227,7 @@ lease anyway.
   posture, Full access included, while the setting "Confirm each billed
   desktop" is on, which is the default. Only a person changes that setting, at a
   local window or a device the host's own person paired (maintainer decision,
-  2026-11-13; built); a device the hub introduced is refused. With it off, a billed lease
+  2026-11-13; built); an unproved device is refused. With it off, a billed lease
   inside
   the cap follows the thread's level as a host-local one does
   ([decision 2](#maintainer-decisions); exception 6 of
@@ -254,7 +254,7 @@ lease anyway.
   running lease, refuses new ones, and tells the person why. Only a person reads
   or changes the cap, at a local window or a Full host-person paired device
   (maintainer decision, 2026-11-12); an agent, restricted device, or
-  hub-introduced device is refused before anything is journaled, so no turn can
+  unproved device is refused before anything is journaled, so no turn can
   raise what it may spend.
 - **Reading** the screen (a frame, a screenshot, a window list) needs no
   approval. **Agent input** follows the existing computer-use rules unchanged:
@@ -624,7 +624,7 @@ in Settings › Computer use › Disposable desktops.
 
 - **Person-only.** Only a local window or a device the host's own person paired
   reads or changes lease settings (journaled as that device; maintainer
-  decision, 2026-11-13); hub-introduced devices and agents refuse
+  decision, 2026-11-13); unproved devices and agents refuse
   `not-permitted` before anything is journaled.
 - **Spend cap checked first.** A billed lease is estimated and checked against
   the monthly cap before `confirmBilledDesktops` is read, so turning
@@ -641,7 +641,7 @@ in Settings › Computer use › Disposable desktops.
 - **Code Project recipe.** A Code Project stores an optional `desktopRecipe`
   (`change-code-project-desktop-recipe`, `project.code-desktop-recipe-changed@1`),
   edited under Project settings › **Disposable desktop** (local windows and
-  Full host-person paired devices; restricted, hub-introduced, and agent
+  Full host-person paired devices; restricted, unproved, and agent
   sessions are refused, and Chat Projects never hold one; Work waits for Work
   leasing). The host validates every save against `DesktopRecipe` (screen,
   four-hour limit, offered provider, network rules, credential or placement

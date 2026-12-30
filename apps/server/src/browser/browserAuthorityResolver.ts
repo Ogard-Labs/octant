@@ -36,7 +36,7 @@ export interface BrowserAuthorityResolverOptions {
   readonly folderThreads: Pick<FolderThreadProjection, "read">;
   /**
    * True when `scopeId` is a live device directly paired by the host's own
-   * person (no desktop shell workspace is stored for it). Hub-introduced and
+   * person (no desktop shell workspace is stored for it). Unproved and
    * restricted devices must return false.
    */
   readonly isPersonPairedDevice?: (scopeId: WindowId) => boolean;

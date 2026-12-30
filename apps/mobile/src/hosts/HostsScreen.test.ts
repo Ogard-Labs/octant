@@ -19,7 +19,7 @@ import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
 import { HostsScreen, type SettingsPage } from "./HostsScreen";
 import { createEntranceStore } from "./entranceStore";
 
-const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
+const { context, none, removeComputer, copied } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     context: {
@@ -42,7 +42,6 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       wide: false,
     },
     none: () => null,
-    ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
     removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
     copied: [] as Array<string>,
   };
@@ -186,24 +185,7 @@ vi.mock("../security/PrivacySecurityPanel", () => ({ PrivacySecurityPanel: none 
 vi.mock("./AccessActivityPanel", () => ({ AccessActivityPanel: none }));
 vi.mock("./ConnectorSignInPanel", () => ({ ConnectorSignInPanel: none }));
 vi.mock("./DesktopSettingsPanel", () => ({ DesktopSettingsPanel: none }));
-vi.mock("./expoOwnerUnlockPorts", () => ({
-  createExpoPhoneUnlockKey: () => ({
-    ensure: async () => ({ publicKey: "pub", fingerprint: "fp" }),
-    existing: async () => undefined,
-    signer: async () => undefined,
-    forget: async () => undefined,
-  }),
-}));
-vi.mock("./GuestHubPanel", () => ({
-  GuestHubRefusals: none,
-}));
 vi.mock("./NewDevicesPanel", () => ({ NewDevicesPanel: none }));
-vi.mock("./OwnerAlertsPanel", () => ({
-  OwnerAlertsPanel: (props: { readonly refreshKey?: unknown }) => {
-    ownerAlertsProps.refreshKeys.push(props.refreshKey);
-    return null;
-  },
-}));
 vi.mock("./PairingPanel", () => ({
   PairingPanel: (props: {
     readonly onPaired: (paired: { readonly hostId: string; readonly label: string }) => void;
@@ -240,7 +222,6 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  ownerAlertsProps.refreshKeys.length = 0;
   currentLists.clear();
   refreshComputer.mockClear();
 });
@@ -269,7 +250,6 @@ function sampleSession(leaveDemo?: () => void) {
     transportForHost: () => undefined,
     refreshHosts: async () => undefined,
     resumeHost: () => undefined,
-    guestHubStore: { load: async () => undefined },
     entrances: createEntranceStore(createInMemoryMobileHostRegistryStorage()),
     placementHostId: undefined,
     setPlacementHostId: () => undefined,
@@ -519,7 +499,6 @@ async function followInterruptedUpdates(os: "web" | "android") {
     ]);
   }
   expect(listRegistrations).not.toHaveBeenCalled();
-  expect(ownerAlertsProps.refreshKeys).toEqual([]);
   expect(network).not.toHaveBeenCalled();
 }
 
@@ -1178,25 +1157,6 @@ it("keeps the screen on and stops vibrating as the person chooses", async () => 
   expect(context.setGeneral).toHaveBeenLastCalledWith({ keepScreenOn: true });
   await press("mobile-general-vibration");
   expect(context.setGeneral).toHaveBeenLastCalledWith({ vibrationOff: true });
-});
-
-it("refreshes OwnerAlertsPanel when Settings regains focus or hosts update", async () => {
-  const initial = pairedSession();
-  context.session = initial;
-  await show("manage", { focusRefreshKey: 1 });
-  const firstKey = ownerAlertsProps.refreshKeys.at(-1);
-  expect(firstKey).toBeDefined();
-
-  // Regaining focus increments focusRefreshKey.
-  await show("manage", { focusRefreshKey: 2 });
-  const afterFocusKey = ownerAlertsProps.refreshKeys.at(-1);
-  expect(afterFocusKey).not.toBe(firstKey);
-
-  // Refreshing hosts produces a new hosts array reference.
-  context.session = { ...initial, hosts: [...initial.hosts] };
-  await show("manage", { focusRefreshKey: 2 });
-  const afterHostsKey = ownerAlertsProps.refreshKeys.at(-1);
-  expect(afterHostsKey).not.toBe(afterFocusKey);
 });
 
 it("offers direct pairing without enrolling the phone through another computer", async () => {

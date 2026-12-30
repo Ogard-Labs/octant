@@ -69,7 +69,7 @@ import { readMobileVideoRanges } from "./videoGenerationClient";
  * Canvas and Artifact library reads and host-person mutations from a phone,
  * over the routes the server already guards for paired devices. Every mutation
  * carries the host's typed refusal instead of throwing on 401/403 so restricted,
- * watching, and hub-introduced sessions surface the host's own words.
+ * watching, and unproved sessions surface the host's own words.
  */
 
 export async function listMobileThreadCanvases(

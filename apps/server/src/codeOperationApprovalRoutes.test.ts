@@ -313,7 +313,7 @@ describe("approvals a paired device confirms on its own screen", () => {
     }
   });
 
-  it("refuses Read only, a hub-introduced device, an agent grant and a window, before any approval is prepared", async () => {
+  it("refuses Read only, an unproved device, an agent grant and a window, before any approval is prepared", async () => {
     const route = deviceFixture();
     for (const principal of [
       device({ accessLevel: "read-only" }),

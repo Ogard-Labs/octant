@@ -141,7 +141,6 @@ export interface DeviceJoinedFact {
   /** The alert's own id: one notification per alert and phone (never put on the wire). */
   readonly alertId: string;
   readonly deviceName: string;
-  readonly joined: "hub" | "host";
   /** A device that paired with this host is not told about itself. */
   readonly newDeviceId?: string;
 }
@@ -723,7 +722,6 @@ export class ThreadNotificationDeliveryService {
             source: "device-joined",
             hostId: destination.hostId as StableHostId,
             deviceName: fact.deviceName,
-            joined: fact.joined,
             computerLabel: this.#computerLabel(),
             collapseId,
             sequence,

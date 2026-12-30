@@ -1,4 +1,4 @@
-import { classifyRemoteListenerAddress, remoteListenerOrigin } from "./remoteAccessPolicy";
+import { classifyRemoteListenerAddress } from "./remoteAccessPolicy";
 
 /**
  * What a connection to a machine goes over. An address says the first two;
@@ -37,17 +37,7 @@ export interface MachineRoutesInput {
   readonly connect?: "standby" | "offline" | undefined;
 }
 
-export type MachineConnectionTrust = "paired" | "hub-introduced";
-
-export type MachineConnectionRole = "hub" | "standby-hub" | "spoke" | "guest" | "standalone";
-
-export type MachineConnectionStatus =
-  | "this-computer"
-  | "connected"
-  | "connecting"
-  | "waiting-confirmation"
-  | "unconfirmed-here"
-  | "offline";
+export type MachineConnectionStatus = "this-computer" | "connected" | "connecting" | "offline";
 
 export type MachineRegistryLifecycleState =
   | "ready"
@@ -60,142 +50,63 @@ export type MachineRegistryLifecycleState =
 export interface MachineLocalInput {
   readonly hostId: string;
   readonly displayName: string;
-  readonly role: "hub" | "spoke" | "standalone";
   readonly listenerOrigin?: string | undefined;
-  /** This computer's member id on the hub roster, when it belongs to or acts as a hub. */
-  readonly hubMemberId?: string | undefined;
-  /** This window's own guest member id on the hub roster, excluded as a separate peer node. */
-  readonly windowGuestMemberId?: string | undefined;
 }
 
 export interface MachineRegistryEntryInput {
   readonly hostId: string;
   readonly displayName: string;
   readonly origin?: string | undefined;
-  readonly through?: "hub" | undefined;
-  readonly role?: "hub" | undefined;
   readonly state: MachineRegistryLifecycleState;
   readonly routes?: MachineRoutesInput | undefined;
-}
-
-export interface MachineRosterEntryInput {
-  readonly memberId: string;
-  readonly name: string;
-  readonly role: "hub" | "standby-hub" | "spoke" | "guest";
-  readonly addresses: ReadonlyArray<string>;
-  readonly port?: number | undefined;
-  /** False when this computer holds the member unconfirmed under Confirm new members. */
-  readonly accepted?: boolean | undefined;
 }
 
 export interface MachineConnectionMapInput {
   readonly local: MachineLocalInput;
   readonly registry: ReadonlyArray<MachineRegistryEntryInput>;
-  readonly roster: ReadonlyArray<MachineRosterEntryInput>;
-  /** Roster member ids held on this computer awaiting local confirmation. */
-  readonly heldMemberIds?: ReadonlyArray<string> | undefined;
-  /** Roster member ids that refused this window with `guest-not-confirmed`. */
-  readonly unconfirmedByMemberIds?: ReadonlyArray<string> | undefined;
 }
 
 export interface MachineConnectionNode {
   readonly id: string;
   readonly kind: "this-computer" | "remote";
   readonly displayName: string;
-  readonly role: MachineConnectionRole;
   readonly origin?: string | undefined;
   /** The path in use, or the one its address names while nothing is connected. */
   readonly path: MachineConnectionPath;
   readonly pathLabel: string;
   /** Every known path to it, one of each kind, in map order. Empty for this computer. */
   readonly ways: ReadonlyArray<MachineConnectionWay>;
-  readonly trust?: MachineConnectionTrust | undefined;
-  readonly trustLabel?: string | undefined;
-  readonly inHub: boolean;
   readonly status: MachineConnectionStatus;
   readonly statusLabel: string;
 }
 
-export interface DirectMachineConnectionEdge {
+export interface MachineConnectionEdge {
   readonly id: string;
-  readonly kind: "direct";
   readonly fromId: string;
   readonly toId: string;
   readonly path: MachineConnectionPath;
   readonly pathLabel: string;
-  readonly trust: MachineConnectionTrust;
-  readonly trustLabel: string;
   readonly label: string;
   readonly status: Exclude<MachineConnectionStatus, "this-computer">;
   readonly statusLabel: string;
-  readonly measured: true;
 }
-
-export interface HubRosterPeerEdge {
-  readonly id: string;
-  readonly kind: "hub-roster";
-  readonly fromId: string;
-  readonly toId: string;
-  readonly label: "Both in the hub";
-  /** Peer-to-peer reachability is not probed between two other computers. */
-  readonly measured: false;
-}
-
-export type MachineConnectionEdge = DirectMachineConnectionEdge | HubRosterPeerEdge;
 
 export interface MachineConnectionMap {
   readonly nodes: ReadonlyArray<MachineConnectionNode>;
   readonly edges: ReadonlyArray<MachineConnectionEdge>;
 }
 
-export type MachinePairLinkPlan =
-  | {
-      readonly kind: "already-paired";
-      readonly action: "none";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly summary: string;
-    }
-  | {
-      readonly kind: "pair-directly";
-      readonly action: "pair-directly";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly targetNodeId: string;
-      readonly targetName: string;
-      readonly summary: string;
-    }
-  | {
-      readonly kind: "both-in-hub";
-      readonly action: "none";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly summary: string;
-    }
-  | {
-      readonly kind: "pair-on-other-computer";
-      readonly action: "none";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly summary: string;
-    }
-  | {
-      readonly kind: "cannot-link-guest";
-      readonly action: "none";
-      readonly fromId: string;
-      readonly toId: string;
-      readonly fromName: string;
-      readonly toName: string;
-      readonly summary: string;
-    };
+export interface MachinePairLinkPlan {
+  readonly kind: "already-paired" | "pair-on-other-computer";
+  readonly fromId: string;
+  readonly toId: string;
+  readonly fromName: string;
+  readonly toName: string;
+  readonly summary: string;
+}
+
+/** Why a computer stands on the map: the person paired it. */
+export const PAIRED_BY_YOU = "Paired by you";
 
 function extractHostname(originOrAddress: string): string {
   const trimmed = originOrAddress.trim();
@@ -213,8 +124,8 @@ function extractHostname(originOrAddress: string): string {
 
 /**
  * Classifies how this window reaches a machine from its listener origin or address.
- * Distinguishes Tailscale vs private LAN; the hub is never a transport path, and
- * no address says that a relay carries the connection.
+ * Distinguishes Tailscale vs private LAN; no address says that a relay carries
+ * the connection.
  */
 export function classifyMachineConnectionPath(
   originOrAddress: string | undefined,
@@ -243,10 +154,6 @@ export function machineConnectionPathLabel(path: MachineConnectionPath): string 
   }
 }
 
-export function machineConnectionTrustLabel(trust: MachineConnectionTrust): string {
-  return trust === "paired" ? "Paired by you" : "Introduced by the hub";
-}
-
 export function machineConnectionStatusLabel(status: MachineConnectionStatus): string {
   switch (status) {
     case "this-computer":
@@ -255,32 +162,15 @@ export function machineConnectionStatusLabel(status: MachineConnectionStatus): s
       return "Connected";
     case "connecting":
       return "Connecting";
-    case "waiting-confirmation":
-      return "Waiting for that computer to confirm you";
-    case "unconfirmed-here":
-      return "Unconfirmed member";
     case "offline":
       return "Not connected";
   }
 }
 
-export function formatDirectConnectionEdgeLabel(
-  trust: MachineConnectionTrust,
-  path: MachineConnectionPath,
-): string {
-  const why = machineConnectionTrustLabel(trust);
-  return path === "unknown" ? why : `${why} · ${machineConnectionPathLabel(path)}`;
-}
-
-function originFromRoster(member: MachineRosterEntryInput): string | undefined {
-  const preferred =
-    member.addresses.find((address) => classifyMachineConnectionPath(address) === "tailscale") ??
-    member.addresses.find((address) => classifyMachineConnectionPath(address) === "lan") ??
-    member.addresses[0];
-  if (preferred === undefined || preferred.trim().length === 0) return undefined;
-  return member.port !== undefined
-    ? remoteListenerOrigin(preferred.trim(), member.port)
-    : preferred.trim();
+export function formatDirectConnectionEdgeLabel(path: MachineConnectionPath): string {
+  return path === "unknown"
+    ? PAIRED_BY_YOU
+    : `${PAIRED_BY_YOU} · ${machineConnectionPathLabel(path)}`;
 }
 
 const WAY_STATES: ReadonlyArray<MachineConnectionWayState> = ["in-use", "standby", "offline"];
@@ -365,84 +255,41 @@ function statusFromRegistry(
 }
 
 /**
- * Derives the connections map from this computer, this window's federation
- * registry, and the hub roster. Nothing is probed or persisted: direct edges
- * carry both transport path (LAN, Tailscale, or the relay in use) and trust
- * reason ("Paired by you" or "Introduced by the hub"); edges between two other
- * hub members are drawn strictly as "Both in the hub" and never as measured
- * connections.
+ * Derives the connections map from this computer and the computers paired with
+ * this window. Nothing is probed or persisted: an edge says which path is in
+ * use and that the person paired the computer.
  */
 export function buildMachineConnectionMap(input: MachineConnectionMapInput): MachineConnectionMap {
-  const heldSet = new Set(input.heldMemberIds ?? []);
-  const unconfirmedBySet = new Set(input.unconfirmedByMemberIds ?? []);
   const localPath = classifyMachineConnectionPath(input.local.listenerOrigin);
   const localNode: MachineConnectionNode = {
     id: input.local.hostId,
     kind: "this-computer",
     displayName: input.local.displayName,
-    role: input.local.role,
     ...(input.local.listenerOrigin === undefined ? {} : { origin: input.local.listenerOrigin }),
     path: localPath,
     pathLabel: machineConnectionPathLabel(localPath),
     ways: [],
-    inHub: input.local.role === "hub" || input.local.role === "spoke",
     status: "this-computer",
     statusLabel: machineConnectionStatusLabel("this-computer"),
   };
 
-  const registryById = new Map<string, MachineRegistryEntryInput>();
-  for (const entry of input.registry) {
-    if (entry.hostId === input.local.hostId || entry.hostId === input.local.hubMemberId) continue;
-    registryById.set(entry.hostId, entry);
-  }
-
-  const rosterById = new Map<string, MachineRosterEntryInput>();
-  for (const member of input.roster) {
-    if (
-      member.memberId === input.local.hostId ||
-      member.memberId === input.local.hubMemberId ||
-      member.memberId === input.local.windowGuestMemberId
-    ) {
-      continue;
-    }
-    rosterById.set(member.memberId, member);
-  }
-
-  const remoteIds = new Set<string>([...registryById.keys(), ...rosterById.keys()]);
+  const registryById = new Map(
+    input.registry
+      .filter((entry) => entry.hostId !== input.local.hostId)
+      .map((entry) => [entry.hostId, entry]),
+  );
   const remoteNodes: MachineConnectionNode[] = [];
   const edges: MachineConnectionEdge[] = [];
 
-  for (const id of remoteIds) {
-    const registered = registryById.get(id);
-    const rostered = rosterById.get(id);
-    const displayName = registered?.displayName ?? rostered?.name ?? id;
-    const trust: MachineConnectionTrust =
-      registered !== undefined && registered.through !== "hub" ? "paired" : "hub-introduced";
-    const origin =
-      registered?.origin ?? (rostered === undefined ? undefined : originFromRoster(rostered));
-    const inHub = rostered !== undefined || registered?.through === "hub";
-    const role: MachineConnectionRole =
-      rostered?.role ?? (registered?.role === "hub" ? "hub" : inHub ? "spoke" : "standalone");
-
-    let status: Exclude<MachineConnectionStatus, "this-computer">;
-    if (trust === "hub-introduced" && unconfirmedBySet.has(id)) {
-      status = "waiting-confirmation";
-    } else if (heldSet.has(id) || rostered?.accepted === false) {
-      status = "unconfirmed-here";
-    } else if (registered !== undefined) {
-      status = statusFromRegistry(registered.state);
-    } else {
-      status = "offline";
-    }
-
+  for (const [id, { displayName, origin, routes, state }] of registryById) {
+    const status = statusFromRegistry(state);
     const ways = waysToMachine({
       connected: status === "connected",
-      origins: registered?.routes?.origins ?? (origin === undefined ? [] : [origin]),
-      routes: registered?.routes,
+      origins: routes?.origins ?? (origin === undefined ? [] : [origin]),
+      routes,
     });
     const path =
-      ways.find(({ state }) => state === "in-use")?.path ?? classifyMachineConnectionPath(origin);
-    const trustLabel = machineConnectionTrustLabel(trust);
+      ways.find((way) => way.state === "in-use")?.path ?? classifyMachineConnectionPath(origin);
     const pathLabel = machineConnectionPathLabel(path);
     const statusLabel = machineConnectionStatusLabel(status);
 
@@ -450,140 +297,53 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
       id,
       kind: "remote",
       displayName,
-      role,
       ...(origin === undefined ? {} : { origin }),
       path,
       pathLabel,
       ways,
-      trust,
-      trustLabel,
-      inHub,
       status,
       statusLabel,
     });
 
     edges.push({
       id: `direct:${localNode.id}:${id}`,
-      kind: "direct",
       fromId: localNode.id,
       toId: id,
       path,
       pathLabel,
-      trust,
-      trustLabel,
-      label: formatDirectConnectionEdgeLabel(trust, path),
+      label: formatDirectConnectionEdgeLabel(path),
       status,
       statusLabel,
-      measured: true,
     });
   }
 
   remoteNodes.sort((left, right) => left.displayName.localeCompare(right.displayName));
 
-  const hubComputerNodes = remoteNodes.filter((node) => node.inHub && node.role !== "guest");
-  for (let i = 0; i < hubComputerNodes.length; i += 1) {
-    const left = hubComputerNodes[i];
-    if (left === undefined) continue;
-    for (let j = i + 1; j < hubComputerNodes.length; j += 1) {
-      const right = hubComputerNodes[j];
-      if (right === undefined) continue;
-      edges.push({
-        id: `hub-roster:${left.id}:${right.id}`,
-        kind: "hub-roster",
-        fromId: left.id,
-        toId: right.id,
-        label: "Both in the hub",
-        measured: false,
-      });
-    }
-  }
-
-  return {
-    nodes: [localNode, ...remoteNodes],
-    edges,
-  };
+  return { nodes: [localNode, ...remoteNodes], edges };
 }
 
-/**
- * Plans what linking two machines from the map can start.
- * The window must have a direct pairing before it offers a link review.
- */
+/** What linking two machines from the map can start, for the pairs it cannot review itself. */
 export function planMachinePairLink(
   from: MachineConnectionNode,
   to: MachineConnectionNode,
 ): MachinePairLinkPlan {
-  if (from.kind === "this-computer" || to.kind === "this-computer") {
-    const local = from.kind === "this-computer" ? from : to;
-    const remote = from.kind === "this-computer" ? to : from;
-
-    if (remote.role === "guest") {
-      return {
-        kind: "cannot-link-guest",
-        action: "none",
-        fromId: from.id,
-        toId: to.id,
-        fromName: from.displayName,
-        toName: to.displayName,
-        summary: `${remote.displayName} is a guest device and does not accept direct computer pairing.`,
-      };
-    }
-
-    if (remote.trust === "paired") {
-      return {
-        kind: "already-paired",
-        action: "none",
-        fromId: from.id,
-        toId: to.id,
-        fromName: from.displayName,
-        toName: to.displayName,
-        summary: `${local.displayName} is already paired directly with ${remote.displayName}.`,
-      };
-    }
-
-    return {
-      kind: "pair-directly",
-      action: "pair-directly",
-      fromId: from.id,
-      toId: to.id,
-      fromName: from.displayName,
-      toName: to.displayName,
-      targetNodeId: remote.id,
-      targetName: remote.displayName,
-      summary: `Pair ${local.displayName} directly with ${remote.displayName} using its pairing code so you can reply and act there.`,
-    };
-  }
-
-  if (from.role === "guest" || to.role === "guest") {
-    return {
-      kind: "cannot-link-guest",
-      action: "none",
-      fromId: from.id,
-      toId: to.id,
-      fromName: from.displayName,
-      toName: to.displayName,
-      summary: `Guest devices connect from the device itself; ${from.displayName} and ${to.displayName} cannot be linked remotely.`,
-    };
-  }
-
-  if (from.inHub && to.inHub) {
-    return {
-      kind: "both-in-hub",
-      action: "none",
-      fromId: from.id,
-      toId: to.id,
-      fromName: from.displayName,
-      toName: to.displayName,
-      summary: `${from.displayName} and ${to.displayName} are both in the hub. Open Settings → Computers & devices on one of them to pair directly or change its local grants.`,
-    };
-  }
-
-  return {
-    kind: "pair-on-other-computer",
-    action: "none",
+  const pair = {
     fromId: from.id,
     toId: to.id,
     fromName: from.displayName,
     toName: to.displayName,
+  };
+  if (from.kind === "this-computer" || to.kind === "this-computer") {
+    const [local, remote] = from.kind === "this-computer" ? [from, to] : [to, from];
+    return {
+      kind: "already-paired",
+      ...pair,
+      summary: `${local.displayName} is already paired directly with ${remote.displayName}.`,
+    };
+  }
+  return {
+    kind: "pair-on-other-computer",
+    ...pair,
     summary: `Pair each computer directly to review this link. Open Settings → Computers & devices on ${from.displayName} or ${to.displayName} to link them.`,
   };
 }

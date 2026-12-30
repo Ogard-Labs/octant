@@ -121,7 +121,7 @@ host that could miss the handoff evidence.
   capability is read again while the folder is prepared or the held input is
   reviewed, the device's pairing is read again on the host. The journaled
   review record names the reviewing window or device, and recovery rebuilds the
-  routine's author from it; a hub-introduced or restricted device cannot
+  routine's author from it; an unproved or restricted device cannot
   re-arm. Ordinary pause, archive
   and thread cancellation keep their existing
   authority. No thread agent proposes a file routine. The existing host scheduler
@@ -304,11 +304,11 @@ host that could miss the handoff evidence.
   and three pages. Its identity binds the viewer and workspace, and ordinary
   issue updates do not repeat an assignment: an issue must be observed absent
   and then present to produce another assignment occurrence.
-  The Webhook source a spoke contributes for its own endpoints
+  The Webhook source this computer contributes for its own endpoints
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
   endpoint's unread deliveries. Its optional keys `when-1` to `when-32` are
   conditions, each `<expression> <test>`. An expression is `body.<path>`,
-  `headers.<name>` (lower case) or `query.<name>`. The spoke keeps none of
+  `headers.<name>` (lower case) or `query.<name>`. It keeps none of
   the headers that only prove a delivery, so Save refuses a condition, fold
   key or replay key on one of them, and names it; a path segment ending in
   `[]` applies the rest of the path to each element of an array. A test is
@@ -338,13 +338,12 @@ host that could miss the handoff evidence.
   A delivery that does not match is covered by the read and left out of its
   events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
   make a burst one run (`fold-by` alone folds over 120 seconds): a group is
-  the matching deliveries the hub received within the window of the group's
+  the matching deliveries the entrance received within the window of the group's
   first, with the same `fold-by` text when it is set (a delivery with no
   value there is a group of its own). While a group's window is open its
   latest delivery waits and every earlier one is let go at once, so a group
   holds one unread place however long the burst; once the window has passed,
-  the group's latest delivery is the event, labelled "latest of N". The
-  spoke records each group's members among its seven-day claims, so the
+  the group's latest delivery is the event, labelled "latest of N". Each group's members are recorded among the seven-day claims, so the
   count survives the earlier ones being read. Those records belong to the
   routine's conditions, folding, maximum age and replay key together, so an
   edit of the replay key or maximum age, like one of the conditions or
@@ -353,22 +352,21 @@ host that could miss the handoff evidence.
   run; the source names such held-back deliveries apart from its events and
   window. Runs are fewer and later by up
   to the window plus one look. `max-age-minutes` (1 to 10,080, seven days) leaves out a
-  delivery the hub received longer ago. Neither has a product ceiling: the
-  spoke keeps a delivery, and the records folding and replay keys read, for
+  delivery the entrance received longer ago. Neither has a product ceiling: a delivery, and the records folding and replay keys read, are kept for
   seven days, so no delivery a routine reads is older and a longer window or
   age would never act. Each floor is the smallest whole unit; zero would
   fold nothing, which an empty key already says, or skip every delivery. `replay-key` is a template with at
   least one placeholder in the same grammar, other text allowed
   (`pr-{{body.number}}`); a delivery whose filled key the endpoint saw in the
   last seven days starts nothing. The first delivery, in the order received,
-  to fill a key records its digest among the spoke's seven-day claims, and
+  to fill a key records its digest among the seven-day claims, and
   routines with the same template share the record; a different template
   that fills to the same text keeps its own. A delivery with no value
   for a placeholder is never a replay. Records made before a rotate still
   count at the new address. A changed template starts a record of its own,
   so a delivery from the last seven days can start a run again under it.
-  When the spoke's 50,000 claims are full, the oldest replay records make
-  room (a busy spoke can reach the bound at about five deliveries a minute);
+  When the 50,000 claims are full, the oldest replay records make
+  room (a busy computer can reach the bound at about five deliveries a minute);
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with timestamps and outcomes, newest first: the five
@@ -419,8 +417,7 @@ host that could miss the handoff evidence.
   routine. A longer query, a longer header value, a header past the 64th
   or one with a malformed name is left out whole, and the run's data names
   `query` or `headers` in its `cut` list, so nothing goes silently. These
-  three bounds limit what a stranger's request carries into the hub's state,
-  its forward to the spoke and the run; they are bounds on outside input and
+  three bounds limit what a stranger's request carries into the state file and the run; they are bounds on outside input and
   limit no action of the person or an agent. An `hmac-sha256` endpoint signs only the body: its query and
   headers are not signed, so a captured delivery can be sent again with any
   of them, and the editor says so under the endpoint until the routine has a
@@ -471,8 +468,7 @@ host that could miss the handoff evidence.
   source covered the event in its window and left it out of the events. Failed
   observations preserve the last complete observation time, so recovery still
   applies the selected offline policy to the whole gap. The Webhook source reports
-  no gap: it reads the deliveries this host took in, or that an earlier group's
-  hub still holds, 24 hours at most, and cannot tell which were never taken. So
+  no gap: it reads the deliveries this host took in, or that its entrance still holds, 24 hours at most, and cannot tell which were never taken. So
   the missed-run choice decides nothing there, and no form or detail shows it
   (2026-12-29). The form says instead that Octant has to be running to take
   deliveries and that one sent while it is closed may be lost. The stored choice
@@ -653,7 +649,7 @@ host that could miss the handoff evidence.
   device they paired (maintainer decision, 2026-11-12): every other device
   session is refused at the
   route, and a routine an agent proposes never has it. Such a device (one
-  paired at Approve and steer, a hub-introduced device, an agent grant) may
+  paired at Approve and steer, an unproved device, an agent grant) may
   lower a thread but never raise one to Full access, and a routine's runs are
   held to the same line (maintainer decision, 2026-12-08). The line is judged
   by the level a run executes at: the routine's stored level when it has one,
@@ -1211,8 +1207,7 @@ host that could miss the handoff evidence.
   finish wait) that starts a follow-up turn in the waiting thread
   (`same-thread`), starts a new Work or Code thread in its Project
   (`new-thread`), or runs an existing Work or Code routine once more when a
-  specific watched thread on the same host or on another connected hub member
-  (`targetMemberId`) satisfies a closed finish condition (maintainer decision,
+  specific watched thread on the same host or on a linked computer (`targetMemberId`) satisfies a closed finish condition (maintainer decision,
   2026-11-28). Two closed conditions are supported: `turn-finished` (default: a
   turn that started or was running after arming completed, and the thread is
   idle with no open approval or question, pending decision, or queued message)
@@ -1223,7 +1218,7 @@ host that could miss the handoff evidence.
   Full access on the follow-up's host may arm a wait
   (`POST /api/automations/follow-ups` with `arm-thread-finish-follow-up` or
   `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
-  hub-introduced devices, narrower paired devices, agent grants, and
+  unproved devices, narrower paired devices, agent grants, and
   automation-origin turns are refused. An agent may only propose a finish wait
   via `octant_propose_routine` (`trigger: "thread-finished"`). Under Strict,
   in Plan and in Chat it waits on the person's confirmation card at every
@@ -1396,8 +1391,8 @@ person lists, cancels, or runs one: at a local window that can open the
 thread, or on a device the host's own person paired, which reaches a Work
 Project's thread and an active Code Project's thread as its own send would
 (`/api/thread-wakeups`, forwarded for that device; built), journaled with the
-device as the actor. A device the hub's roster introduced and an agent grant
-are refused. Rationale: this is the usage-resume timer's shape (an
+device as the actor. An unproved device and an agent grant are
+refused. Rationale: this is the usage-resume timer's shape (an
 in-process host timer over journaled records, rescanned at start) rather
 than a routine, because a routine creates threads, captures its own
 authority, and is enabled by the person, while a wake-up belongs to one

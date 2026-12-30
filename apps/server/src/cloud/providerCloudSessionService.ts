@@ -169,7 +169,7 @@ export class ProviderCloudSessionService {
     callerIsCurrent: () => boolean,
   ): Promise<ProviderCloudResponse> {
     const input = this.#input;
-    // A hub-introduced device, an agent grant or any unproved device session
+    // An unproved device, an agent grant or any unproved device session
     // never reads, opts in, spends or cancels cloud jobs.
     if (principal.kind === "remote-device" || !callerIsCurrent()) {
       return { status: "refused", reason: "unauthorized" };

@@ -319,16 +319,16 @@ const CodeProjectPullRequestMergeUnavailable = Schema.Literals([
 export type CodeProjectPullRequestMergeUnavailable =
   typeof CodeProjectPullRequestMergeUnavailable.Type;
 
-/** The merge routes a host can ask an owner unlock for, before a paired client's merge. */
-export const CODE_OWNER_UNLOCKED_MERGE_PATHS = [
+/** The routes that merge a pull request. */
+export const CODE_PULL_REQUEST_MERGE_PATHS = [
   "/api/code/project-pull-requests/merge",
   "/api/code/project-pull-requests/merge-stack",
   "/api/code/project-pull-requests/merge-when-ready",
 ] as const;
 
 /**
- * Why a host that asks for an owner unlock before a paired client's merge
- * refused this one. `missing`: no unlock came with it. `no-owner-list`: the
+ * Why an older host that asked for an owner unlock before a paired client's
+ * merge refused this one. `missing`: no unlock came with it. `no-owner-list`: the
  * host is in no hub, or its hub grant leaves owners out, so it has no owner who
  * could give one. The rest repeat the host's check of the owner and the unlock.
  */
@@ -350,8 +350,9 @@ export const CodeOwnerMergeUnlockReason = Schema.Literals([
 export type CodeOwnerMergeUnlockReason = typeof CodeOwnerMergeUnlockReason.Type;
 
 /**
- * Nothing merged: the host asks a paired client's merge for a fresh unlock on
- * one of its owner devices first. `hostMemberId` names this host on the hub, so
+ * Nothing merged: an older computer in a group asked a paired client's merge for
+ * a fresh unlock on one of its owner devices. This version never answers it and
+ * still reads it, so the person is told plainly. `hostMemberId` names this host on the hub, so
  * the owner device asks this host for the challenge; it is absent when the host
  * has no owner list.
  */

@@ -354,7 +354,7 @@ computer's Code start screen with its Project selected. For several matches,
 show their folder paths. **Clone here…** opens the existing clone review with
 the source and destination fixed. Switch only after the receiving computer
 creates its Project. Cancellation or failure leaves the draft in place. See
-[how Projects match across computers](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work).
+[how Projects match across computers](hub-and-spokes.md#working-on-another-of-your-computers).
 
 The editable message stays with the window, including line breaks and edits
 made before switching back. Remove local attachments and selected context

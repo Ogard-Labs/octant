@@ -9,14 +9,8 @@ import type {
   ExtensionCommandResult,
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
-import {
-  decodeToolExtensionId,
-  decodeUtcTimestamp,
-  decodeWindowId,
-  type HubGrant,
-} from "@octant/contracts";
+import { decodeToolExtensionId, decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import { ConnectorAccessStore } from "./extensions/connectorAccessStore";
-import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createExtensionRouteHandler, type ExtensionRouteService } from "./extensionRoutes";
 import { ExtensionApiService } from "./extensions/extensionApiService";
@@ -660,7 +654,7 @@ describe("bounded authenticated extension routes", () => {
     await expect(call).resolves.toBe(true);
   });
 
-  it("lets a hub-introduced device list and approve its own turn's MCP prompt once, and refuses remembering it", async () => {
+  it("lets an unproved device list and approve its own turn's MCP prompt once, and refuses remembering it", async () => {
     const approvals = new ExtensionToolApprovalService({
       uuid: () => "44000000-0000-4000-8000-000000000010",
       now: () => now,
@@ -721,60 +715,6 @@ describe("bounded authenticated extension routes", () => {
     await expect(call).resolves.toBe(true);
     // The device's answer marks the turn it fed, so that turn's finish-wait keeps its card.
     expect(answeredElsewhere).toHaveBeenCalledWith("44000000-0000-4000-8000-000000000011");
-  });
-
-  it("a hub-introduced device answers a checkout or folder thread's MCP prompt only in a Project the member's Act item names", async () => {
-    const approvals = new ExtensionToolApprovalService({
-      uuid: () => "44000000-0000-4000-8000-000000000010",
-      now: () => now,
-      isPairedDeviceScope: (scope) => String(scope) === pairedDeviceId,
-      threadAuthorityIsCurrent: () => true,
-    });
-    const namedProject = "44000000-0000-4000-8000-000000000012";
-    const grant: { current: HubGrant } = {
-      current: { items: ["roster", "introduce", "act"], actProjects: [] },
-    };
-    const handler = createExtensionRouteHandler({
-      service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
-      windowAuthorityStore: new WindowAuthorityStore(),
-      toolApprovals: approvals,
-      hubActScope: () =>
-        hubActScopeFromSpokeLink({
-          status: () => ({ membership: "member", grant: grant.current }) as never,
-        }),
-      workspaceThreadProjectId: () => namedProject,
-      now: () => now,
-    });
-    const call = approvals.request({
-      windowId: pairedDeviceId as never,
-      threadId: "44000000-0000-4000-8000-000000000011",
-      projectId: namedProject,
-      extensionId,
-      packageId,
-      componentId: "server",
-      serverName: "server",
-      providerToolName: "plugin__server__read",
-      mcpToolName: "read",
-      inputJson: "{}",
-    });
-    const answer = {
-      kind: "decide",
-      approvalId: "44000000-0000-4000-8000-000000000010",
-      decision: "approved",
-    };
-
-    const unnamed = await handler(pairedDeviceRequest("/api/extensions/tool-approvals", answer));
-    expect(unnamed?.status).toBe(403);
-    expect(await unnamed?.json()).toMatchObject({
-      failure: {
-        message:
-          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot answer approvals or questions in it here.",
-      },
-    });
-    grant.current = { items: ["roster", "introduce", "act"], actProjects: [namedProject as never] };
-    const approved = await handler(pairedDeviceRequest("/api/extensions/tool-approvals", answer));
-    expect(approved?.status).toBe(200);
-    await expect(call).resolves.toBe(true);
   });
 
   it("lets a device the host's own person paired answer and remember a local window's MCP prompt, which grows the grant as that device", async () => {
@@ -945,7 +885,7 @@ describe("bounded authenticated extension routes", () => {
     expect(register).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses every package lifecycle command from a hub-introduced device before it reaches the service, and admits one the host's own person paired", async () => {
+  it("refuses every package lifecycle command from an unproved device before it reaches the service, and admits one the host's own person paired", async () => {
     const execute = vi.fn(async (): Promise<ExtensionCommandResult> => ({
       kind: "extension-state-updated",
       snapshot: setupSnapshot(),
@@ -1915,7 +1855,7 @@ describe("signing in to a hosted server from Settings", () => {
 
     relaySignIn.relay.mockClear();
 
-    // Hub-introduced, restricted/unproved, agent-grant, local window, and unauthenticated callers are all refused 401.
+    // Unproved, restricted/unproved, agent-grant, local window, and unauthenticated callers are all refused 401.
     const agentGrantRequest = new Request("http://127.0.0.1/api/extensions/mcp-sign-in/relay", {
       method: "POST",
       headers: { "content-type": "application/json" },

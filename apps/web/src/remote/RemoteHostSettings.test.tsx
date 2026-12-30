@@ -715,7 +715,7 @@ describe("RemoteHostSettings", () => {
     expect(await screen.findByText("Off. $2.00 counted this month.")).toBeVisible();
     fullView.unmount();
 
-    // Restricted or hub-introduced browsers do not get the Desktop recipes / spend-cap controls.
+    // Restricted or unproved browsers do not get the Desktop recipes / spend-cap controls.
     render(<RemoteHostSettings {...commonProps} />);
     expect(screen.queryByRole("button", { name: "Desktop recipes" })).not.toBeInTheDocument();
   });

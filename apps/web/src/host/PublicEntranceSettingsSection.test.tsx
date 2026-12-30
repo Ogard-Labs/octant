@@ -30,7 +30,6 @@ function renderEntrance(answers: Answers, props: Partial<PublicEntranceSettingsS
 const ROWS = [
   "hub-public-entrance",
   "hub-public-funnel",
-  "hub-public-standby",
   "hub-visitor-links",
   "hub-webhook-endpoints",
   "hub-device-relay",
@@ -40,16 +39,13 @@ const landing = (settingId: string) =>
   document.querySelector<HTMLElement>(`[data-setting-id="${settingId}"]`);
 
 describe("Public entrance settings", () => {
-  it("lets an independent computer host its own services without offering standby roles", async () => {
+  it("lets a computer host its own services", async () => {
     let enabled = false;
     const { calls } = renderEntrance({
       status: () => ({
         status: 200,
         body: {
-          hub: { enabled: false },
-          spoke: { membership: "none" },
           publicEntrance: {
-            role: "local",
             enabled,
             listening: enabled,
             funnel: { enabled: false },
@@ -69,7 +65,6 @@ describe("Public entrance settings", () => {
     });
     const toggle = await screen.findByRole("switch", { name: "Open the public entrance" });
     expect(toggle).not.toBeChecked();
-    expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
     expect(document.body).not.toHaveTextContent(/hub|standby/i);
     await userEvent.click(toggle);
     expect(await screen.findByRole("switch", { name: "Visitor links" })).not.toBeChecked();
@@ -78,19 +73,8 @@ describe("Public entrance settings", () => {
     expect(document.body).not.toHaveTextContent(/hub|standby/i);
     expect(calls.find((c) => c.operation === "public")?.body).toEqual({ enabled: true });
   });
-  const hubWithEntrance = (publicEntrance: unknown) => ({
-    hub: {
-      enabled: true,
-      roster: {
-        roster: {
-          standbyOrder: [],
-          members: [{ memberId: "m-1", name: "Mac mini", role: "hub", owner: false }],
-        },
-      },
-    },
-    spoke: { membership: "none" },
-    publicEntrance,
-  });
+
+  const withEntrance = (publicEntrance: unknown) => ({ publicEntrance });
 
   it("is off until the window turns it on, and offers Funnel only once it is open", async () => {
     const user = userEvent.setup();
@@ -98,7 +82,7 @@ describe("Public entrance settings", () => {
     const { calls } = renderEntrance({
       status: () => ({
         status: 200,
-        body: hubWithEntrance({ enabled, listening: enabled, funnel: { enabled: false } }),
+        body: withEntrance({ enabled, listening: enabled, funnel: { enabled: false } }),
       }),
       public: () => {
         enabled = true;
@@ -122,7 +106,7 @@ describe("Public entrance settings", () => {
     const { calls } = renderEntrance({
       status: {
         status: 200,
-        body: hubWithEntrance({
+        body: withEntrance({
           enabled: true,
           listening: true,
           address: "http://127.0.0.1:41234",
@@ -142,60 +126,6 @@ describe("Public entrance settings", () => {
     );
   });
 
-  const memberWithEntrance = (namedStandby: boolean, serveWhileStandingIn: boolean) => ({
-    hub: { enabled: false },
-    spoke: {
-      membership: "member",
-      hub: { memberId: "m-1", name: "Mac mini" },
-      grant: { items: ["roster", "standby", "public"], actProjects: [] },
-      acceptedMemberIds: [],
-      roster: { roster: { members: [] } },
-      namedStandby,
-    },
-    publicEntrance: {
-      enabled: false,
-      listening: false,
-      funnel: { enabled: false },
-      serveWhileStandingIn,
-    },
-  });
-
-  it("lets a named standby choose to serve the public entrance while it stands in", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderEntrance({
-      status: { status: 200, body: memberWithEntrance(true, false) },
-      "public-standby": { status: 200, body: { status: "changed", enabled: true } },
-    });
-    const serve = await screen.findByRole("switch", { name: "Serve the public entrance" });
-    expect(serve).not.toBeChecked();
-    await user.click(serve);
-    await waitFor(() =>
-      expect(calls.find((call) => call.operation === "public-standby")?.body).toEqual({
-        enabled: true,
-      }),
-    );
-    expect(await screen.findByText(/^Serve the public entrance is on\./)).toBeVisible();
-  });
-
-  it("offers no choice to serve to a member the hub never named", async () => {
-    renderEntrance({ status: { status: 200, body: memberWithEntrance(false, false) } });
-    await screen.findByRole("switch", { name: "Open the public entrance" });
-    expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
-  });
-
-  it("says why the host refused to serve", async () => {
-    const user = userEvent.setup();
-    renderEntrance({
-      status: { status: 200, body: memberWithEntrance(true, false) },
-      "public-standby": {
-        status: 409,
-        body: { status: "refused", kind: "not-a-named-standby" },
-      },
-    });
-    await user.click(await screen.findByRole("switch", { name: "Serve the public entrance" }));
-    expect(await screen.findByText("The hub has not named this computer a standby.")).toBeVisible();
-  });
-
   it("keeps a new webhook secret on screen when the next status read fails", async () => {
     const user = userEvent.setup();
     let reads = 0;
@@ -206,13 +136,8 @@ describe("Public entrance settings", () => {
           ? {
               status: 200,
               body: {
-                ...memberWithEntrance(false, false),
                 // Webhook endpoints show once the entrance is open.
-                publicEntrance: {
-                  ...memberWithEntrance(false, false).publicEntrance,
-                  enabled: true,
-                  listening: true,
-                },
+                publicEntrance: { enabled: true, listening: true, funnel: { enabled: false } },
                 webhooks: { spoke: { endpoints: [], log: [], published: true } },
               },
             }
@@ -231,7 +156,7 @@ describe("Public entrance settings", () => {
     });
     await user.type(await screen.findByLabelText("Name"), "Deploys");
     await user.click(screen.getByRole("button", { name: "Make endpoint" }));
-    expect(await screen.findByText("Octant could not read the hub status.")).toBeVisible();
+    expect(await screen.findByText("Octant could not read the public entrance.")).toBeVisible();
     expect(screen.getByText("whsec_shown-once")).toBeVisible();
   });
 
@@ -240,7 +165,7 @@ describe("Public entrance settings", () => {
     renderEntrance({
       status: {
         status: 200,
-        body: hubWithEntrance({ enabled: true, listening: true, funnel: { enabled: false } }),
+        body: withEntrance({ enabled: true, listening: true, funnel: { enabled: false } }),
       },
       "public-funnel": { status: 409, body: { status: "refused", kind: "funnel-not-allowed" } },
     });
@@ -251,22 +176,22 @@ describe("Public entrance settings", () => {
 
 describe("Public entrance settings found by search", () => {
   it.each(ROWS)(
-    "lands a search for %s on the entrance's row, saying why, when an older host does not report standalone support",
+    "lands a search for %s on the entrance's row, saying why, when a computer does not report its entrance",
     async (settingId) => {
       renderEntrance(
         {
-          status: { status: 200, body: { hub: { enabled: false }, spoke: { membership: "none" } } },
+          status: { status: 200, body: {} },
         },
         { focusedSetting: settingId },
       );
       const entrance = "hub-public-entrance";
       await waitFor(() => expect(landing(entrance)).not.toBeNull());
-      expect(landing(entrance)).toHaveTextContent("does not report standalone access");
+      expect(landing(entrance)).toHaveTextContent("does not report its public entrance");
       await waitFor(() => expect(landing(entrance)).toHaveFocus());
     },
   );
 
-  it("keeps the entrance's row in a browser, which has no hub bridge", () => {
+  it("keeps the entrance's row in a browser, which cannot administer it", () => {
     render(<PublicEntranceSettingsSection />);
     expect(landing("hub-public-entrance")).not.toBeNull();
   });
@@ -280,8 +205,7 @@ describe("Public entrance settings found by search", () => {
         status: {
           status: 200,
           body: {
-            hub: { enabled: true },
-            spoke: { membership: "none" },
+            publicEntrance: { enabled: true, listening: true, funnel: { enabled: false } },
             visitors: {
               hub: { enabled: false, grants: 0, streams: 0 },
               spoke: { links: [], comments: [], published: true },

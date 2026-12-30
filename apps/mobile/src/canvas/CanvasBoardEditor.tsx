@@ -43,7 +43,7 @@ const STATUS_LABEL: Readonly<Record<CanvasPlanTaskStatus, string>> = {
 /**
  * Phone-scale board view and editor for a Canvas `plan` block.
  *
- * Restricted, watching, hub-introduced, and stale sessions see the board purely
+ * Restricted, watching, unproved, and stale sessions see the board purely
  * read-only (`editable: false`). Host-person sessions may add, edit, move, and
  * remove columns (phases) and cards (tasks); every change is sent through
  * `canvas-document-revise` where the host re-checks authority and schema bounds.

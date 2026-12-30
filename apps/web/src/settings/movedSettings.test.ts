@@ -379,6 +379,14 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "computer-use-permission-actions": "computer-use-setup",
   "harness-computer": "orchestration-computer",
   "thread-provider-icons": "sidebar-activity-rows",
+  "hub-auto-apply": "direct-setup-offers",
+  "hub-confirm-new-members": "computers-list",
+  "hub-offers": "direct-setup-offers",
+  "hub-owner-approval-answer-unlock": "computers-list",
+  "hub-paired-merge-unlock": "computers-list",
+  "hub-push-sender": "computers-list",
+  "hub-role": "computers-list",
+  "hub-wake-service": "computers-list",
 };
 
 /** A window that offers everything a page can hold, so nothing is lost to what it lacks. */

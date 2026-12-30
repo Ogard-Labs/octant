@@ -180,8 +180,8 @@ export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
 
 /**
  * Whether a scope is the host's own person: one of their windows, or a device
- * they paired at Full. A routine is the host acting for them, and a device the
- * hub introduced or one paired below Full acts as less.
+ * they paired at Full. A routine is the host acting for them, and an
+ * unproved device or one paired below Full acts as less.
  */
 export function scopeActsAsPerson(
   authority: Pick<
@@ -387,7 +387,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       Date.now(),
     );
   // A device the host's own person paired at Full is that person, so its turns
-  // are not held to what a hub-introduced device's turns are: its prompts may
+  // are not held to what an unproved device's turns are: its prompts may
   // be remembered and its turns carry the person's memory, as a local window's
   // do. A device paired below Full is not the person, whatever its approval.
   const isRestrictedDeviceScope = createRestrictedDeviceScope({

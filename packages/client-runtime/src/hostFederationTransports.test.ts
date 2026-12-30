@@ -632,7 +632,7 @@ describe("HostFederationTransports (Post-preview B2)", () => {
     transports.disconnectAll();
   });
 
-  it("reopens a remote host's session when direct pairing replaces a hub-introduced credential", async () => {
+  it("reopens a remote host's session when direct pairing replaces an unproved credential", async () => {
     const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
     const deviceKeyStore = createInMemoryDeviceKeyStore();
     await registry.upsertRemote(

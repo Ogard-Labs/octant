@@ -2,11 +2,9 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
-  boundPrincipalIsHubIntroduced,
   authenticateRoutePrincipal,
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import {
   decodeImportProviderFoldersRequest,
@@ -59,8 +57,6 @@ export interface ProjectRouteDependencies {
   readonly providerFolderScan?: ProviderFolderScanApi;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
-  /** The member's Act item, read at each request; undefined while this host is in no hub. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
 }
 
 export function createProjectRouteHandler(dependencies: ProjectRouteDependencies) {
@@ -192,45 +188,15 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
     }
 
     try {
-      // A device only the hub introduced starts checkout threads only in a
-      // Project the member's Act item names, so the checkout Projects it reads
-      // are those, read at this request; the Code route refuses the rest.
-      const actScope = boundPrincipalIsHubIntroduced(request)
-        ? dependencies.hubActScope?.()
-        : undefined;
-      const outsideAct = (project: { readonly id: unknown; readonly type: string }) =>
-        actScope !== undefined &&
-        project.type === THREAD_ROUTE.checkout &&
-        hubActRefusal(actScope, String(project.id), "start") !== undefined;
       if (isBootstrap) {
-        const bootstrap = await dependencies.service.bootstrap(windowId);
-        if (actScope === undefined) return response(bootstrap, 200, origin);
-        const hidden = new Set(
-          [...bootstrap.active, ...bootstrap.archived]
-            .filter(outsideAct)
-            .map((project) => String(project.id)),
-        );
-        return response(
-          {
-            active: bootstrap.active.filter((project) => !hidden.has(String(project.id))),
-            archived: bootstrap.archived.filter((project) => !hidden.has(String(project.id))),
-            availability: bootstrap.availability.filter(
-              (entry) => !hidden.has(String(entry.projectId)),
-            ),
-            memory: bootstrap.memory.filter((entry) => !hidden.has(String(entry.projectId))),
-          },
-          200,
-          origin,
-        );
+        return response(await dependencies.service.bootstrap(windowId), 200, origin);
       }
       if (isSearch)
         return response(
           (await dependencies.service.search(url.searchParams.get("q") ?? "")).filter(
             // Bootstrap and internal policy reads still need the binding.
             // Project suggestions must never offer another thread's folder.
-            (project) =>
-              !outsideAct(project) &&
-              (project.type === THREAD_ROUTE.text || project.origin !== "scratch"),
+            (project) => project.type === THREAD_ROUTE.text || project.origin !== "scratch",
           ),
           200,
           origin,
@@ -328,16 +294,6 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           projectId = decodeProjectId(decodeURIComponent(repositoriesMatch[1] ?? ""));
         } catch {
           return response({ category: "invalid", message: "Project ID is invalid." }, 400, origin);
-        }
-        if (
-          actScope !== undefined &&
-          hubActRefusal(actScope, String(projectId), "start") !== undefined
-        ) {
-          return response(
-            { category: "unauthorized", message: "Project request is unauthorized." },
-            403,
-            origin,
-          );
         }
         return response(
           await dependencies.listRepositories(windowId, projectId, request.signal),
@@ -619,7 +575,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       }
       // A desktop recipe chooses what this host runs and for how long, so only
       // the host's own person (a local window or a device they paired at Full)
-      // sets or removes it; hub-introduced and restricted devices are refused.
+      // sets or removes it; unproved and restricted devices are refused.
       if (
         (command.kind === "change-code-project-desktop-recipe" ||
           command.kind === "change-work-project-desktop-recipe") &&
@@ -636,7 +592,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       }
       // A Project's Linear binding scopes project-pinned Linear agent reads on
       // this host, so only the host's own person (a local window or a device
-      // they paired) sets or clears it; hub-introduced and restricted devices
+      // they paired) sets or clears it; unproved and restricted devices
       // are refused.
       if (command.kind === "change-project-linear-target" && boundPrincipalIsRestricted(request)) {
         return response(
@@ -670,7 +626,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // A scratch folder is a new place on this computer where a thread gets
       // file and shell tools, so only the host's own person (at a local window
       // or a non-read-only device they paired, never a restricted,
-      // hub-introduced, or agent-grant session) may make or promote one.
+      // unproved, or agent-grant session) may make or promote one.
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
         principal !== undefined &&
@@ -702,7 +658,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       }
       // Opening a Project to other members' Code work is the person's choice
       // about their own repository, and the mark carries the delivery target
-      // they confirmed, so a device the hub introduced cannot set it.
+      // they confirmed, so an unproved device cannot set it.
       if (
         command.kind === "change-code-project-delegated-code" &&
         principal !== undefined &&
@@ -737,8 +693,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // Letting an agent merge, comment, push to the default branch, or write
       // Project memory without asking each time is the person's standing
       // permission, so only the host's own person sets it: at a window on this
-      // host or on a device they paired, which is that person. A device the
-      // hub's roster introduced cannot widen it on their behalf.
+      // host or on a device they paired, which is that person. An
+      // unproved device cannot widen it on their behalf.
       if (
         (command.kind === "change-code-project-agent-merge" ||
           command.kind === "change-code-project-agent-pull-request-comments" ||

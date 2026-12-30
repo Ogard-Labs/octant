@@ -140,7 +140,7 @@ const MAX_APPEND_ATTEMPTS = 3;
 /** How often local `wait` looks again; the child-run `wait` polls at the same pace. */
 const WAIT_POLL_MS = 250;
 /**
- * How often remote `wait` polls another hub computer's `/threads/state` route.
+ * How often remote `wait` polls a linked computer's `/threads/state` route.
  * Kept well under the asked host's 60 requests / 60 s per-member limit so a
  * full 30 s–120 s wait never trips `rate-limited` and leaves headroom for
  * concurrent `list` or `read` calls.
@@ -217,19 +217,19 @@ export interface SiblingThreadSource {
     | Promise<ReadonlyArray<SiblingThreadSnapshot>>
     | ReadonlyArray<SiblingThreadSnapshot>;
   /**
-   * Cross-computer thread reads for hub members, present only on a turn a
+   * Thread reads on linked computers, present only on a turn a
    * person started or a coordinator's own turn.
    */
   readonly remote?: RemoteThreadsPort;
   /**
-   * Thread actions on hub members' computers, for every running turn with the
-   * wider view. The member's grant to this computer decides each one there.
+   * Thread actions on linked computers, for every running turn with the
+   * wider view. What that computer lets this one do decides each one there.
    */
   readonly remoteActions?: SiblingRemoteActions;
   /**
-   * Which member's agent started a thread here, and whether below Full
-   * access. Such a thread works for that member only: on this computer it
-   * changes only threads that member's agents started and starts none, and it
+   * Which linked computer's agent started a thread here, and whether below Full
+   * access. Such a thread works for that computer only: on this computer it
+   * changes only threads that computer's agents started and starts none, and it
    * reaches no third computer.
    */
   readonly memberStart?: (
@@ -2050,7 +2050,7 @@ export function createThreadsTools(input: {
       const unactionable = () => answered(refused("unauthorized", SIBLING_THREAD_UNACTIONABLE));
       /**
        * Below Full access, a thread another member's agent started here
-       * changes only threads that member's agents started (hard line: a
+       * changes only threads that computer's agents started (hard line: a
        * remote client never exceeds what the person allowed).
        */
       const heldMayChange = (target: SiblingThreadSnapshot): boolean => {

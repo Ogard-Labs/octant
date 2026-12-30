@@ -65,7 +65,7 @@ import {
   isAgentGrantSession,
   principalAccessLevel,
   principalActsAsHostPerson,
-  principalIsHubIntroduced,
+  principalIsUnproved,
 } from "../clientPrincipal";
 import {
   RemoteRequestProofError,
@@ -406,8 +406,8 @@ export interface RemoteHttpAuthenticationOptions {
   /** The proxy session and its routes. Absent, both answer unavailable. */
   readonly serverProxy?: RemoteServerProxyAuthentication;
   /**
-   * Whether the host's own person approved this device's pairing, or the hub's
-   * roster introduced it. Absent, every device is held to the remote action
+   * Whether the host's own person approved this device's pairing, or that is
+   * not proved (`hub-roster`). Absent, every device is held to the remote action
    * catalogue.
    */
   readonly deviceAdmittedBy?: (deviceId: string) => "host-person" | "hub-roster";
@@ -1079,15 +1079,14 @@ export function createRemoteHttpAuthentication(
 /**
  * Who asks for a port forward, from the host's own record of the device: a
  * device its person paired at Full forwards any port, one they paired at
- * Approve and steer forwards a thread's server, a device only the hub
- * introduced forwards a thread's server within the member's Act item, and an
- * agent grant forwards nothing. A Read only device never reaches the proxy.
+ * Approve and steer forwards a thread's server, and any other device and an
+ * agent grant forward nothing. A Read only device never reaches the proxy.
  */
 function forwardAsker(principal: RemoteClientPrincipal): RemotePortForwardAsker {
   if (isAgentGrantSession(principal)) return "agent-grant";
   if (principalActsAsHostPerson(principal)) return "host-person";
   if (principalAccessLevel(principal) !== undefined) return "steering-device";
-  return principalIsHubIntroduced(principal) ? "hub-introduced" : "agent-grant";
+  return principalIsUnproved(principal) ? "unproved-device" : "agent-grant";
 }
 
 /**

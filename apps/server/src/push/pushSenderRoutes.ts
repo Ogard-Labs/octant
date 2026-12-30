@@ -1,8 +1,8 @@
 // Loopback administration routes for any host's direct push sender
-// (`/api/desktop/push-sender*`). Like hub administration routes, these answer
+// (`/api/desktop/push-sender*`). Like the computer's own administration routes, these answer
 // only the local desktop bridge with an authenticated window capability and
-// refuse any request carrying an Origin header. A paired device, peer, or hub
-// never reaches them.
+// refuse any request carrying an Origin header. A paired device or
+// another computer never reaches them.
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import {

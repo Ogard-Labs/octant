@@ -141,7 +141,7 @@ export function createRepositoryBootstrapRouteHandler(
     let windowId;
     try {
       // Only a local window or a device paired by this computer's own person
-      // may inspect, clone, or land ignored files here. Hub-introduced devices
+      // may inspect, clone, or land ignored files here. Unproved devices
       // without host-person standing and agent grants are refused.
       const context = authenticateRoutePrincipal({
         request,

@@ -103,7 +103,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
   named by a caller. A fork or new task starts without the choice.
 - Only a person, at a local window or a paired device, changes this default
   (maintainer decision, 2026-11-12; server policy admits a person-paired device
-  and refuses hub-introduced devices; paired UI follow-up remains). A routine, child, terminal grant, agent, plugin, or imported thread cannot set
+  and refuses unproved devices; paired UI follow-up remains). A routine, child, terminal grant, agent, plugin, or imported thread cannot set
   it. It is a default, not a pin: an explicit agent profile request still
   follows the ordinary approval path and does not rewrite the default.
   Selecting a stored profile grants no access; callers that cannot use it are
@@ -201,7 +201,7 @@ open in a thread's Browser pane. The pane offers it back (maintainer decision,
   first control.
 - The offer exists only while the thread has no page open. A local window and a
   device the host's own person paired at Full see it; a device paired below
-  Full, a restricted device, and a hub-introduced device see no offer and get no
+  Full, a restricted device, and an unproved device see no offer and get no
   action. The phone and paired browser add no control of their own.
 - Reopen page reserves the page for one window or device at a time and Dismiss
   ends the offer for every window; archiving or deleting the thread ends it
@@ -217,7 +217,7 @@ open in a thread's Browser pane. The pane offers it back (maintainer decision,
   same action.
 - Clearing is the person's, at a local window or a paired device (maintainer
   decision, 2026-11-12; server policy admits a person-paired device and refuses
-  hub-introduced devices; paired UI follow-up remains), and has two scopes: all of a
+  unproved devices; paired UI follow-up remains), and has two scopes: all of a
   profile's storage (what "Sign out" does) or its cookies alone. The host closes
   the profile's pages, in the server's records and in the desktop app's views,
   before it removes anything, and journals `browser.profile-cleared@1` with the
@@ -444,7 +444,7 @@ thread made.
   under [What a paired device sees of a signed-in page](#what-a-paired-device-sees-of-a-signed-in-page)).
   A turn that a person-paired phone started raises the approval and that phone
   answers it, as does any window or person-paired device that can see the
-  thread. A roster-only or restricted device still sees "Signed-in page — open
+  thread. An unproved or restricted device still sees "Signed-in page — open
   it on this Mac." and neither sees nor answers profile site approvals. An
   approval for a page outside a profile is answered as every Browser approval
   is.
@@ -484,8 +484,7 @@ Built (maintainer request, 2026-11-18). A device the host's own
 person paired is the person, so it sees a profile page as the person at the
 Mac does; what changes is how the content travels and what may keep it.
 
-- **Who.** A `person-paired-device` principal only. A device the hub's roster
-  introduced, an agent grant and a caller with no session keep today's
+- **Who.** A `person-paired-device` principal only. An unproved device, an agent grant and a caller with no session keep today's
   answer: the page exists, and "Signed-in page — open it on this Mac."
 - **What it sees.** The page's address, title, picture and the text the
   person's own Browser pane reads, as a window does. The picture is a
@@ -829,7 +828,7 @@ browser…" beside "Install extension…".
   person confirms what it can read and change, and never loads into a Private
   page. Importing is the person's, at a local window or a paired device
   (maintainer decision, 2026-11-12; server policy admits a person-paired device
-  and refuses hub-introduced devices; paired UI follow-up remains).
+  and refuses unproved devices; paired UI follow-up remains).
 - **Unsupported, with the reason.** An extension that uses Manifest V2 is listed
   as unsupported ("It uses the older Manifest V2 format, which Octant cannot
   run."), and so is one that needs native messaging ("It needs to talk to a
@@ -854,7 +853,7 @@ browser…" beside "Install extension…".
   journals `browser.extension-enabled@1` with the profile; disabling journals
   `browser.extension-disabled@1`.
 - A local window or a paired device enables or disables (maintainer decision, 2026-11-12;
-  server policy admits a person-paired device and refuses hub-introduced devices
+  server policy admits a person-paired device and refuses unproved devices
   with `extension-not-local`; paired UI follow-up remains). An agent cannot install, enable, or disable an extension, and
   no plugin, skill, or structured reference can either.
 - An extension's own pages (`chrome-extension://` addresses: popups, options)
@@ -1031,18 +1030,18 @@ outside Chromium; none adds an Octant limit.
 
 ## Refusals
 
-| Reason                      | When                                                                                                                                                             |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profile-not-local`         | A hub-introduced or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
-| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                                   |
-| `profile-unavailable`       | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                            |
-| `source-not-found`          | A cookie import names a browser or profile that is not on this Mac                                                                                               |
-| `invalid`                   | A cookie import's site names no web host                                                                                                                         |
-| `keychain-refused`          | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                                  |
-| `full-disk-access-required` | A Safari cookie import was requested while macOS Full Disk Access is off for Octant                                                                              |
-| `source-unreadable`         | A cookie store could not be opened, parsed, or decrypted, or the browser keeps no key in the Keychain                                                            |
-| `extension-not-local`       | A caller other than a local window or person-paired device (such as a hub-introduced or restricted device) tries to install, enable, or disable an extension     |
-| `extension-unsupported`     | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                       |
+| Reason                      | When                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile-not-local`         | An unproved or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
+| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                              |
+| `profile-unavailable`       | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                       |
+| `source-not-found`          | A cookie import names a browser or profile that is not on this Mac                                                                                          |
+| `invalid`                   | A cookie import's site names no web host                                                                                                                    |
+| `keychain-refused`          | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                             |
+| `full-disk-access-required` | A Safari cookie import was requested while macOS Full Disk Access is off for Octant                                                                         |
+| `source-unreadable`         | A cookie store could not be opened, parsed, or decrypted, or the browser keeps no key in the Keychain                                                       |
+| `extension-not-local`       | A caller other than a local window or person-paired device (such as an unproved or restricted device) tries to install, enable, or disable an extension     |
+| `extension-unsupported`     | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                  |
 
 Each refusal is a value the pane shows in words; none is a silent no-op.
 
@@ -1175,7 +1174,7 @@ own. None of it is ever part of an agent's tool result.
   bundle's recent-event list and the kind-name count in Journal growth. The
   thread's Browser read carries the offer for the host's person only: a local
   window, or a device the person paired at Full; a device paired below Full, a
-  restricted device, and a hub-introduced device see no offer and cannot claim,
+  restricted device, and an unproved device see no offer and cannot claim,
   release or dismiss one, checked on the host before any record is read. A claim
   is a short exclusive reservation in memory for one window or device: of two
   windows only one holds the page, and it is given back when the open it was for
@@ -1215,8 +1214,7 @@ own. None of it is ever part of an agent's tool result.
   reads and closes its own Private page for an active Work or Code Project;
   the page belongs to the device's scope and closes when the device is
   revoked or expires. A profile page, which opens in the desktop's native
-  Browser with the person's sign-ins, opens only at a window, and a device
-  the hub's roster introduced is refused, because a Project page has no
+  Browser with the person's sign-ins, opens only at a window, and an unproved device is refused, because a Project page has no
   thread whose approval could stand in. It opens only http and https addresses; a
   page on the same site takes a new address in place, and another site starts
   a fresh context whose allowlist is that site. It carries the host's usual
@@ -1234,7 +1232,7 @@ own. None of it is ever part of an agent's tool result.
   names (page title and host, thread id and title, whether an agent drives it)
   and never page text or a picture; a paired device reads the same list
   (maintainer decision, 2026-11-12; built for a device the host's own person
-  paired; a hub-introduced or restricted device is told only that a
+  paired; an unproved or restricted device is told only that a
   stored-profile page exists).
 - **Browser profiles and extensions.** A Browser page is Private (in-memory,
   per browsing context) unless the person, at a local window or a paired device, puts it in their
@@ -1243,7 +1241,7 @@ own. None of it is ever part of an agent's tool result.
   opens another browser's profile in place. The Work and Code agent adapters
   accept a stored profile request and the task's journaled default profile;
   neither grants access by itself. An agent reads or acts on an origin in a profile page only after a site approval naming the profile, or after the person typed that site into that page themselves (maintainer decision, 2026-12-04);
-  a paired device uses profile pages and answers their site approvals as a local window does (maintainer decision, 2026-11-12; built for a device the host's own person paired; a hub-introduced or restricted device is still refused on profile pages). A managed child, named routine
+  a paired device uses profile pages and answers their site approvals as a local window does (maintainer decision, 2026-11-12; built for a device the host's own person paired; an unproved or restricted device is still refused on profile pages). A managed child, named routine
   or selected terminal session may use an existing sign-in only through an
   explicit grant from the person, "this routine or child may use this profile on
   these sites", which is persistent and survives a host restart and an app
@@ -1254,7 +1252,7 @@ own. None of it is ever part of an agent's tool result.
   lease on the background native owner. It is
   revalidated before effects and observations; it owns its context and receives
   no parent authority or transfer permission. See [delegated sessions](#delegated-sessions).
-  A hub-introduced or restricted device sees only that a signed-in page exists.
+  An unproved or restricted device sees only that a signed-in page exists.
   The person signs out of a profile (closing its pages and removing its storage)
   at a local window or a device they paired (the host admits a person-paired
   device; the phone has no control for it yet), and the host journals
@@ -1277,4 +1275,4 @@ own. None of it is ever part of an agent's tool result.
   everywhere until reconfirmed, and the desktop app loads them into the profile's
   Electron session, with `chrome.tabs` for the profile's own pages and
   `chrome.action.onClicked` answered by the app. A signed-in page's approval from a phone-started turn is answered on that phone or at any window or paired device that may drive the thread
-  (maintainer decision, 2026-11-12; a browser the host's own person paired reads and answers it; a hub-introduced or restricted device never sees it), and a kept screenshot's record names the profile. Detail is in [Browser profiles and extensions](#browser-profiles-and-extensions).
+  (maintainer decision, 2026-11-12; a browser the host's own person paired reads and answers it; an unproved or restricted device never sees it), and a kept screenshot's record names the profile. Detail is in [Browser profiles and extensions](#browser-profiles-and-extensions).

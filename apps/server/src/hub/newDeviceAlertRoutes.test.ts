@@ -1,9 +1,4 @@
-import {
-  decodeNewMemberAlert,
-  decodeWindowId,
-  PairedDeviceAlert,
-  type NewMemberAlert,
-} from "@octant/contracts";
+import { decodeWindowId, PairedDeviceAlert } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { describe, expect, it } from "vitest";
@@ -16,12 +11,11 @@ import { createNewDeviceAlertRouteHandler, NEW_DEVICE_ALERTS_PATH } from "./newD
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 
-const tabletAlert: NewMemberAlert = decodeNewMemberAlert({
+const tabletAlert: PairedDeviceAlert = Schema.decodeUnknownSync(PairedDeviceAlert)({
   alertId: "00000000-0000-4000-8000-000000000a01",
-  memberId: "00000000-0000-4000-8000-000000000a02",
+  deviceId: "00000000-0000-4000-8000-000000000a02",
   name: "Tablet",
-  role: "spoke",
-  identityKeyFingerprint: "c".repeat(64),
+  deviceKeyFingerprint: "c".repeat(64),
   raisedAt: "2026-11-19T22:00:00.000Z",
   privateAddress: "100.101.102.106",
 });
@@ -42,8 +36,7 @@ function route(options?: {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   return createNewDeviceAlertRouteHandler({
-    memberAlerts: () => [tabletAlert],
-    ...(options?.paired === true ? { pairedAlerts: () => [phoneAlert] } : {}),
+    pairedAlerts: () => (options?.paired === true ? [tabletAlert, phoneAlert] : [tabletAlert]),
     dismissPaired: (alertId, actor) => {
       options?.dismissed?.push({ alertId, actor });
       return { status: "dismissed" };
@@ -96,11 +89,11 @@ describe("new-device alerts for every connected device", () => {
     expect(await response?.json()).toEqual({
       alerts: [
         {
-          kind: "hub-member",
+          kind: "paired-device",
           alertId: tabletAlert.alertId,
+          deviceId: tabletAlert.deviceId,
           name: "Tablet",
-          role: "spoke",
-          identityKeyFingerprint: "c".repeat(64),
+          deviceKeyFingerprint: "c".repeat(64),
           raisedAt: "2026-11-19T22:00:00.000Z",
           privateAddress: "100.101.102.106",
         },
@@ -109,7 +102,7 @@ describe("new-device alerts for every connected device", () => {
     });
   });
 
-  it("marks removesHere true for a Full host-person paired device and false for restricted or hub-introduced devices", async () => {
+  it("marks removesHere true for a Full host-person paired device and false for restricted or unproved devices", async () => {
     const full = await route()(fromDevice({ admittedBy: "host-person" }));
     expect(full?.status).toBe(200);
     const fullBody = await full?.json();
@@ -172,7 +165,7 @@ describe("new-device alerts for every connected device", () => {
     expect(await named(window)).toEqual(["Tablet", "Ada's phone"]);
   });
 
-  it("lets a local window or Full host-person paired device dismiss a paired-device alert, while refusing restricted, hub-introduced, and agent-grant devices", async () => {
+  it("lets a local window or Full host-person paired device dismiss a paired-device alert, while refusing restricted, unproved, and agent-grant devices", async () => {
     const dismissed: Array<{ readonly alertId: string; readonly actor?: unknown }> = [];
     const handler = route({ dismissed, paired: true });
     const fromWindow = await handler(

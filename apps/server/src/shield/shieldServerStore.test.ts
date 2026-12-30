@@ -810,7 +810,7 @@ describe("Settings › Servers route", () => {
     store.remove({ serverId: accountId, principal: "local-window" });
   });
 
-  it("admits a person-paired device for server registration and key display as that device while refusing hub-introduced devices", async () => {
+  it("admits a person-paired device for server registration and key display as that device while refusing unproved devices", async () => {
     const journal = openJournal(scratch());
     const store = storeOn(journal);
     const windowId = decodeWindowId("00000000-0000-4000-8000-000000000472");

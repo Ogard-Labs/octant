@@ -1,11 +1,9 @@
-import { localPublicHost } from "./publicStandIn";
-// The device relay on the host a device paired with (decision H36). The host's
-// own person names which paired devices may come through the hub; the host
-// tells the hub only those devices' key fingerprints, and only while its
-// person ticked Relay. When the hub opens a tunnel, the host checks again that
-// the device is listed, still active, and that remote access is not paused,
-// then serves the tunnel's bytes as its own listener: the device's TLS ends
-// here, never on the hub.
+// The device relay's owning half. The person names which paired devices may come
+// through this computer's public entrance; the half that faces the internet is
+// told only those devices' key fingerprints, and only while the relay is on. When
+// it opens a tunnel, this half checks again that the device is listed, still
+// active, and that remote access is not paused, then serves the tunnel's bytes
+// as this computer's own listener: the device's TLS ends here.
 
 import { createHash } from "node:crypto";
 import type { Duplex } from "node:stream";
@@ -16,18 +14,12 @@ import type {
   RelayAddress,
   RemoteRelayAddressAnswer,
 } from "@octant/contracts";
-import { classifyRemoteSourceClass, normalizePeerAddress } from "../remoteRequestFacts";
 import type { RequestTransportFacts } from "../server";
-import {
-  acceptWebSocketUpgrade,
-  type WebSocketLivenessOptions,
-  type WebSocketMessage,
-  type WebSocketPeer,
-  type WebSocketPeerEvents,
-} from "../webSocketRelay";
+import type { WebSocketMessage, WebSocketPeer, WebSocketPeerEvents } from "../webSocketRelay";
 import { drainRelayedConnection, webSocketByteStream } from "../relayedConnection";
 import type { RelayTunnelEnd } from "./hubRelayService";
 import type { HubStatePort, SpokeRelayState } from "./hubStateStore";
+import { localPublicHost } from "./ownPublicServices";
 
 export interface RelayDevice {
   readonly deviceId: string;
@@ -35,21 +27,19 @@ export interface RelayDevice {
   readonly active: boolean;
 }
 
-/** The hub's answer to this host's list: taken or not, and its relay address when it named one. */
+/** Whether the list was taken, and the relay's address when it is known. */
 export type SpokeRelayHubAnswer =
-  | { readonly taken: false; readonly hubTaken?: boolean; readonly relay?: RelayAddress }
+  | { readonly taken: false }
   | { readonly taken: true; readonly relay?: RelayAddress };
 
 export interface SpokeRelayHubPort {
-  /** Sends the hub (and named standbys when Standby is ticked) this host's list. */
+  /** Hands over the list of device keys the person lets through. */
   readonly sendDevices: (update: HubRelayDevicesUpdate) => Promise<SpokeRelayHubAnswer>;
-  /** Whose copies this host sends to, so a changed standby order or grant triggers a resend. */
-  readonly recipients?: () => string;
 }
 
 export interface SpokeRelayServiceOptions {
   readonly state: HubStatePort;
-  /** Whether this host's person ticked Relay in its hub grant. */
+  /** Whether the person turned the device relay on. */
   readonly relayGranted: () => boolean;
   readonly hub: SpokeRelayHubPort;
   /** This host's paired devices, as its device registry holds them now. */
@@ -59,7 +49,6 @@ export interface SpokeRelayServiceOptions {
   readonly serve: (socket: Duplex, facts: RequestTransportFacts) => boolean;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now?: () => number;
-  readonly liveness?: WebSocketLivenessOptions;
 }
 
 export type RelayAllowOutcome =
@@ -70,17 +59,16 @@ export type RelayTunnelRefusal =
   | "relay-not-granted"
   | "remote-access-paused"
   | "device-not-listed"
-  | "not-private"
   | "busy";
 
-// The hub caps tunnels too; this host does not rely on it, since each tunnel
-// here is its own TLS server.
+// The entrance caps tunnels too; this half does not rely on it, since each
+// tunnel here is its own TLS server.
 const TUNNELS_MAX = 32;
 
 /**
  * How often a look sends the list again although nothing here changed, so a
- * relay address the hub's person changed (a Funnel port, their own front)
- * reaches this host's devices without waiting for a device change.
+ * relay address the person changed (a Funnel port, their own front) reaches
+ * this computer's devices without waiting for a device change.
  */
 export const RELAY_ADDRESS_REFRESH_MS = 10 * 60 * 1000;
 
@@ -88,7 +76,7 @@ const EMPTY: SpokeRelayState = { deviceIds: [] };
 
 export class SpokeRelayService {
   readonly #options: SpokeRelayServiceOptions;
-  /** What the hub last took, so a look sends again only when it changed. */
+  /** What was last taken, so a look sends again only when it changed. */
   #lastSent: string | undefined;
   #lastSentAt = 0;
   /** Each open relayed stream, by the device key it carries. */
@@ -124,7 +112,7 @@ export class SpokeRelayService {
     return { status: "changed", allowed };
   }
 
-  /** A device lost its standing here: it leaves the list at once, and the hub is told. */
+  /** A device lost its standing here: it leaves the list at once. */
   async deviceRemoved(deviceId: string): Promise<void> {
     const held = this.#load();
     if (held.deviceIds.includes(deviceId)) {
@@ -136,7 +124,7 @@ export class SpokeRelayService {
 
   /**
    * Ends each open relayed stream whose device may no longer come through:
-   * Relay unticked, the device forgotten or unlisted, or remote access paused.
+   * the relay turned off, the device forgotten or unlisted, or remote access paused.
    * Passing `"after-response"` (used for key self-rotation) allows an in-flight
    * HTTP response carrying the rotation receipt to flush before closing the
    * stream while still blocking further requests and closing WebSockets at once.
@@ -153,7 +141,7 @@ export class SpokeRelayService {
     }
   }
 
-  /** The fingerprints the hub may admit: listed, active, and only while Relay is ticked. */
+  /** The fingerprints that may be admitted: listed, active, and only while the relay is on. */
   #fingerprints(): ReadonlyArray<string> {
     if (!this.#options.relayGranted()) return [];
     const allowed = new Set(this.#load().deviceIds);
@@ -164,23 +152,13 @@ export class SpokeRelayService {
       .sort();
   }
 
-  /**
-   * What was last sent, and to which hub and standbys: a spoke that follows a
-   * promoted hub or sees a new standby order resends even when its devices
-   * did not change.
-   */
+  /** What was last sent, and whose entrance took it, so turning it on again sends the list again. */
   #sendKey(fingerprints: ReadonlyArray<string>): string {
-    const link = this.#options.state.load().link;
-    const hub = link === undefined ? "" : `${String(link.hubMemberId)}@${link.hubOrigin}`;
-    const recipients = this.#options.hub.recipients?.();
-    return recipients === undefined
-      ? `${hub}#${fingerprints.join(",")}`
-      : `${hub}|${recipients}#${fingerprints.join(",")}`;
+    return `${this.#relayOwner() ?? ""}#${fingerprints.join(",")}`;
   }
 
   #relayOwner() {
-    const state = this.#options.state.load();
-    return localPublicHost(state) ?? state.link?.hubMemberId;
+    return localPublicHost(this.#options.state.load());
   }
 
   async publish(): Promise<void> {
@@ -191,8 +169,8 @@ export class SpokeRelayService {
     if (sent.taken) {
       this.#lastSent = key;
       this.#lastSentAt = this.#now();
-      // Only an address naming the hub this host follows is kept; the hub
-      // naming none (its switch off, or no public address) clears it.
+      // Only an address naming this computer is kept; none (the switch off, or
+      // no public address) clears it.
       const hub = this.#relayOwner();
       const address =
         sent.relay !== undefined &&
@@ -203,22 +181,6 @@ export class SpokeRelayService {
       this.#save({
         deviceIds: held.deviceIds,
         ...(address === undefined ? {} : { address }),
-      });
-    } else if (sent.hubTaken === true) {
-      // The primary hub accepted the device list even though one or more
-      // standby copies failed: preserve the primary hub's relay address now
-      // while keeping `unpublished: true` so offline standbys are retried.
-      const hub = this.#relayOwner();
-      const address =
-        sent.relay !== undefined &&
-        hub !== undefined &&
-        String(sent.relay.hubMemberId) === String(hub)
-          ? sent.relay
-          : undefined;
-      this.#save({
-        deviceIds: held.deviceIds,
-        ...(address === undefined ? {} : { address }),
-        unpublished: true,
       });
     } else if (held.unpublished !== true) {
       this.#save({ ...held, unpublished: true });
@@ -226,10 +188,9 @@ export class SpokeRelayService {
   }
 
   /**
-   * What this host tells one of its own paired devices about reaching it
-   * through the hub: the hub's relay address, only while Relay is ticked,
-   * the device is listed and active, and the address names the hub this host
-   * follows. The route that answers it is refused through the relay.
+   * What this computer tells one of its own paired devices about reaching it
+   * from the internet: the relay's address, only while the relay is on, the
+   * device is listed and active, and the address names this computer. The route that answers it is refused through the relay.
    */
   relayAddressFor(deviceId: string): RemoteRelayAddressAnswer {
     const unavailable = { status: "unavailable" } as const;
@@ -249,7 +210,7 @@ export class SpokeRelayService {
     return this.#options.now?.() ?? Date.now();
   }
 
-  /** Sends again when the hub has not taken the list, or the grant or the devices changed. */
+  /** Sends again when the list was not taken, or the switch or the devices changed. */
   async look(): Promise<void> {
     this.sweep();
     const held = this.#load();
@@ -264,60 +225,8 @@ export class SpokeRelayService {
   }
 
   /**
-   * The hub, already authenticated, asks to open one device's tunnel. Every
-   * check is this host's own; the hub's list is never trusted for it.
-   */
-  openTunnel(input: {
-    readonly deviceFingerprint: string;
-    readonly hubAddress: string | undefined;
-  }):
-    | { readonly status: "accepted"; readonly response: Response }
-    | {
-        readonly status: "refused";
-        readonly kind: RelayTunnelRefusal;
-      } {
-    if (!this.#options.relayGranted()) return { status: "refused", kind: "relay-not-granted" };
-    if (this.#options.paused()) return { status: "refused", kind: "remote-access-paused" };
-    if (!this.#fingerprints().includes(input.deviceFingerprint)) {
-      return { status: "refused", kind: "device-not-listed" };
-    }
-    let open = 0;
-    for (const streams of this.#streams.values()) open += streams.size;
-    if (open >= TUNNELS_MAX) return { status: "refused", kind: "busy" };
-    const address = normalizePeerAddress(input.hubAddress);
-    const sourceClass = classifyRemoteSourceClass(address);
-    if (sourceClass !== "lan-private" && sourceClass !== "tailscale") {
-      return { status: "refused", kind: "not-private" };
-    }
-    // The tunnel arrived from the hub's private address; each relayed device
-    // gets its own admission key, so one device cannot spend another's budget.
-    const facts: RequestTransportFacts = {
-      listenerTrust: "remote",
-      sourceClass,
-      sourceKey: createHash("sha256").update(`relay|${input.deviceFingerprint}`).digest("hex"),
-      relayed: true,
-      relayedDeviceFingerprint: input.deviceFingerprint,
-    };
-    return {
-      status: "accepted",
-      response: acceptWebSocketUpgrade(
-        {
-          protocol: undefined,
-          open: (client) => {
-            client.enableLiveness?.(this.#options.liveness);
-            return this.#servePeer(client, input.deviceFingerprint, facts);
-          },
-          cancel: () => undefined,
-        },
-        { "cache-control": "no-store" },
-      ),
-    };
-  }
-
-  /**
-   * Opens a tunnel directly inside this host when a standing-in standby relays
-   * a device to itself, applying the same grant, pause, device-list, and cap
-   * checks as a network tunnel.
+   * The entrance asks to open one device's tunnel. Every check is made here
+   * again: the switch, the pause, the device list and the tunnel cap.
    */
   openLocalTunnel(input: {
     readonly deviceFingerprint: string;

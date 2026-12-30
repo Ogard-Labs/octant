@@ -131,7 +131,7 @@ terminal surfaces of that thread say the same in place of "This checkout can't
 be read" and do not offer to move the thread to the Project's checkout. The host
 answers a send, a queued message or a wake-up that fires for such a thread with
 the same sentence. A window on this computer or a device the host's own person
-paired gets the button, a paired browser's over its session; a hub-introduced or restricted device reads the sentence
+paired gets the button, a paired browser's over its session; an unproved or restricted device reads the sentence
 without it. `cleanedUpWorktreeNotice` in `apps/web/src/composer/` is the one
 recipe, and `CheckoutThreadView.worktreeCleanup` is what the host reports.
 
@@ -1872,7 +1872,7 @@ computer the window paired directly: the pane shows that computer's own Code
 start screen and threads, with the picker kept on top. Until the window can
 route a create for any other computer, one aimed there is refused with a
 sentence (see
-[Hub and spokes](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
+[Working on another of your computers](hub-and-spokes.md#working-on-another-of-your-computers)).
 
 A message carries at most twenty attachments in Chat, Work and Code
 (maintainer decision, 2026-11-30; eight in Work and Code and sixteen in Chat

@@ -285,7 +285,6 @@ export * from "./pairedBrowserControl";
 
 export * from "./childWorktreeSources";
 
-export * from "./providerApprovalAction";
 export * from "./listenerKeyTransition";
 
 export * from "./providerFileReview";

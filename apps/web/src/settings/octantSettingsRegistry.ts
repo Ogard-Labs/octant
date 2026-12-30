@@ -2953,83 +2953,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "configuration linked computers settings permissions",
         },
         {
-          id: settingId("hub-role"),
-          label: "Act as hub",
-          scope: "host",
-          keywords:
-            "hub act as hub role roster members spokes add device join code tailscale ask to sign in claude codex account",
-          existingGroupOnly: true,
-        },
-        {
           id: settingId("hub-tailscale-certificate"),
           label: "Use a Tailscale certificate",
           scope: "host",
           keywords:
             "tailscale certificate https ts.net browser web app trusted certificate transparency",
-          partOf: settingId("hub-role"),
-        },
-        {
-          id: settingId("hub-wake-service"),
-          label: "Wake service",
-          scope: "host",
-          keywords:
-            "hub wake service routines wake on lan magic packet nudge spokes sleeping computers hardware address",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-paired-merge-unlock"),
-          label: "Owner unlock before a phone or browser merges",
-          scope: "host",
-          keywords:
-            "hub owner unlock merge pull request phone browser paired client passkey fresh unlock off by default",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-owner-approval-answer-unlock"),
-          label: "Owner unlock for each approval answer",
-          scope: "host",
-          keywords:
-            "hub owner device unlock approval answer allow once deny session five minutes fresh unlock per answer off by default",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-confirm-new-members"),
-          label: "Confirm new members",
-          scope: "host",
-          keywords:
-            "hub confirm new members alert owner devices status-only fingerprint remove dismiss",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-push-sender"),
-          label: "Push sender",
-          scope: "host",
-          keywords:
-            "hub push sender phone notifications spokes direct apple google forward standby off by default",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-offers"),
-          label: "Offers and proposals",
-          scope: "host",
-          keywords:
-            "hub offers proposals offered settings apply dismiss review pending spokes provisioning",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
-        },
-        {
-          id: settingId("hub-auto-apply"),
-          label: "Apply offers automatically",
-          scope: "host",
-          keywords:
-            "hub auto apply automatically offers proposals apply dismiss switch kind provisioning",
-          partOf: settingId("hub-role"),
-          existingGroupOnly: true,
+          partOf: settingId("remote-listener"),
         },
       ],
     },
@@ -3294,7 +3223,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Open the public entrance",
           scope: "host",
           keywords:
-            "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",
+            "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy serve answer",
         },
         {
           id: settingId("hub-visitor-links"),

@@ -7,11 +7,11 @@ import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { NewDeviceAlerts } from "./NewDeviceAlerts";
 
 const tablet = {
-  kind: "hub-member",
+  kind: "paired-device",
   alertId: "00000000-0000-4000-8000-000000000a01",
+  deviceId: "00000000-0000-4000-8000-000000000a02",
   name: "Tablet",
-  role: "spoke",
-  identityKeyFingerprint: "c".repeat(64),
+  deviceKeyFingerprint: "c".repeat(64),
   raisedAt: "2026-11-19T22:00:00.000Z",
   privateAddress: "100.101.102.106",
 } as const;
@@ -56,14 +56,14 @@ describe("new-device alerts", () => {
     );
     const mounted = render(view(false, initial));
     // The key waits behind its fold until it is asked for.
-    await screen.findByText("Tablet joined the hub");
+    await screen.findByText("Tablet paired with this computer");
     expect(screen.getByText(phone.deviceKeyFingerprint)).not.toBeVisible();
     for (const fold of screen.getAllByText("Device key fingerprint")) {
       await userEvent.click(fold);
     }
     expect(screen.getByText(phone.deviceKeyFingerprint)).toBeVisible();
     mounted.rerender(view(true, initial));
-    expect(screen.getByText("New device 1 joined the hub")).toBeVisible();
+    expect(screen.getByText("New device 1 paired with this computer")).toBeVisible();
     expect(screen.getByText("New device 2 paired with this computer")).toBeVisible();
     mounted.rerender(view(true, reordered));
     await waitFor(() =>
@@ -79,20 +79,18 @@ describe("new-device alerts", () => {
     expect(reordered.dismissed).toEqual([phone.alertId]);
     expect(remove).toHaveBeenCalledWith(phone.deviceId);
     mounted.rerender(view(false, reordered));
-    expect(screen.getByText(tablet.identityKeyFingerprint)).toBeVisible();
+    expect(screen.getByText(tablet.deviceKeyFingerprint)).toBeVisible();
     expect(screen.getByRole("button", { name: "Dismiss Ada's phone" })).toBeVisible();
   });
 
   it("names each new device and its private address, and says where to remove it from on a device that cannot", async () => {
     render(<NewDeviceAlerts client={client({ alerts: [tablet, phone], removesHere: false })} />);
-    expect(await screen.findByText("Tablet joined the hub")).toBeTruthy();
+    expect(await screen.findByText("Tablet paired with this computer")).toBeTruthy();
     expect(screen.getByText("Ada's phone paired with this computer")).toBeTruthy();
     expect(screen.getByText(/100\.101\.102\.106/)).toBeTruthy();
     expect(screen.getByText(/192\.168\.1\.20/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
-    expect(
-      screen.getAllByText(/remove it from a window on this computer or an owner device/i),
-    ).toHaveLength(2);
+    expect(screen.getAllByText(/remove it from a window on this computer/i)).toHaveLength(2);
   });
 
   it("lets a window dismiss a paired device's alert or remove the device", async () => {
@@ -112,16 +110,5 @@ describe("new-device alerts", () => {
       );
     });
     expect(removed).toEqual([phone.deviceId]);
-  });
-
-  it("shows only the kinds a surface asks for", async () => {
-    render(
-      <NewDeviceAlerts
-        client={client({ alerts: [tablet, phone], removesHere: true })}
-        kinds={["paired-device"]}
-      />,
-    );
-    expect(await screen.findByText("Ada's phone paired with this computer")).toBeTruthy();
-    expect(screen.queryByText("Tablet joined the hub")).toBeNull();
   });
 });

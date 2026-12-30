@@ -196,7 +196,7 @@ function diffOf(file: string, enabled: string) {
  * run's steps and revision, and the commands that enable, start and steer
  * them. Only the host's own person reaches any of it, at a window on this host
  * or on a device that person paired at Full. A device paired at a lower level,
- * a hub-introduced device and an agent grant's session are refused every route,
+ * an unproved device and an agent grant's session are refused every route,
  * Validate included: it is a read in the service but a POST here, which the
  * remote gate treats as a write. Agents reach workflows only through their own
  * tool. The route decides who may ask and what is well formed; the authority

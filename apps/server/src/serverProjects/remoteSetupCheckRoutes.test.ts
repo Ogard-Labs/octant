@@ -27,7 +27,7 @@ const request = (body: unknown = input) =>
     headers: { "x-octant-window-capability": capability },
   });
 describe("local read-only setup check route", () => {
-  it("authenticates before probing, admits a person-paired device and refuses hub-introduced or restricted devices", async () => {
+  it("authenticates before probing, admits a person-paired device and refuses unproved or restricted devices", async () => {
     let deviceCurrent = true;
     const windows = new WindowAuthorityStore();
     windows.register({ windowId, capability, now: 0 });

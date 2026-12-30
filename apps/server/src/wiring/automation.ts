@@ -373,7 +373,7 @@ export interface WebhookEndpointPort {
 }
 
 export function wireAutomation(deps: AutomationDependencies) {
-  // The webhook source and endpoint creator belong to the hub services, which are wired later.
+  // The webhook source and endpoint creator belong to the public entrance, which is wired later.
   const webhookEventSourceSlot = lateIntegrationEventSources();
   let webhookEndpointPort: WebhookEndpointPort | undefined;
   const webhookEndpointSlot = {
@@ -436,8 +436,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     }) === "ok";
   // Shared device destinations, the two ways to send (a notification service,
   // or this host's own APNs/FCM credentials), host-side secret floor, and
-  // durable delivery receipts. A spoke whose hub grant ticks Push hands checked
-  // v2 messages to its hub first and falls back to its own way if available.
+  // durable delivery receipts. A computer linked to one that offers push hands checked
+  // v2 messages to it first and falls back to its own way if available.
   const pushNotificationTokenStore = createPushNotificationTokenStore({
     dataDirectory: persistence.dataDirectory,
     journal: persistence.journal,
@@ -545,9 +545,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     pushSender: pushSenderService,
     receivingDevices: pushReceivingDevicesSlot.current,
   });
-  // Where this host's hub grant ticks Push, checked v2 messages go to the hub
-  // to send directly, and fall back to this host's own direct sender when the
-  // hub cannot. The remote wiring binds the spoke's port once it exists.
+  // Where this host uses a linked computer's push, checked v2 messages go to
+  // it to send, and fall back to this host's own direct sender when it cannot.
+  // The remote wiring binds the port once it exists.
   const hubPushHandoffSlot = createHubPushHandoffSlot();
   const pushDeliveryTransport = createHubPushDeliveryTransport({
     audience: pushSenderService.audience,
@@ -2687,9 +2687,9 @@ export function wireAutomation(deps: AutomationDependencies) {
               : "The routine was not created.",
         };
   });
-  // Webhook routines bind to a real spoke webhook endpoint on this host and
+  // Webhook routines bind to a real webhook endpoint on this host and
   // create an integration-event routine through the authoritative Automation
-  // command path. Because the hub public entrance is wired after Automation,
+  // command path. Because the public entrance is wired after Automation,
   // `webhookEndpointSlot` is late-bound alongside `webhookEventSourceSlot`.
   // The card that replaces an endpoint's signing secret says how many routines read it.
   routineProposalService.bindEndpointRoutineCounter((endpointId) => {
@@ -2723,7 +2723,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return {
         status: "refused",
         reason: "unsupported",
-        message: "Webhook routines require hub/webhook delivery to be configured on this host.",
+        message: "Webhook routines need the public entrance on this computer.",
       };
     }
     let endpointId: string;
@@ -2771,7 +2771,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (minted.status === "refused") {
         const message =
           minted.kind === "public-not-granted"
-            ? "Tick Public in this computer's hub grant first before creating a webhook routine."
+            ? "Turn on the public entrance in Settings › Experimental › Public entrance before creating a webhook routine."
             : minted.kind === "full"
               ? "This computer already has 64 webhook endpoints. Remove one first."
               : minted.kind === "signature-header-dropped" && input.signature !== undefined
@@ -2840,7 +2840,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         status: "refused",
         reason: "webhook-source-unavailable",
         message:
-          "The webhook event source is unavailable. Tick Public in this computer's hub grant first.",
+          "The webhook event source is unavailable. Turn on the public entrance in Settings › Experimental › Public entrance first.",
       };
     }
     const created = automationCommandService.execute(

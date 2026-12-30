@@ -1,22 +1,23 @@
-import type { HubMembersUsageOutcome } from "./hubService";
 import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
+import type { LinkedComputersUsageOutcome } from "./linkedComputerUsage";
 
 export const HUB_MEMBERS_USAGE_PATH = "/api/usage/hub-members";
 
 export interface HubUsageRouteDependencies {
-  readonly readMembersUsage: () => Promise<HubMembersUsageOutcome>;
+  readonly readMembersUsage: () => Promise<LinkedComputersUsageOutcome>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }
 
 /**
- * `GET /api/usage/hub-members`: reads provider plan limits from direct links
- * and existing membership grants. Admits only a local window or a
- * Full host-person paired device; restricted, read-only, hub-introduced, and
- * agent-grant sessions are refused here and at the remote action catalogue.
+ * `GET /api/usage/hub-members`: reads provider plan limits from the computers
+ * linked to this one. The path is the one released phone apps ask for. Admits
+ * only a local window or a Full host-person paired device; restricted,
+ * read-only and agent-grant sessions are refused here and at the remote action
+ * catalogue.
  */
 export function createHubUsageRouteHandler(dependencies: HubUsageRouteDependencies) {
   const now = dependencies.now ?? Date.now;

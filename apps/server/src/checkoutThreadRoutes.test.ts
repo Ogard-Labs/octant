@@ -19,9 +19,7 @@ import {
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal, resolveLocalWindowPrincipal } from "./clientPrincipal";
-import type { HubGrant } from "@octant/contracts";
 import { MAX_HELD_STREAM_BLANK_LINES } from "./heldStream";
-import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore, WINDOW_AUTHORITY_TTL_MS } from "./windowAuthorityStore";
@@ -946,7 +944,7 @@ describe("Code routes", () => {
     });
   });
 
-  it("refuses a hub-introduced device raising a thread to Full access, and lets it lower one", async () => {
+  it("refuses an unproved device raising a thread to Full access, and lets it lower one", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
@@ -1782,7 +1780,7 @@ describe("Code routes", () => {
     );
     expect(execute).toHaveBeenCalledTimes(2);
 
-    // Paired devices, hub-introduced devices, and agent-access sessions cannot configure local Code toolchains.
+    // Paired devices, unproved devices, and agent-access sessions cannot configure local Code toolchains.
     for (const principal of [
       paired,
       { ...paired, admittedBy: "hub-roster" },
@@ -1901,93 +1899,7 @@ describe("Code routes", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it("lets a hub-introduced device start a checkout thread only in a Project the member's Act item names, and refuses the next once Act is unticked", async () => {
-    const execute = vi.fn(async () => ({ kind: "thread-created" }));
-    const grant: { current: HubGrant } = {
-      current: { items: ["roster", "introduce", "act"], actProjects: [thread.projectId] },
-    };
-    const route = routeFixture({
-      execute,
-      hubActScope: hubActScopeFromSpokeLink({
-        status: () => ({ membership: "member", grant: grant.current }) as never,
-      }),
-    });
-    const remoteDeviceId = "00000000-0000-4000-8000-000000000960";
-    const create = (projectId: string) =>
-      JSON.stringify({
-        kind: THREAD_COMMAND.checkout.create,
-        thread: { ...thread, projectId, executionPolicy: "approval-gated" },
-      });
-    const from = (body: string, admittedBy?: "host-person") => {
-      const remote = request("/api/code/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-      });
-      bindPrincipalRouteContext(remote, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: remoteDeviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.invalid",
-          protocolVersion: 1,
-          capabilityDigest: "b".repeat(64),
-          sessionId: "00000000-0000-4000-8000-000000000961" as never,
-          admittedBy: admittedBy ?? "hub-roster",
-        }),
-        scopeId: remoteDeviceId as never,
-      });
-      return remote;
-    };
-    const otherProject = "30000000-0000-4000-8000-0000000000aa";
-
-    expect((await route(from(create(String(thread.projectId)))))?.status).toBe(200);
-    const unnamed = await route(from(create(otherProject)));
-    expect(unnamed?.status).toBe(403);
-    expect(await unnamed?.json()).toMatchObject({
-      message:
-        "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot start threads in it here.",
-    });
-    // A fork's Project is its source's, which the route does not read.
-    const fork = await route(
-      from(
-        JSON.stringify({
-          kind: THREAD_COMMAND.checkout.fork,
-          threadId: "21000000-0000-4000-8000-0000000000aa",
-          sourceThreadId: threadId,
-          throughOperationId: "22000000-0000-4000-8000-0000000000aa",
-          title: "A fork",
-        }),
-      ),
-    );
-    expect(fork?.status).toBe(403);
-    expect(execute).toHaveBeenCalledOnce();
-
-    // The start's checkout and remote reads are held to the same item.
-    for (const kind of ["prepare-code-project-checkout", "get-worktree-remote-facts"]) {
-      const refused = await route(from(JSON.stringify({ kind, projectId: otherProject })));
-      expect(refused?.status).toBe(403);
-      expect(await refused?.json()).toMatchObject({
-        message:
-          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot start threads in it here.",
-      });
-      expect(
-        (await route(from(JSON.stringify({ kind, projectId: String(thread.projectId) }))))?.status,
-      ).toBe(200);
-    }
-    expect(execute).toHaveBeenCalledTimes(3);
-    execute.mockClear();
-    expect((await route(from(create(String(thread.projectId)))))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
-
-    grant.current = { items: ["roster", "introduce"], actProjects: [] };
-    expect((await route(from(create(String(thread.projectId)))))?.status).toBe(403);
-    // A device the member's own person paired is that person and never reads the Act item.
-    expect((await route(from(create(otherProject), "host-person")))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledTimes(2);
-  });
-
-  describe("answering and Stop from a hub-introduced device", () => {
+  describe("answering and Stop from a device whose pairing is not proved", () => {
     const otherProjectId = "30000000-0000-4000-8000-0000000000bb";
     const otherThreadId = "00000000-0000-4000-8000-0000000009b2";
     const remoteDeviceId = "00000000-0000-4000-8000-0000000009b0";
@@ -1997,7 +1909,7 @@ describe("Code routes", () => {
       checkout,
       lastSequence: 0,
     }));
-    const fixture = (grant: { current: HubGrant }) => {
+    const fixture = () => {
       const executeOperation = vi.fn(async (_windowId, command) => ({
         kind: "operation-accepted",
         operationId: command.operationId,
@@ -2005,9 +1917,6 @@ describe("Code routes", () => {
       const route = routeFixture({
         read,
         executeOperation,
-        hubActScope: hubActScopeFromSpokeLink({
-          status: () => ({ membership: "member", grant: grant.current }) as never,
-        }),
       });
       return { route, executeOperation };
     };
@@ -2048,31 +1957,8 @@ describe("Code routes", () => {
       });
       return remote;
     };
-    const actOnThisProject = (): { current: HubGrant } => ({
-      current: { items: ["roster", "introduce", "act"], actProjects: [thread.projectId] },
-    });
-
-    it("a hub-introduced device answers an approval only in a Project the member's Act item names", async () => {
-      const { route, executeOperation } = fixture(actOnThisProject());
-
-      expect((await route(from(approve(threadId))))?.status).toBe(200);
-      const unnamed = await route(from(approve(otherThreadId)));
-
-      expect(unnamed?.status).toBe(403);
-      expect(await unnamed?.json()).toMatchObject({
-        message:
-          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot answer approvals or questions in it here.",
-      });
-      expect(executeOperation).toHaveBeenCalledOnce();
-      expect(executeOperation).toHaveBeenCalledWith(
-        remoteDeviceId,
-        expect.objectContaining({ kind: "answer-provider-approval", threadId }),
-        expect.anything(),
-      );
-    });
-
-    it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
-      const { route, executeOperation } = fixture(actOnThisProject());
+    it("hands on a reason from a device paired at Full or at Approve and steer, and from one whose pairing is not proved", async () => {
+      const { route, executeOperation } = fixture();
       const deny = JSON.stringify({
         ...(JSON.parse(approve(threadId)) as Record<string, unknown>),
         decision: "denied",
@@ -2088,92 +1974,7 @@ describe("Code routes", () => {
       }
     });
 
-    it("a hub-introduced device stops a turn only in a Project the member's Act item names", async () => {
-      const { route, executeOperation } = fixture(actOnThisProject());
-
-      expect((await route(from(stop(threadId))))?.status).toBe(200);
-      const unnamed = await route(from(stop(otherThreadId)));
-
-      expect(unnamed?.status).toBe(403);
-      expect(await unnamed?.json()).toMatchObject({
-        message:
-          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot stop turns in it here.",
-      });
-      expect(executeOperation).toHaveBeenCalledOnce();
-      expect(executeOperation).toHaveBeenCalledWith(
-        remoteDeviceId,
-        expect.objectContaining({ kind: "cancel-provider-turn", threadId }),
-        expect.anything(),
-      );
-    });
-
-    it("a hub-introduced device sends a turn only in a Project the member's Act item names", async () => {
-      const { route, executeOperation } = fixture(actOnThisProject());
-      const turn = (target: string) =>
-        JSON.stringify({
-          kind: "start-provider-turn",
-          operationId: crypto.randomUUID(),
-          threadId: target,
-          checkoutId,
-          sessionId: "00000000-0000-4000-8000-0000000009b4",
-          prompt: {
-            contentId: "00000000-0000-4000-8000-0000000009b5",
-            digest: "d".repeat(64),
-            byteLength: 42,
-          },
-        });
-
-      expect((await route(from(turn(threadId))))?.status).toBe(200);
-      const unnamed = await route(from(turn(otherThreadId)));
-
-      expect(unnamed?.status).toBe(403);
-      expect(await unnamed?.json()).toMatchObject({
-        message:
-          "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot send turns in it here.",
-      });
-      expect(executeOperation).toHaveBeenCalledOnce();
-    });
-
-    it("unticking Act refuses the next approval answer and Stop", async () => {
-      const grant = actOnThisProject();
-      const { route, executeOperation } = fixture(grant);
-      expect((await route(from(approve(threadId))))?.status).toBe(200);
-
-      grant.current = { items: ["roster", "introduce"], actProjects: [] };
-      const answered = await route(from(approve(threadId)));
-      const stopped = await route(from(stop(threadId)));
-
-      expect(answered?.status).toBe(403);
-      expect(await answered?.json()).toMatchObject({
-        message:
-          "This computer has not ticked Act for its hub, so a device the hub introduced cannot answer approvals or questions here.",
-      });
-      expect(stopped?.status).toBe(403);
-      expect(await stopped?.json()).toMatchObject({
-        message:
-          "This computer has not ticked Act for its hub, so a device the hub introduced cannot stop turns here.",
-      });
-      expect(executeOperation).toHaveBeenCalledOnce();
-    });
-
-    it("a device the member's own person paired answers and stops anywhere, as before", async () => {
-      const grant = actOnThisProject();
-      grant.current = { items: ["roster", "introduce"], actProjects: [] };
-      const { route, executeOperation } = fixture(grant);
-
-      expect((await route(from(approve(otherThreadId), "host-person")))?.status).toBe(200);
-      expect((await route(from(stop(otherThreadId), "host-person")))?.status).toBe(200);
-      // A local window never reads the Act item either.
-      const local = request("/api/code/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: stop(otherThreadId),
-      });
-      expect((await route(local))?.status).toBe(200);
-      expect(executeOperation).toHaveBeenCalledTimes(3);
-    });
-
-    it("leaves a hub-introduced device to its own rules on a host in no hub", async () => {
+    it("lets a device whose pairing is not proved answer and stop in every Project", async () => {
       const executeOperation = vi.fn(async (_windowId, command) => ({
         kind: "operation-accepted",
         operationId: command.operationId,
@@ -2181,7 +1982,6 @@ describe("Code routes", () => {
       const route = routeFixture({
         read,
         executeOperation,
-        hubActScope: hubActScopeFromSpokeLink({ status: () => ({ membership: "none" }) as never }),
       });
 
       expect((await route(from(approve(otherThreadId))))?.status).toBe(200);
@@ -5809,58 +5609,8 @@ describe("Code project pull-request detail routes", () => {
     );
   });
 
-  describe("an owner unlock before a paired client's merge", () => {
+  describe("a merge asked for with an agent grant", () => {
     const mergeBody = { ...detailQuery, method: "squash", headSha: mergeHeadSha, confirmed: true };
-    const missing = {
-      status: "owner-unlock-required" as const,
-      reason: "missing" as const,
-      hostMemberId: "11111111-1111-4111-8111-111111111111",
-    };
-    const unlockPort = (required: boolean, answer: unknown) => ({
-      required: vi.fn(() => required),
-      verify: vi.fn(() => answer),
-    });
-    const withProof = (path: string, body: unknown, proof: string) => {
-      const sent = remoteDeviceRequest(path, body);
-      sent.headers.set("x-octant-owner-unlock", proof);
-      return sent;
-    };
-
-    it("checks a hub client's unlock against the GitLab request without giving it the host person's authority", async () => {
-      const mergeProjectPullRequest = vi.fn(
-        () => ({ status: "refused", reason: "not-authorized" }) as const,
-      );
-      const pairedMergeUnlock = unlockPort(true, missing);
-      const route = routeFixture({ mergeProjectPullRequest, pairedMergeUnlock });
-      const path = "/api/code/project-pull-requests/merge";
-      const body = { ...mergeBody, forge: "gitlab", repositoryOwner: "group/sub" };
-      const ask = () => remoteDeviceRequest(path, body, { admittedBy: "hub-roster" });
-      expect(await (await route(ask()))?.json()).toEqual(missing);
-      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
-      pairedMergeUnlock.verify.mockReturnValue({
-        status: "unlocked",
-        ownerMemberId: missing.hostMemberId,
-      });
-      const unlocked = ask();
-      unlocked.headers.set("x-octant-owner-unlock", "cHJvb2Y");
-      expect(await (await route(unlocked))?.json()).toEqual({
-        status: "refused",
-        reason: "not-authorized",
-      });
-      expect(pairedMergeUnlock.verify).toHaveBeenLastCalledWith({
-        path,
-        body: JSON.stringify(body),
-        proof: "cHJvb2Y",
-      });
-      expect(mergeProjectPullRequest).toHaveBeenCalledWith(
-        expect.any(String),
-        body,
-        expect.any(AbortSignal),
-        "remote-device",
-        expect.objectContaining({ kind: "remote-device" }),
-      );
-    });
-
     it("refuses a grant's GitLab merge and switches even if it carries a host pairing claim", async () => {
       const mergeProjectPullRequest = vi.fn();
       const mergeProjectPullRequestStack = vi.fn();
@@ -5900,121 +5650,6 @@ describe("Code project pull-request detail routes", () => {
       expect(mergeProjectPullRequestStack).not.toHaveBeenCalled();
       expect(setProjectPullRequestMergeWhenReady).not.toHaveBeenCalled();
       expect(setProjectPullRequestAutoFix).not.toHaveBeenCalled();
-    });
-
-    it("refuses a paired client's merge without an unlock when the host asks for one, and merges nothing", async () => {
-      const mergeProjectPullRequest = vi.fn();
-      const pairedMergeUnlock = unlockPort(true, missing);
-      const route = routeFixture({ mergeProjectPullRequest, pairedMergeUnlock });
-
-      const response = await route(
-        remoteDeviceRequest("/api/code/project-pull-requests/merge", mergeBody),
-      );
-
-      expect(response?.status).toBe(200);
-      expect(await response!.json()).toEqual(missing);
-      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
-      expect(pairedMergeUnlock.verify).toHaveBeenCalledWith({
-        path: "/api/code/project-pull-requests/merge",
-        body: JSON.stringify(mergeBody),
-        proof: null,
-      });
-    });
-
-    it("hands the unlock and the exact body to the host's check and merges once it holds", async () => {
-      const outcome = {
-        status: "merged" as const,
-        number: 1,
-        method: "squash" as const,
-        mergedAt: now,
-      };
-      const mergeProjectPullRequest = vi.fn(() => outcome);
-      const pairedMergeUnlock = unlockPort(true, {
-        status: "unlocked",
-        ownerMemberId: "22222222-2222-4222-8222-222222222222",
-      });
-      const route = routeFixture({ mergeProjectPullRequest, pairedMergeUnlock });
-
-      const response = await route(
-        withProof("/api/code/project-pull-requests/merge", mergeBody, "cHJvb2Y"),
-      );
-
-      expect(await response!.json()).toEqual(outcome);
-      expect(pairedMergeUnlock.verify).toHaveBeenCalledWith({
-        path: "/api/code/project-pull-requests/merge",
-        body: JSON.stringify(mergeBody),
-        proof: "cHJvb2Y",
-      });
-      expect(mergeProjectPullRequest).toHaveBeenCalledTimes(1);
-    });
-
-    it("leaves a paired client's merge as it was while the switch is off, and never asks a local window", async () => {
-      const outcome = { status: "refused" as const, reason: "not-confirmed" as const };
-      const mergeProjectPullRequest = vi.fn(() => outcome);
-      const off = unlockPort(false, missing);
-      const remote = await routeFixture({ mergeProjectPullRequest, pairedMergeUnlock: off })(
-        remoteDeviceRequest("/api/code/project-pull-requests/merge", mergeBody),
-      );
-      const on = unlockPort(true, missing);
-      const local = await routeFixture({ mergeProjectPullRequest, pairedMergeUnlock: on })(
-        request("/api/code/project-pull-requests/merge", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(mergeBody),
-        }),
-      );
-
-      expect(await remote!.json()).toEqual(outcome);
-      expect(await local!.json()).toEqual(outcome);
-      expect(off.verify).not.toHaveBeenCalled();
-      expect(on.required).not.toHaveBeenCalled();
-      expect(mergeProjectPullRequest).toHaveBeenCalledTimes(2);
-    });
-
-    it("asks a stack merge and turning Merge when ready on, but not turning it off", async () => {
-      const mergeProjectPullRequestStack = vi.fn();
-      const setProjectPullRequestMergeWhenReady = vi.fn(async () => ({
-        status: "unavailable" as const,
-        reason: "unavailable" as const,
-      }));
-      const pairedMergeUnlock = unlockPort(true, missing);
-      const route = routeFixture({
-        mergeProjectPullRequestStack,
-        setProjectPullRequestMergeWhenReady,
-        pairedMergeUnlock,
-      });
-
-      const stack = await route(
-        remoteDeviceRequest("/api/code/project-pull-requests/merge-stack", {
-          projectId: detailQuery.projectId,
-          repositoryOwner: detailQuery.repositoryOwner,
-          repositoryName: detailQuery.repositoryName,
-          method: "squash",
-          confirmed: true,
-          items: [{ number: 1, headSha: mergeHeadSha }],
-        }),
-      );
-      const enable = await route(
-        remoteDeviceRequest("/api/code/project-pull-requests/merge-when-ready", {
-          kind: "enable",
-          target: detailQuery,
-          headSha: mergeHeadSha,
-          confirmed: true,
-        }),
-      );
-      const disable = await route(
-        remoteDeviceRequest("/api/code/project-pull-requests/merge-when-ready", {
-          kind: "disable",
-          target: detailQuery,
-        }),
-      );
-
-      expect(await stack!.json()).toEqual(missing);
-      expect(await enable!.json()).toEqual(missing);
-      expect(disable?.status).toBe(200);
-      expect(mergeProjectPullRequestStack).not.toHaveBeenCalled();
-      expect(setProjectPullRequestMergeWhenReady).toHaveBeenCalledTimes(1);
-      expect(pairedMergeUnlock.verify).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -6180,7 +5815,7 @@ describe("Code project pull-request detail routes", () => {
     expect(executeOperation).toHaveBeenCalledOnce();
   });
 
-  it("serves pull-request actions and action-context to a Full-access device paired by the host's person as that device, and refuses restricted or hub-introduced devices", async () => {
+  it("serves pull-request actions and action-context to a Full-access device paired by the host's person as that device, and refuses restricted or unproved devices", async () => {
     const actOnProjectPullRequest = vi.fn(async () => ({ status: "done" as const }));
     const context = {
       status: "read" as const,
@@ -6761,13 +6396,7 @@ function routeFixture(
   for (const extra of extraWindows) {
     store.register({ windowId: extra.windowId, capability: extra.capability, now: 0 });
   }
-  const {
-    pairedMergeUnlock,
-    hubActScope,
-    attachmentPictures,
-    branchesToPush,
-    ...serviceOverrides
-  } = overrides;
+  const { attachmentPictures, branchesToPush, ...serviceOverrides } = overrides;
   const service = {
     bootstrap: vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] })),
     navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
@@ -6788,10 +6417,6 @@ function routeFixture(
     windowAuthorityStore: store,
     now: authority?.now ?? (() => 1),
     ...(branchesToPush === undefined ? {} : { branchesToPush: branchesToPush as never }),
-    ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope as never }),
-    ...(pairedMergeUnlock === undefined
-      ? {}
-      : { pairedMergeUnlock: () => pairedMergeUnlock as never }),
     ...(attachmentPictures === undefined
       ? {}
       : { attachmentPictures: attachmentPictures as never }),

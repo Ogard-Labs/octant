@@ -22,7 +22,6 @@ import {
 import {
   createCodeFileListingClient,
   createCodeOperationApprovalClient,
-  createDefaultDeviceKeyStore,
   createRemoteProductFetch,
   type CodeFileListingClient,
   type CodeOperationApprovalClient,
@@ -160,9 +159,6 @@ import {
   createCommandCredentialsClient,
   type CommandCredentialsClient,
 } from "@octant/client-runtime/command-credentials-client";
-import { createBrowserHostRegistryStorage } from "../host/browserHostRegistryStorage";
-import { browserOwnerMergeUnlock, createBrowserGuestStore } from "../host/browserHubGuest";
-import { platformPasskeys } from "../host/ownerPasskey";
 import { runProviderOAuthCommand } from "../providers/providerOAuthClient";
 import type { ProviderOAuthCommand } from "../providers/ProviderOAuthSignIn";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
@@ -589,7 +585,7 @@ export function createRemoteProviderOAuth(bridge: RemoteSessionBridge) {
 /**
  * Organization device-code sign-in (Amazon Bedrock and opted-in Azure AI
  * Foundry) over the paired session. The host admits only a Full host-person
- * paired device and refuses restricted, read-only, and hub-introduced sessions.
+ * paired device and refuses restricted, read-only, and unproved sessions.
  */
 export function createRemoteProviderDeviceSignIn(
   bridge: RemoteSessionBridge,
@@ -664,17 +660,9 @@ export function createRemoteProductClients(
       ...(canvas.designAssets === undefined ? {} : { designAssets: canvas.designAssets }),
       ...(canvas.publicShares === undefined ? {} : { publicShares: canvas.publicShares }),
     },
-    // A host may ask this paired browser's merge for an owner unlock first;
-    // the browser gives it with its passkey if it is an owner of that host.
     [THREAD_ROUTE.checkout]: createCheckoutThreadClient({
       ...port,
       ...(options.threadEvents === undefined ? {} : { threadEvents: options.threadEvents }),
-      ownerMergeUnlock: browserOwnerMergeUnlock({
-        store: createBrowserGuestStore(createBrowserHostRegistryStorage()),
-        deviceKeyStore: createDefaultDeviceKeyStore(),
-        credentials: platformPasskeys,
-        pageOrigin: globalThis.location.origin,
-      }),
     }),
     codeFileListing: createCodeFileListingClient(port),
     playbooks: createPlaybookClient(port),

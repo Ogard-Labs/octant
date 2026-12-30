@@ -764,7 +764,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   device sets or drops it and answers the card (maintainer decision,
   2026-11-12; built for local windows and Full person-paired browsers under
   Default access and Chat generation choices, journaled as that device, while
-  restricted, read-only, hub-introduced, and agent-grant sessions are refused).
+  restricted, read-only, unproved, and agent-grant sessions are refused).
   A Chat thread
   outside a Project has no Project to hold a choice and keeps it for that
   thread in host memory, so a restart asks again there. At Full access a
@@ -1133,7 +1133,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   Amazon Bedrock speaks `cloud-iam`: the person signs in at the organization's
   single sign-on portal with a device code from the host-local
   `octant provider sign-in` command, or, at a local window or a device the
-  host's own person paired (refusing hub-introduced and restricted remote
+  host's own person paired (refusing unproved and restricted remote
   devices), opts in to "Use my AWS profile" or long-lived access keys
   (maintainer request, 2026-11-12, and decision, 2026-11-16; built), and the
   broker keeps that session and the temporary credentials it mints for the

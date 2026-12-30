@@ -27,7 +27,6 @@ import {
   readDeviceApprovedByPerson,
   readDeviceRegistration,
 } from "../persistence/remoteAccessProjection";
-import type { PersonDevices } from "../remote/personDevices";
 import {
   describeScriptedWorkflow,
   ScriptedWorkflowActivations,
@@ -120,7 +119,6 @@ export interface ScriptedWorkflowEngineDependencies {
     | "readProviderInstances"
     | "readShellSettings"
   >;
-  readonly personDevices: Pick<PersonDevices, "ownerDeviceActsAsPerson">;
   /** Whether the window's workspace holds the Project, as every route's own check asks. */
   readonly windowHoldsProject: (
     windowId: WindowId,
@@ -343,7 +341,6 @@ export function createScriptedWorkflowEngine(
         isDeviceRegistrationCurrent(readDeviceRegistration(connection, deviceId), Date.now()),
       pairedByPerson: (deviceId) => readDeviceApprovedByPerson(connection, deviceId),
       accessLevel: (deviceId) => readDeviceAccessLevel(connection, deviceId),
-      ownerDeviceActsAsPerson: (deviceId) => deps.personDevices.ownerDeviceActsAsPerson(deviceId),
     },
     readThread: (threadId) => host.work.readThread(threadId),
     ...(host.code === undefined

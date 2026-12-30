@@ -1,10 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import {
-  principalActsAsHostPerson,
-  principalIsHubIntroduced,
-  type ClientPrincipal,
-} from "../clientPrincipal";
-import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
+import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrincipal";
 import {
   type EventActor,
   type HarnessQuestionFile,
@@ -124,10 +118,6 @@ export interface NativeHarnessSessionRouteDependencies {
     readonly actor: EventActor;
   }) => "answered" | "question-not-found" | "already-settled" | "invalid-answer";
   readonly now?: () => number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project a checkout or folder thread belongs to; undefined for a thread this host does not hold. */
-  readonly threadProjectId?: (threadId: string) => string | undefined;
   /**
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers, decides or steers it, before the turn takes it.
@@ -181,7 +171,6 @@ export function createNativeHarnessSessionRouteHandler(
     let principal: ClientPrincipal;
     let person: ToolEgressPerson;
     let actor: EventActor;
-    let hubIntroduced: boolean;
     try {
       const context = authenticateRoutePrincipal({
         request,
@@ -202,7 +191,6 @@ export function createNativeHarnessSessionRouteHandler(
               deviceId: String(principal.deviceId),
             };
       actor = eventActorForPrincipal(principal);
-      hubIntroduced = principalIsHubIntroduced(principal);
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failure("Native harness session request is unauthorized.", 401, origin);
@@ -248,18 +236,6 @@ export function createNativeHarnessSessionRouteHandler(
       session === undefined || acceptsFiles || !session.questions?.length
         ? (session ?? null)
         : { ...session, questions: session.questions.map(visibleQuestion) };
-    // A device only the hub introduced answers a checkout or folder thread's request
-    // only in a Project the member's Act item names, read at this answer; a
-    // thread the host does not hold names no Project. Chat is not held to the
-    // Act item.
-    const hubActAnswerRefusal = (): string | undefined =>
-      hubIntroduced && rawView !== undefined && rawView.session.mode !== THREAD_ROUTE.text
-        ? hubActRefusal(
-            dependencies.hubActScope?.(),
-            dependencies.threadProjectId?.(threadId),
-            "answer",
-          )
-        : undefined;
     if (
       person.kind === "remote-device" &&
       action !== "" &&
@@ -401,8 +377,6 @@ export function createNativeHarnessSessionRouteHandler(
           403,
           origin,
         );
-      const approvalActRefusal = hubActAnswerRefusal();
-      if (approvalActRefusal !== undefined) return failure(approvalActRefusal, 403, origin);
       if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
       const outcome = dependencies.decideApproval?.({
         threadId,
@@ -528,8 +502,6 @@ export function createNativeHarnessSessionRouteHandler(
           403,
           origin,
         );
-      const questionActRefusal = hubActAnswerRefusal();
-      if (questionActRefusal !== undefined) return failure(questionActRefusal, 403, origin);
       if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
       const outcome = dependencies.answerQuestion?.({
         threadId,

@@ -1,6 +1,6 @@
-// Journals thread actions between members: on the receiving computer, each
-// action another member's agent asked for (aggregate: the target thread, so a
-// thread's own record says which member started it and whether under a
+// Journals thread actions between linked computers: on the receiving one, each
+// action another computer's agent asked for (aggregate: the target thread, so a
+// thread's own record says which computer started it and whether under a
 // fence); on the sending computer, each action its thread asked for. Neither
 // carries a message, title or any other text.
 
@@ -48,14 +48,14 @@ export interface PeerThreadActionsJournalOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   /**
-   * A thread that moved in from a member without an owner's unlock, below
-   * Full access, and that no person here adopted: limited to that member as
+   * A thread that moved in from a linked computer below Full access and that
+   * no person here adopted: limited to that computer as
    * a thread its agent started here is.
    */
   readonly limitedArrival?: (threadId: string) => { readonly memberId: string } | undefined;
 }
 
-/** Which member's agent started a thread here, and whether that thread is limited to it. */
+/** Which computer's agent started a thread here, and whether that thread is limited to it. */
 export interface PeerThreadStart {
   readonly memberId: string;
   readonly fenced: boolean;

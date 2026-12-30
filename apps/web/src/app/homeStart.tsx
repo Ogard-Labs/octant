@@ -184,8 +184,6 @@ export interface HomeStartInput {
     | {
         readonly status: "ready";
         readonly hostName: string;
-        /** That computer admitted this device because the hub introduced it. */
-        readonly throughHub?: boolean;
       }
     | undefined;
   readonly serverUrl: string;
@@ -689,10 +687,6 @@ function buildHomeReadSources(
             ...(forwardRunningServicePort === undefined
               ? {}
               : { forwardPort: forwardRunningServicePort }),
-            ...(runningServicesRemoteHost.status === "ready" &&
-            runningServicesRemoteHost.throughHub === true
-              ? { forwardsThreadServersOnly: true as const }
-              : {}),
           },
     computers: {
       hosts: computerHosts,

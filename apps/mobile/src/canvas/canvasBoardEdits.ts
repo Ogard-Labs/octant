@@ -38,7 +38,7 @@ export type BoardEditResult =
 /**
  * Only a non-read-only session paired directly by the host's own person on a
  * fresh connection may show or send Canvas mutations. The host still checks
- * every mutation itself and refuses restricted or hub-introduced devices.
+ * every mutation itself and refuses restricted or unproved devices.
  */
 export function canMutateCanvasOnPhone(input: {
   readonly actsAsHostPerson: boolean;

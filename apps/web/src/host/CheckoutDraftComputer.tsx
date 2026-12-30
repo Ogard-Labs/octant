@@ -245,8 +245,6 @@ function Destination(
   ) {
     return <ComputerRow name={host.displayName} detail="Cannot start a thread" />;
   }
-  if (props.project && host.through === "hub")
-    return <ComputerRow name={host.displayName} detail="Pair directly" />;
   if (props.blocked) return <ComputerRow name={host.displayName} detail="Text only" />;
   return <ReadyComputer {...props} bridge={slot.bridge} />;
 }

@@ -146,10 +146,7 @@ export function AppUpdateSettings(
     [fleet, servingClient, state, check, download, subscribeAppUpdateState, install],
   );
   const remoteHosts = useMemo(
-    () =>
-      fleet?.hostFederationLifecycle
-        ?.list()
-        .filter((entry) => entry.kind === "remote" && entry.through !== "hub") ?? [],
+    () => fleet?.hostFederationLifecycle?.list().filter((entry) => entry.kind === "remote") ?? [],
     [fleet],
   );
   // The fleet inventory can arrive in a different order from the picker.

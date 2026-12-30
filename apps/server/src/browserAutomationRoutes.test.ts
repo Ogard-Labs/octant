@@ -1,11 +1,6 @@
 import { BrowserFlowRuns } from "./browser/browserFlowRuns";
 import { decodeBrowserFlow, decodeBrowserThreadId } from "@octant/contracts";
-import type {
-  BrowserAutomationSnapshot,
-  HubGrant,
-  ToolActionAuthority,
-  WindowId,
-} from "@octant/contracts";
+import type { BrowserAutomationSnapshot, ToolActionAuthority, WindowId } from "@octant/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBrowserAutomationRouteHandler } from "./browserAutomationRoutes";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
@@ -15,7 +10,6 @@ import {
   decodeBrowserCredentialMetadata,
   decodeBrowserCredentialTarget,
 } from "@octant/contracts/browser-credential-use";
-import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -482,82 +476,6 @@ describe("browser automation routes", () => {
     expect(answeredElsewhere).not.toHaveBeenCalled();
   });
 
-  it("a hub-introduced device answers a checkout or folder thread's Browser prompt only in a Project the member's Act item names", async () => {
-    const codeApproval = "90000000-0000-4000-8000-000000000011";
-    const chatApproval = "90000000-0000-4000-8000-000000000012";
-    const approvals = {
-      list: vi.fn(
-        () =>
-          [
-            {
-              approvalId: codeApproval,
-              threadId,
-              mode: "code",
-              origin: "https://example.com",
-              requestedAt: "2026-09-09T10:00:00.000Z",
-            },
-            {
-              approvalId: chatApproval,
-              threadId,
-              mode: "chat",
-              origin: "https://example.com",
-              requestedAt: "2026-09-09T10:00:00.000Z",
-            },
-          ] as never,
-      ),
-      decide: vi.fn(() => true),
-    };
-    const namedProject = "90000000-0000-4000-8000-000000000013";
-    const grant: { current: HubGrant } = {
-      current: { items: ["roster", "introduce", "act"], actProjects: [] },
-    };
-    const approvalHandler = createBrowserAutomationRouteHandler({
-      service: service as never,
-      authority: { canAccessWindow: () => true, resolve: () => authority },
-      approvals,
-      windowAuthorityStore: store,
-      maxRequestBodySize: 64_000,
-      hubActScope: () =>
-        hubActScopeFromSpokeLink({
-          status: () => ({ membership: "member", grant: grant.current }) as never,
-        }),
-      workspaceThreadProjectId: () => namedProject,
-    });
-    const decide = (approvalId: string) => {
-      const request = new Request("http://127.0.0.1/api/browser/approvals", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "decide", approvalId, decision: "approved" }),
-      });
-      bindPrincipalRouteContext(request, {
-        principal: createRemoteDevicePrincipal({
-          deviceId: "90000000-0000-4000-8000-000000000014" as never,
-          hostId: "local" as never,
-          credentialGeneration: 1,
-          origin: "https://octant.example",
-          protocolVersion: 1,
-          capabilityDigest: "a".repeat(64),
-          sessionId: "a1000000-0000-4000-8000-000000000015" as never,
-          admittedBy: "hub-roster",
-        }),
-        scopeId: windowId,
-      });
-      return approvalHandler(request);
-    };
-
-    const unnamed = await decide(codeApproval);
-    expect(unnamed?.status).toBe(403);
-    expect(await unnamed?.json()).toMatchObject({
-      message:
-        "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot answer approvals or questions in it here.",
-    });
-    // Chat is not held to the Act item.
-    expect((await decide(chatApproval))?.status).toBe(200);
-    grant.current = { items: ["roster", "introduce", "act"], actProjects: [namedProject as never] };
-    expect((await decide(codeApproval))?.status).toBe(200);
-    expect(approvals.decide).toHaveBeenCalledTimes(2);
-  });
-
   it("dispatches a strict create command under the authenticated window", async () => {
     const response = await handler(
       new Request("http://127.0.0.1/api/browser/contexts", {
@@ -650,7 +568,7 @@ describe("browser automation routes", () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it("lets a hub-introduced device act inside the page but never drive the host's browser, and a device the host's own person paired navigate and type", async () => {
+  it("lets an unproved device act inside the page but never drive the host's browser, and a device the host's own person paired navigate and type", async () => {
     function pairedRequest(kind: string, admittedBy?: "host-person" | "hub-roster"): Request {
       const request = new Request("http://127.0.0.1/api/browser/actions", {
         method: "POST",
@@ -699,7 +617,7 @@ describe("browser automation routes", () => {
     }
     expect(service.act).toHaveBeenCalledTimes(3);
     // A person-paired device's navigation is the person's own browsing, as a
-    // local window's is; a hub-introduced or restricted device is refused above.
+    // local window's is; an unproved or restricted device is refused above.
     expect(service.act).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({ kind: "navigate" }),
@@ -798,7 +716,7 @@ describe("browser automation routes", () => {
         },
       }),
     );
-    // Approve and steer and a hub-introduced device are not, so the service
+    // Approve and steer and an unproved device are not, so the service
     // refuses their action while another device holds the page.
     for (const request of [
       fromDevice("host-person", "approve-and-steer"),
@@ -1245,7 +1163,7 @@ describe("browser automation routes", () => {
       expect(fromFullDevice?.status).toBe(200);
       expect(await fromFullDevice?.json()).toEqual({ downloads: [downloadEntry] });
 
-      // Unproved and hub-introduced paired devices are refused before listDownloads runs.
+      // Unproved devices are refused before listDownloads runs.
       expect((await downloadsRoute(asPairedDevice(downloadsRequest())))?.status).toBe(403);
       expect((await downloadsRoute(asPairedDevice(downloadsRequest(), "hub-roster")))?.status).toBe(
         403,
@@ -1324,7 +1242,7 @@ describe("browser automation routes", () => {
       expect(captures.read).not.toHaveBeenCalled();
     });
 
-    it("lists and serves captures and steps to a device the host's own person paired, and refuses a hub-introduced device", async () => {
+    it("lists and serves captures and steps to a device the host's own person paired, and refuses an unproved device", async () => {
       const { captures, handler: capturing } = withCaptures();
       const person = (path: string, payload: unknown) =>
         asPairedDevice(post(path, payload), "host-person");
@@ -1614,7 +1532,7 @@ describe("browser automation routes", () => {
     );
     expect(projectBrowsers.execute).toHaveBeenCalledTimes(4);
 
-    // A hub-introduced device stays held to the remote-device caller.
+    // An unproved device stays held to the remote-device caller.
     const hubProfiled = post({ ...command, profile: "personal" });
     bindPrincipalRouteContext(hubProfiled, {
       principal: createRemoteDevicePrincipal({
@@ -1811,7 +1729,7 @@ describe("browser automation routes", () => {
       expect((await handler(post("profiles", clear)))?.status).toBe(503);
     });
 
-    it("lets a device the host's own person paired review session, upload and download permissions under its own scope, and refuses a hub-introduced device", async () => {
+    it("lets a device the host's own person paired review session, upload and download permissions under its own scope, and refuses an unproved device", async () => {
       const deviceId = "90000000-0000-4000-8000-000000000002";
       const fromDevice = (path: string, admittedBy: "host-person" | "hub-roster") => {
         const request = new Request(`http://127.0.0.1/api/browser/${path}`, {
@@ -2401,7 +2319,7 @@ describe("browser automation routes", () => {
         return request;
       };
 
-      // Hub-introduced device and agent grant are refused remote-control-not-person.
+      // Unproved device and agent grant are refused remote-control-not-person.
       for (const path of [
         "/api/browser/contexts/take-over",
         "/api/browser/contexts/hand-back",
@@ -2879,7 +2797,7 @@ describe("browser page offer routes", () => {
       { admittedBy: "host-person" as const, level: "approve-and-steer" },
     ],
     ["a read-only device", { admittedBy: "host-person" as const, level: "read-only" }],
-    ["a hub-introduced device", { admittedBy: "hub-roster" as const }],
+    ["an unproved device", { admittedBy: "hub-roster" as const }],
     ["a restricted device", {}],
   ])("gives %s neither the offer nor the action, and touches no record", async (_name, device) => {
     const { call, pageOffers } = routes();

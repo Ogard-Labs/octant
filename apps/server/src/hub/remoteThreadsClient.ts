@@ -26,7 +26,7 @@ import { AGENT_MENTION_MAX_RESPONSE_BYTES } from "@octant/contracts/agent-mentio
 import { parseRemoteSiblingThreadReference, remoteSiblingThreadReference } from "@octant/domain";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_LINK_REQUEST_TIMEOUT_MS, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
-import type { HubHostIdentity } from "./hubService";
+import type { HubHostIdentity } from "./hubLink";
 import { memberOrigin } from "./memberOrigin";
 import type { HubMemberSenders } from "./memberSenders";
 import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";

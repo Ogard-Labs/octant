@@ -471,9 +471,9 @@ OpenCode from the child's first reply; ACP names only an agent profile), a
 final summary of at most 2,048 characters when it completes, and token usage
 (input and output for Codex and OpenCode, a total for Claude, none for ACP).
 The summary is shown to the person only and never added to the parent's
-context, so it changes no outside-content mark. A helper on another hub member follows
+context, so it changes no outside-content mark. A helper on a linked computer follows
 the same rule, and the same answer covers it (maintainer decision, 2026-11-13;
-[Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+[Messaging between computers](hub-and-spokes.md#messaging-between-computers)).
 
 Parent conversation context is opt-in and fixed at admission. Chat uses its
 admitted conversation; Work and Code expose bounded accepted prompts and
@@ -537,7 +537,7 @@ outcome line: its journaled reason, redacted with the diagnostics rules and cut
 to 512 characters. Once `wait` has reported that outcome, it counts as handed
 back, so no delivery turn repeats it.
 
-A helper the thread started on another hub member is not a managed run, but
+A helper the thread started on another linked computer is not a managed run, but
 `octant_agents` reads it the same way: `status` lists it under `remoteChildren`
 (request id, member, last reported state) for the thread that sent it and no
 other, and `wait` takes its request id in `runId` or `runIds`. `wait` asks the
@@ -591,7 +591,7 @@ member on a build that takes shorter answers, or an answer too large for the
 member's route once encoded, answers `answer-too-long` with its limit. An
 answer resent after a lost reply answers `answered` as the first did. Another thread's request id answers
 `run-not-found` before anything is sent
-([Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+([Messaging between computers](hub-and-spokes.md#messaging-between-computers)).
 
 Its result also reaches the parent unasked, as a local helper's does. Once the
 host records a remote result, or hears the helper failed, it starts one
@@ -830,10 +830,10 @@ title.
   helpers rather than its own. The refusal protects the hard line that
   authority is checked on the host before any side effect
   ([principles](../architecture.md#overview-and-principles)).
-  A helper on another member takes `level` too, at most the parent's own and
-  the level that member's grant allows; absent, it runs at the parent's level
+  A helper on a linked computer takes `level` too, at most the parent's own and
+  the level that computer's grant allows; absent, it runs at the parent's level
   lowered to the grant's
-  ([Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+  ([Linked computers](hub-and-spokes.md#messaging-between-computers)).
   Absent on this host, the helper runs at the parent's level, as before. A
   side-task agent names no level, so it runs there too. No level adds an
   ask.

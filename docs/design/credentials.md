@@ -63,7 +63,7 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     set, remove and key-pool routes under `/api/providers/credentials/`,
     over its authenticated session and nothing else: the routes take the
     device from the session the listener verified, never from a header or the
-    body, and refuse a hub-introduced device, an unproved pairing, an agent
+    body, and refuse an unproved device, an unproved pairing, an agent
     grant, a local window and the bridge secret alike. The same rules hold:
     the key goes to the broker and nowhere else, the answers are the same
     words and labels, the host keeps no copy of the request body, and the
@@ -236,7 +236,7 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
   - The card submits privately to `/api/credential-requests`, authenticated to
     its originating local window or host-person-paired Full device (maintainer
-    decision, 2026-11-12; restricted, read-only, hub-introduced guest, and
+    decision, 2026-11-12; restricted, read-only, unproved, and
     agent-grant devices are refused, and paired session standing is rechecked
     before and after reading the request body). It neither submits a
     chat message nor writes a credential to the journal, and no secret value
@@ -357,7 +357,7 @@ without reporting an empty account list as proof of revocation.
   inputs on both desktop and headless pages; maintainer decision, 2026-12-04),
   and a webhook endpoint's pasted secret (`octant_propose_routine`
   `webhookSecretHandle` for a Stripe or signed-body endpoint,
-  [Hub and spokes](hub-and-spokes.md); maintainer decision, 2026-12-08).
+  [Linked computers](hub-and-spokes.md); maintainer decision, 2026-12-08).
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
     an optional setup page, up to eight fields, an optional delivery
@@ -382,7 +382,7 @@ without reporting an empty account list as proof of revocation.
     origin on the card in Octant's words, and refuses `type-secret` on any other
     origin (`origin-mismatch`). The card shows every purpose in the host's
     words. The webhook consumer's purpose is `webhook-signing-secret`
-    ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
+    ([Linked computers](hub-and-spokes.md)). It can never pass a value: the person enters it in the
     card every time, and one pasted in chat is not picked up, stays in the chat
     and should be changed (maintainer decision, 2026-11-24). Labels, reasons and
     placeholders are one line of visible text: no control, reordering or
@@ -393,7 +393,7 @@ without reporting an empty account list as proof of revocation.
     ends with its answer, its turn, its thread's archive, its window, its
     authority, the host, or a message sent now on its thread by anyone who may
     answer an approval card there (a window on this computer, a device paired at
-    Full or at Approve and steer, or a hub-introduced device within its Act
+    Full or at Approve and steer, or an unproved device within its Act
     item), including a decline reason the agent's runtime took. That message is never read for a value; the agent is told one was
     sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
     or Work turn started at a window here or at a device this host's person
@@ -426,8 +426,8 @@ without reporting an empty account list as proof of revocation.
     acts as this host's person (the phone app, a paired browser, or the desktop
     app viewing another computer) reads a thread's cards and answers one on
     `/api/thread-secrets/paired` (maintainer decision, 2026-12-01). That is a
-    device the person paired at Full or an owner device this host honors; an
-    agent's grant, another device the hub introduced and a device the person
+    device the person paired at Full; an
+    agent's grant, an unproved device and a device the person
     paired below Full are refused. The device's session
     and standing are read again once every field is read, and again once a value
     is kept, before anything is granted, and the grant is journaled as the device
@@ -679,7 +679,7 @@ without reporting an empty account list as proof of revocation.
     origin, including port, from a live native context. Review and save need
     its sign-in or take-over hold. This first binding supports only the top
     frame; iframe targets, unattended callers and headless contexts are
-    refused, as are a device paired below Full, any other hub member, an agent
+    refused, as are a device paired below Full, an unproved device, an agent
     grant and a device that does not hold the page. A device's review and fill
     plan are bound to its device id, session and credential generation; its
     answers name only the page's own site among the item's saved websites; and
@@ -801,7 +801,7 @@ without reporting an empty account list as proof of revocation.
     Every run needs a separate one-use credential approval within three minutes,
     the originating registered local window or originating host-person-paired
     Full device, and ordinary Code command policy. Saving or removing bindings
-    stays local-window only, restricted, read-only, hub-introduced guest, and
+    stays local-window only, restricted, read-only, unproved, and
     agent-grant devices are refused, and a paired device's approval, denial, or
     cancellation is journaled with the device's `EventActor`; secret values
     never leave the host or enter network payloads or logs.

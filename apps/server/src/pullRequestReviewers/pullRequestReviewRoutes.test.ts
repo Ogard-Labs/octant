@@ -289,7 +289,7 @@ describe("pull request review HTTP routes", () => {
     ).rejects.toMatchObject(refused);
   });
 
-  it("refuses hub-introduced and restricted devices from changing any Project, thread, or PR reviewer setting", async () => {
+  it("refuses unproved and restricted devices from changing any Project, thread, or PR reviewer setting", async () => {
     const { handler, journal, deviceRequest } = setup();
 
     for (const [deviceId, admittedBy] of [

@@ -348,7 +348,7 @@ names, before anything is staged, and check the staged copy again;
 because an unsigned build proves nothing about who produced it. The server's
 own start-up check and the build's self-inspection need no signature. A host
 can install a build on one of the person's registered servers over SSH
-([Hub and spokes: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)):
+([Linked computers: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)):
 it checks the signed release build in its data folder's `headless-builds`
 folder with the same code, copies it with its digest checked, and runs that
 build's own `octant server install` into the login's state folder, which
@@ -358,11 +358,10 @@ server's target from the ring it follows, trusted only by the ring's signed
 listing (see the feed rules under [Security and
 authority](../architecture.md#security-and-authority)); the server itself contacts no release
 host.
-It updates such a member the same way, through the installed copy's
-`octant server upgrade`, then reads the member's signed hello and restores
+It updates such a computer the same way, through the installed copy's
+`octant server upgrade`, then reads its signed hello and restores
 the previous `current` link when the hello does not confirm the build; and it
-removes Octant with `octant hub leave`, `octant server disable
---remove-service` and `octant server uninstall`, keeping the data folder
+removes Octant with `octant server disable --remove-service` and `octant server uninstall`, keeping the data folder
 unless the person ticks it.
 An installed CLI starts that server under the same runtime with
 `OCTANT_ARTIFACT_ROOT` and `OCTANT_ARTIFACT_VERSION` set. The server verifies
@@ -408,7 +407,7 @@ knowing what else the machine runs. The limits are a host setting in Settings �
 This computer, changed by a local window or a device the host's own person paired
 (maintainer decision, 2026-11-12): `POST /api/host-control/memory-limits`
 sits on the host-control surface, behind the `host.service.memory-limits`
-action, which a hub-introduced device and an agent grant are denied. The
+action, which an unproved device and an agent grant are denied. The
 private listener forwards host control (status, data map, service lifecycle,
 backup, memory limits, retention and purge) for the product dispatch to judge,
 and keeps the whole host's export on the host, which has no bound for a remote
@@ -478,8 +477,7 @@ Turning off desktop startup takes effect at the next login.
 Headless installations use `octant server enable` and `octant server disable`.
 The Linux headless unit starts with the user's default target, including at
 boot when the account has lingering enabled. On macOS the headless host
-starts at sign-in through the user's LaunchAgent, including on a Mac running
-the hub role. After a restart, the host is unavailable until sign-in. Headless
+starts at sign-in through the user's LaunchAgent. After a restart, the host is unavailable until sign-in. Headless
 services run without a desktop window or tray. Startup reuses the host's
 existing listener, pairing and thread recovery rules.
 
@@ -797,8 +795,7 @@ The host journals the policy with its managed-agent settings aggregate and check
 its version on writes. Only the host's own person changes it or reads
 `/api/agent-run-settings/resources`: at an authenticated local window, or on a
 device that person paired, whose change is journaled with the device as the
-actor (maintainer decision, 2026-11-16; built). A device the hub's roster
-introduced is refused. Old journals without a policy use Automatic.
+actor (maintainer decision, 2026-11-16; built). An unproved device is refused. Old journals without a policy use Automatic.
 The panel shows hardware, last sampled load, effective ceilings and waiting/running
 command counts, with an explicit Refresh; it does not poll while closed.
 
@@ -883,7 +880,7 @@ polkit, sudoers change, UAC elevation or Windows service.
   `agent-run-settings` aggregate (Settings › This computer › Computer resources ›
   **Keep the computer awake while agents work**). Changes are journaled with who,
   when, and the old and new values, and are admitted only from a local window or
-  a device the host's own person paired (`actsAsHostPerson`); a hub-introduced
+  a device the host's own person paired (`actsAsHostPerson`); an unproved
   or restricted device is refused. Journals without a choice read `Always`; a
   saved choice is kept.
 - **The host's own inhibitor:** On macOS the host runs
@@ -938,9 +935,9 @@ polkit, sudoers change, UAC elevation or Windows service.
 
 ## Draining before an update
 
-An update Octant runs on a member over SSH can ask the member to drain first
-([Hub and spokes: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)).
-`octant server drain --wait <minutes>` (1 to 60) asks the member's own host,
+An update Octant runs on another computer over SSH can ask it to drain first
+([Linked computers: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh)).
+`octant server drain --wait <minutes>` (1 to 60) asks that computer's own host,
 through the CLI's local control session and `POST /api/host-control/drain`,
 to refuse new turns and let running ones go on. The host decides admission,
 never the client:
@@ -971,8 +968,7 @@ back. It lives in the host process and journals nothing: a restart admits
 turns again, and restart continuation resumes the turns a stop cut off. Only
 the host's own person drains (`host.service.drain`, beside
 `host.service.stop`: a local window, or a device that person paired), and the
-private listener does not forward the route, so in practice the member's own
-CLI is the caller. A Chat Retry or resumed attempt, a context compaction, and
+private listener does not forward the route, so in practice that computer's own CLI is the caller. A Chat Retry or resumed attempt, a context compaction, and
 helper-agent starts, follow-ups, retries, and resumes are also refused while
 draining, and queued helpers wait until the drain lifts.
 

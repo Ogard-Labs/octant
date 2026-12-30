@@ -71,7 +71,7 @@ describe("terminal session routes", () => {
     return request;
   };
 
-  it("refuses a hub-introduced device and an unproved pairing before reading any session", async () => {
+  it("refuses an unproved device and an unproved pairing before reading any session", async () => {
     const { handler, list } = fixture();
 
     expect((await handler(fromDevice()))?.status).toBe(403);

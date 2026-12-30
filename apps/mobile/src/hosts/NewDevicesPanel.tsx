@@ -27,7 +27,7 @@ export interface NewDevicesPanelProps {
 /**
  * Every paired computer's new devices, which a new-device notification opens.
  * A phone paired at Full by the host's person can remove a directly paired
- * device or dismiss its alert here; restricted and hub-introduced sessions
+ * device or dismiss its alert here; restricted and unproved sessions
  * stay read-only.
  */
 export function NewDevicesPanel(props: NewDevicesPanelProps) {
@@ -203,9 +203,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       <Text style={styles.help}>
         {canRemoveAny
           ? t("If you did not add a device, remove it here or from a window on that computer.")
-          : t(
-              "If you did not add a device, remove it from a window on that computer or an owner device.",
-            )}
+          : t("If you did not add a device, remove it from a window on that computer.")}
       </Text>
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {notice === undefined ? null : (
@@ -220,15 +218,11 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
         <View key={row.key} style={styles.box} testID="mobile-new-device">
           <Text style={styles.boxTitle}>{row.title}</Text>
           {row.detail.length === 0 ? null : <Text style={styles.body}>{tShared(row.detail)}</Text>}
-          <Text style={styles.help}>
-            {row.kind === "paired-device"
-              ? t("This alert doesn’t include access level or expiry.")
-              : t("This alert doesn’t include an expiry.")}
-          </Text>
+          <Text style={styles.help}>{t("This alert doesn’t include access level or expiry.")}</Text>
           <Text style={styles.mono} selectable>
             {row.fingerprint}
           </Text>
-          {row.removesHere && row.deviceId !== undefined ? (
+          {row.removesHere ? (
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"

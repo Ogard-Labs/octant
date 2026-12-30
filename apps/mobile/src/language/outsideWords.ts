@@ -119,7 +119,6 @@ function alertsFromComputers(): ReadonlyArray<Pair> {
     say`More thread updates`,
     say`Test notification`,
     say`New device`,
-    say`Joined the hub`,
     say`your paired computer`,
     say`another computer`,
     say`On {0}`,

@@ -1,4 +1,4 @@
-// Turns a routine the hub offered into a routine on this host, through the same
+// Turns a routine a linked computer offered into a routine on this host, through the same
 // Automation command service a window's editor uses. The offer names no
 // Project, profile, or authority, so each is chosen here on this host and only
 // from what carries the least authority: an approval-gated profile, the Work

@@ -61,7 +61,7 @@ export interface TodoRouteDependencies {
 /**
  * The person's to-do list. A window on this host and a device the host's
  * own person paired are that person and may read and change it. Every other
- * caller is refused, a read included: a device the hub introduced, a peer
+ * caller is refused, a read included: an unproved device, a peer
  * host, and an agent grant's session act for someone other than the person,
  * and the list is the person's own words.
  */

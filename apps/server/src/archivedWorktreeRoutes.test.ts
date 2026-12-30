@@ -63,7 +63,7 @@ describe("archived worktree routes", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("lists and removes worktrees for a person-paired device while refusing hub-introduced and restricted devices", async () => {
+  it("lists and removes worktrees for a person-paired device while refusing unproved and restricted devices", async () => {
     const { handler, list, remove } = route();
     for (const admittedBy of [undefined, "hub-roster"] as const) {
       for (const remote of [
@@ -130,7 +130,7 @@ describe("archived worktree routes", () => {
     expect(restore).toHaveBeenCalledOnce();
   });
 
-  it("restores for a person-paired device while refusing hub-introduced and restricted devices, and callers without the capability", async () => {
+  it("restores for a person-paired device while refusing unproved and restricted devices, and callers without the capability", async () => {
     const { handler, listCleanedUp, restore } = route();
     expect(
       (await handler(request(CLEANED_UP_WORKTREES_PATH, "GET", undefined, false)))?.status,

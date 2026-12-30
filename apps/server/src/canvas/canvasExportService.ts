@@ -404,7 +404,7 @@ export class CanvasExportService {
   /**
    * The person checked the destination and wants the notice gone without
    * exporting again. The host's own person may dismiss it, at a local window
-   * or on a device they paired; a hub-introduced or restricted device cannot.
+   * or on a device they paired; an unproved or restricted device cannot.
    */
   dismissUnconfirmed(input: {
     readonly canvasId: CanvasId;

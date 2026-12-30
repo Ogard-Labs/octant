@@ -305,7 +305,38 @@ export function readHostIdentity(
     .get() as HostIdentityProjectionRow | undefined;
 }
 
+// Devices an unfinished group withdrawal turns away. Kept with the store they
+// are registered in, so every check that asks here gets the same answer.
+const withheld = new WeakMap<SqliteConnection, (deviceId: string) => boolean>();
+
+/**
+ * Turns the named devices away for as long as this store is open, though the
+ * journal still has them registered: the reads below answer that such a device
+ * is revoked and that no person approved it. The next start decides again.
+ */
+export function withholdDevices(
+  connection: SqliteConnection,
+  refuses: (deviceId: string) => boolean,
+): void {
+  withheld.set(connection, refuses);
+}
+
+const isWithheld = (connection: SqliteConnection, deviceId: string): boolean =>
+  withheld.get(connection)?.(deviceId) === true;
+
+/** Every registration with the standing it has now. */
 export function readDeviceRegistrations(
+  connection: SqliteConnection,
+): ReadonlyArray<DeviceRegistrationProjectionRow> {
+  return readStoredDeviceRegistrations(connection).map((row) =>
+    row.state === "active" && isWithheld(connection, row.device_id)
+      ? { ...row, state: "revoked" }
+      : row,
+  );
+}
+
+/** What the journal holds, for the services that change or list registrations; never for whether a device may act. */
+export function readStoredDeviceRegistrations(
   connection: SqliteConnection,
 ): ReadonlyArray<DeviceRegistrationProjectionRow> {
   return connection
@@ -324,10 +355,18 @@ export const isPersonApproval = (reasonCode: unknown): boolean =>
  * the approval's audit record, written in the same journal append as the
  * registration: a pairing the person approved records `user-approved`, a
  * device they accepted on another of their computers `connect-accepted`, and
- * a device the hub's roster introduced `hub-introduced`. A device with no
+ * a device an old group introduced `hub-introduced`. A device with no
  * approval record is not proved and reads as not approved by the person.
  */
 export function readDeviceApprovedByPerson(
+  connection: SqliteConnection,
+  deviceId: string,
+): boolean {
+  return !isWithheld(connection, deviceId) && readStoredApprovalByPerson(connection, deviceId);
+}
+
+/** The approval the journal holds, whether or not the device is turned away meanwhile. */
+export function readStoredApprovalByPerson(
   connection: SqliteConnection,
   deviceId: string,
 ): boolean {
@@ -338,6 +377,19 @@ export function readDeviceApprovedByPerson(
     )
     .all(deviceId) as ReadonlyArray<{ readonly reasonCode: string }>;
   return rows.length > 0 && rows.every((row) => isPersonApproval(row.reasonCode));
+}
+
+/** Every device a group's member list introduced, whether or not it still stands. */
+export function readIntroducedDeviceIds(connection: SqliteConnection): ReadonlyArray<string> {
+  return (
+    connection
+      .prepare(
+        `SELECT DISTINCT device_id AS deviceId FROM remote_security_audit_projection
+         WHERE event_kind = 'device-approved' AND reason_code = 'hub-introduced'
+           AND device_id IS NOT NULL`,
+      )
+      .all() as ReadonlyArray<{ readonly deviceId: string }>
+  ).map((row) => row.deviceId);
 }
 
 /** A phone choosing a move or opening a location must be the person's own direct pairing. */
@@ -391,7 +443,19 @@ export function readRemoteCommandReceipt(
     .get(commandId) as Record<string, unknown> | undefined;
 }
 
+/** One registration with the standing it has now. */
 export function readDeviceRegistration(
+  connection: SqliteConnection,
+  deviceId: string,
+): AuthenticatedDeviceRegistrationProjectionRow | undefined {
+  const row = readStoredDeviceRegistration(connection, deviceId);
+  return row?.state === "active" && isWithheld(connection, deviceId)
+    ? { ...row, state: "revoked" }
+    : row;
+}
+
+/** What the journal holds for one device; see {@link readStoredDeviceRegistrations}. */
+export function readStoredDeviceRegistration(
   connection: SqliteConnection,
   deviceId: string,
 ): AuthenticatedDeviceRegistrationProjectionRow | undefined {

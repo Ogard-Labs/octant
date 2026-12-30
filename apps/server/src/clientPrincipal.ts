@@ -19,8 +19,8 @@ export type ClientPrincipal = RemoteClientPrincipal;
 /**
  * The authority class a principal is judged by. A device the host's own person
  * paired at Full is that person and is judged as a local window is; every
- * other device session (one the person paired at a narrower level,
- * hub-introduced, an agent grant, an unproved pairing) keeps the restricted
+ * other device session (one the person paired at a narrower level, an agent
+ * grant, an unproved pairing) keeps the restricted
  * `remote-device` class. The principal itself is unchanged, so the device
  * stays the recorded actor.
  */
@@ -45,9 +45,9 @@ export function principalActsAsHostPerson(principal: ClientPrincipal): boolean {
 
 /**
  * Whether the principal is a device the host's own person admitted: one they
- * paired directly, at any access level (Full, Approve and steer, or Read
- * only), or an owner device the host honors as its person. Any other
- * hub-introduced device and an agent grant return false.
+ * paired directly, or accepted on another of their computers, at any access
+ * level (Full, Approve and steer, or Read only). A device whose pairing is not
+ * proved and an agent grant return false.
  */
 export function principalIsDirectlyPaired(principal: ClientPrincipal): boolean {
   return (
@@ -73,15 +73,10 @@ export function isAgentGrantSession(principal: ClientPrincipal): boolean {
 }
 
 /**
- * Whether the principal is a device only the hub introduced: a device session
- * this host's own person did not pair and that is no agent grant's. While this
- * host is in a hub, such a device acts only within the member's Act item. A
- * session that carries no pairing proof counts, so an unproved pairing is held
- * to the item too. This is who let the device on, not what it may do: a
- * device the person paired at a narrower level is not the person, but it is
- * not the hub's either, so the hub's Act item never holds it.
+ * Whether the principal is a paired device nothing here proves this computer's
+ * own person paired: no agent grant's session, and no admission by the person.
  */
-export function principalIsHubIntroduced(principal: ClientPrincipal): boolean {
+export function principalIsUnproved(principal: ClientPrincipal): boolean {
   return (
     principal.kind === "remote-device" &&
     principal.admittedBy !== "host-person" &&
@@ -152,9 +147,9 @@ export interface CreateRemoteDevicePrincipalInput {
   readonly capabilityDigest: string;
   readonly sessionId: RemoteSessionId;
   /**
-   * `host-person` for a device the host's own person paired, and for an owner
-   * device the host honors as its person at this request; `hub-roster` for any
-   * other device the hub's roster introduced.
+   * `host-person` for a device the host's own person paired; `hub-roster` for
+   * one nothing here proves they paired. The word is kept because saved routines
+   * hold it.
    */
   readonly admittedBy?: "host-person" | "hub-roster";
   /** A device the person paired below Full; ignored for any other admission. */

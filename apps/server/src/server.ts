@@ -273,7 +273,6 @@ import { wireRoutes } from "./wiring/routes";
 import { wireRemote } from "./wiring/remote";
 import { createAgentGrantRouteSlot } from "./agentAccess/agentGrantRoutes";
 import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
-import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
@@ -438,10 +437,6 @@ export function startOctantServer(
     // start's journal head. A clean stop closes it earlier; a second close
     // saves nothing.
     yield* Effect.addFinalizer(() => Effect.sync(() => folderTurnSnapshots.close()));
-    // The member's Act item, which bounds what a device only the hub
-    // introduced may do in a Project here. The routes that read it are built
-    // before the hub side, which binds it once its spoke link exists.
-    const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const navigatorStopSlot: NavigatorStopSlot = {};
     // A connector app's calls read the thread as its page is found; the
@@ -579,7 +574,6 @@ export function startOctantServer(
       contributeChildTools,
       coordinatorWorkersHolder,
       externalContentIngestionStore,
-      parentRunsAtFullAccess,
       threadStandingAnswers,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -939,7 +933,6 @@ export function startOctantServer(
       runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
       personDevices,
-      hubActScopeSlot,
       toolEffectLedger,
       resolveThreadStrict,
       resolveHostStrict,
@@ -1100,7 +1093,6 @@ export function startOctantServer(
       turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
-      hubActScopeSlot,
       resolveThreadStrict,
       providerAvailabilityMarks,
       isProjectPolicyTargetAllowed,
@@ -1211,7 +1203,6 @@ export function startOctantServer(
       newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
-      hubActScopeSlot,
       isPairedDeviceScope,
       projectMemoryAccess,
       serverConnection,
@@ -1757,7 +1748,6 @@ export function startOctantServer(
       languageServerApprovals,
       languageService,
       localServerRoutes,
-      pairedMergeUnlockSlot,
       projectTerminals,
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
@@ -1781,7 +1771,6 @@ export function startOctantServer(
       },
       childCheckoutThreads,
       configuredDriverOptions,
-      hubActScopeSlot,
       providerRuntimeNetwork,
       resolveThreadStrict,
       resolveProjectStrict,
@@ -1860,7 +1849,6 @@ export function startOctantServer(
       connectorHistory,
       connectorAppNoteOff,
       gitObservationPort,
-      hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
       githubAdmittedHosts,
@@ -2143,7 +2131,6 @@ export function startOctantServer(
       workSessionRoutes,
       folderThreadWakeupPort,
       observeFolderThreadRuntime,
-      onFolderTurnCancelled,
       workCoordinatorService,
       folderThreadService,
       folderThreadMentions,
@@ -2195,7 +2182,6 @@ export function startOctantServer(
       providerRuntimeNetwork,
       threadSecretFacts,
       narrationForTurn,
-      hubActScopeSlot,
       hostSiblingThreadsSlot,
       checkoutThreadReads,
       transcriptionForTurn,
@@ -2207,7 +2193,6 @@ export function startOctantServer(
       codeProjectAccess,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
-      personDevices,
       conversationInputTransfer,
       codeBoardEventStore,
       personMemoryAccess,
@@ -2671,7 +2656,6 @@ export function startOctantServer(
             processPort,
             commands: workflowCommands,
             persistence,
-            personDevices,
             windowHoldsProject,
             readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
@@ -2706,7 +2690,6 @@ export function startOctantServer(
     } = wireZen({
       zenDeskSlot,
       connectorHistory,
-      hubActScopeSlot,
       hostSiblingThreadsSlot,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
@@ -2731,7 +2714,6 @@ export function startOctantServer(
       shellService,
       windowAuthorityStore,
       windowHoldsProject,
-      folderThreadProjection,
       folderTurnService,
       zenEventStore,
     });
@@ -2747,7 +2729,6 @@ export function startOctantServer(
       readWindowReach,
       threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
-      hubActScopeSlot,
       resolveThreadStrict,
       onWindowRevoked,
       browserCredentialUseService,
@@ -2981,7 +2962,6 @@ export function startOctantServer(
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,
       threadSecrets,
-      hubActScopeSlot,
       agentRunInteractions,
       browserToolApprovalService,
       extensionToolApprovalService,
@@ -4251,7 +4231,6 @@ export function startOctantServer(
       onSecretStoreLinkChange: () => commands.linkChanged(),
       browserUploadPermissions,
       browserDownloadPermissions,
-      browserAutomationService,
       checkoutThreadService,
       playbookService,
       projectService,
@@ -4281,8 +4260,6 @@ export function startOctantServer(
       hubPushHandoffSlot,
       webhookEventSourceSlot,
       webhookEndpointSlot,
-      pairedMergeUnlockSlot,
-      hubActScopeSlot,
       directPushSender,
       heldSecretValues,
       pushSenderService,
@@ -4299,13 +4276,10 @@ export function startOctantServer(
       hostMemoryGuard,
       languageServerApprovals,
       languageService,
-      nativeHarnessSessions,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
       serverAttachmentCleanup,
-      onFolderTurnCancelled,
       computerLinksHolder,
-      threadStandingAnswers,
       options,
       persistence,
       providerDataDirectory,
@@ -4327,11 +4301,8 @@ export function startOctantServer(
       folderTurnProjection,
       codeBoardEventStore,
       observeFolderThreadRuntime,
-      folderThreadServiceWithWorkflows,
       folderTurnService,
-      agentRunAdmission,
       agentRunOrchestration,
-      parentRunsAtFullAccess,
     });
     // The idle check of a restorable worktree cleanup: every kind of work the
     // host tracks for a thread, the same turns and child runs a move waits for.

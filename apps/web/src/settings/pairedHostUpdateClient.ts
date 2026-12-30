@@ -57,7 +57,6 @@ export function pairedHostUpdateClient(
     const host = snapshot();
     return (
       host !== undefined &&
-      host.through !== "hub" &&
       (host.state === "ready" || host.state === "incompatible") &&
       initial?.state === host.state &&
       session !== undefined &&

@@ -26,7 +26,7 @@ it exactly that one tool family, as that thread, and nothing wider.
   can ask, at a local window or a Full person-paired device (maintainer decision,
   2026-11-12; server policy admits a local window or Full person-paired device,
   journaling the device as actor, and refuses restricted, read-only,
-  hub-introduced, and agent-grant sessions): any other caller (a routine, an agent) is refused `not-local-window` and
+  unproved, and agent-grant sessions): any other caller (a routine, an agent) is refused `not-local-window` and
   **no terminal is started**, so a shell never
   looks as if it has what it lacks. A running shell cannot be given the variables,
   so the grant applies to a terminal session started with it on.
@@ -230,7 +230,7 @@ the app can point a CLI at `octant mcp`.
   own person (Full, not read-only), a Code thread's **Terminal** tool mounts
   the same terminal pane with **Let this terminal use the Browser…** and
   **Switch off**, backed by the host's live grant state and journaled under the
-  device actor. Restricted, read-only, hub-introduced, and agent-grant sessions
+  device actor. Restricted, read-only, unproved, and agent-grant sessions
   are offered no Terminal tool and are refused both `start-terminal` with
   `browserGrant: "on"` (`not-local-window`, before any terminal starts) and
   `revoke-terminal-browser-grant` (`403`).
@@ -337,7 +337,7 @@ approval card's wording and scope.
   terminal with a Browser grant, so a provider CLI they type there can drive
   that thread's Browser and nothing else. It is off by default, asked for per
   terminal, and honored only from the person, at a local window or a paired
-  device: a routine, an agent, or a restricted, read-only, or hub-introduced
+  device: a routine, an agent, or a restricted, read-only, or unproved
   device is refused and no terminal starts (maintainer decision, 2026-11-12;
   built for local windows and Full person-paired browsers, journaled under the
   calling actor). Only an active Code thread has

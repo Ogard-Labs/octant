@@ -443,6 +443,19 @@ describe("findBarrelOnlyModules", () => {
     expect(violations).toEqual([]);
   });
 
+  it("accepts a module an app loads only when needed", () => {
+    const violations = findBarrelOnlyModules([
+      barrel,
+      { path: "packages/domain/src/usedPolicy.ts", content: "export function admitThing() {}" },
+      {
+        path: "apps/web/src/thing.ts",
+        content: `const { admitThing } =\n  await import("@octant/domain/used-policy");\nadmitThing();`,
+      },
+    ]);
+
+    expect(violations).toEqual([]);
+  });
+
   it("does not let a test alone keep a barrel-only module alive", () => {
     const violations = findBarrelOnlyModules([
       barrel,

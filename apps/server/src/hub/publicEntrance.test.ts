@@ -6,8 +6,8 @@ import type { Duplex } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { PUSH_SENDER_ROUTES } from "../push/pushSenderRoutes";
 import { HUB_ADMINISTRATION_ROUTES } from "./hubAdministrationRoutes";
-import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
-import { HUB_OWNER_ROUTES } from "./hubOwnerRoutes";
+import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";
+import { THREAD_MOVE_REQUEST_ROUTES } from "./threadMoveRequestRoutes";
 import {
   PRIVATE_LISTENER_TEST_CERT,
   PRIVATE_LISTENER_TEST_KEY,
@@ -20,7 +20,6 @@ import {
   type PublicEntranceRole,
   type PublicRequest,
 } from "./publicEntrance";
-import type { PublicForwardEnvelope } from "@octant/contracts";
 
 const open: PublicEntrance[] = [];
 
@@ -33,7 +32,6 @@ async function boot(
     readonly role?: () => PublicEntranceRole;
     readonly handlers?: PublicEntranceHandlers;
     readonly requestsPerMinute?: number;
-    readonly forward?: Parameters<typeof startPublicEntrance>[0]["forward"];
   } = {},
 ): Promise<{ readonly base: string; readonly entrance: PublicEntrance }> {
   const entrance = await startPublicEntrance({
@@ -43,7 +41,6 @@ async function boot(
     ...(options.requestsPerMinute === undefined
       ? {}
       : { requestsPerMinute: options.requestsPerMinute }),
-    ...(options.forward === undefined ? {} : { forward: options.forward }),
   });
   open.push(entrance);
   return { base: `http://127.0.0.1:${entrance.port}`, entrance };
@@ -62,10 +59,14 @@ const PRIVATE_PATHS: ReadonlyArray<string> = [
   "/api/remote/devices",
   "/api/remote/devices/sign-out-others",
   "/api/desktop/listener",
+  "/api/computers/usage",
   "/api/hub/public/forward",
-  ...Object.values(HUB_LINK_ROUTES),
+  "/api/hub/roster",
+  "/api/hub/owner/challenge",
+  "/api/hub/peer/person-memory",
+  ...Object.values(PEER_THREADS_ROUTES),
+  ...Object.values(THREAD_MOVE_REQUEST_ROUTES),
   ...Object.values(HUB_ADMINISTRATION_ROUTES),
-  ...Object.values(HUB_OWNER_ROUTES),
   ...Object.values(PUSH_SENDER_ROUTES),
 ].map((path) => path.replace(/:[A-Za-z]+/g, "x"));
 
@@ -191,94 +192,11 @@ describe("the route table", () => {
 });
 
 describe("health", () => {
-  it("says only that it is there, and only on the acting hub", async () => {
+  it("says only that it is there", async () => {
     const { base } = await boot();
     const response = await fetch(`${base}/healthz`);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('{"ok":true}');
-  });
-
-  it("answers 503 on a member that cannot reach the acting hub", async () => {
-    const { base } = await boot({ role: () => "forward", forward: async () => undefined });
-    expect((await fetch(`${base}/healthz`)).status).toBe(503);
-  });
-
-  it("carries a member's request to the acting hub unchanged", async () => {
-    const forwarded: Array<{ method: string; path: string; query?: string; body: string }> = [];
-    const { base } = await boot({
-      role: () => "forward",
-      forward: async (envelope) => {
-        forwarded.push({
-          method: envelope.method,
-          path: envelope.path,
-          ...(envelope.query === undefined ? {} : { query: envelope.query }),
-          body: envelope.body,
-        });
-        return { status: 202, headers: { "content-type": "application/json" }, body: "e30" };
-      },
-    });
-    const response = await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?source=ci`, {
-      method: "POST",
-      body: '{"a":1}',
-    });
-    expect(response.status).toBe(202);
-    expect(await response.text()).toBe("{}");
-    expect(forwarded).toEqual([
-      {
-        method: "POST",
-        path: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
-        query: "source=ci",
-        body: Buffer.from('{"a":1}').toString("base64"),
-      },
-    ]);
-  });
-
-  it("says a query past its bound was left behind, so the acting hub can tell the run", async () => {
-    const sent: Array<PublicForwardEnvelope> = [];
-    const { base } = await boot({
-      role: () => "forward",
-      forward: async (envelope) => {
-        sent.push(envelope);
-        return { status: 202, headers: {}, body: "" };
-      },
-    });
-    const long = `q=${"x".repeat(4100)}`;
-    await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?${long}`, { method: "POST", body: "{}" });
-    expect(sent[0]?.query).toBeUndefined();
-    expect(sent[0]?.queryLeftOut).toBe(true);
-    let seen: PublicRequest | undefined;
-    const { entrance } = await boot({
-      handlers: {
-        webhook: async (request) => {
-          seen = request;
-          return { status: 202 };
-        },
-      },
-    });
-    const envelope = sent[0];
-    if (envelope === undefined) throw new Error("nothing forwarded");
-    await entrance.dispatchForwarded(envelope);
-    expect(seen?.query).toBe("");
-    expect(seen?.queryLeftOut).toBe(true);
-  });
-
-  it("a member's entrance binds no visitor link, since the live thread cannot follow it there", async () => {
-    const forwarded: string[] = [];
-    const { base } = await boot({
-      role: () => "forward",
-      forward: async (envelope) => {
-        forwarded.push(envelope.path);
-        return { status: 200, headers: {}, body: "" };
-      },
-    });
-    const link = "AAAAAAAAAAAAAAAAAAAAAA";
-    for (const [method, path] of [
-      ["POST", `/v/${link}/open`],
-      ["GET", `/v/${link}/stream`],
-    ] as const) {
-      expect((await fetch(`${base}${path}`, { method })).status).toBe(501);
-    }
-    expect(forwarded).toEqual([]);
   });
 });
 
@@ -402,19 +320,6 @@ describe("streaming answers", () => {
     expect(seen.aborted).toBe(false);
     leave.abort();
     await expect.poll(() => seen.aborted).toBe(true);
-  });
-
-  it("a stream request forwarded by a member is refused and its stream cancelled", async () => {
-    const { seen, handlers } = streamingHandlers();
-    const { entrance } = await boot({ handlers });
-    const reply = await entrance.dispatchForwarded({
-      method: "GET",
-      path: `/v/${LINK}/stream`,
-      headers: {},
-      body: "",
-    });
-    expect(reply.status).toBe(501);
-    expect(seen.cancelled).toBe(true);
   });
 });
 

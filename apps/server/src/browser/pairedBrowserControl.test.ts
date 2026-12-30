@@ -179,7 +179,7 @@ async function readNdjsonLines(
 }
 
 describe("PairedBrowserControlService", () => {
-  it("refuses hub-introduced devices and agent grants with remote-control-not-person before touching any page", async () => {
+  it("refuses unproved devices and agent grants with remote-control-not-person before touching any page", async () => {
     const f = makeFixture();
     try {
       expect(

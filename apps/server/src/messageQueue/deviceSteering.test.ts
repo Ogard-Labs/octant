@@ -51,7 +51,7 @@ describe("who may send a message into the running turn", () => {
   it.each([
     ["a device paired at Approve and steer", approveAndSteer],
     ["a Read only device", readOnly],
-    ["a device only the hub introduced, whatever its level", fromHub],
+    ["an unproved device, whatever its level", fromHub],
     ["the host's own scope, which a routine runs under", ROUTINE_HOST_SCOPE_ID],
     ["an id that is neither a live window nor a paired device", unknown],
   ])("leaves one from %s for the next turn", (_who, scopeId) => {

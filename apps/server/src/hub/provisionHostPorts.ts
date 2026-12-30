@@ -1,4 +1,4 @@
-// What this host does for each kind of hub offer, through the same services the
+// What this host does for each kind of setup offer, through the same services the
 // person's own window would use. A profile and an endpoint row are added
 // without a key, the row switched off. An update channel changes one setting.
 
@@ -31,7 +31,7 @@ export interface ProvisionHostDependencies {
   };
   readonly profiles: Pick<AgentProfileServiceApi, "execute">;
   readonly providers: Pick<ProviderServiceApi, "execute">;
-  /** The user-wide scope a profile offered by the hub joins: the host's own person. */
+  /** The user-wide scope an offered profile joins: the host's own person. */
   readonly userScopeRef: string;
   readonly uuid: () => string;
   readonly verifyUpdateSignature?: ProvisionHostPorts["verifyUpdateSignature"];

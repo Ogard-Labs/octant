@@ -1,5 +1,5 @@
-// Pure rules of push through the hub: how often one spoke may ask the hub to
-// send a notification on its behalf.
+// Pure rules of sending through a linked computer: how often one computer (the
+// spoke) may ask the sender (the hub) to send a notification on its behalf.
 
 export type PushRateDecision =
   | { readonly status: "allow"; readonly recent: ReadonlyArray<number> }

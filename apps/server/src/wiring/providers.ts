@@ -2,7 +2,6 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
-import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
 import { ChildWorktreeSourceService } from "../checkout/childWorktreeSourceService";
@@ -842,8 +841,6 @@ export type ProvidersDependencies = Pick<
     | "resolveThreadStrict"
     | "resolveHostStrict"
   > & {
-    /** The member's Act item for its hub, bound by the hub side after this is built. */
-    readonly hubActScopeSlot: HubActScopeSlot;
     readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
     /** A connector app's thread reads, bound once the Canvas routes are built. */
     readonly connectorAppReads: ConnectorAppReadsSlot;
@@ -857,7 +854,6 @@ export function wireProviders(deps: ProvidersDependencies) {
   const {
     readWindowReach,
     answeredElsewhere,
-    hubActScopeSlot,
     agentRunChildWorktree,
     capacityScheduler,
     agentRunProcessSupervisor,
@@ -1961,11 +1957,6 @@ export function wireProviders(deps: ProvidersDependencies) {
         uuid: randomUUID,
       }),
       toolGrants: extensionToolGrantStore,
-      hubActScope: hubActScopeSlot.current,
-      workspaceThreadProjectId: workspaceThreadProjectId({
-        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-        readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
-      }),
       answeredElsewhere,
     });
     const preparationProcess = new RepositoryTestProcessPort({

@@ -148,7 +148,7 @@ describe("changing an artifact's tags over the wire", () => {
     });
   });
 
-  it("hands a person-paired device's tag command as a host person while keeping hub-introduced devices remote", async () => {
+  it("hands a person-paired device's tag command as a host person while keeping unproved devices remote", async () => {
     const { handler, change } = route();
     const pairedDeviceId = "00000000-0000-4000-8000-00000000d001";
     const paired = post({ kind: "canvas-tag-add", canvasId, tag: "Launch" }, {}, tagUrl);

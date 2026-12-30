@@ -51,7 +51,7 @@ export interface ScriptedWorkflowToolSource {
 }
 
 export interface ScriptedWorkflowToolTurn {
-  /** A turn the host runs as itself: a routine run, the routine host scope, a hub peer's turn or a workflow step's turn. */
+  /** A turn the host runs as itself: a routine run, the routine host scope, a linked computer's turn or a workflow step's turn. */
   readonly hostRun: boolean;
   readonly caller: Omit<ScriptedWorkflowAgentCaller, "confirm">;
   readonly confirm?: (summary: string, signal?: AbortSignal) => Promise<PlatformToolConfirmOutcome>;

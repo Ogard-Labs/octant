@@ -166,7 +166,7 @@ function isRunningServiceBody(body: unknown): boolean {
 
 /**
  * The transport principal is authoritative. A local window or a device the
- * host's own person paired is `local-user`; a hub-introduced or restricted
+ * host's own person paired is `local-user`; an unproved or restricted
  * device stays `remote-client`, so the domain policy keeps a leftover Stop on
  * the host for those sessions.
  */

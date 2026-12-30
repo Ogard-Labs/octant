@@ -6,7 +6,7 @@ import type {
   RemoteAccessAdministrationBridge,
 } from "../shell/hostBridge";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { field, list, useHubEntranceAction, type HubRequest } from "./hubEntranceAction";
+import { field, useHubEntranceAction, type HubRequest } from "./hubEntranceAction";
 import HubDeviceRelaySection, { readRelay } from "./HubDeviceRelaySection";
 import {
   HubPublicEntranceSection,
@@ -23,8 +23,8 @@ import { readVisitors } from "./VisitorLinks";
  * The Public entrance section of Settings › Experimental: this computer's
  * one narrow door to the internet, and the visitor links, webhooks and device
  * relay behind it, which appear once the door is open. It reads the same
- * loopback hub status as the hub settings and loads as its own chunk with
- * those screens, since the main one has no room for them.
+ * loopback status as the linked computers' settings and loads as its own chunk
+ * with those screens, since the main one has no room for them.
  *
  * A window that cannot administer the entrance keeps the switch's row and
  * says why, so Settings search still lands on it.
@@ -32,7 +32,7 @@ import { readVisitors } from "./VisitorLinks";
 export interface PublicEntranceSettingsSectionProps {
   /** A Nightly client window: Octant sets the entrance up, so no bridge is given. */
   readonly managedInOctant?: boolean;
-  /** The loopback hub administration; absent in a paired browser. */
+  /** The loopback administration routes; absent in a paired browser. */
   readonly hub?: HubAdministrationBridge;
   /** Names this computer's paired devices for the relay's list. */
   readonly devices?: Pick<RemoteAccessAdministrationBridge, "getRemoteDeviceInventory">;
@@ -43,12 +43,6 @@ export interface PublicEntranceSettingsSectionProps {
 }
 
 interface EntranceStatus {
-  readonly local: boolean;
-  readonly hubOn: boolean;
-  readonly member: boolean;
-  readonly namedStandby: boolean;
-  readonly publicGranted: boolean;
-  readonly relayGranted: boolean;
   readonly entrance?: PublicEntranceView;
   /** Each lazy screen reads its own part of the status body. */
   readonly webhooks: unknown;
@@ -57,20 +51,9 @@ interface EntranceStatus {
 }
 
 function readEntranceStatus(body: unknown): EntranceStatus | undefined {
-  const hubOn = field(field(body, "hub"), "enabled");
-  const local = field(field(body, "publicEntrance"), "role") === "local";
-  if (!local && typeof hubOn !== "boolean") return undefined;
-  const spoke = field(body, "spoke");
-  const member = field(spoke, "membership") === "member";
-  const granted = list(field(field(spoke, "grant"), "items"));
+  if (typeof body !== "object" || body === null) return undefined;
   const entrance = readPublicEntrance(field(body, "publicEntrance"));
   return {
-    local,
-    hubOn: hubOn === true,
-    member,
-    namedStandby: member && field(spoke, "namedStandby") === true,
-    publicGranted: granted.includes("public"),
-    relayGranted: granted.includes("relay"),
     ...(entrance === undefined ? {} : { entrance }),
     webhooks: field(body, "webhooks"),
     relay: field(body, "relay"),
@@ -79,7 +62,7 @@ function readEntranceStatus(body: unknown): EntranceStatus | undefined {
 }
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
-const READ_FAILED = "Octant could not read the hub status.";
+const READ_FAILED = "Octant could not read the public entrance.";
 const NO_BRIDGE: HubRequest = async () => ({ status: 503, body: undefined });
 
 export default function PublicEntranceSettingsSection(props: PublicEntranceSettingsSectionProps) {
@@ -140,7 +123,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
   }, [inventory === undefined]);
 
   const change = async (
-    operation: "public" | "public-funnel" | "public-standby",
+    operation: "public" | "public-funnel",
     body: unknown,
     failure: string,
     success: string,
@@ -159,29 +142,21 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
       </SettingsSection>
     );
   }
-  const local = status?.local === true;
-  const shown = status !== undefined && (local || status.hubOn || status.member);
-  const entrance = shown ? status.entrance : undefined;
-  // What the entrance offers appears once it is open. An older hub that does
-  // not report the entrance keeps its services, having no switch to gate them.
-  const services = shown && (entrance === undefined ? !local : entrance.enabled);
-  const unavailable =
-    local && !entrance?.enabled
-      ? "Turn on Public entrance on this computer first."
-      : props.managedInOctant
-        ? "Managed in Octant. The public entrance is set up in the Octant app."
-        : !present
-          ? "Set this up in the Octant app or with octant public on the computer itself."
-          : status === undefined
-            ? "Octant could not read this computer's hub status."
-            : shown
-              ? "This computer has not reported it."
-              : "This computer does not report standalone access, so check its version and previous settings.";
+  const entrance = status?.entrance;
+  // What the entrance offers appears once it is open.
+  const services = entrance?.enabled === true;
+  const unavailable = props.managedInOctant
+    ? "Managed in Octant. The public entrance is set up in the Octant app."
+    : !present
+      ? "Set this up in the Octant app or with octant public on the computer itself."
+      : status === undefined
+        ? "Octant could not read this computer's public entrance."
+        : "This computer does not report its public entrance, so check its version.";
   // A link to a row that is not drawn (a service while the entrance is
   // closed, a choice this window cannot make) lands on the entrance's switch.
   const notDrawn = [
     ...(services ? [] : ["hub-visitor-links", "hub-webhook-endpoints", "hub-device-relay"]),
-    ...(entrance === undefined ? ["hub-public-funnel", "hub-public-standby"] : []),
+    ...(entrance === undefined ? ["hub-public-funnel"] : []),
   ];
   const focusedHere = notDrawn.includes(props.focusedSetting ?? "")
     ? "hub-public-entrance"
@@ -211,8 +186,6 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
         <HubPublicEntranceSection
           busy={action.busy}
           focusedSetting={focusedHere}
-          local={local}
-          namedStandby={status?.namedStandby === true}
           onEntrance={(on) =>
             void change(
               "public",
@@ -233,18 +206,6 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
               on ? "Funnel carries the public entrance on port 443." : "Funnel is off.",
             )
           }
-          onStandbyServe={(on) =>
-            void change(
-              "public-standby",
-              { enabled: on },
-              on
-                ? "Octant could not turn on serving while standing in."
-                : "Octant could not turn off serving while standing in.",
-              on
-                ? "Serve the public entrance is on. This computer answers visitor links and webhooks only while it stands in for the hub."
-                : "Serve the public entrance is off. While standing in, this computer's entrance forwards and serves nothing itself.",
-            )
-          }
           view={entrance}
         />
       )}
@@ -254,13 +215,10 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
       {loaded.error === undefined ? null : (
         <SettingsState kind="error">{loaded.error}</SettingsState>
       )}
-      {services && readVisitors(status.visitors) !== undefined ? (
+      {services && status !== undefined && readVisitors(status.visitors) !== undefined ? (
         <SettingAnchor focused={focused("hub-visitor-links")} settingId="hub-visitor-links">
           <HubVisitorLinksSection
             body={status.visitors}
-            hubOn={status.hubOn || local}
-            local={local}
-            member={status.member || local}
             onChanged={refresh}
             request={stableRequest}
             threadTitles={props.threadTitles ?? NO_NAMES}
@@ -268,31 +226,22 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
           />
         </SettingAnchor>
       ) : null}
-      {services && readWebhooks(status.webhooks) !== undefined ? (
+      {services && status !== undefined && readWebhooks(status.webhooks) !== undefined ? (
         <SettingAnchor focused={focused("hub-webhook-endpoints")} settingId="hub-webhook-endpoints">
           <HubWebhooksSection
             body={status.webhooks}
-            local={local}
-            member={status.member || local}
             onChanged={refresh}
-            publicGranted={local || status.publicGranted}
             request={stableRequest}
             {...clock}
           />
         </SettingAnchor>
       ) : null}
-      {services && readRelay(status.relay) !== undefined ? (
+      {services && status !== undefined && readRelay(status.relay) !== undefined ? (
         <SettingAnchor focused={focused("hub-device-relay")} settingId="hub-device-relay">
           <HubDeviceRelaySection
             body={status.relay}
             deviceNames={deviceNames}
-            hubOn={status.hubOn || local}
-            local={local}
-            member={status.member || local}
             onChanged={refresh}
-            relayGranted={
-              local ? readRelay(status.relay)?.hub?.enabled === true : status.relayGranted
-            }
             request={stableRequest}
           />
         </SettingAnchor>

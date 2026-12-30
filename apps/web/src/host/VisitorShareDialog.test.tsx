@@ -17,7 +17,6 @@ function statusWith(spoke: Record<string, unknown>) {
   return {
     status: 200,
     body: {
-      hub: { enabled: false },
       visitors: { hub: { enabled: false, grants: 0, streams: 0 }, spoke },
     },
   };
@@ -107,10 +106,10 @@ describe("VisitorShareDialog", () => {
     },
   };
 
-  it("shows a new link as a path to put the hub's public address in front of, and copies the path", async () => {
+  it("shows a new link as a path to put this computer's public address in front of, and copies the path", async () => {
     const user = userEvent.setup();
     renderDialog({
-      // The hub named no public address, so the host answers the path alone.
+      // No public address is known, so the host answers the path alone.
       "visitor-list": {
         status: 200,
         body: { visitors: { spoke: { links: [], published: true } } },
@@ -258,8 +257,8 @@ describe("VisitorShareDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("explains a computer that is not in a hub instead of offering a link", async () => {
-    renderDialog({ "visitor-list": { status: 200, body: { hub: { enabled: false } } } });
+  it("explains a computer that does not report visitor links instead of offering a link", async () => {
+    renderDialog({ "visitor-list": { status: 200, body: {} } });
     expect(
       await screen.findByText(
         "This computer is not set up for visitor links. Check Public entrance in Settings.",
@@ -278,7 +277,7 @@ describe("VisitorShareDialog while it stays open", () => {
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   const nothing = statusWith({ links: [], published: true });
 
-  it("reads only the visitor links each time, never the whole hub status", async () => {
+  it("reads only the visitor links each time, never the whole status", async () => {
     vi.useFakeTimers();
     const { calls } = renderDialog({ "visitor-list": nothing });
     await pass(0);

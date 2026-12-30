@@ -50,7 +50,7 @@ describe("native checks for pull requests", () => {
     ["apps/server/src/persistence/migrations.ts", ["host-owner"]],
     ["apps/server/src/persistence/storeBackup.ts", ["host-owner"]],
     ["apps/server/src/persistence/dataLifecycleErrors.ts", ["host-owner"]],
-    ["apps/server/src/hub/peerStateStore.ts", ["host-owner"]],
+    ["apps/server/src/hub/hubStateStore.ts", ["host-owner"]],
     ["apps/server/src/extensions/nodeExtensionProcessPort.ts", ["confinement", "launcher"]],
     ["apps/server/src/process/hostJsRuntime.ts", ["confinement", "launcher"]],
   ])("selects only affected native checks for %s", (path, jobs) => {

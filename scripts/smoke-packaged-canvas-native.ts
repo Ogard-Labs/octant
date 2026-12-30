@@ -190,6 +190,8 @@ async function seedPairedFixture(dataDirectory: string, projectId: string, signa
           deviceLabel: "Owned artifact acceptance client",
           origin,
           sourceClass: "lan-private",
+          // Below Full, so it is not the person: it reads links but may not export or revoke.
+          accessLevel: "approve-and-steer",
         });
         const shell = new ShellService({
           persistence,

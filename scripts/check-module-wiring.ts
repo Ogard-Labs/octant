@@ -511,14 +511,19 @@ export function extractExportedNames(content: string): ReadonlyArray<string> {
  * needs to read.
  */
 const NAMED_IMPORT_PATTERN = /(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'][^"']+["']/g;
+/** `const { name } = await import("…")`: the same evidence, for a module loaded only when needed. */
+const LAZY_IMPORT_PATTERN = /\{([^{}]*)\}\s*=\s*await\s+import\(/g;
 
 export function extractImportedNames(content: string): ReadonlySet<string> {
   const names = new Set<string>();
-  for (const match of content.matchAll(NAMED_IMPORT_PATTERN)) {
+  for (const match of [
+    ...content.matchAll(NAMED_IMPORT_PATTERN),
+    ...content.matchAll(LAZY_IMPORT_PATTERN),
+  ]) {
     for (const binding of (match[1] ?? "").split(",")) {
       const local = binding.trim().replace(/^type\s+/, "");
       if (local === "") continue;
-      const imported = local.split(/\s+as\s+/)[0]?.trim();
+      const imported = local.split(/\s+as\s+|\s*:\s*/)[0]?.trim();
       if (imported !== undefined && imported !== "") names.add(imported);
     }
   }
@@ -689,42 +694,23 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "Language services' diagnostics and definition reads, served by the host since 2026-10-26 ahead of the editor that calls them (docs/design/language-services.md, delivery plan slice 3). Remove once the Code editor shows diagnostics and jumps to definitions.",
   ],
   ...[
-    "/api/hub/join",
-    "/api/hub/leave",
+    "/api/hub",
     "/api/hub/roster",
     "/api/hub/status",
+    "/api/hub/usage",
     "/api/hub/standby",
-    "/api/hub/heartbeat",
-    "/api/hub/handback",
-    "/api/hub/wake-times",
     "/api/hub/wake-nudge",
     "/api/hub/wake-copy",
-    "/api/hub/push",
     "/api/hub/push-grant",
     "/api/hub/push-copy",
     "/api/hub/provision-offer",
-    "/api/hub/provision-mirror",
     "/api/hub/sign-in-request",
-    "/api/hub/sign-in-outcome",
-    "/api/hub/window-guest",
-    "/api/hub/usage",
-    "/api/hub/public/forward",
-    "/api/hub/public/forward-relay",
-    "/api/hub/public/sealing-key",
-    "/api/hub/public/webhook-endpoints",
-    "/api/hub/public/webhook-delivery",
-    "/api/hub/public/visitor-grants",
+    "/api/hub/guest",
     "/api/hub/public/visitor-fetch",
-    "/api/hub/public/webhook-handback",
-    "/api/hub/public/relay-devices",
-    "/api/hub/relay",
+    "/api/hub/public/webhook-delivery",
   ].map((endpoint): [string, string] => [
     endpoint,
-    "Member-to-member request that a hub, standby, or spoke signs and sends over the private listener from apps/server (hubService.ts, spokeLinkService.ts, failoverService.ts, wakeService.ts, spokeWakeService.ts, pushService.ts, spokePushService.ts, provisionService.ts, spokeProvisionService.ts, signInService.ts, spokeSignInService.ts, publicEntranceForwarding.ts, webhookLinks.ts, visitorLinks.ts, publicStandIn.ts, relayLinks.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-  ]),
-  ...["/api/hub/guest", "/api/hub/guest-roster"].map((endpoint): [string, string] => [
-    endpoint,
-    "Served to a guest's signed request from the phone app, which builds the path inside the guest client in packages/client-runtime (hubGuestClient.ts); no window script names it. Remove when the checker counts packages/client-runtime as a caller of a host route.",
+    "Refused since groups of computers ended (apps/server/src/hub/endedGroupRoutes.ts): an older computer or phone app that still thinks it is in one may ask. Remove once computers and phone apps from before 2027 are no longer served.",
   ]),
   ...[
     "/api/computers/threads",
@@ -735,7 +721,7 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/computers/threads/capabilities",
   ].map((endpoint): [string, string] => [
     endpoint,
-    "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
+    "A linked computer signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
   [
     "/api/computers/wake",
@@ -755,19 +741,11 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ],
   [
     "/api/computers/usage",
-    "Only apps/server/src/hub/hubService.ts signs and sends this request between computers. Clients read the local usage summary. Remove when this check counts server-to-server callers.",
+    "Only apps/server/src/hub/linkedComputerUsage.ts signs and sends this request between computers. Clients read the local usage summary. Remove when this check counts server-to-server callers.",
   ],
   [
     "/api/computers/pull-request",
     "Only the signed host client in apps/server/src/hub/sharedPullRequests.ts calls this private listener route. Windows use the computer link bridge. Remove when this check counts server-to-server callers.",
-  ],
-  [
-    "/api/hub/peer/credentials",
-    "The host that holds an API key signs and sends it here over the private listener from apps/server (ownerCredentialCopy.ts), which builds the path itself, against a ticket an owner device made on the receiving host; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-  ],
-  [
-    "/api/desktop/hub/members/held",
-    "Lists the members this host holds under Confirm new members. The window reads the same list from the hub status read (apps/web HubSettingsSection), because the desktop bridge's operation list (apps/desktop hubAdministrationControls.ts) does not name this route yet. Remove once the bridge forwards it.",
   ],
   [
     "/api/v1/shares",

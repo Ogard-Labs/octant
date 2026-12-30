@@ -1,5 +1,5 @@
-// One connection a paired device made through a device relay: a hub's public
-// entrance (decision H36) or the person's Octant Connect. The bytes are the
+// One connection a paired device made through a device relay: this computer's
+// public entrance or the person's Octant Connect. The bytes are the
 // device's own TLS to this listener, so they are opened here with the
 // listener's own certificate, never by the relay, and each request then goes
 // through the same remote boundary as one that arrived on the private address.
@@ -41,7 +41,7 @@ const REFUSED_PREFIXES = [
   "/api/remote/pairing-tickets",
   "/api/hub",
   "/api/desktop",
-  // Where the hub's relay is: a device learns it at home, never through the relay.
+  // Where the relay is: a device learns it at home, never through the relay.
   "/api/remote/relay-address",
 ] as const;
 /** Paths a relayed connection may read but never change. */
@@ -52,8 +52,8 @@ function underPrefix(path: string, prefix: string): boolean {
 }
 
 /**
- * Whether a relayed request is refused before routing: pairing, the hub's
- * member routes, the host's own administration, and any change to the device
+ * Whether a relayed request is refused before routing: pairing, the routes
+ * between computers, the host's own administration, and any change to the device
  * inventory or the pause. Reading the device list stays open, as for a device
  * on the private network.
  */

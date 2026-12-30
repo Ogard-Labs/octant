@@ -43,7 +43,6 @@ import {
   type ThreadSecretTurnFacts,
 } from "./threadSecrets";
 import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
-import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
@@ -316,8 +315,6 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** The network a chosen sandbox policy routes a terminal through. */
   readonly providerRuntimeNetwork?: ProviderRuntimeNetworkPort;
-  /** The member's Act item, which holds a hub-introduced device's queued checkout turns. */
-  readonly hubActScopeSlot: HubActScopeSlot;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
@@ -482,7 +479,6 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "codeRepository"
     | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
-    | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
     | "workCoordinatorProjection"
@@ -519,7 +515,6 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
   const {
     threadSecretFacts,
     resolveThreadStrict,
-    personDevices,
     conversationInputTransfer,
     agentRunPersistence,
     agentsManagedToolsFor,
@@ -956,7 +951,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         holdsThread: (thread) => serverWorkProjectOf(serverProjectStore, thread) !== undefined,
       },
     });
-    // Hosts composed after Work (delegation to another spoke) learn that a
+    // Hosts composed after Work (delegation to another computer) learn that a
     // person stopped a thread's turn through this, not through the service.
     const turnCancelledListeners = new Set<(threadId: ThreadId) => void>();
     const onFolderTurnCancelled = (listener: (threadId: ThreadId) => void): void => {
@@ -1221,7 +1216,6 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 expectedVersion: request.version,
                 resolution: reply,
               },
-              undefined,
               decodeEventActor({
                 kind: "agent",
                 actorId: randomUUID(),
@@ -1908,7 +1902,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               clock: () => new Date().toISOString(),
             });
         // Every running turn but an outside agent's reads this host's other
-        // Projects; hub members on other computers stay with person-started turns.
+        // Projects; linked computers stay with person-started turns.
         const workPersonTurn =
           input.routineRun === undefined &&
           !isRoutineHostScope(input.windowId) &&
@@ -3747,8 +3741,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     const folderThreadsToolsFor: FolderThreadsToolsFor = (caller) => {
       const { thread, windowId, reader } = caller;
       // The other open folder threads of this Project (and on person-started turns,
-      // every open folder and checkout thread this window can reach plus connected hub
-      // members), to read and to message: a folder turn carries the messages its
+      // every open folder and checkout thread this window can reach plus linked
+      // computers), to read and to message: a folder turn carries the messages its
       // siblings left it.
       const fallbackWorkSource = folderSiblingThreadSource(
         {
@@ -3992,7 +3986,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
         isPairedDevice: isPairedDeviceScope,
         // Only a device the person paired has a level; the queue holds one
-        // below Full to its catalogue and a hub-introduced one to the hub's.
+        // below Full to its catalogue and an unproved one to its own.
         deviceAccessLevel: (windowId) =>
           readDeviceApprovedByPerson(persistence.connection, String(windowId))
             ? readDeviceAccessLevel(persistence.connection, String(windowId))
@@ -4016,10 +4010,6 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         projectType: (projectId) => persistence.readProject(projectId)?.type,
         hasActiveCheckoutProject: (projectId) =>
           codeProjectAccess.hasActiveCheckoutProject(projectId),
-        // The hub's Act item holds only a device that is not the person's; a
-        // device the person paired below Full is held to its level instead.
-        isPersonDevice: personDevices.isPersonDevice,
-        hubActScope: deps.hubActScopeSlot.current,
       }),
       effectiveCheckoutThread: (windowId, thread) =>
         codeSessionAuthority.effectiveThread(windowId, thread),
@@ -4622,14 +4612,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         await threadMessageQueue.awaitIdle();
       }),
     );
-    const closeSecretCards = closeSecretCardsOnMessage({
-      service: threadSecretFacts.service,
-      threadProjectId: workspaceThreadProjectId({
-        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-        readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
-      }),
-      hubActScope: deps.hubActScopeSlot.current,
-    });
+    const closeSecretCards = closeSecretCardsOnMessage(threadSecretFacts.service);
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,

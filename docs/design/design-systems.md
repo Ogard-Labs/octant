@@ -133,7 +133,7 @@ this sense too.
   left as made. Switching to none leaves brand designs their brand. The switch
   shows in history, so switching back undoes it. Both routes answer a paired
   device as they do a local window (maintainer decision, 2026-11-12; the
-  server refuses hub-introduced devices). A browser the host's own person paired
+  server refuses unproved devices). A browser the host's own person paired
   offers the switch on a Canvas; any other paired browser does not.
 - **Design Studio components.** The Canvas listing of the Project's design
   systems carries the primary system's `components` catalog. Design Studio

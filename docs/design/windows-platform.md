@@ -312,7 +312,7 @@ authenticated native pipe. `octant server start|stop|restart|status|enable|
 disable|logs|run` and `octant web [--no-open]` run there; `web` attaches to a
 running host only and sends the bridge secret only to the address the native
 host-info projection names for the owner the pipe authenticated. Every other
-command, `--pair`, the headless `install|upgrade|uninstall` and the hub role
+command, `--pair`, and the headless `install|upgrade|uninstall`
 refuse by name on Windows.
 
 - **Browser.** A launch link opens through
@@ -543,8 +543,8 @@ native-held profile boundary through the existing private-listener signing port.
 Only its fixed host-id and private-key files are admitted; the native operation
 revalidates current filesystem authority on every read/create, independent of
 JavaScript path facts. The public signer still exposes only SPKI, fingerprint
-and signatures; profile/control UUID, desktop HMAC identity and roster/TLS keys
-remain distinct. See [boot-key storage](hub-and-spokes.md#the-hub-is-a-server-first) for the
+and signatures; profile/control UUID, desktop HMAC identity and TLS keys
+remain distinct. See [boot-key storage](hub-and-spokes.md#a-computer-serves-without-a-window) for the
 owner, format, creation and refusal rules. The existing remote/member and push
 consumers carry a host-internal storage dependency; absence refuses on Windows.
 The dependent listener TLS store carries its own closed native dependency for
@@ -557,20 +557,13 @@ checked before use. Renewal and restart preserve the SPKI pin; unsafe keys or
 certificate entries refuse without ordinary-file fallback or silent key rotation.
 Explicit listener key transitions refuse on this native store, because their
 staged key and key replacement use ordinary owner-only files.
-The dependent roster signer admits only its fixed `hub/roster-signing-key.pem`
-through a separate closed native operation on the same profile boundary.
-Exclusive creation preserves the existing P-256 key across restart or competing
-first-use. Unsafe, malformed and wrong-curve keys refuse without replacement or
-permission repair. Public SPKI and SHA-256/P1363 signatures retain their format;
-private transfer buffers are erased after import. Windows without this internal
-storage dependency refuses before ordinary-file access.
-The three existing hub, delegation and Tailscale-certificate authority records
+The computer-link, delegation and Tailscale-certificate authority records
 use closed native profile storage with bounded chunk sessions and their existing
 domain schemas and retention rules. Only the active claimed owner in the same
 native environment/profile/current PID-birth may commit a flushed private atomic
 replacement. Stable read snapshots do not block newer authority commits; corrupt
 or unsafe records refuse instead of becoming empty state. Detail and ownership:
-[boot-key and authority storage](hub-and-spokes.md#the-hub-is-a-server-first).
+[boot-key and authority storage](hub-and-spokes.md#a-computer-serves-without-a-window).
 These individual storage prerequisites alone do not admit Windows startup,
 encryption warnings, service integration or execution confinement. The Windows
 foreground entry composes their actual native owner and profile with the journal,
@@ -580,7 +573,7 @@ actual ready, authority-refusal, verified-backup and joined-shutdown proof for b
 profiles. Executable providers/extensions and Work/Code remain unavailable;
 desktop/Nightly bootstrap and service/encryption integration retain separate gates.
 The owning rules and local-owner trust limits are in
-[foreground storage and lifecycle](hub-and-spokes.md#the-hub-is-a-server-first).
+[foreground storage and lifecycle](hub-and-spokes.md#a-computer-serves-without-a-window).
 
 Packaged stable Windows desktop resolves that native profile without claiming
 the child server's owner. Its physical profile UUID supplies the runtime host
@@ -654,7 +647,7 @@ operation lifetime. Missing helper configuration stays recovery-only. macOS
 behavior and the existing Linux recovery-only path are unchanged.
 
 These credential building blocks remain distinct from native ownership/profile
-paths and server/member/roster P-256 identity. A missing trusted helper leaves
+paths and server/member P-256 identity. A missing trusted helper leaves
 the credential store unavailable. Native CI exercises synthetic targets on an
 ephemeral Windows runner. Complete foreground boot and lifecycle composition,
 owner-presence unlock and Windows app packaging remain separate work.

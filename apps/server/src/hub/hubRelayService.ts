@@ -1,10 +1,9 @@
-// The device relay on the acting hub (decision H36). A device opens a
-// WebSocket on the public entrance, signs the hub's challenge with the device
-// key it paired with, and names one host. The hub admits it only when that
-// host listed the key's fingerprint, then opens a tunnel to the host over the
-// pinned private transport and carries the bytes both ways. The bytes are the
-// device's own TLS to the host's listener: the hub reads none of them and
-// learns only which device reached which host, when, and how much.
+// The device relay at this computer's public entrance. A device opens a
+// WebSocket there, signs the challenge with the device key it paired with, and
+// names this computer. It is admitted only when the person let that key through,
+// and its tunnel then carries the bytes both ways. The bytes are the device's
+// own TLS to this computer's listener: this half reads none of them and learns
+// only which device connected, when, and how much.
 
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
@@ -28,7 +27,6 @@ import { relayUrlForPublicOrigin } from "@octant/domain";
 import { Schema } from "effect";
 import {
   WebSocketEndpoint,
-  acceptWebSocketUpgrade,
   isWebSocketKey,
   webSocketAcceptFor,
   type WebSocketLivenessOptions,
@@ -60,28 +58,16 @@ export interface RelayTunnelEnd {
 
 export interface HubRelayServiceOptions {
   readonly state: HubStatePort;
-  /** Whether this host serves the entrance as the acting hub. */
+  /** Whether this computer serves its public entrance now. */
   readonly serving: () => boolean;
-  /**
-   * Whether this host is a standby standing in whose own person chose to serve
-   * the entrance; that choice covers the device relay, whatever its own switch says.
-   */
-  readonly standingIn?: () => boolean;
   readonly hubMemberId: () => string;
-  /**
-   * The member ids of the roster this host serves from. A host the roster no
-   * longer lists keeps no relay: its device keys are forgotten (judged only
-   * while this host serves as hub) and its open tunnels end, since it can no
-   * longer withdraw them itself.
-   */
-  readonly members?: () => ReadonlyArray<string> | undefined;
-  /** Opens the tunnel on the host; undefined when it cannot be reached or refused it. */
+  /** Opens the tunnel; undefined when it was refused. */
   readonly openTunnel: (
     targetMemberId: string,
     deviceFingerprint: string,
   ) => Promise<RelayTunnelEnd | undefined>;
   readonly record: (change: HubMembershipChangedPayload) => void;
-  /** Where devices open this hub's relay, while it knows; named to each host in its answer. */
+  /** Where devices open this relay, while it is known. */
   readonly address?: () => RelayAddress | undefined;
   readonly maxTunnels?: number;
   readonly admissionTimeoutMs?: number;
@@ -107,8 +93,8 @@ function refuseUpgrade(socket: Duplex, status: string): void {
 }
 
 /**
- * The relay address this host hands its spokes while it serves as the hub:
- * `/relay/v1` behind its public origin. Undefined while the relay switch is
+ * Where this computer's paired devices open its relay: `/relay/v1` behind its
+ * public origin. Undefined while the relay switch is
  * off or that origin is not known.
  */
 export function hubRelayAddress(
@@ -150,41 +136,21 @@ export class HubRelayService {
   ): { readonly status: "changed"; readonly enabled: boolean } {
     this.#save({ ...this.#load(), enabled });
     this.#options.record({ change: "relay-switch-changed", actingPrincipal: principal });
-    if (!enabled && !this.#enabled()) this.closeAll();
+    if (!enabled) this.closeAll();
     return { status: "changed", enabled };
   }
 
-  /** Ends every relay at once: the switch went off, stand-in froze, or remote access paused. */
+  /** Ends every relay at once: the switch went off, or remote access paused. */
   closeAll(): void {
     for (const open of this.#open.values()) open.end(1001, "relay closed");
   }
 
-  /** Drops every host's device keys and ends open tunnels: this host is no longer the hub or a named standby. */
-  forgetCopies(): void {
-    const held = this.#load();
-    if (held.hosts.length > 0) this.#save({ ...held, hosts: [] });
-    this.closeAll();
-  }
-
   /**
-   * Ends what should no longer carry: everything when the switch is off or
-   * this host stopped acting as hub, and each tunnel whose device key its
-   * host has withdrawn. Withdrawing permission ends a tunnel already open,
+   * Ends what should no longer carry: everything when the switch or the
+   * entrance is off, and each tunnel whose device key was withdrawn. Withdrawing permission ends a tunnel already open,
    * not only the next one.
    */
   sweep(): void {
-    // A host the roster dropped is forgotten even while the relay is off, so
-    // turning it back on never finds its keys. Only the acting host's roster
-    // decides that: a former hub that joined another hub reads that hub's
-    // roster, which does not list its own hosts, and their publishers would
-    // not send keys again once its role is back.
-    const listed = this.#options.serving() ? this.#options.members?.() : undefined;
-    if (listed !== undefined) {
-      const members = new Set(listed);
-      const held = this.#load();
-      const kept = held.hosts.filter((host) => members.has(String(host.memberId)));
-      if (kept.length !== held.hosts.length) this.#save({ ...held, hosts: kept });
-    }
     if (!this.#enabled() || !this.#options.serving()) {
       this.closeAll();
       return;
@@ -200,9 +166,8 @@ export class HubRelayService {
   }
 
   /**
-   * Replaces the device keys one host lets through; an empty list withdraws
-   * them. Each host sends its list again every ten minutes, so a lost one
-   * recovers; a list the hub already holds is neither saved nor journaled.
+   * Replaces the device keys the person lets through; an empty list withdraws
+   * them. A list already held is neither saved nor journaled.
    */
   receiveDevices(memberId: string, update: HubRelayDevicesUpdate): HubRelayDevicesReceipt {
     const held = this.#load();
@@ -234,47 +199,17 @@ export class HubRelayService {
     };
   }
 
-  /** The entrance's relay route; absent while the switch is off or this host is not the acting hub. */
+  /** The entrance's relay route; absent while the switch or the entrance is off. */
   handler(): ((request: IncomingMessage, socket: Duplex, head: Buffer) => void) | undefined {
     if (!this.#enabled() || !this.#options.serving()) return undefined;
     return (request, socket, head) => this.#upgrade(request, socket, head);
   }
 
-  /**
-   * Accepts a relay WebSocket forwarded by another member's public entrance.
-   * Enforces the same relay switch, serving role, tunnel cap, challenge
-   * admission, and revocation teardown as a direct `/relay/v1` upgrade.
-   */
-  acceptForwardedUpgrade():
-    | { readonly status: "accepted"; readonly response: Response }
-    | { readonly status: "refused"; readonly kind: "relay-off" | "busy" } {
-    if (!this.#enabled() || !this.#options.serving()) {
-      return { status: "refused", kind: "relay-off" };
-    }
-    const maxTunnels = this.#options.maxTunnels ?? PUBLIC_ENTRANCE_MAX_RELAY_TUNNELS;
-    if (this.#tunnels >= maxTunnels || this.#open.size >= maxTunnels) {
-      return { status: "refused", kind: "busy" };
-    }
-    return {
-      status: "accepted",
-      response: acceptWebSocketUpgrade(
-        {
-          protocol: undefined,
-          open: (peer) => this.#attachPeer(peer, maxTunnels),
-          cancel: () => undefined,
-        },
-        { "cache-control": "no-store" },
-      ),
-    };
-  }
-
   #enabled(): boolean {
-    return this.#load().enabled || this.#options.standingIn?.() === true;
+    return this.#load().enabled;
   }
 
   #listed(targetMemberId: string, fingerprint: string): boolean {
-    const members = this.#options.members?.();
-    if (members !== undefined && !members.includes(targetMemberId)) return false;
     return this.#load().hosts.some(
       (host) => String(host.memberId) === targetMemberId && host.fingerprints.includes(fingerprint),
     );

@@ -545,7 +545,7 @@ flowchart LR
   apply one event at a time. A flush runs 100 ms after the first pending
   event, right after any commit that finds the oldest pending event 200 ms
   old, on the tick after a turn ends in any mode, before every read of a
-  batched table (thread and Code search, Code project reports, a hub visitor's
+  batched table (thread and Code search, Code project reports, a visitor's
   Code read), before a purge, a fresh status and a verified backup, and before
   the store closes. A status, host diagnostics and a backup go ahead when that
   flush fails: the status shows the lag as `pendingDerivedViews`, and the next
@@ -773,7 +773,7 @@ flowchart LR
   and a device the host's own person paired at Full take a bundle alike
   (maintainer decision, 2026-11-12): both routes are in the remote forward
   list, the bundle's hand-over journal record names the device that asked, and
-  a restricted or hub-introduced device, a device below Full and an agent grant
+  a restricted or unproved device, a device below Full and an agent grant
   are refused by the route itself, with no action in the product catalogue. The
   diagnostics export (`/api/diagnostics/export`) and the journal growth read
   are admitted the same way, and the export's receipt names the device. The

@@ -35,7 +35,7 @@ person confirms it.
   `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
   loads host-owner custom debug adapters from `CheckoutSettings.codeToolchains`,
   configured in **Settings › Editor & terminal** from a local window only
-  (paired devices, hub-introduced devices, and agent sessions receive 403).
+  (paired devices, unproved devices, and agent sessions receive 403).
 - **Declaration.** Each preset or custom adapter carries an
   `ExtensionDebugAdapterDeclaration` (`{ runtimes, launchArguments, importTypes, debugPorts, childSessions?, childAnnouncement?, attach? }`).
   Unknown fields are refused on decode.

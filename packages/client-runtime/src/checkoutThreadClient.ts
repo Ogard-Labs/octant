@@ -136,7 +136,6 @@ import {
   ThreadWithCheckout,
   CodeToolchainInventory,
   decodeHostAnswer,
-  OWNER_UNLOCK_HEADER,
   CheckoutTranscriptSearch,
   APPROVAL_ANSWERS_READ,
 } from "@octant/contracts";
@@ -162,11 +161,6 @@ import { CodeBranchesToPushView } from "@octant/contracts/code-branches-to-push"
 import { bindFetchPort } from "./bindFetchPort";
 import { ListReader } from "./listReader";
 import { iterateNdjsonLines } from "./ndjsonStream";
-import {
-  sendWithOwnerUnlock,
-  type OwnerMergeUnlock,
-  type OwnerUnlockNotGiven,
-} from "./ownerMergeUnlock";
 
 /** The attachment route, addressed by thread and attachment. */
 function attachmentUrl(baseUrl: string, threadId: string, attachmentId: string): URL {
@@ -184,11 +178,6 @@ export interface CheckoutThreadClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
   readonly windowCapability: string;
-  /**
-   * How a paired client gives the owner unlock its host may ask a merge for.
-   * Absent in a desktop window, whose own click needs none.
-   */
-  readonly ownerMergeUnlock?: OwnerMergeUnlock;
   /**
    * How thread events are followed. `"poll"` asks the host not to wait for
    * the next change (`wait=0`), for a window that reaches its host through a
@@ -354,11 +343,11 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   ): Promise<CodeProjectPullRequestDetailView>;
   mergeProjectPullRequest?(
     command: CodeProjectPullRequestMergeCommand,
-  ): Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
+  ): Promise<CodeProjectPullRequestMergeOutcome>;
   /** Merge a whole stack in one step, from the bottom; the person has confirmed each head. */
   mergeProjectPullRequestStack?(
     command: CodeProjectPullRequestStackMergeCommand,
-  ): Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  ): Promise<CodeProjectPullRequestStackMergeOutcome>;
   /** Rebase a whole stack onto its base and push every layer under a lease; the person confirmed each head. */
   rebaseProjectPullRequestStack?(
     command: CodeProjectPullRequestStackRebaseCommand,
@@ -377,7 +366,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   ): Promise<CodeProjectPullRequestSwitchesView>;
   setProjectPullRequestMergeWhenReady?(
     command: CodeProjectPullRequestMergeWhenReadyCommand,
-  ): Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ): Promise<CodeProjectPullRequestSwitchOutcome>;
   setProjectPullRequestAutoFix?(
     command: CodeProjectPullRequestAutoFixCommand,
   ): Promise<CodeProjectPullRequestSwitchOutcome>;
@@ -598,32 +587,13 @@ export function createCheckoutThreadClient(
     if (plain.ok) hostReadsApprovalAnswers = false;
     return plain;
   };
-  /** A merge route: sent once, and again with an owner unlock when the host asks for one. */
-  const mergeRequest = <T extends { readonly status: string }>(
-    path: string,
-    body: string,
-    decode: (value: unknown) => T,
-  ) =>
-    sendWithOwnerUnlock({
-      path,
-      body,
-      unlock: options.ownerMergeUnlock,
-      send: (proof) =>
-        request(
-          fetch,
-          new URL(path, options.baseUrl).toString(),
-          {
-            method: "POST",
-            headers: {
-              ...headers,
-              "content-type": "application/json",
-              ...(proof === undefined ? {} : { [OWNER_UNLOCK_HEADER]: proof }),
-            },
-            body,
-          },
-          decode,
-        ),
-    });
+  const mergeRequest = <T>(path: string, body: string, decode: (value: unknown) => T) =>
+    request(
+      fetch,
+      new URL(path, options.baseUrl).toString(),
+      { method: "POST", headers: { ...headers, "content-type": "application/json" }, body },
+      decode,
+    );
   return {
     ...createProjectHookClient(options),
     ...(options.threadEvents === "poll" ? { threadEvents: "poll" as const } : {}),

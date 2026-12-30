@@ -414,7 +414,7 @@ describe("ServerBrowserAuthorityResolver", () => {
     expect(resolver.resolve(threadId as any, "work")).toBeUndefined();
   });
 
-  it("admits a live person-paired device with no stored desktop workspace while refusing hub-introduced and revoked devices", () => {
+  it("admits a live person-paired device with no stored desktop workspace while refusing unproved and revoked devices", () => {
     const personPairedDeviceId = decodeWindowId("90000000-0000-4000-8000-000000000001");
     const hubIntroducedDeviceId = decodeWindowId("90000000-0000-4000-8000-000000000002");
     const revokedDeviceId = decodeWindowId("90000000-0000-4000-8000-000000000003");
@@ -464,7 +464,7 @@ describe("ServerBrowserAuthorityResolver", () => {
     // Still fails closed when the thread's authority itself does not resolve.
     expect(resolver.canAccessWindow(personPairedDeviceId, threadId as any, "work")).toBe(false);
 
-    // Hub-introduced and revoked devices remain refused when they hold no desktop workspace.
+    // Unproved and revoked devices remain refused when they hold no desktop workspace.
     expect(resolver.canAccessWindow(hubIntroducedDeviceId, threadId as any, "code")).toBe(false);
     expect(resolver.canAccessWindow(revokedDeviceId, threadId as any, "code")).toBe(false);
   });

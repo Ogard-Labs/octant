@@ -153,7 +153,7 @@ function pairingClient(outcome: "approved" | "denied"): RemotePairingClient {
 }
 
 describe("Connect to reply pairing handoff", () => {
-  it("replaces the hub-introduced record with a direct pairing and reopens the session on approval", async () => {
+  it("replaces the unproved record with a direct pairing and reopens the session on approval", async () => {
     const user = userEvent.setup();
     const { stack, createdBridges } = await introducedStack();
     const bridge = desktopBridge();

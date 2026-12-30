@@ -59,8 +59,8 @@ export interface ThreadMessageQueueServiceOptions {
   readonly questions?: Pick<LiveTurnRegistry, "question" | "closeQuestion" | "forgetQuestions">;
   readonly clock?: () => string;
   /**
-   * Whether a scope is a device the host's own person did not pair: one the
-   * hub's roster introduced, or an unproved pairing. Such a device queues a
+   * Whether a scope is a device the host's own person did not pair: an
+   * unproved pairing. Such a device queues a
    * message and edits or removes its own; pausing, resuming and reordering
    * the queue, and another's message, stay with the host's own person, at a
    * window here or on a device they paired (maintainer decision, 2026-11-13).

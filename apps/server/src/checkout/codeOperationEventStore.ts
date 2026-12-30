@@ -2681,7 +2681,7 @@ export class CodeOperationEventStore {
   }
 }
 
-/** Who can have pressed Stop: a person at this host, at a device or in a hub. */
+/** Who can have pressed Stop: a person at this host, or at a device of theirs. */
 const PERSON_ACTORS: ReadonlySet<EventEnvelope["actor"]["kind"]> = new Set([
   "local-user",
   "remote-device",

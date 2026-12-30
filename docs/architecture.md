@@ -166,7 +166,7 @@ The codebase rests on a small set of invariants that every package obeys:
   until restored. A turn result and its checks are evidence for review.
   The optional Board reads this same state for Work and Code. Historical
   completion marks remain reversible. See [Thread lifecycle](design/thread-lifecycle.md#thread-hierarchy-finish-receipts-and-done).
-- [Remote clients and owner devices](design/remote-client-authority.md#remote-clients-and-owner-devices).
+- [Remote clients and the host's person](design/remote-client-authority.md#remote-clients-and-the-hosts-person).
 - [Paired Browser control](design/browser-agent-tool.md#paired-browser-control).
 - **Privacy is about third parties.** Preserve local-first and
   privacy-preserving defaults. Add telemetry, external calls, credential
@@ -676,10 +676,10 @@ access levels (`Full`, `Approve and steer`, `Read only`).
 - **Independent computers.** The person's directly paired clients may use
   several computers at once. Each computer keeps its own identity, data,
   providers and permissions. The person reviews an additional link for work
-  between two hosts. Either direction works without a hub, shared account,
-  relay or third computer. A prior group membership grants no thread
-  access. Pair directly to add a computer. Existing groups can wind down
-  without another election, invitation or promotion. Direct decisions alone
+  between two hosts. Either direction works without a shared account,
+  relay or third computer. Pair directly to add a computer. A computer that was in a
+  group when it is updated [ends it by itself](design/hub-and-spokes.md#an-earlier-group-of-computers-ends)
+  and withdraws the devices only the group introduced. Direct decisions alone
   control discovery, worker launches,
   messages, follow-up reads and moves. Old journal references remain valid
   for the same computer after approval. Existing service configurations
@@ -730,8 +730,8 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   rest of what it keeps. It cannot accept, pair, approve or open a computer. Without
   it Octant has no account and everything works as before. See [Octant
   Connect](design/octant-connect.md).
-- **Retired multi-member complexity.** Multi-member hub delegation,
-  cross-member thread moving, visitor-link comment posting into threads
+- **Retired multi-member complexity.** Groups of computers led by a hub, delegation
+  between members, cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login
   Mac daemons, and enterprise org-SSO relays for child CLIs are retired.
 
@@ -757,7 +757,7 @@ Owning topic specifications:
 - [Secret guard](design/secret-guard.md#secret-guard)
 - [Octant Shield](design/shield.md#octant-shield-1)
 - [Agent access from other machines](design/agent-access.md)
-- [Hub and spokes](design/hub-and-spokes.md)
+- [Linked computers](design/hub-and-spokes.md)
 
 ### Credential brokers and stores
 
@@ -925,9 +925,9 @@ require an approved design change to revisit:
   same way (maintainer decision, 2026-12-28; not built yet).
 - Apple physical devices and App Store Connect upload, submission, and release
   (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
-- Multi-member hub delegation, cross-member thread moving, visitor-link comment
-  posting into threads, roster trust migration, boot-without-login Mac daemons,
-  and enterprise org-SSO relays for child CLIs (retired 2026-12-11).
+- Groups of computers led by a hub, delegation between members, cross-member thread
+  moving, visitor-link comment posting into threads, boot-without-login Mac daemons,
+  and enterprise org-SSO relays for child CLIs (retired December 2026).
 - Mobile host administration screens (packages, providers/keys, replica rings,
   Shield routing, listener controls) and remote endpoints for intentionally
   host-local actions (external editor, Browser profile pages, worktree setup,

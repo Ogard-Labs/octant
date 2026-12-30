@@ -1,5 +1,4 @@
 import "./project-pull-request-stack.css";
-import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import {
   MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE,
   type CodeProjectPullRequestDetailView,
@@ -59,7 +58,7 @@ export interface ProjectPullRequestStackProps {
           readonly layers: ReadonlyArray<ReviewedStackLayer>;
           readonly destination: string;
         },
-      ) => Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>)
+      ) => Promise<CodeProjectPullRequestStackMergeOutcome>)
     | undefined;
   /**
    * Absent where the host rebases no stack. Rebasing moves every layer onto

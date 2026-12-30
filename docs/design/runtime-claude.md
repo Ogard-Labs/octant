@@ -103,8 +103,7 @@ request, 2026-11-12).
 The limit is a host setting (`stalledTurnLimitMinutes`, `null` for Off),
 journaled with the other shell settings and changed at a local window or a
 device the host's own person paired, through `/api/shell/settings`, journaled
-as the device (maintainer decisions, 2026-11-12 and 2026-11-13; built). A
-device the hub introduced, and a restricted one, cannot change it.
+as the device (maintainer decisions, 2026-11-12 and 2026-11-13; built). An unproved device, and a restricted one, cannot change it.
 Chat, Work and Code read it when a turn starts: a change applies from the
 next turn, and a running turn keeps the limit it started with. Outside Strict,
 reaching the limit does not cut the turn off: the host journals

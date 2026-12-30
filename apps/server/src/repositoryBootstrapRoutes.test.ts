@@ -122,7 +122,7 @@ function makeDeviceRequest(
 }
 
 describe("repository bootstrap routes authorization", () => {
-  it("refuses hub-introduced devices without host-person standing and refuses agent grants on every route", async () => {
+  it("refuses unproved devices without host-person standing and refuses agent grants on every route", async () => {
     const { handle } = setup();
     const allPaths = [
       ...REPOSITORY_BOOTSTRAP_SOURCE_PATHS,

@@ -2,7 +2,7 @@ import { ProviderApprovalCall } from "@octant/contracts";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
-import { completeOwnerAction, providerApprovalCall } from "./providerApprovalCall";
+import { providerApprovalCall } from "./providerApprovalCall";
 
 describe("the pending call a reviewer judges", () => {
   it("keeps only the fields a reviewer judges and redacts credentials in them", () => {
@@ -46,7 +46,7 @@ describe("the pending call a reviewer judges", () => {
     expect(call?.input?.length).toBe(8_192);
   });
 
-  it("redacts broker-issued and held secrets in judged arguments and omits ownerAction when they appear", () => {
+  it("redacts broker-issued and held secrets in judged arguments", () => {
     const issued = `approval-issued-${"m".repeat(12)}`;
     const held = `approval-held-${"n".repeat(12)}`;
     noteIssuedSecret(issued);
@@ -54,19 +54,11 @@ describe("the pending call a reviewer judges", () => {
     try {
       const call = providerApprovalCall({
         tool: "Bash",
-        ownerShell: true,
         workingDirectory: `/Users/dev/${held}`,
         arguments: { command: `curl https://example.com/${issued}` },
       });
       expect(call?.input).not.toContain(issued);
       expect(call?.workingDirectory).not.toContain(held);
-      expect(call?.ownerAction).toBeUndefined();
-      expect(
-        completeOwnerAction({
-          tool: "Write",
-          arguments: { file_path: "/tmp/a.txt", content: `value=${held}` },
-        }),
-      ).toBeUndefined();
     } finally {
       release();
     }

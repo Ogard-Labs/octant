@@ -1,13 +1,18 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeAuditActingPrincipal } from "./auditEvents";
 import {
+  HubGrant,
+  SignedHubRoster,
   decodeHubAndSpokesPrincipal,
-  decodeHubGrant,
-  decodeNewMemberConfirmation,
   decodePeerGrant,
-  decodeSignedHubRoster,
-  encodeSignedHubRoster,
 } from "./hubAndSpokes";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+
+// A state file an earlier group left behind still holds both of these.
+const decodeHubGrant = Schema.decodeUnknownSync(HubGrant, STRICT_DECODE_OPTIONS);
+const decodeSignedHubRoster = Schema.decodeUnknownSync(SignedHubRoster, STRICT_DECODE_OPTIONS);
+const encodeSignedHubRoster = Schema.encodeSync(SignedHubRoster);
 
 const ids = {
   hub: "11111111-1111-4111-8111-111111111111",
@@ -149,20 +154,5 @@ describe("hub and spokes contracts", () => {
         delegation: { ...peerGrant.delegation, fullAccess: { ...choice, projects: [] } },
       }),
     ).toThrow();
-  });
-
-  it("decodes a new-member confirmation and refuses one without a signature", () => {
-    const confirmation = {
-      spokeId: ids.laptop,
-      memberId: ids.phone,
-      identityKeyFingerprint: key,
-      confirmedBy: ids.hub,
-      unlockKeyFingerprint: key,
-      confirmedAt: at,
-      signature: "c2lnbmF0dXJl",
-    };
-    expect(decodeNewMemberConfirmation(confirmation).memberId).toBe(ids.phone);
-    expect(() => decodeNewMemberConfirmation({ ...confirmation, signature: "" })).toThrow();
-    expect(() => decodeNewMemberConfirmation({ ...confirmation, note: "ok" })).toThrow();
   });
 });

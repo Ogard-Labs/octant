@@ -76,7 +76,7 @@ function openJournal(connection?: SqliteConnection) {
 function service(
   now: () => number = () => 1_000,
   connection?: SqliteConnection,
-  hub: Pick<RemotePortForwardServiceOptions, "hubActScope" | "threadProjectId"> = {},
+  records: Pick<RemotePortForwardServiceOptions, "threadProjectId"> = {},
 ) {
   const opened = openJournal(connection);
   const forwards = new RemotePortForwardService({
@@ -85,7 +85,7 @@ function service(
     uuid: randomUUID,
     clock: () => "2026-11-21T10:00:00.000Z",
     now,
-    ...hub,
+    ...records,
   });
   const appended = (): ReadonlyArray<{ readonly name: string; readonly payload: unknown }> =>
     (
@@ -351,7 +351,7 @@ describe("a port forward on a paired computer", () => {
 
 const THREAD = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const OTHER_THREAD = decodeThreadId("66666666-6666-4666-8666-666666666666");
-const ACT_PROJECT = "88888888-8888-4888-8888-888888888888";
+const PROJECT = "88888888-8888-4888-8888-888888888888";
 const OTHER_PROJECT = "99999999-9999-4999-8999-999999999999";
 const LISTENER = `lsn_${"c".repeat(32)}`;
 
@@ -362,23 +362,16 @@ const serverRequest = (source: unknown) =>
     source,
   });
 
-const threadServer = (threadId: string = String(THREAD), projectId: string = ACT_PROJECT) =>
+const threadServer = (threadId: string = String(THREAD), projectId: string = PROJECT) =>
   serverRequest({ surface: "local-servers", threadId, projectId, listenerId: LISTENER });
 
 const runningServiceRow = () =>
   serverRequest({ surface: "running-services", listenerId: LISTENER });
 
-/**
- * A member in a hub whose Act item names `act.projects` while `act.ticked`,
- * one checkout thread in each Project, and a listing that answers `observed`.
- */
-function hubMember(observed: { value: RemoteThreadServerObservation }) {
-  const act: { ticked: boolean; projects: ReadonlyArray<string> } = {
-    ticked: true,
-    projects: [ACT_PROJECT],
-  };
+/** A computer with one checkout thread in each Project, and a listing that answers `observed`. */
+function threadHost(observed: { value: RemoteThreadServerObservation }) {
   const projects = new Map([
-    [String(THREAD), ACT_PROJECT],
+    [String(THREAD), PROJECT],
     [String(OTHER_THREAD), OTHER_PROJECT],
   ]);
   const looked: RemoteServerGrantSource[] = [];
@@ -387,17 +380,9 @@ function hubMember(observed: { value: RemoteThreadServerObservation }) {
     return observed.value;
   };
   const opened = service(() => 1_000, undefined, {
-    hubActScope: () => ({
-      decide: (projectId) => {
-        if (!act.ticked) return { status: "refused", kind: "act-not-granted" };
-        return act.projects.includes(projectId)
-          ? { status: "allowed" }
-          : { status: "refused", kind: "project-not-named" };
-      },
-    }),
     threadProjectId: (threadId) => projects.get(String(threadId)),
   });
-  return { ...opened, act, observeServer, looked };
+  return { ...opened, observeServer, looked };
 }
 
 /** Opens one connection of a forward and echoes a ping through it, or says why it was refused. */
@@ -430,53 +415,55 @@ async function connectThrough(
 }
 
 describe("a port forward for a device its person paired at Approve and steer", () => {
-  it("forwards a thread's running server outside the hub's Act item, where the hub's device is refused", async () => {
+  it("forwards a thread's running server, where a device whose pairing is not proved is refused", async () => {
     const port = await echoServer();
-    const member = hubMember({ value: { kind: "held", threadId: OTHER_THREAD, port } });
-    const open = (asker: "steering-device" | "hub-introduced") =>
-      member.forwards.open({
+    const computer = threadHost({ value: { kind: "held", threadId: OTHER_THREAD, port } });
+    const open = (asker: "steering-device" | "unproved-device") =>
+      computer.forwards.open({
         deviceId: DEVICE,
         asker,
         sessionIdDigest: SESSION,
         request: threadServer(String(OTHER_THREAD), OTHER_PROJECT),
-        observeServer: member.observeServer,
+        observeServer: computer.observeServer,
       });
 
-    expect(await open("hub-introduced")).toMatchObject({
+    expect(await open("unproved-device")).toMatchObject({
       kind: "remote-port-forward-refused",
-      reason: "outside-act",
+      reason: "not-the-person",
     });
+    // Refused before any listing is read.
+    expect(computer.looked).toEqual([]);
     const opened = await open("steering-device");
     expect(opened).toMatchObject({ kind: "remote-port-forward-opened", forward: { port } });
     // Still only a thread's own server, never a port it names.
     expect(
-      await member.forwards.open({
+      await computer.forwards.open({
         deviceId: DEVICE,
         asker: "steering-device",
         sessionIdDigest: SESSION,
         request: request(5173),
-        observeServer: member.observeServer,
+        observeServer: computer.observeServer,
       }),
     ).toMatchObject({ kind: "remote-port-forward-refused", reason: "source-required" });
   });
 });
 
-describe("a port forward for a device the hub introduced", () => {
-  it("a hub-introduced device forwards a port of a running server of a thread in an Act-named Project", async () => {
+describe("a port forward of a thread's running server", () => {
+  it("forwards the port of a running server of a thread for a device paired at Approve and steer", async () => {
     const port = await echoServer();
-    const member = hubMember({ value: { kind: "held", threadId: THREAD, port } });
-    const opened = await member.forwards.open({
+    const computer = threadHost({ value: { kind: "held", threadId: THREAD, port } });
+    const opened = await computer.forwards.open({
       deviceId: DEVICE,
-      asker: "hub-introduced",
+      asker: "steering-device",
       sessionIdDigest: SESSION,
       request: threadServer(),
-      observeServer: member.observeServer,
+      observeServer: computer.observeServer,
     });
     if (opened.kind !== "remote-port-forward-opened") throw new Error(opened.message);
     // The port is the one the host saw the thread's server hold, for an hour.
     expect(opened.forward.port).toBe(port);
     expect(opened.forward.expiresAt).toBe(1_000 + 60 * 60 * 1000);
-    expect(member.appended()).toEqual([
+    expect(computer.appended()).toEqual([
       {
         name: "remote-server.forward-opened@2",
         payload: {
@@ -484,54 +471,44 @@ describe("a port forward for a device the hub introduced", () => {
           deviceId: DEVICE,
           port,
           threadId: String(THREAD),
-          projectId: ACT_PROJECT,
+          projectId: PROJECT,
         },
       },
     ]);
     expect(
-      await connectThrough(member.forwards, String(opened.forward.forwardId), member.observeServer),
+      await connectThrough(
+        computer.forwards,
+        String(opened.forward.forwardId),
+        computer.observeServer,
+      ),
     ).toBe("ping");
     // The thread's server was looked at to open and again to connect.
-    expect(member.looked).toHaveLength(2);
+    expect(computer.looked).toHaveLength(2);
 
     // A Running services row names no thread; the host learns it from the row.
-    const fromRow = await member.forwards.open({
+    const fromRow = await computer.forwards.open({
       deviceId: DEVICE,
-      asker: "hub-introduced",
+      asker: "steering-device",
       sessionIdDigest: SESSION,
       request: runningServiceRow(),
-      observeServer: member.observeServer,
+      observeServer: computer.observeServer,
     });
     expect(fromRow).toMatchObject({ kind: "remote-port-forward-opened", forward: { port } });
   });
 
-  it("refuses a hub-introduced device's forward for a Project the Act item does not name, or a port no listed server holds, with a reason", async () => {
+  it("refuses a port the device names itself, and a port no listed server holds, with a reason", async () => {
     const observed: { value: RemoteThreadServerObservation } = {
-      value: { kind: "held", threadId: OTHER_THREAD, port: 5173 },
+      value: { kind: "held", threadId: THREAD, port: 5173 },
     };
-    const member = hubMember(observed);
+    const computer = threadHost(observed);
     const open = (forwardRequest: RemotePortForwardRequest) =>
-      member.forwards.open({
+      computer.forwards.open({
         deviceId: DEVICE,
-        asker: "hub-introduced",
+        asker: "steering-device",
         sessionIdDigest: SESSION,
         request: forwardRequest,
-        observeServer: member.observeServer,
+        observeServer: computer.observeServer,
       });
-
-    // A thread in a Project the item does not name is refused before its listing is read.
-    expect(await open(threadServer(String(OTHER_THREAD), OTHER_PROJECT))).toMatchObject({
-      kind: "remote-port-forward-refused",
-      reason: "outside-act",
-      message:
-        "This computer's Act item for its hub does not name this Project, so a device the hub introduced cannot forward ports in it here.",
-    });
-    expect(member.looked).toEqual([]);
-    // A Running services row whose server runs in such a thread, once the host sees whose it is.
-    expect(await open(runningServiceRow())).toMatchObject({
-      kind: "remote-port-forward-refused",
-      reason: "outside-act",
-    });
 
     // A port the device names itself, even one a listed server holds.
     expect(await open(request(5173))).toMatchObject({
@@ -548,138 +525,106 @@ describe("a port forward for a device the hub introduced", () => {
     observed.value = { kind: "refused", reason: "not-octant-owned" };
     expect(await open(threadServer())).toMatchObject({ reason: "not-octant-owned" });
 
-    // Act unticked refuses even the Project the item named.
-    member.act.ticked = false;
     observed.value = { kind: "held", threadId: THREAD, port: 5173 };
-    expect(await open(threadServer())).toMatchObject({
-      reason: "outside-act",
-      message:
-        "This computer has not ticked Act for its hub, so a device the hub introduced cannot forward ports here.",
-    });
     // An agent grant stays refused, server or port.
     expect(
-      await member.forwards.open({
+      await computer.forwards.open({
         deviceId: DEVICE,
         asker: "agent-grant",
         sessionIdDigest: SESSION,
         request: threadServer(),
-        observeServer: member.observeServer,
+        observeServer: computer.observeServer,
       }),
     ).toMatchObject({ reason: "not-the-person" });
-    expect(member.forwards.openCount()).toBe(0);
-    expect(member.appended()).toEqual([]);
-
-    // A computer in no hub keeps its own rule for such a device: no forward.
-    const alone = service(() => 1_000, undefined, {
-      hubActScope: () => ({ decide: () => ({ status: "not-in-a-hub" }) }),
-      threadProjectId: () => ACT_PROJECT,
-    });
-    expect(
-      await alone.forwards.open({
-        deviceId: DEVICE,
-        asker: "hub-introduced",
-        sessionIdDigest: SESSION,
-        request: threadServer(),
-        observeServer: async () => ({ kind: "held", threadId: THREAD, port: 5173 }),
-      }),
-    ).toMatchObject({ kind: "remote-port-forward-refused", reason: "outside-act" });
+    expect(computer.forwards.openCount()).toBe(0);
+    expect(computer.appended()).toEqual([]);
   });
 
-  it("a forward closes at its next connection once Act is unticked or the server stops holding the port", async () => {
+  it("a forward closes at its next connection once the server stops holding the port", async () => {
     const port = await echoServer();
     const observed: { value: RemoteThreadServerObservation } = {
       value: { kind: "held", threadId: THREAD, port },
     };
-    const member = hubMember(observed);
+    const computer = threadHost(observed);
     const openOne = async () => {
-      const opened = await member.forwards.open({
+      const opened = await computer.forwards.open({
         deviceId: DEVICE,
-        asker: "hub-introduced",
+        asker: "steering-device",
         sessionIdDigest: SESSION,
         request: threadServer(),
-        observeServer: member.observeServer,
+        observeServer: computer.observeServer,
       });
       if (opened.kind !== "remote-port-forward-opened") throw new Error(opened.message);
       return String(opened.forward.forwardId);
     };
 
-    const unnamed = await openOne();
-    member.act.projects = [];
-    expect(await connectThrough(member.forwards, unnamed, member.observeServer)).toBe(
-      "forward-closed",
-    );
-    expect(member.appended().at(-1)).toMatchObject({
-      name: "remote-server.forward-closed@1",
-      payload: { forwardId: unnamed, port, reason: "outside-act" },
-    });
-    // Closed for good: naming the Project again does not reopen it.
-    member.act.projects = [ACT_PROJECT];
-    expect(await connectThrough(member.forwards, unnamed, member.observeServer)).toBe(
-      "forward-closed",
-    );
-
     // The thread's server moved off the port, and then stopped.
     const moved = await openOne();
     observed.value = { kind: "held", threadId: THREAD, port: port + 1 };
-    expect(await connectThrough(member.forwards, moved, member.observeServer)).toBe(
+    expect(await connectThrough(computer.forwards, moved, computer.observeServer)).toBe(
       "forward-closed",
     );
     observed.value = { kind: "held", threadId: THREAD, port };
     const stopped = await openOne();
     observed.value = { kind: "refused", reason: "not-found" };
-    expect(await connectThrough(member.forwards, stopped, member.observeServer)).toBe(
+    expect(await connectThrough(computer.forwards, stopped, computer.observeServer)).toBe(
       "forward-closed",
     );
     expect(
-      member
+      computer
         .appended()
         .filter((event) => event.name === "remote-server.forward-closed@1")
         .map((event) => (event.payload as { readonly reason: string }).reason),
-    ).toEqual(["outside-act", "server-gone", "server-gone"]);
+    ).toEqual(["server-gone", "server-gone"]);
 
     // A host that could not look refuses the connection and keeps the forward.
     observed.value = { kind: "held", threadId: THREAD, port };
     const kept = await openOne();
     observed.value = { kind: "unavailable" };
-    expect(await connectThrough(member.forwards, kept, member.observeServer)).toBe("unavailable");
+    expect(await connectThrough(computer.forwards, kept, computer.observeServer)).toBe(
+      "unavailable",
+    );
     observed.value = { kind: "held", threadId: THREAD, port };
-    expect(await connectThrough(member.forwards, kept, member.observeServer)).toBe("ping");
+    expect(await connectThrough(computer.forwards, kept, computer.observeServer)).toBe("ping");
   });
 
   it("a person-paired device still forwards any port", async () => {
     const port = await echoServer();
-    const member = hubMember({ value: { kind: "unavailable" } });
-    member.act.ticked = false;
-    const opened = await member.forwards.open({
+    const computer = threadHost({ value: { kind: "unavailable" } });
+    const opened = await computer.forwards.open({
       deviceId: DEVICE,
       asker: "host-person",
       sessionIdDigest: SESSION,
       request: request(port),
-      observeServer: member.observeServer,
+      observeServer: computer.observeServer,
     });
     if (opened.kind !== "remote-port-forward-opened") throw new Error(opened.message);
     expect(opened.forward.port).toBe(port);
     expect(
-      await connectThrough(member.forwards, String(opened.forward.forwardId), member.observeServer),
+      await connectThrough(
+        computer.forwards,
+        String(opened.forward.forwardId),
+        computer.observeServer,
+      ),
     ).toBe("ping");
-    // Neither the Act item nor any listing is read for a port the person picked.
-    expect(member.looked).toEqual([]);
-    expect(member.appended().map((event) => event.name)).toEqual([
+    // No listing is read for a port the person picked.
+    expect(computer.looked).toEqual([]);
+    expect(computer.appended().map((event) => event.name)).toEqual([
       "remote-server.forward-opened@1",
     ]);
   });
 
   it("records a thread server's forward a stopped run left open as closed when the host starts again", async () => {
-    const member = hubMember({ value: { kind: "held", threadId: THREAD, port: 5173 } });
-    const opened = await member.forwards.open({
+    const computer = threadHost({ value: { kind: "held", threadId: THREAD, port: 5173 } });
+    const opened = await computer.forwards.open({
       deviceId: DEVICE,
-      asker: "hub-introduced",
+      asker: "steering-device",
       sessionIdDigest: SESSION,
       request: threadServer(),
-      observeServer: member.observeServer,
+      observeServer: computer.observeServer,
     });
     if (opened.kind !== "remote-port-forward-opened") throw new Error(opened.message);
-    const restarted = service(() => 1_000, member.connection);
+    const restarted = service(() => 1_000, computer.connection);
     restarted.forwards.closeLeftOpen();
     expect(restarted.appended().at(-1)).toEqual({
       name: "remote-server.forward-closed@1",

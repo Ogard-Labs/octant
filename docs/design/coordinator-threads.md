@@ -322,9 +322,9 @@ its original ID. A missing reply never moves the assignment elsewhere.
 
 - **Discovery.** `octant_threads list` reports eligible Projects in
   `members[].mayDo.workerProjects` under the destination's
-  [thread grants](hub-and-spokes.md#messaging-between-members). A Code
+  [thread grants](hub-and-spokes.md#messaging-between-computers). A Code
   coordinator starts Code workers and a Work coordinator starts Work workers.
-  A restricted device, helper, Plan turn or thread held to another member
+  A restricted device, helper, Plan turn or thread held to another computer
   cannot start linked workers.
 - **Placement.** A single `start` takes the usual title, prompt and optional
   level, plus either `member` and `projectId` or an ordered `targets` array of
@@ -702,17 +702,7 @@ capped ([Starting workers](#starting-workers)).
   wakes the worker only when its switch is on. A person can stop a worker from
   waking for its coordinator with **Wake for coordinator** in the worker's
   row menu or pane header menu, journaled with its principal.
-- **From a paired device.** A device the host's own person paired sets these switches as a local window does (maintainer decision, 2026-11-12; built on the server). A device the host knows only through the hub's roster sets them only as an owner device, which may set **Wake when a message
-  arrives** and **Wake for coordinator** (never the coordinator role) through
-  the owner routes `code-threads/wake/read` and `code-threads/wake/change`. Each
-  change needs its own fresh unlock, is checked against a digest of the current
-  thread and Project, and is journaled as the owner device; refusals are
-  `not-found`, `not-a-worker`, `wake-stale`, and `refused`. A roster member that is not an owner device cannot set them, and an agent never can. The owner access recovery
-  screen
-  on the phone and in a browser's owner section shows them for a chosen Code
-  thread: **Read wake switches** (covered by an open administration session),
-  then a Turn on or Turn off per switch, each asking for its own unlock, after
-  which the reading is dropped and each refusal is stated in words.
+- **From a paired device.** A device the host's own person paired sets these switches as a local window does (maintainer decision, 2026-11-12; built on the server). An unproved device cannot set them, and an agent never can.
 - **Worker to coordinator.** A worker uses `send` to its coordinator. Making a
   thread a coordinator turns on its **Wake when a message arrives** switch, as
   part of the person's journaled change; the person can turn it off as on any
@@ -903,7 +893,7 @@ workers itself.
   and journals the optional `coordinatorDoneWhen` field on
   `thread.updated@1` (backward-compatible so older journals without it
   replay cleanly). Only a person at a local window or a device the host's own
-  person paired may set or clear it; agents, routines, hub-roster devices, and
+  person paired may set or clear it; agents, routines, unproved devices, and
   agent-grant sessions are refused. **Stop coordinating** drops it with the
   role, and a new thread creation command may not carry it.
 - **Host-checked schedule with backoff.** The host evaluates each active
@@ -1528,7 +1518,7 @@ CLI designation or resolution are not added. The rules are:
   and `POST /api/code/planner/proposals/commands` (confirm or decline) accept
   only the host's own person (`operationInitiator === "user"` and not an agent
   grant session), which covers a local window and a device the host's person
-  paired while refusing agent grants and hub-introduced devices. Every command
+  paired while refusing agent grants and unproved devices. Every command
   carries the expected aggregate version, and a stale one is refused, never
   merged. A body cannot supply window identity.
 - **Designation.** Only an active Code Project, one planner per Project, and

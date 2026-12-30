@@ -397,7 +397,7 @@ export interface RemoteCheckoutThreadStartProps {
   readonly hostName?: string;
   /**
    * False for a device that does not act as the host's person, such as one
-   * only the hub introduced: the host lists it only the Projects it may start
+   * nothing proves the person paired: the host lists it only the Projects it may start
    * in, and refuses it a thread raised to Full access, so a Full access
    * default starts at Ask first instead.
    */
@@ -414,8 +414,7 @@ export interface RemoteCheckoutThreadStartProps {
 }
 
 /**
- * Starts a checkout thread from a browser the host's own person paired, or from a
- * device only the hub introduced within the member's Act item, by the
+ * Starts a checkout thread from a browser the host's own person paired, by the
  * steps a local window's start screen takes: prepare the Project's checkout,
  * create the thread on it at the Project's mode or the default (Full access
  * included; maintainer decision, 2026-11-12), then send the first message.

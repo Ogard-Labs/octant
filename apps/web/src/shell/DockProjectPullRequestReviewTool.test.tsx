@@ -226,12 +226,12 @@ describe("DockProjectPullRequestReviewTool", () => {
     ).toBeVisible();
   });
 
-  it("says plainly that nothing merged when the host asks for an owner unlock this browser cannot give", async () => {
+  it("says plainly that nothing merged when the host asks for an owner unlock, which only an older one does", async () => {
     const user = userEvent.setup();
     render(
       <DockProjectPullRequestReviewTool
         load={async () => detailView("Ready to merge.", "mergeable")}
-        onMerge={async () => ({ status: "owner-unlock-not-given", reason: "no-owner-device" })}
+        onMerge={async () => ({ status: "owner-unlock-required", reason: "missing" })}
         query={query}
         refresh={async () => detailView("Ready to merge.", "mergeable")}
       />,
@@ -240,7 +240,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     await user.click(screen.getByRole("button", { name: "Merge #12" }));
 
     expect(
-      await screen.findByText(/this device is not one of its owners.*Nothing merged\./),
+      await screen.findByText(/older Octant that asks for an owner unlock.*Nothing merged\./),
     ).toBeVisible();
   });
 

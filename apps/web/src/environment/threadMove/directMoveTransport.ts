@@ -3,13 +3,7 @@ export function directTransport(stack: HostFederationStack | undefined, id: stri
   if (
     !stack?.lifecycle
       .list()
-      ?.some(
-        (entry) =>
-          entry.kind === "remote" &&
-          entry.hostId === id &&
-          entry.through !== "hub" &&
-          entry.state === "ready",
-      )
+      ?.some((entry) => entry.kind === "remote" && entry.hostId === id && entry.state === "ready")
   )
     return;
   const remote = stack.transports.remoteTransportFor(id);

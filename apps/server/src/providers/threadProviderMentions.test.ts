@@ -502,7 +502,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
     expect(f.listMentions).toHaveBeenCalledTimes(1);
 
-    // Hub-introduced / restricted device is refused for Project B.
+    // Unproved / restricted device is refused for Project B.
     expect(
       await readThreadProviderMentions(sources, hubDevice, {
         kind: "draft-mentions",

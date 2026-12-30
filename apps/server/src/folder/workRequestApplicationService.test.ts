@@ -191,7 +191,7 @@ describe("WorkRequestApplicationService.execute", () => {
     } as const;
     for (const initiator of ["agent", "user"] as const) {
       await service.execute(windowId, command, undefined, initiator);
-      expect(requests.resolve).toHaveBeenLastCalledWith(command, undefined, undefined, initiator);
+      expect(requests.resolve).toHaveBeenLastCalledWith(command, undefined, initiator);
     }
   });
 

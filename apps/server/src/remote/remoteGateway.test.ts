@@ -483,7 +483,6 @@ describe("Forge access from a paired device", () => {
       const route = createCheckoutThreadRouteHandler({
         windowAuthorityStore: new WindowAuthorityStore(),
         service: checkoutThreadService(fixture.service),
-        pairedMergeUnlock: () => ({ required: () => true, verify }),
       });
       try {
         const { deviceId, signedRequest } = seedPairedRequests(connection);
@@ -3152,7 +3151,7 @@ describe("RemoteGateway — a paired device's access level and the pause", () =>
     }
   });
 
-  it("admits a Full host-person paired device and refuses restricted or hub-introduced devices on disk cleanup and rearm-file-automation", async () => {
+  it("admits a Full host-person paired device and refuses restricted or unproved devices on disk cleanup and rearm-file-automation", async () => {
     const capturing = createCapturingServe();
     const windowAuthority = new WindowAuthorityStore();
     const projectId = AUTOMATION_TEST_IDS.project;
@@ -3372,7 +3371,7 @@ describe("RemoteGateway — a paired device's access level and the pause", () =>
       expect(prepareFileRearm).toHaveBeenCalledTimes(1);
       expect(executeAutomationCommand).toHaveBeenCalledTimes(1);
 
-      // Restricted (approve-and-steer) and hub-introduced devices are refused on all three.
+      // Restricted (approve-and-steer) and unproved devices are refused on all three.
       for (const [label, key, tok, baseNonce] of [
         ["restricted", restrictedKey, restrictedSession, 200],
         ["hub-introduced", hubKey, hubSession, 300],

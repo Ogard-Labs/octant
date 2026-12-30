@@ -58,7 +58,7 @@ export function createProjectMemoryAccess(input: {
   /**
    * Whether this turn's scope can render and decide a confirmation card right
    * now: a live local window or a device the host's person paired at Full.
-   * Routine/host scopes, restricted/read-only devices, hub-introduced guests,
+   * Routine/host scopes, restricted/read-only devices, unproved guests,
    * agent grants, and revoked or expired devices fail closed.
    */
   readonly canConfirmScope: (windowId: WindowId) => boolean;

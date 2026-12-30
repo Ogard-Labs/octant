@@ -11,6 +11,7 @@ import {
   type DirectWakeRequest,
   type DirectWakeReport,
   type HubWakeTime,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import {
   buildWakeOnLanPacket,
@@ -22,12 +23,19 @@ import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { DirectComputerLinks } from "./directComputerLinks";
 import { readDirectMessage, sendDirectMessage, type DirectServiceLink } from "./directServiceLink";
-import type { WakeRoutineView } from "./spokeWakeService";
 import type { WakeOnLanPort } from "./wakeOnLan";
 
 const path = "/api/computers/wake";
 const decodeRoutineId = Schema.decodeUnknownSync(WakeRoutineId);
 type Peer = NonNullable<ReturnType<DirectComputerLinks["wakePeer"]>>;
+
+/** What a wake report reads of a routine: that it runs, and when. Never what it is. */
+export interface WakeRoutineView {
+  readonly id: string;
+  readonly enabled: boolean;
+  readonly nextDueAt: UtcTimestamp | null;
+}
+
 type Scheduled = WakeRoutineView & {
   readonly nextDueAt: NonNullable<WakeRoutineView["nextDueAt"]>;
 };

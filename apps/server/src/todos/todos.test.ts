@@ -182,7 +182,7 @@ describe("the person's to-do list", () => {
     ]);
   });
 
-  it("refuses a hub-introduced device, an unproved pairing and an agent grant, reads included", async () => {
+  it("refuses an unproved device, an unproved pairing and an agent grant, reads included", async () => {
     const h = host();
     await h.fromWindow("/api/todos/commands", { kind: "add-todo", todoId: TODO_1, title: "Mine" });
     const callers = [

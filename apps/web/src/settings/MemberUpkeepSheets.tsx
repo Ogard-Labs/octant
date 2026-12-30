@@ -448,7 +448,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
 
 function removalStepLabels(deleteData: boolean): Readonly<Record<MemberRemovalStep, string>> {
   return {
-    leave: "Leave the hub",
+    leave: "Leave its old group",
     identify: "Verify computer identity",
     stop: "Stop and remove the service",
     delete: deleteData ? "Delete the install and the data folder" : "Delete the install",
@@ -542,15 +542,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
                   separate.
                 </dd>
               </>
-            ) : (
-              <>
-                <dt>Hub</dt>
-                <dd>
-                  {state.plan.alias} leaves your hub. If it cannot, this hub removes it from its
-                  roster.
-                </dd>
-              </>
-            )}
+            ) : null}
             <dt>Service</dt>
             <dd>
               {state.plan.user}'s Octant{" "}
@@ -592,9 +584,9 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
           </label>
           <StepList
             labels={removalStepLabels(deleteData)}
-            steps={MEMBER_REMOVAL_STEPS.map((step) => ({
-              step: state.plan.direct && step === "leave" ? ("identify" as const) : step,
-            }))}
+            steps={MEMBER_REMOVAL_STEPS.filter(
+              (step) => state.plan.direct || step !== "identify",
+            ).map((step) => ({ step }))}
           />
           <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">

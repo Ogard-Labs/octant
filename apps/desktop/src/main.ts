@@ -331,11 +331,6 @@ import {
   type HostIdentitySigningService,
 } from "./hostIdentityKeychain";
 import {
-  makeOwnerUnlockKeyService,
-  type OwnerUnlockChallenge,
-  type OwnerUnlockKeyService,
-} from "./ownerUnlockKeychain";
-import {
   centeredNativeWindowState,
   createNativeWindowStateStore,
   flushNativeWindowState,
@@ -725,7 +720,7 @@ export function installPrivateListenerIpcHandlers(options: {
 }
 
 /**
- * Settings › Hub: an owned window's request goes to the host's loopback hub
+ * Settings › Computers & devices: an owned window's request goes to the host's loopback
  * administration route it names, with that window's own capability.
  */
 export function installHubAdministrationIpcHandlers(options: {
@@ -740,7 +735,7 @@ export function installHubAdministrationIpcHandlers(options: {
     try {
       runtime = options.runtimeFor(event);
     } catch {
-      throw new Error("Octant rejected an unauthorized hub request.");
+      throw new Error("Octant rejected an unauthorized request.");
     }
     try {
       return await sendHubAdministrationOperation(runtime, operation, body);
@@ -748,7 +743,7 @@ export function installHubAdministrationIpcHandlers(options: {
       throw new Error(
         error instanceof HubAdministrationControlFailure
           ? error.message
-          : "Octant hub controls are unavailable.",
+          : "Octant could not reach this computer’s settings.",
       );
     }
   });
@@ -770,40 +765,6 @@ export function installShutdownIpcHandlers(options: {
     options.resolveOwnedWindow(event);
     options.onRequestQuit();
   });
-}
-
-/**
- * A Mac owner device's unlock key. An owned window may make the key, have it
- * sign one owner unlock challenge (Touch ID), and forget it. Nothing here
- * returns the private key or signs text the service did not build itself.
- */
-export function installOwnerUnlockIpcHandlers(options: {
-  readonly handle: (
-    channel: string,
-    handler: (event: unknown, ...args: readonly unknown[]) => unknown,
-  ) => void;
-  readonly resolveOwnedWindow: (event: unknown) => void;
-  /** Absent when this computer has no Secure Enclave helper (not a Mac). */
-  readonly service: () => OwnerUnlockKeyService | undefined;
-}): void {
-  const unavailable = { status: "refused", kind: "unavailable" } as const;
-  const run = async <T>(
-    event: unknown,
-    use: (service: OwnerUnlockKeyService) => Promise<T>,
-  ): Promise<T | typeof unavailable> => {
-    try {
-      options.resolveOwnedWindow(event);
-    } catch {
-      throw new Error("Octant rejected an unauthorized unlock request.");
-    }
-    const service = options.service();
-    return service === undefined ? unavailable : use(service);
-  };
-  options.handle(IPC_CHANNELS.ownerUnlockMake, (event) => run(event, (s) => s.makeKey()));
-  options.handle(IPC_CHANNELS.ownerUnlockSign, (event, challenge) =>
-    run(event, (s) => s.sign(challenge as OwnerUnlockChallenge)),
-  );
-  options.handle(IPC_CHANNELS.ownerUnlockForget, (event) => run(event, (s) => s.forgetKey()));
 }
 
 export function installRemoteDeviceIpcHandlers(options: {
@@ -4370,21 +4331,6 @@ function resolvePrivateListenerControlService(event: unknown): PrivateListenerCo
   });
 }
 
-let ownerUnlockKeyService: OwnerUnlockKeyService | undefined;
-
-function getOwnerUnlockKeyService(): OwnerUnlockKeyService | undefined {
-  if (process.platform !== "darwin") return undefined;
-  ownerUnlockKeyService ??= makeOwnerUnlockKeyService(
-    resolveKeychainHelperPath({
-      packaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      moduleUrl: import.meta.url,
-    }),
-    { storeScope: desktopHostId, serviceFamily: desktopKeychainServiceFamily },
-  );
-  return ownerUnlockKeyService;
-}
-
 function getHostIdentitySigningService(): HostIdentitySigningService {
   hostIdentitySigningService ??= makeHostIdentitySigningService(
     resolveDesktopNativeHelperPath(
@@ -4477,7 +4423,7 @@ function forgetAttentionBadge(windowId: number): void {
 function hubAdministrationRuntimeFor(event: unknown): HubAdministrationControlRuntime {
   const context = ownedWindowContext(event as IpcMainInvokeEvent);
   if (activeServerUrl === undefined) {
-    throw new HubAdministrationControlFailure("Octant hub controls are unavailable.");
+    throw new HubAdministrationControlFailure("Octant could not reach this computer’s settings.");
   }
   return {
     serverUrl: activeServerUrl,
@@ -4648,11 +4594,6 @@ function installIpcHandlers(): void {
         }),
       });
     },
-  });
-  installOwnerUnlockIpcHandlers({
-    handle: (channel, handler) => ipcMain.handle(channel, handler),
-    resolveOwnedWindow: (event) => void ownedWindowContext(event as IpcMainInvokeEvent),
-    service: getOwnerUnlockKeyService,
   });
   installShutdownIpcHandlers({
     handle: (channel, handler) => ipcMain.handle(channel, handler),

@@ -48,8 +48,18 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   // two are parts of Orchestration.
   ["coordinators-computer", "orchestration-computer"],
   ["harness-computer", "orchestration-computer"],
+  // Groups of computers with a hub are gone. What a linked computer still
+  // offers has its own row; the rest lands on the list of computers.
+  ["hub-auto-apply", "direct-setup-offers"],
+  ["hub-confirm-new-members", "computers-list"],
+  ["hub-offers", "direct-setup-offers"],
+  ["hub-owner-approval-answer-unlock", "computers-list"],
+  ["hub-paired-merge-unlock", "computers-list"],
   ["hub-public-funnel", "hub-public-entrance"],
   ["hub-public-standby", "hub-public-entrance"],
+  ["hub-push-sender", "computers-list"],
+  ["hub-role", "computers-list"],
+  ["hub-wake-service", "computers-list"],
   ["provider-claude-code-mode", "claude-code-mode"],
   ["provider-cloud-sessions", "model-endpoints"],
   ["provider-deployment-ids", "provider-manual-model-ids"],

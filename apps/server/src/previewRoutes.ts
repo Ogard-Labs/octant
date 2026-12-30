@@ -585,7 +585,7 @@ export async function resolvePreviewAuthority(
  * device the host's own person paired has no desktop shell workspace on this
  * host, so when `resolvePreviewAuthority` finds no workspace matching the
  * target it verifies the target's host, active Project, and bound checkout thread
- * directly. Hub-introduced and restricted devices never use this fallback.
+ * directly. Unproved and restricted devices never use this fallback.
  */
 async function resolvePersonPreviewAuthority(
   dependencies: PreviewRouteDependencies,

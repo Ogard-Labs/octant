@@ -18,7 +18,7 @@ import type { WindowAuthorityStore } from "./windowAuthorityStore";
  *
  * The click is the approval, so only the host's own person gets here: a local
  * window, or a device they paired at Full. Everybody else is refused before
- * the request is read, a hub-introduced device and an agent's session among
+ * the request is read, an unproved device and an agent's session among
  * them.
  *
  * A request this handler knows never answers 404, which is how a phone tells

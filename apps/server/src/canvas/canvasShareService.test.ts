@@ -774,7 +774,7 @@ describe("CanvasShareService", () => {
     expect(accessLog[0]?.principalId).toBe(ids.device);
   });
 
-  it("lets a person-paired device mint and withdraw a share with device journal attribution while keeping hub-introduced devices refused and audience reads remote", () => {
+  it("lets a person-paired device mint and withdraw a share with device journal attribution while keeping unproved devices refused and audience reads remote", () => {
     const { service, journal, shareEventNames } = harness();
     const hubPrincipal = createRemoteDevicePrincipal({
       hostId: "local" as never,
@@ -815,7 +815,7 @@ describe("CanvasShareService", () => {
       service.access({ request: accessRequest(), principal: personPairedPrincipal }),
     ).toMatchObject({ kind: "denied", outcome: "denied-audience" });
 
-    // Hub-introduced and restricted devices remain refused on revoke.
+    // Unproved and restricted devices remain refused on revoke.
     for (const blocked of [devicePrincipal, hubPrincipal]) {
       expect(service.revoke(revokeRequest(), context, project, blocked)).toMatchObject({
         kind: "denied",

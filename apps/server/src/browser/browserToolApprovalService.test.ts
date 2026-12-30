@@ -777,7 +777,7 @@ describe("BrowserToolApprovalService for a phone-started turn", () => {
         rememberOrigin,
         isHostScope: isRoutineHostScope,
         isLocalWindow: (scope) => String(scope) === String(windowId),
-        // The phone is restricted or hub-introduced; the person's phone is
+        // The phone is restricted or unproved; the person's phone is
         // not, so it acts as the person.
         isRestrictedDevice: (scope) => String(scope) !== String(windowId) && scope !== personPhone,
       });

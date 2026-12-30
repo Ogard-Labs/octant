@@ -45,11 +45,7 @@ import {
 import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
 import type { RelayAdmissionSignature, RelayRoute } from "@octant/client-runtime/relay-tunnel";
 import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
-import {
-  HUB_WINDOW_NOTE_HEADER,
-  MAX_FOLDER_ATTACHMENT_BYTES,
-  MAX_PAIRED_BROWSER_FILE_BYTES,
-} from "@octant/contracts";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_PAIRED_BROWSER_FILE_BYTES } from "@octant/contracts";
 import {
   LISTENER_TRUST_REFUSAL_COPY,
   ListenerTrustRefused,
@@ -95,9 +91,7 @@ export const PAIRED_COMPUTER_REQUEST_LIMITS = {
  * Thread and evidence ids match only lowercase UUIDs. Checkout thread events are
  * carried only with `wait=0`, because without it the host holds the read open
  * past this channel's time limit. To-do routes refuse any device but the
- * person's own. A member of this host's hub, pinned from the host's roster,
- * may also be asked to admit the window as the guest the hub introduced; a
- * computer paired directly is never sent that request. Anything else,
+ * person's own. Anything else,
  * including the relay under `/api/server-proxy/<grant>/` and forward
  * connections at `/api/server-proxy/<forward>`, which the desktop's own
  * forwarder and forward listener drive, is refused.
@@ -107,8 +101,6 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   readonly path: string;
   /** Query parameters the request must carry with exactly these values. */
   readonly requiredQuery?: Readonly<Record<string, string>>;
-  /** Sent only to a member of this host's hub, never to a computer paired directly. */
-  readonly hubMemberOnly?: true;
   /** Longer bound when the host itself runs a bounded slow operation (such as a CLI update). */
   readonly timeoutMs?: number;
 }> = [
@@ -121,7 +113,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/remote/auth/session" },
   { method: "POST", path: "/api/remote/auth/server-proxy-session" },
   { method: "GET", path: "/api/remote/auth/device" },
-  // Where the computer's hub relay is; the computer answers it only at home.
+  // Where the computer's relay is; the computer answers it only at home.
   { method: "GET", path: REMOTE_RELAY_ADDRESS_PATH },
   // Every private address the computer serves now.
   { method: "GET", path: REMOTE_ROUTES_PATH },
@@ -281,20 +273,20 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // computer for the pooled Limits view; never triggers a remote refresh.
   { method: "GET", path: "/api/provider-usage-limits" },
   // Provider CLI updates and version checks on person-paired computers; the
-  // remote host refuses every restricted or hub-introduced device itself.
+  // remote host refuses every restricted or unproved device itself.
   {
     method: "POST",
     path: "/api/providers/commands",
     timeoutMs: PAIRED_COMPUTER_REQUEST_LIMITS.providerCommandTimeoutMs,
   },
   // Organization and subscription sign-in on person-paired computers; the
-  // remote host refuses every restricted, read-only, or hub-introduced device.
+  // remote host refuses every restricted, read-only, or unproved device.
   { method: "POST", path: "/api/providers/oauth" },
   { method: "POST", path: "/api/providers/device-sign-in/begin" },
   { method: "POST", path: "/api/providers/device-sign-in/poll" },
   // Write-only provider credentials and API key pools on person-paired
   // computers; the remote host refuses every restricted, read-only, or
-  // hub-introduced device, and `/remove-provider` stays bridge-secret-only.
+  // unproved device, and `/remove-provider` stays bridge-secret-only.
   ...[
     "/api/providers/credentials/status",
     "/api/providers/credentials/set",
@@ -321,10 +313,10 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Provider cloud-session opt-in and management on person-paired computers.
   { method: "POST", path: "/api/provider-cloud" },
   // Saved Project terminal actions and terminal shells on person-paired computers;
-  // the remote host refuses every restricted, read-only, or hub-introduced device.
+  // the remote host refuses every restricted, read-only, or unproved device.
   { method: "POST", path: "/api/code/project-terminals" },
   // Structured tool-call records for text and folder threads on person-paired
-  // computers; the remote host refuses restricted and hub-introduced devices.
+  // computers; the remote host refuses restricted and unproved devices.
   { method: "POST", path: "/api/threads/tool-call-records" },
   // Artifact sync status, replica store, replica membership, and artifact mirror
   // administration; the remote host enforces Full host-person standing on mutations
@@ -337,7 +329,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/artifacts/mirror" },
   { method: "POST", path: "/api/artifacts/mirror" },
   // Intent-only host-owned Octant updates on person-paired computers; the
-  // remote host refuses every restricted, hub-introduced, or agent session.
+  // remote host refuses every restricted, unproved, or agent session.
   { method: "POST", path: "/api/host-control/update" },
   // Reading confirmed thread-purge tombstones so locally stashed drafts and
   // attachments are cleared when their remote source thread is purged; writing
@@ -364,7 +356,6 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Listing and answering a thread's secret cards from a paired computer; the
   // host admits only its own person's device and keeps linked stores off it.
   { method: "POST", path: "/api/thread-secrets/paired" },
-  { method: "POST", path: "/api/hub/guest", hubMemberOnly: true },
 ];
 
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -402,9 +393,6 @@ const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "x-octant-csrf",
   "x-octant-command-id",
   THREAD_HEADERS.checkout.threadId,
-  "x-octant-hub-link",
-  // A note this computer signed for the window, which only a hub member reads.
-  HUB_WINDOW_NOTE_HEADER,
 ]);
 
 /** Octant's own session cookies for a paired computer, and nothing else. */
@@ -516,7 +504,7 @@ export async function requestPairedComputer(input: {
         ...(onTrust === undefined ? {} : { onTrust }),
       }));
   const { admitRelay, connectSignIn, openConnect } = input;
-  // A pairing never relays: the computer refuses pairing through its hub, and
+  // A pairing never relays: the computer refuses pairing through its relay, and
   // a computer not yet recorded has no known way in. The hello does: it is a
   // live session's first call as much as a pairing's.
   const pathname = new URL(path, origin).pathname;
@@ -559,7 +547,7 @@ export async function requestPairedComputer(input: {
           return fetches;
         };
   // The relay runs inside the route fallback, so a failure still names how
-  // each of the computer's addresses failed before the hub was tried.
+  // each of the computer's addresses failed before the relay was tried.
   const transport =
     primary === undefined || primary !== origin
       ? directFor(origin)
@@ -706,9 +694,7 @@ function decodeRequest(value: unknown, pins: PairedComputerPins): DecodedRequest
     return refuse(NOT_PAIRED);
   }
   const allowed =
-    typeof method === "string"
-      ? matchAllowedRequest(origin, path, method, pins.isThroughHub(origin))
-      : undefined;
+    typeof method === "string" ? matchAllowedRequest(origin, path, method) : undefined;
   if (allowed === undefined) {
     return refuse("Octant doesn't send that request to another computer.");
   }
@@ -766,7 +752,6 @@ function matchAllowedRequest(
   origin: string,
   path: unknown,
   method: string,
-  hubMember: boolean,
 ): (typeof PAIRED_COMPUTER_ALLOWED_REQUESTS)[number] | undefined {
   if (typeof path !== "string" || path.length === 0) return undefined;
   if (path.length > PAIRED_COMPUTER_REQUEST_LIMITS.pathChars) return undefined;
@@ -782,7 +767,6 @@ function matchAllowedRequest(
   return PAIRED_COMPUTER_ALLOWED_REQUESTS.find(
     (allowed) =>
       allowed.method === method &&
-      (allowed.hubMemberOnly !== true || hubMember) &&
       pathMatches(allowed.path, url.pathname) &&
       Object.entries(allowed.requiredQuery ?? {}).every(
         ([name, value]) => url.searchParams.get(name) === value,

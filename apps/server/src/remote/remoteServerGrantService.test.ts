@@ -880,7 +880,7 @@ describe("RemoteServerGrantService", () => {
     ).toEqual({ count: 0 });
   });
 
-  it("relays a person-paired device's server Project preview over its SSH stream and refuses hub-introduced or mismatched callers", async () => {
+  it("relays a person-paired device's server Project preview over its SSH stream and refuses unproved or mismatched callers", async () => {
     const { Duplex } = await import("node:stream");
     const grantId = `rsg_${"f".repeat(64)}`;
     let openedCount = 0;

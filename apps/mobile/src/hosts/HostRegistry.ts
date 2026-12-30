@@ -31,8 +31,6 @@ export type MobileHostRegistryRead =
 export interface MobileHostRegistry {
   readonly list: () => Promise<MobileHostRegistryRead>;
   readonly upsert: (registration: MobileHostRegistration) => Promise<void>;
-  /** A guest refresh may finish after the person has paired a computer directly. */
-  readonly insertGuest: (registration: MobileHostRegistration) => Promise<boolean>;
   readonly remove: (hostId: string, expectedKeyId?: string) => Promise<void>;
   readonly get: (hostId: string) => Promise<MobileHostRegistration | undefined>;
   /** Keeps the routes a host named, in place of the ones kept before. */
@@ -41,14 +39,6 @@ export interface MobileHostRegistry {
   readonly routesFor: (
     origin: string,
   ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
-}
-
-export function holdsGuestTarget(
-  host: MobileHostRegistration,
-  hostId: string,
-  origin: string,
-): boolean {
-  return host.hostId === hostId || host.origin === origin || host.routes?.includes(origin) === true;
 }
 
 function isRegistration(value: unknown): value is MobileHostRegistration {
@@ -183,20 +173,6 @@ export function createMobileHostRegistry(storage: MobileHostRegistryStorage): Mo
           hosts.push(registration);
         }
         await writeAll(hosts);
-      });
-    },
-    insertGuest(registration) {
-      return serialised(async () => {
-        const read = await readAll();
-        if (
-          read.kind !== "ok" ||
-          read.hosts.some((host) =>
-            holdsGuestTarget(host, registration.hostId, registration.origin),
-          )
-        )
-          return false;
-        await writeAll([...read.hosts, registration]);
-        return true;
       });
     },
     remove(hostId, expectedKeyId) {

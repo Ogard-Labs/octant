@@ -1019,9 +1019,9 @@ describe("CodeOperationService", () => {
     return { service, answerApproval };
   };
 
-  it("keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item", async () => {
+  it("keeps a session answer from a device paired at Approve and steer and from an unproved device its route admitted", async () => {
     // Anyone the route let answer keeps a session answer, a device held at
-    // Approve and steer or one the hub introduced within its Act item as much
+    // Approve and steer or an unproved one as much
     // as the person; the runtime decides whether the ask offered one.
     const { service, answerApproval } = answering();
     for (const initiator of ["agent", "user"] as const) {
@@ -1046,9 +1046,9 @@ describe("CodeOperationService", () => {
     }
   });
 
-  it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+  it("hands on a reason from a device paired at Full or at Approve and steer, and from an unproved device its route admitted", async () => {
     // Anyone the route let answer hands on a reason: a device held below Full
-    // or one the hub introduced as much as the person.
+    // or an unproved one as much as the person.
     const { service, answerApproval } = answering();
     answerApproval.mockResolvedValue({ state: "running", declineReason: "delivered" });
     for (const initiator of ["agent", "user"] as const) {

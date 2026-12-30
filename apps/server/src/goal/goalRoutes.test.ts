@@ -25,7 +25,7 @@ const fullDevice = { kind: "remote-device", deviceId, admittedBy: "host-person" 
 const otherCallers = {
   "a read-only device": { ...fullDevice, accessLevel: "read-only" },
   "an approve-and-steer device": { ...fullDevice, accessLevel: "approve-and-steer" },
-  "a hub-introduced device": { ...fullDevice, admittedBy: "hub-roster" },
+  "an unproved device": { ...fullDevice, admittedBy: "hub-roster" },
   "an agent grant": { ...fullDevice, origin: "octant-agent-access" },
 };
 

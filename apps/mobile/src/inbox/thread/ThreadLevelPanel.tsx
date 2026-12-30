@@ -45,8 +45,7 @@ export interface LevelChoicesProps {
 
 /**
  * One level and the modes it can change to. A pick goes straight to the host
- * as a window's does, after the one-time Full access warning and with no
- * owner unlock.
+ * as a window's does, after the one-time Full access warning.
  */
 export function LevelChoices(props: LevelChoicesProps) {
   const { colors } = useTheme();

@@ -40,7 +40,6 @@ import {
   DisconnectComputer,
   hostConnectionGuidance,
   HostStateWord,
-  hubFacts,
 } from "./FederatedHostsLifecyclePanel";
 
 function LocalEnvironmentChoice({
@@ -194,8 +193,6 @@ interface PairedComputersOptions {
   readonly bridge: PairedComputersBridge;
   /** Replaces the transport-backed pairing client; only tests do. */
   readonly pairingClient?: RemotePairingClient;
-  /** Computer chosen from the connections map to pair directly with. */
-  readonly pairingTargetName?: string;
   /** Counts how often Add computer was pressed; each press looks once on Tailscale. */
   readonly searchRequests?: number;
 }
@@ -311,7 +308,6 @@ export function PairedComputersSettingsSection({
 function PairedComputers({
   bridge,
   pairingClient,
-  pairingTargetName: mapTargetName,
   searchRequests = 0,
   place,
   children,
@@ -371,15 +367,10 @@ function PairedComputers({
     () => federation?.lifecycle.list(),
   );
   const search = useComputerSearch(bridge.discoverComputers, searchRequests);
-  // A found computer chosen here names the code field until the map names another.
+  // A found computer chosen here names the code field until the next search.
   const [chosen, setChosen] = useState<PairedComputer>();
-  useEffect(() => setChosen(undefined), [mapTargetName, searchRequests]);
-  const pairingTargetName =
-    chosen !== undefined
-      ? search.nameOf(chosen)
-      : mapTargetName === undefined
-        ? undefined
-        : display.text(mapTargetName, "host");
+  useEffect(() => setChosen(undefined), [searchRequests]);
+  const pairingTargetName = chosen === undefined ? undefined : search.nameOf(chosen);
   const forgetOpener = useRef<HTMLElement | null>(null);
   const rotateOpener = useRef<HTMLElement | null>(null);
   const revokeOpener = useRef<HTMLElement | null>(null);
@@ -631,7 +622,7 @@ function PairedComputers({
     if (connected === undefined) return ["Checking connection…"];
     if (host === undefined) return ["Not connected in this window. Forget it and pair again."];
     const reason = hostConnectionGuidance(host) ?? host.reason;
-    return [...hubFacts(host), ...(reason === undefined ? [] : [display.text(reason)])];
+    return reason === undefined ? [] : [display.text(reason)];
   };
 
   async function reconnect(hostId: string) {

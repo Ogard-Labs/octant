@@ -144,8 +144,6 @@ export interface CreatePrivateListenerLifecycleControllerOptions {
    */
   readonly selfMadeCertificate?: SelfMadeListenerCertificateStore;
   readonly hostId?: () => string;
-  /** Signed roster pins have their own authority; activation must not rewrite them. */
-  readonly allowKeyActivation?: () => boolean;
   /**
    * The host's private LAN and Tailscale addresses now. The listener serves
    * every one beside the primary, on the same key and port. Absent, it serves
@@ -176,10 +174,7 @@ export interface PrivateListenerLifecycleController {
   readonly transitionKey: (input: {
     readonly action: "prepare" | "activate" | "cancel";
     readonly newPin?: string;
-  }) => Promise<
-    | PrivateListenerHostStatus
-    | { readonly status: "refused"; readonly code: "roster-transition-required" }
-  >;
+  }) => Promise<PrivateListenerHostStatus>;
   /**
    * Serves a tailnet certificate to clients that ask for its name by SNI, beside
    * the certificate the listener already serves; `undefined` goes back to one
@@ -700,8 +695,6 @@ export function createPrivateListenerLifecycleController(
         } else if (input.action === "cancel") {
           if (!store.cancelTransition()) throw new PrivateListenerLifecycleError("invalid-tls");
         } else {
-          if (options.allowKeyActivation?.() === false)
-            return { status: "refused", code: "roster-transition-required" };
           if (
             input.newPin === undefined ||
             store.transition()?.origin !== origin ||

@@ -4,7 +4,6 @@ import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../folderless/assistantTranscript";
 import { createFolderTurnRouteHandler } from "../folderTurnRoutes";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createNavigatorAssistantRouteHandler } from "../navigatorAssistant/navigatorAssistantRoutes";
 import {
   NavigatorAssistantService,
@@ -80,16 +79,11 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
     "folderlessThreadService" | "contributeFolderlessTools" | "navigatorAssistantBindings"
   > &
   Pick<FolderThreadWiring, "folderTurnService" | "sendThreadTurn" | "startProjectThread"> &
-  Pick<
-    FoundationsWiring,
-    "providerRuntimeRegistry" | "folderThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
-  > & {
+  Pick<FoundationsWiring, "providerRuntimeRegistry" | "resolveThreadStrict" | "zenDeskSlot"> & {
     /** The host's view of open folder and checkout threads, bound once those runtimes exist. */
     readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
     /** The host's Stop for a thread, bound after this is built. */
     readonly navigatorStopSlot: NavigatorStopSlot;
-    /** The member's Act item for its hub, bound by the hub side after this is built. */
-    readonly hubActScopeSlot: HubActScopeSlot;
   };
 
 /** What a caller sees before the host's thread view is bound: no thread at all. */
@@ -112,7 +106,6 @@ export function wireZen(deps: ZenDependencies) {
     isRestrictedDeviceScope,
     resolveThreadStrict,
     siblingThreadsService,
-    hubActScopeSlot,
     folderlessThreadService,
     codeOperationRuntime,
     contributeFolderlessTools,
@@ -125,7 +118,6 @@ export function wireZen(deps: ZenDependencies) {
     shellService,
     windowAuthorityStore,
     windowHoldsProject,
-    folderThreadProjection,
     folderTurnService,
     zenDeskSlot,
     zenEventStore,
@@ -559,11 +551,6 @@ export function wireZen(deps: ZenDependencies) {
     attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
-    hubActScope: hubActScopeSlot.current,
-    threadProjectId: (threadId) => {
-      const projectId = folderThreadProjection.read(threadId)?.projectId;
-      return projectId === undefined ? undefined : String(projectId);
-    },
   });
   return { navigatorAssistantRoutes, folderTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService };
 }

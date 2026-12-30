@@ -7,12 +7,7 @@ import {
   compareThreadBoardActivityDescending,
   threadBoardGroupRank,
 } from "@octant/domain/thread-board-policy";
-import {
-  principalActsAsHostPerson,
-  principalIsHubIntroduced,
-  type ClientPrincipal,
-} from "../clientPrincipal";
-import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
+import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrincipal";
 import { activeWorkRow, subagentBoard, type ActiveWorkFacts } from "./activeWorkRow";
 
 /** A child run that has not ended, under the thread it works for. */
@@ -49,7 +44,6 @@ export interface ActiveWorkSources {
   readonly subagents: () => ReadonlyArray<ActiveWorkSubagent>;
   /** Threads whose routine run has not ended. */
   readonly routineThreadIds: () => ReadonlySet<string>;
-  readonly hubActScope: () => HubActScopePort | undefined;
 }
 
 /**
@@ -67,14 +61,13 @@ export class ActiveWorkService {
 
   async list(windowId: WindowId, principal: ClientPrincipal): Promise<ActiveWork> {
     const modes = enabledModes(this.#sources.readSettings());
-    const [work, allCode] = await Promise.all([
+    const [work, checkoutRows] = await Promise.all([
       modes.includes(THREAD_ROUTE.folder) ? this.#sources[THREAD_ROUTE.folder](windowId) : [],
       modes.includes(THREAD_ROUTE.checkout) ? this.#sources[THREAD_ROUTE.checkout](windowId) : [],
     ]);
     const textRows = modes.includes(THREAD_ROUTE.text)
       ? this.#sources[THREAD_ROUTE.text]({ excludeToolsOff: !principalActsAsHostPerson(principal) })
       : [];
-    const checkoutRows = this.#insideAct(allCode, principal);
 
     const routineThreadIds = this.#sources.routineThreadIds();
     const threads = [
@@ -131,21 +124,5 @@ export class ActiveWorkService {
       rows: active.slice(0, MAX_ACTIVE_WORK_ROWS).map(activeWorkRow),
       truncated: active.length > MAX_ACTIVE_WORK_ROWS,
     };
-  }
-
-  /**
-   * A device only the hub introduced is not told of a checkout Project the
-   * member's Act item leaves out, exactly as its Projects read is not, and the
-   * rows there would name one.
-   */
-  #insideAct(
-    checkoutRows: ReadonlyArray<ActiveWorkFacts>,
-    principal: ClientPrincipal,
-  ): ReadonlyArray<ActiveWorkFacts> {
-    if (!principalIsHubIntroduced(principal)) return checkoutRows;
-    const scope = this.#sources.hubActScope();
-    return checkoutRows.filter(
-      (facts) => hubActRefusal(scope, facts.project?.id, "start") === undefined,
-    );
   }
 }

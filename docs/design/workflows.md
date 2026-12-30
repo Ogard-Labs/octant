@@ -372,14 +372,14 @@ rather than a host singleton. A source that throws, or has no answer for a fact
 that must exist, makes the fact unreadable, and an unreadable fact counts as
 changed.
 
-| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                                                      |
-| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                                                        |
-| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader                                     |
-| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level, or is above the Project's [highest level](approvals.md#a-projects-highest-level) |
-| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
-| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                                                    |
+| Fact                  | Live source                                                                                                                    | Fails closed when                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                            | it cannot be read                                                                                                      |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                            | it is missing, archived or has another version, mode or binding                                                        |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full)              | the device is revoked, expired, narrowed or no longer the person; no device reader                                     |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                      | it differs from the snapshot's level, or is above the Project's [highest level](approvals.md#a-projects-highest-level) |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                 | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
+| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings | any of them differs                                                                                                    |
 
 A Work thread takes no agent profile, so the snapshot holds no profile fact for
 Work: a profile's version and default execution policy are not read. The
@@ -1508,15 +1508,13 @@ nothing.
 | Signal a wait                                              | Yes           | Open signal waits of runs its thread owns, at or below the thread's live level, not ended, not Revoked, not in Plan; asks under Strict below Full access | Refused                                                 |
 
 - **The host's person** is exactly `principalActsAsHostPerson`: a window whose
-  workspace holds the Project, a device the person paired at Full, or an owner
-  device the host honors as its person. Devices paired at Approve and steer or
-  Read only, other hub-introduced devices and agent grant sessions are refused
+  workspace holds the Project, or a device the person paired at Full. Devices paired at Approve and steer or
+  Read only, unproved devices and agent grant sessions are refused
   every row (`not-the-person`); a window that does not hold the Project is
   `not-held`.
 - **Live admission.** Immediately before each journal append of a person's
   command, with nothing awaited between, the service reads the principal again
-  from the device records (registration current, and an owner device or paired
-  at Full). A device narrowed during a slow Enable is refused there
+  from the device records (registration current and paired at Full). A device narrowed during a slow Enable is refused there
   (`unauthorized` for Enable and Disable, `not-the-person` for the rest).
 - **The agent caller** is `{ threadId, projectId, liveLevel(), inPlan(),
   fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
@@ -1665,7 +1663,7 @@ host authority hard line: a source cannot treat work it may still own as quiet.
 check and the shared principal context, refuses every principal that is not the
 host's person (`not-the-person`, 403) and leaves the authority table to the
 service. That includes Validate: it is a read in the service and a POST here,
-which the remote gate treats as a write, so a device below Full, a hub-introduced
+which the remote gate treats as a write, so a device below Full, an unproved
 device and an agent grant are refused it at the route, and the service refuses
 them again.
 
@@ -2016,7 +2014,7 @@ its rules.
   coordinator's turn under a window gets it, because that coordinator is the
   person's own; under the routine host scope it does not.
 - **The host's own scope.** The tool is never offered in a turn the host runs as
-  itself: a routine run, a hub peer's turn, or a workflow step's turn. A forced
+  itself: a routine run, a linked computer's turn, or a workflow step's turn. A forced
   call there starts nothing and changes no run. A driver that routes a name the
   turn did not list to the app-managed tool set gets `host-scope`: the set
   answers it through its `refuses` seam, because every enclosing tool set
@@ -2032,7 +2030,7 @@ its rules.
   in one from a device paired at Full, it is covered at unit level (the offer
   rule and the host-scope list). The reason
   is the hard line that authority is checked on the host before side effects:
-  with Strict off, another member's agent acts on this host with no card, and a
+  with Strict off, another computer's agent acts on this host with no card, and a
   start or a signal would spend this host's turns.
 - **Operations.** The answers are at most 32 KiB each.
 

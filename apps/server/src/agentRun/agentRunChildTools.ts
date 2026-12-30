@@ -48,7 +48,7 @@ export interface AgentRunChildToolHost {
    */
   readonly attended: () => boolean;
   /**
-   * Whether the parent's turn reads hub members on other computers, as the
+   * Whether the parent's turn reads threads on linked computers, as the
    * turn itself decides it: a helper reads no wider than its parent turn.
    */
   readonly parentReadsHub: () => boolean;
@@ -85,7 +85,7 @@ export interface AgentRunChildToolDependencies {
       }
     | undefined;
   readonly window: (run: AgentRun) => WindowId | undefined;
-  /** Whether the parent's turn on this window reads hub members on other computers. */
+  /** Whether the parent's turn on this window reads threads on linked computers. */
   readonly parentReadsHub: (run: AgentRun, windowId: WindowId) => boolean;
   /** A live window, or a device the host's own person paired. */
   readonly windowCanAnswer: (windowId: WindowId) => boolean;

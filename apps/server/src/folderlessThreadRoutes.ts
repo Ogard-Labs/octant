@@ -78,7 +78,6 @@ import { eventActorForPrincipal } from "./principalEventActor";
 import {
   boundMessageSender,
   boundPrincipalIsAgent,
-  boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
   boundPrincipalIsRestricted,
   authenticateRoutePrincipal,
@@ -86,7 +85,6 @@ import {
   type PrincipalRouteContext,
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
-import { hubActRefusal, type HubActAction, type HubActScopePort } from "./hub/hubActScope";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
 const JSON_BODY_LIMIT = 1_048_576;
@@ -126,8 +124,6 @@ export interface FolderlessThreadRouteDependencies {
   readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>;
   /** How long an idle events stream is held open before it closes. */
   readonly idleWaitMs?: number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may act in Chat. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
   /** Strict for a text thread now; absent fails closed as Strict. */
   readonly resolveStrict?: (threadId: string) => boolean;
   /** Protected-files refusal policy for cited host files; defaults to the host's configured secret guard. */
@@ -169,49 +165,6 @@ export function createFolderlessThreadRouteHandler(
       origin,
     );
 
-  const readFolderlessThreadProjectId = (threadId: ThreadId): string | undefined => {
-    try {
-      const projectId = dependencies.service.readThread(threadId).projectId;
-      return projectId === undefined ? undefined : String(projectId);
-    } catch {
-      return undefined;
-    }
-  };
-
-  const folderlessThreadCommandHubActRefusal = (
-    command: FolderlessThreadCommand,
-  ): string | undefined => {
-    const scope = dependencies.hubActScope?.();
-    if (scope === undefined) return undefined;
-    const action: HubActAction =
-      command.kind === THREAD_COMMAND.text.create || command.kind === THREAD_COMMAND.text.branch
-        ? "start"
-        : command.kind === THREAD_COMMAND.text.interruptTurn ||
-            command.kind === THREAD_COMMAND.text.forceStopTurn
-          ? "stop"
-          : command.kind === THREAD_COMMAND.text.answerTurnQuestion
-            ? "answer"
-            : "turn";
-    if (command.kind === THREAD_COMMAND.text.create) {
-      const projectId = command.projectId === undefined ? undefined : String(command.projectId);
-      return hubActRefusal(scope, projectId, action);
-    }
-    if (command.kind === THREAD_COMMAND.text.updateSettings) {
-      return hubActRefusal(scope, undefined, action);
-    }
-    const currentRefusal = hubActRefusal(
-      scope,
-      readFolderlessThreadProjectId(command.threadId),
-      action,
-    );
-    if (currentRefusal !== undefined) return currentRefusal;
-    if (command.kind === THREAD_COMMAND.text.move) {
-      const targetProjectId =
-        command.projectId === undefined ? undefined : String(command.projectId);
-      return hubActRefusal(scope, targetProjectId, action);
-    }
-    return undefined;
-  };
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/chat/")) return undefined;
@@ -689,16 +642,6 @@ export function createFolderlessThreadRouteHandler(
           if (!current()) return denied();
           return jsonResponse(decodeFolderlessThreadCommandResult(result), 200, origin);
         }
-        // A device only the hub introduced creates, steers, stops, or answers
-        // Text threads only inside a Project the member's Act item names, read
-        // at each request. A thread without a Project or a host-wide setting
-        // names no Project, so it is refused while this host is in a hub.
-        if (boundPrincipalIsHubIntroduced(request)) {
-          const refusal = folderlessThreadCommandHubActRefusal(command);
-          if (refusal !== undefined) {
-            return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
-          }
-        }
         // Whether the host may continue an answer by itself after a restart
         // is the person's choice about this computer's unattended work, at a
         // window on it or on a device they paired.
@@ -735,7 +678,7 @@ export function createFolderlessThreadRouteHandler(
         }
         // Which model a thread's agents run on is the person's choice, at a
         // window on this host or on a device they paired. An agent's grant and
-        // a hub-introduced device may change a thread's model, never this.
+        // an unproved device may change a thread's model, never this.
         if (
           !boundPrincipalIsThePerson(request) &&
           (command.kind === THREAD_COMMAND.text.setHelperModel ||
@@ -992,26 +935,6 @@ export function createFolderlessThreadRouteHandler(
             origin,
           );
         }
-        if (boundPrincipalIsHubIntroduced(request)) {
-          let attachmentThreadId: ThreadId | undefined;
-          try {
-            attachmentThreadId = decodeStrictThreadHeader(
-              request.headers.get(THREAD_HEADERS.text.threadId),
-            );
-          } catch {
-            attachmentThreadId = undefined;
-          }
-          const refusal = hubActRefusal(
-            dependencies.hubActScope?.(),
-            attachmentThreadId === undefined
-              ? undefined
-              : readFolderlessThreadProjectId(attachmentThreadId),
-            "turn",
-          );
-          if (refusal !== undefined) {
-            return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
-          }
-        }
         const upload = await readAttachmentUpload(request, attachmentLimit);
         if (upload.kind === "too-large") {
           return failureResponse(
@@ -1060,16 +983,6 @@ export function createFolderlessThreadRouteHandler(
           );
         }
         if (request.method === "DELETE") {
-          if (boundPrincipalIsHubIntroduced(request)) {
-            const refusal = hubActRefusal(
-              dependencies.hubActScope?.(),
-              readFolderlessThreadProjectId(threadId),
-              "turn",
-            );
-            if (refusal !== undefined) {
-              return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
-            }
-          }
           return jsonResponse(
             await dependencies.service.discardAttachment(threadId, attachmentId),
             200,

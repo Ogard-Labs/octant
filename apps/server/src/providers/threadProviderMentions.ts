@@ -86,7 +86,7 @@ export interface ThreadProviderMentionsAccessOptions {
  * provider mentions. A live local window may read only Projects bound to its
  * persisted workspace (lead or visible pane) for that mode; a device the
  * host's own person paired may read active Projects; any closed window,
- * hub-introduced device, or restricted device is refused.
+ * unproved device, or restricted device is refused.
  */
 export function createThreadProviderMentionsAccess(
   options: ThreadProviderMentionsAccessOptions,

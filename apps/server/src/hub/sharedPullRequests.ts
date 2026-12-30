@@ -18,8 +18,8 @@ import type { Journal } from "../persistence/journal";
 import type { DirectComputerLinks } from "./directComputerLinks";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
-import { readBody, refused } from "./hubLinkRoutes";
-import type { HubHostIdentity } from "./hubService";
+import { readBody, refused } from "./linkedRequestBody";
+import type { HubHostIdentity } from "./hubLink";
 import type { HubTransport } from "./pinnedHubTransport";
 
 export type SharedPullRequestForge = Pick<

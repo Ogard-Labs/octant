@@ -43,17 +43,11 @@ export interface ClientHostRegistration {
    */
   readonly credential?: ClientHostCredentialHandle;
   /**
-   * `hub` for a member of this window's hub that admitted this device because
-   * the hub introduced it, not because its own person paired it. That member
-   * holds the device to its Act item; the window lists it until the roster
-   * drops it. Absent for a computer paired directly.
+   * `hub` for a computer that let this window in only because a hub introduced
+   * it, before groups were removed. Kept readable so the window can forget it;
+   * nothing writes it any more.
    */
   readonly through?: "hub";
-  /**
-   * `hub` for the hub itself among such computers: it holds this device to
-   * its own Act list. Absent for every other computer.
-   */
-  readonly role?: "hub";
   readonly lastKnownCapabilities?: ReadonlyArray<string>;
   readonly cacheMetadata?: {
     readonly lastReadyAt?: string;
@@ -72,14 +66,12 @@ const REGISTRY_KEY = "octant.client.host-registry.v1";
 export interface ClientHostRegistry {
   readonly list: () => Promise<ReadonlyArray<ClientHostRegistration>>;
   readonly get: (hostId: HostId | string) => Promise<ClientHostRegistration | undefined>;
-  readonly upsertRemote: (
-    registration: ClientHostRegistration,
-    introducedKeyId?: string | null,
-  ) => Promise<void | "superseded">;
+  readonly upsertRemote: (registration: ClientHostRegistration) => Promise<void>;
   /**
    * Removes a remote host registration. Never removes the local host.
    * Returns the removed registration so callers can forget that host's
-   * device key independently.
+   * device key independently. With a key named, removes only a computer a
+   * group introduced that is still saved under that key.
    */
   readonly removeRemote: (
     hostId: HostId | string,
@@ -178,7 +170,6 @@ function parseStored(raw: string): ClientHostRegistration[] {
         origin: record.origin,
         credential,
         ...(record.through === "hub" ? { through: "hub" as const } : {}),
-        ...(record.through === "hub" && record.role === "hub" ? { role: "hub" as const } : {}),
         ...(lastKnownCapabilities !== undefined ? { lastKnownCapabilities } : {}),
         ...(cacheMetadata !== undefined ? { cacheMetadata } : {}),
       };
@@ -309,22 +300,12 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
       return (await readAll()).find((host) => host.hostId === id);
     },
 
-    upsertRemote(registration, introducedKeyId) {
+    upsertRemote(registration) {
       return serialize(async () => {
         const { origin, credential } = assertRemoteRegistration(registration);
         const hostId = decodeHostId(registration.hostId);
         const hosts = await readAll();
         const index = hosts.findIndex((host) => host.hostId === hostId);
-        const current = hosts[index];
-        // Admission can outlast a fresh pairing, dismissal or another refresh.
-        // Compare inside the same serialized mutation that saves the answer.
-        if (
-          registration.through === "hub" &&
-          ((current && current.through !== "hub") ||
-            (introducedKeyId !== undefined &&
-              (current?.credential?.keyId ?? null) !== introducedKeyId))
-        )
-          return "superseded" as const;
         const conflicting = hosts.find(
           (host) =>
             host.hostId !== hostId &&
@@ -412,7 +393,6 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
           enabled: patch.enabled ?? current.enabled,
           ...(current.origin !== undefined ? { origin: current.origin } : {}),
           ...(current.through === undefined ? {} : { through: current.through }),
-          ...(current.role === undefined ? {} : { role: current.role }),
           ...(patch.lastKnownCapabilities !== undefined
             ? { lastKnownCapabilities: patch.lastKnownCapabilities }
             : current.lastKnownCapabilities !== undefined

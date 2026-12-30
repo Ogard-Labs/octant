@@ -186,7 +186,7 @@ describe("agent grant routes", () => {
     ]);
   });
 
-  it("refuses grant commands from a hub-introduced device, a local window and no session", async () => {
+  it("refuses grant commands from an unproved device, a local window and no session", async () => {
     const { handler, executed } = routes();
     const issue = { kind: "issue-ticket", grantId };
     for (const from of ["phone", "window", "agent"] as const) {

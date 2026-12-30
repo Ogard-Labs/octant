@@ -216,7 +216,6 @@ describe("Update and Remove Octant on an Octant computer", () => {
       state: "removed",
       deleteData: true,
       steps: [
-        { step: "leave", state: "succeeded" },
         { step: "stop", state: "succeeded" },
         { step: "delete", state: "succeeded" },
       ],
@@ -231,14 +230,12 @@ describe("Update and Remove Octant on an Octant computer", () => {
 
     const facts = await screen.findByLabelText("What removing Octant will do");
     const text = () => facts.textContent ?? "";
-    expect(text()).toContain("leaves your hub");
     expect(text()).toContain("systemd user service is stopped and removed");
     expect(text()).toContain(
       "The install, /home/build/.local/state/octant/install, and Octant's install and update work folders beside it.",
     );
     expect(text()).toMatch(/KeptThe data folder, \/home\/build\/\.local\/share\/octant/);
     expect(itemsOf(screen.getByRole("list", { name: "Steps" }))).toEqual([
-      "Leave the hub",
       "Stop and remove the service",
       "Delete the install",
     ]);
@@ -262,7 +259,6 @@ describe("Update and Remove Octant on an Octant computer", () => {
       await screen.findByText("Octant is removed from devbox, with its data folder."),
     ).toBeTruthy();
     expect(itemsOf(screen.getByRole("list", { name: "Steps" }))).toEqual([
-      "Leave the hubDone",
       "Stop and remove the serviceDone",
       "Delete the install and the data folderDone",
     ]);
@@ -277,7 +273,6 @@ describe("Update and Remove Octant on an Octant computer", () => {
         state,
         deleteData: false,
         steps: [
-          { step: "leave", state: "succeeded" },
           { step: "stop", state: state === "running" ? "running" : "succeeded" },
           { step: "delete", state: state === "running" ? "waiting" : "succeeded" },
         ],
