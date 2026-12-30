@@ -239,6 +239,82 @@ Nightly runs a host of its own on data that is never Octant's:
 - Removal moves only the fixed folder to the Trash, refuses while Nightly's
   own host runs, and refuses a linked folder.
 
+## Preview a worktree frontend
+
+A developer can change the interface in one packaged Nightly window while
+the host keeps working. On macOS and Linux, **View → Preview Worktree
+Frontend…** is available when Nightly owns the desktop host on
+`127.0.0.1:13774` and its data folder is separate from Octant's, including
+when a data override is set. Octant, candidate builds, Windows, paired
+clients, Nightly on Octant's host and development runs have no such command.
+A new window and the next launch always use the bundle. No choice or approval
+is stored in the Project, preferences or journal.
+
+### Choosing and trusting a build
+
+Run `bun run dev:web:watch` in the checkout, or `bun run build:web:worktree`
+for one build. The native picker accepts the checkout or its `apps/web/dist`
+directory. A native confirmation identifies the resolved build directory,
+the host, the one-window scope and the effect of reloading edits. Only the
+person at the desktop can make the choice. A URL, development server,
+environment variable, deep link, renderer or agent cannot grant trust.
+
+This is trusted local code. It can use ordinary Project and thread operations,
+including agents, terminals, shared files, connectors and signed-in providers.
+Those actions can affect the computer and external accounts. Separate
+Nightly storage offers no isolation for that work. The preview omits and
+refuses importing Octant data or keys, backup restore, data switching or
+removal, relaunch, host administration, pairing and listener changes, and
+app and managed tool updates. Desktop main checks the sender and channel.
+The host checks the active window profile and route before dispatch. Restore
+every preview before an import, backup restore or app update installation.
+
+After the application and Canvas builds finish, the builder atomically
+publishes `octant-worktree-manifest.json`. Main checks the format, renderer,
+bridge and host wire versions against its own contract. It holds the output
+directory and its parent open, checks their identities and ownership, refuses
+links and nonregular assets, verifies path, media type, length and SHA-256
+for every entry, and checks the manifest again before using the result.
+Limits are 2 MiB of manifest, 4,096 assets, 32 MiB per asset and 128 MiB of
+asset bytes per snapshot. A complete verified snapshot supplies every read,
+including lazy chunks while a rebuild clears the output. An incomplete or
+incompatible build never replaces the running page.
+
+### Reload, restore and window lifetime
+
+The native title shows **Octant Nightly — Worktree Preview** and the checkout
+name. A standard opaque frame, a visible View menu on Linux and a fullscreen
+guard keep the indicator and recovery outside the page. An accepted build
+can add **New build ready**. The page stays put until **Reload Worktree
+Frontend** or **Restore Bundled UI**. Use the ordinary development loop for
+native titlebar and Glass work.
+
+Before an ordinary switch, reload or restore, check Files edits, unsent
+messages, reviews and questionnaire drafts, and warn about open Browser tabs.
+Cancelling keeps the current window. Browser tabs in that window close on a
+switch. Preview storage, including locally saved drafts, is temporary and
+disappears on reload, restore or close. Running turns, host terminals and the
+active workspace stay with the [logical window](host-lifecycle.md#desktop-owned-process-lifetime).
+If a page cannot answer, **Restore anyway** requires a separate native
+confirmation and can lose unsaved work.
+
+Each preview gets a new in-memory Electron session and a random
+`octant-worktree://<nonce>/` origin. Only that session serves the snapshot.
+Main applies the content policy, denies new windows and page downloads, and
+attaches the current window proofs only to the registered top frame's
+requests to Nightly's own host. The host permits a credential-free preflight
+only for an active origin and an allowed method and headers. Actual requests
+require both proofs for the same generation and origin. Packaged HTTP
+development origins remain disabled. The native bridge can redeem a
+single-use thread archive ticket for its fixed local path.
+
+A ten-second deadline starts before navigation. The page must bootstrap
+the shell and show a usable workspace. A missed deadline, failed navigation,
+crash, unresponsive renderer or lost or replaced source directory triggers
+one return to the bundle. Never automatically retry a broken build. A
+cancelled quit resumes pending recovery. An accepted quit ends all previews
+and staging windows without reopening them.
+
 ## Importing from Octant
 
 Nightly can bring Octant's work into its own data, and bring it again later

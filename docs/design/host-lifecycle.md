@@ -129,6 +129,23 @@ synchronous server-spawn failures remain sanitized; readiness failures keep
 their classification for restart policy. An independently managed host is
 never added to this inventory or stopped with it.
 
+A [Nightly worktree preview](nightly-app.md#preview-a-worktree-frontend)
+changes the renderer of an existing logical window. Desktop main first
+prepares the replacement, then asks the same desktop-owned Nightly host to
+rotate the window capability, renderer identity, expected origin and profile
+at the expected generation. An exact retry is idempotent. If a response is
+lost, verify the proposed identity on the same host before using it, retrying
+a switch or closing. A stale close cannot revoke the new generation.
+A host restart must register the live page with its existing profile and
+origin, including a restricted preview.
+
+Retirement cuts off old requests, streams and desktop callbacks. It leaves
+the logical window, Project binding, journal and accepted turns alive.
+A dispatched Tools off reply stays with that window across rotation. The
+old page cannot start another dispatch. Real window closure still revokes
+the window. An interactive quit during a transfer asks the surviving
+windows, and an accepted or forced quit blocks further navigation.
+
 ## Quit and host startup
 
 After preparing its runtime directories, the desktop briefly reserves the

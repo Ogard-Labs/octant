@@ -19,6 +19,14 @@ bun install --frozen-lockfile
 
 - `bun run dev` — hot-reloading desktop loop (Vite renderer + Electron; the
   shell spawns the server from source, so server edits need an app relaunch).
+- `bun run dev:web:watch` — rebuild the web app and Canvas for a packaged
+  [Nightly worktree preview](docs/design/nightly-app.md#preview-a-worktree-frontend).
+  For one build use `bun run build:web:worktree`. In macOS or Linux Nightly
+  on its own data choose **View → Preview Worktree Frontend…**. Check the
+  folder and host before trusting the build and the edits you reload.
+  **New build ready** means you can choose **Reload Worktree Frontend**.
+  Save edits and copy drafts before leaving. **Restore Bundled UI** also
+  works from the native View menu if the preview stops responding.
 - The component gallery, a page that draws the shared controls and the
   design tokens with the shipped stylesheets and no host, is served by the
   same Vite renderer in development only: with `bun run dev` running, open
@@ -34,6 +42,21 @@ not touch your real data directory. `bun run smoke:packaged-desktop` is the
 local unsigned developer-package smoke: it uses a clean `OCTANT_DATA_DIR`,
 records the smoked commit, and is not the signed technical-preview release
 gate.
+
+After a worktree build, `bun run smoke:worktree-frontend --check-fixture`
+verifies the disposable fixture without launching an app. For native checks
+use a locally packaged Nightly in `out/` with port 13774 free. On Apple
+Silicon, `bun run smoke:worktree-frontend` uses existing Cua Accessibility
+and Screen Recording permissions. On a disposable Linux desktop, run
+`bun run smoke:worktree-frontend:linux` in a terminal with a Cua operator
+to check the native windows and enter the displayed receipts. Both paths
+use a private profile and a synthetic loopback provider. Check the same
+streaming attempt before and after manual reload and restore, source loss,
+missing readiness, crash, stall, a second Project window and bundled
+relaunch. The exercise also stops its own disposable host after the turn
+finishes, checks that the preview reconnects, cancels quit with a review
+draft, then quits during an unready reload. Keep packaged evidence separate
+from the fixture and host tests.
 
 A rendered check that needs a thread that already holds a finished turn with a
 Canvas in it (an inline Canvas card, a prototype's **Run** button in the
