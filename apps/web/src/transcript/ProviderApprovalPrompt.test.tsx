@@ -208,6 +208,21 @@ describe("provider approval prompt", () => {
     }
   });
 
+  it("says an approved plan waits for the next message where the thread is Strict", () => {
+    render(
+      <ProviderApprovalPrompt
+        levelChange={{ to: "auto", strict: true }}
+        onAnswer={vi.fn()}
+        summary="Claude finished planning."
+      />,
+    );
+    expect(
+      screen.getByText(
+        "If you approve, planning ends. The agent carries out the plan at Auto from your next message.",
+      ),
+    ).toBeVisible();
+  });
+
   it("offers a reason only where the ask says so", async () => {
     const user = userEvent.setup();
     const onAnswer = vi.fn();

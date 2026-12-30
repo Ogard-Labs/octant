@@ -1342,20 +1342,21 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const trustNoticeProject = props.projects?.find(
     (entry) => entry.type === THREAD_ROUTE.folder && String(entry.id) === String(thread?.projectId),
   );
+  const threadStrict =
+    thread?.strict ??
+    (thread?.fullAccessSandbox === true && thread.access === "full-access"
+      ? true
+      : resolveStrict({
+          project:
+            trustNoticeProject?.type === THREAD_ROUTE.folder ? trustNoticeProject : undefined,
+          settings: { defaultStrict: props.folderDefaultStrict },
+        }));
   const projectTrustNotice = useProjectTrustNotice({
     mode: THREAD_ROUTE.folder,
     threadId: String(props.threadId),
     projectId: thread?.projectId,
     providerInstanceId: thread?.providerInstanceId,
-    strict:
-      thread?.strict ??
-      (thread?.fullAccessSandbox === true && thread.access === "full-access"
-        ? true
-        : resolveStrict({
-            project:
-              trustNoticeProject?.type === THREAD_ROUTE.folder ? trustNoticeProject : undefined,
-            settings: { defaultStrict: props.folderDefaultStrict },
-          })),
+    strict: threadStrict,
   });
   // A thread on a server is offered only connectors reached over an address.
   const serverReach = useServerConnectorReach(
@@ -3797,6 +3798,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 levelChange: {
                   to: levelChange.to,
                   ...(levelChange.plan === undefined ? {} : { plan: levelChange.plan }),
+                  strict: threadStrict,
                 },
               })}
         />
