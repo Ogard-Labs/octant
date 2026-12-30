@@ -1,8 +1,8 @@
 // The page a visitor opens: one small page, script and stylesheet, the same for
-// every link, served by the hub's public entrance and never part of the web
+// every link, served by the public entrance and never part of the web
 // app. It holds no thread content; it reads the link's secret from the URL
 // fragment, which a browser never sends, makes a key that cannot leave the
-// browser, signs every request with it, and writes what the spoke sends as
+// browser, signs every request with it, and writes what the computer sends as
 // text, so nothing in a thread can run here.
 
 import { createHash } from "node:crypto";
@@ -26,7 +26,7 @@ const SCRIPT = String.raw`
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
   });
-  // The spoke binds the first key that opens the link, so the key this page
+  // The computer binds the first key that opens the link, so the key this page
   // signs with must be the one the browser keeps. A fresh pair is made first,
   // then one read-write transaction takes the stored pair or stores the fresh
   // one: two tabs opening the link at once settle on one key, and a key that
@@ -85,7 +85,7 @@ const SCRIPT = String.raw`
     }));
   };
 
-  // Only these answers end the link; anything else (a busy hub, a spoke
+  // Only these answers end the link; anything else (a busy computer, one
   // waking up, a rate limit) is retried.
   const ENDS = {
     410: "This link has ended.",
@@ -93,8 +93,6 @@ const SCRIPT = String.raw`
     403: "This link is open in another browser, or at another address.",
     404: "This link does not exist.",
     401: "This link could not be checked. Make sure this device's clock is set correctly, then reload.",
-    // A member's entrance cannot show the live thread.
-    501: "This address cannot show the live thread. Ask the owner for their hub's address.",
   };
   const ended = async (response) => {
     if (response.status === 403) {
@@ -124,7 +122,7 @@ const SCRIPT = String.raw`
     }
   };
 
-  // The first open waits out a busy hub or a spoke still waking up the same
+  // The first open waits out a computer that is busy or still waking up the same
   // way the stream does, and hands back the answer that settled it: its
   // status, and the scope or the reason its body carried.
   const settle = async (response) =>
@@ -137,8 +135,8 @@ const SCRIPT = String.raw`
     for (;;) {
       // A front that holds the connection open without answering, or sends
       // headers and then stalls the body, would stall the page; each try,
-      // body included, ends after 30 seconds, well past the hub's own wait
-      // for the spoke, and counts as no answer.
+      // body included, ends after 30 seconds, well past the entrance's
+      // own wait, and counts as no answer.
       const deadline = new AbortController();
       const timer = setTimeout(() => deadline.abort(), 30000);
       const answer = await fetch(path, {
@@ -165,10 +163,8 @@ const SCRIPT = String.raw`
       const answer = await open();
       // The secret leaves the address bar only once the link is opened, has
       // ended, or is held by another browser. After a 401 (a skewed clock) or
-      // a 404 (a grant that has not reached the hub yet) it stays, so a reload
-      // can still open the link; a member's address that cannot show the
-      // thread keeps it too, so the visitor can carry the whole link to the
-      // hub's address.
+      // a 404 (a grant that has not reached the entrance yet) it stays, so a
+      // reload can still open the link.
       if (answer.status === 200 || answer.status === 410 || answer.status === 403) {
         history.replaceState(null, "", location.pathname);
       }

@@ -97,7 +97,7 @@ interface Viewer {
  * activity is read by a window on this computer or a device its person
  * paired at Full; the notices are shown to the same callers, other than the
  * device that made the change, and acted on there. Every other caller (a
- * device paired below Full, a hub-introduced device, an agent grant) is
+ * device paired below Full, an unproved device, an agent grant) is
  * refused: these name devices and grants and act on them.
  *
  * Undo and revoke each run the underlying command (the thread's level

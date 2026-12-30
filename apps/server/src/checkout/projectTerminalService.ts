@@ -69,7 +69,7 @@ const decodeActor = Schema.decodeUnknownSync(EventActor);
  * How often the host asks whether each device that opened a shell still acts
  * as the person. A revoke that commits to the journal settles at once; this
  * catches the ways a device stops being the person without a commit here
- * (its registration expiring, an owner list the hub changed).
+ * (its registration expiring).
  */
 const DEVICE_STANDING_CHECK_MS = 15_000;
 /**

@@ -1,9 +1,9 @@
-// A hub and a spoke in one process, each the real remote gateway behind a real
-// TLS listener, and a device that paired with the spoke. The spoke's person
-// ticks Relay and lets the device through; the hub's person turns the device
-// relay on. The device then reaches the spoke through the hub's public
-// entrance, running its own pinned TLS inside, while a proxy in front of the
-// entrance records every byte the hub and its front could see.
+// A computer in this process, the real remote gateway behind a real TLS
+// listener, and a device that paired with it. Its person turns the public
+// entrance and the device relay on and lets the device through. The device then
+// reaches the computer through its own entrance, running its own pinned TLS
+// inside, while a proxy in front of the entrance records every byte the entrance
+// and its front could see.
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
@@ -15,9 +15,7 @@ import { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
-import { createServer as createTcpServer, connect as connectTcp, type Server } from "node:net";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
-import type { HubGrant } from "@octant/contracts";
 import { decodeEventActor } from "@octant/contracts";
 import {
   createRelayedListenerFetch,
@@ -41,7 +39,7 @@ import {
 } from "@octant/client-runtime";
 import { decodeRelayAddress, type RelayAddress } from "@octant/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import { HubTestNetwork, startHubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance, type PublicEntrance } from "./publicEntrance";
 import { recordingFront } from "./recordingFront.test-support";
 import {
@@ -60,20 +58,6 @@ const person = decodeEventActor({
   kind: "local-user",
   actorId: "77777777-7777-4777-8777-777777777777",
 });
-const relayGrant: HubGrant = { items: ["roster", "introduce", "relay"], actProjects: [] };
-
-async function join(hub: HubTestHost, member: HubTestHost) {
-  const minted = hub.hub.mintJoinCode({ owner: false });
-  if (minted.status !== "minted") throw new Error(minted.status);
-  const started = await member.spoke.startJoin({ code: minted.code });
-  if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
-  const pending = hub.administration.listPendingPairings().at(-1);
-  if (pending === undefined) throw new Error("The hub shows no pairing to approve.");
-  hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await member.spoke.finishJoin(window);
-  if (finished.status !== "joined") throw new Error(JSON.stringify(finished));
-}
-
 /** A device key as a paired phone holds one. */
 function deviceKey() {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -89,24 +73,14 @@ function deviceKey() {
   };
 }
 
-async function setUp(options: { readonly grant?: HubGrant; readonly local?: boolean } = {}) {
+async function setUp(options: { readonly relay?: boolean } = {}) {
   const network = new HubTestNetwork();
-  // What the hub names as its relay: its entrance through the recording front,
-  // known once both are listening.
+  // What the computer names as its relay: its entrance through the recording
+  // front, known once both are listening.
   let relayAddress: RelayAddress | undefined;
   const productMarker = randomBytes(24).toString("base64url");
   const productDispatches: Array<{ readonly path: string; readonly deviceId: string }> = [];
-  const separate = options.local
-    ? undefined
-    : await startHubTestHost({
-        name: "Mac mini",
-        address: "100.101.104.1",
-        network,
-        cleanups,
-        relayAddress: () => relayAddress,
-        useNodeServe: true,
-      });
-  const spoke = await startHubTestHost({
+  const laptop = await startHubTestHost({
     name: "Laptop",
     address: "100.101.104.2",
     relayAddress: () => relayAddress,
@@ -126,55 +100,48 @@ async function setUp(options: { readonly grant?: HubGrant; readonly local?: bool
       return undefined;
     },
   });
-  const hub = separate ?? spoke;
-  if (separate) {
-    hub.hub.enable(window);
-    await join(hub, spoke);
-    spoke.spoke.setGrant(options.grant ?? relayGrant, window);
-  } else {
-    spoke.state.save({
-      ...spoke.state.load(),
-      publicEntrance: { enabled: true, localHostId: spoke.hostId },
-    });
-  }
-  hub.relayHub.setEnabled(true, window);
+  laptop.state.save({
+    ...laptop.state.load(),
+    publicEntrance: { enabled: true, localHostId: laptop.hostId },
+  });
+  if (options.relay !== false) laptop.relayHub.setEnabled(true, window);
 
   const device = deviceKey();
-  const registered = spoke.gateway.admitIntroducedDevice({
+  const registered = laptop.gateway.admitIntroducedDevice({
     devicePublicKey: device.pem,
     deviceLabel: "Phone",
-    origin: spoke.origin,
+    origin: laptop.origin,
     sourceClass: "tailscale",
   });
   const deviceId = String(registered.deviceId);
-  await spoke.spokeRelay.allow(deviceId, true, window);
+  await laptop.spokeRelay.allow(deviceId, true, window);
 
   let paused = false;
   const entrance: PublicEntrance = await startPublicEntrance({
     port: 0,
     role: () => (paused ? "closed" : "serve"),
     handlers: () => {
-      const relay = hub.relayHub.handler();
+      const relay = laptop.relayHub.handler();
       return relay === undefined ? {} : { relay };
     },
   });
   cleanups.push(() => entrance.close());
   const front = await recordingFront(entrance.port, cleanups);
-  const pin = spoke.listener.tlsPin;
-  if (pin === null) throw new Error("The spoke has no pinned certificate.");
+  const pin = laptop.listener.tlsPin;
+  if (pin === null) throw new Error("The computer has no pinned certificate.");
   relayAddress = decodeRelayAddress({
-    hubMemberId: hub.hostId,
+    hubMemberId: laptop.hostId,
     relayUrl: `wss://127.0.0.1:${front.port}/relay/v1`,
   });
-  await spoke.spokeRelay.publish();
+  await laptop.spokeRelay.publish();
 
   const relayedFetch = (input: { readonly key?: typeof device; readonly pin?: string } = {}) =>
     createRelayedListenerFetch({
-      origin: spoke.origin,
+      origin: laptop.origin,
       trust: { current: { kind: "pinned", pin: input.pin ?? pin } },
       relay: {
         url: `ws://127.0.0.1:${front.port}/relay/v1`,
-        targetMemberId: spoke.hostId,
+        targetMemberId: laptop.hostId,
         admit: async (payload) => ({
           signature: (input.key ?? device).sign(payload),
           deviceSpki: (input.key ?? device).spki,
@@ -183,8 +150,7 @@ async function setUp(options: { readonly grant?: HubGrant; readonly local?: bool
       },
     });
   return {
-    hub,
-    spoke,
+    laptop,
     device,
     registered,
     network,
@@ -196,9 +162,9 @@ async function setUp(options: { readonly grant?: HubGrant; readonly local?: bool
     relayedFetch,
     productMarker,
     productDispatches,
-    pauseHub: (value: boolean) => {
+    pauseEntrance: (value: boolean) => {
       paused = value;
-      if (value) hub.relayHub.closeAll();
+      if (value) laptop.relayHub.closeAll();
     },
   };
 }
@@ -230,25 +196,24 @@ function upgradeStatus(port: number): Promise<number> {
   });
 }
 
-describe("your own devices through the hub", () => {
-  it("relays a listed device to its own standalone host and stops when withdrawn", async () => {
-    const { spoke, deviceId, relayedFetch, relayAddress } = await setUp({ local: true });
-    expect(spoke.hub.status().enabled).toBe(false);
-    expect(spoke.spokeRelay.relayAddressFor(deviceId)).toMatchObject({
+describe("your own devices through the public entrance", () => {
+  it("relays a listed device and stops when withdrawn", async () => {
+    const { laptop, deviceId, relayedFetch, relayAddress } = await setUp();
+    expect(laptop.spokeRelay.relayAddressFor(deviceId)).toMatchObject({
       status: "available",
       relayUrl: relayAddress.relayUrl,
     });
-    const url = new URL("/api/remote/hello", spoke.origin);
+    const url = new URL("/api/remote/hello", laptop.origin);
     url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, randomBytes(32).toString("base64url"));
     expect((await relayedFetch()(url)).status).toBe(200);
-    await spoke.spokeRelay.allow(deviceId, false, window);
-    expect(spoke.spokeRelay.relayAddressFor(deviceId)).toEqual({ status: "unavailable" });
+    await laptop.spokeRelay.allow(deviceId, false, window);
+    expect(laptop.spokeRelay.relayAddressFor(deviceId)).toEqual({ status: "unavailable" });
     await expect(relayedFetch()(url)).rejects.toThrow();
   }, 60000);
-  it("carries a paired device's pinned TLS to its host over the shipped Node listener adapter, signs in, and runs a signed product request while the hub sees only ciphertext", async () => {
+  it("carries a paired device's pinned TLS to its host over the shipped Node listener adapter, signs in, and runs a signed product request while the entrance sees only ciphertext", async () => {
     const {
       relayedFetch,
-      spoke,
+      laptop,
       device,
       registered,
       deviceId,
@@ -258,7 +223,7 @@ describe("your own devices through the hub", () => {
     } = await setUp();
     const marker = randomBytes(32).toString("base64url");
     const fetchThroughRelay = relayedFetch();
-    const url = new URL("/api/remote/hello", spoke.origin);
+    const url = new URL("/api/remote/hello", laptop.origin);
     url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, marker);
     const response = await fetchThroughRelay(url, { headers: { "x-octant-probe": marker } });
     expect(response.status).toBe(200);
@@ -268,7 +233,7 @@ describe("your own devices through the hub", () => {
 
     // Sign the paired device in over the same relayed listener path and send a signed product request.
     const connection = createRemoteConnection({
-      origin: spoke.origin,
+      origin: laptop.origin,
       webBuildVersion: "0.1.0",
       fetch: fetchThroughRelay,
       deviceKey: {
@@ -278,11 +243,11 @@ describe("your own devices through the hub", () => {
         clear: async () => undefined,
       },
       knownDevice: {
-        hostId: spoke.hostId,
+        hostId: laptop.hostId,
         deviceId,
         credentialGeneration: registered.credentialGeneration,
         hostKeyFingerprint: createHash("sha256")
-          .update(Buffer.from(spoke.hostPublicKey, "base64url"))
+          .update(Buffer.from(laptop.hostPublicKey, "base64url"))
           .digest("hex"),
       },
     });
@@ -300,7 +265,7 @@ describe("your own devices through the hub", () => {
     });
     expect(productDispatches).toEqual([{ path: "/api/projects", deviceId }]);
 
-    // Neither the pre-auth hello nor the signed product request or answer crossed the hub readable,
+    // Neither the pre-auth hello nor the signed product request or answer crossed the entrance readable,
     // even after unmasking RFC 6455 client-to-server WebSocket frames.
     const seen = front.seen();
     const decoded = front.decodedPayloads();
@@ -315,16 +280,16 @@ describe("your own devices through the hub", () => {
   }, 30_000);
 
   it("a relayed connection cannot reach pairing", async () => {
-    const { relayedFetch, spoke } = await setUp();
+    const { relayedFetch, laptop } = await setUp();
     for (const [method, path] of [
       ["POST", "/api/remote/pairing/claim"],
       ["POST", "/api/remote/pairing-tickets"],
       ["POST", "/api/remote/devices/revoke"],
       ["POST", "/api/hub/join"],
-      // Where the hub's relay is: told only on the private network.
+      // Where the relay is: told only on the private network.
       ["GET", "/api/remote/relay-address"],
     ] as const) {
-      const response = await relayedFetch()(new URL(path, spoke.origin), {
+      const response = await relayedFetch()(new URL(path, laptop.origin), {
         method,
         ...(method === "GET"
           ? {}
@@ -339,11 +304,11 @@ describe("your own devices through the hub", () => {
   }, 30_000);
 
   it("a relayed connection reaches only the routes a paired device uses", async () => {
-    const { relayedFetch, spoke } = await setUp();
+    const { relayedFetch, laptop } = await setUp();
     // Pre-auth routes for the private network, which exist on the listener
     // but are never for the relay: agent access and the server proxy sign-in.
     for (const path of ["/api/agent-access/claim", "/api/remote/auth/server-proxy-session"]) {
-      const response = await relayedFetch()(new URL(path, spoke.origin), {
+      const response = await relayedFetch()(new URL(path, laptop.origin), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",
@@ -357,76 +322,72 @@ describe("your own devices through the hub", () => {
   }, 30_000);
 
   it("the relayed device rejects a host whose pin differs", async () => {
-    const { relayedFetch, spoke } = await setUp();
+    const { relayedFetch, laptop } = await setUp();
     const otherPin = `sha256-${randomBytes(32).toString("base64url")}`;
     // Refused inside the tunnel: the TLS the device runs to its host there is
     // judged against its stored pin, exactly as at home.
     await expect(
-      relayedFetch({ pin: otherPin })(new URL("/api/remote/hello", spoke.origin)),
+      relayedFetch({ pin: otherPin })(new URL("/api/remote/hello", laptop.origin)),
     ).rejects.toThrow();
   }, 30_000);
 
   it("a relay from a key the target did not list is refused", async () => {
-    const { relayedFetch, spoke, hub } = await setUp();
+    const { relayedFetch, laptop } = await setUp();
     const stranger = deviceKey();
     await expect(
-      relayedFetch({ key: stranger })(new URL("/api/remote/hello", spoke.origin)),
+      relayedFetch({ key: stranger })(new URL("/api/remote/hello", laptop.origin)),
     ).rejects.toThrow("could not be reached");
-    expect(hub.relayHub.status().tunnels).toBe(0);
+    expect(laptop.relayHub.status().tunnels).toBe(0);
   }, 30_000);
 
-  it("refuses every relay while the host's person has not ticked Relay", async () => {
-    const { relayedFetch, spoke, hub, device } = await setUp({
-      grant: { items: ["roster", "introduce"], actProjects: [] },
+  it("refuses every relay while its person has not turned the relay on", async () => {
+    const { relayedFetch, laptop, device } = await setUp({ relay: false });
+    expect(laptop.state.load().relayHub?.hosts ?? []).toEqual([]);
+    expect(laptop.spokeRelay.openLocalTunnel({ deviceFingerprint: device.fingerprint })).toEqual({
+      status: "refused",
+      kind: "relay-not-granted",
     });
-    expect(hub.state.load().relayHub?.hosts ?? []).toEqual([]);
-    expect(
-      spoke.spokeRelay.openTunnel({
-        deviceFingerprint: device.fingerprint,
-        hubAddress: "100.101.104.1",
-      }),
-    ).toEqual({ status: "refused", kind: "relay-not-granted" });
-    await expect(relayedFetch()(new URL("/api/remote/hello", spoke.origin))).rejects.toThrow();
+    await expect(relayedFetch()(new URL("/api/remote/hello", laptop.origin))).rejects.toThrow();
   }, 30_000);
 
-  it("answers 404 on the relay route while the hub's switch is off or the hub is paused", async () => {
-    const { hub, front, pauseHub } = await setUp();
+  it("answers 404 on the relay route while the relay switch is off or the entrance is paused", async () => {
+    const { laptop, front, pauseEntrance } = await setUp();
     expect(await upgradeStatus(front.port)).toBe(101);
-    hub.relayHub.setEnabled(false, window);
+    laptop.relayHub.setEnabled(false, window);
     expect(await upgradeStatus(front.port)).toBe(404);
-    hub.relayHub.setEnabled(true, window);
-    pauseHub(true);
+    laptop.relayHub.setEnabled(true, window);
+    pauseEntrance(true);
     expect(await upgradeStatus(front.port)).toBe(404);
   }, 30_000);
 
   it("refuses a relayed session while the host's own remote access is paused", async () => {
-    const { relayedFetch, spoke } = await setUp();
-    spoke.administration.setRemoteAccessPaused({ paused: true, actor: person });
-    await expect(relayedFetch()(new URL("/api/remote/hello", spoke.origin))).rejects.toThrow();
-    spoke.administration.setRemoteAccessPaused({ paused: false, actor: person });
-    const response = await relayedFetch()(new URL("/api/remote/hello", spoke.origin));
+    const { relayedFetch, laptop } = await setUp();
+    laptop.administration.setRemoteAccessPaused({ paused: true, actor: person });
+    await expect(relayedFetch()(new URL("/api/remote/hello", laptop.origin))).rejects.toThrow();
+    laptop.administration.setRemoteAccessPaused({ paused: false, actor: person });
+    const response = await relayedFetch()(new URL("/api/remote/hello", laptop.origin));
     expect(response.status).not.toBe(403);
   }, 30_000);
 
-  it("revoking a device removes its key from the hub's relay list", async () => {
-    const { spoke, hub, device, deviceId, relayedFetch } = await setUp();
+  it("revoking a device removes its key from the relay list", async () => {
+    const { laptop, device, deviceId, relayedFetch } = await setUp();
     const listed = () =>
-      (hub.state.load().relayHub?.hosts ?? []).flatMap((host) => host.fingerprints);
+      (laptop.state.load().relayHub?.hosts ?? []).flatMap((host) => host.fingerprints);
     expect(listed()).toEqual([device.fingerprint]);
-    spoke.administration.revokeDevice({ deviceId });
+    laptop.administration.revokeDevice({ deviceId });
     await expect.poll(listed, { timeout: 5_000 }).toEqual([]);
-    await expect(relayedFetch()(new URL("/api/remote/hello", spoke.origin))).rejects.toThrow();
+    await expect(relayedFetch()(new URL("/api/remote/hello", laptop.origin))).rejects.toThrow();
   }, 30_000);
 
   it("the desktop's client path learns the address at home, and relays only when away", async () => {
-    const { spoke, device, registered, network, pin, relayAddress } = await setUp();
-    if (relayAddress === undefined) throw new Error("The hub names no relay address.");
+    const { laptop, device, registered, network, pin, relayAddress } = await setUp();
+    if (relayAddress === undefined) throw new Error("The computer names no relay address.");
     const trust = { current: { kind: "pinned", pin } } as const;
     let home = true;
     let entrance: PairedHostEntrance | undefined;
     // The private network as the device sees it: away, the host does not answer.
     const direct = testOnlyListenerTls.createListenerFetchOver(
-      { origin: spoke.origin, trust },
+      { origin: laptop.origin, trust },
       {
         resolve: async (hostname) => [hostname],
         dial: (address, port) =>
@@ -448,17 +409,17 @@ describe("your own devices through the hub", () => {
     let relayedRequests = 0;
     const fetch = createRelayFallbackFetch({
       direct,
-      lookHome: (signal) => direct(`${spoke.origin}/health`, { signal }),
+      lookHome: (signal) => direct(`${laptop.origin}/health`, { signal }),
       relays: () =>
         relayRoutesFor({
           entrance,
-          signer: { targetMemberId: spoke.hostId, admit: windowSigner },
+          signer: { targetMemberId: laptop.hostId, admit: windowSigner },
         }).map((route) => {
           if (!("url" in route)) throw new Error("The device is signed in to no Connect service.");
-          // The device took the hub's `wss:` address; the test's entrance has no
+          // The device took the `wss:` address; the test's entrance has no
           // front to terminate it, so only this dial goes to it unencrypted.
           const relayed = createRelayedListenerFetch({
-            origin: spoke.origin,
+            origin: laptop.origin,
             trust,
             relay: { ...route, url: route.url.replace(/^wss:/, "ws:"), timeoutMs: 5_000 },
           });
@@ -469,7 +430,7 @@ describe("your own devices through the hub", () => {
         }),
     });
     const connection = createRemoteConnection({
-      origin: spoke.origin,
+      origin: laptop.origin,
       webBuildVersion: "0.1.0",
       fetch,
       deviceKey: {
@@ -479,16 +440,16 @@ describe("your own devices through the hub", () => {
         clear: async () => undefined,
       },
       knownDevice: {
-        hostId: spoke.hostId,
+        hostId: laptop.hostId,
         deviceId: String(registered.deviceId),
         credentialGeneration: registered.credentialGeneration,
         hostKeyFingerprint: createHash("sha256")
-          .update(Buffer.from(spoke.hostPublicKey, "base64url"))
+          .update(Buffer.from(laptop.hostPublicKey, "base64url"))
           .digest("hex"),
       },
     });
 
-    // At home: the device signs in directly and learns where the hub's relay is.
+    // At home: the device signs in directly and learns where the relay is.
     await connection.connect();
     const learned = await connection.authenticatedFetch({
       method: "GET",
@@ -500,7 +461,7 @@ describe("your own devices through the hub", () => {
     if (address === undefined || address === "unchanged") throw new Error("No address learned.");
     expect(relayedRequests).toBe(0);
 
-    // Away without the address: nothing goes through the hub.
+    // Away without the address: nothing goes through the relay.
     home = false;
     connection.disconnect();
     await expect(connection.reconnect()).rejects.toThrow();
@@ -512,7 +473,7 @@ describe("your own devices through the hub", () => {
     await connection.reconnect();
     expect(relayedRequests).toBeGreaterThan(0);
     expect(
-      signed.every((payload) => payload.endsWith(`|${spoke.hostId}|${relayAddress.hubMemberId}`)),
+      signed.every((payload) => payload.endsWith(`|${laptop.hostId}|${relayAddress.hubMemberId}`)),
     ).toBe(true);
     const own = await connection.authenticatedFetch({
       method: "GET",
@@ -527,48 +488,6 @@ describe("your own devices through the hub", () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ status: "refused", kind: "relayed-admin-refused" });
   }, 60_000);
-
-  it("a non-acting member forwards /relay/v1 WebSocket upgrades to the acting hub while keeping TLS opaque and refusing unauthorized keys", async () => {
-    const { spoke, device, pin, network } = await setUp();
-    const memberEntrance = await startPublicEntrance({
-      port: 0,
-      role: () => "forward",
-      handlers: {},
-      forwardRelay: spoke.forwardPublicRelay,
-    });
-    cleanups.push(() => memberEntrance.close());
-    const front = await recordingFront(memberEntrance.port, cleanups);
-
-    const relayedThroughMember = (key: typeof device = device) =>
-      createRelayedListenerFetch({
-        origin: spoke.origin,
-        trust: { current: { kind: "pinned", pin } },
-        relay: {
-          url: `ws://127.0.0.1:${front.port}/relay/v1`,
-          targetMemberId: spoke.hostId,
-          admit: async (payload) => ({ signature: key.sign(payload), deviceSpki: key.spki }),
-          timeoutMs: 5_000,
-        },
-      });
-
-    const marker = randomBytes(24).toString("base64url");
-    const url = new URL("/api/remote/hello", spoke.origin);
-    url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, marker);
-    const response = await relayedThroughMember()(url);
-    expect(response.status).toBe(200);
-    expect(JSON.stringify(await response.json())).toContain(marker);
-    expect(front.decodedPayloads().includes(Buffer.from(marker))).toBe(false);
-
-    // Unauthorized device key is refused by the acting hub through the forwarded WebSocket.
-    const stranger = deviceKey();
-    await expect(
-      relayedThroughMember(stranger)(new URL("/api/remote/hello", spoke.origin)),
-    ).rejects.toThrow("could not be reached");
-
-    // When the acting hub is unreachable, the forwarding entrance refuses cleanly.
-    network.stop("100.101.104.1");
-    expect(await upgradeStatus(memberEntrance.port)).toBe(503);
-  }, 30_000);
 });
 
 // The phone's native TLS stream, built from the module's own sources and run
@@ -721,141 +640,146 @@ const phoneStreams = [
   },
 ];
 
-describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, command }) => {
-  async function phoneFetch(pinOverride?: string) {
-    const scene = await setUp();
-    const stream = harnessStreams(command);
-    const opened = vi.spyOn(stream, "open");
-    const kept = new KeptListenerConnections<ListenerConnection>();
-    const fetch = createExchangeListenerFetch({
-      origin: scene.spoke.origin,
-      trust: { current: { kind: "pinned", pin: pinOverride ?? scene.pin } },
-      throughRelay: true,
-      kept,
-      port: createRelayedExchangePort({
-        stream,
-        route: {
-          url: `ws://127.0.0.1:${scene.front.port}/relay/v1`,
-          targetMemberId: scene.spoke.hostId,
-          admit: async (payload) => ({
-            signature: scene.device.sign(payload),
-            deviceSpki: scene.device.spki,
-          }),
-          timeoutMs: 5_000,
-        },
-      }),
-    });
-    return { ...scene, fetch, kept, opened };
-  }
-
-  // The app keeps connections through Octant Connect alone. The native stream is
-  // the same on either way, so what it does with another request is shown here.
-  it.runIf(runs())(
-    "carries several requests on a connection, until its host is out of reach",
-    async () => {
-      const { fetch, kept, opened, pauseHub, pin, spoke } = await phoneFetch();
-      const hello = new URL("/api/remote/hello", spoke.origin);
-      hello.searchParams.set(
-        HOST_HELLO_CLIENT_NONCE_PARAMETER,
-        randomBytes(32).toString("base64url"),
-      );
-      expect((await (await fetch(hello.href)).json()) as object).toHaveProperty("hostId");
-      // Two more open beside a hello, with nothing written on them.
-      await vi.waitFor(() => expect(kept.waiting).toBe(3), 5_000);
-      for (const method of ["GET", "POST", "GET", "POST"]) {
-        const refused = await fetch(`${spoke.origin}/api/projects`, {
-          method,
-          headers: { "content-type": "application/json" },
-          ...(method === "GET" ? {} : { body: "x".repeat(200_000) }),
-        });
-        expect(refused.status).toBe(401);
-        expect((await refused.text()).length).toBeGreaterThan(0);
-      }
-      expect(opened).toHaveBeenCalledTimes(3);
-
-      // The relay goes away without a word from the host's TLS.
-      pauseHub(true);
-      await vi.waitFor(() => expect(kept.waiting).toBe(0), 5_000);
-      await expect(fetch(`${spoke.origin}/api/projects`)).rejects.toBeInstanceOf(
-        ListenerUnreachable,
-      );
-      expect(kept.take([pin])).toBeUndefined();
-    },
-    60_000,
-  );
-
-  it.runIf(runs())(
-    "says at once that nothing was sent when the tunnel ends during the handshake",
-    async () => {
-      const streams = harnessStreams(command);
-      for (const passed of [0, 300]) {
-        const id = `cut-${passed}`;
-        const host = new Duplex({
-          read() {},
-          write(chunk: Buffer, _encoding, callback) {
-            if (passed > 0) streams.push(id, Uint8Array.from(chunk.subarray(0, passed)));
-            streams.pushEnd(id);
-            callback();
+describe.each(phoneStreams)(
+  "a phone through the public entrance over $name",
+  ({ runs, command }) => {
+    async function phoneFetch(pinOverride?: string) {
+      const scene = await setUp();
+      const stream = harnessStreams(command);
+      const opened = vi.spyOn(stream, "open");
+      const kept = new KeptListenerConnections<ListenerConnection>();
+      const fetch = createExchangeListenerFetch({
+        origin: scene.laptop.origin,
+        trust: { current: { kind: "pinned", pin: pinOverride ?? scene.pin } },
+        throughRelay: true,
+        kept,
+        port: createRelayedExchangePort({
+          stream,
+          route: {
+            url: `ws://127.0.0.1:${scene.front.port}/relay/v1`,
+            targetMemberId: scene.laptop.hostId,
+            admit: async (payload) => ({
+              signature: scene.device.sign(payload),
+              deviceSpki: scene.device.spki,
+            }),
+            timeoutMs: 5_000,
           },
-        });
-        const server = createHttpsServer({
-          cert: PRIVATE_LISTENER_TEST_CERT,
-          key: PRIVATE_LISTENER_TEST_KEY,
-          minVersion: "TLSv1.3",
-        });
-        server.on("tlsClientError", () => host.destroy());
-        server.emit("connection", host);
-        cleanups.push(() => {
-          host.destroy();
-          server.close();
-        });
-        streams.open(id, {
-          serverName: undefined,
-          pins: [`sha256-${randomBytes(32).toString("base64url")}`],
-          request: Buffer.from("POST /api/projects HTTP/1.1\r\n\r\n"),
-        });
-        let began = performance.now();
-        let next = await streams.pull(id);
-        while (next.status === "send") {
-          began = performance.now();
-          host.push(Buffer.from(next.chunk));
-          next = await streams.pull(id);
+        }),
+      });
+      return { ...scene, fetch, kept, opened };
+    }
+
+    // The app keeps connections through Octant Connect alone. The native stream is
+    // the same on either way, so what it does with another request is shown here.
+    it.runIf(runs())(
+      "carries several requests on a connection, until its host is out of reach",
+      async () => {
+        const { fetch, kept, opened, pauseEntrance, pin, laptop } = await phoneFetch();
+        const hello = new URL("/api/remote/hello", laptop.origin);
+        hello.searchParams.set(
+          HOST_HELLO_CLIENT_NONCE_PARAMETER,
+          randomBytes(32).toString("base64url"),
+        );
+        expect((await (await fetch(hello.href)).json()) as object).toHaveProperty("hostId");
+        // Two more open beside a hello, with nothing written on them.
+        await vi.waitFor(() => expect(kept.waiting).toBe(3), 5_000);
+        for (const method of ["GET", "POST", "GET", "POST"]) {
+          const refused = await fetch(`${laptop.origin}/api/projects`, {
+            method,
+            headers: { "content-type": "application/json" },
+            ...(method === "GET" ? {} : { body: "x".repeat(200_000) }),
+          });
+          expect(refused.status).toBe(401);
+          expect((await refused.text()).length).toBeGreaterThan(0);
         }
-        expect(next).toEqual({ status: "failed", reason: "handshake-failed" });
-        expect(performance.now() - began).toBeLessThan(3_000);
-      }
-    },
-    60_000,
-  );
+        expect(opened).toHaveBeenCalledTimes(3);
 
-  it.runIf(runs())(
-    "carries the phone's own pinned TLS to its host, and the hub sees only ciphertext",
-    async () => {
-      const { fetch, spoke, front } = await phoneFetch();
-      const marker = randomBytes(32).toString("base64url");
-      const url = new URL("/api/remote/hello", spoke.origin);
-      url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, marker);
-      const response = await fetch(url.href);
-      expect(response.status).toBe(200);
-      expect(JSON.stringify(await response.json())).toContain(marker);
-      expect(front.seen().includes(Buffer.from(marker))).toBe(false);
-      expect(front.decodedPayloads().byteLength).toBeGreaterThan(0);
-      expect(front.decodedPayloads().includes(Buffer.from(marker))).toBe(false);
-    },
-    60_000,
-  );
+        // The relay goes away without a word from the host's TLS.
+        pauseEntrance(true);
+        await vi.waitFor(() => expect(kept.waiting).toBe(0), 5_000);
+        await expect(fetch(`${laptop.origin}/api/projects`)).rejects.toBeInstanceOf(
+          ListenerUnreachable,
+        );
+        expect(kept.take([pin])).toBeUndefined();
+      },
+      60_000,
+    );
 
-  it.runIf(runs())(
-    "refuses a host whose pin differs inside the tunnel, before any request byte",
-    async () => {
-      const { fetch, spoke } = await phoneFetch(`sha256-${randomBytes(32).toString("base64url")}`);
-      await expect(fetch(`${spoke.origin}/api/remote/hello`)).rejects.toBeInstanceOf(
-        ListenerTrustRefused,
-      );
-    },
-    60_000,
-  );
-});
+    it.runIf(runs())(
+      "says at once that nothing was sent when the tunnel ends during the handshake",
+      async () => {
+        const streams = harnessStreams(command);
+        for (const passed of [0, 300]) {
+          const id = `cut-${passed}`;
+          const host = new Duplex({
+            read() {},
+            write(chunk: Buffer, _encoding, callback) {
+              if (passed > 0) streams.push(id, Uint8Array.from(chunk.subarray(0, passed)));
+              streams.pushEnd(id);
+              callback();
+            },
+          });
+          const server = createHttpsServer({
+            cert: PRIVATE_LISTENER_TEST_CERT,
+            key: PRIVATE_LISTENER_TEST_KEY,
+            minVersion: "TLSv1.3",
+          });
+          server.on("tlsClientError", () => host.destroy());
+          server.emit("connection", host);
+          cleanups.push(() => {
+            host.destroy();
+            server.close();
+          });
+          streams.open(id, {
+            serverName: undefined,
+            pins: [`sha256-${randomBytes(32).toString("base64url")}`],
+            request: Buffer.from("POST /api/projects HTTP/1.1\r\n\r\n"),
+          });
+          let began = performance.now();
+          let next = await streams.pull(id);
+          while (next.status === "send") {
+            began = performance.now();
+            host.push(Buffer.from(next.chunk));
+            next = await streams.pull(id);
+          }
+          expect(next).toEqual({ status: "failed", reason: "handshake-failed" });
+          expect(performance.now() - began).toBeLessThan(3_000);
+        }
+      },
+      60_000,
+    );
+
+    it.runIf(runs())(
+      "carries the phone's own pinned TLS to its host, and the entrance sees only ciphertext",
+      async () => {
+        const { fetch, laptop, front } = await phoneFetch();
+        const marker = randomBytes(32).toString("base64url");
+        const url = new URL("/api/remote/hello", laptop.origin);
+        url.searchParams.set(HOST_HELLO_CLIENT_NONCE_PARAMETER, marker);
+        const response = await fetch(url.href);
+        expect(response.status).toBe(200);
+        expect(JSON.stringify(await response.json())).toContain(marker);
+        expect(front.seen().includes(Buffer.from(marker))).toBe(false);
+        expect(front.decodedPayloads().byteLength).toBeGreaterThan(0);
+        expect(front.decodedPayloads().includes(Buffer.from(marker))).toBe(false);
+      },
+      60_000,
+    );
+
+    it.runIf(runs())(
+      "refuses a host whose pin differs inside the tunnel, before any request byte",
+      async () => {
+        const { fetch, laptop } = await phoneFetch(
+          `sha256-${randomBytes(32).toString("base64url")}`,
+        );
+        await expect(fetch(`${laptop.origin}/api/remote/hello`)).rejects.toBeInstanceOf(
+          ListenerTrustRefused,
+        );
+      },
+      60_000,
+    );
+  },
+);
 
 // Apple Network.framework enables X25519MLKEM768 by default starting in macOS 26
 // (Darwin 25); older macOS runners (macOS 15 / Darwin 24) fall back to X25519.

@@ -5,7 +5,7 @@
 // next start removes; it is deleted once the delivery is read.
 //
 // Each accepted delivery also leaves a copy, its body cut at 64 KiB, under
-// `log/` while the spoke's log of the latest 50 deliveries names it, so the
+// `log/` while this computer's log of the latest 50 deliveries names it, so the
 // person can open a delivery after its routine read it.
 
 import { createHash } from "node:crypto";

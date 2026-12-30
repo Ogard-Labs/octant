@@ -139,7 +139,7 @@ export function createPrivateListenerAdministrationRouteHandler(
           return failure("invalid", 400);
         if (value.action === "prepare" || value.action === "cancel") {
           requireExactKeys(value, ["action"]);
-          return transitionResponse(
+          return statusResponse(
             await control.transitionKey({ action: value.action }),
             options.setting,
           );
@@ -147,7 +147,7 @@ export function createPrivateListenerAdministrationRouteHandler(
         if (value.action !== "activate" || !("newPin" in value) || typeof value.newPin !== "string")
           return failure("invalid", 400);
         requireExactKeys(value, ["action", "newPin"]);
-        return transitionResponse(
+        return statusResponse(
           await control.transitionKey({ action: "activate", newPin: value.newPin }),
           options.setting,
         );
@@ -217,23 +217,6 @@ function statusResponse(
     status: projectStatus(status),
     ...(saved === undefined ? {} : { saved: { hostname: saved.hostname, port: saved.port } }),
   });
-}
-
-function transitionResponse(
-  result: Awaited<ReturnType<PrivateListenerLifecycleController["transitionKey"]>>,
-  setting: PrivateListenerAdministrationRouteOptions["setting"],
-): Response {
-  return "status" in result
-    ? Response.json(
-        {
-          category: "unavailable",
-          errorCode: result.code,
-          message:
-            "Before activating the new key, leave the existing group or turn off this computer’s hub role. Then pair affected devices directly with the new key. Octant never changes a group’s saved pins automatically.",
-        },
-        { status: 503 },
-      )
-    : statusResponse(result, setting);
 }
 
 function projectStatus(status: PrivateListenerHostStatus): PrivateListenerHostStatus {

@@ -37,7 +37,7 @@ export interface ArchivedWorktreeRouteDependencies {
  * Settings › Worktrees. Reading, removing and restoring are a window on
  * this host's, or a device the host's own person paired: the lists name folders
  * on this computer, removing one deletes files from its disk and restoring one
- * writes them, so a device the hub introduced or a restricted one gets none.
+ * writes them, so an unproved device or a restricted one gets none.
  */
 export function createArchivedWorktreeRouteHandler(
   dependencies: ArchivedWorktreeRouteDependencies,

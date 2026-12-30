@@ -3011,14 +3011,14 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           browserTransferLimits(persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .maxFileBytes,
         // A Full person-paired device saves downloads as a local window does;
-        // restricted, below-Full, and hub-introduced devices remain refused.
+        // restricted, below-Full, and unproved devices remain refused.
         browserDownloadRefusal: (windowId) =>
           browserToolApprovalService.isRestrictedDevice(windowId)
             ? "download-needs-this-computer"
             : undefined,
         browserSignIn: {
-          // A routine's or subagent's turn has nobody to sign in, and a
-          // hub-introduced/restricted device cannot hold the Browser page.
+          // A routine's or subagent's turn has nobody to sign in, and an
+          // unproved/restricted device cannot hold the Browser page.
           refusal: (windowId) =>
             browserToolApprovalService.isUnattendedScope(windowId)
               ? "sign-in-needs-a-person"
@@ -4573,7 +4573,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         );
     });
     /**
-     * Whether a checkout thread's turn on this window reads hub members on other
+     * Whether a checkout thread's turn on this window reads linked
      * computers: a person-started turn, or a coordinator's own turn outside a
      * routine run. The helper of a turn asks the same question of its parent.
      */
@@ -4649,7 +4649,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               callerMode: THREAD_ROUTE.checkout,
               windowId,
               // Every running turn but an outside agent's reads this
-              // host's other Projects; hub members on other computers
+              // host's other Projects; linked computers
               // stay with person-started and coordinator turns.
               widerView: !deps.isRestrictedDeviceScope(windowId),
               hubReads,
@@ -5564,7 +5564,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       noteComposerActivity: (_windowId, activity) =>
         pullRequestSwitchService.noteComposerActivity(activity.threadId),
       // A person's Stop that interrupts a checkout turn is told to hosts composed
-      // after Code (delegation to another member), as a folder turn's Stop is.
+      // after Code (delegation to another computer), as a folder turn's Stop is.
       ...(boardExecuteOperation === undefined
         ? {}
         : {
@@ -5598,7 +5598,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       }
     };
     // A window here or the host's own paired device is the person; the
-    // host acting for a routine or a hub-introduced device is not.
+    // host acting for a routine or an unproved device is not.
     const isCodePerson = (windowId: WindowId): boolean =>
       !isRoutineHostScope(windowId) && !deps.isRestrictedDeviceScope(windowId);
     const codeSessionRoutes = createCodeSessionRouteHandler({

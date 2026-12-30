@@ -86,7 +86,6 @@ import {
   GlobalSequence,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
-  OWNER_UNLOCK_HEADER,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CHECKOUT_ATTACHMENT_BYTES,
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
@@ -291,8 +290,6 @@ import type {
   ProjectTerminalDeviceBinding,
 } from "./checkout/projectTerminalService";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
-import type { PairedMergeUnlockPort } from "./hub/pairedMergeUnlock";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
@@ -831,13 +828,6 @@ export interface CheckoutThreadRouteDependencies {
   readonly forgeAccounts?: ForgeAccountSources;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
-  /**
-   * The owner unlock a paired client's merge may need. Absent, or with its
-   * switch off, a paired client's merge keeps its confirmation and checks gate.
-   */
-  readonly pairedMergeUnlock?: () => PairedMergeUnlockPort | undefined;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may start a thread. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
   /** Terminals a checkout Project owns without a thread; absent on a host without them. */
   readonly projectTerminals?: Pick<ProjectTerminalService, "execute">;
   /**
@@ -967,7 +957,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     // The host's own person speaks as `user`: at a local window, or on a
     // device they paired (maintainer decision, 2026-11-12). The same route
     // chain serves the authenticated remote gateway, so every other device
-    // session (hub-introduced, an agent grant) stays gated as an agent and
+    // session (unproved, an agent grant) stays gated as an agent and
     // cannot skip a Code approval by reaching the route directly.
     let operationInitiator: "user" | "agent";
     // The transport the request arrived on: only a local window holds a
@@ -979,9 +969,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     let callerAuthority: "local-window" | "remote-device";
     let agentGrantSession: boolean;
     let directlyPaired: boolean;
-    // A device only the hub introduced: it starts threads, answers approvals
-    // and questions, and stops turns within the member's Act item.
-    let hubIntroduced = false;
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     let callerActor: EventActor;
@@ -1011,10 +998,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
         : "remote-device";
       agentGrantSession = isAgentGrantSession(principalContext.principal);
       directlyPaired = principalIsDirectlyPaired(principalContext.principal);
-      hubIntroduced =
-        principalContext.principal.kind === "remote-device" &&
-        callerAuthority === "remote-device" &&
-        !agentGrantSession;
       callerActor = eventActorForPrincipal(principalContext.principal);
       sessionNow = principalContext.sessionNow;
       personPairedDeviceBinding =
@@ -1086,73 +1069,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
     const pullRequestSession = personPairedDeviceBinding && {
       ...personPairedDeviceBinding,
       ...(sessionNow && { sessionNow }),
-    };
-
-    // A host may ask a hub-introduced client's merge for a fresh unlock on an
-    // owner device first. A local window's click and a merge from a device the
-    // host's own person paired need none, and the check runs before the
-    // service is reached, so a refused merge changes nothing.
-    const ownerUnlockRefusal = (body: Uint8Array) => {
-      if (callerAuthority !== "remote-device") return undefined;
-      const unlock = dependencies.pairedMergeUnlock?.();
-      if (unlock === undefined || !unlock.required()) return undefined;
-      const checked = unlock.verify({
-        path: url.pathname,
-        body: fatalUtf8.decode(body),
-        proof: request.headers.get(OWNER_UNLOCK_HEADER),
-      });
-      return checked.status === "unlocked" ? undefined : checked;
-    };
-
-    // Where a hub-introduced device may start a thread: a Project the member's
-    // Act item names, read at this start. Preparing the Project's checkout and
-    // reading its remotes are the start's first steps, so they are held to the
-    // same item; otherwise such a device could observe any Project's checkout.
-    // A fork's Project is its source's, which this route does not read, so a
-    // fork from such a device is refused while this host is in a hub.
-    const hubActStartRefusal = (command: CheckoutThreadCommand | undefined): string | undefined => {
-      const projectId =
-        command?.kind === THREAD_COMMAND.checkout.create
-          ? String(command.thread.projectId)
-          : command?.kind === THREAD_COMMAND.checkout.createManaged ||
-              command?.kind === "prepare-code-project-checkout" ||
-              command?.kind === "get-worktree-remote-facts"
-            ? String(command.projectId)
-            : command?.kind === THREAD_COMMAND.checkout.fork
-              ? ""
-              : undefined;
-      if (projectId === undefined) return undefined;
-      return hubActRefusal(dependencies.hubActScope?.(), projectId, "start");
-    };
-
-    // Answering a thread's approval or question, sending a turn (a started
-    // thread's first message included), and Stop, likewise: only in a
-    // Project the member's Act item names, read at this request. The Project
-    // is the thread's own, read under this caller's scope; a thread it cannot
-    // read names no Project, so the request is refused while this host is in a
-    // hub and keeps its own rules otherwise.
-    const hubActOperationRefusal = async (
-      operation: CodeOperationCommand,
-    ): Promise<string | undefined> => {
-      const action =
-        operation.kind === "answer-provider-approval" || operation.kind === "answer-provider-input"
-          ? "answer"
-          : operation.kind === "cancel-provider-turn" ||
-              operation.kind === "force-stop-provider-turn"
-            ? "stop"
-            : operation.kind === "start-provider-turn"
-              ? "turn"
-              : undefined;
-      const scope = dependencies.hubActScope?.();
-      if (action === undefined || scope === undefined) return undefined;
-      let projectId: string | undefined;
-      try {
-        const view = await dependencies.service.read(authenticatedWindowId, operation.threadId);
-        projectId = String(view.thread.projectId);
-      } catch {
-        projectId = undefined;
-      }
-      return hubActRefusal(scope, projectId, action);
     };
 
     const checkWaitSession = () =>
@@ -1288,10 +1204,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           } catch {
             // The authenticated command endpoint also carries strict Code operations.
           }
-          const actRefusal = hubIntroduced ? hubActStartRefusal(command) : undefined;
-          if (actRefusal !== undefined) {
-            return failureResponse({ category: "unauthorized", message: actRefusal }, 403, origin);
-          }
           const owner = callerAuthority === "local-window" && !agentGrantSession;
           const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
           const checkWait = command?.kind === THREAD_COMMAND.checkout.snoozeUntilChecks;
@@ -1397,8 +1309,8 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             );
           }
           // The model a thread's agents run on is the person's choice, set on
-          // a thread or carried by its creation; an agent grant and a device
-          // only the hub introduced never set it.
+          // a thread or carried by its creation; an agent grant and an unproved
+          // device never set it.
           const setsHelperModel =
             command !== undefined &&
             (command.kind === THREAD_COMMAND.checkout.setHelperModel ||
@@ -1417,8 +1329,8 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             );
           }
           // Which pull requests a thread stands for is the person's choice, at a
-          // window on this host or on a device they paired at Full. A device
-          // only the hub introduced starts threads, answers them and stops
+          // window on this host or on a device they paired at Full. An unproved
+          // device starts threads, answers them and stops
           // them, and nothing else (maintainer decision, 2026-11-20).
           if (
             command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
@@ -1436,7 +1348,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           }
           // A link decides which issues the host and the agent may write to
           // under the host's own tracker accounts, so it is the person's act;
-          // a device only the hub introduced acts as an agent here.
+          // an unproved device acts as an agent here.
           if (
             (command?.kind === THREAD_COMMAND.checkout.linkIssue ||
               command?.kind === THREAD_COMMAND.checkout.unlinkIssue) &&
@@ -1507,7 +1419,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           }
           // How new worktrees are named is the person's choice, at a window on
           // this computer or on a device they paired; no agent-gated or
-          // hub-introduced caller may set it.
+          // unproved caller may set it.
           if (
             command?.kind === THREAD_COMMAND.checkout.updateSettings &&
             command.worktrees !== undefined &&
@@ -1600,8 +1512,8 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // Project, or the default to Full access exactly as a local window
           // does (maintainer decision, 2026-11-12). An agent grant's session
           // raises only what its own guard admitted before this route: a
-          // thread, when the person chose Full access for that grant. A
-          // hub-introduced device may lower a thread, never raise one.
+          // thread, when the person chose Full access for that grant. An
+          // unproved device may lower a thread, never raise one.
           if (
             command !== undefined &&
             callerAuthority === "remote-device" &&
@@ -1743,16 +1655,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               origin,
             );
           }
-          const operationActRefusal = hubIntroduced
-            ? await hubActOperationRefusal(operation)
-            : undefined;
-          if (operationActRefusal !== undefined) {
-            return failureResponse(
-              { category: "unauthorized", message: operationActRefusal },
-              403,
-              origin,
-            );
-          }
           if (
             callerKind === "remote-device" &&
             (operation.kind === "answer-provider-approval" ||
@@ -1770,7 +1672,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               actor: callerActor,
               ...(operation.kind === "start-provider-turn" ? boundMessageSender(request) : {}),
               // Believed only from the person's own window or paired device,
-              // never from an outside agent's grant or a hub-introduced device.
+              // never from an outside agent's grant or an unproved device.
               ...(operation.kind === "start-provider-turn" &&
               operation.typedByPerson === true &&
               operationInitiator === "user" &&
@@ -2827,14 +2729,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           } catch {
             throw new CheckoutThreadRouteRejected("Project pull-request merge is invalid.", 400);
           }
-          const unlockRefused = ownerUnlockRefusal(body);
-          if (unlockRefused !== undefined) {
-            return jsonResponse(
-              decodeCodeProjectPullRequestMergeOutcome(unlockRefused),
-              200,
-              origin,
-            );
-          }
           // A paired phone or web client may merge, but only with the person's
           // explicit confirmation of the head they reviewed: the service
           // refuses an unconfirmed remote merge and one whose required checks
@@ -2875,14 +2769,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               400,
             );
           }
-          const unlockRefused = ownerUnlockRefusal(body);
-          if (unlockRefused !== undefined) {
-            return jsonResponse(
-              decodeCodeProjectPullRequestStackMergeOutcome(unlockRefused),
-              200,
-              origin,
-            );
-          }
           return jsonResponse(
             decodeCodeProjectPullRequestStackMergeOutcome(
               await dependencies.service.mergeProjectPullRequestStack(
@@ -2903,7 +2789,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // Force-pushing every layer is the person's own act: the local
           // window, or a Full-access device paired by the host's own person
           // (mapped to "local-window" above, the device kept as
-          // `callerActor`). Restricted, hub-introduced and agent-grant
+          // `callerActor`). Restricted, unproved and agent-grant
           // devices are refused, and no agent tool sends this route.
           if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
@@ -2953,7 +2839,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // Requires host-person standing: a local window or a Full-access
           // device paired by the host's own person (mapped to "local-window"
           // above while preserving the device as `callerActor`). Restricted,
-          // hub-introduced, and agent-grant devices are refused.
+          // unproved, and agent-grant devices are refused.
           if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
               {
@@ -3001,7 +2887,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // Comments, reviews, close, and labels post under the person's name
           // and change their repository: require host-person standing (a local
           // window or a Full-access device paired by the host's own person,
-          // journaled as that device) and refuse restricted, hub-introduced,
+          // journaled as that device) and refuse restricted, unproved,
           // and agent-grant devices before anything decodes.
           if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
@@ -3048,7 +2934,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // Prepares a dedicated PR-branch worktree, creates a checkout thread, and
           // links the PR: requires host-person standing (local window or
           // Full-access host-person-paired device) and refuses restricted,
-          // hub-introduced, and agent-grant devices before anything decodes.
+          // unproved, and agent-grant devices before anything decodes.
           if (agentGrantSession || callerAuthority !== "local-window") {
             return failureResponse(
               {
@@ -3165,16 +3051,6 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               command = decodeCodeProjectPullRequestMergeWhenReadyCommand(value);
             } catch {
               throw new CheckoutThreadRouteRejected("Merge when ready command is invalid.", 400);
-            }
-            // Turning Merge when ready on hands the merge to the forge, so it
-            // asks what a merge asks; turning it off merges nothing.
-            const unlockRefused = command.kind === "enable" ? ownerUnlockRefusal(body) : undefined;
-            if (unlockRefused !== undefined) {
-              return jsonResponse(
-                decodeCodeProjectPullRequestSwitchOutcome(unlockRefused),
-                200,
-                origin,
-              );
             }
             return jsonResponse(
               decodeCodeProjectPullRequestSwitchOutcome(
@@ -5189,8 +5065,8 @@ const STRICT_LOCAL_ONLY =
 
 /**
  * Whether a command could turn Strict off for a thread or as the default:
- * an explicit off, or a thread returned to defaults that may be off. A
- * hub-introduced device may turn Strict on, never off, as it may lower a
+ * an explicit off, or a thread returned to defaults that may be off. An
+ * unproved device may turn Strict on, never off, as it may lower a
  * thread's level but never raise it.
  */
 function loosensStrict(command: CheckoutThreadCommand): boolean {

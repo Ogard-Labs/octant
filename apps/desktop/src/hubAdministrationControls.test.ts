@@ -291,6 +291,7 @@ describe("hub administration controls", () => {
 
     for (const [operation, body] of [
       ["provision-offer", { offer: { ...offer, apiKey: "x" }, computerId: MEMBER_ID }],
+      ["provision-offer", { offer }],
       ["provision-apply", { offerId: "not-an-id" }],
       ["provision", { enabled: "yes" }],
     ] as const) {

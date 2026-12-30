@@ -68,7 +68,7 @@ export function createGithubCloneRouteHandler(dependencies: {
     }
     // Only the host's own person (locally or through a device they paired at
     // Full) may request, confirm, cancel, or attach a managed clone.
-    // Hub-introduced devices, narrower pairings, agent grants, providers,
+    // Unproved devices, narrower pairings, agent grants, providers,
     // automations, and extensions have no clone surface at all.
     if (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal))
       return failure("unauthorized", 403, origin);

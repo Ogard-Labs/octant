@@ -30,15 +30,8 @@ const id = (tail: string) => `00000000-0000-4000-8000-0000000000${tail}`;
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId(id("01"));
 const project = { id: id("10"), name: "Parser" };
-const outside = { id: id("11"), name: "Secret" };
 const decodeUtc = Schema.decodeUnknownSync(UtcTimestamp);
 const at = "2026-11-25T10:00:00.000Z";
-const actRefused = {
-  decide: (projectId: string) =>
-    projectId === project.id
-      ? ({ status: "allowed" } as const)
-      : ({ status: "refused", kind: "project-not-named" } as const),
-};
 
 const ready = deriveThreadBoardStatus({
   deliverySatisfaction: "pending",
@@ -87,7 +80,6 @@ function service(overrides: Partial<ActiveWorkSources> = {}) {
     chat: () => [],
     subagents: () => [],
     routineThreadIds: () => new Set(),
-    hubActScope: () => undefined,
     ...overrides,
   });
 }
@@ -391,22 +383,6 @@ describe("a host's active work", () => {
     expect(onDevice.rows).toEqual([]);
   });
 
-  it("leaves out checkout Projects outside the Act item for a device only the hub introduced", async () => {
-    const sources: Partial<ActiveWorkSources> = {
-      code: async () => [
-        facts({ threadId: id("21") }),
-        facts({ threadId: id("22"), project: outside }),
-        facts({ threadId: id("23"), project: undefined } as never),
-      ],
-      subagents: () => [{ ...subagent("running"), parentThreadId: id("22") }],
-      hubActScope: () => actRefused,
-    };
-    const hub = await service(sources).list(windowId, device({ admittedBy: "hub" }));
-    expect(hub.rows.map((row) => row.threadId)).toEqual([id("21")]);
-    const person = await service(sources).list(windowId, device({ admittedBy: "host-person" }));
-    expect(person.rows.map((row) => row.threadId)).toContain(id("22"));
-  });
-
   it("reads no mode the host switched off", async () => {
     const settings = {
       ...defaultShellSettings(),
@@ -448,7 +424,7 @@ describe("the active-work route", () => {
     return request;
   };
 
-  it("answers a window, and a device the person paired, one held to a level and one the hub introduced", async () => {
+  it("answers a window, and a device the person paired, one held to a level and an unproved one", async () => {
     const { handler, seen } = route();
     const answers = await Promise.all([
       handler(

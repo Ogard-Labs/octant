@@ -1,14 +1,13 @@
 import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DeviceAccessLevel, ThreadRoute, ProjectId, WindowId } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
-import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { ThreadMessageQueuePortDependencies } from "./threadMessageQueuePorts";
 
 export interface ThreadMessageQueueAuthorityDependencies {
   readonly isLocalWindowLive: (scopeId: WindowId) => boolean;
   /** Whether a scope is a device still paired with this host. */
   readonly isPairedDevice: (scopeId: WindowId) => boolean;
-  /** The current level of a person-paired device. Hub-introduced devices have no level. */
+  /** The current level of a person-paired device. A device no pairing proves has none. */
   readonly deviceAccessLevel: (scopeId: WindowId) => DeviceAccessLevel | undefined;
   readonly localWindowCanAccess: (
     scopeId: WindowId,
@@ -17,16 +16,6 @@ export interface ThreadMessageQueueAuthorityDependencies {
   ) => boolean;
   readonly projectType: (projectId: ProjectId) => ThreadRoute | undefined;
   readonly hasActiveCheckoutProject: (projectId: ProjectId) => boolean;
-  /**
-   * Whether a paired device is the host's own person's (`PersonDevices`): one
-   * the person paired here, or an owner device this host honors. The Act
-   * item holds every other device. The queue asks the same rule as every
-   * other area, so an owner device is not the person on a send and a guest
-   * on its own queue.
-   */
-  readonly isPersonDevice: (deviceId: string) => boolean;
-  /** The member's Act item, read at each check; undefined while this host is in no hub. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
 }
 
 /** The catalogued action a paired device sends a turn under, per mode. */
@@ -59,13 +48,8 @@ export function createThreadMessageQueueAuthority(
       if (mode === THREAD_ROUTE.text)
         return projectId === undefined || deps.projectType(projectId) === THREAD_ROUTE.text;
       if (projectId === undefined) return false;
-      // A queued checkout turn is held to the Act item as a sent one is, at
-      // enqueue and at every dispatch; otherwise queueing would carry a
-      // hub-introduced device's turn into a Project the item does not name.
       return mode === THREAD_ROUTE.checkout
-        ? deps.hasActiveCheckoutProject(projectId) &&
-            (deps.isPersonDevice(String(scopeId)) ||
-              hubActRefusal(deps.hubActScope?.(), String(projectId), "turn") === undefined)
+        ? deps.hasActiveCheckoutProject(projectId)
         : deps.projectType(projectId) === THREAD_ROUTE.folder;
     },
   };

@@ -1,10 +1,10 @@
-// Visitor links on the acting hub (decisions H31, H32 and H35). The hub holds
-// only the grants spokes signed: a grant whose signer is not the key the roster
-// lists for its spoke is dropped. Every visitor request carries a proof from a
-// key the browser made, and the hub asks the spoke on every one, so the spoke
-// decides revocation, expiry, the thread's state, and which browser the link
-// is bound to. The hub carries the redacted projection the spoke built and
-// nothing else of the thread. Off until a window turns it on.
+// Read-only links at this computer's public entrance. This half holds only the
+// signed grants: a grant whose signer is not this computer's own key is dropped.
+// Every visitor request carries a proof from a key the browser made, and the
+// half that owns the link is asked on every one, so it decides revocation,
+// expiry, the thread's state, and which browser the link is bound to. Only the
+// redacted projection it built is sent out, and nothing else of the thread. Off
+// until a window turns it on.
 
 import {
   HubMemberId,
@@ -48,29 +48,24 @@ export interface HubVisitorViewer {
 
 export interface HubVisitorServiceOptions {
   readonly state: HubStatePort;
-  /** Whether this host serves the entrance now: it is the acting hub. */
+  /** Whether this computer serves its public entrance now. */
   readonly serving: () => boolean;
-  /**
-   * Whether this host is a standby standing in whose own person chose to serve
-   * the entrance; that choice covers visitor links, whatever its own switch says.
-   */
-  readonly standingIn?: () => boolean;
-  /** Whether this host's person paused remote access; a paused hub names no public origin. */
+  /** Whether this host's person paused remote access; a paused one names no public origin. */
   readonly remoteAccessPaused: () => boolean;
   readonly hubMemberId: () => string;
-  /** The identity-key fingerprint the signed roster lists for a member. */
+  /** The identity-key fingerprint a grant from this id must be signed with. */
   readonly rosterFingerprintFor: (memberId: string) => string | undefined;
-  /** Asks the spoke over the pinned private transport; undefined when it cannot be reached. */
+  /** Asks the half that owns the link; undefined while it cannot answer. */
   readonly ask: (
     spokeMemberId: string,
     request: VisitorFetchRequest,
   ) => Promise<VisitorFetchAnswer | undefined>;
   readonly viewer?: HubVisitorViewer;
-  /** This hub's public origin while it knows it; named to each spoke in the answer to its grants. */
+  /** This computer's public origin while it knows it; named in the answer to the grants. */
   readonly publicOrigin?: () => string | undefined;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now: () => number;
-  /** How often an open stream asks the spoke again. */
+  /** How often an open stream asks again. */
   readonly pollMs?: number;
   readonly maxNoncesPerLink?: number;
   readonly maxRateWindows?: number;
@@ -133,16 +128,8 @@ export class HubVisitorService {
     return { enabled: held.enabled, grants: held.grants.length, streams: this.#streams };
   }
 
-  /** The grants this hub holds now; failover copies them to a standby. */
   #enabled(): boolean {
-    return this.#load().enabled || this.#options.standingIn?.() === true;
-  }
-
-  /** Forgets every grant this host holds as a copy; for a host that is no longer a hub or a named standby. */
-  forgetCopies(): void {
-    const held = this.#load();
-    if (held.grants.length === 0) return;
-    this.#save({ ...held, grants: [] });
+    return this.#load().enabled;
   }
 
   heldGrants(): ReadonlyArray<SignedVisitorLinkGrant> {
@@ -159,8 +146,8 @@ export class HubVisitorService {
   }
 
   /**
-   * Replaces what this hub holds for one spoke. A grant for another spoke, or
-   * one signed by a key the roster does not list for this spoke, is dropped.
+   * Replaces the grants held. A grant that names another computer, or one its
+   * key did not sign, is dropped.
    */
   receiveGrants(spokeMemberId: string, update: HubVisitorGrantsUpdate): HubVisitorGrantsReceipt {
     const listed = this.#options.rosterFingerprintFor(spokeMemberId);
@@ -174,8 +161,7 @@ export class HubVisitorService {
     const before = held.grants.filter(
       (signed) => String(signed.grant.spokeMemberId) === spokeMemberId,
     );
-    // A spoke sends its list again whenever the roster moves, and one without
-    // Public sends an empty list each time; an unchanged list is not a change.
+    // The list comes again at each start, and an empty one while links are off; an unchanged list is not a change.
     if (JSON.stringify(before) === JSON.stringify(own)) {
       return this.#receipt(own.length);
     }
@@ -197,12 +183,12 @@ export class HubVisitorService {
   /**
    * Names the public origin only while a link behind it would open: the visitor
    * switch on and remote access not paused. `publicOrigin` names none while the
-   * hub role or the entrance is off.
+   * entrance is off.
    */
   #receipt(count: number): HubVisitorGrantsReceipt {
     const open = this.#load().enabled && !this.#options.remoteAccessPaused();
     const named = open ? this.#options.publicOrigin?.() : undefined;
-    // An address a spoke would refuse to read is left out, not sent.
+    // An address the other half would refuse to read is left out, not sent.
     return {
       status: "recorded",
       count,
@@ -349,7 +335,7 @@ export class HubVisitorService {
                 timer.unref?.();
               });
               if (!open || request.signal.aborted) break;
-              // The switch going off, or this host no longer acting as hub, ends
+              // The switch going off, or the entrance closing, ends
               // a stream already open, not only the next one.
               if (!this.#options.serving() || !this.#enabled()) {
                 controller.enqueue(
@@ -357,7 +343,7 @@ export class HubVisitorService {
                 );
                 break;
               }
-              // Every look asks the spoke again: a stopped or expired link ends here.
+              // Every look asks again: a stopped or expired link ends here.
               const next = await this.#ask(admitted.signed, admitted.binding, "read");
               going = next !== undefined && emit(next);
             }

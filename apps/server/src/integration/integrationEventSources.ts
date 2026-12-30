@@ -38,8 +38,8 @@ export function integrationEventSources(
 }
 
 /**
- * A source made after the routine scheduler, such as the webhook source the hub
- * services own: it lists nothing and binds nothing until it is bound.
+ * A source made after the routine scheduler, such as the webhook source the
+ * public entrance owns: it lists nothing and binds nothing until it is bound.
  */
 export function lateIntegrationEventSources(): {
   readonly provider: IntegrationEventSourceProvider;

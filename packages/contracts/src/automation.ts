@@ -394,8 +394,8 @@ const AutomationFileSourceReviewFields = {
  * The person's review of a held file batch, naming who reviewed it: a window
  * on this host, or a device the host's own person paired, which may do what a
  * window may (maintainer decision, 2026-11-12). Recovery rebuilds the
- * routine's author from it, so it carries the whole device principal. A
- * hub-introduced or restricted device never reviews, so its form is refused.
+ * routine's author from it, so it carries the whole device principal. An
+ * unproved or restricted device never reviews, so its form is refused.
  */
 export const AutomationFileSourceReview = Schema.Union([
   Schema.Struct({

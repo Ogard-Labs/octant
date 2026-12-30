@@ -52,7 +52,7 @@ interface Reservation {
 /**
  * The page a restart or crash took, offered back in the thread's Browser pane.
  * The offer exists only for the host's person: the route that calls this has
- * already refused a restricted, below-Full or hub-introduced device, and every
+ * already refused a restricted, below-Full or unproved device, and every
  * check here runs before anything is changed.
  *
  * A claim is a short exclusive reservation held in memory by one window or

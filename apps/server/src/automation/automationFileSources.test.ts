@@ -900,7 +900,7 @@ describe("file input reconciliation on the host routine owner", () => {
     });
   });
 
-  it("re-arms a held batch for a device the host's own person paired, journaled as that device, and refuses hub-introduced and restricted devices", async () => {
+  it("re-arms a held batch for a device the host's own person paired, journaled as that device, and refuses unproved and restricted devices", async () => {
     const host = await heldFixture();
     const deviceId = "ba000000-0000-4000-8000-0000000000de";
     const route = createAutomationRouteHandler({

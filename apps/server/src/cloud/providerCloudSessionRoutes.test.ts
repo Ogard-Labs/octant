@@ -232,7 +232,7 @@ describe("provider cloud routes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("admits a person-paired device with its device actor and credential generation and refuses hub-introduced devices", async () => {
+  it("admits a person-paired device with its device actor and credential generation and refuses unproved devices", async () => {
     const store = new WindowAuthorityStore();
     const deviceUuid = "a7550000-0000-4000-8000-000000000009";
     const execute = vi.fn<

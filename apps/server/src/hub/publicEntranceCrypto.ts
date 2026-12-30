@@ -1,6 +1,6 @@
-// The crypto behind the hub's public entrance: visitor-link grants a spoke signs
+// The crypto behind the public entrance: visitor-link grants this computer signs
 // with its host identity key, webhook signatures checked on raw bytes, and
-// webhook secrets sealed to a hub or standby. The order and meaning of the
+// webhook secrets sealed to the entrance. The order and meaning of the
 // checks live in the pure policy; this file only answers whether bytes match.
 
 import {
@@ -41,7 +41,7 @@ export function mintVisitorLinkSecret(): string {
 
 /** Sixteen random bytes: a link id, an endpoint id, or a visitor comment id. */
 export function mintPublicId(): string {
-  // An id that began with "-" would read as a flag to `octant hub`.
+  // An id that began with "-" would read as a flag to `octant`.
   for (;;) {
     const id = randomBytes(16).toString("base64url");
     if (!id.startsWith("-")) return id;
@@ -71,15 +71,15 @@ function sameBytes(left: Buffer, right: Buffer): boolean {
 }
 
 /**
- * Whether the hub may carry a visitor's request for this grant. The signer's
- * key must be the one the roster lists for the spoke the grant names, so a
+ * Whether the entrance may carry a visitor's request for this grant. The signer's
+ * key must be the identity key of the computer the grant names, so a
  * grant signed by any other key, however valid its signature, is refused.
  */
 export function checkVisitorLinkGrant(input: {
   readonly signed: SignedVisitorLinkGrant;
   /**
    * The link's secret, on the request that opens it. A later request carries
-   * no secret: the spoke holds it to the browser that opened the link instead.
+   * no secret: the computer holds it to the browser that opened the link instead.
    */
   readonly secret?: string;
   readonly nowMs: number;
@@ -177,7 +177,7 @@ export function verifiedWebhookDelivery(input: {
   readonly secret: string;
   readonly reading: Extract<WebhookHeaderReading, { status: "read" }>;
   readonly body: Uint8Array;
-  /** The id the hub minted for an `hmac-sha256` delivery, whose sender names none. */
+  /** The id the entrance minted for an `hmac-sha256` delivery, whose sender names none. */
   readonly mintedId?: string;
 }): { readonly deliveryId: string; readonly keys: ReadonlyArray<string> } | undefined {
   if (!verifyWebhookSignature(input)) return undefined;
@@ -211,7 +211,7 @@ export function webhookBodyDigest(body: Uint8Array): string {
   return createHash("sha256").update(body).digest("hex");
 }
 
-/** A P-256 key pair a hub or standby keeps only for opening legacy v1 sealed webhook secrets. */
+/** A P-256 key pair the entrance keeps only for opening legacy v1 sealed webhook secrets. */
 export function makeSealingKeyPair(): { readonly publicKey: string; readonly privateKey: string } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
@@ -222,9 +222,9 @@ export function makeSealingKeyPair(): { readonly publicKey: string; readonly pri
 }
 
 /**
- * A hybrid X-Wing (X25519 + ML-KEM-768) key pair a hub or standby keeps for
+ * A hybrid X-Wing (X25519 + ML-KEM-768) key pair the entrance keeps for
  * opening v2 sealed webhook secrets. Uses `@noble/post-quantum`'s fixed
- * `ml_kem768_x25519` X-Wing construction (pure JS so Bun and Node hubs open
+ * `ml_kem768_x25519` X-Wing construction (pure JS so Bun and Node open
  * seals identically).
  */
 export function makeHybridSealingKeyPair(): {
@@ -330,8 +330,8 @@ export function sealWebhookSecret(input: SealWebhookSecretInput): SealedWebhookS
  * A Stripe secret an endpoint's person replaced, sealed like the current one
  * and sent after it for the same recipient, with the time new deliveries
  * signed with it stop being taken inside the seal. Stripe has already been
- * answered for a delivery the hub holds, and will not send it again, so the
- * old secret keeps verifying what was received before that time; a hub that
+ * answered for a delivery the entrance holds, and will not send it again, so the
+ * old secret keeps verifying what was received before that time; an entrance that
  * reads only the first copy for its member id never sees it.
  */
 export function sealPreviousWebhookSecret(

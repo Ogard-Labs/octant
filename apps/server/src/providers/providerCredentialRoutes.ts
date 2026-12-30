@@ -16,7 +16,7 @@
 // A device the host's own person paired is that person (maintainer decision,
 // 2026-11-12), so it reaches the status, set, remove and key-pool routes under
 // `/api/providers/credentials/`, over its authenticated session, and the
-// journal names the device. Those paths answer nobody else: a hub-introduced
+// journal names the device. Those paths answer nobody else: an unproved
 // device, an unproved pairing, a local window and the bridge secret are all
 // refused there. Removing a provider together with its key stays secret-only.
 //

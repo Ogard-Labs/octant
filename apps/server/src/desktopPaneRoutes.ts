@@ -295,7 +295,7 @@ async function answer(
   }
   // The monthly cap for billed desktops is host-wide money. The host's own
   // person reads and changes it, at a local window or on a device they paired;
-  // a hub-introduced or restricted device is refused by the service.
+  // an unproved or restricted device is refused by the service.
   if (request.kind === "spend") return service.spend({ actor, personPairedDevice });
   if (request.kind === "set-spend-cap") {
     return service.setSpendCap({
@@ -307,7 +307,7 @@ async function answer(
   // The lease settings are host-wide too, and one of them decides whether a
   // billed desktop asks. The host's own person answers and changes them, at a
   // local window or on a device they paired (maintainer decision,
-  // 2026-11-13); a device the hub introduced is refused by the service.
+  // 2026-11-13); an unproved device is refused by the service.
   if (request.kind === "lease-settings")
     return service.leaseSettings({ actor, personPairedDevice });
   if (request.kind === "set-lease-settings") {

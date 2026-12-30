@@ -1,4 +1,4 @@
-// What a visitor link reads of a thread on this spoke, per mode. Only message
+// What a visitor link reads of a thread on this computer, per mode. Only message
 // text leaves here: Code's prompts and replies from its message-search view,
 // Chat's messages and replies from its thread view, and Work's prompts and
 // replies from its turns' transcripts, with the reply still streaming. Tool calls, diffs, files, attachments
@@ -52,7 +52,7 @@ type Message = { readonly role: "person" | "agent"; readonly text: string };
  * A message as a visitor reads it. One the owner did not send never stands as
  * theirs: it is an agent's, with the kind of sender above the sender's own
  * words. The host's frame stays out, because it can name another thread or
- * computer. The kind is part of the text, because the hub that shows the page
+ * computer. The kind is part of the text, because the entrance that shows the page
  * may be older and refuses an answer with a field it does not know.
  */
 function asked(text: string, sender: MessageSender | undefined): Message {

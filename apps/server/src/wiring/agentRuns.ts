@@ -366,7 +366,7 @@ export function authorizeScopedAgentRunCreation(
  * routes. A window here is judged by its own workspace, as before. A device
  * the host's own person paired at Full is that person, so it reaches any
  * thread whose Project is active on this host, as it reaches the thread's live
- * tasks. Every other device (a narrower level, one the hub introduced, an
+ * tasks. Every other device (a narrower level, an unproved one, an
  * agent grant) is refused here as well as by the remote action catalogue.
  */
 export function createAgentRunRouteAuthority(input: {
@@ -1304,7 +1304,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     parentReadsHub: (run, windowId) => {
       if (isRestrictedDeviceScope(windowId)) return false;
       const parentId = String(run.parentThreadId);
-      // A coordinator's own turn reads hub members on the routine's scope too,
+      // A coordinator's own turn reads linked computers on the routine's scope too,
       // so only the person branch leaves that scope out.
       const person =
         !isRoutineHostScope(windowId) &&
@@ -1940,12 +1940,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
     },
   });
-  // Hub membership is wired after this scope, so computer-link tool calls and
+  // Computer links are wired after this scope, so computer-link tool calls and
   // linked-computer listings reach it through a holder wireRemote fills.
   const computerLinksHolder: {
-    /** An agent's request to link a computer, and its forgetting one; filled with the hub side. */
+    /** An agent's request to link a computer, and its forgetting one; filled with the links. */
     computers?: ComputerLinksPort;
-    /** Linked computers on this host's roster, for Environment Reads. */
+    /** The computers this host is linked to, for Environment Reads. */
     listLinkedEnvironments?: () => Promise<
       ReadonlyArray<{
         readonly memberId: string;

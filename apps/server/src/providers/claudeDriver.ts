@@ -5270,7 +5270,6 @@ function makeConnection(
               tool: mapped.request.toolName,
               arguments: request.input,
               workingDirectory: grant.workingDirectory,
-              ownerShell: sandbox !== undefined && executionPolicy !== "plan",
             }),
           };
           // A kept allow changes a later ask only where the session reuses it

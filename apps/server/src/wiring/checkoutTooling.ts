@@ -69,9 +69,7 @@ import {
   createCodeHomeForgeRead,
 } from "../activityHistory/codeHomeForgeRead";
 import { activityHistoryHeld, readActivityFacts } from "../persistence/activityHistoryProjection";
-import { createPairedMergeUnlockSlot } from "../hub/pairedMergeUnlock";
 import { createCodeEditDiagnostics } from "../checkout/codeEditDiagnostics";
-import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createCodeLanguageAgentTools } from "../checkout/codeLanguageAgentTools";
 import {
   createCodeDebugAgentSessionApprovals,
@@ -242,16 +240,12 @@ export type CheckoutToolingDependencies = Pick<
     | "childWorktreeSources"
     | "resolveChildWorktree"
     | "configuredDriverOptions"
-  > & {
-    /** The member's Act item for its hub, bound by the hub side after this is built. */
-    readonly hubActScopeSlot: HubActScopeSlot;
-  };
+  >;
 
 export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
   const {
     readWindowReach,
     childCheckoutThreads,
-    hubActScopeSlot,
     browserAuthority,
     folderThreadProjection,
     agentRunPersistence,
@@ -1168,9 +1162,6 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
         uuid: randomUUID,
       }),
     );
-    // The hub side is wired after this; it binds the owner unlock a paired
-    // client's merge may need into this slot.
-    const pairedMergeUnlockSlot = createPairedMergeUnlockSlot();
     // Repository activity history resolves through the source the bundled
     // integration contributed; the host keeps the window's admitted
     // repository scope and the source answers only account and per-repository
@@ -1383,8 +1374,6 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
             : { kind: "checkout-submodules-initialized", view };
         },
       },
-      pairedMergeUnlock: pairedMergeUnlockSlot.current,
-      hubActScope: hubActScopeSlot.current,
       ...(projectTerminals === undefined ? {} : { projectTerminals }),
       language: languageService,
       debug: debugService,
@@ -1792,7 +1781,6 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
       languageServerApprovals,
       languageService,
       localServerRoutes,
-      pairedMergeUnlockSlot,
       projectTerminals,
       remoteServerGrantLocalRoutes,
       remoteServerGrants,

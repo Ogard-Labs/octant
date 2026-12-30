@@ -565,10 +565,9 @@ export class PairingDeviceLifecycleService {
   }
 
   /**
-   * Registers a device the host's own person did not approve one by one: a
-   * guest the hub vouched for and this host's Introduce item accepted, or a
-   * device the person accepted on another of their own computers. The caller
-   * has already checked the roster or the circle, and what the device signed.
+   * Registers a device the person accepted on another of their own computers
+   * instead of here. The caller has already checked who accepted it, and what
+   * the device signed.
    * The device is an ordinary paired device from here on, with the same
    * credential lifecycle, expiry, and revocation.
    */
@@ -577,9 +576,7 @@ export class PairingDeviceLifecycleService {
     readonly deviceLabel: string;
     readonly origin: string;
     readonly sourceClass: Exclude<SourceClass, "unknown">;
-    /** Whose word let it in, which decides whether it acts as the person. */
-    readonly by?: "hub-introduced" | "connect-accepted";
-    /** For a device that acts as the person: what they let it do. Full when left out. */
+    /** What the person lets it do. Full when left out. */
     readonly accessLevel?: DeviceAccessLevel;
   }): DeviceRegistrationV1 {
     const label = normalizeDeviceLabel(input.deviceLabel);
@@ -635,7 +632,7 @@ export class PairingDeviceLifecycleService {
               credentialGeneration: 1,
               sourceClass: input.sourceClass,
               resultCategory: "approved",
-              reasonCode: input.by ?? "hub-introduced",
+              reasonCode: "connect-accepted",
               correlationId,
               occurredAt: new Date(now).toISOString(),
               ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
@@ -815,9 +812,9 @@ export class PairingDeviceLifecycleService {
 
   /**
    * Changes how much a device the host's person paired may do, journaled under
-   * whoever changed it with the level before and after. A device the hub's
-   * roster introduced has no level of its own (it stays held to the catalogue),
-   * so it is refused, as is a device that is no longer active.
+   * whoever changed it with the level before and after. A device whose pairing
+   * by that person is not proved has no level of its own (it stays held to the
+   * catalogue), so it is refused, as is a device that is no longer active.
    */
   setAccessLevel(input: {
     readonly deviceId: string;

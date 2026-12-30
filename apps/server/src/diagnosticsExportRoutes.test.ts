@@ -179,7 +179,7 @@ describe("diagnostics export routes", () => {
     expect(growth?.status).toBe(200);
   });
 
-  it("refuses a restricted, hub-introduced or below-Full device and an agent grant", async () => {
+  it("refuses a restricted, unproved or below-Full device and an agent grant", async () => {
     const { handler } = setup();
     const exportSpy = vi.spyOn(diagnosticsExportService, "exportDiagnosticsEvidence");
     for (const principal of [

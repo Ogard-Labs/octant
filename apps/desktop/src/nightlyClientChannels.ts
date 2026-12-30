@@ -7,7 +7,7 @@ import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
  * - `brokered`: it needs Octant's host and will reach it through the native
  *   window lease; until then Nightly refuses it as not available yet.
  * - `octant-only`: administration that stays with Octant (remote access,
- *   pairing, hubs, owner unlock, host identity, installing Nightly). The
+ *   pairing, the public entrance, host identity, installing Nightly). The
  *   Nightly client bridge omits it, so its screens are hidden.
  * - `replaced`: Nightly reaches the same outcome another way, such as the
  *   Browser's human presentation instead of an attached native view.

@@ -30,7 +30,7 @@ export interface ThreadReadPositionRouteDependencies {
  * their threads, or a Mark unread. The route itself refuses every caller that
  * is not the host's person or a device they paired, whatever its access level:
  * the remote catalogue lets a Read only device through because the move
- * changes no thread, and this check is what keeps a hub guest's reads out of
+ * changes no thread, and this check is what keeps an unproved device's reads out of
  * the person's state.
  */
 export function createThreadReadPositionRouteHandler(

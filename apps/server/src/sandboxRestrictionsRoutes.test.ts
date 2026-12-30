@@ -76,7 +76,7 @@ describe("trusted sandbox settings routes", () => {
     expect((await f.route(request()))?.status).toBe(200);
     expect(f.change).toHaveBeenCalledOnce();
   });
-  it("refuses agent and hub-introduced requests even when transport authentication succeeded", async () => {
+  it("refuses agent and unproved requests even when transport authentication succeeded", async () => {
     const f = fixture();
     for (const principal of [
       {

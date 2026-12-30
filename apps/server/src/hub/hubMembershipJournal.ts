@@ -1,5 +1,7 @@
-// Journals every change to hub membership on this host, with the principal
-// that petitioned. The journal is the audit trail; hubStateStore holds the
+// Journals changes to this host's public services and to what linked
+// computers' agents may do here, with the principal that asked. The stream and
+// its event keep the name an old group's membership gave them, because written
+// journals hold it. The journal is the audit trail; hubStateStore holds the
 // current state.
 
 import {

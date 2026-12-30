@@ -1,13 +1,11 @@
-// A hub and a spoke in one process, each the real remote gateway behind a real
-// TLS listener. The spoke's person ticks Public and Wake, mints an endpoint, and
-// the spoke hands the hub its secret sealed to the hub's own key. A delivery
-// reaches the hub's real public entrance listener while the spoke's machine is
-// stopped; the hub queues it and sends a Wake-on-LAN packet (a fake socket
-// records it), and hands it on once the spoke is back. The spoke's scheduler
-// and dispatcher start the routine once through the webhook source. The
-// routine names a condition and a replay key: a delivery that does not match,
-// or repeats a key already seen, starts nothing, and a later matching one
-// still starts a run.
+// A computer in this process, the real remote gateway behind a real TLS listener.
+// Its person turns the public entrance on and mints an endpoint. A delivery
+// reaches the real public entrance listener while the half that owns the address
+// is busy; the entrance queues it and hands it on once that half takes it again.
+// The scheduler and dispatcher start the routine once through the webhook source.
+// The routine names a condition and a replay key: a delivery that does not match,
+// or repeats a key already seen, starts nothing, and a later matching one still
+// starts a run.
 
 import { createHmac, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -24,7 +22,6 @@ import {
   EventActor,
   decodeAutomationCommand,
   decodeThreadId,
-  type HubGrant,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -56,31 +53,13 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { FolderTurnProjection } from "../folder/folderTurnProjection";
 import { folderExternalInputReceipt } from "../folder/workExternalInput";
-import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import { HubTestNetwork, startHubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance } from "./publicEntrance";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
-
-const window = { kind: "local-window" } as const;
-const publicGrant: HubGrant = {
-  items: ["roster", "introduce", "owners", "wake", "public"],
-  actProjects: [],
-};
-
-async function join(hub: HubTestHost, member: HubTestHost) {
-  const minted = hub.hub.mintJoinCode({ owner: false });
-  if (minted.status !== "minted") throw new Error(minted.status);
-  const started = await member.spoke.startJoin({ code: minted.code });
-  if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
-  const pending = hub.administration.listPendingPairings().at(-1);
-  if (pending === undefined) throw new Error("The hub shows no pairing to approve.");
-  hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await member.spoke.finishJoin(window);
-  if (finished.status !== "joined") throw new Error(JSON.stringify(finished));
-}
 
 async function postDelivery(
   port: number,
@@ -109,32 +88,24 @@ async function postDelivery(
   });
 }
 
-describe("webhook triggers through the hub", () => {
-  it("a delivery to a sleeping spoke wakes it and starts its routine once, and only deliveries that match and were not seen start one", async () => {
+describe("webhook triggers through the public entrance", () => {
+  it("a delivery waits until this computer takes it and starts its routine once, and only deliveries that match and were not seen start one", async () => {
     const network = new HubTestNetwork();
-    const hub = await startHubTestHost({
-      name: "Mac mini",
-      address: "100.101.102.103",
-      network,
-      cleanups,
-    });
     const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.101.102.104",
       network,
       cleanups,
     });
-    expect(hub.hub.enable(window).status).toBe("enabled");
-    await join(hub, laptop);
-    await hub.wake.setEnabled(true, window);
-    laptop.spoke.setGrant(publicGrant, window);
-    laptop.spokeWake.setHardwareAddress("aa:bb:cc:00:11:22");
-    await laptop.spokeWake.report();
+    laptop.state.save({
+      ...laptop.state.load(),
+      publicEntrance: { enabled: true, localHostId: laptop.hostId },
+    });
 
     const entrance = await startPublicEntrance({
       port: 0,
       role: () => "serve",
-      handlers: () => ({ webhook: (request) => hub.webhooks.handle(request) }),
+      handlers: () => ({ webhook: (request) => laptop.webhooks.handle(request) }),
     });
     cleanups.push(() => entrance.close());
 
@@ -144,11 +115,11 @@ describe("webhook triggers through the hub", () => {
     });
     if (created.status !== "created") throw new Error(created.status);
     expect(created.published).toBe(true);
-    expect(hub.webhooks.status().endpoints).toBe(1);
-    const publishedSeal = hub.state.load().webhookHub?.endpoints[0]?.sealedSecrets[0];
+    expect(laptop.webhooks.status().endpoints).toBe(1);
+    const publishedSeal = laptop.state.load().webhookHub?.endpoints[0]?.sealedSecrets[0];
     expect(publishedSeal !== undefined && "v" in publishedSeal && publishedSeal.v === 2).toBe(true);
 
-    // Wire the spoke's real automation journal, command service, scheduler, dispatcher, and event sources.
+    // Wire this computer's real automation journal, command service, scheduler, dispatcher, and event sources.
     const autoDir = mkdtempSync(joinPath(tmpdir(), "octant-webhook-smoke-auto-"));
     cleanups.push(() => rmSync(autoDir, { recursive: true, force: true }));
     const connection = openSqlite(joinPath(autoDir, "events.sqlite3"));
@@ -397,16 +368,17 @@ describe("webhook triggers through the hub", () => {
     expect(launchedThreads).toEqual([]);
     expect(launchedTurns).toEqual([]);
 
-    network.stop(laptop.address);
+    const busy = vi
+      .spyOn(laptop.spokeWebhooks, "receive")
+      .mockReturnValue({ status: "refused", kind: "busy" });
     const answer = await postDelivery(entrance.port, created.endpointId, created.secret, "msg_1");
     expect(answer.status).toBe(202);
-    await hub.webhooks.tick();
-    expect(hub.webhooks.status().queued).toBe(1);
-    expect(hub.magicPackets).toHaveLength(1);
+    await laptop.webhooks.tick();
+    expect(laptop.webhooks.status().queued).toBe(1);
 
-    network.start(laptop.address);
-    await hub.webhooks.tick();
-    expect(hub.webhooks.status()).toMatchObject({ queued: 0, forwarded: 1 });
+    busy.mockRestore();
+    await laptop.webhooks.tick();
+    expect(laptop.webhooks.status()).toMatchObject({ queued: 0, forwarded: 1 });
     await look();
     await vi.waitFor(() => {
       expect(launchedThreads).toHaveLength(1);
@@ -439,12 +411,12 @@ describe("webhook triggers through the hub", () => {
       updatedAt: now(),
     });
 
-    // The sender redelivers the same id through the real public entrance once the hub's queue is
-    // empty: the spoke's own claim stops it and the scheduler dispatches no second run or thread.
+    // The sender redelivers the same id through the real public entrance once the queue is empty:
+    // this computer's own claim stops it and the scheduler dispatches no second run or thread.
     expect(
       (await postDelivery(entrance.port, created.endpointId, created.secret, "msg_1")).status,
     ).toBe(202);
-    await hub.webhooks.tick();
+    await laptop.webhooks.tick();
     expect(laptop.spokeWebhooks.view().log.at(-1)?.outcome).toBe("duplicate");
     await look();
     expect(launchedThreads).toHaveLength(1);
@@ -460,7 +432,7 @@ describe("webhook triggers through the hub", () => {
         (await postDelivery(entrance.port, created.endpointId, created.secret, id, delivery))
           .status,
       ).toBe(202);
-      await hub.webhooks.tick();
+      await laptop.webhooks.tick();
       expect(laptop.spokeWebhooks.view().log.at(-1)?.outcome).toBe("accepted");
       await look();
     };
@@ -504,7 +476,7 @@ describe("webhook triggers through the hub", () => {
     const digest = createHmac("sha256", signed.secret).update('{"build":7}').digest("hex");
     expect((await put(`sha256=${"0".repeat(64)}`)).status).toBe(401);
     expect((await put(`sha256=${digest}`)).status).toBe(202);
-    await hub.webhooks.tick();
+    await laptop.webhooks.tick();
     const [latest] = laptop.spokeWebhooks.deliveryLog(signed.endpointId);
     expect(latest?.outcome).toBe("accepted");
     const kept =
@@ -515,71 +487,17 @@ describe("webhook triggers through the hub", () => {
     expect(JSON.stringify(kept)).not.toContain(digest);
   });
 
-  it("refuses deliveries on a spoke whose person never ticked Public, and the hub never holds its endpoints", async () => {
-    const network = new HubTestNetwork();
-    const hub = await startHubTestHost({
-      name: "Mac mini",
-      address: "100.101.102.105",
-      network,
-      cleanups,
-    });
+  it("makes no address while its person has not turned the entrance on", async () => {
     const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.101.102.106",
-      network,
+      network: new HubTestNetwork(),
       cleanups,
     });
-    expect(hub.hub.enable(window).status).toBe("enabled");
-    await join(hub, laptop);
     expect(await laptop.spokeWebhooks.create({ scheme: "github", label: "Pushes" })).toEqual({
       status: "refused",
       kind: "public-not-granted",
     });
-    expect(hub.webhooks.status().endpoints).toBe(0);
-  });
-
-  it("a guest's request to put webhook endpoints on the hub is refused", async () => {
-    const network = new HubTestNetwork();
-    const hub = await startHubTestHost({
-      name: "Mac mini",
-      address: "100.101.102.107",
-      network,
-      cleanups,
-    });
-    const laptop = await startHubTestHost({
-      name: "Laptop",
-      address: "100.101.102.108",
-      network,
-      cleanups,
-    });
-    expect(hub.hub.enable(window).status).toBe("enabled");
-    await join(hub, laptop);
-    laptop.spoke.setGrant(publicGrant, window);
-    // The hub's roster now lists this member as a guest, as it lists a device.
-    const state = hub.state.load();
-    const held = state.hub;
-    const roster = held?.roster;
-    if (held === undefined || roster === undefined) throw new Error("The hub holds no roster.");
-    hub.state.save({
-      ...state,
-      hub: {
-        ...held,
-        roster: {
-          ...roster,
-          roster: {
-            ...roster.roster,
-            members: roster.roster.members.map((member) =>
-              String(member.memberId) === laptop.hostId
-                ? { ...member, role: "guest" as const }
-                : member,
-            ),
-          },
-        },
-      },
-    });
-    const created = await laptop.spokeWebhooks.create({ scheme: "github", label: "Pushes" });
-    if (created.status !== "created") throw new Error(created.status);
-    expect(created.published).toBe(false);
-    expect(hub.webhooks.status().endpoints).toBe(0);
+    expect(laptop.webhooks.status().endpoints).toBe(0);
   });
 });

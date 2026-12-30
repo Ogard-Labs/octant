@@ -178,7 +178,7 @@ export function createExtensionToolCallAuthorizer(options: {
 
   // Only the host's own person, at the local window or the device they paired
   // whose own turn raised a prompt, can answer one whose approval is kept, and
-  // it is journaled as that window or device: a host-owned or a hub-introduced
+  // it is journaled as that window or device: a host-owned or an unproved
   // device's turn is judged to cover its call alone. An answer that already narrowed itself to this tool
   // is judged covered here and records nothing wider.
   const keepApproval = (

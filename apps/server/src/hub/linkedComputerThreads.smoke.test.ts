@@ -9,6 +9,7 @@ import {
   MemberComputer,
   decodeEventActor,
   decodeComputerLinkCommand,
+  HubMemberId,
   HUB_THREAD_ACTION_AGGREGATE,
   HUB_THREADS_READ,
   HUB_THREADS_READ_AGGREGATE,
@@ -45,7 +46,13 @@ import {
   type SiblingThreadSource,
 } from "../siblingThreads/siblingThreadTools";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import {
+  allowComputer,
+  HubTestNetwork,
+  linkForThreads,
+  startHubTestHost,
+  type HubTestHost,
+} from "./hubHost.test-support";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, signHubLinkRequest } from "./hubLink";
 import { createPeerThreadActionsHost } from "./peerThreadActionsHost";
 import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";
@@ -56,6 +63,7 @@ import type {
   PeerThreadsStateSummary,
 } from "./peerThreadsService";
 
+const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberId);
 const decodeTs = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 
@@ -246,16 +254,18 @@ function fakeActionsHost(onLaunch?: () => void) {
   return { host, levels, runs };
 }
 
-async function joinSpoke(hub: HubTestHost, spoke: HubTestHost): Promise<void> {
-  const minted = hub.hub.mintJoinCode({ owner: false });
-  if (minted.status !== "minted") throw new Error(minted.status);
-  const started = await spoke.spoke.startJoin({ code: minted.code });
-  if (started.status !== "awaiting-approval") throw new Error(started.status);
-  const [pending] = hub.administration.listPendingPairings();
-  if (pending === undefined) throw new Error("expected pending pairing");
-  hub.administration.approvePairing({ ticketId: pending.ticketId });
-  const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
-  if (finished.status !== "joined") throw new Error(finished.status);
+/** The person at `host` ends its link to `peer`. */
+async function endLink(host: HubTestHost, peer: HubTestHost): Promise<void> {
+  const saved = await host.direct.change(
+    {
+      kind: "revoke",
+      id: decodeHubMemberId(peer.hostId),
+      expectedVersion: host.direct.permissionVersion(peer.hostId),
+    },
+    decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+    () => true,
+  );
+  expect(saved.status).toBe("saved");
 }
 
 function makeAskerService(
@@ -377,15 +387,14 @@ describe("standalone computers", () => {
     expect(await approve(original, 3)).toMatchObject({ status: "refused" });
   });
 
-  it("keeps an earlier wait pending until both former group members approve their direct link", async () => {
+  it("keeps a wait pending until both computers approve their direct link", async () => {
     const network = new HubTestNetwork();
     const old = await startHubTestHost({
-      name: "Former hub",
+      name: "Desk",
       address: "100.64.0.1",
       network,
       cleanups,
     });
-    old.hub.enable({ kind: "local-window" });
     const studio = await startHubTestHost({
       name: "Studio",
       address: "100.64.0.2",
@@ -393,11 +402,9 @@ describe("standalone computers", () => {
       cleanups,
       peerThreadsHost: fakeAskedHost({ current: { state: "working" } }),
     });
-    await joinSpoke(old, studio);
     const peer = studio.direct.endpoint();
     const former = old.direct.endpoint();
     if (!peer || !former) throw new Error("Missing endpoint.");
-    expect(old.hub.status().roster?.roster.members.map((row) => row.memberId)).toContain(peer.id);
     const wait = () =>
       readRemoteFinishWaitTarget(old.remoteThreads, {
         memberId: peer.id,
@@ -496,7 +503,6 @@ describe("standalone computers", () => {
       });
       const peer = host.direct.endpoint();
       if (!peer) throw new Error("Missing private endpoint.");
-      expect(host.hub.status().enabled).toBe(false);
       return { host, peer, actions };
     }
     const laptop = await computer("Laptop", "100.64.0.1");
@@ -1463,13 +1469,8 @@ describe("standalone computers", () => {
   });
 });
 
-// Fixtures for existing membership journals still exercise the original
-// sender policy without making it a fallback for a current computer.
-const startMemberHost = (input: Parameters<typeof startHubTestHost>[0]) =>
-  startHubTestHost({ ...input, legacyPeerThreads: true });
-
-describe("cross-computer thread status, read, and wait over a hub", () => {
-  it("enforces grants, depth, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {
+describe("thread status, read, and wait between linked computers", () => {
+  it("enforces what the person allowed, provider rules, uniform refusals, offline/older hosts, taint, journaling, and replay", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = {
       current: {
@@ -1478,29 +1479,21 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
         lastCompletedTurnAt: "2026-11-29T11:59:00.000Z",
       },
     };
-    const hub = await startMemberHost({
-      name: "Hub",
-      address: "100.64.0.1",
-      network,
-      cleanups,
-      peerThreadsHost: fakeAskedHost(stateRef),
-    });
-    hub.hub.enable({ kind: "local-window" });
 
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
       cleanups,
       peerThreadsHost: fakeAskedHost(stateRef),
     });
-    const olderSpoke = await startMemberHost({
+    const olderComputer = await startHubTestHost({
       name: "Older",
       address: "100.64.0.4",
       network,
@@ -1508,54 +1501,37 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       peerThreadsDisabled: true,
     });
 
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await joinSpoke(hub, olderSpoke);
-    // The hub pushes the updated signed roster to every spoke in the background.
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      const heldB = spokeB.spoke.status();
-      if (heldA.membership !== "member" || heldB.membership !== "member") {
-        throw new Error("not yet joined");
-      }
-      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(heldA.acceptedMemberIds).toContain(olderSpoke.hostId);
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
+    await linkForThreads(laptop, workstation);
+    await linkForThreads(laptop, olderComputer);
 
-    const asker = makeAskerService(spokeA);
+    const asker = makeAskerService(laptop);
     const remoteRef = remoteSiblingThreadReference({
       threadId: remoteThreadId,
       projectId: grantedProjectId,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
     });
     const ungrantedRef = remoteSiblingThreadReference({
       threadId: ungrantedThreadId,
       projectId: ungrantedProjectId,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
     });
     const restrictedRef = remoteSiblingThreadReference({
       threadId: restrictedThreadId,
       projectId: restrictedProjectId,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
     });
     const unknownRef = remoteSiblingThreadReference({
       threadId: unknownThreadId,
       projectId: grantedProjectId,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
     });
 
-    // 1. A full member reads threads by default; with Read threads turned
-    // off, list/read/wait all refuse with the one uniform sentence.
-    const turnedOff = spokeB.spoke.setPeerReadThreads(
-      { memberId: spokeA.hostId, projects: [], depth: "status" },
-      { kind: "local-window" },
-    );
-    expect(turnedOff.status).toBe("changed");
+    // 1. With nothing allowed there, list/read/wait all refuse with the one uniform sentence.
+    await allowComputer(workstation, laptop, { incoming: "off", offerUsage: true });
     const noGrantList = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     const noGrantRead = await asker.service.answer({
       callerThreadId,
@@ -1573,18 +1549,13 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       message: SIBLING_THREAD_UNREACHABLE,
     });
 
-    // 2. Spoke B grants Spoke A `status` on grantedProjectId + restrictedProjectId (with provider rule).
-    const grantedStatus = spokeB.spoke.setPeerReadThreads(
-      {
-        memberId: spokeA.hostId,
-        projects: [grantedProjectId, restrictedProjectId],
-        depth: "status",
-      },
-      { kind: "local-window" },
-    );
-    expect(grantedStatus.status).toBe("changed");
+    // 2. B's person lets A look in grantedProjectId + restrictedProjectId (with provider rule).
+    await allowComputer(workstation, laptop, {
+      incoming: "view",
+      projects: [grantedProjectId, restrictedProjectId],
+    });
 
-    // Local list on Spoke A includes connected full members.
+    // The local list on A names the linked computers.
     const localList = await asker.service.answer({
       callerThreadId,
       source: asker.source,
@@ -1592,30 +1563,19 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     });
     expect(localList.answer.status).toBe("listed");
     if (localList.answer.status !== "listed") throw new Error("expected listed");
-    expect(localList.answer.members?.map((m) => String(m.memberId))).toContain(spokeB.hostId);
+    expect(localList.answer.members?.map((m) => String(m.memberId))).toContain(workstation.hostId);
 
     // Remote list returns only grantedProjectId (drops restrictedProjectId because it has a provider rule, and omits ungrantedProjectId).
     const remoteList = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     expect(remoteList.answer.status).toBe("listed");
     if (remoteList.answer.status !== "listed") throw new Error("expected listed");
     expect(remoteList.answer.threads).toHaveLength(1);
     expect(remoteList.answer.threads[0]?.reference).toBe(remoteRef);
 
-    // Status-only grant refuses transcript read uniformly, allows wait!
-    const statusOnlyRead = await asker.service.answer({
-      callerThreadId,
-      source: asker.source,
-      call: { operation: "read", reference: remoteRef },
-    });
-    expect(statusOnlyRead.answer).toEqual({
-      status: "refused",
-      reason: "unauthorized",
-      message: SIBLING_THREAD_UNREACHABLE,
-    });
     const waited = await asker.service.answer({
       callerThreadId,
       source: asker.source,
@@ -1628,8 +1588,8 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     });
 
     // Direct /threads/state carries lastCompletedTurnId + lastCompletedTurnAt (for cross-host finish-wait).
-    const directState = await spokeA.remoteThreads.state(
-      spokeB.hostId as never,
+    const directState = await laptop.remoteThreads.state(
+      workstation.hostId as never,
       grantedProjectId,
       remoteThreadId,
     );
@@ -1642,18 +1602,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       },
     });
 
-    // 3. Upgrade grant to `status-and-text`: remote read succeeds, taints caller, and journals @2 + asked-side audit.
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        {
-          memberId: spokeA.hostId,
-          projects: [grantedProjectId, restrictedProjectId],
-          depth: "status-and-text",
-        },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-
+    // 3. A remote read succeeds, taints the caller, and journals @2 + asked-side audit.
     const remoteRead = await asker.service.answer({
       callerThreadId,
       source: asker.source,
@@ -1663,7 +1612,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     if (remoteRead.answer.status !== "read") throw new Error("expected read");
     expect(remoteRead.answer.transcript).toHaveLength(2);
     expect(typeof remoteRead.providerResult).toBe("string");
-    expect(readThreadExternalContentTaint(spokeA.connection, String(callerThreadId))).toBeDefined();
+    expect(readThreadExternalContentTaint(laptop.connection, String(callerThreadId))).toBeDefined();
 
     // Ungranted project, provider-ruled project, unknown thread, unknown member all return the EXACT same refusal sentence!
     const unknownMemberRef = remoteSiblingThreadReference({
@@ -1684,27 +1633,11 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       });
     }
 
-    // 4. Hub-side own readThreads works for a spoke asking the hub too!
-    expect(
-      hub.hub.setReadThreads(
-        { projects: [grantedProjectId], depth: "status-and-text" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    const hubList = await asker.service.answer({
-      callerThreadId,
-      source: asker.source,
-      call: { operation: "list", member: hub.hostId as never },
-    });
-    expect(hubList.answer.status).toBe("listed");
-    if (hubList.answer.status !== "listed") throw new Error("expected listed");
-    expect(hubList.answer.threads).toHaveLength(1);
-
-    // 5. Older host (404) returns "That computer does not answer this yet."
+    // 4. Older host (404) returns "That computer does not answer this yet."
     const olderList = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: olderSpoke.hostId as never },
+      call: { operation: "list", member: olderComputer.hostId as never },
     });
     expect(olderList.answer).toEqual({
       status: "refused",
@@ -1712,12 +1645,12 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       message: "That computer does not answer this yet.",
     });
 
-    // 6. Offline host: list marks unreachable: true, read returns unavailable, nothing cached.
+    // 5. Offline host: list marks unreachable: true, read returns unavailable, nothing cached.
     network.stop("100.64.0.3");
     const offlineList = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     expect(offlineList.answer).toEqual({
       status: "listed",
@@ -1735,9 +1668,9 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       expect(offlineRead.answer.reason).toBe("unavailable");
     }
 
-    // 7. Verify both journal events (reader @2 and asked-side hub-and-spokes.threads-read@1) exist,
+    // 6. Verify both journal events (reader @2 and asked-side hub-and-spokes.threads-read@1) exist,
     // contain no transcript text, and survive projection replay cleanly!
-    const readerEvents = spokeA.connection
+    const readerEvents = laptop.connection
       .prepare(
         `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
@@ -1750,11 +1683,11 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       SIBLING_THREAD_EVENT_NAMES.observedRemote,
     ]);
     for (const row of readerEvents) {
-      expect(row.payload_json).toContain(spokeB.hostId);
+      expect(row.payload_json).toContain(workstation.hostId);
       expect(row.payload_json).not.toContain("Waiting on CI check #7.");
     }
 
-    const askedEvents = spokeB.connection
+    const askedEvents = workstation.connection
       .prepare(
         `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
@@ -1771,7 +1704,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 
     // Replay all events through a fresh Journal + runtime registry without error.
     const replayRegistries = createPhase1RuntimeRegistries();
-    for (const host of [spokeA, spokeB]) {
+    for (const host of [laptop, workstation]) {
       const replayJournal = new Journal({
         connection: host.connection,
         registry: replayRegistries.events,
@@ -1783,23 +1716,16 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     }
   });
 
-  it("refuses removed members, held members, and excess request rates cleanly", async () => {
+  it("refuses a computer whose link ended, and excess request rates, cleanly", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "idle" } };
-    const hub = await startMemberHost({
-      name: "Hub",
-      address: "100.64.0.10",
-      network,
-      cleanups,
-    });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.11",
       network,
       cleanups,
     });
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.12",
       network,
@@ -1808,30 +1734,17 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       peerThreadsMaxPerMinute: 2,
     });
 
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      const heldB = spokeB.spoke.status();
-      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
-      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
+    await linkForThreads(laptop, workstation);
 
-    // Grant Spoke A status access on Spoke B, then hit the per-member rate limit (2/min).
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [grantedProjectId], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    const asker = makeAskerService(spokeA);
+    // A may look on B; then it hits the per-computer rate limit (2/min).
+    await allowComputer(workstation, laptop, { incoming: "view", projects: [grantedProjectId] });
+    const asker = makeAskerService(laptop);
     expect(
       (
         await asker.service.answer({
           callerThreadId,
           source: asker.source,
-          call: { operation: "list", member: spokeB.hostId as never },
+          call: { operation: "list", member: workstation.hostId as never },
         })
       ).answer.status,
     ).toBe("listed");
@@ -1840,35 +1753,26 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
         await asker.service.answer({
           callerThreadId,
           source: asker.source,
-          call: { operation: "list", member: spokeB.hostId as never },
+          call: { operation: "list", member: workstation.hostId as never },
         })
       ).answer.status,
     ).toBe("listed");
     const rateLimited = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     expect(rateLimited.answer.status).toBe("refused");
     if (rateLimited.answer.status === "refused") {
       expect(rateLimited.answer.reason).toBe("rate-limited");
     }
 
-    // Remove Spoke A from the hub -> once Spoke B receives the roster, Spoke A gets uniform refusal.
-    const removed = await hub.hub.removeMember(
-      { memberId: spokeA.hostId },
-      { kind: "local-window" },
-    );
-    expect(removed.status).toBe("removed");
-    await vi.waitFor(() => {
-      const heldB = spokeB.spoke.status();
-      if (heldB.membership !== "member") throw new Error("wait");
-      expect(heldB.acceptedMemberIds).not.toContain(spokeA.hostId);
-    });
+    // B's person ends the link: A gets the uniform refusal at once.
+    await endLink(workstation, laptop);
     const afterRemoval = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     expect(afterRemoval.answer).toEqual({
       status: "refused",
@@ -1882,22 +1786,14 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     let fakeNow = Date.now();
     const now = () => fakeNow;
     const stateRef: { current: PeerThreadsStateSummary } = { current: { state: "working" } };
-    const hub = await startMemberHost({
-      name: "Hub",
-      address: "100.64.0.20",
-      network,
-      cleanups,
-      now,
-    });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.21",
       network,
       cleanups,
       now,
     });
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.22",
       network,
@@ -1906,25 +1802,12 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
       peerThreadsHost: fakeAskedHost(stateRef),
     });
 
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const heldA = spokeA.spoke.status();
-      const heldB = spokeB.spoke.status();
-      if (heldA.membership !== "member" || heldB.membership !== "member") throw new Error("wait");
-      expect(heldA.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
+    await linkForThreads(laptop, workstation);
 
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [grantedProjectId], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await allowComputer(workstation, laptop, { incoming: "view", projects: [grantedProjectId] });
 
     const sleeps: number[] = [];
-    const asker = makeAskerService(spokeA, {
+    const asker = makeAskerService(laptop, {
       now,
       sleep: async (ms) => {
         sleeps.push(ms);
@@ -1934,7 +1817,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     const remoteRef = remoteSiblingThreadReference({
       threadId: remoteThreadId,
       projectId: grantedProjectId,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
     });
 
     const waited = await asker.service.answer({
@@ -1954,7 +1837,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     const followUp = await asker.service.answer({
       callerThreadId,
       source: asker.source,
-      call: { operation: "list", member: spokeB.hostId as never },
+      call: { operation: "list", member: workstation.hostId as never },
     });
     expect(followUp.answer.status).toBe("listed");
   });
@@ -1963,14 +1846,13 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 describe("another computer's agents starting and steering threads here", () => {
   it("places coordinator workers across linked computers and recovers their states without the client", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
+    const home = await startHubTestHost({ name: "Home", address: "100.64.0.1", network, cleanups });
     const state = { current: { state: "working" } as PeerThreadsStateSummary };
     const connect = async (name: string, address: string) => {
       const onLaunch = vi.fn<() => void>();
       const actions = fakeActionsHost(onLaunch);
       const available = { current: true };
-      const computer = await startMemberHost({
+      const computer = await startHubTestHost({
         name,
         address,
         network,
@@ -1991,28 +1873,16 @@ describe("another computer's agents starting and steering threads here", () => {
           readThreadState: () => state.current,
         },
       });
-      await joinSpoke(hub, computer);
-      expect(
-        computer.spoke.setPeerThreadActions(
-          { memberId: hub.hostId, projects: "all" },
-          { kind: "local-window" },
-        ).status,
-      ).toBe("changed");
-      expect(
-        computer.spoke.setPeerReadThreads(
-          { memberId: hub.hostId, projects: "all", depth: "status-and-text" },
-          { kind: "local-window" },
-        ).status,
-      ).toBe("changed");
+      await linkForThreads(home, computer);
       return { computer, actions, available, onLaunch };
     };
     const laptop = await connect("Laptop", "100.64.0.2");
     const desktop = await connect("Desktop", "100.64.0.3");
-    const targets = hub.remoteThreads
+    const targets = home.remoteThreads
       .members()
       .map(({ memberId }) => ({ member: memberId, projectId: grantedProjectId }));
     expect(targets).toHaveLength(2);
-    const { service, source } = makeAskerService(hub);
+    const { service, source } = makeAskerService(home);
     const listing = await service.answer({ callerThreadId, source, call: { operation: "list" } });
     expect(listing.answer).toMatchObject({
       status: "listed",
@@ -2029,7 +1899,7 @@ describe("another computer's agents starting and steering threads here", () => {
         }),
       ]),
     });
-    const workers = new LinkedWorkers(hub.remoteThreads, hub.peerThreadActions);
+    const workers = new LinkedWorkers(home.remoteThreads, home.peerThreadActions);
     const assignmentId = randomUUID();
     const start = {
       callerThreadId,
@@ -2062,7 +1932,7 @@ describe("another computer's agents starting and steering threads here", () => {
       });
     }
     let now = 0;
-    const restarted = new LinkedWorkers(hub.remoteThreads, hub.peerThreadActions, () => now);
+    const restarted = new LinkedWorkers(home.remoteThreads, home.peerThreadActions, () => now);
     expect(restarted.replay(callerThreadId, assignmentId)).toEqual(first);
     expect(restarted.openCount(callerThreadId)).toBe(2);
     expect(restarted.openCount(String(unknownThreadId))).toBe(0);
@@ -2077,7 +1947,7 @@ describe("another computer's agents starting and steering threads here", () => {
     state.current = { state: "idle", lastCompletedTurnId: completedTurnId };
     expect(await changes()).toEqual([]);
     // What the coordinator read itself is no news to it.
-    const onLaptop = hub.peerThreadActions
+    const onLaptop = home.peerThreadActions
       .workers(callerThreadId)
       .find(({ memberId }) => String(memberId) === laptop.computer.hostId);
     restarted.saw(
@@ -2118,7 +1988,7 @@ describe("another computer's agents starting and steering threads here", () => {
     ).toMatchObject({ isError: false });
     expect(laptop.actions.runs).toHaveLength(2);
     expect(desktop.actions.runs).toHaveLength(1);
-    const worker = hub.peerThreadActions.workers(callerThreadId)[0];
+    const worker = home.peerThreadActions.workers(callerThreadId)[0];
     if (worker?.targetThreadId === undefined) throw new Error("Missing linked worker.");
     const act = (operation: "send" | "interrupt") =>
       service.actRemote({
@@ -2144,7 +2014,7 @@ describe("another computer's agents starting and steering threads here", () => {
       "interrupt",
     ]);
 
-    const approveAfter = (change: () => void) =>
+    const approveAfter = (change: () => void | Promise<void>) =>
       restarted.start({
         ...start,
         ask: true,
@@ -2155,7 +2025,7 @@ describe("another computer's agents starting and steering threads here", () => {
           askApproval: async (summary) => {
             expect(summary).toContain("Laptop");
             expect(summary).toContain(start.prompt);
-            change();
+            await change();
             return "approved";
           },
         },
@@ -2171,11 +2041,8 @@ describe("another computer's agents starting and steering threads here", () => {
     laptop.available.current = true;
     expect(
       (
-        await approveAfter(() => {
-          laptop.computer.spoke.setPeerReadThreads(
-            { memberId: hub.hostId, projects: "all", depth: "status" },
-            { kind: "local-window" },
-          );
+        await approveAfter(async () => {
+          await allowComputer(laptop.computer, home, { incoming: "off", offerUsage: true });
         })
       ).isError,
     ).toBe(true);
@@ -2201,8 +2068,8 @@ describe("another computer's agents starting and steering threads here", () => {
     const lost = { ...start, assignmentId: randomUUID() };
     const noAnswer = vi.fn(async () => ({ status: "refused", kind: "no-answer" }) as const);
     const interrupted = new LinkedWorkers(
-      { ...hub.remoteThreads, act: noAnswer },
-      hub.peerThreadActions,
+      { ...home.remoteThreads, act: noAnswer },
+      home.peerThreadActions,
     );
     expect(JSON.stringify((await interrupted.start(lost)).result)).toContain("may have started");
     expect(
@@ -2215,11 +2082,9 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(desktop.actions.runs).toHaveLength(2);
   });
 
-  it("starts a Work assignment between two spokes after approval and reads its reply by reference", async () => {
+  it("starts a Work assignment between two computers after approval and reads its reply by reference", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Home", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const caller = await startMemberHost({
+    const caller = await startHubTestHost({
       name: "Office",
       address: "100.64.0.2",
       network,
@@ -2255,7 +2120,7 @@ describe("another computer's agents starting and steering threads here", () => {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const worker = await startMemberHost({
+    const worker = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.3",
       network,
@@ -2275,19 +2140,7 @@ describe("another computer's agents starting and steering threads here", () => {
         thread: () => ({ mode: "work", level: "ask-first" }),
       },
     });
-    await joinSpoke(hub, caller);
-    await joinSpoke(hub, worker);
-    await vi.waitFor(() =>
-      expect(caller.remoteThreads.members().some((row) => row.memberId === worker.hostId)).toBe(
-        true,
-      ),
-    );
-    expect(
-      worker.spoke.setPeerReadThreads(
-        { memberId: caller.hostId, projects: [grantedProjectId], depth: "status-and-text" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await linkForThreads(caller, worker, { incoming: "ask", projects: [grantedProjectId] });
     const member = caller.remoteThreads.members().find((row) => row.memberId === worker.hostId);
     if (member === undefined) throw new Error("Missing worker computer");
     const workers = new LinkedWorkers(caller.remoteThreads, caller.peerThreadActions);
@@ -2333,26 +2186,19 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(JSON.stringify(unframe(reply.providerResult))).toContain("Waiting on CI check #7.");
   });
 
-  it("acts under the grant, its level and its fence, records both sides, and never queues for a computer that does not answer", async () => {
+  it("acts under what the person allowed, its level and its fence, records both sides, and never queues for a computer that does not answer", async () => {
     const network = new HubTestNetwork();
     const stateRef: { current: PeerThreadsStateSummary } = {
       current: { state: "idle" },
     };
-    const hub = await startMemberHost({
-      name: "Hub",
-      address: "100.64.0.1",
-      network,
-      cleanups,
-    });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2360,24 +2206,16 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost(stateRef),
       peerThreadActionsHost: actions.host,
     });
-    const olderSpoke = await startMemberHost({
+    const olderComputer = await startHubTestHost({
       name: "Older",
       address: "100.64.0.4",
       network,
       cleanups,
       peerThreadsDisabled: true,
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await joinSpoke(hub, olderSpoke);
-    await vi.waitFor(() => {
-      const held = spokeA.spoke.status();
-      if (held.membership !== "member") throw new Error("not yet joined");
-      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(held.acceptedMemberIds).toContain(olderSpoke.hostId);
-      expect(spokeB.spoke.status().membership).toBe("member");
-    });
-    const asker = makeAskerService(spokeA);
+    await linkForThreads(laptop, workstation);
+    await linkForThreads(laptop, olderComputer);
+    const asker = makeAskerService(laptop);
     const act = (
       operation: "launch" | "send" | "interrupt",
       target: { readonly threadId?: string; readonly memberId?: string },
@@ -2387,7 +2225,7 @@ describe("another computer's agents starting and steering threads here", () => {
       asker.service.actRemote({
         callerThreadId,
         source: asker.source,
-        memberId: (target.memberId ?? spokeB.hostId) as never,
+        memberId: (target.memberId ?? workstation.hostId) as never,
         projectId: grantedProjectId,
         ...(target.threadId === undefined ? {} : { threadId: target.threadId as never }),
         operation,
@@ -2411,39 +2249,39 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     if (listed.answer.status !== "listed") throw new Error("expected listed");
     const members = listed.answer.members ?? [];
-    expect(members.find((m) => String(m.memberId) === spokeB.hostId)).toMatchObject({
+    expect(members.find((m) => String(m.memberId) === workstation.hostId)).toMatchObject({
       reachable: true,
       mayDo: { threadActions: { projects: "all", level: "ask-first" } },
     });
-    const olderListed = members.find((m) => String(m.memberId) === olderSpoke.hostId);
+    const olderListed = members.find((m) => String(m.memberId) === olderComputer.hostId);
     expect(olderListed?.reachable).toBe(true);
     expect(olderListed?.mayDo).toBeUndefined();
 
-    // A full member starts threads here by default, at the lower of its turn's
-    // level and the grant's (Ask first), held to the threads it started.
+    // A linked computer starts threads here at the lower of its turn's level
+    // and what the person allowed (Ask first), held to the threads it started.
     const launched = await act("launch", {});
     expect(launched.isError).toBe(false);
     expect(actions.runs.at(-1)?.ceiling).toBe("ask-first");
     expect(actions.runs.at(-1)?.from).toMatchObject({
-      memberId: spokeA.hostId,
+      memberId: laptop.hostId,
       callerThreadId: String(callerThreadId),
     });
     const framed = unframe(launched.result) as {
       readonly threads: ReadonlyArray<{ readonly reference: string }>;
     };
     const reference = framed.threads[0]?.reference ?? "";
-    expect(reference.endsWith(`@${spokeB.hostId}`)).toBe(true);
+    expect(reference.endsWith(`@${workstation.hostId}`)).toBe(true);
     const startedId = reference.split("@")[0] ?? "";
-    expect(spokeB.peerThreadActions.startedBy(startedId)).toEqual({
-      memberId: spokeA.hostId,
+    expect(workstation.peerThreadActions.startedBy(startedId)).toEqual({
+      memberId: laptop.hostId,
       fenced: true,
     });
     // The thread reads "Started by an agent on Laptop" there.
-    expect(spokeB.peerThreadActions.startedThreads()).toEqual([
-      { threadId: startedId, memberId: spokeA.hostId },
+    expect(workstation.peerThreadActions.startedThreads()).toEqual([
+      { threadId: startedId, memberId: laptop.hostId },
     ]);
     // The answer is text another computer wrote: the caller is marked first.
-    expect(readThreadExternalContentTaint(spokeA.connection, String(callerThreadId))).toBeDefined();
+    expect(readThreadExternalContentTaint(laptop.connection, String(callerThreadId))).toBeDefined();
 
     // Steering the thread it started goes; the person's own thread there refuses.
     expect((await act("send", { threadId: startedId })).isError).toBe(false);
@@ -2467,28 +2305,18 @@ describe("another computer's agents starting and steering threads here", () => {
     actions.levels.set(startedId, "ask-first");
 
     // Full access for the Project lifts the fence and lets the turn's own level through.
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "full-access", projects: [grantedProjectId] },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await allowComputer(workstation, laptop, { incoming: "full", projects: [grantedProjectId] });
     expect((await act("send", { threadId: String(remoteThreadId) }, "auto")).isError).toBe(false);
     expect(actions.runs.at(-1)?.ceiling).toBe("auto");
 
-    // Start and steer threads turned off refuses with the same sentence.
-    expect(
-      spokeB.spoke.setPeerThreadActions(
-        { memberId: spokeA.hostId, projects: [] },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    // Allowed to look only: starting a thread refuses with the same sentence.
+    await allowComputer(workstation, laptop, { incoming: "view" });
     const off = await act("launch", {});
     expect(off.result).toEqual(fenced.result);
 
     // An older computer says it does not answer this yet; a stopped one fails
     // at once and nothing waits to be sent later.
-    const older = await act("launch", { memberId: olderSpoke.hostId });
+    const older = await act("launch", { memberId: olderComputer.hostId });
     expect(JSON.stringify(older.result)).toContain("That computer does not answer this yet.");
     network.stop("100.64.0.3");
     const runsBefore = actions.runs.length;
@@ -2497,13 +2325,13 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(actions.runs.length).toBe(runsBefore);
 
     // Each side records who asked for what and how it ended, never the text.
-    const rows = (connection: typeof spokeA.connection, aggregateType: string) =>
+    const rows = (connection: typeof laptop.connection, aggregateType: string) =>
       connection
         .prepare(
           `SELECT payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
         )
         .all(aggregateType) as Array<{ readonly payload_json: string }>;
-    const sent = rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE).map(
+    const sent = rows(laptop.connection, THREAD_MEMBER_ACTIONS_AGGREGATE).map(
       (row) => (JSON.parse(row.payload_json) as { readonly outcome: string }).outcome,
     );
     expect(sent).toEqual([
@@ -2519,11 +2347,11 @@ describe("another computer's agents starting and steering threads here", () => {
       "unsupported",
       "unreachable",
     ]);
-    const received = rows(spokeB.connection, HUB_THREAD_ACTION_AGGREGATE);
+    const received = rows(workstation.connection, HUB_THREAD_ACTION_AGGREGATE);
     expect(received.length).toBe(9);
-    // A refusal goes on the asking member's own stream, never on a stream
+    // A refusal goes on the asking computer's own stream, never on a stream
     // for the thread id it named, which need not exist.
-    const refusedStreams = spokeB.connection
+    const refusedStreams = workstation.connection
       .prepare(
         `SELECT aggregate_id, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
@@ -2533,55 +2361,16 @@ describe("another computer's agents starting and steering threads here", () => {
     }>;
     const refusedRows = refusedStreams.filter((row) => row.payload_json.includes('"refused"'));
     expect(refusedRows.length).toBeGreaterThan(0);
-    for (const row of refusedRows) expect(row.aggregate_id).toBe(spokeA.hostId);
-    for (const row of [...received, ...rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE)]) {
+    for (const row of refusedRows) expect(row.aggregate_id).toBe(laptop.hostId);
+    for (const row of [...received, ...rows(laptop.connection, THREAD_MEMBER_ACTIONS_AGGREGATE)]) {
       expect(row.payload_json).not.toContain("Run the tests.");
       expect(row.payload_json).not.toContain("Also check lint.");
     }
-
-    // A spoke keeps no grant for the hub until its person shares something
-    // with it; the hub's agents then act at Ask first, and the person sets
-    // their level as for any member, which hands the hub no delegation.
-    network.start("100.64.0.3");
-    const hubAsker = makeAskerService(hub);
-    const hubLaunch = () =>
-      hubAsker.service.actRemote({
-        callerThreadId,
-        source: hubAsker.source,
-        memberId: spokeB.hostId as never,
-        projectId: grantedProjectId,
-        operation: "launch",
-        fields: { title: "From the hub" },
-        callerLevel: "auto",
-      });
-    expect((await hubLaunch()).result).toEqual(fenced.result);
-    expect(
-      spokeB.spoke.setPeerThreadActions(
-        { memberId: hub.hostId, projects: [grantedProjectId] },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    expect((await hubLaunch()).isError).toBe(false);
-    expect(actions.runs.at(-1)?.ceiling).toBe("ask-first");
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: hub.hostId, level: "auto" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    expect((await hubLaunch()).isError).toBe(false);
-    expect(actions.runs.at(-1)?.ceiling).toBe("auto");
-    const hubGrant = spokeB.state
-      .load()
-      .link?.peerGrants.find((grant) => String(grant.memberId) === hub.hostId);
-    expect(hubGrant?.delegation).toBeUndefined();
   });
 
-  it("lets another computer read a thread's queue and questions under Read threads with text, unfenced, and never a thread with managed connector history", async () => {
+  it("lets another computer that may look read a thread's queue and questions, unfenced, and never a thread with managed connector history", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2589,7 +2378,7 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const actions = fakeActionsHost();
     const connectorHistory = new Set<string>();
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2597,15 +2386,8 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }, connectorHistory),
       peerThreadActionsHost: actions.host,
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const held = spokeA.spoke.status();
-      if (held.membership !== "member") throw new Error("not yet joined");
-      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(spokeB.spoke.status().membership).toBe("member");
-    });
-    const asker = makeAskerService(spokeA);
+    await linkForThreads(laptop, workstation);
+    const asker = makeAskerService(laptop);
     const read = (
       operation: "queue" | "pending-requests",
       callerLevel: FolderThreadAccess = "plan",
@@ -2613,7 +2395,7 @@ describe("another computer's agents starting and steering threads here", () => {
       asker.service.actRemote({
         callerThreadId,
         source: asker.source,
-        memberId: spokeB.hostId as never,
+        memberId: workstation.hostId as never,
         projectId: grantedProjectId,
         threadId: remoteThreadId,
         operation,
@@ -2635,22 +2417,15 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(JSON.stringify(withheld.result)).toContain(SIBLING_THREAD_UNREACHABLE);
     connectorHistory.clear();
 
-    // Read threads at status alone gives none either.
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: "all", depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    // Nor does a computer that may not look here at all.
+    await allowComputer(workstation, laptop, { incoming: "off", offerUsage: true });
     expect((await read("pending-requests")).isError).toBe(true);
     expect(actions.runs).toHaveLength(2);
   });
 
   it("says an action that outlasts the wait may have run there, rather than that the computer is unreachable", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2668,7 +2443,7 @@ describe("another computer's agents starting and steering threads here", () => {
         return await actions.host.run(input);
       },
     };
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2676,20 +2451,13 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
       peerThreadActionsHost: slow,
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const held = spokeA.spoke.status();
-      if (held.membership !== "member") throw new Error("not yet joined");
-      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(spokeB.spoke.status().membership).toBe("member");
-    });
-    const asker = makeAskerService(spokeA);
+    await linkForThreads(laptop, workstation);
+    const asker = makeAskerService(laptop);
 
     const late = await asker.service.actRemote({
       callerThreadId,
       source: asker.source,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
       projectId: grantedProjectId,
       operation: "launch",
       fields: { title: "Slow helper" },
@@ -2703,18 +2471,16 @@ describe("another computer's agents starting and steering threads here", () => {
     await vi.waitFor(() => expect(actions.runs).toHaveLength(1));
   });
 
-  it("holds every thread a member's agents started to a lowered grant, a running turn and a queued send included", async () => {
+  it("holds every thread another computer's agents started to a lowered permission, a running turn and a queued send included", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
       cleanups,
     });
     const actions = fakeActionsHost();
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2722,15 +2488,8 @@ describe("another computer's agents starting and steering threads here", () => {
       peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
       peerThreadActionsHost: actions.host,
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const held = spokeA.spoke.status();
-      if (held.membership !== "member") throw new Error("not yet joined");
-      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(spokeB.spoke.status().membership).toBe("member");
-    });
-    const asker = makeAskerService(spokeA);
+    await linkForThreads(laptop, workstation);
+    const asker = makeAskerService(laptop);
     const act = (
       operation: "launch" | "send",
       threadId?: string,
@@ -2739,19 +2498,14 @@ describe("another computer's agents starting and steering threads here", () => {
       asker.service.actRemote({
         callerThreadId,
         source: asker.source,
-        memberId: spokeB.hostId as never,
+        memberId: workstation.hostId as never,
         projectId: grantedProjectId,
         ...(threadId === undefined ? {} : { threadId: threadId as never }),
         operation,
         fields: operation === "launch" ? { title: "Remote helper" } : fields,
         callerLevel: "auto",
       });
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "auto" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await allowComputer(workstation, laptop, { incoming: "full" });
     const startedIds: string[] = [];
     for (const _ of [1, 2]) {
       const launched = unframe((await act("launch")).result) as {
@@ -2761,21 +2515,16 @@ describe("another computer's agents starting and steering threads here", () => {
     }
     expect(startedIds.map((id) => actions.levels.get(id))).toEqual(["auto", "auto"]);
 
-    // The person lowers the grant to Plan: both threads go to Plan at once,
+    // The person lowers the link to Ask first: both threads go there at once,
     // each before its running turn is stopped, so what it had queued runs
-    // at Plan when the turn ends.
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "plan" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    // at Ask first when the turn ends.
+    await allowComputer(workstation, laptop, { incoming: "ask" });
     const steps: string[] = [];
     const stuck = new Set<string>();
     const hold = async () =>
       await holdMemberThreadsToGrant(
         {
-          startedThreads: spokeB.peerThreadActions.startedThreads,
+          startedThreads: workstation.peerThreadActions.startedThreads,
           thread: (threadId) => {
             const level = actions.levels.get(threadId);
             return level === undefined
@@ -2783,7 +2532,7 @@ describe("another computer's agents starting and steering threads here", () => {
               : { threadId, mode: "code", projectId: grantedProjectId, level };
           },
           grantLevel: (memberId, projectId) =>
-            spokeB.spoke.peerThreadActionLevel(memberId, projectId),
+            workstation.direct.senders.threadActionsLevel(memberId, projectId),
           setLevel: async (thread, level) => {
             steps.push(`level ${thread.threadId} ${level}`);
             if (stuck.has(thread.threadId)) throw new Error("The thread's version moved.");
@@ -2796,18 +2545,18 @@ describe("another computer's agents starting and steering threads here", () => {
             steps.push(`pause ${thread.threadId}`);
           },
         },
-        spokeA.hostId,
+        laptop.hostId,
       );
     const lowered = await hold();
     expect([...lowered].sort()).toEqual([...startedIds].sort());
     for (const id of startedIds) {
-      expect(steps.indexOf(`level ${id} plan`)).toBeLessThan(steps.indexOf(`stop ${id}`));
-      expect(actions.levels.get(id)).toBe("plan");
+      expect(steps.indexOf(`level ${id} ask-first`)).toBeLessThan(steps.indexOf(`stop ${id}`));
+      expect(actions.levels.get(id)).toBe("ask-first");
     }
 
-    // A queued send from that computer now runs at Plan, the grant's level.
+    // A queued send from that computer now runs at Ask first, what the link allows.
     expect((await act("send", startedIds[0])).isError).toBe(false);
-    expect(actions.runs.at(-1)).toMatchObject({ operation: "send", ceiling: "plan" });
+    expect(actions.runs.at(-1)).toMatchObject({ operation: "send", ceiling: "ask-first" });
     expect(actions.runs.at(-1)?.fields["mode"]).toBe("queue");
     // Nothing queued on it pauses: it runs at the new level.
     expect(steps.filter((step) => step.startsWith("pause"))).toEqual([]);
@@ -2821,96 +2570,27 @@ describe("another computer's agents starting and steering threads here", () => {
     steps.length = 0;
     expect(await hold()).toEqual([second]);
     expect(steps).toEqual([
-      `level ${second} plan`,
-      `level ${second} plan`,
+      `level ${second} ask-first`,
+      `level ${second} ask-first`,
       `pause ${second}`,
       `stop ${second}`,
     ]);
 
-    // Narrowing the grant to no Projects holds every thread it started:
+    // Leaving the other computer only a look holds every thread it started:
     // stopped, with its queue paused, since no grant stands behind it.
     stuck.clear();
-    expect(
-      spokeB.spoke.setPeerThreadActions(
-        { memberId: spokeA.hostId, projects: [] },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await allowComputer(workstation, laptop, { incoming: "view" });
     steps.length = 0;
     expect([...(await hold())].sort()).toEqual([first, second].sort());
     for (const id of [first, second]) {
       expect(steps.indexOf(`pause ${id}`)).toBeLessThan(steps.indexOf(`stop ${id}`));
-      expect(steps).not.toContain(`level ${id} plan`);
+      expect(steps).not.toContain(`level ${id} ask-first`);
     }
   });
 
-  it("turning Read threads off on a grant stored before these items keeps Start and steer threads, bound to that computer's key", async () => {
+  it("holds a thread a launch starts after the permission was lowered, sending it no message", async () => {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
-      name: "Laptop",
-      address: "100.64.0.2",
-      network,
-      cleanups,
-    });
-    const spokeB = await startMemberHost({
-      name: "Workstation",
-      address: "100.64.0.3",
-      network,
-      cleanups,
-      peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
-      peerThreadActionsHost: fakeActionsHost().host,
-    });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const joined = spokeB.spoke.status();
-      if (joined.membership !== "member") throw new Error("not yet joined");
-      expect(joined.acceptedMemberIds).toContain(spokeA.hostId);
-    });
-    // The grant as a build before Read threads and Start and steer threads stored it.
-    const state = spokeB.state.load();
-    const link = state.link;
-    if (link === undefined) throw new Error("B is not a spoke.");
-    spokeB.state.save({
-      ...state,
-      link: {
-        ...link,
-        peerGrants: link.peerGrants.map((grant) => {
-          if (String(grant.memberId) !== spokeA.hostId) return grant;
-          const { readThreads: _read, threadActions: _act, ...earlier } = grant;
-          return earlier;
-        }),
-      },
-    });
-
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: [], depth: "status" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-
-    const stored = spokeB.state
-      .load()
-      .link?.peerGrants.find((grant) => String(grant.memberId) === spokeA.hostId);
-    const member = spokeB.state
-      .load()
-      .link?.roster.roster.members.find((entry) => String(entry.memberId) === spokeA.hostId);
-    expect(stored?.readThreads?.projects).toEqual([]);
-    expect(stored?.threadActions).toMatchObject({
-      projects: "all",
-      identityKeyFingerprint: member?.identityKeyFingerprint,
-    });
-    expect(spokeB.spoke.peerThreadActionLevel(spokeA.hostId, grantedProjectId)).toBe("ask-first");
-  });
-
-  it("holds a thread a launch starts after the grant was lowered, sending it no message", async () => {
-    const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -2919,7 +2599,7 @@ describe("another computer's agents starting and steering threads here", () => {
     const actions = fakeActionsHost();
     const held: string[] = [];
     const sentFirst: string[] = [];
-    let lowerBeforeStart: () => void = () => undefined;
+    let lowerBeforeStart: () => Promise<void> = async () => undefined;
     // B's launch starts each thread at the ceiling it was given, after the
     // person lowered the grant on B, and records the start before its first
     // message, as the real launch does.
@@ -2927,7 +2607,7 @@ describe("another computer's agents starting and steering threads here", () => {
       ...actions.host,
       run: async (input) => {
         if (input.operation !== "launch") return await actions.host.run(input);
-        lowerBeforeStart();
+        await lowerBeforeStart();
         const threadId = randomUUID();
         actions.levels.set(threadId, input.ceiling);
         if (input.onStarted?.(threadId) === "recorded") sentFirst.push(threadId);
@@ -2946,7 +2626,7 @@ describe("another computer's agents starting and steering threads here", () => {
         };
       },
     };
-    const spokeB = await startMemberHost({
+    const workstation = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -2957,45 +2637,32 @@ describe("another computer's agents starting and steering threads here", () => {
         held.push(memberId);
       },
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const joined = spokeA.spoke.status();
-      if (joined.membership !== "member") throw new Error("not yet joined");
-      expect(joined.acceptedMemberIds).toContain(spokeB.hostId);
-      expect(spokeB.spoke.status().membership).toBe("member");
-    });
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "auto" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    lowerBeforeStart = () => {
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "plan" },
-        { kind: "local-window" },
-      );
+    await linkForThreads(laptop, workstation);
+    await allowComputer(workstation, laptop, { incoming: "full" });
+    lowerBeforeStart = async () => {
+      await allowComputer(workstation, laptop, { incoming: "ask" });
+      held.length = 0;
     };
-    const asker = makeAskerService(spokeA);
+    const asker = makeAskerService(laptop);
 
     const launched = await asker.service.actRemote({
       callerThreadId,
       source: asker.source,
-      memberId: spokeB.hostId as never,
+      memberId: workstation.hostId as never,
       projectId: grantedProjectId,
       operation: "launch",
       fields: { title: "Remote helper", message: "Run the tests." },
       callerLevel: "auto",
     });
 
-    expect(launched.isError).toBe(false);
-    // It started at Auto, the grant's level when the launch was judged; the
-    // grant is Plan now, so it took no first message and its start, fenced,
-    // is on record for the hold that this member's threads are given to.
+    // The answer came over a link the person changed meanwhile, so it is not used.
+    expect(launched.isError).toBe(true);
+    // It started at Auto, within Full access when the launch was judged; the
+    // link allows Ask first now, so it took no first message and its start, fenced,
+    // is on record for the hold that computer's threads are given to.
     expect(sentFirst).toEqual([]);
-    expect(spokeB.peerThreadActions.startedThreads()).toHaveLength(1);
-    expect(held).toEqual([spokeA.hostId]);
+    expect(workstation.peerThreadActions.startedThreads()).toHaveLength(1);
+    expect(held).toEqual([laptop.hostId]);
   });
 });
 
@@ -3013,9 +2680,7 @@ describe("the act route through the receiving computer's real thread-actions hos
    */
   async function actingPair() {
     const network = new HubTestNetwork();
-    const hub = await startMemberHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
-    hub.hub.enable({ kind: "local-window" });
-    const spokeA = await startMemberHost({
+    const laptop = await startHubTestHost({
       name: "Laptop",
       address: "100.64.0.2",
       network,
@@ -3067,8 +2732,8 @@ describe("the act route through the receiving computer's real thread-actions hos
       readThreadWithCheckout: (id) => checkoutThreads.get(id) as never,
       readThreadWithFolderGrant: () => undefined,
       journal: {
-        startedBy: (threadId) => spokeB.peerThreadActions.startedBy(threadId),
-        recordReceived: (entry) => spokeB.peerThreadActions.recordReceived(entry),
+        startedBy: (threadId) => workstation.peerThreadActions.startedBy(threadId),
+        recordReceived: (entry) => workstation.peerThreadActions.recordReceived(entry),
       },
       code: () => (forCaller) => {
         const record = recorder(forCaller.askApproval ?? (async () => "unavailable"));
@@ -3088,7 +2753,7 @@ describe("the act route through the receiving computer's real thread-actions hos
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    const spokeB: HubTestHost = await startMemberHost({
+    const workstation: HubTestHost = await startHubTestHost({
       name: "Workstation",
       address: "100.64.0.3",
       network,
@@ -3099,43 +2764,26 @@ describe("the act route through the receiving computer's real thread-actions hos
       },
       peerThreadActionsHost: actionsHost,
     });
-    await joinSpoke(hub, spokeA);
-    await joinSpoke(hub, spokeB);
-    await vi.waitFor(() => {
-      const held = spokeA.spoke.status();
-      if (held.membership !== "member") throw new Error("not yet joined");
-      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
-      const heldB = spokeB.spoke.status();
-      if (heldB.membership !== "member") throw new Error("not yet joined");
-      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
-    });
+    await linkForThreads(laptop, workstation);
     // Full access on the granted Project lifts the fence, so the person's own
     // threads there take every action and each one reaches the thread actions.
-    expect(
-      spokeB.spoke.setPeerGrantLevel(
-        { memberId: spokeA.hostId, level: "full-access", projects: [grantedProjectId] },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
-    expect(
-      spokeB.spoke.setPeerReadThreads(
-        { memberId: spokeA.hostId, projects: "all", depth: "status-and-text" },
-        { kind: "local-window" },
-      ).status,
-    ).toBe("changed");
+    await allowComputer(workstation, laptop, {
+      incoming: "full",
+      projects: [grantedProjectId, restrictedProjectId, memoryProjectId, archivedProjectId],
+    });
     const post = async (
       request: Record<string, unknown> | string,
-      signer: HubTestHost = spokeA,
+      signer: HubTestHost = laptop,
     ): Promise<{ readonly status: number | undefined; readonly body: unknown }> => {
       const body = typeof request === "string" ? request : JSON.stringify(request);
-      const response = await spokeB.hubLink(
-        new Request(`${spokeB.origin}${PEER_THREADS_ROUTES.act}`, {
+      const response = await workstation.hubLink(
+        new Request(`${workstation.origin}${PEER_THREADS_ROUTES.act}`, {
           method: "POST",
           headers: {
             [HUB_LINK_HEADER]: signHubLinkRequest({
               signHostPayload: signer.signHostPayload,
               senderMemberId: signer.hostId,
-              recipientMemberId: spokeB.hostId,
+              recipientMemberId: workstation.hostId,
               method: "POST",
               path: PEER_THREADS_ROUTES.act,
               body,
@@ -3161,7 +2809,7 @@ describe("the act route through the receiving computer's real thread-actions hos
       callerLevel: "full-access",
       fields,
     });
-    return { hub, spokeA, spokeB, calls, post, act };
+    return { laptop, workstation, calls, post, act };
   }
 
   it("runs each thread action through the thread actions a turn here uses, with nobody here to ask", async () => {
@@ -3196,8 +2844,8 @@ describe("the act route through the receiving computer's real thread-actions hos
   });
 
   it("lets an agent take over a thread here in the order its help gives, by the reference this computer's list gave it", async () => {
-    const { spokeA, spokeB, calls } = await actingPair();
-    const { service, source } = makeAskerService(spokeA);
+    const { laptop, workstation, calls } = await actingPair();
+    const { service, source } = makeAskerService(laptop);
     const tools = createThreadsTools({
       mode: "code",
       windowId: decodeWindowId(randomUUID()),
@@ -3225,11 +2873,11 @@ describe("the act route through the receiving computer's real thread-actions hos
     const { members } = unframe(await call({ operation: "list" })) as {
       readonly members: ReadonlyArray<{ readonly memberId: string; readonly mayDo?: unknown }>;
     };
-    const there = members.find((member) => member.memberId === spokeB.hostId);
+    const there = members.find((member) => member.memberId === workstation.hostId);
     expect(there?.mayDo).toMatchObject({
-      threadActions: { fullAccess: [String(grantedProjectId)] },
+      threadActions: { fullAccess: expect.arrayContaining([String(grantedProjectId)]) },
     });
-    const { threads } = unframe(await call({ operation: "list", member: spokeB.hostId })) as {
+    const { threads } = unframe(await call({ operation: "list", member: workstation.hostId })) as {
       readonly threads: ReadonlyArray<{ readonly reference: string; readonly branch?: string }>;
     };
     const row = threads.find(({ reference }) => reference.startsWith(String(remoteThreadId)));
@@ -3249,7 +2897,7 @@ describe("the act route through the receiving computer's real thread-actions hos
   });
 
   it("answers with a reference that names this computer, so the agent's next action with it reaches the same thread here", async () => {
-    const { spokeA, spokeB, calls, post, act } = await actingPair();
+    const { laptop, workstation, calls, post, act } = await actingPair();
     const configured = await post(act("configure", { modelSelection: { modelId: "m" } }));
     const answered = configured.body as { readonly result?: { readonly reference?: unknown } };
     const reference = answered.result?.reference;
@@ -3257,14 +2905,14 @@ describe("the act route through the receiving computer's real thread-actions hos
       remoteSiblingThreadReference({
         threadId: remoteThreadId,
         projectId: grantedProjectId,
-        memberId: spokeB.hostId as never,
+        memberId: workstation.hostId as never,
       }),
     );
     const parsed =
       typeof reference === "string" ? parseRemoteSiblingThreadReference(reference) : undefined;
     expect(parsed).toBeDefined();
     if (parsed === undefined) return;
-    const asker = makeAskerService(spokeA);
+    const asker = makeAskerService(laptop);
     const followed = await asker.service.actRemote({
       callerThreadId,
       source: asker.source,
@@ -3282,8 +2930,8 @@ describe("the act route through the receiving computer's real thread-actions hos
     });
   });
 
-  it("refuses every Project, member and request the route does not take, and runs nothing for them", async () => {
-    const { hub, spokeA, spokeB, calls, post, act } = await actingPair();
+  it("refuses every Project, computer and request the route does not take, and runs nothing for them", async () => {
+    const { laptop, workstation, calls, post, act } = await actingPair();
     const ran = () => calls.length;
     const before = ran();
     const refusedAlike = { status: 403, body: { status: "refused", kind: "unauthorized" } };
@@ -3316,50 +2964,20 @@ describe("the act route through the receiving computer's real thread-actions hos
     expect(ran()).toBe(before);
 
     // A journal that cannot record the action answers unavailable.
-    spokeB.connection.exec(
+    workstation.connection.exec(
       "CREATE TEMP TRIGGER refuse_writes BEFORE INSERT ON event_journal BEGIN SELECT RAISE(ABORT, 'read-only'); END",
     );
     expect((await post(act("interrupt", {}))).status).toBe(503);
-    spokeB.connection.exec("DROP TRIGGER refuse_writes");
+    workstation.connection.exec("DROP TRIGGER refuse_writes");
 
-    // A guest on the roster, and then a removed member, are refused alike.
-    const state = spokeB.state.load();
-    const link = state.link;
-    if (link === undefined) throw new Error("B is not a spoke.");
-    spokeB.state.save({
-      ...state,
-      link: {
-        ...link,
-        roster: {
-          ...link.roster,
-          roster: {
-            ...link.roster.roster,
-            members: link.roster.roster.members.map((member) =>
-              String(member.memberId) === spokeA.hostId
-                ? { ...member, role: "guest" as const }
-                : member,
-            ),
-          },
-        },
-      },
+    // A computer whose link its person ended is refused as any stranger is.
+    const ranBefore = ran();
+    await endLink(workstation, laptop);
+    expect(await post(act("interrupt", {}))).toEqual({
+      status: 401,
+      body: { status: "refused", kind: "unauthenticated" },
     });
-    const asGuest = await post(act("interrupt", {}));
-    // Only a full member is a member here: a guest is not one at all.
-    const notAMember = { status: 401, body: { status: "refused", kind: "unauthenticated" } };
-    expect(asGuest).toEqual(notAMember);
-    spokeB.state.save(state);
-    const ranBeforeRemoval = ran();
-    expect(
-      (await hub.hub.removeMember({ memberId: spokeA.hostId }, { kind: "local-window" })).status,
-    ).toBe("removed");
-    await vi.waitFor(() => {
-      const heldB = spokeB.spoke.status();
-      if (heldB.membership !== "member") throw new Error("wait");
-      expect(heldB.acceptedMemberIds).not.toContain(spokeA.hostId);
-    });
-    const removed = await post(act("interrupt", {}));
-    expect(removed).toEqual(notAMember);
-    expect(ran()).toBe(ranBeforeRemoval);
+    expect(ran()).toBe(ranBefore);
   });
 
   it("returns a Done helper thread's full over-4000-character reply only to the member that started it", async () => {

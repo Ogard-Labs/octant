@@ -1000,7 +1000,7 @@ describe("remote HTTP authentication boundary", () => {
     connection.close();
   });
 
-  it("tells a device the access level its person chose, and says none for a device the hub introduced", async () => {
+  it("tells a device the access level its person chose, and says none for an unproved device", async () => {
     for (const [admittedBy, level, expected] of [
       ["host-person", "full", { actsAsHostPerson: true, accessLevel: "full" }],
       ["host-person", "read-only", { actsAsHostPerson: false, accessLevel: "read-only" }],

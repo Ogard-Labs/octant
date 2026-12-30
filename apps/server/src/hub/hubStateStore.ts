@@ -1,11 +1,11 @@
 import type { WindowsAuthorityStateFile } from "@octant/host-runtime";
 import { nativeAuthorityState } from "./nativeAuthorityState";
-// What a host remembers about hub membership: the hub's roster and members
-// when it acts as hub, and the hub link, grant, and roster when it is a
-// spoke. The journal records every change with its principal; this file holds
-// the current state, in the Octant data folder where only the person's account
-// reads it, beside the roster signing key. A file that cannot be read back
-// exactly is treated as no state, so the host is neither hub nor spoke.
+// What this computer remembers about its public entrance, its links' services,
+// and the sign-in and setup requests it holds. Groups of computers ended: the
+// fields a group left behind are still read, so groupWithdrawal.ts can end a
+// leftover one, and nothing writes them again. The file sits in the Octant data
+// folder, where only the person's account reads it. A file that cannot be read
+// back exactly is treated as no state.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

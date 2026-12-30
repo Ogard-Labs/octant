@@ -12,7 +12,6 @@ import {
   decodeFolderThreadTranscriptWindowRequest,
   decodeFolderTurnStreamFrame,
   MAX_FOLDER_TURN_STREAM_FRAME_BYTES,
-  decodeCancelFolderTurnCommand,
   decodeFolderTurnCancelResult,
   decodeFolderThreadRewindResult,
   decodeFolderTurnLookupResult,
@@ -34,7 +33,6 @@ import { Schema } from "effect";
 import {
   authenticateRoutePrincipal,
   boundMessageSender,
-  boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
@@ -46,7 +44,6 @@ import {
   readsWithin,
   type HeldStreamPlace,
 } from "./heldStream";
-import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
   attachmentPictureResponse,
   decodeAttachmentPictureSize,
@@ -133,10 +130,6 @@ export interface FolderTurnRouteDependencies {
   readonly maxJsonBodySize?: number;
   readonly maxFileBodySize?: number;
   readonly now?: () => number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a folder turn. */
-  readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project a folder thread belongs to; undefined for a thread this host does not hold. */
-  readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
 
 export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDependencies) {
@@ -144,20 +137,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
   const heldStreams = new HeldStreamReaders();
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const fileLimit = dependencies.maxFileBodySize ?? MAX_FOLDER_ATTACHMENT_BYTES;
-
-  const hubActTurnRefusal = (
-    request: Request,
-    threadId: ThreadId | undefined,
-    action: "turn" | "stop",
-    origin: string | null,
-  ): Response | undefined => {
-    if (!boundPrincipalIsHubIntroduced(request)) return undefined;
-    const projectId = threadId === undefined ? undefined : dependencies.threadProjectId?.(threadId);
-    const refusal = hubActRefusal(dependencies.hubActScope?.(), projectId, action);
-    return refusal === undefined
-      ? undefined
-      : failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
-  };
 
   async function handleAttachment(
     request: Request,
@@ -178,8 +157,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
         throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
       }
       const upload = readAttachmentUpload(request);
-      const refused = hubActTurnRefusal(request, upload.threadId, "turn", origin);
-      if (refused !== undefined) return refused;
       const bytes = await readBoundedBytes(request, fileLimit);
       return jsonResponse(
         decodeFolderAttachmentReference(
@@ -195,8 +172,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     }
     if (request.method === "DELETE") {
       const target = readAttachmentTarget(url);
-      const refused = hubActTurnRefusal(request, target.threadId, "turn", origin);
-      if (refused !== undefined) return refused;
       await service.discardAttachment(authenticatedWindowId, target.threadId, target.attachmentId);
       return jsonResponse({ status: "discarded" }, 200, origin);
     }
@@ -462,16 +437,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
         throw new FolderTurnRouteRejected("Turn requests cannot supply window identity.", 400);
       }
       if (isRewind) {
-        if (boundPrincipalIsHubIntroduced(request)) {
-          let threadId: ThreadId | undefined;
-          try {
-            threadId = isRecord(value) ? decodeThreadId(value["threadId"]) : undefined;
-          } catch {
-            threadId = undefined;
-          }
-          const refused = hubActTurnRefusal(request, threadId, "turn", origin);
-          if (refused !== undefined) return refused;
-        }
         return jsonResponse(
           decodeFolderThreadRewindResult(
             await dependencies.service.rewindThread(authenticatedWindowId, value),
@@ -481,20 +446,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
         );
       }
       if (isCancel) {
-        // A device only the hub introduced stops a turn only in a Project the
-        // member's Act item names, read at this Stop. A body that names no
-        // thread names no Project, so it is refused while this host is in a
-        // hub; the service decodes and judges it as before otherwise.
-        if (boundPrincipalIsHubIntroduced(request)) {
-          let threadId: ThreadId | undefined;
-          try {
-            threadId = decodeCancelFolderTurnCommand(value).threadId;
-          } catch {
-            threadId = undefined;
-          }
-          const refused = hubActTurnRefusal(request, threadId, "stop", origin);
-          if (refused !== undefined) return refused;
-        }
         return jsonResponse(
           decodeFolderTurnCancelResult(
             await dependencies.service.cancelFirstTurn(authenticatedWindowId, value),
@@ -502,16 +453,6 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
           200,
           origin,
         );
-      }
-      if (boundPrincipalIsHubIntroduced(request)) {
-        let threadId: ThreadId | undefined;
-        try {
-          threadId = isRecord(value) ? decodeThreadId(value["threadId"]) : undefined;
-        } catch {
-          threadId = undefined;
-        }
-        const refused = hubActTurnRefusal(request, threadId, "turn", origin);
-        if (refused !== undefined) return refused;
       }
       return jsonResponse(
         decodeFolderTurnLookupResult(

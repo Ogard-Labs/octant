@@ -4413,7 +4413,7 @@ export class BrowserAutomationService {
    * (maintainer decision, 2026-11-17; before, its calls waited until the
    * person handed the page back). It ends the hold as Hand back does, and the
    * person can take the page over again at any time. A sign-in ask and a page
-   * a paired owner device controls are not taken back: the first is the
+   * a paired device controls are not taken back: the first is the
    * agent's own request, the second the person's from another computer.
    */
   takeBack(windowId: WindowId, threadId: BrowserThreadId): BrowserAutomationSnapshot {

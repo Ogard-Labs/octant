@@ -8,19 +8,14 @@
   // These import the client runtime's sources, whose `fetch` ports do not
   // satisfy Bun's `fetch` type (it adds `preconnect`). The client runtime
   // typechecks those sources under its own program; the driver has its own
-  // program below, and the pairing-code smoke, the two-host forwarder test,
-  // the guest smoke, the owners smoke (which admits a guest), the desktop
-  // window smoke (which runs the window's federation stack), and the relay
-  // smoke (which runs the desktop's client path through the hub), and the
-  // gateway's served-address sign-in, the Octant Connect smoke, and the seeded list-read budget (which
+  // program below, and the pairing-code smoke, the two-host forwarder test, the
+  // relay smoke (which runs the desktop's client path through the public
+  // entrance), and the gateway's served-address sign-in, the Octant Connect smoke, and the seeded list-read budget (which
   // pairs a device as the goals, history, update, first-send and Code follow smokes do) run under
   // Vitest with their shared paired test host.
   "exclude": [
     "src/connect/connectReach.smoke.test.ts",
-    "src/hub/hubAndSpokes.relay.smoke.test.ts",
-    "src/hub/hubAndSpokes.guest.smoke.test.ts",
-    "src/hub/hubAndSpokes.owners.smoke.test.ts",
-    "src/hub/hubAndSpokes.windowComputers.smoke.test.ts",
+    "src/hub/publicRelay.smoke.test.ts",
     "src/remote/pairedCodeFollow.smoke.test.ts",
     "src/remote/pairedGoals.smoke.test.ts",
     "src/remote/pairedHistory.smoke.test.ts",

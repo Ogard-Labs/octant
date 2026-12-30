@@ -1531,7 +1531,7 @@ describe("machines in the person's cloud account", () => {
     const hostId = "00000000-0000-4000-8000-000000000937" as StableHostId;
     const sessionId = "00000000-0000-4000-8000-000000000938" as RemoteSessionId;
 
-    // A hub-introduced guest device is refused 403 without touching the target.
+    // An unproved guest device is refused 403 without touching the target.
     const guest = new Request("http://127.0.0.1/api/cloud-machines", { method: "POST", body });
     bindPrincipalRouteContext(guest, {
       principal: createRemoteDevicePrincipal({

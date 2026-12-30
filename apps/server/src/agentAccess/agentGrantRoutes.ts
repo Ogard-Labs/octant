@@ -38,7 +38,7 @@ export interface AgentGrantRouteOptions {
   /** Stops the turns a revoked grant's threads are running, when the person asks. */
   readonly stopRunningTurns: (grantId: string) => Promise<void>;
   /**
-   * Threads an agent on another of the person's hub computers started here,
+   * Threads an agent on another of the person's computers started here,
    * each named for that computer, labelled beside the outside agents' own.
    */
   readonly memberStartedThreads?: () => ReadonlyArray<{
@@ -64,7 +64,7 @@ const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
  * device the host's own person paired sends them to `commands`, journaled as
  * that device (maintainer decision, 2026-11-12), and a local window keeps the
  * desktop routes behind the bridge secret, so `commands` refuses it, as it
- * refuses a device the hub's roster introduced and an unproved pairing. An
+ * refuses an unproved pairing. An
  * outside agent never reaches them: its own route guard admits none, and
  * this refuses its principal again.
  */
@@ -127,8 +127,8 @@ export function createAgentGrantRouteHandler(options: AgentGrantRouteOptions): A
     if (SIGN_IN_PATHS.has(path) && options.signIns !== undefined) {
       // Only the person approves an app's sign-in: a device they paired, at
       // Full. Any device they paired may read one and deny it, since denying
-      // only refuses authority. A local window, a device the hub's roster
-      // introduced and an outside agent are refused.
+      // only refuses authority. A local window, an unproved device
+      // and an outside agent are refused.
       if (principal.kind !== "remote-device" || !principalIsDirectlyPaired(principal)) {
         return failure("Only a browser this host's person paired answers a sign-in.", 403, origin);
       }

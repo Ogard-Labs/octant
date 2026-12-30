@@ -53,7 +53,7 @@ describe("protected files routes", () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it("changes the list from a device the host's own person paired, journaled as that device, and refuses a hub-introduced device and an unproved pairing", async () => {
+  it("changes the list from a device the host's own person paired, journaled as that device, and refuses an unproved device and an unproved pairing", async () => {
     const { handler, change } = route();
     const deviceId = "74000000-0000-4000-8000-0000000000de";
     const fromDevice = (admittedBy?: "host-person" | "hub-roster") => {

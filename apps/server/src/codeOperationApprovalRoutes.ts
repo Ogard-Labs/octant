@@ -118,8 +118,8 @@ const DEVICE_APPROVAL_STEPS: Readonly<Record<string, "prepare" | "confirm" | "ca
  * Whether a device confirms, on its own screen, an action it asked for. A
  * device the host's own person paired at Full is that person, who answers
  * every approval of a thread they can open; one paired at Approve and steer
- * confirms what its level lets it ask for. Read only changes nothing, and a
- * device only the hub introduced or an agent grant is not the person, so
+ * confirms what its level lets it ask for. Read only changes nothing, and an
+ * unproved device or an agent grant is not the person, so
  * none of them confirms. A window keeps its native confirmation.
  */
 export function deviceConfirmsOwnActions(principal: ClientPrincipal): boolean {

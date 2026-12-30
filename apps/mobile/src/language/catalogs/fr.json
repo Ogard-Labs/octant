@@ -1765,7 +1765,7 @@
   "If it keeps failing, pair this device again from that computer.": "Si l’échec persiste, jumelez à nouveau cet appareil depuis cet ordinateur.",
   "If it was not, the address may now belong to another device: check the network you are on.": "Sinon, l’adresse appartient peut-être à un autre appareil : vérifiez votre réseau.",
   "If that computer's security key was replaced on purpose, pair again from that computer.": "Si la clé de sécurité de cet ordinateur a été remplacée volontairement, jumelez à nouveau depuis celui-ci.",
-  "If you did not add a device, remove it from a window on that computer or an owner device.": "Si vous n’avez pas ajouté un appareil, retirez-le depuis une fenêtre sur cet ordinateur ou un appareil propriétaire.",
+  "If you did not add a device, remove it from a window on that computer.": "Si vous n’avez pas ajouté un appareil, retirez-le depuis une fenêtre sur cet ordinateur.",
   "If you did not add a device, remove it here or from a window on that computer.": "Si vous n’avez pas ajouté un appareil, retirez-le ici ou depuis une fenêtre sur cet ordinateur.",
   "If {0} may sign in to {1}, an eight-digit code is on its way to that address.": "Si {0} peut se connecter à {1}, un code à huit chiffres est en route vers cette adresse.",
   "Image": "Image",

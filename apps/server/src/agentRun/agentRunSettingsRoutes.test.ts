@@ -171,7 +171,7 @@ describe("agentRunSettingsRoutes", () => {
     expect(store.current().version).toBe(0);
   });
 
-  it("lets a local window and a person-paired device change keep-awake with journaled old and new values, while refusing hub-introduced and restricted devices", async () => {
+  it("lets a local window and a person-paired device change keep-awake with journaled old and new values, while refusing unproved and restricted devices", async () => {
     const { handler, store, token, journal } = createHandler();
 
     const localChange = await handler(

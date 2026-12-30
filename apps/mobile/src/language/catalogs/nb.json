@@ -1765,7 +1765,7 @@
   "If it keeps failing, pair this device again from that computer.": "Hvis det fortsatt ikke går, kobler du denne enheten sammen på nytt fra den datamaskinen.",
   "If it was not, the address may now belong to another device: check the network you are on.": "Hvis ikke, kan adressen nå tilhøre en annen enhet: Sjekk hvilket nettverk du er på.",
   "If that computer's security key was replaced on purpose, pair again from that computer.": "Hvis datamaskinens sikkerhetsnøkkel ble byttet med vilje, kobler du sammen på nytt fra den datamaskinen.",
-  "If you did not add a device, remove it from a window on that computer or an owner device.": "Hvis du ikke har lagt til en enhet, fjerner du den fra et vindu på den datamaskinen eller fra en eierenhet.",
+  "If you did not add a device, remove it from a window on that computer.": "Hvis du ikke har lagt til en enhet, fjerner du den fra et vindu på den datamaskinen.",
   "If you did not add a device, remove it here or from a window on that computer.": "Hvis du ikke har lagt til en enhet, fjerner du den her eller fra et vindu på den datamaskinen.",
   "If {0} may sign in to {1}, an eight-digit code is on its way to that address.": "Hvis {0} kan logge på {1}, er en åttesifret kode på vei til den adressen.",
   "Image": "Bilde",

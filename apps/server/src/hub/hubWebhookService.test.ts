@@ -44,14 +44,11 @@ function setup(
     readonly forward?: "unreachable" | "accepted" | "busy" | "paused";
     /** The endpoints whose spoke answers busy, when the rest are accepted. */
     readonly busyEndpoints?: ReadonlySet<string>;
-    readonly members?: () => ReadonlyArray<string> | undefined;
-    readonly servesOwnEndpoints?: boolean;
   } = {},
 ) {
   const clock = { now: NOW };
   const forwarded: string[] = [];
   const envelopes: WebhookDeliveryEnvelope[] = [];
-  const woken: string[] = [];
   const identity = hubIdentity();
   const state = memoryState();
   const service = new HubWebhookService({
@@ -70,11 +67,6 @@ function setup(
       envelopes.push(envelope);
       return { status: "accepted" };
     },
-    ...(options.members === undefined ? {} : { members: options.members }),
-    ...(options.servesOwnEndpoints === undefined
-      ? {}
-      : { servesOwnEndpoints: () => options.servesOwnEndpoints === true }),
-    wake: async (memberId) => void woken.push(memberId),
     record: () => undefined,
     now: () => clock.now,
   });
@@ -117,7 +109,7 @@ function setup(
         ],
       })),
     });
-  return { service, secret, clock, forwarded, envelopes, woken, handEndpoints, state };
+  return { service, secret, clock, forwarded, envelopes, handEndpoints, state };
 }
 
 function delivery(input: {
@@ -251,7 +243,7 @@ describe("Stripe deliveries on the hub", () => {
   });
 });
 
-describe("webhook receipt on the hub", () => {
+describe("webhook receipt at the public entrance", () => {
   it("queues a signed delivery and answers 202", async () => {
     const { service, secret } = setup({ forward: "unreachable" });
     const answer = await service.handle(delivery({ secret, id: "msg_1", timestampMs: NOW }));
@@ -368,17 +360,6 @@ describe("webhook receipt on the hub", () => {
     expect(plain.status).toBe(202);
     await service.tick();
     expect(envelopes.at(-1)?.cut).toBeUndefined();
-  });
-
-  it("says the query was left out when a member's entrance left it behind", async () => {
-    const { service, secret, envelopes } = setup({ forward: "accepted" });
-    const answer = await service.handle({
-      ...delivery({ secret, id: "forwarded", timestampMs: NOW }),
-      queryLeftOut: true,
-    });
-    expect(answer.status).toBe(202);
-    await service.tick();
-    expect(envelopes.at(-1)?.cut).toEqual(["query"]);
   });
 
   it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
@@ -499,14 +480,13 @@ describe("webhook receipt on the hub", () => {
     expect(limited.headers?.["retry-after"]).toBeDefined();
   });
 
-  it("forwards the queue when the spoke answers, and wakes it while it does not", async () => {
+  it("hands the queue on when its owner answers, and keeps it while it does not", async () => {
     const unreachable = setup({ forward: "unreachable" });
     await unreachable.service.handle(
       delivery({ secret: unreachable.secret, id: "msg_1", timestampMs: NOW }),
     );
     await unreachable.service.tick();
     await unreachable.service.tick();
-    expect(unreachable.woken).toEqual([SPOKE]);
     expect(unreachable.service.status().queued).toBe(1);
 
     const reachable = setup({ forward: "accepted" });
@@ -518,26 +498,12 @@ describe("webhook receipt on the hub", () => {
     expect(reachable.service.status().queued).toBe(0);
   });
 
-  it("keeps a delivery a busy spoke has no room for, and sends no wake", async () => {
-    const { service, secret, woken } = setup({ forward: "busy" });
+  it("keeps a delivery its busy owner has no room for", async () => {
+    const { service, secret } = setup({ forward: "busy" });
     await service.handle(delivery({ secret, id: "msg_1", timestampMs: NOW }));
     await service.tick();
     await service.tick();
     expect(service.status().queued).toBe(1);
-    expect(woken).toEqual([]);
-  });
-
-  it("forgets the endpoints and queue of a spoke the roster no longer lists", async () => {
-    let members: ReadonlyArray<string> = [HUB, SPOKE];
-    const { service, secret } = setup({ forward: "unreachable", members: () => members });
-    await service.handle(delivery({ secret, id: "msg_1", timestampMs: NOW }));
-    await service.tick();
-    members = [HUB];
-    await service.tick();
-    expect(service.status()).toMatchObject({ endpoints: 0, queued: 0 });
-    expect((await service.handle(delivery({ secret, id: "msg_2", timestampMs: NOW }))).status).toBe(
-      404,
-    );
   });
 
   it("drops a delivery held longer than a day and counts it as expired", async () => {
@@ -549,7 +515,7 @@ describe("webhook receipt on the hub", () => {
     expect(service.status()).toMatchObject({ queued: 0, expired: 1 });
   });
 
-  it("a full endpoint holds back only its own deliveries, not another routine's on the same spoke", async () => {
+  it("a full endpoint holds back only its own deliveries, not another routine's", async () => {
     const OTHER = "CCCCCCCCCCCCCCCCCCCCCC" as WebhookEndpointId;
     const { service, secret, forwarded, handEndpoints } = setup({
       busyEndpoints: new Set([ENDPOINT]),
@@ -574,15 +540,14 @@ describe("webhook receipt on the hub", () => {
     expect(service.status().queued).toBe(1);
   });
 
-  it("keeps a delivery for a paused spoke through the hold, and sends no wake", async () => {
-    const { service, secret, woken } = setup({ forward: "paused" });
+  it("keeps a delivery through the hold while its owner is paused", async () => {
+    const { service, secret } = setup({ forward: "paused" });
     await service.handle(delivery({ secret, id: "msg_1", timestampMs: NOW }));
     await service.tick();
     expect(service.status().queued).toBe(1);
-    expect(woken).toEqual([]);
   });
 
-  it("refuses an endpoint id another member already holds", async () => {
+  it("refuses an endpoint id another owner already holds", async () => {
     const OTHER_SPOKE = "33333333-3333-4333-8333-333333333333" as HubMemberId;
     const { service, secret, handEndpoints } = setup({ forward: "accepted" });
     expect(handEndpoints(OTHER_SPOKE, [[ENDPOINT, mintWebhookSecret()]]).count).toBe(0);
@@ -591,81 +556,10 @@ describe("webhook receipt on the hub", () => {
     );
   });
 
-  it("a promoted hub answers 404 for an endpoint it owned as a spoke, rather than take a delivery no routine will run", async () => {
-    const OWN = "DDDDDDDDDDDDDDDDDDDDDD" as WebhookEndpointId;
-    const { service, handEndpoints } = setup({ forward: "accepted", servesOwnEndpoints: false });
-    const own = mintWebhookSecret();
-    handEndpoints(HUB as HubMemberId, [[OWN, own]]);
-    expect(
-      (await service.handle(delivery({ secret: own, id: "m", timestampMs: NOW, endpointId: OWN })))
-        .status,
-    ).toBe(404);
-  });
-
-  describe("a standby's hand-back", () => {
-    const STANDBY = "44444444-4444-4444-8444-444444444444";
-    const handback = (input: {
-      readonly secret: string;
-      readonly id: string;
-      readonly keys: ReadonlyArray<string>;
-      readonly signature?: string;
-    }) => {
-      const body = Buffer.from('{"ref":"refs/heads/main"}');
-      const seconds = Math.floor(NOW / 1000);
-      const signature =
-        input.signature ??
-        createHmac("sha256", Buffer.from(input.secret.slice("whsec_".length), "base64"))
-          .update(`${input.id}.${seconds}.`)
-          .update(body)
-          .digest("base64");
-      return {
-        spokeMemberId: SPOKE,
-        keys: [...input.keys],
-        bytes: body.length,
-        envelope: {
-          endpointId: ENDPOINT,
-          deliveryId: input.id,
-          receivedAt: NOW,
-          headers: {
-            "webhook-id": input.id,
-            "webhook-timestamp": String(seconds),
-            "webhook-signature": `v1,${signature}`,
-          },
-          body: body.toString("base64"),
-        },
-      };
-    };
-
-    it("refuses a delivery its own copy of the secret does not verify", () => {
-      const { service } = setup();
-      expect(
-        service.takeHandback(
-          STANDBY,
-          handback({ secret: mintWebhookSecret(), id: "forged", keys: ["id:forged"] }),
-        ),
-      ).toEqual({ status: "refused" });
-      expect(service.status().queued).toBe(0);
-    });
-
-    it("a standby cannot make a genuine delivery look like a duplicate by naming its keys", async () => {
-      const { service, secret } = setup({ forward: "unreachable" });
-      // A genuine delivery the standby really queued, handed back with the key
-      // of another delivery that has not arrived yet.
-      expect(
-        service.takeHandback(STANDBY, handback({ secret, id: "msg_1", keys: ["id:msg_2"] })),
-      ).toEqual({ status: "queued" });
-      expect(
-        (await service.handle(delivery({ secret, id: "msg_2", timestampMs: NOW }))).status,
-      ).toBe(202);
-      expect(service.status().queued).toBe(2);
-    });
-  });
-
-  it("keeps delivering to other spokes and waking unreachable ones when one spoke transport rejects", async () => {
+  it("keeps delivering to one owner when sending to another rejects", async () => {
     const OTHER_SPOKE = "44444444-4444-4444-8444-444444444444" as HubMemberId;
     const OTHER_ENDPOINT = "DDDDDDDDDDDDDDDDDDDDDD" as WebhookEndpointId;
     const forwarded: string[] = [];
-    const woken: string[] = [];
     const identity = hubIdentity();
     const service = new HubWebhookService({
       state: memoryState(),
@@ -677,7 +571,6 @@ describe("webhook receipt on the hub", () => {
         forwarded.push(envelope.deliveryId);
         return { status: "accepted" };
       },
-      wake: async (memberId) => void woken.push(memberId),
       record: () => undefined,
       now: () => NOW,
     });
@@ -713,7 +606,6 @@ describe("webhook receipt on the hub", () => {
     );
     await expect(service.tick()).resolves.toBeUndefined();
     expect(forwarded).toEqual(["msg_b"]);
-    expect(woken).toEqual([SPOKE]);
     expect(service.status().queued).toBe(1);
   });
 

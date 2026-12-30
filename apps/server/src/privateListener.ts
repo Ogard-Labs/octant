@@ -145,7 +145,7 @@ export interface PrivateListener {
   /** The address is back: binds it. Still waiting when it does not bind. */
   readonly stopWaiting: () => Promise<void>;
   /**
-   * Serves one connection a paired device made through a hub's device relay or
+   * Serves one connection a paired device made through the device relay or
    * Octant Connect, with this listener's certificate and boundary. False, and nothing served,
    * while the listener is not ready.
    */

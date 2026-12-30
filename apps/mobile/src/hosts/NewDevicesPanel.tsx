@@ -203,9 +203,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       <Text style={styles.help}>
         {canRemoveAny
           ? t("If you did not add a device, remove it here or from a window on that computer.")
-          : t(
-              "If you did not add a device, remove it from a window on that computer or an owner device.",
-            )}
+          : t("If you did not add a device, remove it from a window on that computer.")}
       </Text>
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {notice === undefined ? null : (

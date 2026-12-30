@@ -142,7 +142,7 @@ describe("steering a goal loop from a paired device", () => {
   it.each([
     ["a read-only device", { ...fullDevice, accessLevel: "read-only" }],
     ["an approve-and-steer device", { ...fullDevice, accessLevel: "approve-and-steer" }],
-    ["a hub-introduced device", { ...fullDevice, admittedBy: "hub-roster" }],
+    ["an unproved device", { ...fullDevice, admittedBy: "hub-roster" }],
     ["an agent grant", { ...fullDevice, origin: "octant-agent-access" }],
   ])("refuses %s both the read and the command", async (_name, principal) => {
     const loopService = service();

@@ -254,7 +254,7 @@ export class CanvasShareService {
   ): CanvasShareResult {
     // Minting a share is an owner action: the host's own person may issue one
     // from a local window or a device they paired (journaled with the device
-    // actor on the envelope); hub-introduced and restricted devices are refused.
+    // actor on the envelope); unproved and restricted devices are refused.
     if (!principalActsAsHostPerson(principal)) {
       return denied("unauthorized", "Artifact sharing requires the host user.");
     }
@@ -335,7 +335,7 @@ export class CanvasShareService {
   ): CanvasShareResult {
     // Withdrawal is an owner action: a local window or a device the host's own
     // person paired may revoke a share (journaled with the device actor on the
-    // envelope); hub-introduced and restricted devices are refused.
+    // envelope); unproved and restricted devices are refused.
     if (!principalActsAsHostPerson(principal)) {
       return denied("unauthorized", "Artifact share revoke requires the host user.");
     }

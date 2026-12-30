@@ -1150,7 +1150,7 @@ describe("ordinary-thread notifications", () => {
     visible = false;
     at += 60_000;
     scheduled[1]?.run();
-    service.notifyDeviceJoined({ alertId: "done", deviceName: "Phone", joined: "host" });
+    service.notifyDeviceJoined({ alertId: "done", deviceName: "Phone" });
     await vi.waitFor(() =>
       expect(transport?.sent.at(-1)?.message).toMatchObject({ alert: { kind: "device-joined" } }),
     );
@@ -1390,12 +1390,10 @@ describe("new-device notifications", () => {
     service.notifyDeviceJoined({
       alertId,
       deviceName: "Ada's laptop",
-      joined: "host",
     });
     service.notifyDeviceJoined({
       alertId,
       deviceName: "Ada's laptop",
-      joined: "host",
     });
     await vi.waitFor(() => expect(joinedReceipts()).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1424,7 +1422,6 @@ describe("new-device notifications", () => {
     service.notifyDeviceJoined({
       alertId,
       deviceName: "Ada's laptop",
-      joined: "host",
       newDeviceId: tablet,
     });
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -136,7 +136,7 @@ describe("computer-use lifecycle routes", () => {
     expect(runtime.stop).not.toHaveBeenCalled();
   });
 
-  it("admits Project-remembered approval from a person-paired device and refuses hub-introduced or unproved devices", async () => {
+  it("admits Project-remembered approval from a person-paired device and refuses unproved devices", async () => {
     const { handle, runtime, answeredElsewhere } = fixture();
     const decision = {
       ...scope,

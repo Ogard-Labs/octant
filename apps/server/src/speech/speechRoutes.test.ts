@@ -289,7 +289,7 @@ describe("speech routes for a paired device", () => {
     );
   });
 
-  it("refuses read-aloud to a device paired below Full, one the hub introduced, and an agent grant before the provider is called", async () => {
+  it("refuses read-aloud to a device paired below Full, an unproved one, and an agent grant before the provider is called", async () => {
     const { handler, synthesize } = setup();
     for (const device of [
       { admittedBy: "host-person", accessLevel: "approve-and-steer" },

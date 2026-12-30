@@ -1,10 +1,10 @@
-// Member-to-member routes for cross-computer thread status, transcript, and
+// Routes between linked computers for thread status, transcript, and
 // state reads on the private listener. Signed with the sender's identity key
-// and pinned like delegation; never carries a paired device's session.
+// and pinned; never carries a paired device's session.
 
 import { MAX_PEER_THREAD_ACT_BODY_BYTES } from "@octant/contracts";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hubLink";
-import { readBody, refused } from "./hubLinkRoutes";
+import { readBody, refused } from "./linkedRequestBody";
 import type { PeerThreadsRefusal, PeerThreadsService } from "./peerThreadsService";
 
 export const PEER_THREADS_ROUTES = {

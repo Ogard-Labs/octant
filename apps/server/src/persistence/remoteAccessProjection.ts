@@ -324,7 +324,7 @@ export const isPersonApproval = (reasonCode: unknown): boolean =>
  * the approval's audit record, written in the same journal append as the
  * registration: a pairing the person approved records `user-approved`, a
  * device they accepted on another of their computers `connect-accepted`, and
- * a device the hub's roster introduced `hub-introduced`. A device with no
+ * a device an old group introduced `hub-introduced`. A device with no
  * approval record is not proved and reads as not approved by the person.
  */
 export function readDeviceApprovedByPerson(

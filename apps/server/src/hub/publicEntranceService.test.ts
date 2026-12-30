@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HubMembershipChangedPayload } from "@octant/contracts";
+import type { HubMemberId, HubMembershipChangedPayload } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   PRIVATE_LISTENER_TEST_CERT,
@@ -15,6 +15,7 @@ import type { TailscaleExec } from "./tailscaleCliDaemon";
 const WINDOW = { kind: "local-window" } as const;
 const services: PublicEntranceService[] = [];
 const folders: string[] = [];
+const OTHER = "11111111-1111-4111-8111-111111111111" as HubMemberId;
 
 afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.close()));
@@ -23,7 +24,6 @@ afterEach(async () => {
 
 function setup(
   options: {
-    readonly role?: "hub" | "member" | "none";
     readonly hostId?: string;
     readonly privateListenerPort?: number;
     readonly failFunnel?: boolean;
@@ -62,8 +62,6 @@ function setup(
   };
   const recorded: HubMembershipChangedPayload[] = [];
   let paused = options.paused ?? false;
-  let role = options.role ?? "hub";
-  const hostId = options.hostId;
   const service = new PublicEntranceService({
     state,
     exec,
@@ -71,8 +69,7 @@ function setup(
     record: (change) => recorded.push(change),
     remoteAccessPaused: () => paused,
     privateListenerPort: () => options.privateListenerPort,
-    role: () => role,
-    ...(hostId ? { hostId: () => hostId } : {}),
+    hostId: () => options.hostId ?? "68000000-0000-4000-8000-000000000009",
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.tailnet === undefined
       ? {}
@@ -84,7 +81,7 @@ function setup(
                 ? {
                     cert: PRIVATE_LISTENER_TEST_CERT,
                     key: PRIVATE_LISTENER_TEST_KEY,
-                    name: "hub.tail1234.ts.net",
+                    name: "studio.tail1234.ts.net",
                   }
                 : undefined,
           }),
@@ -98,10 +95,6 @@ function setup(
     recorded,
     pause: async (value: boolean) => {
       paused = value;
-      await service.reconcile();
-    },
-    setRole: async (value: "hub" | "member" | "none") => {
-      role = value;
       await service.reconcile();
     },
   };
@@ -140,42 +133,48 @@ describe("the public entrance switch", () => {
     expect(service.status().port).toBe(port);
   });
 
-  it("binds a standalone entrance only after consent and never inherits another computer's choice", async () => {
+  it("opens only after consent and never inherits another computer's choice", async () => {
     const hostId = "68000000-0000-4000-8000-000000000001";
-    const { service, state } = setup({ role: "none", hostId });
+    const { service, state } = setup({ hostId });
     state.save({ relays: { deviceIds: [], unpublished: true } });
-    expect(service.status()).toMatchObject({ role: "local", enabled: false, listening: false });
+    expect(service.status()).toMatchObject({ enabled: false, listening: false });
     expect(await service.setEnabled(true, WINDOW)).toMatchObject({ status: "changed" });
     expect(await health(service)).toBe(200);
     expect(state.load().publicEntrance?.localHostId).toBe(hostId);
     await service.close();
-    const foreign = setup({ role: "none", hostId: "68000000-0000-4000-8000-000000000002", state });
+    const foreign = setup({ hostId: "68000000-0000-4000-8000-000000000002", state });
     expect(await foreign.service.reconcile()).toBe(false);
-    const restarted = setup({ role: "none", hostId, state });
+    const restarted = setup({ hostId, state });
     expect(await restarted.service.reconcile()).toBe(true);
     expect(await health(restarted.service)).toBe(200);
     await restarted.pause(true);
     expect(await health(restarted.service)).toBe("refused");
     await restarted.service.close();
     state.save({ publicEntrance: { enabled: true } });
-    const previous = setup({ role: "none", hostId, state });
+    const previous = setup({ hostId, state });
     expect(await previous.service.reconcile()).toBe(false);
   });
 
-  it("refuses a standalone entrance without a verified host identity", async () => {
-    const { service } = setup({ role: "none" });
-    expect(await service.setEnabled(true, WINDOW)).toEqual({
-      status: "refused",
-      kind: "not-in-a-hub",
+  it("drops what an entrance once held for other computers the first time its person turns it on", async () => {
+    const { service, state } = setup();
+    state.save({
+      relayHub: { enabled: true, hosts: [{ memberId: OTHER, fingerprints: ["a".repeat(64)] }] },
+      relays: { deviceIds: ["phone"] },
+      visitorHub: { enabled: true, grants: [] },
+      webhooks: { endpoints: [], deliveries: [], claimed: [], log: [] },
     });
-  });
+    expect(await service.setEnabled(true, WINDOW)).toMatchObject({ status: "changed" });
+    const opened = state.load();
+    expect(opened.relayHub).toBeUndefined();
+    expect(opened.relays).toBeUndefined();
+    expect(opened.visitorHub).toBeUndefined();
+    expect(opened.webhooks?.unpublished).toBe(true);
 
-  it("closes when the hub role is turned off", async () => {
-    const { service, setRole } = setup();
+    // Later switches keep what the person chose since.
+    state.save({ ...opened, relays: { deviceIds: ["phone"] } });
+    await service.setEnabled(false, WINDOW);
     await service.setEnabled(true, WINDOW);
-    expect(await health(service)).toBe(200);
-    await setRole("none");
-    expect(service.status().listening).toBe(false);
+    expect(state.load().relays).toEqual({ deviceIds: ["phone"] });
   });
 });
 
@@ -203,26 +202,6 @@ describe("the Funnel front", () => {
       `http://127.0.0.1:${port}`,
     ]);
     expect(calls.every((args) => args[0] === "funnel")).toBe(true);
-  });
-
-  it("a standby that starts and stops standing in runs no Tailscale command, and serves only while it stands in", async () => {
-    const { service, calls, setRole, state } = setup({ role: "member" });
-    await service.setEnabled(true, WINDOW);
-    expect(await service.setFunnel({ enabled: true }, WINDOW)).toMatchObject({
-      status: "changed",
-    });
-    const before = calls.length;
-    const port = service.status().port;
-    const healthOf = async () => (await fetch(`http://127.0.0.1:${port}/healthz`)).status;
-    // Forwarding with nowhere to forward to answers 503; serving answers 200.
-    expect(await healthOf()).toBe(503);
-    await setRole("hub");
-    expect(await healthOf()).toBe(200);
-    await setRole("member");
-    expect(await healthOf()).toBe(503);
-    // The Funnel the person turned on stays on through both, and no command ran.
-    expect(calls.length).toBe(before);
-    expect(state.load().publicEntrance?.funnel).toEqual({ port: 443 });
   });
 
   it("refuses Funnel while the entrance is off", async () => {
@@ -319,7 +298,7 @@ describe("a front on another machine", () => {
     }
   });
 
-  it("refuses a front list of IPv6 addresses only while the hub binds its IPv4 one", async () => {
+  it("refuses a front list of IPv6 addresses only while the computer binds its IPv4 one", async () => {
     const { service } = setup({ tailnet: { address: "100.90.1.2", certificate: true } });
     await service.setEnabled(true, WINDOW);
     expect(await service.setFronts(["fd7a:115c:a1e0::1"], WINDOW)).toEqual({
@@ -491,17 +470,13 @@ describe("what the person did not ask for", () => {
 });
 
 describe("the tailnet name Funnel serves", () => {
-  /** A hub with its relay switch on and the entrance on, with Funnel when asked. */
-  async function relayingHub(options: { readonly funnel: boolean }) {
+  /** The entrance and the device relay on, with Funnel when asked. */
+  async function relaying(options: { readonly funnel: boolean }) {
     let name: string | undefined = "mac-mini.tail1234.ts.net";
     let clock = 0;
     const host = setup({ daemonName: () => name, now: () => clock });
-    host.state.save({
-      ...host.state.load(),
-      hub: { enabled: true, members: [], joinTickets: [] },
-      relayHub: { enabled: true, hosts: [] },
-    });
     await host.service.setEnabled(true, WINDOW);
+    host.state.save({ ...host.state.load(), relayHub: { enabled: true, hosts: [] } });
     if (options.funnel) await host.service.setFunnel({ enabled: true }, WINDOW);
     return {
       ...host,
@@ -513,7 +488,7 @@ describe("the tailnet name Funnel serves", () => {
   }
 
   it("is read from the Tailscale daemon while Funnel is on, and forgotten with Funnel", async () => {
-    const { service } = await relayingHub({ funnel: true });
+    const { service } = await relaying({ funnel: true });
     await service.refreshFunnelName();
     expect(service.funnelName()).toBe("mac-mini.tail1234.ts.net");
     await service.setFunnel({ enabled: false }, WINDOW);
@@ -521,18 +496,18 @@ describe("the tailnet name Funnel serves", () => {
   });
 
   it("follows a renamed machine and keeps the last name while the daemon cannot answer", async () => {
-    const { service, rename } = await relayingHub({ funnel: true });
+    const { service, rename } = await relaying({ funnel: true });
     await service.refreshFunnelName();
     rename(undefined);
     await service.refreshFunnelName();
     expect(service.funnelName()).toBe("mac-mini.tail1234.ts.net");
-    rename("hub.tail1234.ts.net");
+    rename("studio.tail1234.ts.net");
     await service.refreshFunnelName();
-    expect(service.funnelName()).toBe("hub.tail1234.ts.net");
+    expect(service.funnelName()).toBe("studio.tail1234.ts.net");
   });
 
   it("is not asked for while Funnel is off", async () => {
-    const { service, calls } = await relayingHub({ funnel: false });
+    const { service, calls } = await relaying({ funnel: false });
     await service.refreshFunnelName();
     expect(calls).toEqual([]);
     expect(service.funnelName()).toBeUndefined();
@@ -540,7 +515,7 @@ describe("the tailnet name Funnel serves", () => {
 
   it("turns off the front an ended group left on, and opens again only when the person asks", async () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
-    const { service, state, calls } = setup({ role: "none", hostId });
+    const { service, state, calls } = setup({ hostId });
     state.save({
       publicEntrance: { enabled: false, port: 4_481, funnel: { port: 443 } },
       webhooks: { endpoints: [], deliveries: [], claimed: [], log: [], unpublished: true },
@@ -550,7 +525,7 @@ describe("the tailnet name Funnel serves", () => {
 
     expect(calls.some((call) => call[0] === "funnel" && call.at(-1) === "off")).toBe(true);
     expect(state.load().publicEntrance).toEqual({ enabled: false, port: 4_481 });
-    expect(service.status()).toMatchObject({ enabled: false, listening: false, role: "local" });
+    expect(service.status()).toMatchObject({ enabled: false, listening: false });
 
     expect(await service.setEnabled(true, WINDOW)).toEqual({ status: "changed", enabled: true });
     expect(state.load().publicEntrance?.localHostId).toBe(hostId);

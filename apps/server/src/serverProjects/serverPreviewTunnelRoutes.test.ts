@@ -138,7 +138,7 @@ describe("person-operated server preview routes", () => {
     expect(asked).toEqual([projectId]);
   });
 
-  it("opens a relayed preview with no loopback port for a person-paired device and refuses hub-introduced devices", async () => {
+  it("opens a relayed preview with no loopback port for a person-paired device and refuses unproved devices", async () => {
     const windows = new WindowAuthorityStore();
     const recorded: Array<{
       readonly status: string;

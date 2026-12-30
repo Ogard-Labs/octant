@@ -91,8 +91,8 @@ export function readAccessActivity(
         deviceId,
         deviceLabel: actors.deviceLabel(deviceId),
         accessLevel: isDeviceAccessLevel(level) ? level : DEFAULT_DEVICE_ACCESS_LEVEL,
-        // A device the person let in journals the host's own actor; one the
-        // hub's roster introduced was no person's choice.
+        // A device the person let in journals the host's own actor; one an
+        // earlier group introduced was no person's choice.
         actor: actors.of(
           row,
           isPersonApproval(field(record, "reasonCode")) ? "local-person" : "host",

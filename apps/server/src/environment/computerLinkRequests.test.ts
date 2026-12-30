@@ -1,6 +1,6 @@
 import { decodeMovedThreadReference } from "@octant/contracts/thread-move-requests";
 import { describe, expect, it, vi } from "vitest";
-import { ComputerLinkRequests } from "./computerLinkRequests";
+import { ComputerLinkRequests, forgetComputer } from "./computerLinkRequests";
 
 const thread = decodeMovedThreadReference({
   mode: "code",
@@ -35,5 +35,54 @@ describe("a thread's card to link a computer", () => {
     links.request({ thread, name: "Laptop", reason: "The files are there." });
     links.close();
     expect(onChanged).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("an agent forgetting a computer", () => {
+  const computer = "67000000-0000-4000-8000-000000000002";
+  const setup = () => {
+    const computerForgotten = vi.fn();
+    const revokeDirect = vi.fn(async () => true);
+    let working = false;
+    const forget = forgetComputer({
+      record: { computerForgotten },
+      revokeDirect,
+      actsForAnotherComputer: async () => working,
+    });
+    return {
+      computerForgotten,
+      revokeDirect,
+      forget,
+      workFor: (value: boolean) => (working = value),
+    };
+  };
+
+  it("ends the direct link and records which thread's agent did it", async () => {
+    const { computerForgotten, revokeDirect, forget } = setup();
+    expect(await forget(thread, computer)).toEqual({ status: "forgotten", memberId: computer });
+    expect(revokeDirect).toHaveBeenCalledWith(computer);
+    expect(computerForgotten).toHaveBeenCalledExactlyOnceWith({
+      thread,
+      memberId: computer,
+      how: "grants-ended",
+    });
+  });
+
+  it("records nothing for a computer that is not linked or is no computer's id", async () => {
+    const { computerForgotten, revokeDirect, forget } = setup();
+    revokeDirect.mockResolvedValue(false);
+    expect(await forget(thread, computer)).toMatchObject({ error: "no-such-computer" });
+    expect(await forget(thread, "Laptop")).toMatchObject({ error: "no-such-computer" });
+    expect(computerForgotten).not.toHaveBeenCalled();
+  });
+
+  it("refuses a thread that works for another computer and lets the person's own thread forget one", async () => {
+    const { computerForgotten, revokeDirect, forget, workFor } = setup();
+    workFor(true);
+    expect(await forget(thread, computer)).toMatchObject({ error: "acting-for-another-computer" });
+    expect(revokeDirect).not.toHaveBeenCalled();
+    expect(computerForgotten).not.toHaveBeenCalled();
+    workFor(false);
+    expect(await forget(thread, computer)).toMatchObject({ status: "forgotten" });
   });
 });

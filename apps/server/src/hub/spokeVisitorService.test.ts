@@ -274,7 +274,7 @@ describe("a secret a Work reply is still writing", () => {
 });
 
 describe("sharing a thread with a visitor", () => {
-  it("signs the grant with this host's key and hands the hub only the grant", async () => {
+  it("signs the grant with this host's key and hands the entrance only the grant", async () => {
     const context = setup();
     const link = await shared(context);
     expect(link.url.startsWith(`/v/${link.linkId}#k=`)).toBe(true);
@@ -289,7 +289,7 @@ describe("sharing a thread with a visitor", () => {
 
   const FRONT = "https://octant.example.com";
 
-  it("gives a whole link behind the public origin the hub names, else the path alone", async () => {
+  it("gives a whole link behind the public origin the entrance names, else the path alone", async () => {
     let named: string | undefined;
     const context = setup({
       sendGrants: async () => ({
@@ -302,12 +302,12 @@ describe("sharing a thread with a visitor", () => {
     named = FRONT;
     const whole = await shared(context);
     expect(whole.url.startsWith(`${FRONT}/v/${whole.linkId}#k=`)).toBe(true);
-    // The hub naming none again, as with its visitor links turned off, drops it.
+    // The entrance naming none again, as with its visitor links turned off, drops it.
     named = undefined;
     expect((await shared(context)).url.startsWith("/v/")).toBe(true);
   });
 
-  it("keeps the followed hub's origin while it cannot be reached, and never another hub's", async () => {
+  it("keeps its entrance's origin while the list cannot be handed over, and never another computer's", async () => {
     let followed = HUB;
     let reachable = true;
     const context = setup({
@@ -322,14 +322,14 @@ describe("sharing a thread with a visitor", () => {
     expect((await shared(context)).url.startsWith("/v/")).toBe(true);
   });
 
-  it("keeps the hub's origin out of the saved state, which an older build reads strictly", async () => {
+  it("keeps the origin out of the saved state, which an older build reads strictly", async () => {
     const state = memoryState();
     const context = setup({
       state,
       sendGrants: async () => ({ sent: true, hub: { memberId: HUB, publicOrigin: FRONT } }),
     });
     expect((await shared(context)).url.startsWith(`${FRONT}/v/`)).toBe(true);
-    // A rolled-back build refuses the whole hub state over one unknown field.
+    // A rolled-back build refuses the whole saved state over one unknown field.
     expect(JSON.stringify(state.load())).not.toContain(FRONT);
     expect(Object.keys(state.load().visitors ?? {}).sort()).toEqual(["links"]);
   });
@@ -597,7 +597,7 @@ describe("visitor access limits", () => {
     );
   });
 
-  it("an older grant list never reaches the hub after a newer one", async () => {
+  it("an older grant list never reaches the entrance after a newer one", async () => {
     const sent: number[] = [];
     let releaseFirst: (() => void) | undefined;
     let calls = 0;
@@ -619,7 +619,7 @@ describe("visitor access limits", () => {
     expect(context.service.view().published).toBe(true);
   });
 
-  it("hands its live links to a promoted hub it switched to, though the old hub took them", async () => {
+  it("hands its live links over again when the entrance becomes another computer's", async () => {
     let hub = HUB;
     const context = setup({ hubMemberId: () => hub });
     await shared(context);

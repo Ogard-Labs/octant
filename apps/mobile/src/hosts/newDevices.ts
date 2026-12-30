@@ -7,9 +7,7 @@ export interface NewDeviceRow {
   readonly key: string;
   readonly hostId: string;
   readonly alertId: string;
-  readonly kind: NewDeviceAlertView["kind"];
-  /** Present for directly paired devices; used by Remove when the host lets this phone remove here. */
-  readonly deviceId?: string;
+  readonly deviceId: string;
   /** True when the host admits this phone to remove directly paired devices and dismiss their alerts. */
   readonly removesHere: boolean;
   /** The computer that raised the alert, as this phone paired it. */
@@ -34,7 +32,7 @@ export type MobileNewDeviceActionResult =
  * Every paired computer's new-device alerts, newest first (maintainer
  * decision, 2026-11-19). A phone paired at Full by the host's person receives
  * `removesHere: true` and may remove a directly paired device or dismiss its
- * alert; restricted and hub-introduced sessions read only.
+ * alert; restricted sessions read only.
  */
 export async function readNewDevicesAcross(input: {
   /** Every paired computer, so one without a usable connection is named, not dropped. */
@@ -117,25 +115,18 @@ function newDeviceRow(
   alert: NewDeviceAlertView,
   removesHere: boolean,
 ): NewDeviceRow {
-  // Each computer on a hub reports the same join, so say which one this is.
-  const where =
-    alert.kind === "hub-member"
-      ? t`joined the hub, seen by ${computer}`
-      : t`paired with ${computer}`;
   return {
     key: `${hostId}:${String(alert.alertId)}`,
     hostId,
     alertId: String(alert.alertId),
-    kind: alert.kind,
-    ...(alert.kind === "paired-device" ? { deviceId: alert.deviceId } : {}),
-    removesHere: removesHere && alert.kind === "paired-device",
+    deviceId: alert.deviceId,
+    removesHere,
     computer,
-    title: `${alert.name} ${where}`,
-    detail: [alert.privateAddress, alert.kind === "hub-member" ? alert.role : t("paired device")]
+    title: `${alert.name} ${t`paired with ${computer}`}`,
+    detail: [alert.privateAddress, t("paired device")]
       .filter((part) => part !== undefined)
       .join(" · "),
-    fingerprint:
-      alert.kind === "hub-member" ? alert.identityKeyFingerprint : alert.deviceKeyFingerprint,
+    fingerprint: alert.deviceKeyFingerprint,
     raisedAt: String(alert.raisedAt),
   };
 }

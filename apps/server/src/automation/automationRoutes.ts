@@ -111,7 +111,7 @@ const DETAIL_RUNS_LIMIT = 50;
 
 export interface AutomationRouteDependencies {
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
-  /** The spoke's log of a webhook endpoint's latest deliveries and the requests it kept. */
+  /** This computer's log of a webhook endpoint's latest deliveries and the requests it kept. */
   readonly webhookDeliveries?: {
     readonly log: (endpointId: string) => ReadonlyArray<WebhookDeliveryRow>;
     /** Why a routine's rules left out these events of its endpoint; one it cannot tell is absent. */
@@ -608,8 +608,8 @@ async function handleGet(
 }
 
 /**
- * A webhook routine's endpoint log, or one delivery from it: the request the
- * spoke kept, with credentials and signatures already gone, and the prompt the
+ * A webhook routine's endpoint log, or one delivery from it: the request this
+ * computer kept, with credentials and signatures already gone, and the prompt the
  * routine's run received when that delivery started one. Shown only to the
  * host's own person, as the routine's source is configured only by them.
  */
@@ -667,7 +667,7 @@ async function handleWebhookDeliveries(
       decodeAutomationWebhookDeliveryQueryResponse({
         kind: "automation-webhook-deliveries",
         automationId,
-        // The spoke's rows carry more than the contract names (the endpoint
+        // The stored rows carry more than the contract names (the endpoint
         // id among them), and the strict decode refuses an extra key.
         deliveries: rows.map((entry, index) => ({
           at: entry.at,

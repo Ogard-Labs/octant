@@ -687,7 +687,7 @@ export interface RemoteDeviceInventoryEntry {
   readonly state: RemoteDeviceState;
   readonly revokedAt?: string;
   readonly revokedReason?: string;
-  /** What the person lets an active device they paired do; absent for one the hub introduced. */
+  /** What the person lets an active device they paired do; absent for an unproved one. */
   readonly accessLevel?: RemoteDeviceAccessLevel;
 }
 
@@ -807,7 +807,7 @@ export type PairedComputerAnswer =
       readonly message: string;
       /** The connection stage that stopped the request and its outcome code; never an address. */
       readonly failure?: PairedComputerFailure;
-      /** The request failed inside the hub's relay. */
+      /** The request failed inside the relay that carried it. */
       readonly relayed?: true;
       /** How each of the computer's routes failed, when more than one was tried; never an address. */
       readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
@@ -833,34 +833,6 @@ export interface PairedComputerFailure {
   readonly stage: PairedComputerFailureStage;
   readonly reason: string;
 }
-
-/** The window's guest key, the member id it chose, and its label, for its introduction to the hub. */
-export interface HubWindowIntroductionRequest {
-  readonly memberId: string;
-  readonly devicePublicKey: string;
-  readonly deviceLabel: string;
-}
-
-/**
- * The host's answer to a window's introduction, as main passes it on after
- * recording the members' pins: no hub, the members the window may reach, or
- * `unavailable` when the host could not be asked.
- */
-export type HubWindowIntroductionOutcome =
-  | { readonly membership: "none" }
-  | { readonly membership: "unavailable" }
-  | {
-      readonly membership: "member";
-      readonly introduction: "introduced" | "unchanged" | "refused" | "hub-unreachable";
-      readonly hubMemberId: string;
-      readonly members: ReadonlyArray<{
-        readonly memberId: string;
-        readonly name: string;
-        readonly origin: string;
-        readonly pin: string;
-        readonly identityKeyFingerprint: string;
-      }>;
-    };
 
 /** Closed human presentation, available only through an authenticated native main. */
 export interface EmbeddedBrowserBridge {

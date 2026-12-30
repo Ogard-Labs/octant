@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { PersistedHubMembershipChangedPayload } from "./hubMembership";
 import { ComputerLinkAccess } from "./computerLinks";
-import {
-  decodeHubAutoApplyRequest,
-  decodeHubOfferBody,
-  decodeHubOfferDelivery,
-  looksLikeSecret,
-} from "./hubProvision";
+import { decodeHubOfferBody, decodeHubOfferDelivery, looksLikeSecret } from "./hubProvision";
 
 const endpoint = {
   kind: "model-endpoint",
@@ -120,11 +115,5 @@ describe("a hub offer", () => {
     expect(decodeHubOfferDelivery({ offerId, offer })).toEqual({ offerId, offer });
     expect(Schema.decodeUnknownSync(PersistedHubMembershipChangedPayload)(change)).toEqual(change);
     expect(Schema.decodeUnknownSync(ComputerLinkAccess)(access)).toEqual(access);
-    expect(decodeHubAutoApplyRequest({ kind: "plugin", enabled: true })).toBeDefined();
-  });
-
-  it("rejects automatic setup requests for endpoints and routines", () => {
-    expect(() => decodeHubAutoApplyRequest({ kind: "routine", enabled: true })).toThrow();
-    expect(() => decodeHubAutoApplyRequest({ kind: "model-endpoint", enabled: true })).toThrow();
   });
 });

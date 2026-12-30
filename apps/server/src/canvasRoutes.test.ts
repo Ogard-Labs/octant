@@ -4063,7 +4063,7 @@ describe("canvas routes", () => {
       expect(result.card.title).toBe("Pasted");
     });
 
-    it("refuses an import from a hub-introduced device and from no session, and writes no Canvas", async () => {
+    it("refuses an import from an unproved device and from no session, and writes no Canvas", async () => {
       const projection = new CanvasProjection();
       const route = createRevisionRoute(projection, { activeContextResolver: windowOnly });
       const before = projection.byProject(projectId).length;
@@ -7884,7 +7884,7 @@ describe("canvas network routes", () => {
     expect(page.headers.get("content-security-policy")).toBe(BASE_POLICY);
   });
 
-  it("lets a person-paired device without a local workspace read and toggle Canvas network access while refusing hub-introduced devices", async () => {
+  it("lets a person-paired device without a local workspace read and toggle Canvas network access while refusing unproved devices", async () => {
     const threadReadAuthority = createThreadReadAuthority({
       chat: (id) => {
         if (String(id) !== threadId) throw new Error("Chat thread was not found.");
@@ -7990,7 +7990,7 @@ describe("canvas network routes", () => {
     expect(fetchTile).not.toHaveBeenCalled();
 
     // A Canvas with a map block serves tiles to the local host window and a person-paired device,
-    // while refusing a hub-introduced remote browser.
+    // while refusing an unproved remote browser.
     const mapBlock = {
       blockId: "map-1",
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -8033,7 +8033,7 @@ describe("canvas network routes", () => {
     expect((await answer(withMap, hubRequest)).status).toBe(403);
   });
 
-  it("admits Canvas board revisions for a host-person paired device with device actor attribution and refuses hub-introduced and restricted devices", async () => {
+  it("admits Canvas board revisions for a host-person paired device with device actor attribution and refuses unproved and restricted devices", async () => {
     const projection = new CanvasProjection();
     let capturedJournal: Journal | undefined;
     const planBlock = {
@@ -8264,7 +8264,7 @@ describe("canvas suggestion routes", () => {
       suggestionSequence: 1,
     };
 
-    // A device only the hub introduced, and an agent's grant, are not the
+    // An unproved device, and an agent's grant, are not the
     // person: neither changes the setting, reads the suggestion or decides it.
     for (const stranger of [{ admittedBy: "hub-roster" }, { agentGrant: true }] as const) {
       expect(

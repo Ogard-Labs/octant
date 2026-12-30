@@ -289,10 +289,10 @@ export class ExtensionToolApprovalService {
       // A remembered approval grows only from the host's own person: the local
       // window whose own turn raised the prompt, or a device they paired,
       // which is that person for any prompt it may answer. It grows only from
-      // a prompt that offered it: one a host-owned, a hub-introduced device's,
+      // a prompt that offered it: one a host-owned, an unproved device's,
       // or an agent grant's turn raised arrives with no `remember`, whoever
       // answers. The host's own scope is nobody, so it may settle its prompt
-      // but never remember one, and a hub-introduced device approves once
+      // but never remember one, and an unproved device approves once
       // only. A refused or failed `remember` leaves the call waiting, to be
       // approved once.
       if (

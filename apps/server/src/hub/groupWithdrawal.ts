@@ -320,19 +320,9 @@ function withoutGroup(state: HubState, closeEntrance: boolean): HubState {
       : { hub: { enabled: false, members: [], joinTickets: [], directPush: hub.directPush } }),
   };
   if (!closeEntrance) return kept;
-  const {
-    webhookHub: _webhookHub,
-    visitorHub: _visitorHub,
-    visitors: _visitors,
-    relayHub: _relayHub,
-    relays: _relays,
-    publicEntrance,
-    webhooks,
-    ...rest
-  } = kept;
+  const { publicEntrance, ...rest } = withoutPublicResidue(kept);
   return {
     ...rest,
-    ...(webhooks === undefined ? {} : { webhooks: { ...webhooks, unpublished: true as const } }),
     ...(publicEntrance === undefined
       ? {}
       : {
@@ -347,6 +337,27 @@ function withoutGroup(state: HubState, closeEntrance: boolean): HubState {
               : { ownFrontOrigin: publicEntrance.ownFrontOrigin }),
           },
         }),
+  };
+}
+
+/**
+ * The state without what an entrance served for a group: other computers'
+ * addresses and links, and which devices it let through. This computer's own
+ * webhook addresses stay, and are published again once its entrance is on.
+ */
+export function withoutPublicResidue(state: HubState): HubState {
+  const {
+    webhookHub: _webhookHub,
+    visitorHub: _visitorHub,
+    visitors: _visitors,
+    relayHub: _relayHub,
+    relays: _relays,
+    webhooks,
+    ...rest
+  } = state;
+  return {
+    ...rest,
+    ...(webhooks === undefined ? {} : { webhooks: { ...webhooks, unpublished: true as const } }),
   };
 }
 

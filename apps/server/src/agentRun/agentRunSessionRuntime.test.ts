@@ -3977,7 +3977,7 @@ it("restores person memory on retry and resume after restart for a trusted windo
     expect(persistence.getById(admitted.run.id)?.lifecycleStatus).toBe("completed"),
   );
 
-  // 3. Simulate restart again and resume from a restricted hub-introduced device: gets no tools.
+  // 3. Simulate restart again and resume from a restricted unproved device: gets no tools.
   executionOwners.clear();
   const completedAgain = persistence.getById(admitted.run.id);
   if (completedAgain === undefined) throw new Error("Expected completed run");
@@ -4014,7 +4014,7 @@ it("restores person memory on retry and resume after restart for a trusted windo
     expect(persistence.getById(admitted.run.id)?.lifecycleStatus).toBe("completed"),
   );
 
-  // 4. Simulate restart and retry an interrupted run from a restricted hub-introduced device: gets neither block nor tool.
+  // 4. Simulate restart and retry an interrupted run from a restricted unproved device: gets neither block nor tool.
   const secondRun = agentRun();
   const secondAdmitted = orchestration.admit({
     command: {

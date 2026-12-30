@@ -1,4 +1,4 @@
-// How ANY Octant host (not only a hub) sends to its paired phones: the enable
+// How an Octant host sends to its paired phones: the enable
 // switch, whether it goes through a phone notification service or with its own
 // push keys, the Apple environment, and the signing account's Apple and Google
 // credentials. Everything here is a person's act in a local window on this
@@ -9,8 +9,8 @@
 // sends through the service this version comes with, and through nothing where
 // it comes with none. Only a phone whose own person turned notifications on is
 // ever sent anything. The credentials live in the host
-// credential store under the same `DIRECT_PUSH_CREDENTIAL_REFS` a hub used, so
-// existing hubs keep their stored credentials without re-entry. Credentials are
+// credential store under the same `DIRECT_PUSH_CREDENTIAL_REFS` an old group's
+// coordinator used, so a computer that was one keeps its stored credentials without re-entry. Credentials are
 // never journaled, logged, or returned: status says `stored` or `not-stored`,
 // and the journal records `host.push-sender-changed@1`.
 
@@ -58,8 +58,8 @@ export const PUSH_SENDER_AGGREGATE_TYPE = "host-push-sender";
 const PUSH_SENDER_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000d1";
 
 /**
- * The credential store entries this feature owns. Kept identical to the former
- * hub-only refs so an existing hub's stored Apple/Google credentials carry over.
+ * The credential store entries this feature owns. Kept identical to the refs an
+ * old group's coordinator used, so its stored Apple/Google credentials carry over.
  */
 export const DIRECT_PUSH_CREDENTIAL_REFS = {
   apple: "0e7a51c4-2b9d-4f0e-8a63-5c1d9b7e3f12",
@@ -114,7 +114,7 @@ export interface PushSenderServiceOptions {
   readonly uuid?: () => string;
   readonly clock?: () => string;
   readonly hostActorId?: string;
-  /** Optional legacy hub-state directPush setting carried over when the new setting file is absent. */
+  /** The setting an old group's coordinator kept, carried over when the new setting file is absent. */
   readonly legacySetting?: () => Pick<PushSenderSetting, "enabled" | "environment"> | undefined;
   /** The service this version of Octant comes with; undefined where it has none. */
   readonly builtInService?: ConnectAddress | undefined;
@@ -171,7 +171,7 @@ export class PushSenderService {
     return this.#setting.enabled && (this.audience.mode === "on" || this.audience.mode === "pilot");
   }
 
-  // A forwarded token has no verifiable local pairing, even when this host is a hub.
+  // A forwarded token has no verifiable local pairing.
   // Another computer's notifications go out with this one's own keys or not at
   // all: that computer can use a notification service without this one.
   allowsForwarding(): boolean {
@@ -222,20 +222,13 @@ export class PushSenderService {
 
   /**
    * Honest availability for `GET /api/remote/auth/push-token`.
-   * If this host is a spoke whose hub grant ticks Push, the hub sends for it.
-   * Otherwise this host sends when it is switched on and either its
+   * This host sends when it is switched on and either its
    * notification service answers or it holds at least one platform credential.
    */
-  async pushStatusForPhone(
-    spokePushGranted: boolean,
-    deviceId?: string,
-  ): Promise<RemotePushStatusV1> {
-    // A peer can ask us to send for a spoke, but cannot prove a local pairing.
+  async pushStatusForPhone(deviceId?: string): Promise<RemotePushStatusV1> {
+    // Another computer can ask this one to send, but cannot prove a local pairing.
     if (this.audience.mode !== "on" && (!deviceId || !permitsPush(this.audience, deviceId)))
       return { status: "unavailable", reason: "off" };
-    if (spokePushGranted && this.audience.mode === "on") {
-      return { status: "available" };
-    }
     if (!this.#setting.enabled) {
       return { status: "unavailable", reason: "off" };
     }
@@ -257,7 +250,7 @@ export class PushSenderService {
   /** What another computer that asks this one to send may count on: this host's own keys. */
   async statusForOtherComputer(): Promise<RemotePushStatusV1> {
     return this.allowsForwarding()
-      ? this.pushStatusForPhone(false)
+      ? this.pushStatusForPhone()
       : { status: "unavailable", reason: "off" };
   }
 

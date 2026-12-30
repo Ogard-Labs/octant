@@ -41,7 +41,6 @@ import {
   type ProjectSummary,
   type ProjectType,
   type EventActor,
-  type PermissionPersistence,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -713,75 +712,6 @@ export class ProjectService implements ProjectServiceApi {
     }
   }
 
-  /** The owner route supplies verified host facts; this path needs no window. */
-  changeOwnerPosture(input: {
-    readonly projectId: ProjectId;
-    readonly expectedVersion: number;
-    readonly persistence: PermissionPersistence;
-    readonly ownerMemberId: string;
-    readonly freshFull: boolean;
-  }): Project {
-    this.#assertReady();
-    this.#assertModeEnabled(THREAD_ROUTE.checkout);
-    const current = this.#persistence.readProject(input.projectId);
-    this.#assertExpectedVersion(current, input.expectedVersion);
-    if (
-      current?.type !== THREAD_ROUTE.checkout ||
-      current.lifecycle !== "active" ||
-      (input.persistence === "project-default" && !input.freshFull)
-    ) {
-      throw new ProjectServiceError({
-        category: "unauthorized",
-        message: "A fresh owner unlock and an active Project are required.",
-      });
-    }
-    const project = changeCodeProjectAccess(
-      current,
-      input.persistence,
-      decodeTimestamp(this.#clock()),
-    );
-    const actor: EventActor = {
-      kind: "owner-unlock",
-      actorId: decodeActorId(input.ownerMemberId),
-      memberId: input.ownerMemberId,
-    };
-    this.#persistence.journal.transaction(() => {
-      this.#persistence.journal.append({
-        aggregate: { aggregateType: "project", aggregateId: project.id },
-        expectedVersion: input.expectedVersion,
-        events: [{ ...this.#pendingEvent("project.code-access-changed@1", { project }), actor }],
-      });
-      const from =
-        current.defaultPermissionMode ??
-        (current.codeAccessPersistence === "project-default" ? "full-access" : "ask-first");
-      const to = input.persistence === "project-default" ? "full-access" : "ask-first";
-      if (guardrailLowered(from, to))
-        this.#persistence.journal.append({
-          aggregate: { aggregateType: "guardrail-change", aggregateId: this.#uuid() },
-          expectedVersion: 0,
-          events: [
-            {
-              ...this.#pendingEvent(
-                GUARDRAIL_LEVEL_LOWERED,
-                decodeGuardrailLevelLowered({
-                  scope: "project",
-                  surface: THREAD_ROUTE.checkout,
-                  from,
-                  to,
-                  projectId: current.id,
-                }),
-              ),
-              actor,
-            },
-          ],
-        });
-    });
-    this.#bootstrapMemo = undefined;
-    const authoritative = this.#persistence.readProject(project.id);
-    if (authoritative?.version !== project.version) throw this.#unavailable();
-    return authoritative;
-  }
-
   async executeProject(
     authenticatedWindowId: WindowId,
     input: unknown,
@@ -857,7 +787,7 @@ export class ProjectService implements ProjectServiceApi {
         // file and shell tools in, so only the host's own person (a local
         // window, or a device they paired at Full whose route confirmed
         // actsAsHostPerson) may make or promote one. Routines, agent tools
-        // (no actor), and restricted or hub-introduced devices are refused.
+        // (no actor), and restricted or unproved devices are refused.
         throw new ProjectServiceError({
           category: "unauthorized",
           message:

@@ -1,6 +1,6 @@
 import type { WindowsAuthorityStateFile } from "@octant/host-runtime";
 import { nativeAuthorityState } from "./nativeAuthorityState";
-// The `*.ts.net` certificate a browser needs to trust the hub's web app. The
+// The `*.ts.net` certificate a browser needs to trust this computer's web app. The
 // host asks the local Tailscale daemon for it, keeps it renewed, and does so
 // only after the person turned it on having read the certificate-transparency
 // note: Tailscale gets the certificate from a public authority, so the
@@ -62,7 +62,7 @@ export interface TailscaleCertificateSink {
 }
 
 /**
- * The listener keeps serving the certificate whose key the roster pins, and
+ * The listener keeps serving the certificate whose key other computers pin, and
  * serves this one only to a client that asks for the machine's tailnet name:
  * one port and one listener, and the phone and desktop apps that pin the
  * self-made certificate are unaffected.
