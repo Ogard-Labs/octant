@@ -221,6 +221,8 @@ export function RichTextEditor(props: RichTextEditorProps) {
   const viewRef = useRef<EditorView | undefined>(undefined);
   const sourceRef = useRef<RichTextSource>(readRichText(props.text));
   const writtenRef = useRef(props.text);
+  /** The hint the editor opened over. The owner drops it once something is typed. */
+  const hintRef = useRef(props.placeholder);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -252,8 +254,15 @@ export function RichTextEditor(props: RichTextEditorProps) {
       setNotice("This change would add HTML, which a document does not keep. Undo it to save.");
       return;
     }
-    // Nothing typed over a hint yet is not an empty text to refuse.
-    if (result.kind === "empty" && propsRef.current.placeholder !== undefined) return;
+    // Text opened over a hint is the hint again when nothing is left of it.
+    if (result.kind === "empty" && hintRef.current !== undefined) {
+      setNotice(undefined);
+      if (writtenRef.current !== "") {
+        writtenRef.current = "";
+        propsRef.current.onChange(hintRef.current);
+      }
+      return;
+    }
     if (result.kind === "empty") {
       setNotice("Empty text is not saved. Write something, or delete the block.");
       return;
@@ -374,7 +383,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         list_item: (node, itemView, getPos) => new RichTextListItemView(node, itemView, getPos),
       },
       attributes: (current) => {
-        const placeholder = propsRef.current.placeholder;
+        const placeholder = hintRef.current;
         return {
           class: "rich-text-editor__content thread-rich-text",
           role: "textbox",

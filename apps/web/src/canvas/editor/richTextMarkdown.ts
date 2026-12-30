@@ -442,8 +442,9 @@ export type RichTextWrite =
  */
 export function writeRichText(source: RichTextSource, edited: ProseNode): RichTextWrite {
   const doc = withoutEmptyParagraphs(edited);
-  if (doc.eq(source.doc)) return { kind: "written", text: source.text };
+  // Before the comparison: a text that began empty is empty again, not kept.
   if (doc.childCount === 1 && isEmptyParagraph(doc.child(0))) return { kind: "empty" };
+  if (doc.eq(source.doc)) return { kind: "written", text: source.text };
   let text = "";
   let next = 0;
   let previous = -1;
