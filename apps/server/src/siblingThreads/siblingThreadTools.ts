@@ -63,6 +63,7 @@ import {
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
+  AGENT_MESSAGE_UNREACHABLE,
   SIBLING_THREAD_UNACTIONABLE,
   SIBLING_THREAD_UNREACHABLE,
   accessLevelName,
@@ -183,6 +184,11 @@ export interface SiblingThreadSnapshot extends SiblingThreadFacts {
  */
 export interface SiblingThreadSource {
   thread(threadId: SiblingThreadId): SiblingThreadSnapshot | undefined;
+  /**
+   * Whether the thread is the caller's own worker or coordinator in another
+   * Project, which this turn alone may not reach. Another turn would.
+   */
+  scopeWithheldFrom?(threadId: SiblingThreadId): boolean;
   /**
    * The facts a launch into a folder or checkout Project decides on; absent where
    * the source knows only its own Project.
@@ -1573,8 +1579,16 @@ const NOT_MESSAGING = "This thread cannot message other threads.";
 const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
 const NOT_PLANNER = "Only the thread chosen to survey this Project's board may read it.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
-const OUTSIDE_SCOPE_TURN =
-  "Only a turn the person or this computer runs may start work in another Project or folder.";
+const TURN_WITHOUT_SCOPE =
+  "This turn works in this thread's own Project alone, because neither the person, at this computer or a device with Full access, nor work they set off started it. The person's next message in this thread, sent from this computer or from a device with Full access, lifts that.";
+const START_WITHOUT_SCOPE = `${TURN_WITHOUT_SCOPE} You can then start work in the Projects and folders the person chose.`;
+const THREAD_WITHOUT_SCOPE = `That thread cannot be reached now. ${TURN_WITHOUT_SCOPE}`;
+/** The refusals a missing scope can hide behind. */
+const UNREACHED: ReadonlySet<unknown> = new Set([
+  SIBLING_THREAD_UNREACHABLE,
+  SIBLING_THREAD_UNACTIONABLE,
+  AGENT_MESSAGE_UNREACHABLE,
+]);
 const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 
 /**
@@ -2669,7 +2683,7 @@ export function createThreadsTools(input: {
           (worker.workingFolderId !== undefined ||
             (onThisComputer && String(projectId) !== String(ownProject)))
         )
-          return policy(OUTSIDE_SCOPE_TURN);
+          return policy(START_WITHOUT_SCOPE);
         if (
           !onThisComputer &&
           (member !== undefined || projectId !== undefined || targets !== undefined)
@@ -3130,14 +3144,40 @@ export function createThreadsTools(input: {
       }
     },
   };
+  /** Whether this turn's missing scope, and nothing a next turn keeps, holds the thread back. */
+  const scopeWithheld = (reference: unknown): boolean => {
+    if (typeof reference !== "string") return false;
+    if (heldTo(input.source, callerThreadId) !== undefined) return false;
+    const named = parseSiblingThreadReference(reference);
+    try {
+      const threadId = named?.threadId ?? decodeSiblingThreadId(reference);
+      return input.source.scopeWithheldFrom?.(threadId) === true;
+    } catch {
+      return false;
+    }
+  };
+  /**
+   * A refusal of a thread this turn alone may not reach says so, and what
+   * lifts it. Every other thread keeps the sentence they all share, and the
+   * reason names no thread and no Project.
+   */
+  const withScopeReason = (result: unknown, fields: Readonly<Record<string, unknown>>): unknown => {
+    if (Array.isArray(result)) return result.map((one) => withScopeReason(one, fields));
+    if (typeof result !== "object" || result === null || !("message" in result)) return result;
+    if (!("status" in result) || result.status !== "refused" || !UNREACHED.has(result.message))
+      return result;
+    const named: unknown = "recipient" in result ? result.recipient : fields.reference;
+    return scopeWithheld(named) ? { ...result, message: THREAD_WITHOUT_SCOPE } : result;
+  };
   // What a call sent to other threads stays on the call's own row, refused
   // sends too, so the person sees in this thread what its agent said elsewhere.
   const withSentMessages: AppManagedToolSet = {
     ...tools,
     execute: async (call) => {
-      const outcome = await tools.execute(call);
+      const answer = await tools.execute(call);
       const fields = callFields(call.inputJson);
-      if (fields === undefined) return outcome;
+      if (fields === undefined) return answer;
+      const outcome = { ...answer, result: withScopeReason(answer.result, fields) };
       const sentMessages = sentMessagesOfThreadsCall({
         fields,
         result: outcome.result,

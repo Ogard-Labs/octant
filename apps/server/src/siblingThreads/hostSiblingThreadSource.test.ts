@@ -332,6 +332,14 @@ describe("a coordinator's worker in another Project", () => {
     }
   });
 
+  it("is the only thread the missing scope alone holds back", () => {
+    const withheld = (holds: boolean, id: unknown) =>
+      sourceOf(holds).source.scopeWithheldFrom?.(decodeSiblingThreadId(String(id)));
+    expect(withheld(false, threadBCode)).toBe(true);
+    expect(withheld(true, threadBCode)).toBe(false);
+    expect(withheld(false, threadC)).toBe(false);
+  });
+
   it("reads a thread of its own Project under its own window", async () => {
     const { source, scopes, checkoutThreads } = sourceOf(true);
     checkoutThreads.push({ ...checkoutThreads[0]!, id: threadC, projectId: projectA } as never);

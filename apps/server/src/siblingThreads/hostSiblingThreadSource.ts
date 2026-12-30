@@ -220,6 +220,12 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     return reach === "closed" || input.holdsCoordinatorScope?.() === true ? reach : undefined;
   };
 
+  const scopeWithheldFrom = (threadId: SiblingThreadId): boolean => {
+    if (input.holdsCoordinatorScope?.() === true) return false;
+    const reach = input.coordinatorReach?.(String(threadId));
+    return reach === "directs" || reach === "answers";
+  };
+
   const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {
     const coordinatorReach = reachOf(String(thread.id));
     return {
@@ -277,6 +283,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
           memberActs: actionsRecord.threadActionsLevel,
         }),
     thread: lookupThread,
+    scopeWithheldFrom,
     threadLevel: (threadId) => {
       const code = host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
       if (code !== undefined) return folderAccessOfMode(permissionModeOf(code));
