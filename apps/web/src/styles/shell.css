@@ -659,7 +659,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-strong);
 }
 
-/* How many wait, a 16px pill in the accent that steps past the face's upper
+/* How many wait, a 16px pill in the ember of what waits that steps past the face's upper
    corner, so it covers no more than a corner of the glyph. It grows toward the
    glyph, and its end keeps 2px to the rail's edge. */
 .sidebar-rail__badge {
@@ -672,9 +672,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   place-items: center;
   padding-inline: 4px;
   border-radius: var(--oct-radius-pill);
-  background: var(--primary);
+  background: var(--octant-warning-text);
   box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
-  color: var(--primary-foreground);
+  color: var(--octant-workspace);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
@@ -687,8 +687,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   box-shadow: 0 0 0 1px var(--sidebar-rail-ground);
 }
 
-/* What a Project's threads come to, on its mark's corner: amber where one
-   asks, green where one is done and unread, the accent while one works. */
+/* What a Project's threads come to, on its mark's corner: ember where one
+   asks, green where one is done and unread, ink while one works. */
 .sidebar-rail__state {
   position: absolute;
   top: 4px;

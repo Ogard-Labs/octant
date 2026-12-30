@@ -9,6 +9,7 @@ import {
   type ResolvedTheme,
 } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { throughGlass } from "./glassFilter.test-support";
 
 /**
  * Text and marks on a desktop float, scored from the shipped tokens and rules.
@@ -291,9 +292,6 @@ function utility(recipe: string, prefix: string): string | undefined {
 }
 
 const LIGHT = 'html[data-octant-theme-mode="light"]';
-/** The desktop app's float: the float colour itself, whatever Transparency is. */
-const DESKTOP =
-  'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
 type Scheme = "dark" | "light";
@@ -352,7 +350,6 @@ function firstFrame(scheme: Scheme): Map<string, string> {
           declarations(components, LIGHT, { optional: true }),
         ]
       : []),
-    declarations(styles, DESKTOP),
   ];
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
   own.set("color", "var(--octant-text-primary)");
@@ -451,7 +448,9 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
         ["background", "var(--octant-float-pressed)"],
       ]),
     );
-    const backdrop = parseColor(scheme === "dark" ? "#ffffff" : "#000000");
+    // The brightest or the darkest page there is, as the float's glass leaves it.
+    const grey = throughGlass(menu.get("--octant-float-blur"), scheme === "dark" ? 255 : 0) / 255;
+    const backdrop = { r: grey, g: grey, b: grey, a: 1 };
     expect(score(choice, [menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
     expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
   });
@@ -780,8 +779,8 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 /** The locked card's answer at rest, pointed at and pressed, and its line, on the default theme. */
 const ANSWERS = {
-  dark: ["#323339", "#3a3b41", "#43444a", "#3c3d43"],
-  light: ["#eceef2", "#e2e4ea", "#d5d8e0", "#dfe1e7"],
+  dark: ["#2f3035", "#38393d", "#414246", "#3a3b3f"],
+  light: ["#efede6", "#e6e3da", "#dad6cb", "#e3e0d8"],
 } as const;
 
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {

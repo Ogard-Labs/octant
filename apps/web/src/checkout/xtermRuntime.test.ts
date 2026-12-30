@@ -742,11 +742,11 @@ describe("Xterm runtime", () => {
       expect.objectContaining({
         minimumContrastRatio: 4.5,
         theme: expect.objectContaining({
-          background: "#141519",
-          foreground: "#d8dadf",
-          black: "#0e0f12",
+          background: "#131417",
+          foreground: "#d8d7d3",
+          black: "#0d0e11",
           red: "#d95778",
-          brightBlack: "#868a94",
+          brightBlack: "#8f8f95",
         }),
       }),
     );
@@ -765,9 +765,9 @@ describe("Xterm runtime", () => {
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
         theme: expect.objectContaining({
-          scrollbarSliderBackground: "#44464f",
-          scrollbarSliderHoverBackground: "#8b8e99",
-          scrollbarSliderActiveBackground: "#8b8e99",
+          scrollbarSliderBackground: "#45464d",
+          scrollbarSliderHoverBackground: "#8c8c92",
+          scrollbarSliderActiveBackground: "#8c8c92",
         }),
       }),
     );
@@ -780,9 +780,9 @@ describe("Xterm runtime", () => {
     session.setColors?.(lightColors);
     expect(mocks.terminalOptions).toMatchObject({
       theme: expect.objectContaining({
-        scrollbarSliderBackground: "#b9bdc7",
-        scrollbarSliderHoverBackground: "#6c717d",
-        scrollbarSliderActiveBackground: "#6c717d",
+        scrollbarSliderBackground: "#bdb8ac",
+        scrollbarSliderHoverBackground: "#75716a",
+        scrollbarSliderActiveBackground: "#75716a",
       }),
     });
     session.dispose();
@@ -806,10 +806,10 @@ describe("Xterm runtime", () => {
     expect(mocks.terminalOptions).toMatchObject({
       minimumContrastRatio: 7,
       theme: expect.objectContaining({
-        background: "#ffffff",
+        background: "#fdfcf9",
         foreground: "#0e0f11",
         black: "#0e0f11",
-        white: "#f0f1f4",
+        white: "#f1efe9",
       }),
     });
     expect(mocks.terminal).toHaveBeenCalledOnce();
@@ -831,7 +831,7 @@ describe("Xterm runtime", () => {
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
         allowTransparency: true,
-        theme: expect.objectContaining({ background: "#14151900", cursorAccent: "#141519" }),
+        theme: expect.objectContaining({ background: "#13141700", cursorAccent: "#131417" }),
       }),
     );
     session.dispose();
@@ -853,20 +853,20 @@ describe("Xterm runtime", () => {
     });
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#141519", cursorAccent: "#141519" }),
+        theme: expect.objectContaining({ background: "#131417", cursorAccent: "#131417" }),
       }),
     );
 
     session.setColors?.(lightColors);
     expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#ffffff", cursorAccent: "#ffffff" }),
+      theme: expect.objectContaining({ background: "#fdfcf9", cursorAccent: "#fdfcf9" }),
     });
 
     for (const material of ["shell--sidebar-translucent", "shell--material-opaque"]) {
       shell.className = `shell ${material}`;
       await Promise.resolve();
       expect(mocks.terminalOptions).toMatchObject({
-        theme: expect.objectContaining({ background: "#ffffff" }),
+        theme: expect.objectContaining({ background: "#fdfcf9" }),
       });
     }
     session.dispose();
@@ -883,7 +883,7 @@ describe("Xterm runtime", () => {
 
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#141519", foreground: "#d8dadf" }),
+        theme: expect.objectContaining({ background: "#131417", foreground: "#d8d7d3" }),
       }),
     );
     session.dispose();

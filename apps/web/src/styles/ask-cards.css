@@ -91,8 +91,8 @@
   content: "";
 }
 /* The kind's glyph, the question, and the card's place in the stack, on one
-   line. The glyph is the only colour: amber where work waits for a yes, the
-   accent for everything else a person is asked. */
+   line. The glyph is the only colour, ember on every card, since every one of them
+   waits for the person. */
 .ask-card__head {
   display: flex;
   min-width: 0;
@@ -102,9 +102,6 @@
 }
 .ask-card__glyph {
   flex: none;
-  color: var(--octant-accent-text);
-}
-.ask-card__glyph[data-kind="permission"] {
   color: var(--oct-held-mark);
 }
 .ask-card__head > .ask-card__glyph {

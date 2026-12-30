@@ -31,9 +31,9 @@ import "../../styles/ask-cards.css";
 export { AskAnswer } from "./AskAnswer";
 
 /**
- * What a card asks for. Its glyph leads the question, amber for a permission
- * and the accent for the rest; its word is spoken before the question, and
- * drawn only on the folded line's name.
+ * What a card asks for. Its glyph leads the question, in the ember of what
+ * waits for the person; its word is spoken before the question, and drawn only
+ * on the folded line's name.
  */
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 

@@ -613,8 +613,8 @@ describe("WindowChrome", () => {
   });
 
   it("keeps semantic shell borders and controls restrained", () => {
-    expect(cssRule(":root")).toContain("--octant-border: #2a2b32;");
-    expect(cssRule(":root")).toContain("--octant-border-strong: #44464f;");
+    expect(cssRule(":root")).toContain("--octant-border: #292a2f;");
+    expect(cssRule(":root")).toContain("--octant-border-strong: #45464d;");
     // The window's controls stand on the sidebar's ground over the rail and the
     // list: the top row's inset down and one header tall, so they centre where
     // the stage's headers do, with nothing drawn round them.

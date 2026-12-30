@@ -313,13 +313,13 @@ describe("Monaco runtime", () => {
         base: "vs",
         inherit: true,
         colors: expect.objectContaining({
-          "editor.background": "#ffffff",
-          "editor.foreground": "#2a2d35",
+          "editor.background": "#fdfcf9",
+          "editor.foreground": "#37352f",
           // A find's matches wear the app's one search mark, their words in ink.
           "editor.findMatchBackground": LIGHT_SEARCH_HIT.current,
-          "editor.findMatchForeground": "#2a2d35",
+          "editor.findMatchForeground": "#37352f",
           "editor.findMatchHighlightBackground": `${LIGHT_SEARCH_HIT.match}e6`,
-          "editor.findMatchHighlightForeground": "#2a2d35",
+          "editor.findMatchHighlightForeground": "#37352f",
         }),
       }),
     );
@@ -333,7 +333,7 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs-dark",
-        colors: expect.objectContaining({ "editor.background": "#141519" }),
+        colors: expect.objectContaining({ "editor.background": "#131417" }),
       }),
     );
     expect(mocks.setTheme).toHaveBeenLastCalledWith("octant");
@@ -377,9 +377,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#b9bdc7",
-          "scrollbarSlider.hoverBackground": "#6c717d",
-          "scrollbarSlider.activeBackground": "#6c717d",
+          "scrollbarSlider.background": "#bdb8ac",
+          "scrollbarSlider.hoverBackground": "#75716a",
+          "scrollbarSlider.activeBackground": "#75716a",
         }),
       }),
     );
@@ -388,9 +388,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#44464f",
-          "scrollbarSlider.hoverBackground": "#8b8e99",
-          "scrollbarSlider.activeBackground": "#8b8e99",
+          "scrollbarSlider.background": "#45464d",
+          "scrollbarSlider.hoverBackground": "#8c8c92",
+          "scrollbarSlider.activeBackground": "#8c8c92",
         }),
       }),
     );

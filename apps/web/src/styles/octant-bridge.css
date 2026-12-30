@@ -170,12 +170,13 @@
      design system uses. */
   --oct-success-fg: var(--octant-success-text);
   --oct-danger-fg: var(--octant-danger-text);
-  /* In progress reads the palette's blue and never the accent, so choosing
-     an accent swatch leaves a working thread's colour alone. */
-  --oct-in-progress: var(--octant-palette-blue);
+  /* Work under way is drawn in ink: it asks nothing of the person, and its
+     mark moves. Only what waits, what is done and what went wrong have a
+     colour, and an accent swatch leaves all four alone. */
+  --oct-in-progress: var(--octant-text-secondary);
   /* Held until the person acts (an ask, an approval, a reached limit) is the
-     warning role's ink, read from the theme directly. Where it needs a ground,
-     this is the whole of it: a tint of at most 10% and no amber border. */
+     warning role's ember, read from the theme directly. Where it needs a
+     ground, this is the whole of it: a tint of at most 10% and no border. */
   --oct-held-mark: oklch(from var(--octant-warning-text) max(l, 0.6) calc(c * 1.25) h);
   --oct-held-wash: color-mix(in oklab, var(--octant-warning-text) 10%, transparent);
 

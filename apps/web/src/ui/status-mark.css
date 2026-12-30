@@ -1,5 +1,5 @@
-/* The mark of one state: a 16px glyph in its tone's ink. Amber waits on the
-   person, blue is under way, green passed or finished, red failed. */
+/* The mark of one state: a 16px glyph in its tone's ink. Ember waits on the
+   person, ink is under way or at rest, green passed or finished, red failed. */
 .status-mark {
   display: inline-flex;
   flex: none;

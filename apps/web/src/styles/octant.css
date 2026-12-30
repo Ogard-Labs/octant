@@ -25,44 +25,40 @@
     color-mix(in srgb, var(--octant-workspace-base) 10%, white),
     var(--octant-card-surface)
   );
-  --oct-bg: light-dark(#ffffff, #141519);
-  --oct-surface: light-dark(#f5f6f8, #1b1c21);
-  --oct-surface-warm: light-dark(#eceef2, #26272e);
-  --oct-fg: light-dark(#2a2d35, #d8dadf);
-  --oct-muted: light-dark(#4a4f5a, #a8abb4);
-  --oct-meta: light-dark(#646a76, #868a94);
-  --oct-border: light-dark(#dfe1e7, #2a2b32);
+  --oct-bg: light-dark(#fdfcf9, #131417);
+  --oct-surface: light-dark(#f5f4ef, #1a1b1f);
+  --oct-surface-warm: light-dark(#efede6, #24252a);
+  --oct-fg: light-dark(#37352f, #d8d7d3);
+  --oct-muted: light-dark(#55524a, #aaaaae);
+  --oct-meta: light-dark(#6b685f, #8f8f95);
+  --oct-border: light-dark(#e3e0d8, #292a2f);
   --oct-wash-ink: var(--oct-fg);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
      translucent tint would shift as content passes beneath it */
-  --oct-selection: light-dark(#e9ebf0, #2a2b32);
+  --oct-selection: light-dark(#ebe8e0, #292a2f);
 
-  /* Static Mono fallback for actions. The runtime theme owns the accent. */
-  --oct-accent: light-dark(#16181d, #eceef1);
-  --oct-accent-fg: light-dark(#16181d, #eceef1);
-  --oct-accent-on: light-dark(#ffffff, #141519);
-  --oct-accent-hover: light-dark(
-    color-mix(in oklab, var(--oct-accent), black 10%),
-    color-mix(in oklab, var(--oct-accent), white 12%)
-  );
-  --oct-accent-active: light-dark(
-    color-mix(in oklab, var(--oct-accent), black 18%),
-    color-mix(in oklab, var(--oct-accent), white 20%)
-  );
+  /* Ink for actions, the default accent. The runtime theme owns the accent. */
+  --oct-accent: light-dark(#1f1e1b, #f1f0ec);
+  --oct-accent-fg: light-dark(#1c1b18, #f4f3f0);
+  --oct-accent-on: light-dark(#ffffff, #17171a);
+  /* Toward the page, since ink is already at the end of its scale: black over
+     near-black changed nothing under the pointer. */
+  --oct-accent-hover: color-mix(in oklab, var(--oct-accent) 88%, var(--oct-bg));
+  --oct-accent-active: color-mix(in oklab, var(--oct-accent) 80%, var(--oct-bg));
 
   /* ── semantic ──
      The raw hues are the mixing source and are never used directly; each
      theme carries its own foreground, darkened for light and lifted for
      dark until it clears AA on that theme's ground. */
   --oct-success: #1a7f4e;
-  --oct-danger: #b72a2a;
-  --oct-success-fg: light-dark(#16744a, #46c08a);
-  --oct-danger-fg: light-dark(#b72a2a, #ff7a7a);
-  /* Work under way: a running turn, checks still running, a busy device. One
-     fixed blue, so the accent swatch never recolours a state. */
-  --oct-in-progress: light-dark(#1e5fae, #74b0f3);
+  --oct-danger: #b5372f;
+  --oct-success-fg: light-dark(#277247, #8ad3a4);
+  --oct-danger-fg: light-dark(#b5372f, #f08c84);
+  /* Work under way: a running turn, checks still running, a busy device. Ink,
+     because nothing is asked of the person; its mark moves instead. */
+  --oct-in-progress: light-dark(#55524a, #aaaaae);
 
   /* ── pull requests ──
      The host's own colours: open green, queued to merge amber, merged purple,
@@ -422,11 +418,11 @@
      well, so the chart still separates in greyscale or for a viewer who
      cannot tell two hues apart.
 
-     Blue, orange, teal, rose, violet, green: the same values as
+     Blue, gold, teal, rose, violet, green: the same values as
      CHART_SERIES_HUES in @octant/theme, which the export and the agent's
-     preview read. No series is amber, which the warning tone keeps. */
+     preview read. No series is orange or rust, which the warning tone keeps. */
   --oct-series-1: light-dark(#1e5fae, #74b0f3);
-  --oct-series-2: light-dark(#b2511e, #ee8f63);
+  --oct-series-2: light-dark(#8a6d0f, #d9bd54);
   --oct-series-3: light-dark(#0f6f68, #45c8bc);
   --oct-series-4: light-dark(#a8324a, #f4809a);
   --oct-series-5: light-dark(#5b4bb0, #ab98f2);

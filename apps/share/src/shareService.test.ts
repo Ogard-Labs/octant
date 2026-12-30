@@ -2321,7 +2321,7 @@ describe("design frame pages", () => {
     expect(page).toContain("/* url(octant-asset:hero) */");
   });
 
-  test("draws a design's chart series in the app's colours, blue first, and none in amber", () => {
+  test("draws a design's chart series in the app's colours, blue first, and none in the held orange", () => {
     const page = renderDesignFramePage(
       design({
         schemaVersion: 30,
@@ -2333,9 +2333,9 @@ describe("design frame pages", () => {
     );
     // Light, then dark under the scheme query.
     expect(page).toContain("--oct-series-1: #1e5fae;");
-    expect(page).toContain("--oct-series-2: #b2511e;");
+    expect(page).toContain("--oct-series-2: #8a6d0f;");
     expect(page).toContain("--oct-series-1: #74b0f3;");
-    expect(page).toContain("--oct-series-2: #ee8f63;");
+    expect(page).toContain("--oct-series-2: #d9bd54;");
     expect(page).not.toMatch(/--oct-series-\d: (?:#a86400|#e0a23c);/);
   });
 

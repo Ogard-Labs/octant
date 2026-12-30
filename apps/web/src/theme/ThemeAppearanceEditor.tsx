@@ -611,17 +611,15 @@ function runsOnMac(): boolean {
 
 const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>> = {
   light: {
-    ground: decodeThemeHexColor("#f8f9fb"),
-    ink: decodeThemeHexColor("#16181d"),
-    accent: decodeThemeHexColor("#4656e0"),
+    ground: decodeThemeHexColor("#fbf9f5"),
+    ink: decodeThemeHexColor("#1c1b18"),
+    accent: decodeThemeHexColor("#1f1e1b"),
     contrast: "standard",
   },
   dark: {
-    ground: decodeThemeHexColor("#111216"),
-    ink: decodeThemeHexColor("#eceef1"),
-    // Custom uses the accent seed for both `accent` and `accent-text`, so the
-    // dark seed is the lighter indigo, which reads as text at 4.5:1.
-    accent: decodeThemeHexColor("#7d8aff"),
+    ground: decodeThemeHexColor("#101114"),
+    ink: decodeThemeHexColor("#f4f3f0"),
+    accent: decodeThemeHexColor("#f1f0ec"),
     contrast: "standard",
   },
 };

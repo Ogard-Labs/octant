@@ -216,18 +216,6 @@ describe("the visual language", () => {
     );
   });
 
-  it("dims the page behind a frosted float, so its words read over any page in a browser", () => {
-    const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
-    // A clearer fill is only legible because the blur dims the page behind it.
-    const dark = runtime.match(/--octant-float-blur:\s*([^;]*);/)?.[1] ?? "";
-    expect(Number(dark.match(/brightness\(([\d.]+)\)/)?.[1])).toBeLessThan(0.5);
-    const light =
-      runtime.match(/html\[data-octant-theme-mode="light"\]\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(
-      Number(light.match(/--octant-float-blur:[^;]*contrast\(([\d.]+)\)/)?.[1]),
-    ).toBeLessThanOrEqual(0.5);
-  });
-
   it("marks Full access in the danger ink, so a risky state never looks like a safe one", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     expect(system).toMatch(
@@ -287,12 +275,9 @@ describe("the visual language", () => {
     const head = block(cards, ".ask-card__head");
     expect(head).not.toContain("border-bottom");
     expect(head).not.toMatch(/color:|background/);
-    // The kind's glyph is the one colour: the accent, or amber where work waits
-    // for a yes. It has no fill or badge round it.
-    expect(block(cards, ".ask-card__glyph")).toContain("color: var(--octant-accent-text)");
-    expect(cards).toMatch(
-      /\.ask-card__glyph\[data-kind="permission"\] \{\s*color: var\(--oct-held-mark\);/,
-    );
+    // The glyph is the one colour, the ember of everything that waits for the
+    // person. It has no fill or badge round it.
+    expect(block(cards, ".ask-card__glyph")).toContain("color: var(--oct-held-mark)");
     expect(cards.match(/--oct-held-mark/g)).toHaveLength(1);
     expect(cards).not.toMatch(/\.ask-card__(?:badge|glyph)[^{]*\{[^}]*background/);
     expect(cards).not.toMatch(/--oct-warn|--octant-warning/);

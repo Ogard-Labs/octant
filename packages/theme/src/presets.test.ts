@@ -232,10 +232,14 @@ describe("built-in theme preset catalog", () => {
         expect(validateThemePreset(preset).valid).toBe(true);
       }
     }
-    // The system preset carries the colour default accent (blue).
+    // The system preset draws controls in ink; its one colour is the ember of what waits.
     const system = getThemePreset("system")!;
-    const blue = parseHexColor(system.tokens.dark!.accent!);
-    expect(Math.max(blue.r, blue.g, blue.b) - Math.min(blue.r, blue.g, blue.b)).toBeGreaterThan(40);
+    const spread = (hex: string) => {
+      const { r, g, b } = parseHexColor(hex);
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
+    expect(spread(system.tokens.dark!.accent!)).toBeLessThanOrEqual(8);
+    expect(spread(system.tokens.dark!["warning-text"]!)).toBeGreaterThan(40);
     // The OLED presets sit together and switch off sidebar/chrome pixels in dark mode.
     for (const id of oled) {
       const dark = getThemePreset(id)!.tokens.dark!;

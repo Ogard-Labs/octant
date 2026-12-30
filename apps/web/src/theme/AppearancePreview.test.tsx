@@ -23,7 +23,7 @@ describe("AppearancePreview", () => {
       ["workspace-base", "workspace", "sidebar"].map((role) =>
         sample.style.getPropertyValue(`--octant-${role}`),
       );
-    expect(grounds()).toEqual(["#ffffff", "#ffffff", "#f0f1f4"]);
+    expect(grounds()).toEqual(["#fdfcf9", "#fdfcf9", "#f1efe9"]);
     expect(sample).toHaveAttribute("data-octant-depth", "flat");
     expect(sample).toHaveAttribute("data-glass", "off");
     expect(sample.style.colorScheme).toBe("light");
@@ -52,7 +52,7 @@ describe("AppearancePreview", () => {
     }
     expect(preview.queryByRole("slider")).not.toBeInTheDocument();
     rerender(<AppearancePreview draft={{ ...draft, mode: "dark" }} glass="window" mode="dark" />);
-    expect(grounds()).toEqual(["#141519", "#141519", "#0e0f12"]);
+    expect(grounds()).toEqual(["#131417", "#131417", "#0d0e11"]);
     expect(sample).toHaveAttribute("data-glass", "window");
     expect(sample.style.colorScheme).toBe("dark");
     // One density for both grounds, the same the window is painted at.

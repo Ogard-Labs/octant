@@ -283,7 +283,7 @@
   color: var(--oct-muted);
 }
 
-/* A row that waits wears the sidebar's mark for it, in the same amber. */
+/* A row that waits wears the sidebar's mark for it, in the same ember. */
 .command-palette__result-icon[data-tone="held"] {
   color: var(--oct-held-mark);
 }

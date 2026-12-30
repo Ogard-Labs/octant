@@ -186,21 +186,21 @@ describe("ThemeAppearanceEditor", () => {
     await user.click(await screen.findByRole("option", { name: "Custom" }));
     expect(theme.applyPatch).toHaveBeenCalledWith({
       lightPresetId: "custom",
-      customThemeLight: expect.objectContaining({ ground: "#f8f9fb", contrast: "standard" }),
+      customThemeLight: expect.objectContaining({ ground: "#fbf9f5", contrast: "standard" }),
     });
     const custom = { ...draft, lightPresetId: decodeThemePresetId("custom") };
     rerender(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft: custom }} />);
     const field = screen.getByLabelText("Light ink color");
-    fireEvent.change(field, { target: { value: "#f8f9fb" } });
+    fireEvent.change(field, { target: { value: "#fbf9f5" } });
     fireEvent.blur(field);
     expect(screen.getByRole("alert")).toHaveTextContent(/text-strong.*1.00/);
     expect(theme.applyPatch).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Soft" }));
     expect(theme.applyPatch).toHaveBeenLastCalledWith({
-      customThemeLight: expect.objectContaining({ ink: "#16181d", contrast: "soft" }),
+      customThemeLight: expect.objectContaining({ ink: "#1c1b18", contrast: "soft" }),
     });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByLabelText("Light ink color")).toHaveValue("#16181d");
+    expect(screen.getByLabelText("Light ink color")).toHaveValue("#1c1b18");
   });
 
   it("draws each theme as the window its preset paints, and keeps the choice on the keyboard", async () => {
@@ -215,10 +215,10 @@ describe("ThemeAppearanceEditor", () => {
           .getByRole("radio", { name })
           .querySelectorAll<HTMLElement>(".settings-theme-tile__window"),
       ].map((each) => each.style.getPropertyValue("--swatch-page"));
-    expect(painted("Dark")).toEqual(["#141519"]);
-    expect(painted("Light")).toEqual(["#ffffff"]);
+    expect(painted("Dark")).toEqual(["#131417"]);
+    expect(painted("Light")).toEqual(["#fdfcf9"]);
     // System is both, parted.
-    expect(painted("System")).toEqual(["#141519", "#ffffff"]);
+    expect(painted("System")).toEqual(["#131417", "#fdfcf9"]);
     expect(tiles.getByRole("radio", { name: "Dark" })).toBeChecked();
 
     tiles.getByRole("radio", { name: "Dark" }).focus();
@@ -729,7 +729,7 @@ describe("handing the theme to a project outside Octant", () => {
     fireEvent.click(screen.getByRole("button", { name: "Firm" }));
     expect(applyPatch).toHaveBeenCalledWith({
       customThemeDark: expect.objectContaining({
-        accent: "#7d8aff",
+        accent: "#f1f0ec",
         contrast: "firm",
       }),
     });

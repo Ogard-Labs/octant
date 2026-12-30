@@ -279,12 +279,14 @@ decision card paint are independent of this setting.
   pickers, dialogs and sheets (`--octant-float`) from the page's colour. An
   explicit floating override wins in its mode. What sits on a floating surface
   steps up from it (`--octant-float-control`, `-hover`, `-pressed`, `-line`).
-- **Menus are frosted in a browser and opaque on desktop.** In the desktop app
-  `--octant-float-glass` is the opaque theme float, without blur, with or without
-  Glass, so every surface filled with it is solid there. Dialogs and the Settings
-  page stay opaque. A float takes a backdrop filter only through
-  `--octant-float-blur` (`bun run ui:check`). A reduced-transparency or
-  increased-contrast preference puts the opaque `--octant-float` back.
+- **Menus are glass, in the desktop app and in a browser.** `--octant-float-glass`
+  is the float's own colour, 84 % in dark and 86 % in light, over
+  `--octant-float-blur`, which blurs the page past reading and evens its light:
+  dimmed behind dark glass, lifted behind light. Dialogs and the Settings page
+  stay opaque. A float takes a backdrop filter only through `--octant-float-blur`
+  (`bun run ui:check`). A reduced-transparency or increased-contrast preference,
+  and a browser that draws no backdrop filter, put the opaque `--octant-float`
+  back.
 - **Here and pointed-at are two states.** The row being shown is a flat fill, and
   the row under the pointer a lighter wash.
 - Forced colours drops every shadow, so a popup, card or chip takes a 1px

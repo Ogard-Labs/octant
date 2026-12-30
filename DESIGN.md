@@ -75,9 +75,9 @@ These are never traded for looks, in a trial or anywhere else.
 Calm, clean and consistent, with depth from tone, light and texture instead of boxes.
 
 - **Tone first, then a line, then a box.** A step of tone parts two surfaces, and a hairline helps where the tone cannot carry it alone. A box is for what can be acted on or lifted out: a request, a result, a menu. What is read stands straight on the ground. No box stands in a box.
-- **See-through as scenery, solid where it is read.** The window, the sidebar and a background may let light and picture through. Menus, dialogs and the cards that ask are solid.
+- **Glass in front, solid where it is read for long.** The window, the sidebar, the message box, the cards above it and every menu let light and colour through a blur. Their veil is dense enough that the words hold their floor over anything behind them. A dialog and the page itself are solid.
 - **Dither is Octant's texture.** Backgrounds, empty pages, thumbnails, the fill of a chart and the mark of work under way may be drawn in dots or dithered cells, in the theme's own inks. It never runs under text without the veil, never fills a hole in a layout, and holds still under reduced motion.
-- **One warm colour.** Amber says that something waits for the person, and red that it failed. The accent marks what is chosen and the one thing to press. The rest is ink.
+- **One warm colour.** Ember, a warm orange, says that something waits for the person, and red that it failed. Everything else is ink, what is chosen and the one thing to press included, so a colour on the screen always means something. A person who wants another accent picks one (2026-12-30).
 - **One quiet line for each fact.** A tool call, a commit, a check and a setting are lines on one grid: mark, name, fact at the end. More opens on demand.
 - **A callout is the last resort.** Say it first where it belongs: under the field, on the row, or in the pill above the message box. A callout that is still needed says one thing in one sentence, with at most one action, on a neutral ground. It has no tinted fill, no colour rail and no large icon. It leaves when it is dealt with.
 - **Nothing careless.** Look at each changed screen at full size, in dark and in light, and remove an edge that misses the edge beside it, a box round a single line, a count of zero, a state said twice, a name cut where there is room, a gap left by something hidden, two controls for one thing, a control that moves when pointed at, and a decoration with no job.
@@ -90,7 +90,7 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 - **The sidebar** has three views, Activity, Projects and Groups, with the saved Project views in a row over the list, and Working, Snoozed and Settled docked at the foot. A thread's row says its Project and state, its title, then its computer and linked work, and says the state once (2026-12-26 to 2026-12-28).
 - **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23). Environment floats unless it is pinned (2026-12-27).
 - **Starting.** There is one Home, which is read and not written in. New thread is a blank page whose box holds only what the message needs (2026-12-27).
-- **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is amber (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
+- **Answering.** Every card that asks looks the same, stands above the message box and is narrower than it, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
 - **Pages** have one title size, one header order, one toolbar with one Filter button, and lists one centred column (2026-12-23, 2026-12-26). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
 - **The look.** Transparency is one choice, Off, Sidebar or Window, with an opacity (2026-12-07), and a background shows behind every page alike (2026-12-27). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
@@ -180,9 +180,9 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 | Paused            | Stopped before it was finished, with nothing under way                                                              | Neutral     |
 | Failed            | It stopped on an error                                                                                              | Negative    |
 
-- Held is amber, in progress is blue, positive is green, negative is red, and neutral is ink. A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
-- The word takes the tone's colour only for what waits on the person or went wrong, and for Working in the sidebar, so what runs is found at a glance. Elsewhere the glyph carries it. A row under a heading that names the state draws neither (maintainer decision, 2026-12-27).
-- Amber is the held tone and nothing else: never work under way, a changed file, a favourite or room left. No card, notice, chip or border is amber (maintainer decisions, 2026-12-07 and 2026-12-08). The one tinted chip is **Needs you** in a thread's header (maintainer decision, 2026-12-27).
+- Held is ember, positive is green, negative is red, and in progress and neutral are ink. Work under way is told by a mark that moves (maintainer decision, 2026-12-30). A run adds Queued, Starting, Interrupted, Cancelled, Stopped and Skipped, and a worker adds Idle and In review.
+- The word takes the tone's colour only for what waits on the person or went wrong. Elsewhere the glyph carries it. A row under a heading that names the state draws neither (maintainer decision, 2026-12-27).
+- Ember is the held tone and nothing else: never work under way, a changed file or a favourite. A plan that is nearly used up is held, since the person has to choose something else. No card, notice, chip or border is ember (maintainer decisions, 2026-12-07 and 2026-12-08). The one tinted chip is **Needs you** in a thread's header (maintainer decision, 2026-12-27).
 - An empty, waiting or failed page draws its mark in neutral ink, whatever went wrong.
 - Lists that are cut into groups draw them in one order: Needs you, Working, Finished, Waiting, Paused, Settled. An empty group is left out, and its heading says once what its items share.
 
@@ -190,7 +190,7 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 
 **Palette.** Eight hues (`--octant-palette-*`) name Projects, kinds of artifact, providers and kinds of file in Files, always beside a word or a shape (maintainer decision, 2026-12-10). A provider's logo and its usage marks wear its own colour, and an ink logo still has a hue for its usage (maintainer requests, 2026-11-16 and 2026-12-09). Chart colours are in [Canvas visuals](docs/design/canvas-visuals.md).
 
-**Mono and custom themes.** Style is Colour or Mono. Mono makes the accent, links and logos ink and keeps the colours of states and changes. It is a swatch among the accents (maintainer request, 2026-11-29). A custom theme overrides only roles that pass their contrast check, and everything above is computed from the roles, so a theme never writes a derived colour.
+**Mono and custom themes.** Style is Colour or Mono. Colour starts with an ink accent. Mono makes what waits and the logos ink as well, and keeps the colours of what finished, failed and changed. It is a swatch among the accents (maintainer request, 2026-11-29). A custom theme overrides only roles that pass their contrast check, and everything above is computed from the roles, so a theme never writes a derived colour.
 
 **A search hit** has one fixed pair of yellows in light (`--oct-hit`, `--oct-hit-current`), shared by every search.
 
@@ -203,8 +203,8 @@ One **Transparency** choice (Off, Sidebar or Window) and an **Opacity** (maintai
 - **Two colours at one density.** The window paints its two grounds once each, on the shell, and nothing inside paints a further coat (maintainer decision, 2026-12-23). Light lets less through than dark (maintainer decision, 2026-12-29), and the default is dense enough that the apps behind do not read through (maintainer request, 2026-11-15).
 - **The floor is set for the worst desktop:** white behind a dark theme and black behind a light one. Under glass the two quiet inks lift together, as far as the density needs, and stay a step apart (maintainer decision, 2026-12-10).
 - **Text keeps a calm ground.** Where a background runs behind text, one even veil lies over it, edge to edge, with no plate behind the column (maintainer request, 2026-12-07).
-- **Floats are solid in the desktop app,** since its window draws no blur and text would show through (maintainer decision, 2026-12-26). In a browser they may be frosted. Stronger glass is wanted here as soon as the window can draw it (maintainer request, 2026-11-29). A float wears the card's one hairline and no glass rim (maintainer request, 2026-12-09).
-- **Never put text on a fill that only a blur makes readable.** Reduced transparency and increased contrast make every surface opaque. Forced colours draw system colours and a plain edge.
+- **Floats are glass,** in the desktop app and in a browser alike: a veil of the float's own colour over a blur that also evens the light behind it (maintainer decision, 2026-12-30). The desktop window draws the blur over the page and over the system's own glass, measured the same day. A float wears the card's one hairline and no glass rim (maintainer request, 2026-12-09).
+- **The words hold over the worst page.** The veil and the light of the blur are set together, for a white page behind dark glass and a black one behind light glass, and a contract test keeps them there. Where the blur cannot be drawn, the fill is solid. Reduced transparency and increased contrast make every surface opaque. Forced colours draw system colours and a plain edge.
 
 Zen's panes and its always dark theme are in [Workspace: Zen](docs/design/workspace-presentation.md#zen).
 

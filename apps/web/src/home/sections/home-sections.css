@@ -116,8 +116,8 @@
   color: var(--oct-meta);
 }
 
-/* The tones of the shared status table: amber only for what waits on the
-   person, the one blue for work under way. */
+/* The tones of the shared status table: ember only for what waits on the
+   person, ink for work under way. */
 .home-section__row-glyph[data-tone="held"] {
   color: var(--oct-held-mark);
 }
@@ -395,7 +395,7 @@
   text-overflow: ellipsis;
 }
 
-/* A request is a row like the others. The amber mark and the answers at its
+/* A request is a row like the others. The ember mark and the answers at its
    end are what set it apart. */
 .home-section__custom > .pending-request[data-presentation="slot"] {
   min-height: 0;

@@ -65,7 +65,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
    quiet fill and no edge, the word at the meta size. A chip with a glyph
    carries its colour there and keeps the word in the neutral ink, so a chip
    that says Running or Waiting never reads as an alarm; one without a glyph
-   colours the word itself when the state passed or failed. Amber belongs to
+   colours the word itself when the state passed or failed. Ember belongs to
    the mark of a wait on the person, never to a chip.
    The round badge is for a count or a tag; it is not drawn here. */
 .octant-status-chip {

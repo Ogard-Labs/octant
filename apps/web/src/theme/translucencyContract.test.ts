@@ -9,6 +9,7 @@ import { paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { afterAll, describe, expect, it } from "vitest";
 import { PEAK_ALPHA } from "./appBackdropAscii";
+import { throughGlass } from "./glassFilter.test-support";
 import { clearPaintedWindow, coat, paintWindow, type Coat } from "./paintedWindow.test-support";
 import { readingVeil, USUAL_VEIL } from "./readingVeil";
 
@@ -260,35 +261,57 @@ describe("window glass", () => {
     );
   });
 
-  it("lets nothing show through a float in the desktop app, Thread info included, whether Glass is on or off", () => {
-    // The packaged window draws no backdrop filter, so a float a few percent
-    // clear shows the conversation's words through its own. A list of the
-    // surfaces to fill once left Thread info out; the fill they all share is
-    // solid instead. Keyed on the desktop window's mark, not the titlebar
-    // inset's, which drops in macOS full screen.
+  it("draws one glass float in the desktop app and in a browser, Thread info included", () => {
+    // Electron draws a backdrop filter in a transparent window, over the
+    // system's material too, so no rule of the desktop window's own makes a
+    // float solid.
     const css = flatten(read("styles.css"));
-    const desktop =
-      'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])';
-    const rule = css.split(`${desktop} {`)[1]?.split("}")[0] ?? "";
-    expect(rule).toContain("--octant-float-glass: var(--octant-float);");
-    expect(rule).toContain("--octant-float-blur: none;");
-    // Nothing later in the file gives a mode its frost back.
-    expect(css.lastIndexOf("--octant-float-glass:")).toBe(
-      css.indexOf("--octant-float-glass:", css.indexOf(`${desktop} {`)),
-    );
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/--octant-float-(?:glass|blur):/.test(rule[2] ?? "")) continue;
+      expect(rule[1]).not.toMatch(/data-octant-(?:desktop-window|host-vibrancy|native-host)/);
+    }
     const floats = everyRule().filter(({ body }) =>
       body.includes("background: var(--octant-float-glass);"),
     );
-    const shared = floats.find(({ file }) => file === "styles/components.css")?.selector ?? "";
+    const shared = floats.find(({ file }) => file === "styles/components.css");
+    expect(shared?.body).toContain("backdrop-filter: var(--octant-float-blur);");
     for (const surface of [
       ".thread-info__panel",
       '[data-slot="dropdown-menu-content"]',
       '[data-slot="popover-content"]',
-      ".guided-tour__card",
       ".palette",
       ".toast",
     ]) {
-      expect(shared, surface).toContain(surface);
+      expect(shared?.selector ?? "", surface).toContain(surface);
+    }
+  });
+
+  it.each(MODES)("keeps the words on a float readable over any page behind it, in %s", (mode) => {
+    const css = flatten(read("styles.css"));
+    const block =
+      mode === "dark"
+        ? css
+        : (/html\[data-octant-theme-mode="light"\] \{([^}]*)\}/.exec(css)?.[1] ?? "");
+    const share = Number(
+      /--octant-float-glass: color-mix\(in srgb, var\(--octant-float\) (\d+)%, transparent\);/.exec(
+        block,
+      )?.[1],
+    );
+    const blur = /--octant-float-blur: ([^;]+);/.exec(block)?.[1] ?? "";
+    // Blurred past reading: a line of text is about 20px, so it becomes an even tone.
+    expect(Number(/blur\((\d+)px\)/.exec(blur)?.[1])).toBeGreaterThanOrEqual(20);
+    const tokens = mode === "dark" ? DEFAULT_DARK_TOKENS : DEFAULT_LIGHT_TOKENS;
+    const popup = parseHexColor(workspaceSurfaces(tokens, mode).popup);
+    const meta = mode === "dark" ? "text-secondary" : "text-muted";
+    for (const page of [0, 255]) {
+      const grey = throughGlass(blur, page);
+      const ground = blend(popup, share, { r: grey, g: grey, b: grey });
+      for (const ink of ["text-strong", "text-primary", "text-secondary", meta]) {
+        expect(
+          contrast(parseHexColor(tokens[ink]!), ground),
+          `${ink} with ${String(page)} behind`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 

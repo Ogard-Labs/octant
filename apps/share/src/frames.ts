@@ -108,7 +108,7 @@ const THEME_SHARED = [
 ];
 /**
  * A design's chart series, as the app draws them in each mode, so a chart in a
- * design keeps its colours on a link. None is the warning tone's amber.
+ * design keeps its colours on a link. None is the warning tone's orange.
  */
 function chartSeries(scheme: "light" | "dark"): ReadonlyArray<string> {
   return defaultWorkspaceFrameTheme(scheme)

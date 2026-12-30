@@ -25,38 +25,38 @@
   color-scheme: dark;
   color: var(--octant-text-primary);
   background: var(--octant-workspace);
-  --octant-focus-ring: #7d8aff;
-  --octant-focus: #7d8aff;
-  --octant-selection: #2a2b32;
-  --octant-border: #2a2b32;
-  --octant-border-subtle: #2a2b32;
-  --octant-border-strong: #44464f;
-  --octant-app-background: #141519;
-  --octant-workspace: #141519;
-  --octant-workspace-base: #141519;
+  --octant-focus-ring: #f4f3f0;
+  --octant-focus: #f4f3f0;
+  --octant-selection: #292a2f;
+  --octant-border: #292a2f;
+  --octant-border-subtle: #292a2f;
+  --octant-border-strong: #45464d;
+  --octant-app-background: #131417;
+  --octant-workspace: #131417;
+  --octant-workspace-base: #131417;
   --octant-card-surface: color-mix(
     in srgb,
     var(--octant-workspace-base) 60%,
     var(--octant-control)
   );
   --octant-decision-surface: var(--octant-float);
-  --octant-surface: #141519;
-  --octant-surface-canvas: #141519;
-  --octant-chrome: #141519;
-  --octant-sidebar: #0e0f12;
-  --octant-sidebar-opaque: #0e0f12;
+  --octant-surface: #131417;
+  --octant-surface-canvas: #131417;
+  --octant-chrome: #131417;
+  --octant-sidebar: #0d0e11;
+  --octant-sidebar-opaque: #0d0e11;
   --octant-sidebar-translucent: color-mix(in srgb, var(--octant-sidebar) 88.3%, transparent);
-  --octant-sidebar-translucent-subtle: rgb(14 15 18 / 74%);
-  --octant-sidebar-translucent-strong: rgb(14 15 18 / 58%);
+  --octant-sidebar-translucent-subtle: rgb(13 14 17 / 74%);
+  --octant-sidebar-translucent-strong: rgb(13 14 17 / 58%);
   --octant-scrim: #000000;
-  --octant-floating: #212228;
-  --octant-control: #26272e;
-  --octant-surface-muted: #26272e;
-  --octant-control-hover: #2f3038;
-  --octant-surface-hover: #2f3038;
-  --octant-control-pressed: #393b44;
-  --octant-surface-selected: #2a2b32;
-  --octant-surface-raised: #212228;
+  --octant-floating: #1e1f24;
+  --octant-control: #24252a;
+  --octant-surface-muted: #24252a;
+  --octant-control-hover: #2d2e34;
+  --octant-surface-hover: #2d2e34;
+  --octant-control-pressed: #383940;
+  --octant-surface-selected: #292a2f;
+  --octant-surface-raised: #1e1f24;
   --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 86%, #000000);
   /* The terminal gutter and the terminal cells use the same resolved ground. */
   --octant-instrument-well: var(--octant-surface-inset);
@@ -93,11 +93,11 @@
   --octant-ask-meta: var(--octant-text-primary);
   /* Decisions keep the theme's own answer colours, independently of popup
      elevation. */
-  --octant-ask-theme-floating: #212228;
-  --octant-ask-theme-control: #26272e;
-  --octant-ask-theme-control-hover: #2f3038;
-  --octant-ask-theme-control-pressed: #393b44;
-  --octant-ask-theme-border: #2a2b32;
+  --octant-ask-theme-floating: #1e1f24;
+  --octant-ask-theme-control: #24252a;
+  --octant-ask-theme-control-hover: #2d2e34;
+  --octant-ask-theme-control-pressed: #383940;
+  --octant-ask-theme-border: #292a2f;
   --octant-ask-base: color-mix(
     in oklab,
     var(--octant-ask-theme-floating) 96%,
@@ -107,26 +107,26 @@
   --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
   --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
   --octant-ask-line: color-mix(in oklab, var(--octant-ask-base) 88%, var(--octant-text-strong));
-  --octant-text-strong: #eceef1;
-  --octant-text-primary: #d8dadf;
-  --octant-text-secondary: #a8abb4;
-  --octant-text-muted: #868a94;
-  --octant-text-faint: #5b5f69;
+  --octant-text-strong: #f4f3f0;
+  --octant-text-primary: #d8d7d3;
+  --octant-text-secondary: #aaaaae;
+  --octant-text-muted: #8f8f95;
+  --octant-text-faint: #63646a;
   /* The two quiet inks as Glass lifts them, for each level's density
      (`inksOverGlass` in packages/theme). */
-  --octant-text-secondary-glass-subtle: #b0b3bb;
-  --octant-text-secondary-glass-strong: #bdc0c7;
-  --octant-text-muted-glass-subtle: #9498a1;
-  --octant-text-muted-glass-strong: #aaaeb5;
+  --octant-text-secondary-glass-subtle: #afafb2;
+  --octant-text-secondary-glass-strong: #bcbcbd;
+  --octant-text-muted-glass-subtle: #97979b;
+  --octant-text-muted-glass-strong: #acacae;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-primary-foreground: #ffffff;
-  --octant-accent: #5666ee;
-  --octant-accent-foreground: #ffffff;
-  --octant-accent-text: #a9b2ff;
-  --octant-divider-strong: #8b8e99;
-  --octant-destructive: #ff7a7a;
+  --octant-primary-foreground: #17171a;
+  --octant-accent: #f1f0ec;
+  --octant-accent-foreground: #17171a;
+  --octant-accent-text: #f4f3f0;
+  --octant-divider-strong: #8c8c92;
+  --octant-destructive: #f08c84;
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   /* Controls remain flat. The workspace and its raised surfaces share the
      depth setting. Overlays keep their own separation at every depth. */
@@ -156,11 +156,13 @@
      it (maintainer decision, 2026-12-11): a quiet specular top highlight and
      soft grounding drop, cleared under increased contrast and forced colours. */
   --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
-  /* Browser menus soften the page behind them. Desktop glass uses the
-     denser recipe below. Reduced transparency keeps the opaque fill. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 90%, transparent);
-  --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
+    inset 0 1px 0 rgb(255 255 255 / 4%), 0 18px 40px -12px rgb(0 0 0 / 60%),
+    0 2px 8px rgb(0 0 0 / 30%);
+  /* A float is glass: the page behind it is blurred past reading and dimmed, so
+     its colours come through and its words do not. Reduced transparency and
+     increased contrast keep the opaque fill. */
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 84%, transparent);
+  --octant-float-blur: blur(30px) saturate(150%) brightness(0.7);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
   --octant-glass-saturate: 150%;
@@ -171,14 +173,14 @@
   /* The least the thread column is ever given beside the dock. */
   --octant-narrow-primary-min: 360px;
   --octant-context-sidebar-min: 280px;
-  --octant-success-surface: #14291f;
-  --octant-success-text: #46c08a;
-  --octant-warning-surface: #2f2413;
-  --octant-warning-border: #c08a3a;
-  --octant-warning-text: #f2b45a;
-  --octant-danger-text: #ff7a7a;
-  --octant-addition-text: #46c08a;
-  --octant-deletion-text: #ff7a7a;
+  --octant-success-surface: #16261d;
+  --octant-success-text: #8ad3a4;
+  --octant-warning-surface: #35241b;
+  --octant-warning-border: #c07a4a;
+  --octant-warning-text: #f6b58a;
+  --octant-danger-text: #f08c84;
+  --octant-addition-text: #8ad3a4;
+  --octant-deletion-text: #f08c84;
   --octant-palette-red: #d95778;
   --octant-palette-orange: #e09b52;
   --octant-palette-yellow: #d9a441;
@@ -252,52 +254,52 @@
 }
 
 html[data-octant-theme-mode="light"] {
-  --octant-app-background: #ffffff;
-  --octant-chrome: #ffffff;
-  --octant-sidebar: #f0f1f4;
-  --octant-sidebar-opaque: #f0f1f4;
-  --octant-workspace: #ffffff;
-  --octant-workspace-base: #ffffff;
+  --octant-app-background: #fdfcf9;
+  --octant-chrome: #fdfcf9;
+  --octant-sidebar: #f1efe9;
+  --octant-sidebar-opaque: #f1efe9;
+  --octant-workspace: #fdfcf9;
+  --octant-workspace-base: #fdfcf9;
   --octant-card-surface: color-mix(
     in srgb,
     var(--octant-workspace-base) 45%,
     var(--octant-control)
   );
-  --octant-surface: #ffffff;
-  --octant-surface-canvas: #ffffff;
+  --octant-surface: #fdfcf9;
+  --octant-surface-canvas: #fdfcf9;
   --octant-floating: #ffffff;
   --octant-surface-raised: #ffffff;
-  --octant-control: #eceef2;
-  --octant-surface-muted: #eceef2;
-  --octant-control-hover: #e2e4ea;
-  --octant-surface-hover: #e2e4ea;
-  --octant-control-pressed: #d5d8e0;
-  --octant-border: #dfe1e7;
-  --octant-border-subtle: #dfe1e7;
-  --octant-border-strong: #b9bdc7;
-  --octant-divider-strong: #6c717d;
-  --octant-text-strong: #16181d;
-  --octant-text-primary: #2a2d35;
-  --octant-text-secondary: #4a4f5a;
-  --octant-text-muted: #646a76;
-  --octant-text-faint: #9a9faa;
+  --octant-control: #efede6;
+  --octant-surface-muted: #efede6;
+  --octant-control-hover: #e6e3da;
+  --octant-surface-hover: #e6e3da;
+  --octant-control-pressed: #dad6cb;
+  --octant-border: #e3e0d8;
+  --octant-border-subtle: #e3e0d8;
+  --octant-border-strong: #bdb8ac;
+  --octant-divider-strong: #75716a;
+  --octant-text-strong: #1c1b18;
+  --octant-text-primary: #37352f;
+  --octant-text-secondary: #55524a;
+  --octant-text-muted: #6b685f;
+  --octant-text-faint: #a39f95;
   --octant-primary-foreground: #ffffff;
-  --octant-focus-ring: #4656e0;
-  --octant-focus: #4656e0;
-  --octant-selection: #e9ebf0;
-  --octant-surface-selected: #e9ebf0;
-  --octant-accent: #4656e0;
+  --octant-focus-ring: #1c1b18;
+  --octant-focus: #1c1b18;
+  --octant-selection: #ebe8e0;
+  --octant-surface-selected: #ebe8e0;
+  --octant-accent: #1f1e1b;
   --octant-accent-foreground: #ffffff;
-  --octant-accent-text: #3a49cc;
-  --octant-success-surface: #d3ecdf;
-  --octant-success-text: #16744a;
-  --octant-warning-surface: #fcefd6;
-  --octant-warning-border: #96681c;
-  --octant-warning-text: #7a4700;
-  --octant-danger-text: #b72a2a;
-  --octant-destructive: #b72a2a;
-  --octant-addition-text: #16744a;
-  --octant-deletion-text: #b72a2a;
+  --octant-accent-text: #1c1b18;
+  --octant-success-surface: #dcefe2;
+  --octant-success-text: #277247;
+  --octant-warning-surface: #f9e9dc;
+  --octant-warning-border: #a8602f;
+  --octant-warning-text: #a34a18;
+  --octant-danger-text: #b5372f;
+  --octant-destructive: #b5372f;
+  --octant-addition-text: #277247;
+  --octant-deletion-text: #b5372f;
   --octant-palette-red: #a8102f;
   --octant-palette-orange: #9d5a12;
   --octant-palette-yellow: #8a6218;
@@ -313,10 +315,10 @@ html[data-octant-theme-mode="light"] {
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
-  --octant-ask-theme-control: #eceef2;
-  --octant-ask-theme-control-hover: #e2e4ea;
-  --octant-ask-theme-control-pressed: #d5d8e0;
-  --octant-ask-theme-border: #dfe1e7;
+  --octant-ask-theme-control: #efede6;
+  --octant-ask-theme-control-hover: #e6e3da;
+  --octant-ask-theme-control-pressed: #dad6cb;
+  --octant-ask-theme-border: #e3e0d8;
   --octant-ask-meta: var(--octant-text-muted);
   --octant-ask-control: var(--octant-ask-theme-control);
   --octant-ask-hover: var(--octant-ask-theme-control-hover);
@@ -329,32 +331,20 @@ html[data-octant-theme-mode="light"] {
   /* A light menu keeps a fuller fill, and the blur draws what is behind it
      toward a pale grey first (lower contrast, then brighter): a black page
      behind a white menu cannot be dimmed out of the way. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 94%, transparent);
-  --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 86%, transparent);
+  --octant-float-blur: blur(30px) saturate(160%) contrast(0.5) brightness(1.5);
   /* The theme's own control colour, so the tray keeps the hue of the surfaces
      round it: a wash of near-black ink on a white page is a plain grey. */
   --octant-well: color-mix(in srgb, var(--octant-control) 65%, transparent);
-  --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
-  --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
-  --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
+  --octant-shadow-overlay: 0 0 0 1px rgb(45 36 20 / 10%), 0 12px 32px -12px rgb(70 50 20 / 28%);
+  --octant-shadow-pop: 0 16px 40px -14px rgb(70 50 20 / 28%);
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(70 50 20 / 32%);
   --octant-shadow-card-float:
-    inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 16px 36px -14px rgb(70 50 20 / 24%),
+    0 1px 3px rgb(70 50 20 / 8%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
-}
-
-/* A float is solid in the desktop app, whether Glass is on or off. The packaged
-   window is transparent and its renderer does not draw a backdrop filter there,
-   so nothing blurs what is behind a menu: at 96% a thread's heading still read
-   through Thread info and a notice, and an SVG backdrop frost let about a third
-   of the text through as well (packaged app on macOS 27, 2026-11-29). The rule
-   keys on the desktop window's own mark, not the titlebar inset's, which drops in
-   macOS full screen. A browser keeps the frosted float, which works over its
-   opaque page. Declared after the dark and light blocks so it wins in both. */
-html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"]) {
-  --octant-float-glass: var(--octant-float);
-  --octant-float-blur: none;
 }
 
 html[data-octant-increased-contrast="true"] {

@@ -18,10 +18,14 @@ import type { MobileIconName } from "./symbols";
  * purple; the desktop reads the same states from one table.
  */
 
-/** Each theme role the table names, as the phone's colour of that role. */
+/**
+ * Each theme role the table names, as the phone's colour for that state. Work
+ * under way keeps the phone's blue: its spinner is the system's own, and the
+ * colour is what tells it from the row's other marks.
+ */
 const ROLE_COLOR: Readonly<Record<StatusToneRole, keyof ThemeColors>> = {
   "warning-text": "warning",
-  "palette-blue": "paletteBlue",
+  "text-secondary": "paletteBlue",
   "success-text": "success",
   "danger-text": "danger",
   // The meta ink, which the phone holds at 4.5:1 on its own cards.

@@ -7,9 +7,8 @@ import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-statu
 
 /**
  * One table of how a state looks and reads, for every client. Each surface
- * used to pick its own colour, glyph and word, so the same thread read amber
- * in one place and blue in another, and "checks running" was amber on Home
- * while it was blue in the sidebar. Pure data: a client maps the tone to its
+ * used to pick its own colour, glyph and word, so the same thread read one
+ * way in a list and another on Home. Pure data: a client maps the tone to its
  * own ink through `STATUS_TONE_ROLE` and the glyph name to its own icon.
  *
  * The groups a list of threads is cut into and the states of a run are in
@@ -19,8 +18,8 @@ import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-statu
 
 /**
  * - `held`: waits until the person acts (an ask, an approval, a question, a
- *   reached limit). The only amber.
- * - `progress`: work under way. One fixed blue.
+ *   reached limit). The only ember.
+ * - `progress`: work under way. Ink, and a mark that moves: nothing is asked.
  * - `positive`: open, passed, approved, added, ready or done.
  * - `negative`: closed, failed, changes requested, removed, cannot run.
  * - `neutral`: everything else, including a wait on something that is not
@@ -32,14 +31,14 @@ export type StatusTone = (typeof STATUS_TONES)[number];
 /** The theme role whose ink a tone is drawn in. */
 export type StatusToneRole =
   | "warning-text"
-  | "palette-blue"
+  | "text-secondary"
   | "success-text"
   | "danger-text"
   | "text-muted";
 
 export const STATUS_TONE_ROLE: Readonly<Record<StatusTone, StatusToneRole>> = {
   held: "warning-text",
-  progress: "palette-blue",
+  progress: "text-secondary",
   positive: "success-text",
   negative: "danger-text",
   neutral: "text-muted",
