@@ -30,3 +30,51 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The same review sits in the narrower space of the thread's proposal card. */
+.ask-card__body .environment-move__review {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-line-reading);
+}
+
+.ask-card__body .environment-move__review :is([role="combobox"], textarea) {
+  width: 100%;
+  min-width: 0;
+}
+
+.ask-card__body .environment-move__review .connections-map__plan-row {
+  min-width: 0;
+  padding-inline: 0;
+}
+
+.ask-card__body .connections-map__plan-row [role="combobox"] {
+  height: auto;
+  min-height: var(--oct-control-height);
+}
+
+.ask-card__body .connections-map__plan-row [role="combobox"] > span:first-child {
+  white-space: normal;
+  text-align: start;
+}
+
+.ask-card__body .environment-move__actions {
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.move-thread__files > summary {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.move-thread__files[open] > summary {
+  margin-block-end: var(--oct-space-2);
+}
+
+.move-thread__files .move-thread__list {
+  margin-block: var(--oct-space-1) var(--oct-space-2);
+}

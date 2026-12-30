@@ -256,8 +256,8 @@ move grant. When asked to continue there, the agent may also set
 one. A changed grant withdraws a named suggestion.
 
 The local window shows the reason above the composer. **Keep here** dismisses
-only that suggestion. **Review move** opens Environment for the active
-thread, with its folder row open at the move's controls. A named suggestion
+only that suggestion. **Review move** opens the move card in place above
+the active thread's composer. A named suggestion
 opens the [same review as a direct request](hub-and-spokes.md#moving-a-personal-conversation)
 for that computer. Otherwise the person chooses a destination. The person
 reviews the current content once the thread is idle. The agent supplies no

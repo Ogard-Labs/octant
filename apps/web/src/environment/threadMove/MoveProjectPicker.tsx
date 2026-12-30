@@ -7,10 +7,12 @@ import { OctantSelectField } from "../../ui/base/OctantSelect";
 
 export function MoveProjectPicker({
   result,
+  selected,
   disabled,
   onChoose,
 }: {
   readonly result: Extract<PersonalMoveResult, { status: "projects" | "scratch" }>;
+  readonly selected?: string;
   readonly disabled: boolean;
   readonly onChoose: (choice: MoveProjectChoice) => void;
 }) {
@@ -26,10 +28,10 @@ export function MoveProjectPicker({
   const { projects, name } = result;
   return (
     <>
-      <span>Choose a Project on {name}.</span>
+      {!selected && <span>Choose a Project on {name}.</span>}
       <OctantSelectField
         aria-label={"Project on " + name}
-        value=""
+        value={selected ?? ""}
         disabled={disabled}
         placeholder="Choose a Project"
         options={projects.map(({ projectId, name }) => {

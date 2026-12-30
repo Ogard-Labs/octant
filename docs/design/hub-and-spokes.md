@@ -73,10 +73,13 @@ again. A computer the person also paired directly stays.
   for moves alone allows neither browsing threads nor starting agents.
   The desktop destination picker can pair another personal computer using
   the same code and confirmation as Settings. Closing before approval drops
-  only the staged pairing. Pairing returns to the computer list and grants
-  no move access. Review that permission separately in the picker. Saving
-  a link refreshes the picker and never moves a conversation by itself. The
-  general worker grant provides no memory, credential or forge sharing.
+  only the staged pairing. Pairing grants no move access. In the inline
+  review, **Link and move** asks both computers to save the directional
+  permission, then opens the transfer preview for that same computer. Default
+  new links to moves alone. Show the scope of any additional access. Preserve
+  reverse grants and require Settings for restricted Project lists. Saving a
+  link never transfers the thread. The general worker grant provides no
+  memory, credential or forge sharing.
 - **Send checkpoints** defaults off. Only a local window can choose a
   destination, one at a time. Require permission to send moves and incoming
   access for that computer to probe and report a continuation.
@@ -1143,17 +1146,22 @@ computer does not answer this yet."`.
 
 ### Moving a personal conversation
 
-The active local thread offers **Move to another computer…**
-in its header menu. This opens the thread's Environment with its folder row
-open and hands the move's controls the keyboard. The picker lists the person's
-computers with an explicit direct
-send grant. The private listener verifies the signed, addressed request at
+On desktop, **Move to another computer…** in the active local thread's
+header menu and **Move thread to another computer…** in the command palette
+open one review card above the composer. Repeating the command keeps the
+review open. Environment retains the manual controls and recovery actions.
+Show the computer, applicable Project choices, permissions and model together
+in the review. Let the person expand file details and select new files.
+Changing the Project or file selection requires a fresh preview. **Not now**
+closes the review and keeps the draft. A link already approved stays in place.
+
+The picker includes computers with a direct send grant and distinguishes
+paired computers available for link review. The private listener verifies
+the signed, addressed request at
 `POST /api/hub/peer/threads/move` (the path keeps its earlier name so versions
-interoperate) and a separate receive grant. A visitor link, read permission or agent grant cannot substitute for either
-grant. A peer without support or permission receives no conversation.
-For a local thread in front, **Move thread to another computer…** in the
-command palette does the same. Asked for again, the row stays open. Picking
-this command cannot confirm a move.
+interoperate) and a separate receive grant. A visitor link, read permission
+or agent grant cannot substitute for either grant. A peer without support
+or permission receives no conversation.
 
 The sender resolves the [thread ID](journal-and-replay.md#thread-snapshots)
 once and checks the current binding before reviewing or sending. A missing
@@ -1161,7 +1169,8 @@ or ambiguous source, a Tools off restriction or a missing handler for the
 binding stops the move. A saved receipt cannot change which resources move.
 
 **Ask in the thread.** In the active local thread, a direct request such as
-`Please continue on @"Office Mac"` or
+`Please continue on @"Office Mac"`,
+`Can you move this thread and work to @Office-Mac and continue there?` or
 `Hi need to reboot this mac, please move this thread to @"Office Mac" and continue`
 opens the same review. A phone that can [move the thread](#moving-from-a-phone)
 opens its move sheet. The composer handles these requests before sending,
@@ -1172,8 +1181,9 @@ the person reviews, corrects a name or waits for work to finish.
 After `move this thread to @` or `continue on @`, offer computers from the
 thread's move picker. Check the current grant again on submission. Match one
 complete name ignoring case, quote names with spaces and distinguish duplicate
-names in the picker. An existing computer mention with a Project must match
-that Project. A missing or ambiguous destination needs the person's attention.
+names in the picker, even if only one has a grant. An existing computer
+mention with a Project must match that Project. A missing or ambiguous
+destination needs the person's attention.
 Never choose a near match. Other prompts, including ordinary
 [helper mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt),
 keep their usual meaning.

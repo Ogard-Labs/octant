@@ -22,6 +22,19 @@ describe("asking to move the current thread", () => {
       true,
     ],
     ['Please continue on @"Studio Mac"', "Studio Mac", true],
+    ["can you move this thread and work to @Office-MBP and continue there?", "Office-MBP", true],
+    [
+      'Could you please move this conversation and its changes over to @"Studio Mac", then resume there?',
+      "Studio Mac",
+      true,
+    ],
+    ["Please transfer the thread with my work to @Devbox", "Devbox", false],
+    [
+      "Move this thread and the uncommitted changes to @Devbox and keep working there.",
+      "Devbox",
+      true,
+    ],
+    ["Can you keep working on @Devbox?", "Devbox", true],
     ["  Continue on @devbox.  ", "devbox", true],
     ["Can you resume this conversation on @“Studio Mac”?", "Studio Mac", true],
     ["Please move this thread to @Devbox", "Devbox", false],
@@ -38,6 +51,11 @@ describe("asking to move the current thread", () => {
     "Explain how to move this thread to @devbox",
     'Write "Please continue on @devbox"',
     "Build this on @devbox",
+    "Can you move this thread and work on the tests to @devbox?",
+    "Move this thread and delete the changes to @devbox",
+    "Can you move this thread and work to @devbox and continue there with a deployment?",
+    "Move this thread and work to @devbox or @studio",
+    "Do not move this thread and work to @devbox",
     "Continue on @src/index.ts",
     "Continue on @model(personal/agent)",
     "Continue on @provider(work)",
@@ -87,6 +105,11 @@ describe("asking to move the current thread", () => {
   });
 
   it("offers only move targets at the destination and inserts one quoted name", () => {
+    const request = "can you move this thread and work to @Stu";
+    expect(
+      threadMoveChoices(computers, request, { start: request.indexOf("@"), query: "Stu" })?.[0]
+        ?.memberId,
+    ).toBe(first);
     const draft = "Please continue on @Stu";
     const choices = threadMoveChoices(computers, draft, {
       start: draft.indexOf("@"),
