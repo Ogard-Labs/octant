@@ -3,6 +3,7 @@ import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { HarnessApprovalLostPanel, HarnessApprovalPanel } from "./HarnessApprovalPanel";
+import type { ThreadRestartOwner } from "./ThreadHarnessCards";
 import { leadApproval, resumeAfterRestart } from "./ThreadHarnessRecovery";
 import "./native-harness.css";
 
@@ -12,6 +13,8 @@ export interface ThreadHarnessApprovalProps {
   /** The thread's session as `ThreadHarnessSession` last read it. */
   readonly view: NativeHarnessSessionView | null | undefined;
   readonly reload: () => Promise<unknown>;
+  /** The workflow run that goes on with a turn a restart cut off, in place of Resume. */
+  readonly restartOwner?: ThreadRestartOwner | undefined;
 }
 
 /**
@@ -71,11 +74,26 @@ export function ThreadHarnessApproval(props: ThreadHarnessApprovalProps) {
   if (view === null || view === undefined || approval === undefined) return null;
   // An approval the journal still holds as pending after a restart has no turn
   // waiting on it any more: nothing can run for it, so the card offers no way
-  // to approve it, only the Resume that settles it.
+  // to approve it, only the Resume that settles it, or the way to the workflow
+  // run the turn belongs to.
   if (view.session.status === "recovery-required") {
+    const owner = props.restartOwner;
+    if (owner?.status === "owned") {
+      return (
+        <HarnessApprovalLostPanel approval={approval} continuedFromRun>
+          <AskAnswer onClick={owner.onOpenRun} tone="proceed">
+            Open run
+          </AskAnswer>
+        </HarnessApprovalLostPanel>
+      );
+    }
     return (
       <HarnessApprovalLostPanel approval={approval} error={notice}>
-        <AskAnswer disabled={busy} onClick={() => void resume()} tone="proceed">
+        <AskAnswer
+          disabled={busy || owner !== undefined}
+          onClick={() => void resume()}
+          tone="proceed"
+        >
           {busy ? "Resuming…" : "Resume"}
         </AskAnswer>
       </HarnessApprovalLostPanel>

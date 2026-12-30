@@ -253,7 +253,7 @@ import {
 } from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
-import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
+import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
 import { attachmentOpenKind } from "../composer/attachmentOpenKind";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
@@ -3933,6 +3933,14 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
       : undefined;
   const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
+  useThreadRestartOwner(
+    turnOwner.status === "loading"
+      ? { status: "pending" }
+      : openOwnedRun === undefined
+        ? undefined
+        : { status: "owned", onOpenRun: openOwnedRun },
+    turnOwner.status === "owned" ? `owned:${turnOwner.runId}` : turnOwner.status,
+  );
   const usageLimitNotice =
     stoppedTurn === undefined || currentStop === undefined
       ? undefined
@@ -3967,8 +3975,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       : {}),
                   }),
         });
+  // An approval the restart left behind says the same on its own card.
   const workflowCutOffNotice =
-    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+    cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
 

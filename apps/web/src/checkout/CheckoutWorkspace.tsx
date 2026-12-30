@@ -282,7 +282,7 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
-import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
+import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
@@ -1453,6 +1453,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
       : undefined;
   const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
+  useThreadRestartOwner(
+    turnOwner.status === "loading"
+      ? { status: "pending" }
+      : openOwnedRun === undefined
+        ? undefined
+        : { status: "owned", onOpenRun: openOwnedRun },
+    turnOwner.status === "owned" ? `owned:${turnOwner.runId}` : turnOwner.status,
+  );
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
@@ -1712,8 +1720,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     onSnoozeAtReset: snoozeAtUsageReset,
                   }),
         });
+  // An approval the restart left behind says the same on its own card.
   const workflowCutOffNotice =
-    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+    cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
   // The host owns follow-ups while a turn or queue is active, and refuses a

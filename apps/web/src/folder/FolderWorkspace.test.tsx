@@ -35,6 +35,8 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
+import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
+import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
@@ -5061,7 +5063,7 @@ describe("FolderWorkspace", () => {
           message: "Octant restarted while this turn was running, so it did not finish.",
         },
       });
-    function renderOwned(
+    function ownedThread(
       turn: ReturnType<typeof folderTurn>,
       access: WorkflowRunsAccess | undefined,
     ) {
@@ -5086,14 +5088,13 @@ describe("FolderWorkspace", () => {
           }
         />
       );
-      render(
-        access === undefined ? (
-          thread
-        ) : (
-          <WorkflowRunsContext.Provider value={access}>{thread}</WorkflowRunsContext.Provider>
-        ),
+      return access === undefined ? (
+        thread
+      ) : (
+        <WorkflowRunsContext.Provider value={access}>{thread}</WorkflowRunsContext.Provider>
       );
     }
+    const renderOwned = (...given: Parameters<typeof ownedThread>) => render(ownedThread(...given));
     const access = (read: Awaited<ReturnType<WorkflowRunsAccess["readTurnOwner"]>>) => ({
       readTurnOwner: vi.fn(async () => read),
       answerQuestion: vi.fn(),
@@ -5134,6 +5135,34 @@ describe("FolderWorkspace", () => {
       ).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Open run" }));
       expect(runs.openRun).toHaveBeenCalledOnce();
+    });
+
+    it("a cut-off workflow turn of Octant's own agent offers open run and no Resume", async () => {
+      const client = {
+        session: vi.fn(async () => ({
+          session: {
+            id: "00000000-0000-4000-8000-000000000010",
+            threadId,
+            status: "recovery-required",
+            version: 4,
+          },
+          approvals: [],
+          questions: [],
+          routes: [],
+          turns: [],
+        })),
+      };
+      render(
+        <ThreadHarnessSession client={client as never} threadId={String(threadId)}>
+          <ComposerSubagentsContext value={<ThreadHarnessNotes />}>
+            {ownedThread(cutOff(), access(owned))}
+          </ComposerSubagentsContext>
+        </ThreadHarnessSession>,
+      );
+      expect(await screen.findByRole("button", { name: "Open run" })).toBeVisible();
+      await waitFor(() => expect(client.session).toHaveBeenCalled());
+      expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
+      expect(screen.queryByText("+1")).not.toBeInTheDocument();
     });
 
     it("a stopped turn no run owns keeps resume now", async () => {

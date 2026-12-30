@@ -20639,6 +20639,28 @@ const runningResult = (turn: CodeOperationId) => ({
 });
 
 describe("settling one operation a restart cut off", () => {
+  it("sends the person to the workflow run that owns the turn, not to a new message", async () => {
+    const launched = operationId(81);
+    const unlaunched = operationId(82);
+    const fixture = runtimeFixture({ operationOwnership: () => "owned" });
+    try {
+      journalTurn(fixture, launched, [turnStarted(fixture), runningResult(launched)]);
+      journalTurn(fixture, unlaunched, [turnStarted(fixture)]);
+      for (const id of [launched, unlaunched])
+        await fixture.runtime.settleCutOffOperation?.(String(threadId), String(id));
+
+      const owned = expect.stringMatching(/Continue it from its workflow run\.$/);
+      expect(journaledEvents(fixture, launched).at(-1)).toMatchObject({
+        failure: { cause: "restart", message: owned },
+      });
+      expect(journaledEvents(fixture, unlaunched).at(-1)).toMatchObject({
+        result: { failure: { message: owned } },
+      });
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("settling one cut-off operation leaves another operation on the thread and its open question unchanged", async () => {
     const fixture = runtimeFixture({});
     try {

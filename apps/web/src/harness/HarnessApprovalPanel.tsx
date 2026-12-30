@@ -209,6 +209,8 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
 export function HarnessApprovalLostPanel(props: {
   readonly approval: NativeHarnessApproval;
   readonly error?: string | undefined;
+  /** The turn belongs to a workflow run, which continues it. */
+  readonly continuedFromRun?: true;
   readonly children: ReactNode;
 }) {
   const { approval } = props;
@@ -222,7 +224,11 @@ export function HarnessApprovalLostPanel(props: {
           text={nativeHarnessApprovalCall(approval)}
         />
       }
-      detail="Octant restarted while this was waiting, so it did not run. Resume to continue; the agent asks again if it still needs it."
+      detail={
+        props.continuedFromRun === true
+          ? "Octant restarted while this was waiting, so it did not run. Continue the turn from its workflow run; the agent asks again if it still needs it."
+          : "Octant restarted while this was waiting, so it did not run. Resume to continue; the agent asks again if it still needs it."
+      }
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"
       label="Approval was waiting at restart"

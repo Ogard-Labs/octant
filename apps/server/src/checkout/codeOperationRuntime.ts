@@ -8791,6 +8791,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       (last.failure?.usageLimit !== undefined || turn.asks.length > 0)
     )
       return { status: "ended" };
+    const ownedElsewhere = this.#ownedElsewhere(threadId, operationId);
     if (!turn.launched) {
       // Never sent to its provider. A person's Stop that came first keeps
       // reading as theirs: the end is the one a stopped start records.
@@ -8807,7 +8808,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   kind: "provider-turn-state",
                   operationId,
                   state: "failed",
-                  failure: RESTART_UNLAUNCHED_FAILURE,
+                  failure: ownedElsewhere
+                    ? WORKFLOW_RESTART_UNLAUNCHED_FAILURE
+                    : RESTART_UNLAUNCHED_FAILURE,
                 },
           },
           journaledAs: "host",
@@ -8829,7 +8832,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const settled =
       options.agentGone === true
         ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
-        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+        : this.#interruptOwner(
+            threadId,
+            owner,
+            ownedElsewhere ? WORKFLOW_RESTART_FAILURE : RESTART_FAILURE,
+          );
     return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
@@ -11859,6 +11866,19 @@ const RESTART_FAILURE = {
   // A workflow reads a cut-off only from this cause, so no other interruption
   // of its turn reads as one.
   cause: "restart",
+} as const;
+
+/** The same two ends for a workflow step's turn, which its run goes on with, not a new message. */
+const WORKFLOW_RESTART_UNLAUNCHED_FAILURE = {
+  ...RESTART_UNLAUNCHED_FAILURE,
+  message:
+    "Octant restarted before this turn reached its provider, so its message was never sent. Continue it from its workflow run.",
+} as const;
+
+const WORKFLOW_RESTART_FAILURE = {
+  ...RESTART_FAILURE,
+  message:
+    "Octant restarted while this turn was running, so it did not finish. Continue it from its workflow run.",
 } as const;
 
 /**
