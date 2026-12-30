@@ -50,6 +50,7 @@ import {
 import {
   readsAsCoordinator,
   validateCoordinatorAfter,
+  type CoordinatorAfterWorkerFact,
   validateCoordinatorProposalConfig,
 } from "@octant/domain";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
@@ -604,9 +605,12 @@ export class CodePlannerService {
         message:
           "This proposal is already creating its thread. Inspect the submitted thread and wait for its current state; no replacement was started.",
       };
+    // A stale view can ask to decline a proposal whose worker the host
+    // already made. Both repairs run first, so the answer follows the worker.
     if (
       projected !== undefined &&
-      this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion)
+      (this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion) ||
+        this.#recoverStartedQueuedProposal(projected.proposal, projected.proposalVersion))
     )
       projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
     const decision = decideCodePlannerProposalResolution({
@@ -712,15 +716,7 @@ export class CodePlannerService {
     let dependencyBaseBranch: string | undefined;
     const resolvedAfterThreadIds: ThreadId[] = [];
     if (proposedAfter !== undefined && proposedAfter.length > 0) {
-      const ownWorkers = new Map<
-        string,
-        {
-          readonly id: string;
-          readonly lifecycle: string;
-          readonly settled: boolean;
-          readonly branchIntent?: string;
-        }
-      >();
+      const ownWorkers = new Map<string, CoordinatorAfterWorkerFact>();
       const effectiveAfterIds: string[] = [];
       for (const rawDepId of proposedAfter) {
         let depId = rawDepId;
@@ -728,9 +724,28 @@ export class CodePlannerService {
         if (dep === undefined) {
           // Sibling proposal confirmed earlier in the batch resolves to its created thread.
           const siblingProposal = this.#readProposalByIdSafe(rawDepId);
+          const sameCoordinator =
+            siblingProposal !== undefined &&
+            String(siblingProposal.plannerThreadId) === String(decision.proposal.plannerThreadId) &&
+            String(siblingProposal.projectId) === String(decision.proposal.projectId);
           if (siblingProposal?.status === "confirmed") {
             depId = String(siblingProposal.createdThreadId);
             dep = this.#persistence.readThreadWithCheckout(siblingProposal.createdThreadId);
+          } else if (
+            sameCoordinator &&
+            (siblingProposal.status === "pending" || siblingProposal.status === "queued")
+          ) {
+            // Earlier work that has no worker yet. It reads as unfinished,
+            // not as a name nobody knows.
+            ownWorkers.set(rawDepId, { id: rawDepId, lifecycle: "active", settled: false });
+          } else if (sameCoordinator && siblingProposal.status === "declined") {
+            ownWorkers.set(rawDepId, {
+              id: rawDepId,
+              lifecycle: "archived",
+              settled: false,
+              ended: "declined",
+              title: siblingProposal.title,
+            });
           }
         }
         effectiveAfterIds.push(depId);

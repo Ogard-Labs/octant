@@ -4450,7 +4450,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       },
       // The host moves a worker whose first request failed before any work as
       // the host, like the usage-limit hand-off, never as the person.
-      moveWorkerToModel: async (worker, model, choice, approvedBy) => {
+      moveWorkerToModel: async (worker, model, choice, approvedBy, back) => {
         if (!(checkoutThreadService instanceof CheckoutThreadService)) return "refused";
         const moved = await checkoutThreadService.execute(
           ROUTINE_HOST_SCOPE_ID,
@@ -4460,6 +4460,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             expectedVersion: worker.version,
             providerInstanceId: model.providerInstanceId,
             modelId: model.modelId,
+            // A worker that goes back takes the options it had there.
+            ...(back?.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: back.modelOptionValues }),
           },
           undefined,
           {
@@ -4467,6 +4471,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             // the host's own.
             actor: approvedBy ?? { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
             coordinatorChoice: choice,
+            ...(back === undefined ? {} : { returnsToPreviousModel: true as const }),
           },
         );
         return moved.kind === "thread-updated" ? "moved" : "refused";

@@ -652,22 +652,19 @@ export function redactCoordinatorGraphForViewer(
       ...(waitingReason === undefined ? {} : { waitingReason }),
     };
   });
-  const automaticRecords = snapshot.automaticRecords.map((record) =>
-    canViewProject(record.destinationProjectId) &&
-    !restrictedWorkerIds.has(String(record.workerThreadId))
-      ? record
-      : {
-          ...record,
-          title: "Restricted assignment",
-          destinationProjectName: "Restricted destination",
-          restricted: true as const,
-          selectionReason: undefined,
-          branchBase: undefined,
-          checkoutKind: undefined,
-        },
+  // A start record names the worker's model, provider, role and access
+  // level, and a replacement offer names its title and both models. Neither
+  // has a redacted form that says nothing, so both are left out whole for a
+  // worker the viewer cannot reach. Its node stays, redacted, and keeps the
+  // shape of the graph.
+  const automaticRecords = snapshot.automaticRecords.filter(
+    (record) =>
+      canViewProject(record.destinationProjectId) &&
+      !restrictedWorkerIds.has(String(record.workerThreadId)),
   );
-  const fallbackReviews = snapshot.fallbackReviews.filter((review) =>
-    canViewProject(review.projectId),
+  const fallbackReviews = snapshot.fallbackReviews.filter(
+    (review) =>
+      canViewProject(review.projectId) && !restrictedWorkerIds.has(String(review.workerThreadId)),
   );
   const homeVisible = canViewProject(snapshot.projectId);
   const doneWhen = !homeVisible

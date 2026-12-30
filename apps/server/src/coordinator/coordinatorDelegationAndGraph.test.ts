@@ -262,7 +262,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
       .readView(WINDOW_ID, PROJECT_ID)
       .proposals.find((entry) => String(entry.proposal.id) === String(editProposal.proposal.id));
     expect(initialEditEntry).toBeDefined();
-    if (initialEditEntry === undefined) return;
+    if (initialEditEntry === undefined) throw new Error("initialEditEntry is missing");
 
     // 1. Plan, the read-only level, on an editing task is refused before saving.
     const badPlan = decodeCodePlannerProposalOutcome(
@@ -317,7 +317,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
       (entry) => String(entry.proposal.id) === String(editProposal.proposal.id),
     );
     expect(editEntry).toBeDefined();
-    if (editEntry === undefined) return;
+    if (editEntry === undefined) throw new Error("editEntry is missing");
 
     const held = await service.resolveProposal(WINDOW_ID, {
       kind: "hold-planner-work-proposal",
@@ -332,7 +332,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
       (entry) => String(entry.proposal.id) === String(editProposal.proposal.id),
     );
     expect(heldEntry?.proposal.held?.reason).toBe("Checking estimates");
-    if (heldEntry === undefined) return;
+    if (heldEntry === undefined) throw new Error("heldEntry is missing");
 
     const confirmWhileHeld = await service.resolveProposal(WINDOW_ID, {
       kind: "confirm-planner-work-proposal",
@@ -357,7 +357,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
       .readView(WINDOW_ID, PROJECT_ID)
       .proposals.find((entry) => String(entry.proposal.id) === String(editProposal.proposal.id));
     expect(resumedEntry?.proposal.held).toBeUndefined();
-    if (resumedEntry === undefined) return;
+    if (resumedEntry === undefined) throw new Error("resumedEntry is missing");
 
     const confirmed = await service.resolveProposal(WINDOW_ID, {
       kind: "confirm-planner-work-proposal",
@@ -381,7 +381,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     const reviewEntry = service
       .readView(WINDOW_ID, PROJECT_ID)
       .proposals.find((entry) => String(entry.proposal.id) === String(reviewProposal.proposal.id));
-    if (reviewEntry === undefined) return;
+    if (reviewEntry === undefined) throw new Error("reviewEntry is missing");
     const queued = await service.resolveProposal(WINDOW_ID, {
       kind: "queue-planner-work-proposal",
       proposalId: reviewProposal.proposal.id,
@@ -469,7 +469,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     const harness = makeQueuedPlannerHarness();
     const proposalId = await harness.queueOne();
     const queued = harness.entryOf(proposalId);
-    if (queued === undefined) return;
+    if (queued === undefined) throw new Error("queued is missing");
 
     const declined = decodeCodePlannerProposalOutcome(
       await harness.service.resolveProposal(WINDOW_ID, {
@@ -490,7 +490,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     const harness = makeQueuedPlannerHarness({ cancelRefused: true });
     const proposalId = await harness.queueOne();
     const queued = harness.entryOf(proposalId);
-    if (queued === undefined) return;
+    if (queued === undefined) throw new Error("queued is missing");
 
     const refused = decodeCodePlannerProposalOutcome(
       await harness.service.resolveProposal(WINDOW_ID, {
@@ -518,7 +518,7 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
     // A second report changes nothing, and it can no longer be declined.
     harness.service.markQueuedProposalStarted(proposalId, workerId);
     const entry = harness.entryOf(proposalId);
-    if (entry === undefined) return;
+    if (entry === undefined) throw new Error("entry is missing");
     const declineStarted = await harness.service.resolveProposal(WINDOW_ID, {
       kind: "decline-planner-work-proposal",
       proposalId: entry.proposal.id,
@@ -538,6 +538,76 @@ describe("CodePlannerService delegation preview edits, holds, queueing, and host
 
     const repaired = harness.entryOf(proposalId)?.proposal;
     expect(repaired?.status).toBe("confirmed");
+  });
+
+  it("says a prerequisite is not done or was declined on a direct approval, never that it is unknown", async () => {
+    const harness = makeQueuedPlannerHarness();
+    const earlier = harness.service.proposeForCoordinator(
+      COORD_ID,
+      { title: "Build the importer", intent: "Build it." },
+      { task: "feature", executionPolicy: "approval-gated" },
+    );
+    if (earlier.status !== "proposed") throw new Error("earlier work was not proposed");
+    const later = harness.service.proposeForCoordinator(
+      COORD_ID,
+      { title: "Document the importer", intent: "Write it up once it is built." },
+      {
+        task: "feature",
+        executionPolicy: "approval-gated",
+        after: [String(earlier.proposal.id)],
+      },
+    );
+    if (later.status !== "proposed") throw new Error("later work was not proposed");
+    const laterId = String(later.proposal.id);
+    const approveLater = async () => {
+      const entry = harness.entryOf(laterId);
+      if (entry === undefined) throw new Error("entry is missing");
+      return harness.service.resolveProposal(WINDOW_ID, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: entry.proposal.id,
+        expectedVersion: entry.proposalVersion,
+        creation: makeCreationCommand(randomUUID(), "Document the importer"),
+      });
+    };
+
+    const waiting = await approveLater();
+    if (waiting.status !== "refused") throw new Error("expected a refusal");
+    expect(waiting.message).toContain("have not settled yet");
+
+    const earlierEntry = harness.entryOf(String(earlier.proposal.id));
+    if (earlierEntry === undefined) throw new Error("earlierEntry is missing");
+    await harness.service.resolveProposal(WINDOW_ID, {
+      kind: "decline-planner-work-proposal",
+      proposalId: earlierEntry.proposal.id,
+      expectedVersion: earlierEntry.proposalVersion,
+    });
+    const ended = await approveLater();
+    if (ended.status !== "refused") throw new Error("expected a refusal");
+    expect(ended.message).toContain('"Build the importer"');
+    expect(ended.message).toContain("was declined, so work cannot run after it");
+    expect(`${waiting.message} ${ended.message}`).not.toContain("unknown");
+  });
+
+  it("refuses a decline from a view that has not refreshed once the worker exists", async () => {
+    const harness = makeQueuedPlannerHarness();
+    const proposalId = await harness.queueOne();
+    // The view was read while the proposal was still queued.
+    const stale = harness.entryOf(proposalId);
+    if (stale === undefined) throw new Error("stale is missing");
+    harness.threads.set(
+      proposalId,
+      makeThread(decodeThreadId(proposalId), { coordinatorThreadId: COORD_ID }),
+    );
+
+    const refused = await harness.service.resolveProposal(WINDOW_ID, {
+      kind: "decline-planner-work-proposal",
+      proposalId: stale.proposal.id,
+      expectedVersion: stale.proposalVersion,
+    });
+    expect(refused.status).toBe("refused");
+    // The start was never taken out of the queue, and the record follows the worker.
+    expect(harness.cancelled).toEqual([]);
+    expect(harness.service.assignmentProposal(proposalId)?.status).toBe("confirmed");
   });
 });
 
@@ -711,7 +781,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(sendTurnSpy).not.toHaveBeenCalled();
 
     expect(snapshot).toBeDefined();
-    if (snapshot === undefined) return;
+    if (snapshot === undefined) throw new Error("snapshot is missing");
 
     // Split & join edges recorded faithfully across restart; unrelated worker has zero inferred edges.
     expect(snapshot.edges).toEqual(
@@ -1010,7 +1080,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     });
     const worker = [...threads.values()].find((t) => String(t.id) !== String(COORD_ID));
     expect(worker).toBeDefined();
-    if (worker === undefined) return;
+    if (worker === undefined) throw new Error("worker is missing");
 
     // Simulate first-turn availability failure before any output/tool call/edits.
     workerState = "idle";
@@ -1029,7 +1099,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     // The offer names the model and the reason for consent. It states no cost:
     // nothing recorded supports a figure for a turn that has not run.
     expect(review).not.toHaveProperty("costEstimate");
-    if (review === undefined) return;
+    if (review === undefined) throw new Error("review is missing");
 
     // Stale version is refused before starting.
     const stale = await service.resolveFallbackReview(String(COORD_ID), {
@@ -1264,6 +1334,8 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     readonly after?: ReadonlyArray<string>;
     /** Other proposals this coordinator made, as the planner holds them. */
     readonly otherProposals?: ReadonlyArray<Record<string, unknown>>;
+    /** Ports that replace the harness defaults. */
+    readonly ports?: Record<string, unknown>;
   }) {
     const { connection, journal } = createDb();
     const stagedStarts = createCoordinatorStagedStartJournal({
@@ -1318,6 +1390,7 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         ...input.workerOptions,
       },
     });
+    let recorded = proposal;
     const service = new CoordinatorService({
       now: () => NOW_MS,
       uuid: () => randomUUID(),
@@ -1359,9 +1432,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       },
       startHostTurn: async () => ({ status: "started", operationId: "op-queued-1" }),
       propose: () => ({ status: "refused", message: "unused" }),
-      readAssignmentProposal: (id: string) => (id === proposalId ? proposal : undefined),
+      readAssignmentProposal: (id: string) => (id === proposalId ? recorded : undefined),
       readProposals: () => [
-        { proposal, proposalVersion: 2 },
+        { proposal: recorded, proposalVersion: 2 },
         ...otherProposals.map((other) => ({ proposal: other, proposalVersion: 2 })),
       ],
       proposalStarted: (startedId: string, workerId: string) => {
@@ -1369,7 +1442,37 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       },
       stagedStarts,
       counts: createCoordinatorCountStore(connection),
+      ...input.ports,
     } as never);
+    /** Puts a worker the host made for this proposal on the roster, as after a stop. */
+    const addMadeWorker = () =>
+      threads.set(
+        proposalId,
+        makeThread(decodeThreadId(proposalId), {
+          title: "Publish release notes",
+          coordinatorThreadId: COORD_ID,
+        }),
+      );
+    /** The planner's record once a view read has repaired it to confirmed. */
+    const recordConfirmed = () => {
+      const {
+        stagedStartId: _stagedStartId,
+        waitingFor: _waitingFor,
+        ...rest
+      } = proposal as typeof proposal & {
+        readonly stagedStartId?: string;
+        readonly waitingFor?: ReadonlyArray<string>;
+      };
+      recorded = decodeCodePlannerWorkProposal({
+        ...rest,
+        status: "confirmed",
+        createdThreadId: proposalId,
+      });
+    };
+    const settled = () =>
+      stagedStarts
+        .historyFor?.(String(COORD_ID))
+        .find((entry) => entry.stagedStartId === stagedStartId);
     const queue = () =>
       service.queueApprovedProposalStart({
         proposal,
@@ -1391,8 +1494,133 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       queue,
       settleBuild,
       reopenBuild,
+      addMadeWorker,
+      recordConfirmed,
+      settled,
     };
   }
+
+  /** Other workers of the coordinator that hold places on its roster. */
+  function addBusyWorkers(threads: Map<string, ThreadWithCheckout>, count: number): ThreadId[] {
+    const ids = Array.from({ length: count }, (_, index) =>
+      decodeThreadId(`10000000-0000-4000-8000-0000000007${String(index + 1).padStart(2, "0")}`),
+    );
+    for (const id of ids) {
+      threads.set(
+        String(id),
+        makeThread(id, { title: "Busy worker", coordinatorThreadId: COORD_ID }),
+      );
+    }
+    return ids;
+  }
+
+  it("records a worker the host made before it stopped, though that worker fills the roster", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      ports: {
+        threadActivity: (id: string) => ({
+          state: "idle",
+          latestTurn:
+            id === harness.proposalId ? { id: "op-first", state: "completed" } : undefined,
+        }),
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+    // Five other workers and the made one fill the default roster of six.
+    addBusyWorkers(harness.threads, 5);
+    harness.addMadeWorker();
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    // The start does not wait for the place its own worker holds.
+    expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(0);
+    expect(harness.settled()?.status).toBe("dispatched");
+    expect(harness.createdCommands).toHaveLength(0);
+    expect(harness.startedProposals).toEqual([
+      { proposalId: harness.proposalId, workerId: harness.proposalId },
+    ]);
+  });
+
+  it("says a made worker's first turn did not start though the proposal already reads confirmed", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.addMadeWorker();
+    // A view read repaired the proposal before the sweep ran.
+    harness.recordConfirmed();
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    const settled = harness.settled();
+    expect(settled?.status).toBe("blocked");
+    expect(settled?.workerThreadId).toBe(harness.proposalId);
+    expect(settled?.reason).toContain("first turn did not start");
+  });
+
+  it("records the proposal as started when the worker was made and its first turn was refused", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      ports: {
+        startHostTurn: async () => ({ status: "refused", message: "Turns are unavailable." }),
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.settled()?.status).toBe("blocked");
+    // The worker exists, so the planner is told and the proposal can no
+    // longer be declined as if nothing had started.
+    expect(harness.startedProposals).toEqual([
+      { proposalId: harness.proposalId, workerId: String(harness.createdCommands[0]?.threadId) },
+    ]);
+    expect(harness.service.cancelQueuedProposalStart(harness.proposal).status).toBe("refused");
+  });
+
+  it("refuses to take a start out of the queue once its worker exists", () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.addMadeWorker();
+
+    expect(harness.service.cancelQueuedProposalStart(harness.proposal).status).toBe("refused");
+    expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(1);
+  });
+
+  it("makes an approved start wait when the spend ceiling is reached between the check and the start", async () => {
+    // Free at the sweep's own check, reached when the start asks, then free again.
+    const answers = [true, false, false];
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      ports: {
+        spendCeilingAvailable: () =>
+          (answers.shift() ?? true)
+            ? { ok: true }
+            : { ok: false, message: "The spend ceiling for this Project is reached." },
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    expect(harness.createdCommands).toHaveLength(0);
+    expect(harness.stagedStarts.openFor(String(COORD_ID))).toHaveLength(1);
+    const graph = harness.service.workspaceGraphSnapshot(String(COORD_ID));
+    const node = graph?.nodes.find((entry) => entry.assignmentId === harness.proposalId);
+    expect(node?.waitingReason?.kind).toBe("capacity-wait");
+
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.settled()?.status).toBe("dispatched");
+  });
 
   it("starts a queued approved worker at the level the person approved, without the coordinator's auto-approve", async () => {
     const harness = makeQueuedProposalHarness({
@@ -1662,7 +1890,14 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       providerInstanceId: PROVIDER_B,
       modelId: "claude-opus-4-6",
     };
-    const moves: Array<{ readonly modelId: string; readonly approvedBy: unknown }> = [];
+    const moves: Array<{
+      readonly modelId: string;
+      readonly approvedBy: unknown;
+      readonly back?: unknown;
+    }> = [];
+    const errors: string[] = [];
+    let refuseReturn = false;
+    let onTurnAsked: (() => void) | undefined;
     let firstTurnFailed = false;
     let workerTurn: Record<string, unknown> | undefined;
     let workerState: "working" | "waiting-for-person" | "idle" = "working";
@@ -1737,17 +1972,27 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         return { kind: "branches-listed", branches: ["main"] } as never;
       },
       startHostTurn: async () => {
+        onTurnAsked?.();
         if (refuseTurns !== undefined) return { status: "refused", message: refuseTurns };
         turns += 1;
         return { status: "started", operationId: `op-${String(turns)}` };
+      },
+      onError: (message: string) => {
+        errors.push(message);
       },
       moveWorkerToModel: async (
         worker: ThreadWithCheckout,
         candidate: { readonly providerInstanceId: string; readonly modelId: string },
         _choice: unknown,
         approvedBy: unknown,
+        back?: unknown,
       ) => {
-        moves.push({ modelId: String(candidate.modelId), approvedBy });
+        moves.push({
+          modelId: String(candidate.modelId),
+          approvedBy,
+          ...(back === undefined ? {} : { back }),
+        });
+        if (back !== undefined && refuseReturn) return "refused";
         threads.set(String(worker.id), {
           ...worker,
           providerInstanceId:
@@ -1782,6 +2027,23 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       turns: () => turns,
       refuseTurns: (message: string | undefined) => {
         refuseTurns = message;
+      },
+      /** Makes the host's own model change back to the failed model fail. */
+      refuseReturn: () => {
+        refuseReturn = true;
+      },
+      /** Runs when the host asks to start a turn, before it is answered. */
+      onTurnAsked: (run: () => void) => {
+        onTurnAsked = run;
+      },
+      errors,
+      /** Gives the worker the model options it runs with. */
+      setWorkerOptions: (modelOptionValues: Record<string, string>) => {
+        const current = worker();
+        threads.set(
+          String(current.id),
+          decodeThreadWithCheckout({ ...current, modelOptionValues }),
+        );
       },
       advanceMs: (ms: number) => {
         clock += ms;
@@ -1941,6 +2203,60 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect((await h.decide("approve-first-turn-fallback")).status).toBe("started");
     expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
     expect(h.turns()).toBe(2);
+  });
+
+  it("gives a worker back the model options it ran with when it goes back", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    h.setWorkerOptions({ effort: "high" });
+    h.refuseTurns("Spend ceiling reached.");
+    await h.decide("approve-first-turn-fallback");
+    await h.decide("decline-first-turn-fallback");
+
+    // The return is marked as one, so it is not refused because GPT-5 is
+    // still down, and it carries the options the move dropped.
+    expect(h.moves[1]).toEqual({
+      modelId: "gpt-5",
+      approvedBy: undefined,
+      back: { modelOptionValues: { effort: "high" } },
+    });
+  });
+
+  it("says the worker is still on the replacement when the host cannot put it back", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    h.refuseTurns("Spend ceiling reached.");
+    await h.decide("approve-first-turn-fallback");
+    h.refuseReturn();
+
+    const declined = await h.decide("decline-first-turn-fallback");
+    expect(declined.status).toBe("declined");
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+    expect(h.review().resultNote).toBe(
+      "Replacement model declined. The worker is still on Claude Opus 4.6. Change its model before it runs again.",
+    );
+    // A return that did not go through is reported, never swallowed.
+    expect(h.errors).toEqual(["A worker could not return to its model."]);
+  });
+
+  it("makes no offer when a person took the worker on before the host's own replacement start", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: false });
+    const original = h.service.start.bind(h.service);
+    h.service.start = (async (...args: Parameters<typeof original>) => {
+      const answer = await original(...args);
+      // A person's message reaches the moved worker first, so the host's
+      // own start on the new model is refused.
+      h.refuseTurns("A turn is already running.");
+      h.onTurnAsked(() => h.setWorkerTurn({ id: "op-person", running: true }, "working"));
+      return answer;
+    }) as typeof original;
+    await h.failFirstRequest();
+
+    // The worker is theirs now. It stays where they are using it, and no
+    // offer appears that could be neither approved nor usefully declined.
+    expect(h.moves.map((move) => move.modelId)).toEqual(["claude-opus-4-6"]);
+    expect(String(h.worker().modelId)).toBe("claude-opus-4-6");
+    expect(h.reviews()).toHaveLength(0);
   });
 
   it("approves a same-provider reviewer though the failed model reads as available again", async () => {
@@ -3020,6 +3336,10 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       readonly headSha: string;
       readonly requiredChecks: "green" | "pending" | "failing";
     };
+    /** What an earlier run of the host recorded as met, as a restart finds it. */
+    readonly satisfied?: Map<string, string>;
+    /** A second coordinator that only waits for the same pull request to merge. */
+    readonly otherCoordinatorWaitsForMerge?: true;
   }) {
     const { connection } = createDb();
     const coordinator = makeThread(COORD_ID, {
@@ -3041,7 +3361,27 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       [String(COORD_ID), coordinator],
       [String(SITE_ID), worker],
     ]);
-    const satisfied = new Map<string, string>();
+    if (input.otherCoordinatorWaitsForMerge === true) {
+      const otherId = decodeThreadId("10000000-0000-4000-8000-0000000000c2");
+      threads.set(
+        String(otherId),
+        makeThread(otherId, {
+          title: "Ship the site",
+          coordinator: true,
+          coordinatorDoneWhen: {
+            items: [
+              {
+                kind: "pull-request-merged",
+                repositoryOwner: "octo",
+                repositoryName: "site",
+                number: 42,
+              },
+            ],
+          },
+        }),
+      );
+    }
+    const satisfied = input.satisfied ?? new Map<string, string>();
     const forge = input.forge;
     const service = new CoordinatorService({
       now: () => NOW_MS,
@@ -3076,7 +3416,10 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       ...(forge === undefined
         ? {}
         : {
-            observePullRequest: async () => {
+            observePullRequest: async (
+              _target: unknown,
+              asked?: { readonly requiredChecks?: boolean },
+            ) => {
               const answer = forge();
               return {
                 status: "observed" as const,
@@ -3085,8 +3428,10 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
                 repositoryName: "site",
                 number: 42,
                 headSha: answer.headSha,
-                checksHeadSha: answer.headSha,
-                requiredChecks: answer.requiredChecks,
+                // The forge reads required checks only for a caller that asks.
+                ...(asked?.requiredChecks === false
+                  ? {}
+                  : { checksHeadSha: answer.headSha, requiredChecks: answer.requiredChecks }),
               };
             },
           }),
@@ -3142,6 +3487,52 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     await harness.service.sweep();
 
     expect(harness.satisfied.size).toBe(1);
+    expect(harness.condition()?.met).toBe(true);
+    expect(harness.condition()?.statusReason).toBe(
+      "Required checks passed on the current revision.",
+    );
+  });
+
+  it("still shows required checks as met after a restart dropped the forge read", async () => {
+    const head = "a".repeat(40);
+    const savedRow = () => ({ checks: "passing" as const, headSha: head });
+    const before = makeChecksHarness({
+      savedRow,
+      forge: () => ({ headSha: head, requiredChecks: "green" }),
+    });
+    await before.service.sweep();
+    expect(before.condition()?.met).toBe(true);
+
+    // A restart keeps the recorded outcome and drops the read it was met on.
+    let reads = 0;
+    const after = makeChecksHarness({
+      savedRow,
+      forge: () => {
+        reads += 1;
+        return { headSha: head, requiredChecks: "green" };
+      },
+      satisfied: before.satisfied,
+    });
+    await after.service.sweep();
+    // A met condition is not read again, so no new read could ever arrive.
+    expect(reads).toBe(0);
+    expect(after.condition()?.met).toBe(true);
+    expect(after.condition()?.statusReason).toBe(
+      "Required checks passed when this condition was met.",
+    );
+  });
+
+  it("keeps one coordinator's checks read when another only waits for the same pull request to merge", async () => {
+    const head = "a".repeat(40);
+    const harness = makeChecksHarness({
+      savedRow: () => ({ checks: "passing", headSha: head }),
+      forge: () => ({ headSha: head, requiredChecks: "green" }),
+      otherCoordinatorWaitsForMerge: true,
+    });
+    await harness.service.sweep();
+
+    // The other coordinator's read asked for no checks. It does not replace
+    // the read this coordinator's verdict stands on.
     expect(harness.condition()?.met).toBe(true);
     expect(harness.condition()?.statusReason).toBe(
       "Required checks passed on the current revision.",
@@ -3333,9 +3724,9 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(shown).not.toContain("prod-hotfix");
     expect(shown).not.toContain("Needs the credentials runbook.");
 
-    // The record stays as a redacted line, so the count of starts is honest.
-    expect(snapshot?.automaticRecords).toHaveLength(1);
-    expect(snapshot?.automaticRecords[0]?.restricted).toBe(true);
+    // The start record names the worker's model, provider, role and access
+    // level, so it is left out whole.
+    expect(snapshot?.automaticRecords).toHaveLength(0);
     // Only the worker the viewer can reach counts toward earlier spend.
     expect(snapshot?.earlierSpend).toMatchObject({ reportedUsd: 0.5, reportedWorkerCount: 1 });
     // The condition on the moved worker is hidden. The one on the moved

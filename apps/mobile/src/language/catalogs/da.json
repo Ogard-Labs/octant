@@ -5561,6 +5561,7 @@
   "Worked for {0}": "Arbejdede i {0}",
   "Worker": "Medhjælper",
   "Worker approved and started.": "Medhjælperen er godkendt og startet.",
+  "Worker approved. It starts when the work it waits for is done.": "Medhjælperen er godkendt. Den starter, når det arbejde, den venter på, er færdigt.",
   "Worker declined.": "Medhjælperen er afvist.",
   "Worker of {0}": "Medhjælper for {0}",
   "Worker · waiting for approval": "Medhjælper · venter på godkendelse",

@@ -5,6 +5,7 @@ import {
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
   setCoordinatorProposalBatchHold,
+  type CoordinatorProposalBatchOutcome,
   type CoordinatorProposalEntry,
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
@@ -227,6 +228,46 @@ export interface CoordinatorDelegationPreviewProps {
  * and never launches a worker, creates a checkout, consumes a start, or calls
  * a model.
  */
+
+/**
+ * What an Approve all did. An approved worker started, waits for earlier
+ * work, or was created without its first turn, and the answer counts each,
+ * so none reads as started when it is not.
+ */
+export function batchApprovalResult(outcome: CoordinatorProposalBatchOutcome): {
+  readonly status: "confirmed" | "refused";
+  readonly message: string;
+} {
+  const queuedCount = outcome.queued ?? 0;
+  const summaryParts: string[] = [];
+  if (outcome.approved > 0) {
+    summaryParts.push(`${String(outcome.approved)} started`);
+  }
+  if (queuedCount > 0) {
+    summaryParts.push(`${String(queuedCount)} queued for prerequisites`);
+  }
+  if (outcome.notStarted > 0) {
+    summaryParts.push(`${String(outcome.notStarted)} created but did not start`);
+  }
+  if (outcome.failure !== undefined) {
+    const prefix = summaryParts.length > 0 ? `${summaryParts.join(", ")}; ` : "";
+    return {
+      status: "refused",
+      message: `${prefix}${String(outcome.remaining)} remaining: ${outcome.failure}`,
+    };
+  }
+  if (outcome.notStarted > 0) {
+    return {
+      status: "refused",
+      message: `${summaryParts.join(", ")}. Open each affected worker to retry its first turn.`,
+    };
+  }
+  return {
+    status: "confirmed",
+    message: summaryParts.length > 0 ? `${summaryParts.join(", ")}.` : "Assignments approved.",
+  };
+}
+
 export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreviewProps) {
   const { proposals, graphSnapshot } = props;
   const blockReasonId = useId();
@@ -659,34 +700,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       });
       props.onBatchNotStarted(outcome.notStartedWorkers ?? []);
       props.onRefreshGraph?.();
-      const queuedCount = outcome.queued ?? 0;
-      const summaryParts: string[] = [];
-      if (outcome.approved > 0) {
-        summaryParts.push(`${String(outcome.approved)} started`);
-      }
-      if (queuedCount > 0) {
-        summaryParts.push(`${String(queuedCount)} queued for prerequisites`);
-      }
-      if (outcome.notStarted > 0) {
-        summaryParts.push(`${String(outcome.notStarted)} created but did not start`);
-      }
-      if (outcome.failure !== undefined) {
-        const prefix = summaryParts.length > 0 ? `${summaryParts.join(", ")}; ` : "";
-        return {
-          status: "refused",
-          message: `${prefix}${String(outcome.remaining)} remaining: ${outcome.failure}`,
-        };
-      }
-      if (outcome.notStarted > 0) {
-        return {
-          status: "refused",
-          message: `${summaryParts.join(", ")}. Open each affected worker to retry its first turn.`,
-        };
-      }
-      return {
-        status: "confirmed",
-        message: summaryParts.length > 0 ? `${summaryParts.join(", ")}.` : "Assignments approved.",
-      };
+      return batchApprovalResult(outcome);
     });
   }
 

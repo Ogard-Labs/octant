@@ -14,7 +14,7 @@ import type { PickerGroup } from "@octant/domain";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
+import { batchApprovalResult, CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
 
 afterEach(() => {
   cleanup();
@@ -1063,5 +1063,29 @@ describe("CoordinatorDelegationPreview", () => {
         /Unpriced earlier work: 1 worker \(unknown cost, not counted as \$0\)/i,
       ),
     ).toBeVisible();
+  });
+});
+
+describe("what an Approve all did", () => {
+  const none = { approved: 0, notStarted: 0, declined: 0, remaining: 0 };
+
+  it("counts queued workers and never reports them as none started", () => {
+    expect(batchApprovalResult({ ...none, queued: 2 })).toEqual({
+      status: "confirmed",
+      message: "2 queued for prerequisites.",
+    });
+    expect(batchApprovalResult({ ...none, approved: 1, queued: 1 })).toEqual({
+      status: "confirmed",
+      message: "1 started, 1 queued for prerequisites.",
+    });
+  });
+
+  it("keeps queued workers in the count when a later approval fails", () => {
+    expect(
+      batchApprovalResult({ ...none, queued: 1, remaining: 2, failure: "The proposal changed." }),
+    ).toEqual({
+      status: "refused",
+      message: "1 queued for prerequisites; 2 remaining: The proposal changed.",
+    });
   });
 });

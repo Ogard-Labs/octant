@@ -7,12 +7,14 @@ import { samePolledValue } from "../runtime/usePolledResource";
 import {
   approveCoordinatorProposal,
   approveMobileWorkCoordinatorProposal,
+  coordinatorProposalHasPrerequisites,
   declineCoordinatorProposal,
   declineMobileWorkCoordinatorProposal,
   loadMobileCoordinatorProposals,
   loadMobileWorkCoordinatorProposals,
   mobileCoordinatorProposalPort,
   MobileInboxFailure,
+  queueCoordinatorProposal,
   type MobileCoordinatorProposal,
   type MobileRemoteTransport,
   type MobileWorkCoordinatorProposal,
@@ -112,6 +114,17 @@ function ThreadProposals(props: CoordinatorProposalProps) {
         return t("Worker approved and started.");
       }
       if (item.mode === THREAD_ROUTE.checkout && props.mode !== THREAD_ROUTE.folder) {
+        // The phone has no graph, so it cannot tell whether the work a worker
+        // waits for is done. Octant can. It holds the approved worker and
+        // starts it once that work settles, at once when it already has.
+        if (coordinatorProposalHasPrerequisites(item.entry)) {
+          const queued = await queueCoordinatorProposal({
+            port: mobileCoordinatorProposalPort(transport),
+            entry: item.entry,
+          });
+          if (queued.status === "refused") return queued.message;
+          return t("Worker approved. It starts when the work it waits for is done.");
+        }
         const approved = await approveCoordinatorProposal({
           port: mobileCoordinatorProposalPort(transport),
           entry: item.entry,
@@ -304,7 +317,10 @@ function ThreadProposals(props: CoordinatorProposalProps) {
                     ]}
                   >
                     <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                      {t("Approve and start")}
+                      {item.mode === THREAD_ROUTE.checkout &&
+                      coordinatorProposalHasPrerequisites(item.entry)
+                        ? t("Approve")
+                        : t("Approve and start")}
                     </Text>
                   </Pressable>
                 </View>

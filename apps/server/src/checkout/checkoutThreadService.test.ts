@@ -7529,6 +7529,52 @@ describe("CheckoutThreadService commands", () => {
     expect(fixture.persistence.readThreadWithCheckout(ids.thread)).toEqual(current);
   });
 
+  it("puts a thread back on the model its last change left though that provider is not ready, and only then", async () => {
+    // The host moved the thread from model-a to model-b after a first turn
+    // that failed before any work. Model-a's provider is still down.
+    const moved = decodeThreadWithCheckout({
+      ...thread(),
+      modelId: "model-b",
+      providerHandoff: {
+        previousProviderInstanceId: ids.provider,
+        previousModelId: "model-a",
+        nextProviderInstanceId: ids.provider,
+        nextModelId: "model-b",
+        changedAt: now,
+      },
+    });
+    const probeProvider = vi.fn(async () => ({ readiness: "unavailable", models: [] }) as never);
+    const fixture = serviceFixture({ threads: [moved], probeProvider });
+    const back = {
+      kind: THREAD_COMMAND.checkout.changeProvider,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      modelOptionValues: { effort: "high" },
+    } as const;
+    const notReady = { failure: { message: "Selected provider is not ready." } };
+
+    // The same change from anyone but the host is an ordinary choice of model.
+    await expect(fixture.service.execute(ids.window, back)).rejects.toMatchObject(notReady);
+    // The host's return reaches only the model the last change left.
+    await expect(
+      fixture.service.execute(ids.window, { ...back, modelId: "model-c" }, undefined, {
+        returnsToPreviousModel: true,
+      }),
+    ).rejects.toMatchObject(notReady);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    await expect(
+      fixture.service.execute(ids.window, back, undefined, { returnsToPreviousModel: true }),
+    ).resolves.toMatchObject({
+      kind: "thread-updated",
+      // The worker gets back the options it ran with there.
+      thread: { modelId: "model-a", modelOptionValues: { effort: "high" } },
+    });
+    expect(probeProvider).toHaveBeenCalledTimes(2);
+  });
+
   it("persists a host-validated checkout-relative working directory", async () => {
     const fixture = serviceFixture();
 
@@ -12520,6 +12566,19 @@ describe("completing and snoozing a checkout thread", () => {
     expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
       status: "skipped",
       reason: "child-work",
+    });
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // An agent's settle would cancel the same queue, so it is refused too.
+    await expect(
+      held.service.execute(
+        ids.window,
+        { kind: THREAD_COMMAND.checkout.complete, threadId: ids.thread, expectedVersion: 1 },
+        undefined,
+        { settledBy: "agent" },
+      ),
+    ).rejects.toMatchObject({
+      failure: { message: expect.stringContaining("approved work waiting to start") },
     });
     expect(held.persistence.journal.append).not.toHaveBeenCalled();
 

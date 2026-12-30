@@ -5561,6 +5561,7 @@
   "Worked for {0}": "Trabalhou por {0}",
   "Worker": "Trabalhador",
   "Worker approved and started.": "Trabalhador aprovado e iniciado.",
+  "Worker approved. It starts when the work it waits for is done.": "Trabalhador aprovado. Ele começa quando o trabalho que aguarda terminar.",
   "Worker declined.": "Trabalhador recusado.",
   "Worker of {0}": "Trabalhador de {0}",
   "Worker · waiting for approval": "Trabalhador · aguardando aprovação",

@@ -307,6 +307,13 @@ export interface CoordinatorServicePorts {
     choice: CoordinatorWorkerChoice,
     /** The person whose approval moves the worker. Absent, the host moves it. */
     approvedBy?: EventActor,
+    /**
+     * Set when the move puts a worker back on the model a fallback moved it
+     * from. It carries the model options the worker had there. A return is
+     * not a new choice of model, so it is not refused because that provider
+     * is still down.
+     */
+    back?: { readonly modelOptionValues?: ProviderModelOptionValues | undefined },
   ) => Promise<"moved" | "refused">;
   /**
    * Whether a worker's first turn failed for availability before any output
@@ -610,10 +617,21 @@ interface ResolvedWorkerModel {
  * starts the same worker on the next model. The prompt stays in memory only
  * and is dropped when the watch ends.
  */
-/** The model a worker sat on before a fallback moved it, with the choice that explained it. */
+/**
+ * The model a worker sat on before a fallback moved it, with the choice that
+ * explained it and the model options it ran with.
+ */
 interface FallbackMovedFrom extends WorkerModelRef {
   readonly choice?: CoordinatorWorkerChoice | undefined;
+  readonly modelOptionValues?: ProviderModelOptionValues | undefined;
 }
+
+/**
+ * How putting a worker back went. `taken` means a person or another turn has
+ * the worker now, so it is theirs and stays. `refused` means the host tried
+ * and the model change did not go through.
+ */
+type WorkerReturnOutcome = "returned" | "taken" | "refused";
 
 interface WatchedFirstTurn {
   readonly operationId: string;
@@ -665,7 +683,12 @@ export class CoordinatorService {
     string,
     Map<string, CoordinatorAutomaticRoutingRecord>
   >();
-  /** Latest pull-request observations from host done-when sweeps, keyed by PR key. */
+  /**
+   * Latest pull-request observations from host done-when sweeps, keyed by
+   * coordinator and pull request. Two coordinators can watch one pull
+   * request for different things, and a read made for one that only waits
+   * for the merge carries no checks, so each keeps its own.
+   */
   readonly #lastObservedPullRequests = new Map<
     string,
     | {
@@ -2992,7 +3015,7 @@ export class CoordinatorService {
           }
         }
         pullRequests.set(key, effectiveFact);
-        this.#lastObservedPullRequests.set(key, {
+        this.#lastObservedPullRequests.set(`${String(coordinator.id)}:${key}`, {
           status: "observed",
           fact: effectiveFact,
           observedAt,
@@ -3006,7 +3029,7 @@ export class CoordinatorService {
         });
       } else {
         pullRequests.set(key, fact);
-        this.#lastObservedPullRequests.set(key, {
+        this.#lastObservedPullRequests.set(`${String(coordinator.id)}:${key}`, {
           status: "unavailable",
           observedAt,
           ...(matchingWorkerPr?.headSha === undefined
@@ -3426,18 +3449,18 @@ export class CoordinatorService {
     readonly failedOperationId: string;
     readonly movedFrom: FallbackMovedFrom;
     readonly offeredChoice: CoordinatorWorkerChoice;
-  }): Promise<"returned" | "left"> {
+  }): Promise<WorkerReturnOutcome> {
     const move = this.#ports.moveWorkerToModel;
     const worker = this.#ports.readThread(input.workerThreadId);
     if (
-      move === undefined ||
       worker === undefined ||
       String(worker.providerInstanceId) !== String(input.offered.providerInstanceId) ||
       String(worker.modelId) !== String(input.offered.modelId) ||
       this.#ports.threadActivity(input.workerThreadId).latestTurn?.id !== input.failedOperationId
     ) {
-      return "left";
+      return "taken";
     }
+    if (move === undefined) return "refused";
     const moved = await move(
       worker,
       {
@@ -3446,14 +3469,26 @@ export class CoordinatorService {
       },
       // A worker with no recorded choice keeps none, whatever is passed here.
       input.movedFrom.choice ?? input.offeredChoice,
-    ).catch(() => "refused" as const);
-    return moved === "moved" ? "returned" : "left";
+      undefined,
+      { modelOptionValues: input.movedFrom.modelOptionValues },
+    ).catch((error: unknown) => {
+      this.#ports.onError?.("A worker could not return to its model.", error);
+      return "refused" as const;
+    });
+    if (moved !== "moved") {
+      this.#ports.onError?.(
+        "A worker could not return to its model.",
+        new Error(`Worker ${input.workerThreadId} stays on ${String(input.offered.modelId)}.`),
+      );
+      return "refused";
+    }
+    return "returned";
   }
 
   #returnReviewedWorker(
     review: CoordinatorFallbackReview,
     movedFrom: FallbackMovedFrom,
-  ): Promise<"returned" | "left"> {
+  ): Promise<WorkerReturnOutcome> {
     return this.#returnMovedWorker({
       workerThreadId: String(review.workerThreadId),
       offered: {
@@ -3466,16 +3501,6 @@ export class CoordinatorService {
     });
   }
 
-  /** Whether the worker of a review sits on the model the review offered. */
-  #onOfferedModel(review: CoordinatorFallbackReview): boolean {
-    const worker = this.#ports.readThread(String(review.workerThreadId));
-    return (
-      worker !== undefined &&
-      String(worker.providerInstanceId) === String(review.proposedProviderInstanceId) &&
-      String(worker.modelId) === String(review.proposedModelId)
-    );
-  }
-
   /** Puts back the workers of offers that ended after the move, and says so on the review. */
   async #returnWorkersOfEndedFallbacks(): Promise<void> {
     for (const [fallbackId, ended] of Array.from(this.#fallbackReturns)) {
@@ -3485,10 +3510,12 @@ export class CoordinatorService {
       if (current === undefined || current.status === "pending" || current.status === "running") {
         continue;
       }
+      // A worker someone has taken on is theirs, and the review says nothing
+      // more about it.
       const where =
         back === "returned"
           ? `The worker is back on ${current.failedModelName}.`
-          : this.#onOfferedModel(current)
+          : back === "refused"
             ? `The worker is still on ${current.proposedModelName}. Change its model before it runs again.`
             : undefined;
       if (where === undefined) continue;
@@ -3656,6 +3683,7 @@ export class CoordinatorService {
       providerInstanceId: worker.providerInstanceId,
       modelId: worker.modelId,
       choice: worker.coordinatorChoice,
+      modelOptionValues: worker.modelOptionValues,
     };
     const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, offeredChoice);
     if (moved !== "moved") return;
@@ -3773,7 +3801,7 @@ export class CoordinatorService {
     // What the offer needs once the worker is back where it was. A worker the
     // host could not put back keeps the record of the move, so a decline or
     // the end of the offer tries again.
-    const offerAfter = (back: "returned" | "left") =>
+    const offerAfter = (back: "returned" | "refused") =>
       back === "returned" ? {} : { movedToProposed: true as const, movedFrom };
     if (requiresLiveConsent) {
       const consentRole: CoordinatorWorkerRole =
@@ -3782,6 +3810,9 @@ export class CoordinatorService {
       // back before the offer is made, so it waits where it failed and not on
       // the model the person has yet to agree to.
       const back = await putBack();
+      // A person or another turn took the worker on meanwhile. It is theirs,
+      // and an offer for it could be neither approved nor usefully declined.
+      if (back === "taken") return;
       this.#recordPendingFallbackReview({
         coordinator: liveCoordinator,
         project: liveProject,
@@ -3818,6 +3849,9 @@ export class CoordinatorService {
       // The watch is over, so nothing would try again. The worker goes back
       // and the start becomes an offer a person can approve to retry.
       const back = await putBack();
+      // The start was refused because a person or another turn took the
+      // worker on first. It is theirs, so no offer is made for it.
+      if (back === "taken") return;
       const proposedName =
         this.#ports.candidateFacts?.(liveProject, choice.candidate).label ??
         resolved.modelName ??
@@ -4174,7 +4208,7 @@ export class CoordinatorService {
           where =
             back === "returned"
               ? ` The worker is back on ${review.failedModelName}.`
-              : this.#onOfferedModel(review)
+              : back === "refused"
                 ? ` The worker is still on ${review.proposedModelName}. Change its model before it runs again.`
                 : "";
         } finally {
@@ -4246,6 +4280,7 @@ export class CoordinatorService {
           providerInstanceId: activeWorker.providerInstanceId,
           modelId: activeWorker.modelId,
           choice: activeWorker.coordinatorChoice,
+          modelOptionValues: activeWorker.modelOptionValues,
         };
         const moved = await moveWorkerToModel(activeWorker, meta.candidate, meta.choice, actor);
         if (moved !== "moved") {
@@ -4605,6 +4640,16 @@ export class CoordinatorService {
       };
     }
     const coordinatorThreadId = String(proposal.plannerThreadId);
+    // The worker of a queued proposal takes the proposal's id. One that
+    // exists was started, even where the host stopped before it said so.
+    const made = this.#ports.readThread(String(proposal.id));
+    if (made !== undefined && String(made.coordinatorThreadId) === coordinatorThreadId) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This assignment already started. Open its worker to stop it.",
+      };
+    }
     const open = this.#openStagedFor(coordinatorThreadId).some(
       (item) => item.stagedStartId === proposal.stagedStartId,
     );
@@ -5003,6 +5048,14 @@ export class CoordinatorService {
   ): Array<CoordinatorDoneWhenConditionEvidence> {
     const condition = coordinator.coordinatorDoneWhen;
     if (condition === undefined) return [];
+    // The host recorded the whole condition as met and checks it no more.
+    // The forge reads it was met on live in memory, so a restart drops them
+    // and none is made again. An item with no read left shows the recorded
+    // outcome, where "not read yet" would stay unmet for good.
+    const tracker = this.#doneWhenTrackers.get(String(coordinator.id));
+    const recordedMet =
+      tracker?.schedule.status === "satisfied" &&
+      tracker.conditionKey === coordinatorDoneWhenKey(condition);
     const results: CoordinatorDoneWhenConditionEvidence[] = [];
     for (const item of condition.items) {
       const itemKey = clampBoundedText(coordinatorDoneWhenItemKey(item), 256);
@@ -5054,7 +5107,7 @@ export class CoordinatorService {
         item.repositoryName,
         item.number,
       );
-      const recorded = this.#lastObservedPullRequests.get(prKey);
+      const recorded = this.#lastObservedPullRequests.get(`${String(coordinator.id)}:${prKey}`);
       const matchingWorker = workers.find((worker) => {
         const pr = this.#ports.workerPullRequestHead?.(String(worker.id));
         return (
@@ -5068,6 +5121,28 @@ export class CoordinatorService {
         matchingWorker === undefined
           ? undefined
           : this.#ports.workerPullRequestHead?.(String(matchingWorker.id));
+      if (recordedMet && recorded === undefined) {
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? `Pull request ${prLabel} merged`
+              : `Required checks on ${prLabel}`,
+            256,
+          ),
+          met: true,
+          statusReason:
+            item.kind === "pull-request-merged"
+              ? "Pull request was merged when this condition was met."
+              : "Required checks passed when this condition was met.",
+          ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+        });
+        continue;
+      }
       // Honor an explicit unavailable forge observation instead of falling back
       // to cached worker PR checks until new verified forge evidence arrives.
       if (recorded?.status === "unavailable") {
@@ -6114,14 +6189,17 @@ export class CoordinatorService {
       if (this.#dispatchingStaged.has(item.stagedStartId)) continue;
       if (item.approvedFromProposal === true && item.assignmentId !== undefined) {
         const backingProposal = this.#ports.readAssignmentProposal?.(item.assignmentId);
-        if (
-          backingProposal?.status === "confirmed" &&
-          this.#ports.readThread(String(backingProposal.createdThreadId)) !== undefined
-        ) {
+        const made = this.#workerMadeForStaged(item, backingProposal);
+        if (made !== undefined) {
           // The host stopped after it made the worker and before it settled
-          // this start. The worker is the outcome, so record it as one.
-          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
-            workerThreadId: String(backingProposal.createdThreadId),
+          // this start. The worker is the outcome whatever the roster, the
+          // spend ceiling or the proposal record say now, so it is recorded
+          // first, by whether its first turn began.
+          const activity = this.#ports.threadActivity(String(made.id));
+          await this.#recordStagedWorker(item, {
+            workerThreadId: String(made.id),
+            reference: `${String(made.id)}@${String(made.projectId)}`,
+            firstTurn: activity.latestTurn === undefined ? "not-started" : "started",
           });
           continue;
         }
@@ -6215,22 +6293,27 @@ export class CoordinatorService {
           // Still waiting on a prerequisite: the item stays queued, untouched.
           continue;
         }
-        if (
-          item.approvedFromProposal === true &&
-          answer.isError &&
-          typeof answer.result === "object" &&
-          answer.result !== null &&
-          "reason" in answer.result &&
-          (answer.result.reason === "limit-reached" || answer.result.reason === "rate-limited")
-        ) {
-          // The roster filled between the check above and the start.
-          this.#stagedCapacityWaits.set(
-            item.stagedStartId,
-            "message" in answer.result && typeof answer.result.message === "string"
+        if (item.approvedFromProposal === true && answer.isError) {
+          // The roster filled or the spend ceiling was reached between the
+          // check above and the start. Both pass by themselves, so the start
+          // waits. Any other refusal blocks it below.
+          const limited =
+            typeof answer.result === "object" &&
+            answer.result !== null &&
+            "reason" in answer.result &&
+            (answer.result.reason === "limit-reached" || answer.result.reason === "rate-limited");
+          const waitsFor = limited
+            ? typeof answer.result === "object" &&
+              answer.result !== null &&
+              "message" in answer.result &&
+              typeof answer.result.message === "string"
               ? answer.result.message
-              : "Waiting for worker capacity.",
-          );
-          continue;
+              : "Waiting for worker capacity."
+            : this.#stagedCapacityWait(coordinator);
+          if (waitsFor !== undefined) {
+            this.#stagedCapacityWaits.set(item.stagedStartId, waitsFor);
+            continue;
+          }
         }
         if (answer.isError) {
           const reason =
@@ -6273,51 +6356,92 @@ export class CoordinatorService {
             typeof answer.result.message === "string"
               ? answer.result.message
               : undefined;
-          const workerThreadId = reference?.split("@")[0];
-          if (firstTurn === "not-started") {
-            const reason =
-              resultMessage ?? "The worker was created, but its first turn did not start.";
-            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
-              ...(workerThreadId === undefined ? {} : { workerThreadId }),
-              reason,
-            });
-            alerts.push(
-              reference === undefined
-                ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
-                : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
-            );
-            this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
-            await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
-              kind: "notice",
-              playbook: true,
-            }).catch((error: unknown) =>
-              this.#ports.onError?.("A wake turn failed to start.", error),
-            );
-          } else {
-            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
-              ...(workerThreadId === undefined ? {} : { workerThreadId }),
-            });
-            if (
-              item.approvedFromProposal === true &&
-              item.assignmentId !== undefined &&
-              workerThreadId !== undefined
-            ) {
-              try {
-                this.#ports.proposalStarted?.(item.assignmentId, workerThreadId);
-              } catch (error) {
-                this.#ports.onError?.("Could not record a queued proposal as started.", error);
-              }
-            }
-            if (reference !== undefined) {
-              alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
-              this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
-            }
-          }
+          await this.#recordStagedWorker(item, {
+            workerThreadId: reference?.split("@")[0],
+            reference,
+            firstTurn,
+            message: resultMessage,
+          });
         }
       } finally {
         this.#dispatchingStaged.delete(item.stagedStartId);
       }
     }
+  }
+
+  /**
+   * The worker a queued approved start already made, if any. The worker of a
+   * queued proposal takes the proposal's id, so it is found by that id even
+   * when the host stopped before it recorded the start.
+   */
+  #workerMadeForStaged(
+    item: QueuedCoordinatorStart,
+    proposal: CodePlannerWorkProposal | undefined,
+  ): ThreadWithCheckout | undefined {
+    if (item.assignmentId === undefined) return undefined;
+    const worker = this.#ports.readThread(
+      proposal?.status === "confirmed" ? String(proposal.createdThreadId) : item.assignmentId,
+    );
+    return worker !== undefined && String(worker.coordinatorThreadId) === item.coordinatorThreadId
+      ? worker
+      : undefined;
+  }
+
+  /**
+   * Settles a queued start whose worker exists and tells the coordinator.
+   * A first turn that did not start blocks the start and raises an alert.
+   * Either way the worker exists, so its proposal reads as started from here
+   * and can no longer be declined.
+   */
+  async #recordStagedWorker(
+    item: QueuedCoordinatorStart,
+    outcome: {
+      readonly workerThreadId: string | undefined;
+      readonly reference: string | undefined;
+      readonly firstTurn: string | undefined;
+      readonly message?: string | undefined;
+    },
+  ): Promise<void> {
+    const { workerThreadId, reference } = outcome;
+    const firstTurnMissing = outcome.firstTurn === "not-started";
+    const reason = outcome.message ?? "The worker was created, but its first turn did not start.";
+    this.#settleStagedStart(
+      item.coordinatorThreadId,
+      item.stagedStartId,
+      firstTurnMissing ? "blocked" : "dispatched",
+      {
+        ...(workerThreadId === undefined ? {} : { workerThreadId }),
+        ...(firstTurnMissing ? { reason } : {}),
+      },
+    );
+    if (
+      item.approvedFromProposal === true &&
+      item.assignmentId !== undefined &&
+      workerThreadId !== undefined
+    ) {
+      try {
+        this.#ports.proposalStarted?.(item.assignmentId, workerThreadId);
+      } catch (error) {
+        this.#ports.onError?.("Could not record a queued proposal as started.", error);
+      }
+    }
+    const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
+    if (!firstTurnMissing) {
+      if (reference === undefined) return;
+      alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
+      this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+      return;
+    }
+    alerts.push(
+      reference === undefined
+        ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
+        : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
+    );
+    this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+    await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
+      kind: "notice",
+      playbook: true,
+    }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
   }
 
   /** A coordinator's workers that are not archived, most recently changed first. */

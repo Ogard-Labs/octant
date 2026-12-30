@@ -1073,6 +1073,15 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly settledBy?: "agent";
   /**
+   * Set only by the host when it puts a worker back on the model a fallback
+   * moved it from. A return is not a new choice of model, so the host does
+   * not ask whether that provider is ready first, and a worker is not left on
+   * the replacement because the model it failed on is still down. It holds
+   * only for the exact reverse of the thread's last recorded model change.
+   * The Project's provider policy is still checked. No wire command carries it.
+   */
+  readonly returnsToPreviousModel?: true;
+  /**
    * Set only by the route, on a command that sets the model a thread's agents
    * run on, once it resolved the caller as the person: a window on this host
    * or a device they paired, never an agent grant. That choice is theirs, so a
@@ -4638,21 +4647,31 @@ export class CheckoutThreadService {
         ? this.#limitParkedStopId(current.id)
         : undefined;
     if (command.kind === THREAD_COMMAND.checkout.changeProvider) {
-      await this.#requireProviderModel(
-        command.providerInstanceId,
-        command.modelId,
-        command.modelOptionValues,
-        {
-          windowId: authenticatedWindowId,
-          modelId: command.modelId,
-          request: {
-            kind: "mentions",
-            mode: THREAD_ROUTE.checkout,
-            threadId: String(current.id),
-            modelsFor: command.providerInstanceId,
+      const handoff = current.providerHandoff;
+      const returnsToPreviousModel =
+        executionContext?.returnsToPreviousModel === true &&
+        handoff !== undefined &&
+        String(handoff.previousProviderInstanceId) === String(command.providerInstanceId) &&
+        String(handoff.previousModelId) === String(command.modelId) &&
+        String(handoff.nextProviderInstanceId) === String(current.providerInstanceId) &&
+        String(handoff.nextModelId) === String(current.modelId);
+      if (!returnsToPreviousModel) {
+        await this.#requireProviderModel(
+          command.providerInstanceId,
+          command.modelId,
+          command.modelOptionValues,
+          {
+            windowId: authenticatedWindowId,
+            modelId: command.modelId,
+            request: {
+              kind: "mentions",
+              mode: THREAD_ROUTE.checkout,
+              threadId: String(current.id),
+              modelsFor: command.providerInstanceId,
+            },
           },
-        },
-      );
+        );
+      }
       if (
         this.#isProviderModelAllowed?.({
           projectId: current.projectId,
@@ -4800,6 +4819,18 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.setAutoSettle:
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case THREAD_COMMAND.checkout.complete: {
+        // Settling cancels the thread's queue. Work a person approved and
+        // nobody declined is dropped only by a person's own act, so an
+        // agent's settle is refused while any waits.
+        if (
+          executionContext?.settledBy === "agent" &&
+          this.#queuedCoordinatorStarts?.(String(current.id)) === true
+        ) {
+          throw this.#failure(
+            "invalid",
+            "This thread has approved work waiting to start. Only a person can settle it.",
+          );
+        }
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = boardRuntimeActivityFromWorks(
           this.#persistence.readCheckoutRuntimeWorks(current.id),

@@ -592,6 +592,8 @@ on). The person's fallback list is their consent (maintainer decision,
   Project conversation that proposes work, which is not a marked coordinator
   and so is within reach of those rules. The hard line is that approved work
   is dropped only by a person's act. A person's Mark done still cancels it.
+  An agent's settle of such a thread is refused for the same reason, with
+  Strict on or off.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
@@ -640,7 +642,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve**, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started
@@ -929,7 +931,12 @@ workers itself.
   does not hold the condition open, and an all-passing row does not meet it.
   That row shows one thing, that a verdict is out of date. If its head moved
   while the host was reading, or has moved since, the check result reads as
-  stale for the new revision until the next forge read. A `thread-done`
+  stale for the new revision until the next forge read. Forge reads are kept
+  in memory for each coordinator separately, so a read made for another
+  coordinator that only waits for the same pull request to merge, and so
+  carries no checks, does not replace it. A condition the host recorded as
+  met is not read again. After a restart its items therefore show that
+  recorded outcome, where "not read yet" would stay for good. A `thread-done`
   condition stays open until the host accepts settlement (`markedDoneAt` or
   host-recorded settlement). `Done when`
   conditions remain strictly separate from recorded worker prerequisite edges
@@ -1301,15 +1308,28 @@ first-turn replacement model requires consent.
   at the worker instead. The hard line is that the record never reads
   declined for an assignment whose worker started. Once that worker exists
   the proposal reads as confirmed with it, the same as one approved to start
-  at once.
-  A proposal counts toward the hourly start limit once, when the coordinator
-  makes it. Its queued start is not counted a second time and holds no hourly
-  place. A ready approved assignment waits while the coordinator's running
-  workers are at the open-worker limit or its spend is at the ceiling, and
-  starts on a later sweep when there is room. It needs a free place among the
-  running workers only, so a queue longer than the limit drains in order
-  instead of blocking itself. Any other refusal blocks the assignment with
-  its reason, and the person can decline it.
+  at once. A worker that exists was started, also when its first turn was
+  refused and when the host stopped before it recorded the start. The worker
+  of a queued assignment takes the proposal's id, so the host finds it by
+  that id. On its next sweep the host records such a worker before it looks
+  at the roster, the spend ceiling or the proposal record, by whether its
+  first turn began. A first turn that did not begin blocks the start and
+  tells the coordinator. A decline that arrives before that sweep is
+  refused, and so is one from a view that has not refreshed.
+  A proposal counts toward the hourly start limit when the coordinator makes
+  it. Starting its queued worker is not held to that limit again and holds no
+  hourly place. The worker it creates counts among the workers created in
+  that hour, like any other, so a start in a later hour counts toward the
+  coordinator's own next starts then. A ready approved assignment waits while
+  the coordinator's running workers are at the open-worker limit or its spend
+  is at the ceiling, also when either is reached between the host's check
+  and the start, and starts on a later sweep when there is room. It needs a
+  free place among the running workers only, so queued assignments never
+  hold one another up. Approving is refused once running and queued workers
+  together reach the limit. Any other refusal blocks the assignment with its
+  reason, and the person can decline it. A direct approval of a worker whose
+  earlier work has no worker yet answers that the work is not done, and one
+  whose earlier work was declined names it.
 - **Automatic-start read-only record.** Under Start without asking, recorded
   routing decisions and actual destinations appear in an expandable read-only
   **Delegation record** without pausing work, adding prompts, or permitting
@@ -1336,14 +1356,22 @@ first-turn replacement model requires consent.
   the host puts the worker back on the model it failed on. It does so only
   for an untouched worker, one still on the offered model with the failed turn
   as its latest. Anything else means a person or a turn has taken the worker
-  on. A graph read ends an expired offer and moves nothing, and the next sweep
-  moves the worker. When the host moves a worker by itself and then starts no
-  turn, it puts the worker back at once. If a setting has begun to ask first,
-  the offer is made with the worker back where it failed. If the start was
-  refused, the start becomes an offer a person can approve to retry, since
-  the watch that would have tried again is over. Offers live in memory, so
-  the one case a restart can leave moved is a replacement a person approved
-  whose start was refused, and that person agreed to the model.
+  on. It is theirs, it stays where they are using it, and no offer is made or
+  kept open for it. A graph read ends an expired offer and moves nothing, and
+  the next sweep moves the worker. When the host moves a worker by itself and
+  then starts no turn, it puts the worker back at once. If a setting has begun
+  to ask first, the offer is made with the worker back where it failed. If the
+  start was refused, the start becomes an offer a person can approve to retry,
+  since the watch that would have tried again is over. Putting a worker back
+  is not a new choice of model. The host therefore does not ask whether that
+  provider is ready first, since the provider being down is why the worker
+  left, and it gives the worker back the model options it ran with. This
+  holds only for the exact reverse of the worker's last recorded model
+  change, and the Project's provider policy is still checked. If the change
+  back is refused all the same, the review says the worker is still on the
+  replacement and the host reports the error. Offers live in memory, so the
+  one case a restart can leave moved is a replacement a person approved whose
+  start was refused, and that person agreed to the model.
   A move a person approved is journaled as that person's, and the host's own
   moves as the host's. A running offer follows its turn. It stays running
   while the turn runs or waits on a question or a usage limit, reads
@@ -1390,9 +1418,12 @@ Agents dock.
   per Project: restricted destinations and worker content are redacted, and
   disconnected or stale reads are labeled honestly. What decides is the
   Project a worker lives in now, not the one it started in. A worker moved to
-  a Project the viewer cannot reach is hidden as a whole: its node, its
-  automatic start record, the conditions that name it, and its share of
-  earlier spend. A condition on a thread that left the coordinator's Project
+  a Project the viewer cannot reach is hidden as a whole. Its node stays as
+  a restricted placeholder that keeps the shape of the graph. Its automatic
+  start record and any replacement-model offer for it are left out, because
+  they name its title, models, provider, role and access level and have no
+  form that says nothing. The conditions that name it and its share of
+  earlier spend are left out too. A condition on a thread that left the coordinator's Project
   shows neither its title nor its pending request. Every status and directed
   edge has text equivalents alongside full keyboard navigation and responsive
   narrow/full-pane layouts. `Done when` conditions render in a separate section

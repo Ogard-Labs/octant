@@ -5561,6 +5561,7 @@
   "Worked for {0}": "Arbetade i {0}",
   "Worker": "Utförare",
   "Worker approved and started.": "Utföraren godkänd och startad.",
+  "Worker approved. It starts when the work it waits for is done.": "Utföraren godkänd. Den startar när arbetet den väntar på är klart.",
   "Worker declined.": "Utföraren nekad.",
   "Worker of {0}": "Utförare åt {0}",
   "Worker · waiting for approval": "Utförare · väntar på godkännande",

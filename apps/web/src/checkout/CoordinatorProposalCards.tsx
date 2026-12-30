@@ -12,6 +12,7 @@ import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprova
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
+  batchApprovalResult,
   CoordinatorDelegationPreview,
   hasBlockedOrHeldProposal,
 } from "./CoordinatorDelegationPreview";
@@ -280,29 +281,7 @@ export function CoordinatorProposalCards(
                       }
                     : undefined,
                 );
-                if (outcome.failure !== undefined) {
-                  const created = outcome.approved + outcome.notStarted;
-                  const notStartedNote =
-                    outcome.notStarted > 0 ? ` (${String(outcome.notStarted)} did not start)` : "";
-                  return {
-                    status: "refused",
-                    message: `Approved ${String(created)} of ${String(batchEligible.length)}${notStartedNote}: ${outcome.failure}`,
-                  };
-                }
-                if (outcome.notStarted > 0) {
-                  const created = outcome.approved + outcome.notStarted;
-                  return {
-                    status: "refused",
-                    message: `Created ${String(created)} workers, but ${String(outcome.notStarted)} did not start. Open each affected worker to retry its first turn.`,
-                  };
-                }
-                return {
-                  status: "confirmed",
-                  message:
-                    outcome.approved === 1
-                      ? "1 worker started."
-                      : `${String(outcome.approved)} workers started.`,
-                };
+                return batchApprovalResult(outcome);
               })
             }
             size="sm"

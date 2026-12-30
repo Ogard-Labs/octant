@@ -313,7 +313,7 @@ describe("coordinatorDependencyGraphPolicy", () => {
     expect(node?.threadId).toBeUndefined();
   });
 
-  it("redacts the automatic start record of a worker the host names as hidden, even when it was saved under a visible Project", () => {
+  it("leaves out the start record and the replacement offer of a worker the host names as hidden, even when both were saved under a visible Project", () => {
     const record = {
       dispatchMode: "automatic" as const,
       assignmentId: String(SITE_ID),
@@ -344,7 +344,19 @@ describe("coordinatorDependencyGraphPolicy", () => {
       },
       nodes: [],
       edges: [],
-      fallbackReviews: [],
+      // An offer made while the worker was still in Project A keeps that
+      // Project on it after the worker moves.
+      fallbackReviews: [
+        {
+          fallbackId: "fallback-1",
+          projectId: PROJECT_A,
+          workerThreadId: SITE_ID,
+          workerTitle: "Secret infra fix",
+          failedModelName: "GPT-5",
+          proposedModelName: "Claude Opus 4.6",
+          status: "superseded",
+        } as never,
+      ],
       doneWhen: [
         {
           itemKey: `thread-done:${String(SITE_ID)}`,
@@ -361,17 +373,16 @@ describe("coordinatorDependencyGraphPolicy", () => {
 
     const open = redactCoordinatorGraphForViewer(snapshot, canView);
     expect(open.automaticRecords[0]?.title).toBe("Secret infra fix");
+    expect(open.fallbackReviews).toHaveLength(1);
     expect(open.doneWhen).toHaveLength(1);
 
+    // The start record names the model, provider, role and access level, and
+    // the offer names the title and both models, so both are left out whole.
     const hidden = redactCoordinatorGraphForViewer(snapshot, canView, new Set([String(SITE_ID)]));
-    expect(hidden.automaticRecords[0]).toMatchObject({
-      title: "Restricted assignment",
-      destinationProjectName: "Restricted destination",
-      restricted: true,
-    });
-    expect(hidden.automaticRecords[0]?.selectionReason).toBeUndefined();
-    expect(hidden.automaticRecords[0]?.branchBase).toBeUndefined();
+    expect(hidden.automaticRecords).toHaveLength(0);
+    expect(hidden.fallbackReviews).toHaveLength(0);
     expect(hidden.doneWhen).toHaveLength(0);
+    expect(JSON.stringify(hidden)).not.toContain("Secret infra fix");
   });
 
   it("matches PR checks strictly to exact repository, PR number, and current headSha", () => {
