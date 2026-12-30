@@ -22,6 +22,20 @@ const text = (value: unknown): string | undefined =>
 const fields = (value: unknown): Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 
+function storedGroup(raw: string): Readonly<Record<string, unknown>> {
+  try {
+    return fields(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+/** The stored group with another key as the one the phone joined with. */
+function joinedUnder(raw: string, deviceKeyId: string): string {
+  const state = storedGroup(raw);
+  return JSON.stringify({ ...state, record: { ...fields(state.record), deviceKeyId } });
+}
+
 interface GroupKey {
   readonly hostId: string;
   readonly keyId: string;
@@ -32,13 +46,8 @@ async function groupKeys(
   raw: string,
   keys: Pick<RemoteDeviceKeyStore, "findByOrigin">,
 ): Promise<{ readonly joined?: GroupKey; readonly members: ReadonlyArray<GroupKey> }> {
-  let state: Readonly<Record<string, unknown>>;
-  try {
-    state = fields(JSON.parse(raw));
-  } catch {
-    // Nothing in it can be read, so nothing it introduced can be told apart.
-    return { members: [] };
-  }
+  // Where nothing in it can be read, nothing it introduced can be told apart.
+  const state = storedGroup(raw);
   const members: GroupKey[] = [];
   const record = fields(state.record);
   const joined = text(fields(record.hub).memberId);
@@ -59,7 +68,10 @@ async function groupKeys(
   };
 }
 
-/** `waiting`: one computer could not be told apart yet, so the group is looked at again. */
+/**
+ * `waiting`: one computer could not be told apart yet, or a key could not be
+ * deleted, so the stored group stays and is looked at again.
+ */
 export type ForgetGroupHostsOutcome = "none" | "forgotten" | "waiting";
 
 export interface GroupHostCleanupInput {
@@ -67,7 +79,10 @@ export interface GroupHostCleanupInput {
   readonly registry: Pick<MobileHostRegistry, "get">;
   readonly deviceKeyStore: Pick<RemoteDeviceKeyStore, "findByOrigin" | "remove">;
   /** Takes a host off the phone and deletes what the phone holds for it. */
-  readonly removeHost: (hostId: string, expectedKeyId: string) => Promise<unknown>;
+  readonly removeHost: (
+    hostId: string,
+    expectedKeyId: string,
+  ) => Promise<{ readonly localCredentialRemoved: boolean }>;
   /** Deletes the key this phone answered the group's unlock requests with. */
   readonly forgetUnlockKey: () => Promise<void>;
 }
@@ -90,13 +105,19 @@ export async function forgetGroupHosts(
   for (const { hostId, keyId } of joined === undefined ? members : [joined, ...members]) {
     const host = await input.registry.get(hostId);
     if (host?.keyId === keyId) {
-      await input.removeHost(hostId, keyId);
+      if (!(await input.removeHost(hostId, keyId)).localCredentialRemoved) waiting = true;
       continue;
     }
     await input.deviceKeyStore.remove(keyId);
     if (hostId !== joined?.hostId || host === undefined || host.credentialGeneration <= 1) continue;
-    if (input.accessEnded(hostId)) await input.removeHost(hostId, host.keyId);
-    else waiting = true;
+    if (!input.accessEnded(hostId)) {
+      waiting = true;
+      continue;
+    }
+    // Written down first: once the computer is off the list, only the stored
+    // group still says which key to delete if that fails.
+    await input.storage.setItem(STORE_KEY, joinedUnder(raw, host.keyId));
+    if (!(await input.removeHost(hostId, host.keyId)).localCredentialRemoved) waiting = true;
   }
   await input.forgetUnlockKey();
   if (waiting) return "waiting";

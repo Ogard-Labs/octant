@@ -49,6 +49,8 @@ async function phone() {
     }),
   );
   const forgetUnlockKey = vi.fn(async () => undefined);
+  /** Keys the phone's secure storage refuses to delete for now. */
+  const locked = new Set<string>();
   const deviceKeyStore = {
     findByOrigin: async (origin: string) => {
       const found = [...keys].find(([, key]) => key.origin === origin);
@@ -58,7 +60,9 @@ async function phone() {
   };
   const removeHost = vi.fn(async (hostId: string, keyId: string) => {
     await registry.remove(hostId, keyId);
+    if (locked.has(keyId)) return { localCredentialRemoved: false };
     keys.delete(keyId);
+    return { localCredentialRemoved: true };
   });
   const withdrawn = new Set<string>();
   const input = { storage, registry, deviceKeyStore, removeHost, forgetUnlockKey };
@@ -78,6 +82,7 @@ async function phone() {
     storage,
     registry,
     keys,
+    locked,
     removeHost,
     forgetUnlockKey,
     forget,
@@ -112,6 +117,37 @@ describe("forgetting a group of computers on the phone", () => {
     removeHost.mockClear();
     expect(await forget()).toBe("none");
     expect(removeHost).not.toHaveBeenCalled();
+  });
+
+  it.each(["hub-key", "laptop-key"])("tries again to delete %s when that failed", async (key) => {
+    const { forget, keys, listed, locked, storage } = await phone();
+    locked.add(key);
+
+    expect(await forget()).toBe("waiting");
+    expect(await listed()).toEqual(["studio", "office"]);
+    expect(keys.has(key)).toBe(true);
+    expect(await storage.getItem(STORE_KEY)).not.toBeNull();
+
+    locked.clear();
+    expect(await forget()).toBe("forgotten");
+    expect([...keys.keys()].sort()).toEqual(["office-key", "studio-paired-key"]);
+    expect(await storage.getItem(STORE_KEY)).toBeNull();
+  });
+
+  it("tries again to delete the newer key of the computer it joined", async () => {
+    const { forget, hubUnder, keys, listed, locked, withdrawn } = await phone();
+    await hubUnder("hub-key-2", 2);
+    withdrawn.add("hub");
+    locked.add("hub-key-2");
+
+    expect(await forget()).toBe("waiting");
+    expect(await listed()).toEqual(["studio", "office"]);
+
+    // Once off the list, the computer no longer says that the access ended.
+    withdrawn.clear();
+    locked.clear();
+    expect(await forget()).toBe("forgotten");
+    expect([...keys.keys()].sort()).toEqual(["office-key", "studio-paired-key"]);
   });
 
   it("takes off the computer it joined under a newer key once that computer has withdrawn the phone", async () => {
