@@ -141,24 +141,53 @@ given it more access. A computer therefore ends its side of a group by itself.
   access they have. A device both introduced by a group and paired directly keeps
   only the access of the direct pairing. The journal's admission reason decides
   which it is. A device that the journal cannot prove is withdrawn, including one
-  that joined with a group's join code.
+  that joined with a group's join code. This holds on every computer whose journal
+  shows that it was ever in a group, also when the group's state file is missing or
+  empty, and after the database is put back from a backup made before the group
+  ended. A phone that was approved with a group's join code but never finished
+  joining looks like any other approved phone in the journal. It cannot be told
+  apart, so it stays. The person can remove it under paired devices.
 - **Order and repeats.** Devices are withdrawn first and the group's state is
   removed last. A crash between any two steps starts the same work again, and a
   second start finds nothing to do. A computer that never had a group is left
   untouched, byte for byte.
 - **Fail closed.** If a withdrawal cannot be completed, the devices it names are
-  refused at admission and the group's state is kept for the next start. Public
-  services stay closed until it succeeds.
+  refused and the group's state is kept for the next start. They are refused
+  everywhere a registration counts, not only at sign-in: no notification is sent
+  to them, the relay does not let them through and a device list does not show
+  them as paired. Public services stay closed until it succeeds. If the state file
+  is there but cannot be read, a computer that was in a group counts as not
+  finished. Octant leaves the file as it is, keeps new settings from that file in
+  memory only and finishes at the next start that can read it. A computer that was
+  never in a group is not affected by an unreadable file in this way, so its
+  paired devices keep working.
 - **Telling the person.** One notice on the existing device alert list says that
   the group ended and names the withdrawn devices, until the person dismisses it.
   Only the computer's own window shows it, because an older phone reads that list
   strictly.
-- **Own settings that outlive the group.** The computer's direct push choice, its
-  own visitor links and its own webhook addresses are kept. Its public entrance
-  stays closed until the person opens it again as a computer of its own.
+- **Own settings that outlive the group.** The computer's direct push choice and
+  its own webhook addresses are kept. The addresses answer nobody until the person
+  opens the public entrance again as a computer of its own. The
+  computer's own visitor links and its list of devices allowed through the relay
+  are withdrawn, since the person allowed both for the group's entrance. They can
+  be made again.
+- **No way back to an earlier version.** Once a group has ended on a computer, the
+  previous version of Octant refuses to start on its data, so going back cannot let
+  the withdrawn devices in again.
 - **Peers and older clients.** A computer that still believes it is in the group
   gets a plain refusal on every former group route. So does an older phone app.
-  Retired command lines name the replacement and exit with an error.
+  Retired command lines name the replacement and exit with an error. One is still
+  answered: `octant hub leave` says that this computer is in no group and succeeds,
+  because an older computer runs it over SSH before it removes Octant from this
+  one. While a group has not finished ending here, it fails instead.
+- **Setup offers across versions.** `octant setup` changes nothing on a computer
+  whose Octant does not say that it takes direct offers. It says that Octant there
+  must be updated first, so a new command never turns on offers for a group.
+- **Phones and windows.** A phone or window forgets the computers it only reached
+  through a group, and the key it used for them. A phone that joined a group and has
+  changed its key since cannot tell the group's computer from one it paired with
+  directly. It keeps that computer until the computer itself says that the phone was
+  removed. A computer that was paired directly is never forgotten this way.
 - **History.** Event types already written stay registered and replay as no-ops.
   Stored files, backups and settings from the time of groups still load. Words
   such as `hub-roster` in stored rows keep their meaning: nothing proves that this
@@ -2138,7 +2167,8 @@ a physical phone remains a maintainer verification gate.
 The state behind the public entrance, visitor links, webhook endpoints, relay
 allowances, setup offers and sign-in requests lives in one file in the Octant data
 folder that only the person's account can read; a file that cannot be read back
-exactly is treated as no state. Each change is also written to the journal with its
+exactly is treated as no state, except where [a group has not finished
+ending](#an-earlier-group-of-computers-ends). Each change is also written to the journal with its
 principal. Rationale: the file is what a restart reads, and the journal is the
 record of who changed what.
 
