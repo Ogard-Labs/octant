@@ -101,7 +101,7 @@ export function ConnectSignIn(props: {
   if (ownServer === undefined && PUBLIC_OCTANT_CONNECT !== undefined) {
     return (
       <SettingRow
-        description="Octant Cloud is run by Ogard Labs. Or use an Octant Connect of your own."
+        description="Choose Octant Cloud, run by Ogard Labs, or an Octant Connect of your own."
         focused={props.focused === true}
         label="Connect service"
         more="Nothing is contacted until you continue with sign-in."
