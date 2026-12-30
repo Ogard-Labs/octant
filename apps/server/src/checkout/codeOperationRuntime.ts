@@ -826,7 +826,11 @@ export interface CodeOperationRuntimeOptions {
    * journaled and stays, and the person's next message carries the plan out.
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
-  readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
+  readonly onPlanApproved?: (
+    threadId: ThreadId,
+    /** Where the approval came from, for the turn that carries the plan out. */
+    origin?: CoordinatorScopeOrigin,
+  ) => Promise<void>;
   /** Refuses every new checkout turn whose thread may no longer send its text to its model. */
   readonly modelRule?: CodeOperationServiceOptions["modelRule"];
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
@@ -1075,6 +1079,8 @@ export interface CodeOperationRuntimeOptions {
     readonly continuationWithheld?: ContinuationWithheld;
     /** True when the scheduling turn was an admitted local coordinator host turn. */
     readonly coordinatorHostTurn?: true;
+    /** Where the scheduling turn came from; its follow-up holds no more. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -4830,6 +4836,8 @@ interface ActiveTurn {
   interruptMessage?: string;
   /** The turn ended because the person approved its plan and the thread left Plan. */
   planApproved?: true;
+  /** Where that approval came from, else where the turn that proposed the plan did. */
+  planApprovedFrom?: CoordinatorScopeOrigin | undefined;
   state: "running" | "waiting" | "completed" | "interrupted" | "failed";
   /** The `operation-state` value and reason last journaled, whichever path wrote the frame. */
   lastPersistedState?: "running" | "waiting" | "completed" | "interrupted" | "failed";
@@ -8565,7 +8573,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? "The thread moved to Plan at the agent's request. Its next turn runs in Plan, read-only."
         : "The plan was approved and the thread left Plan. Its next turn carries the plan out.";
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
-    if (change.to !== "plan") active.planApproved = true;
+    if (change.to !== "plan") {
+      active.planApproved = true;
+      active.planApprovedFrom =
+        input.windowId === undefined || isRoutineHostScope(input.windowId)
+          ? active.coordinatorScopeOrigin
+          : this.#options.coordinatorScopeOriginOf?.(input.windowId);
+    }
     active.state = "interrupted";
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
@@ -10537,6 +10551,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(active.coordinatorHostTurn === true && active.routineRun === undefined
                 ? { coordinatorHostTurn: true as const }
                 : {}),
+              ...(active.coordinatorScopeOrigin === undefined
+                ? {}
+                : { coordinatorScopeOrigin: active.coordinatorScopeOrigin }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);
@@ -10557,7 +10574,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         } else if (active.planApproved === true && !this.#strict(active.thread.id)) {
           // Under Strict the host starts no turn of its own here: the thread
           // waits for the person's next message, as before plans continued.
-          void this.#options.onPlanApproved?.(active.thread.id).catch(() => undefined);
+          const origin = active.planApprovedFrom;
+          void this.#options
+            .onPlanApproved?.(active.thread.id, ...(origin === undefined ? [] : [origin]))
+            .catch(() => undefined);
         }
       });
   }

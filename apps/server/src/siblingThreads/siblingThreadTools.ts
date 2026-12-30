@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
@@ -1591,12 +1592,13 @@ export interface CoordinatorToolPort {
     readonly windowId: WindowId;
     readonly fields: Readonly<Record<string, unknown>>;
     readonly profileAllowsStart: boolean;
+    readonly scopeOrigin?: CoordinatorScopeOrigin | undefined;
     readonly signal?: AbortSignal;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
   escalate?(input: {
     readonly callerThreadId: string;
     readonly fields: Readonly<Record<string, unknown>>;
-    readonly holdsScope?: boolean;
+    readonly scopeOrigin?: CoordinatorScopeOrigin | undefined;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
   /**
    * The caller's own `read` or `wait` told it what the thread at this
@@ -1741,11 +1743,11 @@ export function createThreadsTools(input: {
     | undefined;
   /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
-  /** Whether this turn acts with its coordinator's scope; absent holds it unless the device is restricted. */
-  readonly holdsCoordinatorScope?: () => boolean;
+  /** This turn's origin while it acts with its coordinator's scope; absent, it does not. */
+  readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
-  const holdsCoordinatorScope = () => !restricted && input.holdsCoordinatorScope?.() !== false;
+  const scopeOrigin = () => (restricted ? undefined : input.coordinatorScopeOrigin?.());
   const actions = restricted ? undefined : input.lifecycle;
   const workReads = restricted ? undefined : input.workReads;
   const codeReads = restricted ? undefined : input.codeReads;
@@ -1829,7 +1831,7 @@ export function createThreadsTools(input: {
             const target = input.source.thread(decodeSiblingThreadId(threadId));
             return target?.projectId === undefined ? undefined : String(target.projectId);
           },
-          holdsCoordinatorScope,
+          coordinatorScopeOrigin: scopeOrigin,
         });
   /** Why this turn may not message now, or `undefined` when it may. */
   const messagingRefusal = (): string | undefined => {
@@ -2663,7 +2665,7 @@ export function createThreadsTools(input: {
           targets === undefined;
         const ownProject = callerOf(input.source, callerThreadId)?.projectId;
         if (
-          !holdsCoordinatorScope() &&
+          scopeOrigin() === undefined &&
           (worker.workingFolderId !== undefined ||
             (onThisComputer && String(projectId) !== String(ownProject)))
         )
@@ -2715,6 +2717,7 @@ export function createThreadsTools(input: {
           fields: onThisComputer ? { ...worker, projectId } : worker,
           ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+          scopeOrigin: scopeOrigin(),
           ...(signal === undefined ? {} : { signal }),
         });
       }
@@ -2732,7 +2735,7 @@ export function createThreadsTools(input: {
         return await input.coordinator.escalate({
           callerThreadId: String(callerThreadId),
           fields,
-          holdsScope: holdsCoordinatorScope(),
+          scopeOrigin: scopeOrigin(),
         });
       }
       if (operation === "move") {

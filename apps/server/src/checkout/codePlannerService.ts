@@ -67,6 +67,8 @@ import {
   readCodePlannerDesignation,
   readCodePlannerProposal,
   readCodePlannerProposals,
+  readOpenCodePlannerProposalsElsewhere,
+  type ProjectedCodePlannerProposal,
 } from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
@@ -193,6 +195,11 @@ export interface CodePlannerServiceOptions {
    * from a window that shows the coordinator's home Project alone.
    */
   readonly proposalInScope?: (proposal: CodePlannerWorkProposal) => boolean;
+  /**
+   * Why work a person approved waits on hold when no worker was made for it,
+   * read from the coordinator as it is on record now.
+   */
+  readonly approvalHoldReason?: (proposal: CodePlannerWorkProposal) => string | undefined;
   /** The host's own scope, under which such an approval creates its worker. */
   readonly hostWindowId?: WindowId;
   /**
@@ -208,6 +215,8 @@ export interface CodePlannerServiceOptions {
   readonly startApprovedWorker?: (
     proposal: CodePlannerWorkProposal,
     workerId: ThreadId,
+    /** The window the approval came from. */
+    approvedFrom: WindowId,
   ) => Promise<boolean>;
   /**
    * Whether the coordinator may hear of this worker of its now. Work never
@@ -223,6 +232,8 @@ export interface CodePlannerServiceOptions {
     readonly windowId: WindowId;
     readonly after: ReadonlyArray<string>;
     readonly stagedStartId?: string;
+    /** The window the approval came from, where the queue acts under another. */
+    readonly approvedFrom?: WindowId;
   }) =>
     | {
         readonly status: "queued";
@@ -276,6 +287,7 @@ export class CodePlannerService {
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
   readonly #proposalInScope: CodePlannerServiceOptions["proposalInScope"];
+  readonly #approvalHoldReason: CodePlannerServiceOptions["approvalHoldReason"];
   readonly #hostWindowId: CodePlannerServiceOptions["hostWindowId"];
   readonly #startApprovedWorker: CodePlannerServiceOptions["startApprovedWorker"];
   readonly #approvedWorkerMade: CodePlannerServiceOptions["approvedWorkerMade"];
@@ -296,6 +308,7 @@ export class CodePlannerService {
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#approvedCreation = options.approvedCreation;
     this.#proposalInScope = options.proposalInScope;
+    this.#approvalHoldReason = options.approvalHoldReason;
     this.#hostWindowId = options.hostWindowId;
     this.#startApprovedWorker = options.startApprovedWorker;
     this.#approvedWorkerMade = options.approvedWorkerMade;
@@ -312,16 +325,35 @@ export class CodePlannerService {
       );
     }
     this.#assertWindowAccess(authenticatedWindowId, projectId);
-    for (const entry of readCodePlannerProposals(this.#persistence.connection, projectId)) {
+    for (const entry of this.#proposalsReadFrom(projectId)) {
       if (this.#creating.has(String(entry.proposal.id))) continue;
-      this.#recoverCreatedProposal(entry.proposal, entry.proposalVersion);
+      this.#recoverCutOffApproval(entry.proposal, entry.proposalVersion);
       this.#recoverStartedQueuedProposal(entry.proposal, entry.proposalVersion);
     }
     return decodeCodePlannerView({
       designation: this.#designation(projectId),
       designationVersion: readCodePlannerAggregateVersion(this.#persistence.connection, projectId),
-      proposals: readCodePlannerProposals(this.#persistence.connection, projectId),
+      proposals: this.#proposalsReadFrom(projectId),
     });
+  }
+
+  /**
+   * The Project's own proposals, then what its coordinators proposed for other
+   * Projects and nobody decided. Whoever reads a coordinator's Project may
+   * decline those there, and they count toward its limit, so they stay listed
+   * after the coordinator stops. The text is the coordinator's own.
+   */
+  #proposalsReadFrom(projectId: ProjectId): ReadonlyArray<ProjectedCodePlannerProposal> {
+    const connection = this.#persistence.connection;
+    return [
+      ...readCodePlannerProposals(connection, projectId),
+      ...readOpenCodePlannerProposalsElsewhere(connection, projectId).filter(
+        ({ proposal }) =>
+          proposal.fromCoordinator === true &&
+          String(this.#persistence.readThreadWithCheckout(proposal.plannerThreadId)?.projectId) ===
+            String(projectId),
+      ),
+    ];
   }
 
   async execute(
@@ -587,8 +619,9 @@ export class CodePlannerService {
   }
 
   /**
-   * Confirms a proposal whose worker an approval made before the host stopped.
-   * Host-only, for the coordinator's sweep. It sends nothing.
+   * Confirms a proposal whose worker an approval made before the host stopped,
+   * and gives one back to the person when no worker was made. Host-only, for
+   * the coordinator's sweep. It sends nothing.
    */
   recoverApproval(proposalId: string): void {
     if (this.#creating.has(proposalId)) return;
@@ -597,7 +630,7 @@ export class CodePlannerService {
       decodeCodePlannerProposalId(proposalId),
     );
     if (projected !== undefined)
-      this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion);
+      this.#recoverCutOffApproval(projected.proposal, projected.proposalVersion);
   }
 
   proposeForCoordinator(
@@ -730,7 +763,13 @@ export class CodePlannerService {
       return this.#resumeProposal(projected, command.expectedVersion, actor);
     }
     if (command.kind === "queue-planner-work-proposal") {
-      return this.#queueProposal(actingWindowId, projected, command.expectedVersion, actor);
+      return this.#queueProposal(
+        actingWindowId,
+        projected,
+        command.expectedVersion,
+        actor,
+        authenticatedWindowId,
+      );
     }
     if (this.#creating.has(key))
       return {
@@ -743,7 +782,7 @@ export class CodePlannerService {
     // already made. Both repairs run first, so the answer follows the worker.
     if (
       projected !== undefined &&
-      (this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion) ||
+      (this.#recoverCutOffApproval(projected.proposal, projected.proposalVersion) ||
         this.#recoverStartedQueuedProposal(projected.proposal, projected.proposalVersion))
     )
       projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
@@ -975,14 +1014,19 @@ export class CodePlannerService {
       | undefined;
     let unwanted: string | undefined;
     let admittedVersion: number | undefined;
-    const holdReason = () => (approved?.status === "ok" ? approved.holdReason?.() : undefined);
+    const holdReason = () =>
+      (approved?.status === "ok" ? approved.holdReason?.() : undefined) ??
+      this.#approvalHoldReason?.(admitted);
     try {
       approved = await this.#approvedCreation?.({
         windowId: actingWindowId,
         proposal: decision.proposal,
         creation: command.creation,
       });
-      if (approved?.status === "refused") return approved;
+      if (approved?.status === "refused") {
+        this.#recordNotAdmitted(admitted, approved.message, actor);
+        return approved;
+      }
       const creationWithOptions = this.#withProposedModelOptionValues(
         decision.proposal,
         approved?.creation ?? command.creation,
@@ -1030,7 +1074,7 @@ export class CodePlannerService {
           admittedVersion,
           `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
           creation.failure.message,
-          unwanted === undefined ? undefined : holdReason(),
+          holdReason(),
         );
       }
       if (
@@ -1064,26 +1108,38 @@ export class CodePlannerService {
       } as const;
       if (!throughScope) return outcome;
       const sent =
-        (await this.#startApprovedWorker?.(confirmed, submittedId).catch(() => false)) === true;
+        (await this.#startApprovedWorker?.(confirmed, submittedId, authenticatedWindowId).catch(
+          () => false,
+        )) === true;
       return { ...outcome, firstMessage: sent ? "sent" : "not-sent" };
     } catch (error) {
       if (
         admittedVersion !== undefined &&
-        unwanted !== undefined &&
-        error instanceof CheckoutThreadServiceError &&
+        admitted.fromCoordinator === true &&
         this.#persistence.readThreadWithCheckout(submittedId) === undefined
       ) {
-        // The host refused the worker before it recorded a thread, so the
-        // outcome is known and the person may decide again. When the worktree
-        // could not be taken back, the reason says that too.
+        // The creation ended before it recorded a thread, so the outcome is
+        // known and the person may decide again. When the host stopped it and
+        // the worktree could not be taken back, the reason says both.
+        const failure = error instanceof CheckoutThreadServiceError ? error.failure : undefined;
+        const failed = failure?.message ?? "The host could not make this worker.";
         const message =
-          error.failure.category === "unauthorized"
-            ? unwanted
-            : `${unwanted} ${error.failure.message}`;
+          unwanted === undefined
+            ? failed
+            : failure?.category === "unauthorized"
+              ? unwanted
+              : `${unwanted} ${failed}`;
         return this.#creationFailed(admitted, admittedVersion, message, message, holdReason());
       }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
       if (error instanceof ConcurrencyConflict) {
+        if (admittedVersion === undefined) {
+          this.#recordNotAdmitted(
+            admitted,
+            "The proposal changed before its worker was made.",
+            actor,
+          );
+        }
         return {
           status: "refused",
           reason: "proposal-changed",
@@ -1094,6 +1150,40 @@ export class CodePlannerService {
     } finally {
       this.#creating.delete(key);
       if (approved?.status === "ok") approved.done?.();
+    }
+  }
+
+  /**
+   * Records on the proposal as it stands now that an approval ended before the
+   * host began to make anything. The window that sent it keeps the approval as
+   * unresolved until the host says otherwise at a newer version.
+   */
+  #recordNotAdmitted(
+    admitted: CodePlannerWorkProposal,
+    message: string,
+    actor: EventActor | undefined,
+  ): void {
+    const attempt = admitted.creationAttempt;
+    const current = readCodePlannerProposal(this.#persistence.connection, admitted.id);
+    if (
+      admitted.fromCoordinator !== true ||
+      attempt === undefined ||
+      current?.proposal.status !== "pending" ||
+      current.proposal.creationAttempt?.status === "creating"
+    ) {
+      return;
+    }
+    try {
+      this.#appendProposal(
+        {
+          ...current.proposal,
+          creationAttempt: { ...attempt, status: "failed", message: message.slice(0, 1_024) },
+        },
+        current.proposalVersion,
+        actor,
+      );
+    } catch {
+      // The answer stands without the note. The window stays careful.
     }
   }
 
@@ -1110,7 +1200,7 @@ export class CodePlannerService {
     this.#appendProposal(
       {
         ...admitted,
-        creationAttempt: { ...attempt, status: "failed", message: recorded },
+        creationAttempt: { ...attempt, status: "failed", message: recorded.slice(0, 1_024) },
         ...(heldFor === undefined
           ? {}
           : { held: { heldAt: decodeTimestamp(this.#clock()), reason: heldFor } }),
@@ -1500,6 +1590,7 @@ export class CodePlannerService {
     projected: ReturnType<typeof readCodePlannerProposal>,
     expectedVersion: number,
     actor: EventActor | undefined,
+    approvedFrom: WindowId,
   ): CodePlannerProposalOutcome {
     if (projected === undefined) {
       return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
@@ -1610,6 +1701,7 @@ export class CodePlannerService {
           windowId: authenticatedWindowId,
           after: resolvedAfter,
           stagedStartId,
+          approvedFrom,
         });
         if (queued.status === "refused") {
           throw new StagedQueueRefused(queued);
@@ -1706,6 +1798,38 @@ export class CodePlannerService {
     return {
       coordinatorChoice: same ? options.choice : { role: options.choice.role, rank: "person" },
     };
+  }
+
+  /**
+   * Settles an approval an earlier host left unfinished. With a thread on
+   * record the worker was made. With none, nothing was, and the proposal goes
+   * back to the person, on hold when the coordinator or the place ended since.
+   * Both are read from the journal, so a restart changes neither answer.
+   */
+  #recoverCutOffApproval(proposal: CodePlannerWorkProposal, version: number): boolean {
+    if (this.#recoverCreatedProposal(proposal, version)) return true;
+    const attempt = proposal.creationAttempt;
+    if (
+      proposal.fromCoordinator !== true ||
+      proposal.status !== "pending" ||
+      attempt?.status !== "creating" ||
+      this.#persistence.readThreadWithCheckout(attempt.threadId) !== undefined
+    ) {
+      return false;
+    }
+    try {
+      const message = "The host stopped before it made this worker. Nothing started.";
+      this.#creationFailed(
+        proposal,
+        version,
+        message,
+        message,
+        this.#approvalHoldReason?.(proposal),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** A stored task is recovery evidence, never permission to send a first turn. */
@@ -1831,19 +1955,22 @@ export class CodePlannerService {
   /**
    * A queued proposal whose worker exists was started by the host. This is
    * the repair for a host that stopped between creating the worker and
-   * recording it. The worker of a queued proposal takes the proposal's id.
+   * recording it.
    */
   #recoverStartedQueuedProposal(proposal: CodePlannerWorkProposal, version: number): boolean {
     if (proposal.status !== "queued") return false;
-    // The proposal id and the thread id are the same GUID for a queued start.
-    const thread = this.#persistence.readThreadWithCheckout(String(proposal.id) as ThreadId);
-    if (
-      thread === undefined ||
-      String(thread.projectId) !== String(proposal.projectId) ||
-      String(thread.coordinatorThreadId) !== String(proposal.plannerThreadId)
-    )
-      return false;
-    return this.#confirmQueuedProposal(proposal, version, thread.id);
+    // The worker's id is the proposal's own, or the queued start's when an
+    // earlier try had used that one.
+    for (const id of [proposal.id, proposal.stagedStartId]) {
+      const thread = this.#persistence.readThreadWithCheckout(String(id) as ThreadId);
+      if (
+        thread !== undefined &&
+        String(thread.projectId) === String(proposal.projectId) &&
+        String(thread.coordinatorThreadId) === String(proposal.plannerThreadId)
+      )
+        return this.#confirmQueuedProposal(proposal, version, thread.id);
+    }
+    return false;
   }
 
   #confirmQueuedProposal(

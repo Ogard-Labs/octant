@@ -785,9 +785,7 @@ export function createThreadMessageQueuePort(
             admissionCurrent,
             ...typed,
             ...sentBy,
-            ...(input.coordinatorScopeOrigin === undefined
-              ? {}
-              : { coordinatorScopeOrigin: input.coordinatorScopeOrigin }),
+            coordinatorScopeOrigin: input.coordinatorScopeOrigin,
           },
         );
         if (

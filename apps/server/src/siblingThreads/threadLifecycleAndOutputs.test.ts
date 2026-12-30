@@ -2184,7 +2184,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readTranscript: () => [],
       askApproval,
       modelRule: (_id, model) =>
-        model.modelId === "model-b" ? { rule: "assignment", message } : undefined,
+        model.modelId === "model-b" ? { message, assignment: message } : undefined,
     });
     expect(
       await lifecycle.configure({

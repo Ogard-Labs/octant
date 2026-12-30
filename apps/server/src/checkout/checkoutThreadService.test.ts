@@ -5185,7 +5185,7 @@ describe("CheckoutThreadService commands", () => {
 
   it("refuses a model a coordinator's other Project refuses, before journaling", async () => {
     const message = "The provider rule of Project 2 does not allow this model.";
-    const modelRule = vi.fn(() => ({ rule: "assignment" as const, message }));
+    const modelRule = vi.fn(() => ({ message, assignment: message }));
     const fixture = serviceFixture({ threads: [thread()], modelRule });
     await expect(
       fixture.service.execute(ids.window, {
@@ -11550,6 +11550,7 @@ function serviceFixture(
     readonly issueContext?: CheckoutThreadServiceOptions["issueContext"];
     readonly readLatestFinishedReceipt?: CheckoutThreadServiceOptions["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: CheckoutThreadServiceOptions["putAwayWhenDone"];
+    readonly recordScopedAct?: CheckoutThreadServiceOptions["recordScopedAct"];
     readonly unfinishedWork?: CheckoutThreadServiceOptions["unfinishedWork"];
     readonly openFollowUps?: CheckoutThreadServiceOptions["openFollowUps"];
     readonly gitHistory?: CheckoutThreadServiceOptions["gitHistory"];
@@ -11718,6 +11719,7 @@ function serviceFixture(
       ? {}
       : { threadRepositories: options.threadRepositories }),
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.recordScopedAct === undefined ? {} : { recordScopedAct: options.recordScopedAct }),
     ...(options.modelRolesInSettings === undefined
       ? {}
       : { modelRolesInSettings: options.modelRolesInSettings }),
@@ -12078,6 +12080,39 @@ describe("completing and snoozing a checkout thread", () => {
       kind: "thread-updated",
       thread: { completedAt: now, settledBy: "person", autoSettle: "never" },
     });
+  });
+
+  it("records who settled a coordinator's worker, and nothing for any other thread", async () => {
+    const recordScopedAct = vi.fn();
+    const worker = thread({ coordinatorThreadId: decodeThreadId(ids.project) });
+    const settle = {
+      kind: THREAD_COMMAND.checkout.complete,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    const act = {
+      threadId: ids.thread,
+      work: { subject: "settled", id: now },
+      windowId: ids.window,
+    };
+    const person = serviceFixture({ threads: [worker], recordScopedAct });
+    await person.service.execute(ids.window, settle);
+    expect(recordScopedAct.mock.calls).toEqual([[{ ...act, named: undefined }]]);
+    // An agent's act names its turn's origin, also when that is none.
+    for (const origin of [{}, undefined]) {
+      recordScopedAct.mockClear();
+      const agent = serviceFixture({ threads: [worker], recordScopedAct });
+      await agent.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+        coordinatorScopeOrigin: origin,
+      });
+      expect(recordScopedAct.mock.calls).toEqual([[{ ...act, named: { origin } }]]);
+    }
+    recordScopedAct.mockClear();
+    const plain = serviceFixture({ threads: [thread()], recordScopedAct });
+    await plain.service.execute(ids.window, settle);
+    expect(recordScopedAct).not.toHaveBeenCalled();
   });
 
   it("lets a person set and lift Never, and keeps the choice through Un-settle", async () => {

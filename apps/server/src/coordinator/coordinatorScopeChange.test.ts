@@ -97,6 +97,13 @@ async function busy(h: Host, projectId = AWAY) {
 }
 const held = (h: Host, id: string): CodePlannerWorkProposal | undefined =>
   h.planner().assignmentProposal(id);
+/** The worker made for an approved proposal, whose id is new on a second try. */
+const workerOf = (h: Host, id: string) => {
+  const proposal = held(h, id);
+  return proposal?.status === "confirmed"
+    ? h.base.threads.get(String(proposal.createdThreadId))
+    : undefined;
+};
 const kinds = (effects: ReadonlyArray<{ readonly kind: string }>) =>
   effects.map(({ kind }) => kind).sort();
 
@@ -378,8 +385,8 @@ describe("taking a Project out of the scope", () => {
       h.restart();
     }
     expect(creations(h)).toEqual([AWAY]);
-    expect(h.base.threads.get(approved)?.projectId).toBe(AWAY);
-    expect(held(h, approved)).toMatchObject({ status: "confirmed", createdThreadId: approved });
+    expect(held(h, approved)?.status).toBe("confirmed");
+    expect(workerOf(h, approved)?.projectId).toBe(AWAY);
   });
 
   it("keeps work queued behind a held proposal waiting for it", async () => {
@@ -396,7 +403,10 @@ describe("taking a Project out of the scope", () => {
     expect(creations(h)).toEqual([]);
     await decide(h, "decline-planner-work-proposal", approved);
     await h.coordinator().sweep();
-    expect(h.queued().find(({ assignmentId }) => assignmentId === next)?.status).toBe("blocked");
+    expect(held(h, next)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringMatching(/declined/iu) },
+    });
   });
 });
 
@@ -478,7 +488,7 @@ describe("work whose worker is being made as the person changes something", () =
     expect(creations(h)).toEqual([AWAY]);
     await h.coordinator().sweep();
     expect(creations(h)).toEqual([AWAY]);
-    change(h, away, { completedAt: NOW });
+    change(h, String(workerOf(h, away)?.id), { completedAt: NOW });
     await h.coordinator().sweep();
     expect(creations(h)).toEqual([AWAY, HOME]);
     expect(held(h, next)?.status).toBe("confirmed");
@@ -505,7 +515,7 @@ describe("work whose worker is being made as the person changes something", () =
     await decide(h, "resume-planner-work-proposal", id);
     await isQueued(h, id);
     await h.coordinator().sweep();
-    expect(h.base.threads.get(id)?.projectId).toBe(AWAY);
+    expect(workerOf(h, id)?.projectId).toBe(AWAY);
   });
 
   it.each([
@@ -536,7 +546,7 @@ describe("work whose worker is being made as the person changes something", () =
       await decide(h, "resume-planner-work-proposal", id);
       await isQueued(h, id);
       await h.coordinator().sweep();
-      expect(String(h.base.threads.get(id)?.projectId)).toBe(projectId);
+      expect(String(workerOf(h, id)?.projectId)).toBe(projectId);
     },
   );
 

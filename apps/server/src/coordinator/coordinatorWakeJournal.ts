@@ -6,6 +6,7 @@ import {
   ThreadSettledBy,
   ThreadTurnFailedFields,
 } from "@octant/contracts";
+import { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { Schema } from "effect";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { EventRegistry } from "../persistence/eventRegistry";
@@ -66,6 +67,8 @@ export const CoordinatorWakeDecided = Schema.Struct({
       Schema.check(Schema.isMaxLength(MAX_COORDINATOR_DONE_WHEN_ITEMS)),
     ),
   ),
+  /** The origin of what caused the wake, which its turn copies, also after a restart. */
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
 export type CoordinatorWakeDecided = typeof CoordinatorWakeDecided.Type;
 

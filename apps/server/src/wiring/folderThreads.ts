@@ -487,6 +487,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "folderThreadProjection"
     | "folderTurnProjection"
     | "resolveThreadStrict"
+    | "threadModelRule"
     | "threadWakeups"
     | "usageLimitHandoffContinuation"
   > & {
@@ -3221,6 +3222,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return undefined;
         return providerRuntimeRegistry.observedState(providerInstanceId)?.readiness;
       },
+      modelRule: deps.threadModelRule,
       complete: makeThreadHandOffCompletion({
         resolveDriver: (providerInstanceId) => {
           const instance = persistence.readProviderInstance(providerInstanceId);

@@ -53,6 +53,7 @@ import {
   readRemoteSessionInvalidation,
 } from "../persistence/remoteAccessProjection";
 import { AgentRunEventStore } from "../agentRun/agentRunEventStore";
+import { createCoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
 import { AgentRunPersistenceService } from "../agentRun/agentRunPersistenceService";
 import type { AgentRunControlAdmissionDependencies } from "../agentRun/agentRunControlAdmission";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -710,6 +711,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     connection: persistence.connection,
+    scopeOrigins: createCoordinatorScopeOrigins(persistence),
   });
   // Restart continuation decides, once the rest of the host is wired, which
   // of these the host resumes by itself (wiring/continuation.ts).

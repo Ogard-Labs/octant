@@ -1,3 +1,5 @@
+import type { ScopedWork } from "../coordinator/coordinatorScopeOrigins";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
@@ -66,6 +68,7 @@ import {
   COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
   coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
+  coordinatorDoneWhenKey,
   coordinatorScopeProjects,
   workerBelongsToCoordinator,
   deriveCoordinatorProgress,
@@ -999,7 +1002,25 @@ export interface CodeRepositoryTestDiscoveryPort {
   }) => Promise<ReadonlyArray<CodeRepositoryTestListing["definitions"][number]>>;
 }
 
-/** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
+/**
+ * What the host records on a worker it starts for a coordinator: whose it is,
+ * how its model was chosen, its review flow and what it started after. Read
+ * from the host's own context alone, for a worktree's start and for one in the
+ * checkout the Project already has.
+ */
+function workerLineage(context: CheckoutThreadServiceExecutionContext | undefined) {
+  if (context?.coordinatorThreadId === undefined) return {};
+  const { coordinatorThreadId, coordinatorChoice, coordinatorFlow, coordinatorAfter } = context;
+  return {
+    coordinatorThreadId,
+    ...(coordinatorChoice === undefined ? {} : { coordinatorChoice }),
+    ...(coordinatorFlow === undefined ? {} : { coordinatorFlow }),
+    ...(coordinatorAfter === undefined || coordinatorAfter.length === 0
+      ? {}
+      : { coordinatorAfter }),
+  };
+}
+
 /**
  * Whether a new thread above its Project's highest level starts at Ask first
  * instead of being refused: a routine's, and a coordinator's worker, whose
@@ -1013,6 +1034,7 @@ function heldRatherThanRefused(
   return isRoutineHostScope(windowId) || executionContext?.coordinatorThreadId !== undefined;
 }
 
+/** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
 export interface CheckoutThreadServiceExecutionContext {
   /** Recheck the owner's authenticated route after any asynchronous observation. */
   readonly ownerAdmissionCurrent?: () => boolean;
@@ -1084,6 +1106,12 @@ export interface CheckoutThreadServiceExecutionContext {
    * cannot record its own Settle as an agent's.
    */
   readonly settledBy?: "agent";
+  /**
+   * Set only by the host when an agent's turn does this: where that turn came
+   * from, or nothing when it holds no coordinator's scope. No wire command
+   * carries it.
+   */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
   /**
    * Set only by the host when an agent settles or archives a thread and no
    * person was asked about that act: an agent's organize action with Strict
@@ -1189,6 +1217,17 @@ export interface CheckoutThreadServiceOptions {
   >;
   /** Reads the thread's latest finished receipt so Done attaches fresh proof. */
   readonly readLatestFinishedReceipt?: (threadId: string) => ThreadFinishedReceipt | undefined;
+  /**
+   * Keeps where an act that later wakes a coordinator came from: who settled
+   * its worker, or set what it is woken for. Written with the act.
+   */
+  readonly recordScopedAct?: (act: {
+    readonly threadId: string;
+    readonly work: ScopedWork;
+    readonly windowId: WindowId;
+    /** The origin the host names for an agent's act; absent, it is the window's own. */
+    readonly named: { readonly origin: CoordinatorScopeOrigin | undefined } | undefined;
+  }) => void;
   /** The person's Settings choice to put a thread away once it is done; absent is off. */
   readonly putAwayWhenDone?: () => boolean;
   /** A side task or child run the thread started that is not done, which holds every settle. */
@@ -1982,6 +2021,7 @@ export class CheckoutThreadService {
   readonly #projectReportPage: CheckoutThreadServiceOptions["projectReportPage"];
   readonly #projectReportActivity: CheckoutThreadServiceOptions["projectReportActivity"];
   readonly #readReportEvidence: CheckoutThreadServiceOptions["readReportEvidence"];
+  readonly #recordScopedAct: CheckoutThreadServiceOptions["recordScopedAct"];
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
     | undefined;
@@ -2105,6 +2145,7 @@ export class CheckoutThreadService {
     this.#projectReportActivity = options.projectReportActivity;
     this.#readReportEvidence = options.readReportEvidence;
     this.#readLatestFinishedReceipt = options.readLatestFinishedReceipt;
+    this.#recordScopedAct = options.recordScopedAct;
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
     this.#openFollowUps = options.openFollowUps;
@@ -4684,6 +4725,21 @@ export class CheckoutThreadService {
           },
           actor,
         );
+        if (
+          next.completedAt !== undefined &&
+          next.completedAt !== current.completedAt &&
+          next.coordinatorThreadId !== undefined
+        ) {
+          this.#recordScopedAct?.({
+            threadId: String(current.id),
+            work: { subject: "settled", id: String(next.completedAt) },
+            windowId: authenticatedWindowId,
+            named:
+              executionContext !== undefined && "coordinatorScopeOrigin" in executionContext
+                ? { origin: executionContext.coordinatorScopeOrigin }
+                : undefined,
+          });
+        }
         if (command.kind === THREAD_COMMAND.checkout.changeAccess) {
           this.#journalLevelChange(
             {
@@ -5658,22 +5714,7 @@ export class CheckoutThreadService {
                 helperModel: command.helperModel,
                 ...profileToolSnapshot(managedAuthority),
                 ...profileContextSnapshot(managedAuthority),
-                ...(executionContext?.coordinatorThreadId === undefined
-                  ? {}
-                  : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-                ...(executionContext?.coordinatorThreadId === undefined ||
-                executionContext.coordinatorChoice === undefined
-                  ? {}
-                  : { coordinatorChoice: executionContext.coordinatorChoice }),
-                ...(executionContext?.coordinatorThreadId === undefined ||
-                executionContext.coordinatorFlow === undefined
-                  ? {}
-                  : { coordinatorFlow: executionContext.coordinatorFlow }),
-                ...(executionContext?.coordinatorThreadId === undefined ||
-                executionContext.coordinatorAfter === undefined ||
-                executionContext.coordinatorAfter.length === 0
-                  ? {}
-                  : { coordinatorAfter: executionContext.coordinatorAfter }),
+                ...workerLineage(executionContext),
                 createdAt: timestamp,
               }),
             ),
@@ -6024,9 +6065,10 @@ export class CheckoutThreadService {
     // thread starts with the marks as the host holds them.
     const thread = this.#withOfferedAtCreation(
       this.#withGuardrailStamp(
-        this.#withDefaultFullAccessSandbox(
-          this.#threadWithProfiledAuthority(command.thread, profiled),
-        ),
+        this.#withDefaultFullAccessSandbox({
+          ...this.#threadWithProfiledAuthority(command.thread, profiled),
+          ...workerLineage(executionContext),
+        }),
       ),
     );
     // The per-run flag is the person's own, typed on `octant agent` here:
@@ -6553,6 +6595,17 @@ export class CheckoutThreadService {
         actor,
       );
       plan?.apply(actor);
+      if (
+        next.coordinatorDoneWhen !== undefined &&
+        next.coordinatorDoneWhen !== current.coordinatorDoneWhen
+      ) {
+        this.#recordScopedAct?.({
+          threadId: String(current.id),
+          work: { subject: "done-when", id: coordinatorDoneWhenKey(next.coordinatorDoneWhen) },
+          windowId: authenticatedWindowId,
+          named: undefined,
+        });
+      }
     });
     return {
       kind: "thread-updated",

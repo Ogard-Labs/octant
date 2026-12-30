@@ -346,7 +346,7 @@ describe("Octant Shield as the host wires it", () => {
     "sends the decision to the person when a Project in the coordinator's scope refuses %s",
     async (_name, chosen) => {
       const message = "The provider rule of Project 2 does not allow this model.";
-      const modelRule = vi.fn(() => ({ rule: "assignment" as const, message }));
+      const modelRule = vi.fn(() => ({ message, assignment: message }));
       const decision = await hostShieldWith(thread(), {
         chosenModel: () => chosen,
         modelRule,

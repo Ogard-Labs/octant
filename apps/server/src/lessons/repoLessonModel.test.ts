@@ -78,7 +78,7 @@ it("uses the configured summary job once and respects the Project's model rules"
     providerInstanceId: providerId,
     modelId: "small",
   });
-  modelRule.mockReturnValue({ rule: "assignment", message: "Not there." });
+  modelRule.mockReturnValue({ message: "Not there.", assignment: "Not there." });
   await expect(ask(root, scope, correction)).resolves.toBeUndefined();
   expect(complete).toHaveBeenCalledTimes(1);
 });

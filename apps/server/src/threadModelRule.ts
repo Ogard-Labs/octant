@@ -8,9 +8,14 @@ export interface ThreadModel {
 }
 
 export interface ThreadModelRefusal {
-  /** Which rule refuses: the thread's own Project's, or that of its coordinator's Projects. */
-  readonly rule: "project" | "assignment";
+  /** The first rule that refuses, in words: the thread's own Project's, else its coordinator's. */
   readonly message: string;
+  /**
+   * Why the Projects its coordinator spans refuse, named also when the
+   * thread's own Project does. Some helpers of a turn run on a model the
+   * person chose for the whole host and ask only this.
+   */
+  readonly assignment?: string;
 }
 
 /**
@@ -65,13 +70,12 @@ export function createThreadModelRule(deps: {
     );
   };
   return (threadId, model) => {
-    if (!ownProjectAllows(threadId, model)) {
-      return { rule: "project", message: PROJECT_MODEL_REFUSAL };
-    }
-    const message = deps.slot.assignment?.(threadId, {
+    const assignment = deps.slot.assignment?.(threadId, {
       providerInstanceId: String(model.providerInstanceId),
       modelId: String(model.modelId),
     });
-    return message === undefined ? undefined : { rule: "assignment", message };
+    const message = ownProjectAllows(threadId, model) ? assignment : PROJECT_MODEL_REFUSAL;
+    if (message === undefined) return undefined;
+    return assignment === undefined ? { message } : { message, assignment };
   };
 }

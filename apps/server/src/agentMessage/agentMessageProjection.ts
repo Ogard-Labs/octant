@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import {
   AGENT_MESSAGE_AGGREGATE,
   decodeAgentMessageExpired,
@@ -37,8 +38,8 @@ export interface AgentMessageRecord {
   readonly recipientRunId?: AgentMessageEndpointId;
   readonly bodyReference: AgentMessageBodyReference;
   readonly expiresAt?: string;
-  /** Whether the turn that sent it held its coordinator's scope. */
-  readonly holdsCoordinatorScope?: true;
+  /** Where the turn that sent it came from, when it held its coordinator's scope. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
   readonly state: AgentMessageState;
   readonly refuseReason?: AgentMessageRefuseReason;
   /** When the record last moved. */
@@ -107,9 +108,9 @@ export class AgentMessageProjection {
         recipientThreadId: sent.recipientThreadId,
         ...(sent.recipientRunId === undefined ? {} : { recipientRunId: sent.recipientRunId }),
         bodyReference: sent.bodyReference,
-        ...(sent.holdsCoordinatorScope === undefined
+        ...(sent.coordinatorScopeOrigin === undefined
           ? {}
-          : { holdsCoordinatorScope: sent.holdsCoordinatorScope }),
+          : { coordinatorScopeOrigin: sent.coordinatorScopeOrigin }),
         ...(sent.expiresAt === undefined ? {} : { expiresAt: sent.expiresAt }),
         state: "in-flight",
         occurredAt: sent.occurredAt,

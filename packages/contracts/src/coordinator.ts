@@ -153,6 +153,7 @@ export type CoordinatorScopeFolder = typeof CoordinatorScopeFolder.Type;
 export const CoordinatorScopeFolderEntry = Schema.Struct({
   ...CoordinatorScopeFolder.fields,
   entryId: Schema.optional(AggregateId),
+  addedAt: Schema.optional(UtcTimestamp),
 });
 export type CoordinatorScopeFolderEntry = typeof CoordinatorScopeFolderEntry.Type;
 

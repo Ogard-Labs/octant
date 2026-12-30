@@ -111,6 +111,7 @@ export function nextCoordinatorScope(input: {
       (current?.folders ?? []).find((entry) => entry.folderId === folder.folderId) ?? {
         ...folder,
         entryId: input.newEntryId(),
+        addedAt: input.now,
       },
   );
   const removed = [

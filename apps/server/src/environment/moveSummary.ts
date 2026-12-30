@@ -23,8 +23,10 @@ export async function summarizeMove(
     sourceName,
   );
   if (!prompt) return { status: "unavailable" };
-  const controller = new AbortController();
   const { providerInstanceId, modelId, mode, threadId } = bundle.provenance;
+  if (provider.modelRule(String(threadId), { providerInstanceId, modelId }) !== undefined)
+    return { status: "unavailable" };
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const deadline = new Promise<undefined>((resolve) => {

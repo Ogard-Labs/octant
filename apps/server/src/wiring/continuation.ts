@@ -1,3 +1,4 @@
+import { deliveryScopeOrigin } from "../agentRun/deliveryScopeOrigin";
 import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
 import { checkoutTurnParked } from "../messageQueue/threadMessageQueuePorts";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
@@ -29,6 +30,7 @@ import {
   personalSignInRefusals,
   decodeProviderSessionId,
   decodeUtcTimestamp,
+  type CodeOperationCommand,
   decodeFolderTurnId,
   decodeFolderTurnRequestId,
   LOCAL_HOST_ID,
@@ -503,6 +505,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // its result. The service watches committed appends and dispatches through
     // each mode's ordinary turn admission — the mark on that turn is what
     // keeps a replayed delivery from minting a second one.
+    const helperDeliveryOptions = (command: CodeOperationCommand) => ({
+      coordinatorHostTurn: true as const,
+      coordinatorScopeOrigin: deliveryScopeOrigin(
+        command.kind === "start-provider-turn" ? command.delivery : undefined,
+        (runId) => agentRunPersistence.scopeOriginOf(runId),
+      ),
+    });
     const agentResultDeliveryService = new AgentResultDeliveryService({
       journal: persistence.journal,
       agentRuns: agentRunPersistence,
@@ -575,7 +584,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                   executeOperation: (
                     windowId: Parameters<typeof execute>[0],
                     command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  ) => execute(windowId, command, helperDeliveryOptions(command)),
                 };
               })()),
         }),
@@ -711,7 +720,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                   executeOperation: (
                     windowId: Parameters<typeof execute>[0],
                     command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  ) => execute(windowId, command, helperDeliveryOptions(command)),
                 };
               })()),
         }),

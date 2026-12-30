@@ -24,16 +24,19 @@ const rule = (
 const inProject = { thread: { projectId: "project" }, project: { type: "code" } };
 
 describe("whether a thread's text may go to a model", () => {
-  it("asks the thread's own Project first, then the Projects its coordinator spans", () => {
+  it("asks the thread's own Project and the Projects its coordinator spans, and names both answers", () => {
     const assignment = vi.fn(() => "Project 2 refuses it.");
+    // Its own Project's words come first, and the other answer is never lost.
     expect(rule({ ...inProject, projectAllows: false }, { assignment })).toEqual({
-      rule: "project",
+      message: PROJECT_MODEL_REFUSAL,
+      assignment: "Project 2 refuses it.",
+    });
+    expect(rule({ ...inProject, projectAllows: false }, { assignment: () => undefined })).toEqual({
       message: PROJECT_MODEL_REFUSAL,
     });
-    expect(assignment).not.toHaveBeenCalled();
     expect(rule(inProject, { assignment })).toEqual({
-      rule: "assignment",
       message: "Project 2 refuses it.",
+      assignment: "Project 2 refuses it.",
     });
     expect(assignment).toHaveBeenCalledWith("thread", model);
     expect(rule(inProject, { assignment: () => undefined })).toBeUndefined();
@@ -49,7 +52,7 @@ describe("whether a thread's text may go to a model", () => {
   });
 
   it("refuses a thread or Project it cannot read", () => {
-    expect(rule({ project: inProject.project })?.rule).toBe("project");
-    expect(rule({ thread: inProject.thread })?.rule).toBe("project");
+    expect(rule({ project: inProject.project })?.message).toBe(PROJECT_MODEL_REFUSAL);
+    expect(rule({ thread: inProject.thread })?.message).toBe(PROJECT_MODEL_REFUSAL);
   });
 });

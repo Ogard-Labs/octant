@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { CoordinatorScopeOrigin } from "./coordinatorScopeOrigin";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CorrelationId, UtcTimestamp } from "./events";
 
@@ -91,10 +92,11 @@ export const AgentMessageSent = Schema.Struct({
   recipientRunId: Schema.optional(AgentMessageEndpointId),
   bodyReference: AgentMessageBodyReference,
   /**
-   * The turn that sent it held the scope a person gave its coordinator, so the
-   * message may stand between two Projects that scope joins. Absent, it may not.
+   * Where the turn that sent it came from, when it held the scope a person gave
+   * its coordinator. The message may then stand between two Projects that scope
+   * joins, and the turn it wakes copies it. Absent, neither.
    */
-  holdsCoordinatorScope: Schema.optional(Schema.Literal(true)),
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
   occurredAt: Schema.String,
 });
 export type AgentMessageSent = typeof AgentMessageSent.Type;

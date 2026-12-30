@@ -383,12 +383,16 @@ describe("native harness turn observer", () => {
 
   it.each([
     ["shows a reply to the advisor", undefined, 1],
-    ["shows no reply to an advisor a Project in the coordinator's scope refuses", "assignment", 0],
-  ] as const)("%s", async (_name, rule, asked) => {
+    [
+      "shows no reply to an advisor a Project in the coordinator's scope refuses",
+      "Project 2 refuses it.",
+      0,
+    ],
+  ] as const)("%s", async (_name, assignment, asked) => {
     const candidate = { hostId: "host", providerInstanceId: "advisor", modelId: "advisor" };
     const resolveDriver = vi.fn(() => undefined);
     const modelRule = vi.fn(() =>
-      rule === undefined ? undefined : { rule, message: "Project 2 refuses it." },
+      assignment === undefined ? undefined : { message: "Not at home either.", assignment },
     );
     const { subject } = observer(true, undefined, undefined, undefined, undefined, {
       router: { resolve: () => ({ kind: "primary", slotId: "advisor", candidate }) as never },

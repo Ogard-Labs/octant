@@ -878,7 +878,10 @@ describe("compacting a session on request", () => {
       const world = createWorld();
       planSession(world, workSubject);
       world.state.thread = folderThread;
-      world.state.spanRefusal = { rule: "assignment", message: "Project 2 refuses it." };
+      world.state.spanRefusal = {
+        message: "Project 2 refuses it.",
+        assignment: "Project 2 refuses it.",
+      };
       expect(refusalOf(() => world.service.start(command(workSubject), "local-window"))).toBe(
         "provider-unavailable",
       );
@@ -2471,7 +2474,7 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
         state.provider,
       )
         ? state.spanRefusal
-        : { rule: "project", message: PROJECT_MODEL_REFUSAL },
+        : { message: PROJECT_MODEL_REFUSAL },
     harnessAdmission: () =>
       state.harnessDraining ? "draining" : state.harnessPaused ? "paused" : "admitted",
     availableDriver: () => {

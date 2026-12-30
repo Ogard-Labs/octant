@@ -151,7 +151,7 @@ export interface HostSiblingThreadSourceInput {
   readonly callerModelId: ProviderModel["id"];
   /** What joins the calling thread to this one as coordinator and worker now. */
   readonly coordinatorReach?: (threadId: string) => CoordinatorReach | undefined;
-  /** Whether this turn acts with its coordinator's scope; absent holds it. */
+  /** Whether this turn acts with its coordinator's scope; absent, it does not. */
   readonly holdsCoordinatorScope?: () => boolean;
   /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
   readonly fallback: SiblingThreadSource;
@@ -217,7 +217,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   // What the scope shuts stays shut for it.
   const reachOf = (threadId: string): CoordinatorReach | undefined => {
     const reach = input.coordinatorReach?.(threadId);
-    return reach === "closed" || input.holdsCoordinatorScope?.() !== false ? reach : undefined;
+    return reach === "closed" || input.holdsCoordinatorScope?.() === true ? reach : undefined;
   };
 
   const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {

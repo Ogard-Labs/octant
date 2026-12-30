@@ -375,12 +375,32 @@ export function readCodePlannerProposals(
   connection: SqliteConnection,
   projectId: ProjectId,
 ): ReadonlyArray<ProjectedCodePlannerProposal> {
+  return proposalsWhere(connection, "project_id = ?", projectId);
+}
+
+/** Every proposal for any other Project that nobody has decided for good yet. */
+export function readOpenCodePlannerProposalsElsewhere(
+  connection: SqliteConnection,
+  projectId: ProjectId,
+): ReadonlyArray<ProjectedCodePlannerProposal> {
+  return proposalsWhere(
+    connection,
+    "project_id <> ? AND status IN ('pending', 'queued')",
+    projectId,
+  );
+}
+
+function proposalsWhere(
+  connection: SqliteConnection,
+  condition: string,
+  projectId: ProjectId,
+): ReadonlyArray<ProjectedCodePlannerProposal> {
   return (
     connection
       .prepare(
         `SELECT schema_version, proposal_json, aggregate_version
          FROM checkout_planner_proposal_projection
-         WHERE project_id = ?
+         WHERE ${condition}
          ORDER BY last_sequence DESC, proposal_id ASC`,
       )
       .all(projectId) as ReadonlyArray<{

@@ -656,6 +656,7 @@ import {
 } from "../canvas/canvasEventStore";
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
+import { registerCoordinatorScopeOriginEvents } from "../coordinator/coordinatorScopeOrigins";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
 import { registerCoordinatorStagedStartEvents } from "../coordinator/coordinatorStagedJournal";
 import { registerCoordinatorEscalationEvents } from "../coordinator/coordinatorEscalationJournal";
@@ -1347,6 +1348,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasLibraryEvents(events);
   registerArtifactMirrorEvents(events);
   registerGoalLoopEvents(events);
+  registerCoordinatorScopeOriginEvents(events);
   registerCoordinatorWakeEvents(events);
   registerCoordinatorStagedStartEvents(events);
   registerCoordinatorEscalationEvents(events);

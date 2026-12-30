@@ -65,7 +65,10 @@ describe("which model may see a thread's image", () => {
     } as never);
 
   it("asks the thread's rule for the image of a thread, and the Project's alone while there is none", () => {
-    const refuses = vi.fn<ThreadModelRule>(() => ({ rule: "assignment", message: "Not there." }));
+    const refuses = vi.fn<ThreadModelRule>(() => ({
+      message: "Not there.",
+      assignment: "Not there.",
+    }));
     const asked = { projectId: held, threadModel: "Text only" };
     expect(describer(refuses).available({ ...asked, threadId: "thread" }).kind).toBe("refused");
     expect(refuses).toHaveBeenCalledWith("thread", {
@@ -80,14 +83,15 @@ describe("which model may see a thread's image", () => {
   });
 
   it("sends no image of a thread to a model its rule refuses", async () => {
-    const outcome = await describer(() => ({ rule: "assignment", message: "Not there." })).describe(
-      {
-        scope: { threadId: "thread", threadType: "thread.checkout" },
-        projectId: held,
-        threadModel: "Text only",
-        image: { name: "a.png", mediaType: "image/png", bytes: new Uint8Array([1]) },
-      } as never,
-    );
+    const outcome = await describer(() => ({
+      message: "Not there.",
+      assignment: "Not there.",
+    })).describe({
+      scope: { threadId: "thread", threadType: "thread.checkout" },
+      projectId: held,
+      threadModel: "Text only",
+      image: { name: "a.png", mediaType: "image/png", bytes: new Uint8Array([1]) },
+    } as never);
     expect(outcome.kind).toBe("refused");
   });
 });

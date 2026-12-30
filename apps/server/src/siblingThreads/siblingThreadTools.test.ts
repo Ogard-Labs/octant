@@ -151,9 +151,9 @@ interface HarnessOptions {
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
   readonly deviceRestricted?: boolean;
-  readonly holdsCoordinatorScope?: Parameters<
+  readonly coordinatorScopeOrigin?: Parameters<
     typeof createThreadsTools
-  >[0]["holdsCoordinatorScope"];
+  >[0]["coordinatorScopeOrigin"];
   readonly widerView?: boolean;
   readonly messaging?: Parameters<typeof createThreadsTools>[0]["messaging"];
 }
@@ -297,9 +297,9 @@ function harness(options: HarnessOptions = {}) {
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
-      ...(options.holdsCoordinatorScope === undefined
+      ...(options.coordinatorScopeOrigin === undefined
         ? {}
-        : { holdsCoordinatorScope: options.holdsCoordinatorScope }),
+        : { coordinatorScopeOrigin: options.coordinatorScopeOrigin }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -1545,11 +1545,12 @@ describe("starting workers through the threads tool", () => {
       },
     };
     const call = { operation: "start", title: "Fix", prompt: "Fix it.", projectId: projectB };
-    expect((await harness({ coordinator }).call(call)).isError).toBe(false);
+    const scoped = { coordinatorScopeOrigin: () => ({}) };
+    expect((await harness({ coordinator, ...scoped }).call(call)).isError).toBe(false);
     expect(starts).toEqual([{ fields: call, linked: undefined }]);
     // A turn that is not the person's own names no place the scope holds.
     const folder = { ...call, projectId: undefined, workingFolderId: "folder_1" };
-    for (const turn of [{ deviceRestricted: true }, { holdsCoordinatorScope: () => false }]) {
+    for (const turn of [{ deviceRestricted: true, ...scoped }, {}]) {
       const held = harness({ coordinator, ...turn });
       for (const elsewhere of [call, folder])
         expect((await held.call(elsewhere)).isError).toBe(true);

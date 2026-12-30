@@ -83,7 +83,10 @@ describe("second opinion", () => {
   });
 
   it("asks no advisor a Project in the coordinator's scope refuses", async () => {
-    const modelRule = vi.fn<ThreadModelRule>(() => ({ rule: "assignment", message: "Not there." }));
+    const modelRule = vi.fn<ThreadModelRule>(() => ({
+      message: "Not there.",
+      assignment: "Not there.",
+    }));
     const { ask, complete } = fixture({ route: () => selected(primary), outcomes: [], modelRule });
     expect(await ask({ question: "Is this safe?" })).toBeUndefined();
     expect(modelRule).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000031", primary);

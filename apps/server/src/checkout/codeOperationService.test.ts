@@ -1630,7 +1630,7 @@ describe("CodeOperationService", () => {
       evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
       events: events as never,
       // The Project's policy changed while the turn was open.
-      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -3146,7 +3146,7 @@ describe("CodeOperationService", () => {
 
   it("refuses a Code follow-up when its Project provider policy no longer accepts it", async () => {
     const fixture = providerTurnFixture({
-      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
@@ -3163,7 +3163,7 @@ describe("CodeOperationService", () => {
   it("starts and resumes no turn on a model a coordinator's other Project refuses", async () => {
     const message = "The provider rule of Project 2 does not allow this model.";
     const fixture = providerTurnFixture({
-      modelRule: () => ({ rule: "assignment" as const, message }),
+      modelRule: () => ({ message, assignment: message }),
     });
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       kind: "operation-failed",
@@ -3178,7 +3178,7 @@ describe("CodeOperationService", () => {
     let refuses = false;
     const fixture = providerTurnFixture({
       recordEvents: true,
-      modelRule: () => (refuses ? { rule: "assignment", message } : undefined),
+      modelRule: () => (refuses ? { message, assignment: message } : undefined),
     });
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       state: "running",
@@ -3251,6 +3251,23 @@ describe("CodeOperationService", () => {
       await fixture.service.execute(ids.window, startProviderTurn, { coordinatorScopeOrigin: {} });
       expect(fixture.turns.start).toHaveBeenCalledOnce();
       expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("holds no more than the turn an agent sends it from, whatever its window holds", async () => {
+      for (const [own, sending, holds] of [
+        [{}, {}, {}],
+        [{}, undefined, undefined],
+        [{}, device, device],
+        [device, {}, device],
+        [undefined, {}, undefined],
+      ] as const) {
+        const fixture = originFixture(own);
+        await fixture.service.execute(ids.window, startProviderTurn, {
+          coordinatorScopeOrigin: sending,
+        });
+        expect(fixture.turns.start).toHaveBeenCalledOnce();
+        expect(recorded(fixture)).toEqual(holds);
+      }
     });
 
     it("is nothing for a routine's run, whoever pressed Run now", async () => {

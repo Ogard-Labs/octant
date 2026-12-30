@@ -180,6 +180,7 @@ import {
   accessWithinProjectLimit,
 } from "@octant/domain/guardrail-policy";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { scopeOriginUnder } from "../turnScope";
 import type {
   CodeOperationObservation,
   CodeOperationObservedRecord,
@@ -1676,9 +1677,10 @@ export interface CodeOperationExecuteOptions {
    */
   readonly coordinatorHostTurn?: true;
   /**
-   * Named by whoever starts a turn under the host's own scope: where the turn
-   * really came from, as recorded, when that lets it hold its coordinator's
-   * scope. Read for no other scope, whose origin the host works out itself.
+   * Named by whoever starts a turn for another: where it really came from, as
+   * recorded, when that lets it hold its coordinator's scope. Under the host's
+   * own scope it is all there is. Under a window or a device, naming it, also
+   * as nothing, lets the turn hold no more than both; left out, the scope says.
    * Host-only: the wire command cannot carry it.
    */
   readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
@@ -9067,9 +9069,11 @@ export class CodeOperationService {
   ): CoordinatorScopeOrigin | undefined {
     if (options.routineRun !== undefined) return undefined;
     if (thread.coordinator !== true && thread.coordinatorThreadId === undefined) return undefined;
-    return isRoutineHostScope(windowId)
-      ? options.coordinatorScopeOrigin
-      : this.#options.coordinatorScopeOriginOf?.(windowId);
+    return scopeOriginUnder(
+      windowId,
+      "coordinatorScopeOrigin" in options ? { origin: options.coordinatorScopeOrigin } : undefined,
+      (scopeId) => this.#options.coordinatorScopeOriginOf?.(scopeId),
+    );
   }
 
   async #providerTurn(

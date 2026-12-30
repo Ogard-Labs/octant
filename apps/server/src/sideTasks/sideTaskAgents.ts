@@ -57,7 +57,7 @@ export interface SideTaskAgentPorts {
     readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly askOutsideContent?: (question: string, signal?: AbortSignal) => Promise<boolean>;
-  }) => AgentRunDelegationGates;
+  }) => AgentRunDelegationGates & Pick<AgentRunDelegationOptions, "coordinatorScopeOrigin">;
   readonly orchestration: AgentRunDelegationOptions["orchestration"];
   readonly runs: Pick<AgentRunPersistenceService, "getById" | "getByRequestId">;
 }

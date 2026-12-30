@@ -80,7 +80,7 @@ export function createNativeHarnessSecondOpinionPort(
       const decision = options.router.resolve({ job: "advisor", projectId: scope.projectId });
       record(decision);
       if (decision.kind === "unroutable") return undefined;
-      if (options.modelRule?.(scope.threadId, decision.candidate)?.rule === "assignment") {
+      if (options.modelRule?.(scope.threadId, decision.candidate)?.assignment !== undefined) {
         return undefined;
       }
       const key = nativeHarnessSlotCandidateKey(decision.candidate);

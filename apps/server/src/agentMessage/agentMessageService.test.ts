@@ -74,6 +74,7 @@ interface FixtureOptions {
   readonly projection?: AgentMessageProjection;
   readonly root?: string;
   readonly coordinatorReach?: () => "directs" | "answers" | "closed" | undefined;
+  readonly scopeOriginStands?: (origin: { readonly deviceId?: string | undefined }) => boolean;
 }
 
 const fixtureRoots = new Set<string>();
@@ -109,6 +110,7 @@ function fixture(options: FixtureOptions = {}) {
     ...(options.coordinatorReach === undefined
       ? {}
       : { coordinatorReach: options.coordinatorReach }),
+    scopeOriginStands: options.scopeOriginStands ?? (() => true),
     recordExternalContentIngestion: (input) => {
       if (options.ingestion === "refused") return { kind: "refused", reason: "malformed" };
       ingested.push({ threadId: input.threadId, contentReference: input.contentReference });
@@ -135,7 +137,7 @@ describe("the agent message delivery service", () => {
         senderThreadId,
         recipients: [{ threadId: recipientThreadId }],
         body: handoff,
-        holdsCoordinatorScope: true,
+        coordinatorScopeOrigin: {},
       });
       expect(sent?.status).toBe("sent");
       expect(await service.carryIntoTurn(String(recipientThreadId))).toHaveLength(1);
@@ -154,14 +156,33 @@ describe("the agent message delivery service", () => {
     expect(names()).not.toContain("agent.message-sent@1");
   });
 
+  it("refuses a device's waiting message once the device is not paired at Full any more", async () => {
+    let paired = true;
+    const { service, endpoints, names } = fixture({
+      coordinatorReach: () => "directs",
+      scopeOriginStands: ({ deviceId }) => deviceId === undefined || paired,
+    });
+    endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
+    const [sent] = await service.send({
+      senderThreadId,
+      recipients: [{ threadId: recipientThreadId }],
+      body: handoff,
+      coordinatorScopeOrigin: { deviceId: randomUUID() },
+    });
+    expect(sent?.status).toBe("sent");
+    paired = false;
+    expect(await service.carryIntoTurn(String(recipientThreadId))).toEqual([]);
+    expect(names()).toContain("agent.message-refused@1");
+  });
+
   it("refuses such a turn's waiting message once its recipient moved to another Project, also after a restart", async () => {
-    for (const holdsCoordinatorScope of [false, true]) {
+    for (const coordinatorScopeOrigin of [undefined, {}]) {
       const { service, endpoints, events, root } = fixture({ coordinatorReach: () => "directs" });
       await service.send({
         senderThreadId,
         recipients: [{ threadId: recipientThreadId }],
         body: handoff,
-        ...(holdsCoordinatorScope ? { holdsCoordinatorScope } : {}),
+        coordinatorScopeOrigin,
       });
       endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
       const projection = new AgentMessageProjection();
@@ -169,7 +190,7 @@ describe("the agent message delivery service", () => {
       const restarted = fixture({ coordinatorReach: () => "directs", projection, root });
       restarted.endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
       expect(await restarted.service.carryIntoTurn(String(recipientThreadId))).toHaveLength(
-        holdsCoordinatorScope ? 1 : 0,
+        coordinatorScopeOrigin === undefined ? 0 : 1,
       );
     }
   });
@@ -181,7 +202,7 @@ describe("the agent message delivery service", () => {
         senderThreadId,
         recipients: [{ threadId: recipientThreadId, projectId }],
         body: handoff,
-        holdsCoordinatorScope: true,
+        coordinatorScopeOrigin: {},
       });
     expect((await send(PROJECT_B))[0]).toMatchObject({
       status: "refused",
@@ -201,7 +222,7 @@ describe("the agent message delivery service", () => {
         senderThreadId,
         recipients: [{ threadId: recipientThreadId }],
         body: handoff,
-        holdsCoordinatorScope: true,
+        coordinatorScopeOrigin: {},
       });
     await send();
     reach = "closed";

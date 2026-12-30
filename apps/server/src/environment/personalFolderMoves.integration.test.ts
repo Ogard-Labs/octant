@@ -665,7 +665,11 @@ async function moveWork(
           const complete = vi.fn(async () => "Summary");
           const origin: PersonalThreadMoves = new PersonalThreadMoves({
             ...source.options,
-            threadHandOffProvider: { readiness: () => "ready", complete },
+            threadHandOffProvider: {
+              modelRule: () => undefined,
+              readiness: () => "ready",
+              complete,
+            },
             canCheckpoint: (id, direction) => allowed && id === target.id && direction === "send",
             targets: () => [{ memberId: target.id, name: "Desktop" }],
             permissionVersion: () => sendVersion,
@@ -1066,7 +1070,11 @@ async function moveWork(
         });
         const sender = () =>
           new PersonalThreadMoves({
-            threadHandOffProvider: { readiness: () => (ready ? "ready" : undefined), complete },
+            threadHandOffProvider: {
+              modelRule: () => undefined,
+              readiness: () => (ready ? "ready" : undefined),
+              complete,
+            },
             ...(summary === "timed-out" ? { summaryTimeoutMs: 10 } : {}),
             ...source.options,
             targets: () => [{ name: "Desktop", memberId: target.id }],
@@ -1550,7 +1558,11 @@ async function moveWork(
           });
           const desktop = new PersonalThreadMoves({
             ...target.options,
-            threadHandOffProvider: { readiness: () => "ready", complete },
+            threadHandOffProvider: {
+              modelRule: () => undefined,
+              readiness: () => "ready",
+              complete,
+            },
             targets: () => [{ name: "Laptop", memberId: source.id }],
             permissionVersion: () => 1,
             permitted: (id, dir) => id === source.id && dir === "send",

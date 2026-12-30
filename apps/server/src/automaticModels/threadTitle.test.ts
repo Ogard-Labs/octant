@@ -508,7 +508,10 @@ describe("Model-backed thread titles", () => {
 
   it("keeps the first-message title when a Project in the coordinator's scope refuses the title model", async () => {
     const test = fixture();
-    test.assignment.refusal = { rule: "assignment", message: "Project 2 refuses it." };
+    test.assignment.refusal = {
+      message: "Project 2 refuses it.",
+      assignment: "Project 2 refuses it.",
+    };
     await test.generate();
     expect(test.fetch).not.toHaveBeenCalled();
     expect(test.readTitle()).toBe(prompt);

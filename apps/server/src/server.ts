@@ -1,3 +1,4 @@
+import { readCoordinatorScopeOrigin } from "./checkout/codeProviderTurnRecordedState";
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
@@ -1500,7 +1501,7 @@ export function startOctantServer(
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
           sender?: MessageSender,
-          origin?: CoordinatorScopeOrigin,
+          actingTurn?: { readonly origin: CoordinatorScopeOrigin | undefined },
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
@@ -1666,7 +1667,6 @@ export function startOctantServer(
       githubReadToolService,
       linearReadToolService,
       linkedIssues,
-      isCodeProviderModelAllowed,
       liveTurns,
       machineChangeFeed,
       nativeHarnessComposition,
@@ -2202,6 +2202,7 @@ export function startOctantServer(
       transcriptionForTurn,
       imageDescriber,
       resolveThreadStrict,
+      threadModelRule,
       machineChangeFeed,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -2326,8 +2327,8 @@ export function startOctantServer(
     folderThreadReadsSlot.current = folderThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
-      execute: (targetWindowId, command, sender, origin) =>
-        threadMessageQueue.execute(targetWindowId, command, sender, origin),
+      execute: (targetWindowId, command, sender, actingTurn) =>
+        threadMessageQueue.execute(targetWindowId, command, sender, actingTurn),
     };
     threadWaitsService = new ThreadWaitsService({
       hostStartedAt,
@@ -3220,6 +3221,10 @@ export function startOctantServer(
         threadId: input.threadId,
         projectId: input.projectId,
         isCoordinator: (threadId) => coordinatorService.isCoordinator(threadId),
+        scopeOrigin: () =>
+          input.turnId === undefined
+            ? undefined
+            : readCoordinatorScopeOrigin(persistence.journal, input.turnId),
       });
       const workflowsHostRun =
         (input.workflows?.hostRun ?? false) || isRoutineHostScope(input.windowId);

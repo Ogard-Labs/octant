@@ -101,7 +101,7 @@ export interface ThreadMessageQueueModePort {
     /** Passed on to the turn, which records it. */
     readonly sender?: MessageSender;
     /** Where the message came from, which a turn under the host's own id reads. */
-    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
     readonly binding: string;
     readonly windowId: WindowId;
     readonly privateContextJson?: string;

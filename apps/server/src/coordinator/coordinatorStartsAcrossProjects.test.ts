@@ -233,7 +233,9 @@ describe("starting a worker in another Project", () => {
     const call = { projectId: AWAY, workingFolderId: FOLDER };
     expect((await start(h, call)).isError).toBe(false);
     expect(creations(h)[0]?.command).toMatchObject(call);
-    expect(h.service.contextFor(COORDINATOR)).toContain(`  - folder ${FOLDER}: shared-docs`);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(
+      `  - folder ${FOLDER}: shared-docs`,
+    );
 
     h.projects.set(AWAY, codeProject(AWAY));
     expect(await start(h, call)).toMatchObject({ result: { reason: "unavailable" } });
@@ -267,14 +269,16 @@ describe("starting a worker in another Project", () => {
 
   it("tells the coordinator where it may start work, and nothing of a closed Project", () => {
     const h = harness();
-    const open = h.service.contextFor(COORDINATOR);
+    const open = h.service.contextFor(COORDINATOR, { holdsScope: true });
     expect(open).toContain(`- ${HOME}: Project 1 (this Project)`);
     expect(open).toContain(`- ${AWAY}: Project 2`);
     h.projects.set(AWAY, codeProject(AWAY, { lifecycle: "archived" }));
-    const closed = h.service.contextFor(COORDINATOR);
+    const closed = h.service.contextFor(COORDINATOR, { holdsScope: true });
     expect(closed).toContain(`- ${AWAY}: closed to you now`);
     expect(closed).not.toContain("Project 2");
-    expect(harness(null).service.contextFor(COORDINATOR)).not.toContain("projectId");
+    expect(harness(null).service.contextFor(COORDINATOR, { holdsScope: true })).not.toContain(
+      "projectId",
+    );
   });
 });
 

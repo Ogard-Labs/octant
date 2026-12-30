@@ -93,7 +93,7 @@ function fixture(
           : source.thread(threadId),
     },
     callerThreadId: senderThreadId,
-    holdsCoordinatorScope: () => options.holdsCoordinatorScope !== false,
+    ...(options.holdsCoordinatorScope === false ? {} : { coordinatorScopeOrigin: () => ({}) }),
     toolConstraints: options.toolConstraints ?? [],
     profileDisplayName: "Reviewer",
     readPosture: () => posture,
@@ -125,14 +125,14 @@ describe("messaging a coordinator or worker in another Project", () => {
     expect((await tools.execute(send({ recipients: [away] }))).isError).not.toBe(true);
     expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
       recipients: [{ threadId: awayThreadId, projectId: otherProjectId }],
-      holdsCoordinatorScope: true,
+      coordinatorScopeOrigin: {},
     });
   });
 
   it("tells the mailbox when the turn does not hold the scope", async () => {
     const { tools, sendMessage } = fixture({ holdsCoordinatorScope: false });
     await tools.execute(send());
-    expect(sendMessage.mock.calls[0]?.[0]).not.toHaveProperty("holdsCoordinatorScope");
+    expect(sendMessage.mock.calls[0]?.[0].coordinatorScopeOrigin).toBeUndefined();
   });
 
   it("refuses one the scope does not join, and one named with the wrong Project", async () => {
@@ -288,7 +288,7 @@ describe("messaging through the threads tool", () => {
       senderThreadId,
       recipients: [{ threadId: recipientThreadId, projectId: String(projectId) }],
       body: "Handoff.",
-      holdsCoordinatorScope: true,
+      coordinatorScopeOrigin: {},
       refusalBudget: expect.anything(),
     });
   });

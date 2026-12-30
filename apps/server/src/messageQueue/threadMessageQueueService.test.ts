@@ -2184,6 +2184,41 @@ describe("queue after a failure or a restart", () => {
       expect(sent(f)?.coordinatorScopeOrigin).toBeUndefined();
     });
 
+    it.each([
+      ["a turn without the scope", undefined, undefined],
+      ["a device's turn", { deviceId: String(fullDevice) }, { deviceId: String(fullDevice) }],
+      ["the person's turn", {}, {}],
+    ])(
+      "gives an agent's message no more than %s had, under the person's window",
+      async (_name, origin, holds) => {
+        const f = queue();
+        const agent = {
+          kind: "thread",
+          threadId: randomUUID(),
+          textAt: { start: 0, end: 1 },
+        } as const;
+        await f.service.execute(windowId, enqueue(), agent, { origin });
+        await f.service.tick(scope);
+        expect(f.p.admit).toHaveBeenCalledOnce();
+        expect(sent(f)).toHaveProperty("coordinatorScopeOrigin", holds);
+      },
+    );
+
+    it("drops the person's origin once an agent's turn without it changed the message", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const message = enqueue();
+      await f.service.execute(windowId, message);
+      const edit = command("edit", 1, { messageId: message.messageId, prompt: "An agent's words" });
+      expect(
+        (await f.service.execute(windowId, edit, undefined, { origin: undefined })).status,
+      ).toBe("applied");
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)?.payload.prompt).toBe("An agent's words");
+      expect(sent(f)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
     it("never shows the origin to who reads the queue", async () => {
       const f = queue();
       f.p.setInspection({ status: "busy", binding: "authorized-target" });

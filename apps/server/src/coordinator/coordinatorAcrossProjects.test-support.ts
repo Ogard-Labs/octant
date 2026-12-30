@@ -1,3 +1,6 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
+import { scopeOriginUnder } from "../turnScope";
+import { createCoordinatorScopeOrigins, type ScopedWork } from "./coordinatorScopeOrigins";
 import {
   decodeThreadWithCheckout,
   decodeWindowId,
@@ -119,13 +122,43 @@ export interface AcrossProjectsHarness {
     readonly command: CheckoutThreadCommand;
     readonly context: Record<string, unknown>;
   }>;
-  readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
+  readonly hostTurns: Array<{
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly scopeOrigin: CoordinatorScopeOrigin | undefined;
+  }>;
+  /** The origin each turn is recorded with, by its id; host turns are added as they start. */
+  readonly turnOrigins: Map<string, CoordinatorScopeOrigin | undefined>;
+  /** The standing of each window that is not the person's own: a device's, or none. */
+  readonly windowOrigins: Map<string, CoordinatorScopeOrigin | undefined>;
+  /** Devices that are not paired at Full any more. */
+  readonly loweredDevices: Set<string>;
   /** Runs while a worker's worktree is made, before its thread is recorded. */
   whileCreating: (() => unknown) | undefined;
+  /** Runs once the host's own creation recorded a thread, before anyone hears of it. */
+  afterRecording: (() => unknown) | undefined;
   settings: CheckoutSettings | undefined;
   clock: number;
   readonly close: () => void;
 }
+
+let endedTurns = 0;
+/** A worker finished a turn: `origin` is where that turn came from, a person's local window unless named. */
+export function endTurn(
+  h: AcrossProjectsHarness,
+  threadId: string,
+  origin: { readonly from: CoordinatorScopeOrigin | undefined } = { from: {} },
+): string {
+  const id = `ended-${String((endedTurns += 1))}`;
+  h.turnOrigins.set(id, origin.from);
+  h.turns.set(threadId, { id, failed: false });
+  h.states.set(threadId, "idle");
+  return id;
+}
+
+type ScopedAct = Parameters<
+  NonNullable<ConstructorParameters<typeof CheckoutThreadService>[0]["recordScopedAct"]>
+>[0];
 
 export function acrossProjects(
   /** `null` is a coordinator with no scope. */
@@ -158,8 +191,17 @@ export function acrossProjects(
   const refusedModels = new Set<string>();
   const executed: AcrossProjectsHarness["executed"] = [];
   const hostTurns: AcrossProjectsHarness["hostTurns"] = [];
-  const self: Pick<AcrossProjectsHarness, "whileCreating" | "settings" | "clock"> = {
+  const turnOrigins: AcrossProjectsHarness["turnOrigins"] = new Map();
+  const windowOrigins: AcrossProjectsHarness["windowOrigins"] = new Map();
+  const loweredDevices = new Set<string>();
+  const recorded = new Map<string, { readonly origin: CoordinatorScopeOrigin | undefined }>();
+  const keyOf = (threadId: string, work: ScopedWork) => `${threadId} ${work.subject} ${work.id}`;
+  const self: Pick<
+    AcrossProjectsHarness,
+    "whileCreating" | "afterRecording" | "settings" | "clock"
+  > = {
     whileCreating: undefined,
+    afterRecording: undefined,
     settings: undefined,
     clock: Date.parse(NOW),
   };
@@ -218,9 +260,24 @@ export function acrossProjects(
       }
       return { kind: "worktree-branch-names-listed", names: [] } as never;
     },
-    startHostTurn: async (threadId, prompt) => {
-      hostTurns.push({ threadId: String(threadId), prompt });
-      return { status: "started", operationId: `turn-${String(hostTurns.length)}` };
+    startHostTurn: async (threadId, prompt, _sender, scopeOrigin) => {
+      hostTurns.push({ threadId: String(threadId), prompt, scopeOrigin });
+      const operationId = `turn-${String(hostTurns.length)}`;
+      turnOrigins.set(operationId, scopeOrigin);
+      return { status: "started", operationId };
+    },
+    scopeOriginOfTurn: (operationId) => turnOrigins.get(operationId),
+    scopeOriginOfWindow: (id) => {
+      // The host's own scope says nothing about who acts.
+      if (id === ROUTINE_HOST_SCOPE_ID) return undefined;
+      return windowOrigins.has(String(id)) ? windowOrigins.get(String(id)) : {};
+    },
+    scopeOriginStands: (origin) => !loweredDevices.has(String(origin.deviceId)),
+    scopeOrigins: {
+      recorded: (threadId, work) => recorded.get(keyOf(threadId, work)),
+      read: (threadId, work) => recorded.get(keyOf(threadId, work))?.origin,
+      record: (threadId, work, origin) => void recorded.set(keyOf(threadId, work), { origin }),
+      lower: () => undefined,
     },
     propose: () => ({ status: "refused", message: "No planner in this test." }),
     counts: createCoordinatorCountStore(connection),
@@ -238,6 +295,9 @@ export function acrossProjects(
     refusedModels,
     executed,
     hostTurns,
+    turnOrigins,
+    windowOrigins,
+    loweredDevices,
     close: () => {
       connection.close();
       rmSync(directory, { force: true, recursive: true });
@@ -273,11 +333,13 @@ export function acrossProjectsWithPlanner(
   });
   const staged = () =>
     createCoordinatorStagedStartJournal({ journal, connection, clock: () => NOW });
+  const scopeOrigins = createCoordinatorScopeOrigins({ journal, connection });
   let service: CoordinatorService;
   let planner: CodePlannerService;
   const base = acrossProjects(scope, {
     hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
     stagedStarts: staged(),
+    scopeOrigins,
     readProposals: (projectId) => readCodePlannerProposals(connection, projectId),
     readAssignmentProposal: (id) => planner.assignmentProposal(id),
     holdProposal: (id, reason, actor) => planner.holdForReview(id, reason, actor),
@@ -317,22 +379,30 @@ export function acrossProjectsWithPlanner(
         readThreadsWithCheckout: () => [...base.threads.values()],
       } as unknown as PersistenceService,
       uuid: randomUUID,
-      clock: () => NOW,
+      clock: () => new Date(base.clock).toISOString(),
       canAccessProject,
       isMarkedWithOutsideContent: () => false,
       proposalInScope: (proposal) => service.proposalInScope(proposal),
+      approvalHoldReason: (proposal) => service.approvalHoldReason(proposal),
       hostWindowId: ROUTINE_HOST_SCOPE_ID,
       approvedWorkerMade: (proposal, workerId, sending) =>
         service.approvedWorkerMade(proposal, workerId, sending),
-      startApprovedWorker: (proposal, workerId) => service.startApprovedWorker(proposal, workerId),
+      startApprovedWorker: (proposal, workerId, approvedFrom) =>
+        service.startApprovedWorker(proposal, workerId, approvedFrom),
       createThread: async (callerWindow, creation, signal, context) => {
         if (managedThreadCreation !== undefined) {
-          return createPlannerThreadCreation(() => threadService)(
+          const made = await createPlannerThreadCreation(() => threadService)(
             callerWindow,
             creation,
             signal,
             context,
           );
+          if (made.kind === "thread-created" || made.kind === "managed-thread-created") {
+            const recorded = readThreadWithCheckout(connection, made.thread.id);
+            if (recorded !== undefined) base.threads.set(String(recorded.id), recorded);
+            await base.afterRecording?.();
+          }
+          return made;
         }
         try {
           if (!canAccessProject(callerWindow, creationProject(creation))) {
@@ -417,6 +487,13 @@ export function acrossProjectsWithPlanner(
         change,
         canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
       }),
+    queuedCoordinatorStarts: (id: string) => service.startsStanding(id),
+    recordScopedAct: (act: ScopedAct) =>
+      scopeOrigins.record(
+        act.threadId,
+        act.work,
+        scopeOriginUnder(act.windowId, act.named, (id) => base.ports.scopeOriginOfWindow?.(id)),
+      ),
     uuid: randomUUID,
     clock: () => NOW,
   } as unknown as ConstructorParameters<typeof CheckoutThreadService>[0]);
@@ -434,6 +511,18 @@ export function acrossProjectsWithPlanner(
       reload();
     }
   };
+  /** An agent's own act on the coordinator, with Strict off and no card. */
+  const agentUnasked = (command: Record<string, unknown>) =>
+    threadService.execute(
+      windowId,
+      {
+        threadId: COORDINATOR,
+        expectedVersion: base.threads.get(COORDINATOR)?.version,
+        ...command,
+      } as never,
+      undefined,
+      { agentUnasked: true } as never,
+    );
   const preview = async (change: Record<string, unknown>) => {
     const answer = await person({
       kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
@@ -447,6 +536,7 @@ export function acrossProjectsWithPlanner(
     /** Every start this coordinator ever queued, as the journal has it now. */
     queued: () => staged().historyFor?.(COORDINATOR) ?? [],
     person,
+    agentUnasked,
     preview,
     reload,
     /** Previews and saves the places, as the person does. */

@@ -225,8 +225,8 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
         ? deps.backgroundModelUnavailable?.(model.providerInstanceId)
         : undefined;
     if (defaultUnavailable !== undefined) return undefined;
-    const span = deps.modelRule?.(String(thread.id), model);
-    if (span?.rule === "assignment") return asksNobody(model, span.message);
+    const span = deps.modelRule?.(String(thread.id), model)?.assignment;
+    if (span !== undefined) return asksNobody(model, span);
     const driver = deps.resolveDriver(model.providerInstanceId);
     return driver === undefined
       ? undefined

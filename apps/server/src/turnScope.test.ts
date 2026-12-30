@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import {
   coordinatorScopeOriginOf,
-  HOST_COORDINATION_ORIGIN,
+  sharedScopeOrigin,
   platformToolOfferedUnderScope,
   turnHoldsCoordinatorScope,
   turnScopeCurrent,
@@ -36,9 +36,9 @@ describe("whether a turn holds the scope a person gave its coordinator", () => {
   const holds = (scopeId: WindowId, live = facts([window])) =>
     turnHoldsCoordinatorScope(coordinatorScopeOriginOf(scopeId, live), live);
 
-  it("is the person's own turn, a device's paired at Full, or the host's own wake", () => {
+  it("is the person's own turn, a device's paired at Full, or one the host started from either", () => {
     for (const scope of [window, fullDevice]) expect(holds(scope)).toBe(true);
-    expect(turnHoldsCoordinatorScope(HOST_COORDINATION_ORIGIN, facts([window]))).toBe(true);
+    expect(turnHoldsCoordinatorScope({}, facts([]))).toBe(true);
   });
 
   it("is never a restricted device's, a revoked device's or an outside agent's", () => {
@@ -49,6 +49,22 @@ describe("whether a turn holds the scope a person gave its coordinator", () => {
     expect(coordinatorScopeOriginOf(ROUTINE_HOST_SCOPE_ID, facts([window]))).toBeUndefined();
     expect(holds(ROUTINE_HOST_SCOPE_ID)).toBe(false);
     expect(turnHoldsCoordinatorScope(undefined, facts([window]))).toBe(false);
+  });
+
+  it("is the least of what the turns it carries on had", () => {
+    const device = { deviceId: String(fullDevice) };
+    const other = { deviceId: String(restrictedDevice) };
+    for (const [origins, shared] of [
+      [[{}, {}], {}],
+      [[{}, device], device],
+      [[device, {}, device], device],
+      [[device, other], undefined],
+      [[{}, undefined], undefined],
+      [[undefined, {}], undefined],
+      [[], undefined],
+    ] as const) {
+      expect(sharedScopeOrigin(origins)).toEqual(shared);
+    }
   });
 
   it("stays with a window's turn that outlives the window, and ends with a device's Full access", () => {

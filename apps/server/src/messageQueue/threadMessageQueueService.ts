@@ -35,6 +35,7 @@ import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import type { Journal } from "../persistence/journal";
 import { isRoutineHostScope } from "../routineHostScope";
+import { sharedScopeOrigin } from "../turnScope";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   MAX_THREAD_MESSAGE_QUEUE_PRIVATE_CONTEXT_BYTES,
@@ -259,8 +260,12 @@ export class ThreadMessageQueueService {
      * when the message is sent; no command carries it.
      */
     sentBy?: MessageSender,
-    /** Named by a caller inside the host that queues under the host's own scope. */
-    hostOrigin?: CoordinatorScopeOrigin,
+    /**
+     * The turn or the host that sends this in place of a person, with where it
+     * came from. Under a window or a device the message then holds no more than
+     * both. Absent, the person who has that window or device sends it.
+     */
+    actingTurn?: { readonly origin: CoordinatorScopeOrigin | undefined },
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -294,8 +299,10 @@ export class ThreadMessageQueueService {
         : messageSenderAfterEdit(recorded.sender, promptOf(command), promptOf(admitted.command));
     command = admitted.command;
     const origin = isRoutineHostScope(windowId)
-      ? hostOrigin
-      : this.#coordinatorScopeOriginOf(windowId);
+      ? actingTurn?.origin
+      : actingTurn === undefined && sentBy === undefined
+        ? this.#coordinatorScopeOriginOf(windowId)
+        : sharedScopeOrigin([this.#coordinatorScopeOriginOf(windowId), actingTurn?.origin]);
     return this.#serial(command.scope, async () => {
       const refused = (
         reason: ThreadMessageQueueRefusalReason,
@@ -926,9 +933,7 @@ export class ThreadMessageQueueService {
       admission = await this.#port.admit({
         ...content,
         ...(codeOperationId === undefined ? {} : { codeOperationId }),
-        ...(head.coordinatorScopeOrigin === undefined
-          ? {}
-          : { coordinatorScopeOrigin: head.coordinatorScopeOrigin }),
+        coordinatorScopeOrigin: head.coordinatorScopeOrigin,
         windowId: auth.windowId,
         signal: controller.signal,
       });

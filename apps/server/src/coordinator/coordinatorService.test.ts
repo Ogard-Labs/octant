@@ -287,7 +287,11 @@ const startCall = (fields: Record<string, unknown>) => ({
   profileAllowsStart: true,
 });
 
-function sent(sender: string, recipient: string): EventEnvelope {
+function sent(
+  sender: string,
+  recipient: string,
+  coordinatorScopeOrigin?: { readonly deviceId?: string },
+): EventEnvelope {
   return {
     eventName: AGENT_MESSAGE_EVENT_NAMES.sent,
     payload: {
@@ -300,6 +304,7 @@ function sent(sender: string, recipient: string): EventEnvelope {
         contentReference: "agent-message-body-1",
         byteLength: 5,
       },
+      ...(coordinatorScopeOrigin === undefined ? {} : { coordinatorScopeOrigin }),
       occurredAt: now,
     },
   } as unknown as EventEnvelope;
@@ -668,16 +673,22 @@ describe("waking for messages and worker state", () => {
     });
   });
 
-  it("wakes a coordinator with its scope for its own worker's message, and without for any other thread's", async () => {
+  it("wakes a coordinator with the origin its own worker's message had, and with none for any other thread's", async () => {
     const h = harness();
     h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.threads.set(OTHER, checkoutThread(OTHER));
+    h.service.onCommittedEvents([sent(WORKER, COORDINATOR, {})]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.service.onCommittedEvents([sent(OTHER, COORDINATOR, {})]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     h.service.onCommittedEvents([sent(WORKER, COORDINATOR)]);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    h.service.onCommittedEvents([sent(OTHER, COORDINATOR)]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR, COORDINATOR]);
-    expect(h.hostTurnScopes).toEqual(["held", undefined]);
+    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([
+      COORDINATOR,
+      COORDINATOR,
+      COORDINATOR,
+    ]);
+    expect(h.hostTurnScopes).toEqual([{}, undefined, undefined]);
   });
 
   it("does not wake a thread with the switch off, or a busy one", async () => {

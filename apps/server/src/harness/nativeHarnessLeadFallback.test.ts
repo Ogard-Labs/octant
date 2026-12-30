@@ -136,7 +136,7 @@ describe("the lead's fallback", () => {
       host: configuration([lead, backup]),
       modelRule: (threadId, model) =>
         threadId === scopeOf().threadId && model.modelId === backup.modelId
-          ? { rule: "assignment", message: "Not there." }
+          ? { message: "Not there.", assignment: "Not there." }
           : undefined,
     });
     service.turnStarted(scopeOf());

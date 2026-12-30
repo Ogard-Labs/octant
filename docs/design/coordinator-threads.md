@@ -260,33 +260,60 @@ home Project alone, as every coordinator did before scopes existed.
   queue and the proposals are saved in one step. Taking out a folder does the
   same to work bound for it. Adding the place back approves nothing again: the
   person resumes each proposal and approves it anew. That covers a proposal
-  whose approval was still reading the Project's checkout. The worker takes the
-  proposal's id, and the closed queue entry stays closed, so the work starts
-  once.
+  whose approval was still reading the Project's checkout. The closed queue entry
+  stays closed, so the work starts once.
 - **What it grants.** Scope says where the coordinator may send work. It grants
   no access.
 - **Which turns hold it.** A turn holds the scope by where it came from, never by
-  the id it runs under. It holds it when a person started it at a local window or
-  from a device paired at Full. It holds it too when the host starts it for the
-  coordination itself: a worker's start or revision, a wake for a worker's change,
-  message or request, and a wake for the queue, a playbook run or an unmet Done
-  when item. The host records the origin with the turn's start. A turn the host
-  runs again keeps the origin of the one it stands in for, which covers a usage
-  limit that resets, a move to a fallback model, a restart and a queue let go
-  after one. A person who presses Resume on a held queue takes its messages over.
-  A device's turn loses the scope when the device loses Full access. These turns
-  hold no scope: one from a device below Full, from a revoked or unproved device,
-  from an outside agent on a grant or from another computer's agent, a routine's
-  run whoever presses Run now, a turn that delivers a helper's result, and any
-  turn with no recorded origin. An agent can write a routine, which is why its
-  run never holds it.
+  the id it runs under. A person who starts a turn at a local window, or from a
+  device paired at Full, gives it that person's standing. A turn the host starts
+  copies the origin of what caused it. An origin is only copied and never raised,
+  so a chain that began without the scope stays without it. The host records the
+  origin with the turn's start and checks a device's standing at each use, so a
+  device that loses Full access takes the scope from what it started.
+  - A wake for a message copies the origin of the turn that sent it, when that
+    thread is the coordinator or its own worker. Any other thread's message, turn
+    or queued message gives none.
+  - A wake for a worker's change of state or its request copies the origin of the
+    worker's turn behind it. When a person settles the worker, the wake has that
+    person's standing. When an agent settles it, the wake has the origin of that
+    agent's turn.
+  - A worker's first message copies the origin of the turn that started or queued
+    it. Work a person approved has the standing of the person who approved it. An
+    automatic review and a move to a fallback model copy the origin of the turn
+    they follow.
+  - A wake for a playbook run copies the least of the turns that started and drove
+    the run and the helpers that answered it. A wake for an unmet Done when item
+    has the standing of the person who set the condition.
+  - An approved plan is carried out with the standing of the person who approved
+    it. A helper's result or question copies the origin of the turn that started
+    the helper, or of a later turn that sent it words when that turn holds less. A
+    follow-up after a move to a worktree copies the origin of the turn that asked
+    for it.
+  - A turn the host runs again keeps the origin of the one it stands in for, which
+    covers a usage limit that resets, a restart and a queue let go after one. A
+    person who presses Resume on a held queue takes its messages over.
+- **Which turns never hold it.** Work with no recorded origin holds no scope. That
+  covers a turn from a device below Full, from a revoked or unproved device, from
+  an outside agent on a grant or from another computer's agent. It covers a
+  routine's run whoever presses Run now, since an agent can write a routine. It
+  covers the report of a side task that is a thread of its own, which names no
+  turn that started it, and a Done when condition or a playbook run recorded
+  before the host kept origins.
+- **What the origin does not stop.** Anyone who may write in the coordinator's
+  thread can leave text there, and a later turn that holds the scope reads it. A
+  device paired below Full that reaches the coordinator's home Project can do
+  that, and it can read the reports the coordinator already holds. The origin
+  stops a chain that no person with that standing began. It does not clean the
+  thread's history.
 - **What a turn without it gets.** Through the scope such a turn reads, messages
   and starts nothing in another Project, and a worker's request made in one goes
   to the person. The mailbox itself refuses its message between two Projects,
   and it refuses every message whose reference names another Project than the
   recipient's own. The roster names no worker, queued start, news or Done when
-  item of another Project to it, and gives no count of them. News it was not told
-  waits for the next turn that holds the scope. The hard line for both rules is
+  item of another Project to it, gives no count of them and leaves them out of
+  its track record of models. A change it could not be told of wakes nobody. News
+  it was not told waits for the next turn that holds the scope. The hard line for both rules is
   that only the person chooses where a coordinator's work reaches, so they hold
   with Strict off.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
@@ -339,8 +366,10 @@ home Project alone, as every coordinator did before scopes existed.
   joins this rule with the provider rule of the thread's own Project, and every
   path that sends a thread's text to a model asks it. Those are compaction, the
   title, image descriptions, repository lessons, the person's memory, the guess
-  at the next message, the review of a decision, the advisor, Octant Shield's
-  Judge and the model a harness turn falls back to. A path that is refused does
+  at the next message, the review of a decision, a hand-off document, the summary
+  of a thread that moves to another computer, the reviewer and the guide of a
+  thread's pull request, the advisor, Octant Shield's Judge and the model a
+  harness turn falls back to. A path that is refused does
   what it does when the thread's own Project refuses the model. It sends nothing
   and the thread goes on. A thread whose own model is refused can neither take a
   turn nor compact until its model changes. Shield then leaves the
@@ -378,12 +407,27 @@ home Project alone, as every coordinator did before scopes existed.
   as blocked with the reason until a turn begins. The host never sends that
   message later on its own, so the person decides. A coordinator with a scope
   gets the same for its home workers when the host stopped before it recorded
-  the approval. An agent turn, a restricted device and a
+  the approval. A window that shows the destination sends that message itself,
+  and a host that stops between the confirmation and that message leaves no
+  notice, as in one Project. An agent turn, a restricted device and a
   grant gain nothing from this. Any other window needs to show the destination
   Project. The host asks again whether the work may go there. It then takes
   the base branch and remote from the Project and ignores what the approving
   client sent for them. The worker always gets a worktree of its own there. An
   approval the host refuses leaves the proposal undecided.
+  Whoever reads the coordinator's Project sees the undecided and queued
+  proposals its coordinators made for other Projects there too, also after Stop,
+  Done or archive, because they count toward the limit and can be declined there.
+- **An approval that makes no worker.** When the creation of an approved worker
+  fails and no thread is on record, the proposal goes back to the person with the
+  reason. It never stays as being created. The host does the same after it
+  stopped in the middle, once it runs again. The proposal is on hold when the
+  coordinator was stopped, marked Done or archived meanwhile, or the place was
+  taken out, also when the person put it back since. The host reads that from what is
+  on record, so a restart changes nothing. An approval that ended before the
+  host began to make anything is recorded as failed too, so the window that sent
+  it may decide again. This holds for every coordinator's proposal. A planner's
+  proposal still waits for a person to look.
 - **Work that waits.** A start may name `after` workers in any of its
   coordinator's Projects. A worker in a closed Project reads as unfinished, so
   nothing starts on what happened there until the Project opens. That holds when
@@ -826,10 +870,13 @@ on). The person's fallback list is their consent (maintainer decision,
   is dropped only by a person's act. When a person marks the coordinator Done or
   archives it, a start the coordinator queued on its own is cancelled. Work a
   person approved leaves the queue too, and its proposal goes back to the person
-  on hold with the reason. Nothing reads as queued without a place in the queue.
+  on hold with the reason. Approved work that cannot start, because the checkout
+  cannot be read, its model is at a limit or what it waited for ended, goes back
+  on hold the same way, and the person resumes it. Nothing reads as queued
+  without a place in the queue.
   An agent's settle or
-  archive of a thread with approved work queued is therefore refused when no
-  person was asked about it. Under Strict the person approves that very
+  archive of a thread with approved work queued, or with an approved worker
+  being made, is therefore refused when no person was asked about it. Under Strict the person approves that very
   action first, so it goes through as theirs. Starts a thread queued by
   itself, which no person approved, are its own to drop either way. The same
   refusal meets an outside agent that archives under a grant. The person
@@ -1558,8 +1605,10 @@ first-turn replacement model requires consent.
   the proposal reads as confirmed with it, the same as one approved to start
   at once. A worker that exists was started, also when its first turn was
   refused and when the host stopped before it recorded the start. The worker
-  of a queued assignment takes the proposal's id, so the host finds it by
-  that id. On its next sweep the host records such a worker before it looks
+  of a queued assignment takes the proposal's id. When the assignment went back
+  to the person and was queued again, its worker takes the id of that queued
+  start, because the earlier try may have left a worktree behind. The host finds
+  the worker by either id. On its next sweep the host records such a worker before it looks
   at the roster, the spend ceiling or the proposal record, by whether its
   first turn began. A first turn that did not begin blocks the start and
   tells the coordinator. A decline that arrives before that sweep is

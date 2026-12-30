@@ -2987,7 +2987,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      modelRule: () => ({ rule: "project", message: PROJECT_MODEL_REFUSAL }),
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -3012,7 +3012,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(providerConnection(queue)),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      modelRule: () => ({ rule: "assignment" as const, message }),
+      modelRule: () => ({ message, assignment: message }),
     });
     await expect(
       fixture.runtime.execute(windowId, {
@@ -11423,6 +11423,8 @@ describe("CodeOperationRuntime", () => {
     readonly decision?: "approved" | "denied";
     /** Strict for the thread; absent leaves it unresolved, which reads as Strict. */
     readonly strict?: boolean;
+    /** Where an act came from by the window it came from; absent, the host names none. */
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const order: string[] = [];
@@ -11445,6 +11447,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       changeThreadLevel,
       onPlanApproved,
+      ...(input.originOf === undefined ? {} : { coordinatorScopeOriginOf: input.originOf }),
       ...(input.strict === undefined ? {} : { resolveStrict: () => input.strict === true }),
     });
     if (input.kind === "exit-plan")
@@ -11541,6 +11544,29 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     }
   });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "hands an approved plan on with the standing of the person who approved it (%j)",
+    async (origin) => {
+      const approved = await answeredLevelChangeWithInPlaceDriver({
+        kind: "exit-plan",
+        inPlace: { status: "applied" },
+        operation: 1401,
+        strict: false,
+        originOf: () => origin,
+      });
+      try {
+        await Effect.runPromise(
+          Queue.offer(approved.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+        );
+        await vi.waitFor(() =>
+          expect(approved.onPlanApproved).toHaveBeenCalledExactlyOnceWith(threadId, origin),
+        );
+      } finally {
+        approved.fixture.close();
+      }
+    },
+  );
 
   it("hands an approved plan to the host to carry out once the planning turn has closed, and never a declined or an entered Plan", async () => {
     const approved = await answeredLevelChangeWithInPlaceDriver({
@@ -18935,6 +18961,9 @@ function runtimeFixture(options: {
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
+  coordinatorScopeOriginOf?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOf"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
   runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
@@ -19222,6 +19251,9 @@ function runtimeFixture(options: {
       ? {}
       : { changeThreadLevel: options.changeThreadLevel }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
@@ -21833,6 +21865,7 @@ describe("the threads tool on checkout turns", () => {
     /** The level the turn asks for, below the thread's. */
     readonly turnLevel?: ThreadWithCheckout["executionPolicy"];
     readonly routineRun?: true;
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -21841,6 +21874,7 @@ describe("the threads tool on checkout turns", () => {
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
       moveThreadToWorktree,
+      ...(options.originOf === undefined ? {} : { coordinatorScopeOriginOf: options.originOf }),
       resolveStrict: options.strict,
       actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
@@ -21857,7 +21891,11 @@ describe("the threads tool on checkout turns", () => {
         }),
     });
     fixture.setThread(
-      decodeThreadWithCheckout({ ...thread(), executionPolicy: options.executionPolicy }),
+      decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: options.executionPolicy,
+        ...(options.originOf === undefined ? {} : { coordinator: true }),
+      }),
     );
     const startOperation = operationId(options.operation);
     await fixture.runtime.execute(
@@ -21941,6 +21979,34 @@ describe("the threads tool on checkout turns", () => {
       }
     }
   });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "names the turn's own origin for what continues after the move (%j)",
+    async (origin) => {
+      const turn = await worktreeMoveTurn({
+        executionPolicy: "full-access",
+        strict: () => false,
+        operation: 1301,
+        originOf: () => origin,
+      });
+      try {
+        await turn.callMove("move-1", { continuationPrompt: "Go on." });
+        await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+        await turn.complete();
+        await vi.waitFor(() =>
+          expect(turn.moveThreadToWorktree).toHaveBeenCalledWith(
+            expect.objectContaining({
+              continuationPrompt: "Go on.",
+              coordinatorScopeOrigin: origin,
+            }),
+          ),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    },
+  );
 
   it("schedules a continuation longer than the card can show outside Strict, and refuses one longer than a turn's prompt", async () => {
     const turn = await worktreeMoveTurn({

@@ -29,7 +29,10 @@ import {
 } from "./agentRunCreationService";
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
 import { agentRunExecutionRank } from "@octant/domain/agent-run-policy";
-import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
+import type {
+  AdmitAgentRunInput,
+  AgentRunOrchestrationService,
+} from "./agentRunOrchestrationService";
 import { AgentRunOrchestrationError } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 
@@ -97,6 +100,7 @@ export async function admitAgentRunControlRequest(
     readonly controlRequest: AgentRunControlRequest;
     readonly windowId: string;
     readonly confirmed: boolean;
+    readonly coordinatorScopeOrigin?: AdmitAgentRunInput["coordinatorScopeOrigin"];
     readonly routeOverride?: (
       parent: AgentRunControlParentFacts,
     ) => AgentRunParentRouteFacts | undefined;
@@ -238,6 +242,7 @@ export async function admitAgentRunControlRequest(
       parentAuthority: creationAuthority.parentAuthority,
       liveAuthority: creationAuthority.liveAuthority,
       confirmed: input.confirmed,
+      coordinatorScopeOrigin: input.coordinatorScopeOrigin,
     });
     if ("run" in result) {
       dependencies.onExecutionAccepted?.({

@@ -1830,7 +1830,10 @@ export class PersonalThreadMoves {
             ? persistence.readProviderInstance(bundle.provenance.providerInstanceId)
             : undefined;
         const offer =
-          instance?.enabled && bundle && threadHandOffProvider?.readiness(instance.id) === "ready"
+          instance?.enabled &&
+          bundle &&
+          threadHandOffProvider?.readiness(instance.id) === "ready" &&
+          threadHandOffProvider.modelRule(threadId, bundle.provenance) === undefined
             ? {
                 key: JSON.stringify([
                   review,

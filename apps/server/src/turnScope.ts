@@ -42,9 +42,6 @@ export function turnScopeTools(
     (startedInWindow && toolName !== undefined && HOST_SCOPE_PLATFORM_TOOLS.has(toolName));
 }
 
-/** The origin of a turn the host starts for a coordinator's own work. */
-export const HOST_COORDINATION_ORIGIN: CoordinatorScopeOrigin = {};
-
 /**
  * The origin a turn started under this scope is recorded with, or nothing when
  * it does not hold the scope a person gave its coordinator. A device paired
@@ -58,6 +55,38 @@ export function coordinatorScopeOriginOf(
 ): CoordinatorScopeOrigin | undefined {
   if (isRoutineHostScope(scopeId) || !turnScopeCurrent(scopeId, facts)) return undefined;
   return facts.isPairedDeviceScope(scopeId) ? { deviceId: String(scopeId) } : {};
+}
+
+/**
+ * The origin of a turn that carries on what several others started, or that a
+ * scope repeats what another turn named. It holds no more than the least of
+ * them: nothing when one holds nothing, and a device's when one is a device's.
+ */
+export function sharedScopeOrigin(
+  origins: ReadonlyArray<CoordinatorScopeOrigin | undefined>,
+): CoordinatorScopeOrigin | undefined {
+  let shared: CoordinatorScopeOrigin | undefined;
+  for (const origin of origins) {
+    if (origin === undefined) return undefined;
+    if (shared?.deviceId === undefined) shared = origin;
+    else if (origin.deviceId !== undefined && origin.deviceId !== shared.deviceId) return undefined;
+  }
+  return shared;
+}
+
+/**
+ * The origin of what is done under a scope, where the host names whose doing it
+ * is. Its own scope says nothing without a name, and another scope lends what
+ * it names no more than it holds itself.
+ */
+export function scopeOriginUnder(
+  scopeId: WindowId,
+  named: { readonly origin: CoordinatorScopeOrigin | undefined } | undefined,
+  originOf: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined,
+): CoordinatorScopeOrigin | undefined {
+  if (isRoutineHostScope(scopeId)) return named?.origin;
+  const own = originOf(scopeId);
+  return named === undefined ? own : sharedScopeOrigin([own, named.origin]);
 }
 
 /**

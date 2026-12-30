@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
@@ -85,6 +86,8 @@ import {
   createAgentRunChildToolHosts,
 } from "../agentRun/agentRunChildTools";
 import { isRoutineHostScope } from "../routineHostScope";
+import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
+import { coordinatorScopeOriginOf } from "../turnScope";
 import { stableCodeFileId } from "./checkoutThreads";
 import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
@@ -1125,6 +1128,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     ) => boolean;
     /** What joins two threads as coordinator and worker now, for messages between them. */
     reach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
+    /** Whether an origin holds the scope now: a device's does while it stays paired at Full. */
+    scopeOriginStands?: (origin: CoordinatorScopeOrigin) => boolean;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
     /**
@@ -2165,7 +2170,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // thread, through that thread's own gates.
   const sideTaskAgents = createSideTaskAgents({
     admission: agentRunAdmission,
-    gatesFor: (scope) => agentRunDelegationGates(agentRunDelegationHost, scope),
+    gatesFor: (scope) => ({
+      ...agentRunDelegationGates(agentRunDelegationHost, scope),
+      // The person started it, from this window or device.
+      coordinatorScopeOrigin: () =>
+        coordinatorScopeOriginOf(decodeWindowId(scope.windowId), {
+          registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+          isPairedDeviceScope,
+          isRestrictedDeviceScope,
+        }),
+    }),
     orchestration: agentRunOrchestration,
     runs: agentRunPersistence,
   });
@@ -2221,6 +2235,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 (await ask(question, signal)) === "approved",
             }),
       }),
+      ...(input.mode !== THREAD_ROUTE.checkout || input.parentTurnId === undefined
+        ? {}
+        : {
+            coordinatorScopeOrigin: () =>
+              readCoordinatorScopeOrigin(persistence.journal, String(input.parentTurnId)),
+          }),
       orchestration: agentRunOrchestration,
       persistence: agentRunPersistence,
       authorizeCancel: (run) =>

@@ -692,7 +692,7 @@ export class PullRequestGuideService {
             if (turnStarted) {
               return { status: "refused", reason: "capacity", detail: "A guide run has one turn." };
             }
-            const inspection = runtime.inspectRoute({ route, projectId: thread.projectId });
+            const inspection = runtime.inspectRoute({ route, threadId: thread.id });
             if (inspection.status === "refused") {
               return {
                 status: "refused",

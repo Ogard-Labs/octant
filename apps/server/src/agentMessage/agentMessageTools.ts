@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import {
   decodeAgentMessageEndpointId,
   decodeAgentMessageReceiptRequest,
@@ -61,8 +62,8 @@ export function createAgentMessageOperations(input: {
   readonly coordinated?: (threadId: string, projectId: string) => boolean;
   /** The Project a thread really stands in, where this turn can look it up. */
   readonly projectOf?: (threadId: string) => string | undefined;
-  /** Whether this turn holds the scope a person gave its coordinator. */
-  readonly holdsCoordinatorScope?: () => boolean;
+  /** This turn's origin while it holds the scope a person gave its coordinator. */
+  readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
 }) {
   const refusalBudget = createRefusalBudget();
   const senderThreadId = decodeAgentMessageEndpointId(input.senderThreadId);
@@ -199,9 +200,7 @@ export function createAgentMessageOperations(input: {
             projectId: named,
           })),
           body: message,
-          ...(input.holdsCoordinatorScope?.() === true
-            ? { holdsCoordinatorScope: true as const }
-            : {}),
+          coordinatorScopeOrigin: input.coordinatorScopeOrigin?.(),
           refusalBudget,
         });
         for (const outcome of sent) {

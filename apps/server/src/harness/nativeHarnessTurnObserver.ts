@@ -347,7 +347,7 @@ export class NativeHarnessTurnObserver {
   ): Promise<void> {
     const decision = this.#options.router.resolve({ job: "advisor", projectId: input.projectId });
     if (decision.kind === "unroutable") return;
-    if (this.#options.modelRule?.(input.threadId, decision.candidate)?.rule === "assignment") {
+    if (this.#options.modelRule?.(input.threadId, decision.candidate)?.assignment !== undefined) {
       return;
     }
     const driver = this.#options.resolveDriver(decision.candidate.providerInstanceId);

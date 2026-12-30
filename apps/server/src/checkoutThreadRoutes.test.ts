@@ -34,6 +34,7 @@ import {
   acrossProjectsWithPlanner,
   AWAY,
   COORDINATOR,
+  HOME,
 } from "./coordinator/coordinatorAcrossProjects.test-support";
 import { readCodePlannerProposal } from "./persistence/checkoutThreadProjection";
 import type { CheckoutThreadRouteService } from "./checkoutThreadRoutes";
@@ -1307,6 +1308,9 @@ describe("Code routes", () => {
     const cases = [
       ["a local window", undefined, true],
       ["a device at Full", device({ admittedBy: "host-person" }), true],
+      // The route lets both of these through. The proposal's own check stops them.
+      ["a local window without the home Project", undefined, false],
+      ["a device at Full without the home Project", device({ admittedBy: "host-person" }), false],
       [
         "a device below Full",
         device({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
@@ -1337,6 +1341,7 @@ describe("Code routes", () => {
         const { proposalId } = answer.result as { readonly proposalId: string };
         await h.person({ kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false });
         h.shown.delete(AWAY);
+        if (name.endsWith("without the home Project")) h.shown.delete(HOME);
         const route = routeFixture({
           executePlannerProposal: (
             ...input: Parameters<ReturnType<typeof h.planner>["resolveProposal"]>

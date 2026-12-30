@@ -17,6 +17,7 @@ import {
   checkoutThread,
   codeProject,
   COORDINATOR,
+  endTurn,
   HOME,
   HOME_WORKER,
   NOW,
@@ -46,7 +47,7 @@ describe("a coordinator's workers across Projects", () => {
   it("lists workers at home, in scope and in a removed Project, each under its own Project", () => {
     for (const scope of [AWAY_SCOPE, AWAY_REMOVED]) {
       const h = harness(scope);
-      const context = h.service.contextFor(COORDINATOR) ?? "";
+      const context = h.service.contextFor(COORDINATOR, { holdsScope: true }) ?? "";
       expect(context).toContain(`- ${HOME_WORKER}@${HOME}: idle`);
       expect(context).toContain(`- ${AWAY_WORKER}@${AWAY}: idle`);
       expect(h.service.workersOf(COORDINATOR)?.workers).toHaveLength(2);
@@ -56,7 +57,7 @@ describe("a coordinator's workers across Projects", () => {
 
   it("leaves out a worker in another Project when the coordinator has no scope", () => {
     const h = harness(null);
-    const context = h.service.contextFor(COORDINATOR);
+    const context = h.service.contextFor(COORDINATOR, { holdsScope: true });
     expect(context).toContain(HOME_WORKER);
     expect(context).not.toContain(AWAY_WORKER);
     expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(false);
@@ -64,7 +65,7 @@ describe("a coordinator's workers across Projects", () => {
       ...h.threads.get(COORDINATOR),
       coordinatorScope: AWAY_SCOPE,
     } as never);
-    expect(h.service.contextFor(COORDINATOR)).toContain(AWAY_WORKER);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(AWAY_WORKER);
     expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(true);
   });
 
@@ -79,13 +80,15 @@ describe("a coordinator's workers across Projects", () => {
     expect(outside).toContain(HOME_WORKER);
     expect(outside).not.toContain(AWAY_WORKER);
     expect(outside).not.toContain("Project 2");
-    expect(h.service.contextFor(COORDINATOR)).toContain(`${AWAY_WORKER}@${AWAY} became idle`);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(
+      `${AWAY_WORKER}@${AWAY} became idle`,
+    );
   });
 
   it.each(Object.entries(shut))("says nothing of a worker whose Project %s", (_name, close) => {
     const h = harness();
     close(h);
-    const context = h.service.contextFor(COORDINATOR) ?? "";
+    const context = h.service.contextFor(COORDINATOR, { holdsScope: true }) ?? "";
     expect(context).not.toContain(AWAY_WORKER);
     expect(context).toContain("1 of your workers is in a Project that is closed to you now.");
     expect(context).toContain(`- ${HOME_WORKER}@${HOME}: idle`);
@@ -96,10 +99,12 @@ describe("a coordinator's workers across Projects", () => {
     h.states.set(AWAY_WORKER, "working");
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
-    h.states.set(AWAY_WORKER, "idle");
+    endTurn(h, AWAY_WORKER);
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(1);
-    expect(h.service.contextFor(COORDINATOR)).toContain(`- ${AWAY_WORKER}@${AWAY} became idle`);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(
+      `- ${AWAY_WORKER}@${AWAY} became idle`,
+    );
   });
 
   it("holds a change back while the Project is closed and tells it once it opens", async () => {
@@ -107,7 +112,7 @@ describe("a coordinator's workers across Projects", () => {
     h.states.set(AWAY_WORKER, "working");
     await h.service.sweep();
     h.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
-    h.states.set(AWAY_WORKER, "idle");
+    endTurn(h, AWAY_WORKER);
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
     h.projects.set(AWAY, codeProject(AWAY));
@@ -120,17 +125,19 @@ describe("a coordinator's workers across Projects", () => {
     h.states.set(AWAY_WORKER, "working");
     h.states.set(COORDINATOR, "working");
     await h.service.sweep();
-    h.states.set(AWAY_WORKER, "idle");
+    endTurn(h, AWAY_WORKER);
     await h.service.sweep();
     h.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
-    expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).not.toContain(AWAY_WORKER);
     h.states.set(COORDINATOR, "idle");
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
     h.projects.set(AWAY, codeProject(AWAY));
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(1);
-    expect(h.service.contextFor(COORDINATOR)).toContain(`${AWAY_WORKER}@${AWAY} became idle`);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(
+      `${AWAY_WORKER}@${AWAY} became idle`,
+    );
   });
 });
 
@@ -263,9 +270,9 @@ describe("messages between a coordinator and its workers across Projects", () =>
   it("keeps a removed Project's provider rule on what the coordinator hears of a finished worker", () => {
     const h = harness(AWAY_REMOVED);
     h.threads.set(AWAY_WORKER, { ...h.threads.get(AWAY_WORKER), completedAt: NOW } as never);
-    expect(h.service.contextFor(COORDINATOR)).toContain(AWAY_WORKER);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).toContain(AWAY_WORKER);
     h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
-    expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).not.toContain(AWAY_WORKER);
   });
 });
 
@@ -303,7 +310,7 @@ describe("a worker's request across Projects", () => {
         rmSync(directory, { recursive: true, force: true });
       },
     } as AcrossProjectsHarness);
-    const escalate = (turn: { readonly holdsScope?: boolean } = {}) =>
+    const escalate = (turn: { readonly scopeOrigin?: object | undefined } = { scopeOrigin: {} }) =>
       h.service.escalate({
         ...turn,
         callerThreadId: AWAY_WORKER,
@@ -332,12 +339,12 @@ describe("a worker's request across Projects", () => {
     expect(messages).toEqual([]);
     expect(h.hostTurns).toEqual([]);
     expect(h.service.escalationsForPerson()).toHaveLength(1);
-    expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
+    expect(h.service.contextFor(COORDINATOR, { holdsScope: true })).not.toContain(AWAY_WORKER);
   });
 
   it("goes to the person from a turn that is not theirs, and tells the coordinator nothing", async () => {
     const { h, messages, escalate } = asking();
-    expect((await escalate({ holdsScope: false })).result).toMatchObject({ asked: "person" });
+    expect((await escalate({})).result).toMatchObject({ asked: "person" });
     expect(messages).toEqual([]);
     expect(h.hostTurns).toEqual([]);
     expect(h.service.escalationsForPerson()).toHaveLength(1);

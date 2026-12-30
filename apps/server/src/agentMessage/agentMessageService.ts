@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_AGGREGATE,
@@ -97,10 +98,10 @@ export interface AgentMessageSendRequest {
   readonly recipients: ReadonlyArray<AgentMessageRecipient>;
   readonly body: string;
   /**
-   * Whether the turn that sends it holds the scope a person gave its
-   * coordinator. Without it no scope joins two Projects.
+   * Where the turn that sends it came from, when it holds the scope a person
+   * gave its coordinator. Without it no scope joins two Projects.
    */
-  readonly holdsCoordinatorScope?: true;
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
   readonly refusalBudget?: AgentMessageRefusalBudget;
 }
 
@@ -158,6 +159,8 @@ export interface AgentMessageServiceOptions {
   readonly bodyStore: AgentMessageBodyStore;
   readonly resolveEndpoint: AgentMessageEndpointResolver;
   /** What joins the two as coordinator and worker now; absent for every other pair. */
+  /** Whether a sending turn's origin holds its coordinator's scope now; absent, none does. */
+  readonly scopeOriginStands?: (origin: CoordinatorScopeOrigin) => boolean;
   readonly coordinatorReach?: (
     senderThreadId: string,
     recipientThreadId: string,
@@ -226,6 +229,7 @@ export class AgentMessageService {
   readonly #projection: AgentMessageProjection;
   readonly #bodyStore: AgentMessageBodyStore;
   readonly #resolveEndpoint: AgentMessageEndpointResolver;
+  readonly #scopeOriginStands: AgentMessageServiceOptions["scopeOriginStands"];
   readonly #coordinatorReach: NonNullable<AgentMessageServiceOptions["coordinatorReach"]>;
   readonly #recordExternalContentIngestion: AgentMessageServiceOptions["recordExternalContentIngestion"];
   readonly #openModes: ReadonlySet<ThreadRoute>;
@@ -239,6 +243,7 @@ export class AgentMessageService {
     this.#projection = options.projection;
     this.#bodyStore = options.bodyStore;
     this.#resolveEndpoint = options.resolveEndpoint;
+    this.#scopeOriginStands = options.scopeOriginStands;
     this.#coordinatorReach = options.coordinatorReach ?? (() => undefined);
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#openModes = new Set(options.openModes);
@@ -577,9 +582,9 @@ export class AgentMessageService {
             contentReference: stored.contentReference,
             byteLength: stored.byteLength,
           },
-          ...(request.holdsCoordinatorScope === true
-            ? { holdsCoordinatorScope: true as const }
-            : {}),
+          ...(request.coordinatorScopeOrigin === undefined
+            ? {}
+            : { coordinatorScopeOrigin: request.coordinatorScopeOrigin }),
           occurredAt: admittedAt,
         },
         String(messageId),
@@ -651,9 +656,14 @@ export class AgentMessageService {
             },
       bodyByteLength: new TextEncoder().encode(request.body).length,
       recipientCount: request.recipients.length,
-      coordinated: reach !== undefined && request.holdsCoordinatorScope === true,
+      coordinated: reach !== undefined && this.#scopeStands(request.coordinatorScopeOrigin),
     });
     return decision.status === "refused" ? decision : undefined;
+  }
+
+  /** A device's origin is asked about again at each use. */
+  #scopeStands(origin: CoordinatorScopeOrigin | undefined): boolean {
+    return origin !== undefined && this.#scopeOriginStands?.(origin) === true;
   }
 
   /** The delivery-time verdict for one admitted message, on live facts. */
@@ -692,7 +702,7 @@ export class AgentMessageService {
       recipientMode: recipientEndpoint.mode,
       senderOpenModes: this.#openModes,
       recipientTerminal: recipientEndpoint.terminal,
-      coordinated: reach !== undefined && record.holdsCoordinatorScope === true,
+      coordinated: reach !== undefined && this.#scopeStands(record.coordinatorScopeOrigin),
     });
     return decision.status === "refused" ? decision : undefined;
   }

@@ -1,10 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { decodeProviderInstance } from "@octant/contracts";
-import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   AWAY,
   AWAY_SCOPE,
@@ -17,44 +12,10 @@ import {
   NOW,
   PROVIDER,
 } from "./coordinator/coordinatorAcrossProjects.test-support";
-import { makePersistenceLive, Persistence } from "./persistence/persistenceService";
-import { startOctantServer } from "./server";
 import type { ThreadModelRule } from "./threadModelRule";
+import { wiredHost } from "./wiredHost.test-support";
 
-/** What the running host handed each part that sends a thread's text to a model. */
-const wired = vi.hoisted(() => ({
-  inputs: new Map<string, any>(),
-  results: new Map<string, any>(),
-}));
-
-const recording = vi.hoisted(
-  () =>
-    (...names: ReadonlyArray<string>) =>
-    async (original: () => Promise<Record<string, any>>) => {
-      const module = await original();
-      return {
-        ...module,
-        ...Object.fromEntries(
-          names.map((name) => [
-            name,
-            /^[A-Z]/.test(name)
-              ? class extends module[name] {
-                  constructor(input: unknown) {
-                    super(input);
-                    wired.inputs.set(name, input);
-                  }
-                }
-              : (...input: ReadonlyArray<unknown>) => {
-                  wired.inputs.set(name, input[0]);
-                  const result = module[name](...input);
-                  wired.results.set(name, result);
-                  return result;
-                },
-          ]),
-        ),
-      };
-    },
-);
+const { recording, wired } = await vi.hoisted(() => import("./recordedWiring.test-support"));
 
 vi.mock("./wiring/foundations", recording("wireFoundations"));
 vi.mock("./wiring/harness", recording("wireHarness"));
@@ -72,6 +33,12 @@ vi.mock("./harness/nativeHarnessLeadFallback", recording("NativeHarnessLeadFallb
 vi.mock("./agentRun/agentRunSessionRuntime", recording("createAgentRunSessionRuntime"));
 vi.mock("./checkout/codeOperationRuntime", recording("createCodeOperationRuntime"));
 vi.mock("./checkout/checkoutThreadService", recording("CheckoutThreadService"));
+vi.mock("./threadHandOffService", recording("ThreadHandOffService"));
+vi.mock("./environment/personalThreadMoves", recording("PersonalThreadMoves"));
+vi.mock(
+  "./pullRequestReviewers/pullRequestReviewHostRuntime",
+  recording("createPullRequestReviewHostRuntime"),
+);
 
 const OTHER = "60000000-0000-4000-8000-000000000002";
 const provider = (id: string) =>
@@ -95,69 +62,24 @@ const refusedAway = {
   modelId: "model-a",
 } as never as Parameters<ThreadModelRule>[1];
 
-let stop: () => void = () => undefined;
-let running: Promise<unknown> = Promise.resolve();
-const directory = mkdtempSync(join(tmpdir(), "octant-thread-model-rule-"));
-
-beforeAll(async () => {
-  const ended = new Promise<void>((resolve) => (stop = resolve));
-  await new Promise<void>((ready, failed) => {
-    running = Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          yield* startOctantServer({
-            hostname: "127.0.0.1",
-            port: 0,
-            serve: () => ({ url: new URL("http://127.0.0.1:13773"), stop: () => undefined }),
-          });
-          const persistence = yield* Persistence;
-          const threads = [
-            checkoutThread(COORDINATOR, { coordinator: true, coordinatorScope: AWAY_SCOPE }),
-            checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR }),
-            checkoutThread(AWAY_WORKER, { coordinatorThreadId: COORDINATOR, projectId: AWAY }),
-          ];
-          const projects = [
-            codeProject(HOME),
-            codeProject(AWAY, {
-              providerPolicy: { mode: "whitelist", providerInstanceIds: [PROVIDER] },
-            }),
-          ];
-          const readThread = (id: unknown) => threads.find((thread) => String(thread.id) === id);
-          vi.spyOn(persistence, "readThread").mockImplementation(readThread);
-          vi.spyOn(persistence, "readThreadWithCheckout").mockImplementation(readThread);
-          vi.spyOn(persistence, "readCheckoutCoordinatorThreads").mockReturnValue(threads);
-          vi.spyOn(persistence, "readProject").mockImplementation((id) =>
-            projects.find((project) => project.id === id),
-          );
-          vi.spyOn(persistence, "readProviderInstance").mockImplementation((id) =>
-            [PROVIDER, OTHER].includes(String(id)) ? provider(String(id)) : undefined,
-          );
-          vi.spyOn(persistence, "readShellSettings").mockReturnValue({
-            settings: {
-              ...defaultShellSettings(),
-              nextMessageSuggestions: { enabled: true, modes: ["code"], native: true },
-            },
-            aggregateVersion: 1,
-          } as never);
-          vi.spyOn(
-            wired.results.get("wireFoundations").providerRuntimeRegistry,
-            "observedState",
-          ).mockReturnValue({ readiness: "ready", models: [], capabilities: {} } as never);
-          ready();
-          yield* Effect.promise(() => ended);
-        }),
-      ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
-    );
-    running.catch(failed);
-  });
-});
-
-afterAll(async () => {
-  stop();
-  await running;
-  vi.restoreAllMocks();
-  rmSync(directory, { recursive: true, force: true });
-});
+const host = wiredHost(wired);
+beforeAll(() =>
+  host.start({
+    threads: [
+      checkoutThread(COORDINATOR, { coordinator: true, coordinatorScope: AWAY_SCOPE }),
+      checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR }),
+      checkoutThread(AWAY_WORKER, { coordinatorThreadId: COORDINATOR, projectId: AWAY }),
+    ],
+    projects: [
+      codeProject(HOME),
+      codeProject(AWAY, {
+        providerPolicy: { mode: "whitelist", providerInstanceIds: [PROVIDER] },
+      }),
+    ],
+    readProvider: (id) => ([PROVIDER, OTHER].includes(id) ? provider(id) : undefined),
+  }),
+);
+afterAll(host.end);
 
 describe("every path that sends a coordinator's text to a model, as the host wires it", () => {
   const paths: ReadonlyArray<
@@ -173,6 +95,7 @@ describe("every path that sends a coordinator's text to a model, as the host wir
         ["Shield's Judge", "createHostShield"],
         ["the advisor that reads a reply", "NativeHarnessTurnObserver"],
         ["the model a harness turn falls back to", "NativeHarnessLeadFallbackService"],
+        ["the reviewer of its pull request", "createPullRequestReviewHostRuntime"],
       ] as const
     ).map(
       ([name, part]) =>
@@ -182,6 +105,17 @@ describe("every path that sends a coordinator's text to a model, as the host wir
             wired.inputs.get(part).modelRule(threadId, model) === undefined,
         ] as const,
     ),
+    [
+      "a hand-off document",
+      (threadId, model) =>
+        wired.inputs.get("ThreadHandOffService").provider.modelRule(threadId, model) === undefined,
+    ],
+    [
+      "the summary of a move",
+      (threadId, model) =>
+        wired.inputs.get("PersonalThreadMoves").threadHandOffProvider.modelRule(threadId, model) ===
+        undefined,
+    ],
     [
       "an image description",
       (threadId, model) =>

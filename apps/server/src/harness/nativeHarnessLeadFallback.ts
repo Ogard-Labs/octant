@@ -148,7 +148,7 @@ export class NativeHarnessLeadFallbackService implements NativeHarnessLeadFallba
       } else if (
         group.some(
           (scope) =>
-            this.#options.modelRule?.(scope.threadId, decision.candidate)?.rule === "assignment",
+            this.#options.modelRule?.(scope.threadId, decision.candidate)?.assignment !== undefined,
         )
       ) {
         refusal ??= { status: "none", reason: "refused" };

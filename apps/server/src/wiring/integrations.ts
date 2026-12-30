@@ -393,6 +393,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       resolveEndpoint: resolveAgentMessageEndpoint,
       coordinatorReach: (senderId, recipientId) =>
         coordinatorWorkersHolder.reach?.(senderId, recipientId),
+      scopeOriginStands: (origin) => coordinatorWorkersHolder.scopeOriginStands?.(origin) === true,
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       // The admitting principal on a local host is the host user, whose Open
       // scope covers every mode. A remote window's narrower Open scope is a
