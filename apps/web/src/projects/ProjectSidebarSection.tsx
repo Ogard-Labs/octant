@@ -2913,6 +2913,9 @@ function ActivityThreadList(props: {
             );
           }
           const parentTitle = lineageParentTitle(thread, props.lineageThreads);
+          const canTurnIntoProject =
+            commands.onTurnIntoProject !== undefined &&
+            commands.canTurnIntoProject?.(thread.navigationId, thread.projectId) !== false;
           return (
             <ActivityThreadButton
               // Only a row under the Pinned heading leaves Pinned when it is
@@ -2922,6 +2925,7 @@ function ActivityThreadList(props: {
               {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
               {...(group.unheaded === true ? {} : { headedBy: group.id })}
               actions={commands}
+              canTurnIntoProject={canTurnIntoProject}
               isOpen={openThreadSet?.has(projectThreadRowKey(thread)) === true}
               key={projectThreadRowKey(thread)}
               {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
@@ -2998,6 +3002,8 @@ interface ActivityThreadButtonProps {
   readonly isOpen: boolean;
   readonly lineageParentTitle?: string;
   readonly actions: ThreadRowActions;
+  /** Resolved at render time so memoized rows track predicate inputs that live behind refs. */
+  readonly canTurnIntoProject: boolean;
   readonly selected: boolean;
   readonly onSelectThread: SelectSidebarThread;
   /** Another thread in the list starts with the same two words. */
@@ -3043,6 +3049,7 @@ function sameActivityThreadButtonProps(
     previous.inPinnedGroup === next.inPinnedGroup &&
     previous.isOpen === next.isOpen &&
     previous.lineageParentTitle === next.lineageParentTitle &&
+    previous.canTurnIntoProject === next.canTurnIntoProject &&
     previous.selected === next.selected &&
     previous.onSelectThread === next.onSelectThread &&
     previous.similarTitle === next.similarTitle &&

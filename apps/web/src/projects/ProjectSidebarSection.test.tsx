@@ -7233,11 +7233,23 @@ describe("activity row memoization", () => {
     window.localStorage.clear();
   });
 
-  it("updates a memoized activity row when its fork parent is renamed or its action callbacks change", async () => {
+  const makeStableProps = () => ({
+    archivedProjects: [] as ReadonlyArray<ProjectSummary>,
+    availabilityByProject: new Map(),
+    onArchive: vi.fn(),
+    onMove: vi.fn(),
+    onProjectOpen: vi.fn(),
+    onReorder: vi.fn(),
+    onRestore: vi.fn(),
+    onSelectThread: vi.fn(),
+    projects: [memoryProjectA] as ReadonlyArray<ProjectSummary>,
+  });
+
+  it("updates a memoized activity row when only its fork parent is renamed", async () => {
     const user = userEvent.setup();
-    const firstComplete = vi.fn();
-    const secondComplete = vi.fn();
-    const baseThreads = (parentTitle: string): ReadonlyArray<ThreadNavigationItem> => [
+    const stable = makeStableProps();
+    const threadActions = { byMode: { chat: {}, work: {}, code: { onCompleteThread: vi.fn() } } };
+    const threads = (parentTitle: string): ReadonlyArray<ThreadNavigationItem> => [
       {
         mode: "code",
         projectId: String(memoryProjectA.id),
@@ -7254,24 +7266,55 @@ describe("activity row memoization", () => {
         updatedAt: "2026-08-14T12:00:00.000Z",
       },
     ];
-    const renderSection = (parentTitle: string, onCompleteThread: (threadId: string) => void) => (
+
+    const view = render(
       <ProjectSidebarSection
         activityMode="all"
-        archivedProjects={[]}
-        availabilityByProject={new Map()}
-        onArchive={vi.fn()}
-        onMove={vi.fn()}
-        onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
-        onRestore={vi.fn()}
-        onSelectThread={vi.fn()}
-        projects={[memoryProjectA]}
-        threadActions={{ byMode: { chat: {}, work: {}, code: { onCompleteThread } } }}
-        threads={baseThreads(parentTitle)}
-      />
+        {...stable}
+        threadActions={threadActions}
+        threads={threads("Original parent")}
+      />,
     );
 
-    const view = render(renderSection("Original parent", firstComplete));
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={threadActions}
+        threads={threads("Renamed parent")}
+      />,
+    );
+
+    await user.hover(screen.getByRole("button", { name: /Follow-up branch/ }));
+    expect(await screen.findByText("Forked from Renamed parent")).toBeVisible();
+  });
+
+  it("updates a memoized activity row when only its action callback changes", async () => {
+    const user = userEvent.setup();
+    const stable = makeStableProps();
+    const firstComplete = vi.fn();
+    const secondComplete = vi.fn();
+    const threads: ReadonlyArray<ThreadNavigationItem> = [
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "child-thread",
+        title: "Follow-up branch",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={{
+          byMode: { chat: {}, work: {}, code: { onCompleteThread: firstComplete } },
+        }}
+        threads={threads}
+      />,
+    );
+
     const childRow = screen
       .getByRole("button", { name: /Follow-up branch/ })
       .closest(".activity-nav__row");
@@ -7281,7 +7324,17 @@ describe("activity row memoization", () => {
     );
     expect(firstComplete).toHaveBeenCalledWith("child-thread");
 
-    view.rerender(renderSection("Renamed parent", secondComplete));
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={{
+          byMode: { chat: {}, work: {}, code: { onCompleteThread: secondComplete } },
+        }}
+        threads={threads}
+      />,
+    );
+
     const updatedChildRow = screen
       .getByRole("button", { name: /Follow-up branch/ })
       .closest(".activity-nav__row");
@@ -7291,8 +7344,84 @@ describe("activity row memoization", () => {
     );
     expect(secondComplete).toHaveBeenCalledWith("child-thread");
     expect(firstComplete).toHaveBeenCalledTimes(1);
+  });
 
-    await user.hover(screen.getByRole("button", { name: /Follow-up branch/ }));
-    expect(await screen.findByText("Forked from Renamed parent")).toBeVisible();
+  it("updates a memoized activity row when a stable canTurnIntoProject predicate flips after scratch projects load", async () => {
+    const user = userEvent.setup();
+    const stable = makeStableProps();
+    const scratchProject = {
+      ...memoryProjectA,
+      id: "33333333-3333-4333-8333-333333333344" as ProjectId,
+      name: "Quick scratch folder",
+      origin: "scratch",
+    } as ProjectSummary;
+    let promotable = false;
+    const onTurnIntoProject = vi.fn();
+    const canTurnIntoProject = vi.fn(
+      (_threadId: string, projectId: string | undefined) =>
+        promotable && projectId === String(scratchProject.id),
+    );
+    const threadActions = {
+      byMode: {
+        chat: {},
+        work: {},
+        code: {
+          onCompleteThread: vi.fn(),
+          onTurnIntoProject,
+          canTurnIntoProject,
+        },
+      },
+    };
+    const threads: ReadonlyArray<ThreadNavigationItem> = [
+      {
+        mode: "code",
+        projectId: String(scratchProject.id),
+        threadId: "scratch-thread",
+        title: "Quick scratch note",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        projects={[]}
+        threadActions={threadActions}
+        threads={threads}
+      />,
+    );
+
+    const rowBefore = screen
+      .getByRole("button", { name: /Quick scratch note/ })
+      .closest(".activity-nav__row");
+    expect(rowBefore).not.toBeNull();
+    await user.click(
+      within(rowBefore as HTMLElement).getByRole("button", { name: "Thread actions" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Settle thread" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Turn into Project…" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    promotable = true;
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        projects={[scratchProject]}
+        threadActions={threadActions}
+        threads={threads}
+      />,
+    );
+
+    const rowAfter = screen
+      .getByRole("button", { name: /Quick scratch note/ })
+      .closest(".activity-nav__row");
+    expect(rowAfter).not.toBeNull();
+    await user.click(
+      within(rowAfter as HTMLElement).getByRole("button", { name: "Thread actions" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Turn into Project…" })).toBeVisible();
   });
 });
