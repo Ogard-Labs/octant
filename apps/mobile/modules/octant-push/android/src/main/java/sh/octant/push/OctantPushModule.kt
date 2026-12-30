@@ -77,6 +77,10 @@ class OctantPushModule : Module() {
       OctantComputerNames.write(context, names)
     }
 
+    AsyncFunction("setLiveStatusHosts") { hostIds: List<String> ->
+      OctantMessagingService.setLiveStatusHosts(context, hostIds)
+    }
+
     AsyncFunction("updateLiveStatus") { hostId: String, payloadJson: String ->
       val parsed = LiveStatusNotificationParser.parseJson(payloadJson, OctantForgottenHosts.read(context))
         ?: return@AsyncFunction false
@@ -91,7 +95,6 @@ class OctantPushModule : Module() {
         return@AsyncFunction false
       }
       OctantMessagingService.postLiveStatus(context, parsed, rawPayloadJson = payloadJson)
-      true
     }
 
     AsyncFunction("endLiveStatus") { hostId: String ->

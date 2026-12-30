@@ -16,7 +16,6 @@ import {
 import {
   followsLiveStatus,
   hostSendsLiveStatus,
-  liveStatusByDefault,
   mobileLiveStatusPreferences,
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
@@ -124,19 +123,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     threadTitles: false,
   });
   const hostId = props.transport?.hostId;
-  // With no choice made, live status is on where the phone may show it; the
-  // switch shows what is in effect. Android shows its ongoing notification
-  // only for a computer that can send, with notifications allowed.
-  const liveStatusOn =
-    followsLiveStatus(
-      livePrefs,
-      liveStatusByDefault(
-        props.permission,
-        (props.permission.platform === "ios" || permission === "granted") &&
-          hostStatus !== undefined &&
-          hostSendsLiveStatus(hostStatus, props.permission.platform) === true,
-      ),
-    ) === true;
+  const liveStatusOn = livePrefs.hostId === hostId && followsLiveStatus(livePrefs);
   const [liveStatusStart, setLiveStatusStart] = useState(() =>
     hostId === undefined ? undefined : liveStatusStarts.get(hostId),
   );
@@ -174,9 +161,12 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     const readPrefs = () => {
       if (hostId === undefined) return;
       const seq = ++prefsSeq;
-      void livePrefsStore.get(hostId).then((entry) => {
-        if (live && seq === prefsSeq) setLivePrefs(entry);
-      });
+      void livePrefsStore
+        .get(hostId)
+        .catch(() => ({ hostId, threadTitles: false }))
+        .then((entry) => {
+          if (live && seq === prefsSeq) setLivePrefs(entry);
+        });
     };
     readBook();
     readPrefs();
@@ -240,12 +230,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     };
   }, [props.transport, props.permission, props.book, props.healthRefreshKey, bookReads]);
 
+  const canSendAndroidLiveStatus =
+    hostStatus !== undefined && hostSendsLiveStatus(hostStatus, "android") === true;
+
   const syncAndroidLiveStatus = async (input: {
     readonly transport: MobileRemoteTransport;
     readonly threadTitles: boolean;
     readonly opSeq: number;
     readonly lifecycleCancelled: () => boolean;
-    readonly requireExplicitOn?: boolean;
   }): Promise<"registered" | "aborted" | "denied" | "failed"> => {
     const { transport, threadTitles, opSeq, lifecycleCancelled } = input;
     const targetHostId = transport.hostId;
@@ -271,9 +263,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         else if (paired.keyId !== expectedKeyId) return false;
       }
       const pref = await livePrefsStore.get(targetHostId).catch(() => undefined);
-      if (pref === undefined) return false;
-      if (input.requireExplicitOn === true && pref.liveStatus !== true) return false;
-      if (pref.liveStatus === false) return false;
+      if (!followsLiveStatus(pref)) return false;
       return !isAborted() && props.book.isHostRemoving?.(targetHostId) !== true;
     };
 
@@ -368,17 +358,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         const status = await props.permission.getStatus().catch(() => "undetermined" as const);
         if (!mountedRef.current || activeTransportRef.current !== transport) return;
         setPermission(status);
-        const liveActive =
-          followsLiveStatus(
-            updated,
-            liveStatusByDefault(
-              props.permission,
-              status === "granted" &&
-                hostStatus !== undefined &&
-                hostSendsLiveStatus(hostStatus, "android") === true,
-            ),
-          ) === true;
-        if (liveActive && status === "granted") {
+        if (canSendAndroidLiveStatus && followsLiveStatus(updated) && status === "granted") {
           const syncOutcome = await syncAndroidLiveStatus({
             transport,
             threadTitles: value,
@@ -486,6 +466,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     setMessage(undefined);
     try {
       if (value && props.permission.platform === "android") {
+        if (!canSendAndroidLiveStatus || !props.permission.available) {
+          setMessage(t("Could not change live status."));
+          return;
+        }
         const status = await props.permission.getStatus();
         if (!mountedRef.current || activeTransportRef.current !== transport) return;
         setPermission(status);
@@ -511,7 +495,6 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             threadTitles: updated.threadTitles,
             opSeq,
             lifecycleCancelled,
-            requireExplicitOn: true,
           }).catch(() => "failed" as const);
           if (!mountedRef.current || activeTransportRef.current !== transport) return;
           if (syncOutcome === "denied") {
@@ -662,9 +645,8 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       if (!mountedRef.current || activeTransportRef.current !== transport) return;
       if (result.status === "registered") {
         props.onRegistrationChange?.();
-        // Turning notifications off for this computer turned live status off
-        // with them. Turning them on gives back only that off, so live status
-        // is on again; an off chosen with the switch below stays.
+        // Clear the notification prompt marker only. Enabling ordinary
+        // notifications never gives permission for Live status.
         const current = await livePrefsStore.get(transport.hostId);
         if (!mountedRef.current || activeTransportRef.current !== transport) return;
         if (current.liveStatus === false && current.offWithNotifications === true) {
