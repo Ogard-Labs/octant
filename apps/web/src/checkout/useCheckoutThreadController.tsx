@@ -1269,25 +1269,41 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
 
   const followUpReadSeq = useRef(0);
   const followUpThreadSeq = useRef(new Map<string, number>());
+  const followUpBatchCleared = useRef<{
+    readonly seq: number;
+    readonly openIds: ReadonlySet<string>;
+  }>({ seq: 0, openIds: new Set() });
   const followUpClientRef = useRef(client);
   if (followUpClientRef.current !== client) {
     followUpClientRef.current = client;
     followUpThreadSeq.current.clear();
+    followUpBatchCleared.current = { seq: 0, openIds: new Set() };
   }
   const refreshFollowUp = useCallback(
     async (
       threadId: ThreadId,
       onFailure?: (error: unknown) => void,
     ): Promise<CheckoutThreadFollowUpView | undefined> => {
+      const startedSeq = ++followUpReadSeq.current;
       try {
         const view = await client.readFollowUp(threadId);
-        if (!mounted.current) return undefined;
-        followUpThreadSeq.current.set(String(threadId), ++followUpReadSeq.current);
+        if (!mounted.current || followUpClientRef.current !== client) return undefined;
+        const key = String(threadId);
+        if (
+          view.followUp?.state === "open" &&
+          startedSeq < followUpBatchCleared.current.seq &&
+          !followUpBatchCleared.current.openIds.has(key)
+        ) {
+          return view;
+        }
+        followUpThreadSeq.current.set(
+          key,
+          Math.max(followUpThreadSeq.current.get(key) ?? 0, startedSeq),
+        );
         setFollowUps((current) => {
           const next = new Map(current);
-          if ((current.get(String(threadId))?.followUpVersion ?? -1) > view.followUpVersion)
-            return current;
-          next.set(String(threadId), view);
+          if ((current.get(key)?.followUpVersion ?? -1) > view.followUpVersion) return current;
+          next.set(key, view);
           return next;
         });
         return view;
@@ -2806,24 +2822,36 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   );
 
   const hasBootstrap = bootstrap !== undefined;
-  const supportsBatchFollowUps = client.listOpenFollowUps !== undefined;
   const followUpThreadKey = useMemo(
     () =>
-      options.activeThreadId !== undefined ||
-      (supportsBatchFollowUps && options.followUpRevision !== undefined)
+      options.activeThreadId !== undefined
         ? ""
         : (bootstrap?.threads ?? [])
             .filter((thread) => thread.lifecycle !== "archived")
             .map((thread) => String(thread.id))
             .sort()
             .join(","),
-    [bootstrap, options.activeThreadId, options.followUpRevision, supportsBatchFollowUps],
+    [bootstrap?.threads, options.activeThreadId],
   );
+  const followUpThreadKeyRef = useRef(followUpThreadKey);
+  followUpThreadKeyRef.current = followUpThreadKey;
+  const requestFollowUpSyncRef = useRef<(() => void) | undefined>(undefined);
 
   useEffect(() => {
-    if (options.activeThreadId !== undefined || !hasBootstrap) return;
-    const controller = new AbortController();
-    const readLegacyFollowUps = async (ids: ReadonlyArray<string>) => {
+    if (options.activeThreadId !== undefined || !hasBootstrap) {
+      requestFollowUpSyncRef.current = undefined;
+      return;
+    }
+    const lifetime = new AbortController();
+    let inFlight = false;
+    let pending = false;
+    let legacyOnly = client.listOpenFollowUps === undefined;
+    let lastLegacyThreadKey: string | undefined;
+
+    const readLegacyFollowUps = async (threadKey: string) => {
+      if (threadKey === lastLegacyThreadKey) return;
+      lastLegacyThreadKey = threadKey;
+      const ids = threadKey === "" ? [] : threadKey.split(",");
       // Older hosts without the batch endpoint cannot safely absorb thousands
       // of per-thread reads at startup; bound the fallback to small lists.
       if (ids.length === 0 || ids.length > 50) return;
@@ -2837,7 +2865,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           }
         }),
       );
-      if (controller.signal.aborted || !mounted.current) return;
+      if (lifetime.signal.aborted || !mounted.current) return;
       if (views.length === 0) return;
       setFollowUps((current) => {
         let changed = false;
@@ -2858,56 +2886,83 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       });
     };
 
-    void (async () => {
-      if (client.listOpenFollowUps !== undefined) {
-        const batchStartSeq = followUpReadSeq.current;
-        try {
-          const batch = await client.listOpenFollowUps(controller.signal);
-          if (controller.signal.aborted || !mounted.current) return;
-          if (batch !== undefined) {
-            const openById = new Map(batch.followUps.map((view) => [String(view.threadId), view]));
-            setFollowUps((current) => {
-              let changed = false;
-              const next = new Map(current);
-              for (const [id, existing] of current) {
-                if (
-                  existing.followUp?.state === "open" &&
-                  !openById.has(id) &&
-                  (followUpThreadSeq.current.get(id) ?? 0) <= batchStartSeq
-                ) {
-                  next.delete(id);
-                  changed = true;
+    const drain = async (): Promise<void> => {
+      if (inFlight || lifetime.signal.aborted) return;
+      inFlight = true;
+      try {
+        while (pending && !lifetime.signal.aborted) {
+          pending = false;
+          if (!legacyOnly && client.listOpenFollowUps !== undefined) {
+            const batchStartSeq = ++followUpReadSeq.current;
+            try {
+              const batch = await client.listOpenFollowUps(lifetime.signal);
+              if (lifetime.signal.aborted || !mounted.current) return;
+              if (batch !== undefined) {
+                const openById = new Map(
+                  batch.followUps.map((view) => [String(view.threadId), view]),
+                );
+                if (batchStartSeq >= followUpBatchCleared.current.seq) {
+                  followUpBatchCleared.current = {
+                    seq: batchStartSeq,
+                    openIds: new Set(openById.keys()),
+                  };
                 }
+                setFollowUps((current) => {
+                  let changed = false;
+                  const next = new Map(current);
+                  for (const [id, existing] of current) {
+                    if (
+                      existing.followUp?.state === "open" &&
+                      !openById.has(id) &&
+                      (followUpThreadSeq.current.get(id) ?? 0) < batchStartSeq
+                    ) {
+                      next.delete(id);
+                      changed = true;
+                    }
+                  }
+                  for (const [id, view] of openById) {
+                    const existing = next.get(id);
+                    if ((existing?.followUpVersion ?? -1) > view.followUpVersion) continue;
+                    if (existing === undefined || !samePollingData(existing, view)) {
+                      next.set(id, view);
+                      changed = true;
+                    }
+                  }
+                  return changed ? next : current;
+                });
+                continue;
               }
-              for (const [id, view] of openById) {
-                const existing = next.get(id);
-                if ((existing?.followUpVersion ?? -1) > view.followUpVersion) continue;
-                if (existing === undefined || !samePollingData(existing, view)) {
-                  next.set(id, view);
-                  changed = true;
-                }
-              }
-              return changed ? next : current;
-            });
-            return;
+              legacyOnly = true;
+            } catch {
+              // A follow-up batch read failure is non-fatal to navigation.
+              continue;
+            }
           }
-        } catch {
-          // A follow-up batch read failure is non-fatal to navigation.
-          return;
+          await readLegacyFollowUps(followUpThreadKeyRef.current);
         }
-        const ids = (bootstrapRef.current?.threads ?? [])
-          .filter((thread) => thread.lifecycle !== "archived")
-          .map((thread) => String(thread.id))
-          .sort();
-        await readLegacyFollowUps(ids);
-        return;
+      } finally {
+        inFlight = false;
       }
-      const ids = followUpThreadKey === "" ? [] : followUpThreadKey.split(",");
-      await readLegacyFollowUps(ids);
-    })();
-    return () => {
-      controller.abort();
     };
+
+    const requestSync = () => {
+      if (lifetime.signal.aborted) return;
+      pending = true;
+      void drain();
+    };
+    requestFollowUpSyncRef.current = requestSync;
+    return () => {
+      lifetime.abort();
+      pending = false;
+      if (requestFollowUpSyncRef.current === requestSync) {
+        requestFollowUpSyncRef.current = undefined;
+      }
+    };
+  }, [client, hasBootstrap, options.activeThreadId]);
+
+  useEffect(() => {
+    if (options.activeThreadId !== undefined || !hasBootstrap) return;
+    requestFollowUpSyncRef.current?.();
   }, [client, followUpThreadKey, hasBootstrap, options.activeThreadId, options.followUpRevision]);
 
   const windowBootstrap = options.navigation?.bootstrap;
