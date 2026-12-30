@@ -721,6 +721,10 @@ describe("FolderWorkspace", () => {
     expect(await screen.findByText("This thread is archived.")).toBeVisible();
     const pill = noticePill();
     expect(pill).toHaveTextContent("This thread is archived.");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute(
+      "placeholder",
+      "Restore this thread to send a message.",
+    );
     // Its Done line waits for Restore, which clears the mark.
     expect(screen.queryByText("This thread is marked Done.")).not.toBeInTheDocument();
     await user.click(within(pill).getByRole("button", { name: "Restore" }));

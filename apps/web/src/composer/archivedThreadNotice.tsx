@@ -51,13 +51,28 @@ export function useArchivedThreadRestore(): {
 export const ARCHIVED_THREAD_SEND_REASON = "Restore this thread to send a message.";
 
 /**
+ * What an archived thread's message box takes: nothing. A draft stays readable
+ * in it, and an empty one says what brings it back.
+ */
+export function archivedComposerInput(archived: boolean): {
+  readonly disabled?: true;
+  readonly placeholder?: string;
+} {
+  return archived ? { disabled: true, placeholder: ARCHIVED_THREAD_SEND_REASON } : {};
+}
+
+/**
  * "This thread is archived." with Restore, at an archived thread's composer in
  * every mode. The thread opens to be read; it takes no turn until it is
  * restored, and Restore is the one way back from here. It asks nothing, so it
- * is a composer notice, not a card in the stack that asks.
+ * is a composer notice, not a card in the stack that asks. A question the
+ * thread was waiting on is not drawn while it is archived, since the host takes
+ * no answer until Restore, so the notice says that one waits.
  */
 export function archivedThreadNotice(input: {
   readonly archived: boolean;
+  /** The agent asked something here and nobody has answered it. */
+  readonly awaitingAnswer?: boolean;
   readonly busy?: boolean;
   readonly onRestore: (() => void) | undefined;
 }): ComposerNoticeItem | undefined {
@@ -66,7 +81,10 @@ export function archivedThreadNotice(input: {
     key: "archived",
     tone: "neutral",
     holdsSend: true,
-    text: "This thread is archived.",
+    text:
+      input.awaitingAnswer === true
+        ? "Archived while waiting for your answer."
+        : "This thread is archived.",
     ...(input.onRestore === undefined
       ? {}
       : {

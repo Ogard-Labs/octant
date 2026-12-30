@@ -563,6 +563,8 @@ export interface FolderTurnServiceDependencies {
       windowId: WindowId,
       threadId: ThreadId,
     ) => Promise<ThreadWithFolderGrant | undefined>;
+    /** One thread this window may open, archived or not; it throws for any other. */
+    readonly thread?: (windowId: WindowId, threadId: string) => Promise<ThreadWithFolderGrant>;
     readonly readForHostExport?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   };
   readonly projects: {
@@ -3780,15 +3782,25 @@ export class FolderTurnService {
     });
   }
 
+  /**
+   * Refuses a window that may not see this thread's record. An archived thread
+   * opens to be read, so it answers here though `read`, which commands and
+   * turns ask, holds active threads only.
+   */
+  async #assertRecordReadable(windowId: WindowId, threadId: ThreadId): Promise<void> {
+    if ((await this.#threads.read(windowId, threadId)) !== undefined) return;
+    const opened = await this.#threads.thread?.(windowId, String(threadId)).catch(() => undefined);
+    if (opened?.lifecycle !== "archived") {
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
+    }
+  }
+
   async transcript(
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
   ): Promise<FolderThreadTranscript> {
     this.#assertReady();
-    const thread = await this.#threads.read(authenticatedWindowId, threadId);
-    if (thread === undefined) {
-      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
-    }
+    await this.#assertRecordReadable(authenticatedWindowId, threadId);
     return decodeFolderThreadTranscript({
       threadId,
       turns: this.#readableTurns(threadId, -MAX_FOLDER_TRANSCRIPT_TURNS),
@@ -3810,10 +3822,7 @@ export class FolderTurnService {
     request: FolderThreadTranscriptWindowRequest,
   ): Promise<FolderThreadTranscriptWindow> {
     this.#assertReady();
-    const thread = await this.#threads.read(authenticatedWindowId, threadId);
-    if (thread === undefined) {
-      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
-    }
+    await this.#assertRecordReadable(authenticatedWindowId, threadId);
     const all = this.#projection.listForThread(threadId);
     let end = all.length;
     if (request.before !== undefined) {
@@ -3886,10 +3895,7 @@ export class FolderTurnService {
     signal: AbortSignal,
   ): AsyncGenerator<FolderTurnStreamFrame> {
     this.#assertReady();
-    const thread = await this.#threads.read(authenticatedWindowId, threadId);
-    if (thread === undefined) {
-      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
-    }
+    await this.#assertRecordReadable(authenticatedWindowId, threadId);
     yield* this.#liveUpdates.subscribe({ threadId, afterSequence, signal });
   }
 
@@ -5561,8 +5567,8 @@ export class FolderTurnService {
 
   /**
    * The bytes of an attachment one of this thread's turns carries, for the
-   * picture a transcript draws of it. Authority is the thread's own, as for
-   * staging: whoever may read the thread may see what was sent to it. The
+   * picture a transcript draws of it. Authority is the transcript's own:
+   * whoever may read the thread may see what was sent to it. The
    * store checks the stored bytes against the size and digest named, which
    * are the ones the thread's journal recorded for the turn.
    */
@@ -5571,7 +5577,9 @@ export class FolderTurnService {
     threadId: ThreadId,
     reference: Pick<FolderAttachmentReference, "attachmentId" | "byteLength" | "digest">,
   ): Promise<Uint8Array> {
-    const attachments = await this.#authorizeAttachment(authenticatedWindowId, threadId);
+    this.#assertReady();
+    await this.#assertRecordReadable(authenticatedWindowId, threadId);
+    const attachments = this.#attachmentStore();
     try {
       return await attachments.read(threadId, reference);
     } catch {
@@ -5588,6 +5596,10 @@ export class FolderTurnService {
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
+    return this.#attachmentStore();
+  }
+
+  #attachmentStore(): FolderAttachmentStore {
     if (this.#attachments === undefined) {
       throw this.#failure("unavailable", "Attachments are unavailable.");
     }

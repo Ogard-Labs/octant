@@ -53,6 +53,7 @@ export type ThreadRestOutcome =
 export type ThreadRestRow = Pick<
   ThreadNavigationItem,
   | "title"
+  | "awaitingKind"
   | "markedDone"
   | "workDone"
   | "completedAt"

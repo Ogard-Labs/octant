@@ -22,6 +22,7 @@ import "../styles/checkout-workspace.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
+  archivedComposerInput,
   archivedThreadNotice,
   useArchivedThreadRestore,
 } from "../composer/archivedThreadNotice";
@@ -4286,7 +4287,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {readOnly
+            {readOnly || archived
               ? null
               : props.controller.providerRequests.map((request) =>
                   request.kind === "approval" ? (
@@ -4802,6 +4803,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
+                {...archivedComposerInput(archived)}
                 ref={textareaRef}
                 value={draft}
               />
@@ -4999,6 +5001,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               ...[
                 archivedThreadNotice({
                   archived,
+                  awaitingAnswer: shownRequest !== undefined,
                   busy: archiveRestore.busy,
                   onRestore: restoreThread,
                 }),

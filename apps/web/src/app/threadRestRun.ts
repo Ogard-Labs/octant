@@ -371,7 +371,9 @@ export function runThreadRestChange(input: {
       detail:
         change.kind === "pin"
           ? "This thread won’t settle from inactivity."
-          : (before?.title ?? "The thread"),
+          : change.kind === "archive" && before?.awaitingKind !== undefined
+            ? `${before.title} was waiting for your answer. Restore it to answer.`
+            : (before?.title ?? "The thread"),
       undo: () => {
         void undoChange(input, outcome, input.sequence).then((undone) => {
           if (undone === undefined || threadRestUndoStore.retired(input.sequence)) return;
@@ -422,6 +424,15 @@ export async function runThreadRestBatch(input: {
     return;
   }
   if (change.kind === "pin") notes.push("Pinned threads won’t settle from inactivity.");
+  if (change.kind === "archive") {
+    const asking = accepted.filter(({ item }) => item.before?.awaitingKind !== undefined).length;
+    if (asking > 0)
+      notes.push(
+        asking === 1
+          ? "One was waiting for your answer. Restore it to answer."
+          : `${String(asking)} were waiting for your answer. Restore them to answer.`,
+      );
+  }
   threadRestUndoStore.offer({
     sequence: input.sequence,
     title: `${DONE_TITLES[change.kind]} ${String(accepted.length)}${

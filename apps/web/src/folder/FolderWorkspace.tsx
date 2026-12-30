@@ -21,6 +21,7 @@ import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-cl
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
+  archivedComposerInput,
   archivedThreadNotice,
   useArchivedThreadRestore,
 } from "../composer/archivedThreadNotice";
@@ -4806,9 +4807,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {pendingRequests.map((request) => (
-              <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
-            ))}
+            {archived
+              ? null
+              : pendingRequests.map((request) => (
+                  <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
+                ))}
             {readOnly || pendingBrowserApproval === undefined ? null : (
               <OctantApprovalCard
                 actions={
@@ -5221,6 +5224,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
+                {...archivedComposerInput(archived)}
                 ref={textareaRef}
                 value={prompt}
               />
@@ -5491,6 +5495,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               ...[
                 archivedThreadNotice({
                   archived,
+                  awaitingAnswer: pendingRequests.some((request) => request.status === "pending"),
                   busy: archiveRestore.busy,
                   onRestore: restoreThread,
                 }),

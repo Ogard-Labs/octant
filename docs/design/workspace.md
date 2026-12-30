@@ -1960,6 +1960,8 @@ the preceding step. Never substitute a newer version. A refusal
 or lost access stops that thread's Undo. Refresh the list and say what
 succeeded if only the reopen went through.
 
+The Archive notice of a thread that was waiting for an answer says so and names
+Restore as the way back to the question.
 Archive is undone by Restore, the same lifecycle command with
 `active` (maintainer request, 2026-12-19), and Restore by Archive; an archived
 Work task that was marked Done is marked Done again after its Restore. Archive

@@ -3233,6 +3233,37 @@ describe("CheckoutWorkspace", () => {
     expect(document.querySelector(".turn-live-line")).toBeNull();
   });
 
+  it("says an archived thread still waits for an answer instead of asking it", async () => {
+    const asking = controller({
+      turnStatus: "waiting",
+      providerRequests: [
+        { kind: "input", requestId: "req-1", prompt: "Which layout?", options: ["Grid"] },
+      ],
+    });
+    const pane = (lifecycle: "active" | "archived") => (
+      <CheckoutWorkspace
+        controller={{
+          ...asking,
+          activeView: {
+            ...asking.activeView!,
+            thread: { ...asking.activeView!.thread, lifecycle },
+          },
+        }}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(pane("archived"));
+    expect(noticePill()).toHaveTextContent("Archived while waiting for your answer.");
+    expect(screen.queryByText("Which layout?")).not.toBeInTheDocument();
+    const message = screen.getByLabelText("Follow-up message");
+    expect(message).toHaveAttribute("aria-disabled", "true");
+    expect(message).toHaveAttribute("placeholder", "Restore this thread to send a message.");
+
+    rerender(pane("active"));
+    expect(await screen.findByText("Which layout?")).toBeVisible();
+    expect(screen.getByLabelText("Follow-up message")).not.toHaveAttribute("aria-disabled", "true");
+  });
+
   it("names the ask its card shows, not one that waits behind it", () => {
     render(
       <CheckoutWorkspace
