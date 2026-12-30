@@ -154,15 +154,13 @@ describe("WhiteboardBlock", () => {
   it("starts empty on the starter's note, and keeps its hint when nothing is written", async () => {
     const user = userEvent.setup();
     const { onUpdateBlock, runtime } = editing();
-    const example = onboardingWorkshopWhiteboardExample();
-    const board = {
-      ...example,
-      connectors: [],
-      items: example.items
-        .filter((item) => item.type === "note")
-        .slice(0, 1)
-        .map((item) => ({ ...item, text: CANVAS_BOARD_STARTER_TEXT })),
-    };
+    const board = decodeCanvasBlock({
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [{ itemId: "first-note", type: "note", text: CANVAS_BOARD_STARTER_TEXT, x: 0, y: 0 }],
+    });
+    if (board.kind !== "whiteboard") throw new Error("Expected a whiteboard.");
     render(<WhiteboardBlock block={board} editRuntime={runtime} />);
 
     const note = screen.getByRole("button", { name: `Note: ${CANVAS_BOARD_STARTER_TEXT}` });
