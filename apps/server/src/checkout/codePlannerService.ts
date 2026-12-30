@@ -163,7 +163,9 @@ export interface CodePlannerServiceOptions {
   /**
    * The creation an approval runs: the host places a coordinator's worker in
    * the Project and folder the person let it into, and gives a check that is
-   * read again as the thread is recorded. Absent, a proposal runs as sent.
+   * read again as the thread is recorded. When that check stops the worker,
+   * `holdReason` says whether the proposal waits on hold for the person.
+   * Absent, a proposal runs as sent.
    */
   readonly approvedCreation?: (input: {
     readonly windowId: WindowId;
@@ -174,6 +176,7 @@ export interface CodePlannerServiceOptions {
         readonly status: "ok";
         readonly creation: CheckoutPlannerThreadCreation;
         readonly creationRefusal?: () => string | undefined;
+        readonly holdReason?: () => string | undefined;
       }
     | {
         readonly status: "refused";
@@ -998,7 +1001,8 @@ export class CodePlannerService {
       ) {
         // The host took the worktree back before it recorded a thread, so the
         // outcome is known and the person may decide again.
-        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted);
+        const held = approved?.holdReason?.();
+        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted, held);
       }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
       if (error instanceof ConcurrencyConflict) {
@@ -1020,11 +1024,18 @@ export class CodePlannerService {
     version: number,
     recorded: string,
     message: string,
+    heldFor?: string,
   ): CodePlannerProposalOutcome {
     const attempt = admitted.creationAttempt;
     if (attempt === undefined) throw this.#unavailable();
     this.#appendProposal(
-      { ...admitted, creationAttempt: { ...attempt, status: "failed", message: recorded } },
+      {
+        ...admitted,
+        creationAttempt: { ...attempt, status: "failed", message: recorded },
+        ...(heldFor === undefined
+          ? {}
+          : { held: { heldAt: decodeTimestamp(this.#clock()), reason: heldFor } }),
+      },
       version,
     );
     return { status: "refused", reason: "creation-not-started", message };

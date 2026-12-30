@@ -193,10 +193,46 @@ describe("a proposal for work in another Project", () => {
     expect(entryOf(h, id).proposal).toMatchObject({
       status: "pending",
       creationAttempt: { status: "failed" },
+      held: { reason: expect.stringContaining("removed this place") },
     });
     h.base.whileCreating = undefined;
     setScope(h, AWAY_SCOPE);
+    expect(await approve(h, id)).toMatchObject({ reason: "proposal-held" });
+    await h.planner().resolveProposal(windowId, {
+      kind: "resume-planner-work-proposal",
+      proposalId: id,
+      expectedVersion: entryOf(h, id).proposalVersion,
+    });
     expect((await approve(h, id)).status).toBe("confirmed");
+  });
+
+  it.each([AWAY, HOME])(
+    "waits on hold when Stop overtakes the start a person approved in %s",
+    async (projectId) => {
+      const h = host();
+      const id = await propose(h, { projectId });
+      h.base.whileCreating = () =>
+        h.base.threads.set(COORDINATOR, {
+          ...h.base.threads.get(COORDINATOR),
+          coordinator: undefined,
+          coordinatorScope: undefined,
+        } as never);
+      expect((await approve(h, id)).status).toBe("refused");
+      expect(h.base.threads.has(NEW_THREAD)).toBe(false);
+      expect(entryOf(h, id).proposal).toMatchObject({
+        status: "pending",
+        held: { reason: expect.stringContaining("stopped the coordinator") },
+      });
+    },
+  );
+
+  it("is not held when its Project only closed while its worker was made", async () => {
+    const h = host();
+    const id = await propose(h);
+    h.base.whileCreating = () =>
+      h.base.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
+    expect((await approve(h, id)).status).toBe("refused");
+    expect(entryOf(h, id).proposal.held).toBeUndefined();
   });
 
   it("keeps the folder the person chose, and refuses it once it is gone", async () => {

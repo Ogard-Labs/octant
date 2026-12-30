@@ -2294,6 +2294,7 @@ export class CoordinatorService {
         readonly status: "ok";
         readonly creation: CheckoutPlannerThreadCreation;
         readonly creationRefusal?: () => string | undefined;
+        readonly holdReason?: () => string | undefined;
       }
     | {
         readonly status: "refused";
@@ -2333,14 +2334,16 @@ export class CoordinatorService {
         unasked: false,
       });
     const away = String(place.projectId) !== String(coordinator.projectId);
-    if (!away && place.folderId === undefined) return { status: "ok", creation, creationRefusal };
+    const holdReason = () => this.#holdReason(String(coordinator.id), place, decision.entryId);
+    const checks = { creationRefusal, holdReason };
+    if (!away && place.folderId === undefined) return { status: "ok", creation, ...checks };
     if (managed === undefined) {
       return refused("This worker needs a worktree of its own. Choose a new worktree for it.");
     }
     const { workingDirectory: _directory, ...rest } = managed;
     const placed =
       place.folderId === undefined ? rest : { ...rest, workingFolderId: place.folderId };
-    if (!away) return { status: "ok", creation: placed, creationRefusal };
+    if (!away) return { status: "ok", creation: placed, ...checks };
     const project = this.#ports.readProject(place.projectId);
     const target =
       project === undefined
@@ -2360,8 +2363,25 @@ export class CoordinatorService {
         sourceBranch: target.deliveryTarget.proposedBaseBranch,
         startFromOrigin: false,
       },
-      creationRefusal,
+      ...checks,
     };
+  }
+
+  /**
+   * Why work a person approved is held for them when no worker was made: they
+   * stopped the coordinator or took the place out. A Project that only closed
+   * holds nothing.
+   */
+  #holdReason(
+    coordinatorId: string,
+    place: WorkerPlace,
+    entryId: string | undefined,
+  ): string | undefined {
+    const coordinator = this.#ports.readThread(coordinatorId);
+    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return STOPPED_REASON;
+    const decision = this.#decideDestination(coordinator, place, []);
+    if (decision.status === "closed") return undefined;
+    return decision.status === "ok" && decision.entryId === entryId ? undefined : REMOVED_REASON;
   }
 
   /** Each id with the Project its thread is in; one with no thread yet stands beside the start. */

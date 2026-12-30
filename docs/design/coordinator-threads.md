@@ -329,7 +329,8 @@ home Project alone, as every coordinator did before scopes existed.
   worktree, and again in the step that records the worker. If the person removed
   the Project, removed and added it again, closed it or stopped the coordinator
   meanwhile, the host takes the worktree back and records no worker. Work a
-  person approved goes back to its proposal, on hold. This look is for a
+  person approved goes back to its proposal, on hold when they stopped the
+  coordinator or took the place out. This look is for a
   coordinator with a scope, at home too. A coordinator in one Project that is
   stopped while a start is under way still gets that worker. A
   destination that fails is never swapped for another. The hard line is that
