@@ -75,7 +75,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
             />
           </SettingRow>
           <SettingRow
-            description="The model Navigator answers with. Navigator is off until you choose one."
+            description="The model Navigator answers with; Navigator is off until you choose one."
             focused={props.focusedSetting === settingId("default-model")}
             label="Default model"
             scope="app"

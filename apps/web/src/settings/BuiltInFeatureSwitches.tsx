@@ -118,14 +118,14 @@ const INTEGRATION_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: GITHUB_EXTENSION_ID,
     settingId: "feature-github",
     label: "GitHub",
-    description: "Shows your repositories, pull requests and issues. Connect your account below.",
+    description: "Shows your repositories, pull requests and issues, from the account below.",
     more: "Turning this off hides GitHub and its account below. Your saved data is kept.",
   },
   {
     extensionId: GITLAB_EXTENSION_ID,
     settingId: "feature-gitlab",
     label: "GitLab",
-    description: "Shows your repositories and merge requests. The account is set up below.",
+    description: "Shows your repositories and merge requests, from the account below.",
     more: "Turning this off hides GitLab and its account below. Your saved data is kept.",
   },
   {

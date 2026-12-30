@@ -19,7 +19,7 @@ export function ExperimentalSettings(props: {
       <SettingsSection title="Workspace">
         <div className="setgroup">
           <SettingRow
-            description="Bots are assistants that will keep a job of their own. For now this only makes Navigator the first one."
+            description="Makes Navigator the first bot, an assistant that will keep a job of its own."
             focused={focusedSetting === settingId("bots")}
             label="Bots"
             more="Nothing you do in Octant changes yet, so there is no need to turn this on. Turning it off and on again keeps the same Navigator, your conversation with it stays where it is, and no jobs run."

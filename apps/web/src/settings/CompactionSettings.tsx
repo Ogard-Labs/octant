@@ -263,7 +263,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Claude Code, Codex and similar agents choose when by themselves, unless you pick a point."
+            description="Claude Code, Codex and the like choose for themselves unless you pick a point."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
