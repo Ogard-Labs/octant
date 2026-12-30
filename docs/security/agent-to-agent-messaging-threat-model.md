@@ -201,7 +201,9 @@ route that starts work.
 ## Residual risk
 
 - **Narrower than the scope above.** Only a Code turn is offered the tool, and
-  a thread reaches only another active thread of its own Project. AgentRuns,
+  a thread reaches only another active thread of its own Project, or, as a
+  coordinator and its worker, one the scope a person recorded joins it to. The
+  host reads that scope again at delivery. AgentRuns,
   Chat threads, and Work threads neither send nor receive, so the
   cross-mode and run-to-run parts of this model describe no shipped path.
 - **The frame is shared.** A delivered body sits inside the external-data

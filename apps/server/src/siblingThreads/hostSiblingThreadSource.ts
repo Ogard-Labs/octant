@@ -25,7 +25,12 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen, permissionModeOf, folderAccessOfMode } from "@octant/domain";
+import {
+  type CoordinatorReach,
+  crossProjectThreadsOpen,
+  permissionModeOf,
+  folderAccessOfMode,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -144,6 +149,8 @@ export interface HostSiblingThreadSourceInput {
   readonly hubReads: boolean;
   readonly callerProviderInstanceId: ProviderInstance["id"];
   readonly callerModelId: ProviderModel["id"];
+  /** What joins the calling thread to this one as coordinator and worker now. */
+  readonly coordinatorReach?: (threadId: string) => CoordinatorReach | undefined;
   /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
   readonly fallback: SiblingThreadSource;
 }
@@ -204,21 +211,22 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     };
   };
 
-  const codeSnapshot = (
-    thread: ThreadWithCheckout,
-    row?: ActiveWorkRow,
-  ): SiblingThreadSnapshot => ({
-    threadId: decodeSiblingThreadId(String(thread.id)),
-    projectId: thread.projectId,
-    mode: THREAD_ROUTE.checkout,
-    closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
-    title: thread.title,
-    ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
-    ...projectAdmission(thread.projectId),
-    ...(row === undefined
-      ? {}
-      : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
-  });
+  const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {
+    const coordinatorReach = input.coordinatorReach?.(String(thread.id));
+    return {
+      threadId: decodeSiblingThreadId(String(thread.id)),
+      projectId: thread.projectId,
+      mode: THREAD_ROUTE.checkout,
+      closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
+      title: thread.title,
+      ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
+      ...projectAdmission(thread.projectId),
+      ...(coordinatorReach === undefined ? {} : { coordinatorReach }),
+      ...(row === undefined
+        ? {}
+        : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
+    };
+  };
 
   const workSnapshot = (
     thread: ThreadWithFolderGrant,
@@ -311,7 +319,9 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       const id = decodeMentionableThreadId(String(threadId));
       if (host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId))) !== undefined) {
         return await host[THREAD_ROUTE.checkout].mentions.readTranscript(
-          input.windowId,
+          input.coordinatorReach?.(String(threadId)) === "directs"
+            ? ROUTINE_HOST_SCOPE_ID
+            : input.windowId,
           id,
           options,
         );

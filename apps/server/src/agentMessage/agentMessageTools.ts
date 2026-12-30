@@ -44,8 +44,8 @@ export type AgentMessageOperation = "send" | "acknowledge" | "receipts";
  * with an admitted call.
  *
  * A recipient is a `<thread id>@<project id>` reference, the form `list`
- * returns. Its Project part must be the sender's current Project; any other
- * reference is unreachable, in the same sentence the delivery service uses for
+ * returns. Its Project part must be the sender's current Project, or that of a
+ * thread `coordinated` joins to the sender; any other reference is unreachable, in the same sentence the delivery service uses for
  * a thread of another Project, so the same text can never be read as a thread
  * somewhere else.
  */
@@ -57,6 +57,8 @@ export function createAgentMessageOperations(input: {
   readonly senderThreadId: string;
   /** The sender's Project as the host holds it now. */
   readonly senderProjectId: () => string | undefined;
+  /** Whether the reference names the sender's own worker or coordinator in another Project. */
+  readonly coordinated?: (threadId: string, projectId: string) => boolean;
 }) {
   const refusalBudget = createRefusalBudget();
   const senderThreadId = decodeAgentMessageEndpointId(input.senderThreadId);
@@ -137,7 +139,10 @@ export function createAgentMessageOperations(input: {
         resolved.push({
           reference: String(reference),
           threadId: decodeAgentMessageEndpointId(named.threadId),
-          inProject: projectId !== undefined && named.projectId === projectId,
+          inProject:
+            projectId !== undefined &&
+            (named.projectId === projectId ||
+              input.coordinated?.(String(named.threadId), String(named.projectId)) === true),
         });
       }
       const outsideProject = resolved.filter((recipient) => !recipient.inProject);

@@ -251,6 +251,28 @@ home Project alone, as every coordinator did before scopes existed.
   replacement model for it needs a window that shows its Project, so the panel
   offers to open the worker. An agent turn gains nothing. Archiving the Project
   hides the worker's details and its graph at the next read.
+- **What it does with them.** Between two threads in different Projects the host
+  asks for the wider view and a window that shows the other Project. For a
+  coordinator and its own workers, the scope the person recorded stands in for
+  both. The coordinator may read, wait on, send to, stop and arrange its own
+  worker there, and the work runs under the host. The worker may message its
+  coordinator and nothing more. Every other thread in that Project keeps the
+  ordinary rule ([Agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+  The host checks the pair as a message is sent and again as it is delivered,
+  so an instruction that waited while the Project closed is held in the worker's
+  queue and never goes out by itself.
+- **One set of models.** In an assignment that spans Projects, the provider rule
+  of every Project in it must admit the coordinator's model and the worker's,
+  home workers included, before the coordinator may send that worker anything.
+  The hard line is that nothing leaves unless the person sent it or chose where
+  it goes, and what one worker learns can reach another through their
+  coordinator. It holds with Strict off. A coordinator in one Project keeps that
+  Project's rule alone.
+- **After Stop coordinating.** A former worker in another Project and its former
+  coordinator can no longer reach each other, whatever their windows show, and
+  a request the worker left open goes to the person. The hard line is that only
+  the person chooses where a coordinator's work reaches, and stopping it takes
+  that choice back.
 - **Folders.** An extra folder approved in the home Project or in a Project in
   scope can be chosen as a place where workers may begin. The worker still gets
   its own worktree. The folder is its working folder and is shared, as it is for
@@ -877,7 +899,8 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   first, and pass on to the person when the coordinator's turn ends without an
   answer, a restart or a usage limit included, or it cannot be woken: it is
   busy, past its hourly wakes or its rounds, has its wake turned off, no longer
-  coordinates, or its mailbox refused the message. Rationale: a stopped worker costs time from the first
+  coordinates, its mailbox refused the message, or the worker's Project is
+  closed to it. Rationale: a stopped worker costs time from the first
   minute, while a wording question is what a coordinator is for.
 - **The coordinator.** It is woken as for a state notice, under the same
   bounds. The summary and options travel through the ordinary

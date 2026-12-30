@@ -148,6 +148,9 @@ const WAIT_POLL_MS = 250;
 const REMOTE_WAIT_POLL_MS = 2_000;
 /** `SiblingThreadTitle` and a transcript entry's text bounds in the contract. */
 const MAX_TITLE_CHARACTERS = 400;
+/** Only a worker in the coordinator's own Project is closed past the ordinary rule. */
+const WORKER_MODEL_REFUSED =
+  "The provider rule of a Project in your scope refuses this worker's model or yours, so nothing was sent.";
 const MAX_ENTRY_CHARACTERS = 4_000;
 /** The source label the reader's mark names; it says which channel, never which thread. */
 const SOURCE_LABEL = "sibling-thread";
@@ -1713,6 +1716,14 @@ export function createThreadsTools(input: {
    * other mode always stands in another Project; an action on it goes there.
    */
   readonly otherModeLifecycle?: () => ThreadLifecycleToolPort | undefined;
+  /**
+   * Code's thread actions under the host's own scope, for a coordinator's own
+   * worker in another Project. The caller's window need not show that Project:
+   * the scope a person recorded stands in for it.
+   */
+  readonly workerLifecycle?: () =>
+    | { readonly windowId: WindowId; readonly port: ThreadLifecycleToolPort }
+    | undefined;
   /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
 }): AppManagedToolSet {
@@ -1788,6 +1799,13 @@ export function createThreadsTools(input: {
           senderProjectId: () => {
             const caller = input.source.thread(callerThreadId);
             return caller?.projectId === undefined ? undefined : String(caller.projectId);
+          },
+          coordinated: (threadId, projectId) => {
+            const target = input.source.thread(decodeSiblingThreadId(threadId));
+            return (
+              (target?.coordinatorReach === "directs" || target?.coordinatorReach === "answers") &&
+              String(target.projectId) === projectId
+            );
           },
         });
   /** Why this turn may not message now, or `undefined` when it may. */
@@ -2181,8 +2199,17 @@ export function createThreadsTools(input: {
         }
         if (!read && !siblingThreadActionable(caller, target)) return "refused";
         if (!read && !heldMayChange(target)) return "refused";
+        if (target.coordinatorReach === "directs")
+          return actions === undefined ? undefined : input.workerLifecycle?.()?.port;
         return target.mode === input.mode ? actions : otherModeActions?.();
       };
+      /** The window an action on `ref` runs under: the host's own for a worker in another Project. */
+      const actingWindow = (ref: string | undefined): WindowId =>
+        ref !== undefined &&
+        !isSelfReference(ref) &&
+        actionTargetOf(ref)?.coordinatorReach === "directs"
+          ? (input.workerLifecycle?.()?.windowId ?? input.windowId)
+          : input.windowId;
       const admitSiblingContentRead = async (
         ref: string,
       ): Promise<
@@ -2509,7 +2536,7 @@ export function createThreadsTools(input: {
               heldMayChange(target)
             );
           },
-          windowId: input.windowId,
+          windowId: operation === "launch" ? input.windowId : actingWindow(lifecycleRef),
           callerThreadId: String(callerThreadId),
           mode: input.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           posture,
@@ -2554,9 +2581,11 @@ export function createThreadsTools(input: {
           const sendPort = actionPortFor(fields.reference, false);
           if (sendPort === "refused") return unactionable();
           if (sendPort === undefined) return policy("send is unavailable for that thread.");
+          if (actionTargetOf(fields.reference)?.coordinatorReach === "closed")
+            return policy(WORKER_MODEL_REFUSED);
           return await sendPort.sendDirect(
             {
-              windowId: input.windowId,
+              windowId: actingWindow(fields.reference),
               callerThreadId: String(callerThreadId),
               strict: input.strict?.() ?? true,
               reference: fields.reference,

@@ -24,6 +24,7 @@ import {
   decodeThreadRetentionThreadId,
   type ConnectorAccessMode,
   type ProviderInstanceId,
+  decodeWindowId,
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
@@ -138,6 +139,7 @@ interface HarnessOptions {
   /** Thread actions on other computers' threads; the turn sees wider. */
   readonly remoteActions?: SiblingThreadSource["remoteActions"];
   readonly lifecycle?: Parameters<typeof createThreadsTools>[0]["lifecycle"];
+  readonly workerLifecycle?: Parameters<typeof createThreadsTools>[0]["workerLifecycle"];
   readonly callerAccess?: Parameters<typeof createThreadsTools>[0]["callerAccess"];
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
@@ -281,6 +283,9 @@ function harness(options: HarnessOptions = {}) {
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
+      ...(options.workerLifecycle === undefined
+        ? {}
+        : { workerLifecycle: options.workerLifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
       ...(options.helper === undefined ? {} : { helper: options.helper }),
       ...(options.messaging === undefined ? {} : { messaging: options.messaging }),
@@ -2045,6 +2050,37 @@ describe("acting on another computer's threads", () => {
     expect(isError).toBe(true);
     expect(JSON.stringify(result)).toContain(SIBLING_THREAD_UNREACHABLE);
     expect(h.asked).toHaveLength(0);
+  });
+
+  it("sends to a coordinator's own worker in another Project under the host's own window, and to a closed one never", async () => {
+    const hostWindow = decodeWindowId("99000000-0000-4000-8000-000000000001");
+    const sent: string[] = [];
+    const port = (name: string) =>
+      ({
+        sendDirect: async (call: { readonly reference: string; readonly windowId: unknown }) => {
+          sent.push(`${name} ${String(call.windowId)}`);
+          return { result: { status: "sent" }, isError: false };
+        },
+      }) as never;
+    const h = harness({
+      lifecycle: port("own"),
+      workerLifecycle: () => ({ windowId: hostWindow, port: port("worker") }),
+      callerAccess: () => "auto",
+    });
+    const send = (id: SiblingThreadId) =>
+      h.call({ operation: "send", reference: String(id), message: "Carry on." });
+    const join = (id: SiblingThreadId, coordinatorReach: "directs" | "closed") =>
+      h.threads.set(String(id), { ...h.threads.get(String(id))!, coordinatorReach });
+
+    expect((await send(ids.otherProject)).isError).toBe(true);
+    join(ids.otherProject, "directs");
+    expect((await send(ids.otherProject)).isError).toBe(false);
+    expect(sent).toEqual([`worker ${String(hostWindow)}`]);
+    join(ids.otherProject, "closed");
+    expect((await send(ids.otherProject)).isError).toBe(true);
+    join(ids.idle, "closed");
+    expect(JSON.stringify((await send(ids.idle)).result)).toContain("provider rule");
+    expect(sent).toHaveLength(1);
   });
 
   it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {

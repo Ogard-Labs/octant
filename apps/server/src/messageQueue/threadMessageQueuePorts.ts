@@ -50,6 +50,12 @@ import type {
 } from "./threadMessageQueuePort";
 
 export interface ThreadMessageQueuePortDependencies {
+  /**
+   * Whether the agent that wrote a waiting message may still reach this thread.
+   * Asked as the message is about to go out, since a person may have changed a
+   * coordinator's scope, or stopped it, while the message waited.
+   */
+  readonly senderStands?: (sender: MessageSender, threadId: string) => boolean;
   readonly persistence: Pick<
     PersistenceService,
     | "readThreadWithoutFolder"
@@ -512,6 +518,9 @@ export function createThreadMessageQueuePort(
     return { status: "unknown" };
   };
 
+  const senderStands = (sender: MessageSender | undefined, threadId: unknown): boolean =>
+    sender === undefined || deps.senderStands?.(sender, String(threadId)) !== false;
+
   const steering = deps.steering;
   const steer: ThreadMessageQueueModePort["steer"] =
     steering === undefined
@@ -519,6 +528,7 @@ export function createThreadMessageQueuePort(
       : async ({ scope, messageId, payload, sender, windowId, asking }) => {
           // Every mode steers under the same checks (maintainer decision, 2026-12-13).
           if (scope.mode !== payload.mode) return "unavailable";
+          if (!senderStands(sender, scope.threadId)) return "unavailable";
           const text = steerableText(payload);
           if (text === undefined) return "unavailable";
           if (
@@ -622,6 +632,8 @@ export function createThreadMessageQueuePort(
         return { status: "refused", reason: "admission-refused" };
       if (input.scope.mode !== input.payload.mode)
         return { status: "refused", reason: "admission-refused" };
+      if (!senderStands(input.sender, input.scope.threadId))
+        return { status: "refused", reason: "authority-revoked" };
       if (!(await deps.attachments.prepare(input)))
         return { status: "refused", reason: "content-unavailable" };
       // Restoring attachment metadata can await disk reads. Recheck authority
@@ -638,7 +650,7 @@ export function createThreadMessageQueuePort(
         return { status: "refused", reason: "binding-changed" };
       if (current.status === "busy") return { status: "refused", reason: "admission-refused" };
       const admissionCurrent = (): boolean => {
-        if (input.signal.aborted) return false;
+        if (input.signal.aborted || !senderStands(input.sender, input.scope.threadId)) return false;
         const latest = inspect({
           scope: input.scope,
           windowId: input.windowId,
@@ -752,7 +764,8 @@ export function createThreadMessageQueuePort(
         });
         if (finalInspection.status === "held")
           return { status: "refused", reason: queueHoldReason(finalInspection.reason) };
-        if (input.signal.aborted) return { status: "refused", reason: "authority-revoked" };
+        if (input.signal.aborted || !senderStands(input.sender, input.scope.threadId))
+          return { status: "refused", reason: "authority-revoked" };
         if (finalInspection.binding !== input.binding)
           return { status: "refused", reason: "binding-changed" };
         if (finalInspection.status === "busy")

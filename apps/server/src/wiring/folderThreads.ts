@@ -357,6 +357,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   Pick<
     AgentRunsWiring,
     | "agentRunOrchestration"
+    | "coordinatorWorkersHolder"
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
@@ -3946,6 +3947,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
+      senderStands: (sender, threadId) =>
+        sender.threadId === undefined ||
+        deps.coordinatorWorkersHolder.reach?.(String(sender.threadId), threadId) !== "closed",
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
       [THREAD_ROUTE.text]: folderlessThreadService,

@@ -22,6 +22,7 @@ import {
   agentMessagesCarriedByTurn,
   decideAgentMessageDelivery,
   decideAgentMessageDeliveryAtRecheck,
+  type CoordinatorReach,
 } from "@octant/domain";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
@@ -149,6 +150,11 @@ export interface AgentMessageServiceOptions {
   readonly projection: AgentMessageProjection;
   readonly bodyStore: AgentMessageBodyStore;
   readonly resolveEndpoint: AgentMessageEndpointResolver;
+  /** What joins the two as coordinator and worker now; absent for every other pair. */
+  readonly coordinatorReach?: (
+    senderThreadId: string,
+    recipientThreadId: string,
+  ) => CoordinatorReach | undefined;
   readonly recordExternalContentIngestion: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
@@ -213,6 +219,7 @@ export class AgentMessageService {
   readonly #projection: AgentMessageProjection;
   readonly #bodyStore: AgentMessageBodyStore;
   readonly #resolveEndpoint: AgentMessageEndpointResolver;
+  readonly #coordinatorReach: NonNullable<AgentMessageServiceOptions["coordinatorReach"]>;
   readonly #recordExternalContentIngestion: AgentMessageServiceOptions["recordExternalContentIngestion"];
   readonly #openModes: ReadonlySet<ThreadRoute>;
 
@@ -225,6 +232,7 @@ export class AgentMessageService {
     this.#projection = options.projection;
     this.#bodyStore = options.bodyStore;
     this.#resolveEndpoint = options.resolveEndpoint;
+    this.#coordinatorReach = options.coordinatorReach ?? (() => undefined);
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#openModes = new Set(options.openModes);
   }
@@ -600,7 +608,11 @@ export class AgentMessageService {
     | undefined {
     const recipientEndpoint = this.#resolveEndpoint(String(recipientThreadId));
     const senderEndpoint = this.#resolveEndpoint(String(request.senderThreadId));
-    if (outsideMessageScope(String(request.senderThreadId), senderEndpoint, recipientEndpoint)) {
+    const reach = this.#coordinatorReach(String(request.senderThreadId), String(recipientThreadId));
+    if (
+      reach === "closed" ||
+      outsideMessageScope(String(request.senderThreadId), senderEndpoint, recipientEndpoint)
+    ) {
       return { status: "refused", reason: "unauthorized", message: AGENT_MESSAGE_UNREACHABLE };
     }
     const decision = decideAgentMessageDelivery({
@@ -628,6 +640,7 @@ export class AgentMessageService {
             },
       bodyByteLength: new TextEncoder().encode(request.body).length,
       recipientCount: request.recipients.length,
+      coordinated: reach !== undefined,
     });
     return decision.status === "refused" ? decision : undefined;
   }
@@ -645,7 +658,14 @@ export class AgentMessageService {
       return { status: "refused", reason: "unauthorized", message: AGENT_MESSAGE_UNREACHABLE };
     }
     const senderEndpoint = this.#resolveEndpoint(String(record.senderThreadId));
-    if (outsideMessageScope(String(record.senderThreadId), senderEndpoint, recipientEndpoint)) {
+    const reach = this.#coordinatorReach(
+      String(record.senderThreadId),
+      String(record.recipientThreadId),
+    );
+    if (
+      reach === "closed" ||
+      outsideMessageScope(String(record.senderThreadId), senderEndpoint, recipientEndpoint)
+    ) {
       return { status: "refused", reason: "unauthorized", message: AGENT_MESSAGE_UNREACHABLE };
     }
     const decision = decideAgentMessageDeliveryAtRecheck({
@@ -661,6 +681,7 @@ export class AgentMessageService {
       recipientMode: recipientEndpoint.mode,
       senderOpenModes: this.#openModes,
       recipientTerminal: recipientEndpoint.terminal,
+      coordinated: reach !== undefined,
     });
     return decision.status === "refused" ? decision : undefined;
   }

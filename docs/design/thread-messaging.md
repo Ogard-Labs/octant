@@ -173,7 +173,10 @@ sees its sibling threads with (below). Its threats are recorded in
 approved by the maintainer on 2026-10-12. This section is the effective rule.
 
 - **Who may message whom.** A thread may message only another active thread of
-  its own Project; any other id (unknown, another Project or mode, a child
+  its own Project. A coordinator and its worker may also message each other
+  across Projects while the scope a person recorded joins them and both Projects
+  allow it ([Projects and folders](coordinator-threads.md#projects-and-folders)).
+  Any other id (unknown, another Project or mode, a child
   run, itself) refuses `unauthorized` in the same words, so a refusal never
   confirms a thread exists. Code and Work turns are offered the messaging
   operations and a Project has one mode, so this means Code to Code or Work to

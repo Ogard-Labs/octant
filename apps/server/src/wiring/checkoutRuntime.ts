@@ -4764,6 +4764,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               hubReads,
               callerProviderInstanceId: reader.providerInstanceId,
               callerModelId: reader.modelId,
+              coordinatorReach: (threadId) =>
+                coordinatorService.coordinatorReach(String(thread.id), threadId),
               fallback,
             });
       // Every running turn outside Plan gets the thread actions: a
@@ -4781,6 +4783,14 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         ...(helper === true ? { helper: true } : {}),
         ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
+        workerLifecycle: () => {
+          const port = checkoutThreadActionsFor?.({
+            windowId: ROUTINE_HOST_SCOPE_ID,
+            callerProviderInstanceId: reader.providerInstanceId,
+            ...(askApproval === undefined ? {} : { askApproval }),
+          });
+          return port === undefined ? undefined : { windowId: ROUTINE_HOST_SCOPE_ID, port };
+        },
         // A checkout turn that searches and pages checkout threads does the same for
         // the folder threads its plain read admits.
         ...(lifecycle === undefined || deps.folderThreadReadsSlot?.current === undefined
@@ -4874,6 +4884,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           personReadsScopedWorker(windowId, worker.projectId))
       );
     };
+    coordinatorWorkersHolder.reach = (callerId, targetId) =>
+      coordinatorService.coordinatorReach(callerId, targetId);
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);
     coordinatorWorkersHolder.modelRolesInForce = (threadId) =>

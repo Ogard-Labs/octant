@@ -27,6 +27,7 @@ import {
   decodeProviderRuntimeEvent,
   decodeProviderSessionId,
   decodeStartFolderThreadTurnCommand,
+  type MessageSender,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
@@ -237,6 +238,33 @@ describe("queued turn admission", () => {
       }),
     ).toEqual({ status: "refused", reason: "authority-revoked" });
     expect(deps.chat.execute).not.toHaveBeenCalled();
+  });
+
+  it("holds a waiting instruction once the agent that wrote it may not reach the thread", async () => {
+    const { deps } = setup();
+    let stands = true;
+    const senderStands = vi.fn(() => stands);
+    const port = createThreadMessageQueuePort({ ...deps, senderStands });
+    const scope = { mode: "chat", threadId } as const;
+    const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
+    if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+    const admit = (sender: MessageSender | undefined) =>
+      port.admit({
+        scope,
+        windowId,
+        messageId: decodeThreadQueueMessageId(randomUUID()),
+        binding: inspection.binding,
+        payload: { mode: "chat", prompt: "Queued follow-up" },
+        signal: new AbortController().signal,
+        ...(sender === undefined ? {} : { sender }),
+      });
+    const coordinator = { kind: "coordinator", threadId: randomUUID() } as MessageSender;
+    stands = false;
+    expect(await admit(coordinator)).toEqual({ status: "refused", reason: "authority-revoked" });
+    expect(deps.chat.execute).not.toHaveBeenCalled();
+    // What the person wrote waits on nobody's relationship.
+    await admit(undefined);
+    expect(deps.chat.execute).toHaveBeenCalledTimes(1);
   });
 
   it("waits for Chat completion cleanup before dispatching at the current journal version", async () => {

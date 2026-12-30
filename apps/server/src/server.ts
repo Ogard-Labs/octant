@@ -706,6 +706,7 @@ export function startOctantServer(
       managedWorktreeSetReceipts,
       codeActiveTurns,
       codeRepository,
+      coordinatorWorkersHolder,
       externalContentIngestionStore,
       externalLinkedWorktrees,
       options,
@@ -2145,6 +2146,7 @@ export function startOctantServer(
       startProjectThread,
     } = yield* wireFolderThreads({
       agentRunOrchestration,
+      coordinatorWorkersHolder,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,

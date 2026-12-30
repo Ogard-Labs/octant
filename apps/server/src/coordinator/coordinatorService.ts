@@ -102,6 +102,7 @@ import {
   type CoordinatorDoneWhenScheduleState,
   type CoordinatorDoneWhenThreadFact,
   type CoordinatorEvidenceFacts,
+  type CoordinatorReach,
   type CoordinatorScopeModel,
   type CoordinatorScopeProjectFacts,
   type MessageWakeDefaults,
@@ -1098,6 +1099,8 @@ export class CoordinatorService {
     if (this.#ports.escalations.openFor(workerThreadId).length === 0)
       this.#notices.get(coordinatorThreadId)?.delete(escalatedNoticeKey(workerThreadId));
     if (outcome !== "person-answered") return;
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    if (coordinator === undefined || !this.#noticeInReach(workerThreadId, coordinator)) return;
     // The coordinator may still find the request in its mailbox, so its next
     // turn is told that the person already answered.
     const alerts = this.#rosterAlerts.get(coordinatorThreadId) ?? [];
@@ -1158,7 +1161,8 @@ export class CoordinatorService {
       if (this.answerWaits(workerThreadId, escalationId)) continue;
       const coordinator = this.#ports.readThread(coordinatorThreadId);
       if (coordinator === undefined) continue;
-      const coordinates = this.#readsAsCoordinator(coordinator);
+      const coordinates =
+        this.#readsAsCoordinator(coordinator) && this.#noticeInReach(workerThreadId, coordinator);
       if (
         escalation.asks === "coordinator" &&
         !(coordinates && this.#coordinatorAtWork(coordinatorThreadId))
@@ -1352,6 +1356,35 @@ export class CoordinatorService {
       this.#readsAsCoordinator(coordinator) &&
       isOwnWorker(this.#ports.readThread(workerThreadId), coordinator)
     );
+  }
+
+  /**
+   * What joins two threads as coordinator and worker now, asked as a message
+   * is sent and again as it is delivered. Between Projects the recorded scope
+   * decides alone. At home the pair is closed only for a coordinator that spans
+   * Projects, to a worker whose model one of them refuses. After Stop
+   * coordinating a pair in two Projects is closed.
+   */
+  coordinatorReach(callerId: string, targetId: string): CoordinatorReach | undefined {
+    const caller = this.#ports.readThread(callerId);
+    const target = this.#ports.readThread(targetId);
+    if (caller === undefined || target === undefined) return undefined;
+    const directs = String(target.coordinatorThreadId) === String(caller.id);
+    if (!directs && String(caller.coordinatorThreadId) !== String(target.id)) return undefined;
+    const [coordinator, worker] = directs ? [caller, target] : [target, caller];
+    if (String(coordinator.projectId) === String(worker.projectId)) {
+      return directs &&
+        this.#readsAsCoordinator(coordinator) &&
+        !this.#modelsShared(coordinator, worker)
+        ? "closed"
+        : undefined;
+    }
+    if (!this.#readsAsCoordinator(coordinator) || this.#isCoordinatorDone(coordinator))
+      return "closed";
+    // One a person moved elsewhere is an ordinary thread to its old coordinator.
+    if (!isOwnWorker(worker, coordinator)) return undefined;
+    if (!this.#workerInReach(coordinator, worker)) return "closed";
+    return directs ? "directs" : "answers";
   }
 
   /** Every Project this coordinator's own work may stand in: home first, then its scope. */
@@ -2526,6 +2559,11 @@ export class CoordinatorService {
     if (coordinatorProjectClosed(this.#scopeProjectFacts(worker.projectId)) !== undefined) {
       return false;
     }
+    return this.#modelsShared(coordinator, worker);
+  }
+
+  /** Whether every Project in the assignment admits both their models. */
+  #modelsShared(coordinator: ThreadWithCheckout, worker: ThreadWithCheckout): boolean {
     return (
       coordinatorModelRefusal({
         projectIds: this.#ruleProjects(coordinator),
@@ -5706,6 +5744,8 @@ export class CoordinatorService {
         !this.#noticeInReach(cause.notice.workerThreadId, recipient))
     )
       return;
+    if (cause.kind === "message" && this.coordinatorReach(senderId, recipientId) === "closed")
+      return;
     const now = this.#ports.now();
     const decision = decideMessageWake({
       recipient: {
@@ -5841,6 +5881,8 @@ export class CoordinatorService {
     if (
       recipient === undefined ||
       decision?.status !== "wake" ||
+      (wake.cause === "message" &&
+        this.coordinatorReach(wake.senderThreadId, wake.threadId) === "closed") ||
       (wake.notice !== undefined &&
         (wake.notice.workerThreadId !== wake.senderThreadId ||
           !this.#readsAsCoordinator(recipient) ||

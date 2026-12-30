@@ -124,7 +124,10 @@ export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistenc
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &
   Pick<
     AgentRunsWiring,
-    "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
+    | "coordinatorWorkersHolder"
+    | "externalContentIngestionStore"
+    | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
   > &
   Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<HarnessStateWiring, "shieldHolder">;
@@ -133,6 +136,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
   const {
     codeActiveTurns,
     codeRepository,
+    coordinatorWorkersHolder,
     externalContentIngestionStore,
     externalLinkedWorktrees,
     managedWorktreeReceipts,
@@ -387,6 +391,8 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       projection: agentMessageProjection,
       bodyStore: agentMessageBodyStore,
       resolveEndpoint: resolveAgentMessageEndpoint,
+      coordinatorReach: (senderId, recipientId) =>
+        coordinatorWorkersHolder.reach?.(senderId, recipientId),
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       // The admitting principal on a local host is the host user, whose Open
       // scope covers every mode. A remote window's narrower Open scope is a

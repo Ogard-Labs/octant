@@ -15,6 +15,7 @@ import {
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   folderAccessOf,
+  type CoordinatorReach,
 } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
@@ -1121,6 +1122,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       workerThreadId: string,
       windowId: WindowId,
     ) => boolean;
+    /** What joins two threads as coordinator and worker now, for messages between them. */
+    reach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
     /**
