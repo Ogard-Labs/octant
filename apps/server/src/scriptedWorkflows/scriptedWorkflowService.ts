@@ -523,6 +523,8 @@ export interface ScriptedWorkflowRunSummary {
     readonly limit?: "steps" | "agent-turns";
   };
   readonly outcome?: string;
+  /** Why the run ended so: only one run's own answer to a person carries it. */
+  readonly reason?: string;
   readonly endedAt?: string;
   /** What a running run waits on; absent when it waits on nothing outside itself. */
   readonly waiting?: NonNullable<ScriptedWorkflowRouteRunSummary["waiting"]>;
@@ -1487,7 +1489,12 @@ export class ScriptedWorkflowService {
     if (refusal !== undefined) return refusal;
     const bounds = this.#bounds(reader, SCRIPTED_WORKFLOW_STEPS_PAGE);
     const times = this.#versionTimes(runId);
-    const summary = this.#summaryOf(run, times);
+    // An agent reads the reason with the run's result, where it reads a script's other text.
+    const reason = reader.kind === "person" ? run.ended?.payload.reason : undefined;
+    const summary: ScriptedWorkflowRunSummary = {
+      ...this.#summaryOf(run, times),
+      ...(reason === undefined ? {} : { reason }),
+    };
     const log = this.#logWithin(runId, bounds.logBytes);
     const steps = run.steps.map((step): ScriptedWorkflowStepSummary => {
       const attempt = step.attempts.at(-1);

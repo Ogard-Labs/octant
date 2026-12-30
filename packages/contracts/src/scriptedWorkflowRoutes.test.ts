@@ -60,6 +60,9 @@ describe("workflow route contract", () => {
     const ended = { ...summary, status: "ended", outcome: "completed" };
     const page = (item: Record<string, unknown>) =>
       decodeScriptedWorkflowRouteAnswer.runs({ status: "page", items: [item] });
+    expect(
+      decodeScriptedWorkflowRouteAnswer.run(found({ ...ended, reason: "The script threw." })),
+    ).toMatchObject({ run: { reason: "The script threw." } });
     expect(page({ ...ended, endedAt: "2026-12-14T10:07:00.000Z" })).toMatchObject({
       items: [{ endedAt: "2026-12-14T10:07:00.000Z" }],
     });

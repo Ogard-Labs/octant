@@ -542,6 +542,27 @@ describe("the buttons and waits a run answer carries", () => {
     await h.settle(runId);
   });
 
+  it("a run that failed before its first step tells the person why, in its own answer only", async () => {
+    const h = newHarness();
+    const [runId] = await startRuns(h, 1);
+    if (runId === undefined) throw new Error("no run");
+    h.script(runId).step("Read the files", null);
+    await h.settle(runId);
+    const service = serviceOn(h);
+
+    const read = foundRun(service, runId);
+    expect(read.steps.items).toEqual([]);
+    expect(read.run).toMatchObject({
+      outcome: "failed",
+      reason: expect.stringMatching(/^Step name "Read the files" is not allowed\./),
+    });
+    expect(foundRun(service, runId, agentReader()).run).not.toHaveProperty("reason");
+    const list = service.runs(PERSON, { projectId: PROJECT_ID });
+    if (list.status !== "page") throw new Error(`the read answered ${list.status}`);
+    expect(list.items[0]).toMatchObject({ outcome: "failed" });
+    expect(list.items[0]).not.toHaveProperty("reason");
+  });
+
   it("a running agent turn reads as waiting on its turn in its thread, and a claim with no evidence as waiting on evidence since the claim", async () => {
     const h = newHarness();
     const { runId, turn } = await runningAgentStep(h);

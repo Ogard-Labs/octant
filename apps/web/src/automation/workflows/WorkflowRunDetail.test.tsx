@@ -154,6 +154,54 @@ describe("the workflow run detail", () => {
     expect(screen.getByText("Read 4 issues")).toBeInTheDocument();
   });
 
+  it("a failed run says why on the page, and in full under Details and in Console", () => {
+    const reason = 'Step name "Read the files" is not allowed. Use no spaces.';
+    const failed = workflowRunFixture("ended");
+    const answer = { ...failed, run: { ...failed.run, outcome: "failed", reason } };
+    const { unmount } = render(
+      <WorkflowRunDetail
+        {...baseProps({ ...answer, run: { ...answer.run, steps: 0 }, steps: { items: [] } })}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
+      "The run ended before its first step.",
+    );
+    const why = screen.getByRole("region", { name: "Why it failed" });
+    expect(why).toHaveTextContent(reason);
+    expect(why).toHaveTextContent("Fix the workflow's file, review the change, then start a new");
+    expect(why.closest("details")).toBeNull();
+    const details = screen.getByText("Details").closest("details");
+    if (details === null) throw new Error("Expected Details");
+    expect(within(details).getByText("Reason").nextElementSibling).toHaveTextContent(reason);
+    const console = within(details).getByRole("region", { name: "Console", hidden: true });
+    expect(console).toHaveTextContent(reason);
+    unmount();
+
+    // What it printed stands above the error it ended on.
+    renderDetail({ ...answer, log: ["Read 4 issues"] });
+    expect(screen.getByRole("region", { name: "Steps" })).not.toHaveTextContent("first step");
+    expect(screen.getByRole("region", { name: "Console" }).textContent).toMatch(
+      /Read 4 issues.*Step name "Read the files" is not allowed/,
+    );
+  });
+
+  it("a run that stopped with a reason says it, and one that completed or gave none says nothing more", () => {
+    const ended = workflowRunFixture("ended");
+    const show = (run: Partial<WorkflowFoundRun["run"]>) =>
+      render(<WorkflowRunDetail {...baseProps({ ...ended, run: { ...ended.run, ...run } })} />);
+    const stopped = show({ outcome: "stopped", reason: "No open issues." });
+    expect(screen.getByRole("region", { name: "Why it stopped" })).toHaveTextContent(
+      "No open issues.",
+    );
+    expect(screen.queryByText(/Fix the workflow's file/)).toBeNull();
+    stopped.unmount();
+    const cancelled = show({ outcome: "cancelled" });
+    expect(screen.queryByRole("region", { name: /^Why it/ })).toBeNull();
+    cancelled.unmount();
+    show({ outcome: "completed" });
+    expect(screen.queryByRole("region", { name: /^Why it/ })).toBeNull();
+  });
+
   it("counts a step's attempts only from the second", () => {
     const answer = workflowRunFixture("ended");
     const [first] = answer.steps.items;

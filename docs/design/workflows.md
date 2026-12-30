@@ -1717,6 +1717,8 @@ them again.
     `projectId` and `agentTurns` count are listed beside it.
   - `endedAt` is when an ended run ended, from the event that ended it, so a
     page can say how long the run took. A run still under way has none.
+  - `reason` is why an ended run ended so, when it was given one. Only `GET run`
+    sends it, and only to a person.
   - `waiting` is set only for a running run with no pause and no overlay, from
     its open step: `time` (a sleep, with `until`), `signal` or `thread` (a wait),
     `child` (a started run), `question`, `turn` (an agent step whose turn was
@@ -1874,7 +1876,9 @@ workflow client over `/api/workflows`.
   Waiting, Paused or Suspended, and Not finished once the run has ended),
   what it printed, and a folded **Details** with the run id, the workflow
   revision and the count of agent turns. Neither id appears above it. A run that
-  printed nothing says so inside Details. Why a run is paused is said once, in
+  printed nothing says so inside Details. A run that failed says why under "Why
+  it failed", with what to do next, and again in full in Details and in Console,
+  also when it ended before its first step. Why a run is paused is said once, in
   one block under a heading of five: "Needs your answer", "Needs permission
   again", "Hit a limit", "Interrupted" and "A step failed". A Revoked run says
   its own reason under "Needs permission again", and a pause that lies under it
