@@ -287,6 +287,7 @@ describe("CodeOperationService", () => {
     };
     const approvals = { validate: vi.fn(async () => approved) };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority,
       approvals,
       terminals,
@@ -985,6 +986,7 @@ describe("CodeOperationService", () => {
       }),
     );
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -1157,6 +1159,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1324,6 +1327,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1478,6 +1482,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1601,6 +1606,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1662,6 +1668,7 @@ describe("CodeOperationService", () => {
       executionPolicy: "auto-accept-edits",
     });
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -1810,6 +1817,7 @@ describe("CodeOperationService", () => {
         }): "recorded" | "unrecorded" | "unreadable" => "recorded",
       );
       const service = new CodeOperationService({
+        coordinatorScopeOriginOfTurn: () => undefined,
         restorePointRecorded,
         authority: {
           readThread: vi.fn(
@@ -3221,18 +3229,18 @@ describe("CodeOperationService", () => {
       options: Parameters<typeof providerTurnFixture>[0] = {},
     ) => {
       const roster = vi.fn(() => undefined);
-      return {
-        roster,
-        ...providerTurnFixture({
-          recordEvents: true,
-          thread: coordinator(),
-          coordinatorScopeOriginOf: () => origin,
-          coordinatorContext: roster,
-          ...options,
-        }),
-      };
+      const fixture: ReturnType<typeof providerTurnFixture> = providerTurnFixture({
+        recordEvents: true,
+        thread: coordinator(),
+        coordinatorScopeOriginOf: () => origin,
+        // As the host reads it: what the first start recorded.
+        coordinatorScopeOriginOfTurn: () => recorded(fixture),
+        coordinatorContext: roster,
+        ...options,
+      });
+      return { roster, ...fixture };
     };
-    const recorded = (fixture: ReturnType<typeof originFixture>) =>
+    const recorded = (fixture: Pick<ReturnType<typeof providerTurnFixture>, "events">) =>
       fixture.events.append.mock.calls
         .map(([call]) => call.event)
         .find((event) => event.kind === "conversation-turn-started")?.coordinatorScopeOrigin;
@@ -3386,6 +3394,7 @@ describe("CodeOperationService", () => {
       concerns: [],
     }));
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => thread()),
         readCheckout: vi.fn(() =>
@@ -6011,6 +6020,7 @@ function providerTurnFixture(
   const git = { checkpoint: vi.fn(async () => ({ status: "failed" as const })) };
   const evidence = { put: vi.fn(), read: vi.fn(async () => "does this still hold?") };
   const service = new CodeOperationService({
+    coordinatorScopeOriginOfTurn: () => undefined,
     authority: {
       readThread: vi.fn(() => activeThread),
       ...(effectiveThread === undefined ? {} : { effectiveThread }),
@@ -6151,6 +6161,7 @@ describe("CodeOperationService pull", () => {
     const pull = vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) }));
     const validate = vi.fn(async () => input.approved === true);
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -6330,6 +6341,7 @@ describe("CodeOperationService branch switch", () => {
     const append = vi.fn();
     const replay = vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 }));
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -6676,6 +6688,7 @@ describe("CodeOperationService terminal readers", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) } as never,
       terminals: terminals as never,
@@ -7237,6 +7250,7 @@ describe("CodeOperationService terminal Browser grant", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) } as never,
       terminals: terminals as never,
@@ -7633,6 +7647,7 @@ describe("CodeOperationService live terminal output", () => {
       summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => thread()),
         readCheckout: vi.fn(() =>
@@ -8386,6 +8401,7 @@ describe("CodeOperationService provider terminal", () => {
       }),
     );
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() =>
           decodeThreadWithCheckout({

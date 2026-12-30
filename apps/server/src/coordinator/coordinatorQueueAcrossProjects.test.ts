@@ -184,7 +184,7 @@ describe("work queued for another Project", () => {
       const h = host();
       const id = await queue(h, true);
       settle(h, HOME_WORKER);
-      setScope(h, scope);
+      h.record({ coordinatorScope: scope });
       h.restart();
       await h.coordinator().sweep();
       await h.coordinator().sweep();

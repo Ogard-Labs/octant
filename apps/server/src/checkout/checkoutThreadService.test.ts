@@ -7323,6 +7323,13 @@ describe("CheckoutThreadService commands", () => {
       { coordinatorChoice: { role: "deep" as const, rank: "main" as const } },
       { coordinatorFlow: "Security" },
       { coordinatorChoices: { reviewFlows: "off" as const } },
+      {
+        coordinatorDirection: {
+          directionId: "42424242-4242-4242-8242-424242424241" as never,
+          coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+          since: "2026-12-30T10:00:00.000Z" as never,
+        },
+      },
     ]) {
       await expect(
         fixture.service.execute(ids.window, {

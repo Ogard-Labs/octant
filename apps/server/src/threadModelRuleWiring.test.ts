@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { decodeProviderInstance } from "@octant/contracts";
 import {
@@ -12,12 +14,14 @@ import {
   NOW,
   PROVIDER,
 } from "./coordinator/coordinatorAcrossProjects.test-support";
+import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import type { ThreadModelRule } from "./threadModelRule";
 import { wiredHost } from "./wiredHost.test-support";
 
 const { recording, wired } = await vi.hoisted(() => import("./recordedWiring.test-support"));
 
 vi.mock("./wiring/foundations", recording("wireFoundations"));
+vi.mock("./wiring/childTools", recording("wireChildTools"));
 vi.mock("./wiring/harness", recording("wireHarness"));
 vi.mock("./automaticModels/threadTitle", recording("createThreadTitleGenerator"));
 vi.mock("./wiring/imageDescriber", recording("createHostImageDescriber"));
@@ -39,6 +43,8 @@ vi.mock(
   "./pullRequestReviewers/pullRequestReviewHostRuntime",
   recording("createPullRequestReviewHostRuntime"),
 );
+vi.mock("./pullRequestGuides/pullRequestGuideService", recording("PullRequestGuideService"));
+vi.mock("./siblingThreads/threadLifecycleService", recording("createCheckoutThreadLifecyclePort"));
 
 const OTHER = "60000000-0000-4000-8000-000000000002";
 const provider = (id: string) =>
@@ -63,8 +69,8 @@ const refusedAway = {
 } as never as Parameters<ThreadModelRule>[1];
 
 const host = wiredHost(wired);
-beforeAll(() =>
-  host.start({
+beforeAll(async () => {
+  await host.start({
     threads: [
       checkoutThread(COORDINATOR, { coordinator: true, coordinatorScope: AWAY_SCOPE }),
       checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR }),
@@ -77,8 +83,18 @@ beforeAll(() =>
       }),
     ],
     readProvider: (id) => ([PROVIDER, OTHER].includes(id) ? provider(id) : undefined),
-  }),
-);
+  });
+  // The thread actions are made for a turn that asks for its tools.
+  wired.inputs.get("wireChildTools").checkoutThreadsToolsFor({
+    windowId: ROUTINE_HOST_SCOPE_ID,
+    thread: checkoutThread(COORDINATOR, { coordinator: true, coordinatorScope: AWAY_SCOPE }),
+    readPosture: () => "auto-accept-edits",
+    hubReads: false,
+    callerAccess: () => "auto-accept-edits",
+    reader: allowed,
+    ownTurn: { operationId: "50000000-0000-4000-8000-000000000001" },
+  });
+});
 afterAll(host.end);
 
 describe("every path that sends a coordinator's text to a model, as the host wires it", () => {
@@ -87,9 +103,9 @@ describe("every path that sends a coordinator's text to a model, as the host wir
   > = [
     ...(
       [
-        ["a turn", "createCodeOperationRuntime"],
-        // The Code runtime drafts them itself, under the rule it is given.
-        ["the draft of a commit or pull request", "createCodeOperationRuntime"],
+        // The runtime drafts commits and pull requests and reads a provider's
+        // own file review itself, under the one rule it is given.
+        ["a turn, a draft and a file review", "createCodeOperationRuntime"],
         ["a change of the model", "CheckoutThreadService"],
         ["compaction", "SessionCompactionService"],
         ["the title", "createThreadTitleGenerator"],
@@ -98,6 +114,7 @@ describe("every path that sends a coordinator's text to a model, as the host wir
         ["the advisor that reads a reply", "NativeHarnessTurnObserver"],
         ["the model a harness turn falls back to", "NativeHarnessLeadFallbackService"],
         ["the reviewer of its pull request", "createPullRequestReviewHostRuntime"],
+        ["a model change another thread asks for", "createCheckoutThreadLifecyclePort"],
       ] as const
     ).map(
       ([name, part]) =>
@@ -107,6 +124,19 @@ describe("every path that sends a coordinator's text to a model, as the host wir
             wired.inputs.get(part).modelRule(threadId, model) === undefined,
         ] as const,
     ),
+    [
+      "the guide of its pull request",
+      (threadId, model) => {
+        // It is written on the reviewer's runtime, which asks before each turn.
+        expect(wired.inputs.get("PullRequestGuideService").runtime).toBe(
+          wired.results.get("createPullRequestReviewHostRuntime").runtime,
+        );
+        return (
+          wired.inputs.get("createPullRequestReviewHostRuntime").modelRule(threadId, model) ===
+          undefined
+        );
+      },
+    ],
     [
       "a hand-off document",
       (threadId, model) =>
@@ -175,5 +205,40 @@ describe("every path that sends a coordinator's text to a model, as the host wir
       expect(allows(threadId, allowed)).toBe(true);
       expect(allows(threadId, refusedAway)).toBe(false);
     }
+  });
+
+  it("has a row above for every file that asks", () => {
+    const asks = /\b(?:threadModelRule|modelRule)(?:\?\.)?\(/;
+    const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        !/\.test(-support)?\.ts$/.test(file) &&
+        asks.test(readFileSync(join(import.meta.dirname, file), "utf8")),
+    );
+    // A file that comes here needs its row above, and one that goes sends
+    // text without asking or no longer sends any.
+    expect(files.toSorted()).toEqual([
+      "automaticModels/threadTitle.ts",
+      "checkout/checkoutThreadService.ts",
+      "checkout/codeOperationRuntime.ts",
+      "checkout/codeOperationService.ts",
+      "checkout/codeProviderFileReview.ts",
+      "context/sessionCompaction.ts",
+      "environment/moveSummary.ts",
+      "environment/personalThreadMoves.ts",
+      "harness/nativeHarnessLeadFallback.ts",
+      "harness/nativeHarnessSecondOpinion.ts",
+      "harness/nativeHarnessTurnObserver.ts",
+      "lessons/repoLessonModel.ts",
+      "personMemory/personMemoryWiring.ts",
+      "pullRequestReviewers/pullRequestReviewHostRuntime.ts",
+      "shield/hostShield.ts",
+      "siblingThreads/threadLifecycleService.ts",
+      "threadHandOffService.ts",
+      "wiring/agentRuns.ts",
+      "wiring/harness.ts",
+      "wiring/imageDescriber.ts",
+      "wiring/workRequests.ts",
+    ]);
   });
 });

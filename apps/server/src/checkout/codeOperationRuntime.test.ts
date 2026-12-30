@@ -50,6 +50,7 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
+import { readCoordinatorScopeOrigin } from "./codeProviderTurnRecordedState";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
   linkSync,
@@ -19368,9 +19369,8 @@ function runtimeFixture(options: {
     ...(options.coordinatorScopeOriginOf === undefined
       ? {}
       : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
-    ...(options.coordinatorScopeOriginOfTurn === undefined
-      ? {}
-      : { coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn }),
+    coordinatorScopeOriginOfTurn:
+      options.coordinatorScopeOriginOfTurn ?? ((id) => readCoordinatorScopeOrigin(journal, id)),
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),

@@ -315,8 +315,10 @@ export function acrossProjects(
 
 /**
  * The same coordinator with the proposals a person approves and the queue of
- * approved starts, over one real journal. `restart` builds both services
- * again from that journal, as a host does when it starts.
+ * approved starts, over one real journal. `restart` closes the store, opens
+ * it again and builds the journal and every service from it, as a host does
+ * when it starts. A thread on record is read again; one a test only listed has
+ * no record to read and stays, and so does what the harness says of turns.
  */
 export function acrossProjectsWithPlanner(
   scope: unknown = AWAY_SCOPE,
@@ -330,24 +332,39 @@ export function acrossProjectsWithPlanner(
   },
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-across-planner-"));
-  const connection = openSqlite(join(directory, "events.sqlite3"));
-  applyMigrations(connection, MIGRATIONS, () => NOW);
-  const runtime = createPhase1RuntimeRegistries();
-  const journal = new Journal({
-    connection,
-    registry: runtime.events,
-    projections: runtime.projections,
-    clock: () => NOW,
-  });
+  const openStore = () => {
+    const opened = openSqlite(join(directory, "events.sqlite3"));
+    applyMigrations(opened, MIGRATIONS, () => NOW);
+    const runtime = createPhase1RuntimeRegistries();
+    const written = new Journal({
+      connection: opened,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => NOW,
+    });
+    return { connection: opened, journal: written };
+  };
+  const opened = openStore();
+  let { connection, journal } = opened;
   const staged = () =>
     createCoordinatorStagedStartJournal({ journal, connection, clock: () => NOW });
-  const scopeOrigins = createCoordinatorScopeOrigins({ journal, connection });
+  /** Stores a test adds, made again whenever the store opens. */
+  const added: Array<(store: Pick<typeof opened, "journal" | "connection">) => object> = [];
+  /** The host's own stores; one a test gave instead is left alone. */
+  const stores = () => ({
+    stagedStarts: staged(),
+    ...("scopeOrigins" in extra
+      ? {}
+      : { scopeOrigins: createCoordinatorScopeOrigins({ journal, connection }) }),
+    ...("counts" in extra ? {} : { counts: createCoordinatorCountStore(connection) }),
+    ...Object.assign({}, ...added.map((make) => make({ journal, connection }))),
+  });
   let service: CoordinatorService;
+  let threadService: CheckoutThreadService;
   let planner: CodePlannerService;
   const base = acrossProjects(scope, {
     hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
-    stagedStarts: staged(),
-    scopeOrigins,
+    ...stores(),
     readProposals: (projectId) => readCodePlannerProposals(connection, projectId),
     readAssignmentProposal: (id) => planner.assignmentProposal(id),
     holdProposal: (id, reason, actor) => planner.holdForReview(id, reason, actor),
@@ -389,7 +406,7 @@ export function acrossProjectsWithPlanner(
       ? creation.projectId
       : creation.thread.projectId;
   const build = () => {
-    service = new CoordinatorService({ ...base.ports, stagedStarts: staged() });
+    service = new CoordinatorService(Object.assign(base.ports, stores()));
     planner = new CodePlannerService({
       persistence: {
         connection,
@@ -455,11 +472,21 @@ export function acrossProjectsWithPlanner(
       cancelQueuedProposalStart: (proposal) => service.cancelQueuedProposalStart(proposal),
       rechooseAsBuilder: (...input) => service.rechooseAsBuilder(...input),
     });
+    journal.subscribeCommitted((append) => service.onCommittedEvents(append.events));
+    threadService = openThreadService();
   };
-  build();
   // The person's own commands go through the real thread service, which saves
   // the coordinator's record in the same journal as the queue and proposals.
   const LOCAL = { kind: "local-user" as const, actorId: randomUUID() as never };
+  const restart = () => {
+    connection.close();
+    ({ connection, journal } = openStore());
+    for (const id of base.threads.keys()) {
+      const saved = readThreadWithCheckout(connection, id as ThreadId);
+      if (saved !== undefined) base.threads.set(id, saved);
+    }
+    build();
+  };
   journal.append({
     aggregate: { aggregateType: "thread.checkout", aggregateId: COORDINATOR },
     expectedVersion: 0,
@@ -475,7 +502,6 @@ export function acrossProjectsWithPlanner(
       },
     ],
   } as never);
-  journal.subscribeCommitted((append) => service.onCommittedEvents(append.events));
   const reload = () => {
     const saved = readThreadWithCheckout(connection, COORDINATOR as ThreadId);
     if (saved === undefined) throw new Error("The coordinator is not on record.");
@@ -543,46 +569,48 @@ export function acrossProjectsWithPlanner(
       ? saved
       : listed;
   };
-  const threadService = new CheckoutThreadService({
-    persistence: {
-      connection,
-      journal,
-      readProject: (id: string) => base.projects.get(String(id)),
-      readThreadWithCheckout: latest,
-      readThreadsWithCheckout: () => [...base.threads.keys()].flatMap((id) => latest(id) ?? []),
-      readCheckoutSettings: () => undefined,
-      readCheckoutRuntimeWorks: () => [],
-      readRoutesForThreadId: () => [],
-      readCodeCheckout: () => existingCheckout?.checkout,
-      readCodeCheckoutAggregateVersion: () => 0,
-    },
-    ...(existingCheckout === undefined ? {} : { checkouts: existingCheckout }),
-    access: { canBrowseProject: () => true, canAccessProject },
-    ...(managedThreadCreation === undefined
-      ? {}
-      : { managedThreadCreation, workingDirectories: {} }),
-    coordinatorChangePlan: (
-      _window: WindowId,
-      coordinator: ThreadWithCheckout,
-      change: CoordinatorChange,
-    ) =>
-      service.planChange({
-        coordinator,
-        change,
-        canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
-      }),
-    coordinatorDirectionRefusal: (coordinator: ThreadWithCheckout, thread: ThreadWithCheckout) =>
-      service.directionRefusal(coordinator, thread),
-    queuedCoordinatorStarts: (id: string) => service.startsStanding(id),
-    recordScopedAct: (act: ScopedAct) =>
-      scopeOrigins.record(
-        act.threadId,
-        act.work,
-        scopeOriginUnder(act.windowId, act.named, (id) => base.ports.scopeOriginOfWindow?.(id)),
-      ),
-    uuid: randomUUID,
-    clock: () => NOW,
-  } as unknown as ConstructorParameters<typeof CheckoutThreadService>[0]);
+  const openThreadService = () =>
+    new CheckoutThreadService({
+      persistence: {
+        connection,
+        journal,
+        readProject: (id: string) => base.projects.get(String(id)),
+        readThreadWithCheckout: latest,
+        readThreadsWithCheckout: () => [...base.threads.keys()].flatMap((id) => latest(id) ?? []),
+        readCheckoutSettings: () => undefined,
+        readCheckoutRuntimeWorks: () => [],
+        readRoutesForThreadId: () => [],
+        readCodeCheckout: () => existingCheckout?.checkout,
+        readCodeCheckoutAggregateVersion: () => 0,
+      },
+      ...(existingCheckout === undefined ? {} : { checkouts: existingCheckout }),
+      access: { canBrowseProject: () => true, canAccessProject },
+      ...(managedThreadCreation === undefined
+        ? {}
+        : { managedThreadCreation, workingDirectories: {} }),
+      coordinatorChangePlan: (
+        _window: WindowId,
+        coordinator: ThreadWithCheckout,
+        change: CoordinatorChange,
+      ) =>
+        service.planChange({
+          coordinator,
+          change,
+          canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
+        }),
+      coordinatorDirectionRefusal: (coordinator: ThreadWithCheckout, thread: ThreadWithCheckout) =>
+        service.directionRefusal(coordinator, thread),
+      queuedCoordinatorStarts: (id: string) => service.startsStanding(id),
+      recordScopedAct: (act: ScopedAct) =>
+        base.ports.scopeOrigins?.record(
+          act.threadId,
+          act.work,
+          scopeOriginUnder(act.windowId, act.named, (id) => base.ports.scopeOriginOfWindow?.(id)),
+        ),
+      uuid: randomUUID,
+      clock: () => NOW,
+    } as unknown as ConstructorParameters<typeof CheckoutThreadService>[0]);
+  build();
   /** One of the person's commands on the coordinator, at the version it has now. */
   const person = async (command: Record<string, unknown>) => {
     const expectedVersion = base.threads.get(COORDINATOR)?.version;
@@ -620,7 +648,9 @@ export function acrossProjectsWithPlanner(
   return {
     base,
     addThread,
-    threadService,
+    get threadService() {
+      return threadService;
+    },
     /** Every start this coordinator ever queued, as the journal has it now. */
     queued: () => staged().historyFor?.(COORDINATOR) ?? [],
     person,
@@ -638,12 +668,22 @@ export function acrossProjectsWithPlanner(
         previewDigest: digest,
       });
     },
-    connection,
-    journal,
+    /** The store and journal as they are open now; a restart opens new ones. */
+    get connection() {
+      return connection;
+    },
+    get journal() {
+      return journal;
+    },
     shown,
     coordinator: () => service,
     planner: () => planner,
-    restart: build,
+    restart,
+    /** Gives the services one more port over the store, now and after each restart. */
+    addStore: (make: (typeof added)[number]) => {
+      added.push(make);
+      build();
+    },
     close: () => {
       base.close();
       connection.close();

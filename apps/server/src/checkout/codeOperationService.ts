@@ -2138,7 +2138,7 @@ export interface CodeOperationServiceOptions {
   /** The origin a turn started under a window's or a device's scope is recorded with. */
   readonly coordinatorScopeOriginOf?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
   /** The origin a turn on record holds now, less what it lost since it started. */
-  readonly coordinatorScopeOriginOfTurn?: (
+  readonly coordinatorScopeOriginOfTurn: (
     operationId: string,
   ) => CoordinatorScopeOrigin | undefined;
   readonly carryAgentMessages?: (
@@ -2766,9 +2766,7 @@ export class CodeOperationService {
             // may hold less, and never adds to it.
             this.#coordinatorScopeOrigin(windowId, scope.thread, options) === undefined
               ? undefined
-              : this.#options.coordinatorScopeOriginOfTurn === undefined
-                ? recordedCoordinatorScopeOrigin(replay.frames)
-                : this.#options.coordinatorScopeOriginOfTurn(String(command.operationId)),
+              : this.#options.coordinatorScopeOriginOfTurn(String(command.operationId)),
           ),
         );
       }
@@ -10665,15 +10663,6 @@ function heldTurnAutoApprove(
     ownLevel !== thread.executionPolicy ||
     turnAuto !== (thread.autoApprove === true);
   return held ? { autoApprove: turnAuto } : {};
-}
-
-function recordedCoordinatorScopeOrigin(
-  frames: ReadonlyArray<CodeOperationEventFrame>,
-): CoordinatorScopeOrigin | undefined {
-  for (const { event } of frames) {
-    if (event.kind === "conversation-turn-started") return event.coordinatorScopeOrigin;
-  }
-  return undefined;
 }
 
 function recordedTurnAutoApprove(

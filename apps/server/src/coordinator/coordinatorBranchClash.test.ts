@@ -139,6 +139,7 @@ const approve = (h: Host, id: string) => {
   });
 };
 const TAKEN = expect.stringContaining("That branch name was taken");
+const GONE = "The source branch does not exist. Choose another source branch and retry.";
 
 describe("a worker's branch that clashes with a name the host could not list", () => {
   it("gives approved work back to the person with Git's reason and leaves nothing", async () => {
@@ -178,10 +179,14 @@ describe("a worker's branch that clashes with a name the host could not list", (
     git("branch", "-D", "mine");
     const id = await propose(h);
     git("branch", "-m", "main", "trunk");
-    expect(await approve(h, id)).toMatchObject({ status: "refused", nothingMade: true });
+    expect(await approve(h, id)).toMatchObject({
+      status: "refused",
+      message: GONE,
+      nothingMade: true,
+    });
     expect(h.planner().assignmentProposal(id)).toMatchObject({
       status: "pending",
-      creationAttempt: { status: "failed" },
+      creationAttempt: { status: "failed", message: GONE },
     });
     expect(git("branch", "--format=%(refname:short)")).toBe("trunk");
   });

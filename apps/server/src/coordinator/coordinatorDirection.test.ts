@@ -482,4 +482,7 @@ it("keeps the direction through a restart", async () => {
   const saved = directionOf(h, FIRST);
   h.restart();
   expect(directionOf(h, FIRST)).toEqual(saved);
+  expect(threadOf(h, FIRST).coordinatorDirection).toEqual(saved);
+  expect(h.coordinator().isWorkerOfCoordinator(FIRST)).toBe(true);
+  expect(h.coordinator().contextFor(COORDINATOR)).toContain(FIRST);
 });

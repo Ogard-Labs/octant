@@ -204,14 +204,9 @@ describe("a wake the host cut short", () => {
         },
       }),
     );
-    Object.assign(h.base.ports, {
-      wakes: createCoordinatorWakeJournal({
-        journal: h.journal,
-        connection: h.connection,
-        clock: () => NOW,
-      }),
-    });
-    h.restart();
+    h.addStore((store) => ({
+      wakes: createCoordinatorWakeJournal({ ...store, clock: () => NOW }),
+    }));
     h.base.states.set(HOME_WORKER, "working");
     await h.coordinator().sweep();
     endTurn(h.base, HOME_WORKER, { from: origin });
@@ -232,14 +227,9 @@ describe("a worker's request", () => {
     async (_n, origin) => {
       const sent = vi.fn(async () => ({ status: "sent" }) as const);
       const h = opened(acrossProjectsWithPlanner(AWAY_SCOPE, { sendEscalationMessage: sent }));
-      Object.assign(h.base.ports, {
-        escalations: createCoordinatorEscalationJournal({
-          journal: h.journal,
-          connection: h.connection,
-          clock: () => NOW,
-        }),
-      });
-      h.restart();
+      h.addStore((store) => ({
+        escalations: createCoordinatorEscalationJournal({ ...store, clock: () => NOW }),
+      }));
       const asks = (callerThreadId: string) =>
         h.coordinator().escalate({
           callerThreadId,

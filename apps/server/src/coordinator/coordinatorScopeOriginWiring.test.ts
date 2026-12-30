@@ -302,18 +302,33 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
 
   it("reads an origin off a turn's start in one place, which takes off what the turn lost", () => {
     const source = join(import.meta.dirname, "..");
-    const readers = readdirSync(source, { recursive: true, encoding: "utf8" }).filter(
-      (file) =>
-        file.endsWith(".ts") &&
-        !/\.test(-support)?\.ts$/.test(file) &&
-        /event\.coordinatorScopeOrigin/.test(readFileSync(join(source, file), "utf8")),
-    );
-    expect(readers.toSorted()).toEqual([
-      // Only where no journal is at hand, as in its own tests.
+    // Whatever a file calls the event, it needs both names to read one off the
+    // other. A file that comes here is read by hand: only the reader may do it.
+    const holders = readdirSync(source, { recursive: true, encoding: "utf8" }).filter((file) => {
+      if (!file.endsWith(".ts") || /\.test(-support)?\.ts$/.test(file)) return false;
+      const text = readFileSync(join(source, file), "utf8");
+      return text.includes("conversation-turn-started") && text.includes("coordinatorScopeOrigin");
+    });
+    expect(holders.toSorted()).toEqual([
+      // Reads starts for a rewind. The origin it hands on is a live turn's.
+      "checkout/checkoutThreadService.ts",
+      // Hands on the origin a live turn was given, and asks the reader for one on record.
+      "checkout/codeOperationRuntime.ts",
+      // Writes it into the start.
       "checkout/codeOperationService.ts",
+      // The reader.
       "checkout/codeProviderTurnRecordedState.ts",
-      // Tells a frame that names an origin from one that does not.
+      // Reads who a turn was for. Its origins are those of messages and wakes.
+      "coordinator/coordinatorService.ts",
+      // Looks for a start among the frames. The origin is the waiting message's.
+      "messageQueue/threadMessageQueuePorts.ts",
+      // Takes the origin off a start before a client sees it.
       "messageSender/streamFrameRecords.ts",
+      // These ask the reader.
+      "usage/usageResumePorts.ts",
+      "wiring/continuation.ts",
+      // Reads starts for attachments, and wires what tells a window's origin.
+      "wiring/folderThreads.ts",
     ]);
   });
 

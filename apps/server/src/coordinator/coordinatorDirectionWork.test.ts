@@ -61,6 +61,7 @@ describe("what the coordinator is told of a thread put under it", () => {
     expect(text).toContain(`- ${SECOND}@${HOME}: idle; the person put it under you`);
     expect(text).toMatch(new RegExp(`- ${HOME_WORKER}@${HOME}: idle \\(updated`));
     expect(text).not.toContain("First");
+    await h.coordinator().sweep();
     expect(h.base.hostTurns).toEqual([]);
     expect(h.coordinator().workersOf(COORDINATOR)?.workers).toContain(FIRST);
   });
@@ -129,6 +130,7 @@ describe("what a thread put under a coordinator wakes it for", () => {
 
   it("only tells it where the person did not", async () => {
     const h = await reports(false, { at: LATER, byPerson: true });
+    await h.coordinator().sweep();
     expect(h.base.hostTurns).toEqual([]);
     expect(roster(h)).toContain(`- ${FIRST}@${HOME} became idle`);
   });
@@ -141,6 +143,7 @@ describe("what a thread put under a coordinator wakes it for", () => {
 
   it("only tells it of a turn someone else began before", async () => {
     const h = await reports(true, { at: EARLIER, byPerson: false });
+    await h.coordinator().sweep();
     expect(h.base.hostTurns).toEqual([]);
     expect(roster(h)).toContain(`- ${FIRST}@${HOME} became idle`);
   });
@@ -254,7 +257,8 @@ describe("a message between a coordinator and a thread put under it", () => {
         },
       },
     ] as never);
-    return vi.waitFor(() => undefined);
+    // What the message owes is settled by a sweep, or by the answer before it.
+    return h.coordinator().sweep();
   };
 
   it.each([
@@ -268,6 +272,7 @@ describe("a message between a coordinator and a thread put under it", () => {
     await handBack(h, FIRST);
     h.base.hostTurns.length = 0;
     await message(h, COORDINATOR, FIRST);
+    await h.coordinator().sweep();
     expect(h.base.hostTurns).toEqual([]);
   });
 
@@ -290,13 +295,10 @@ describe("a request from a thread put under a coordinator", () => {
   const asking = async (wake: boolean, at = LATER, byPerson = true) => {
     const sent = vi.fn(async () => ({ status: "sent" }) as const);
     const h = host(AWAY_SCOPE, { sendEscalationMessage: sent as never });
-    const escalations = createCoordinatorEscalationJournal({
-      journal: h.journal,
-      connection: h.connection,
-      clock: () => LATER,
-    });
-    Object.assign(h.base.ports, { escalations });
-    h.restart();
+    h.addStore((store) => ({
+      escalations: createCoordinatorEscalationJournal({ ...store, clock: () => LATER }),
+    }));
+    const openFor = (id: string) => h.base.ports.escalations?.openFor(id);
     begin(h, FIRST, at, byPerson);
     await direct(h, [FIRST], wake);
     expect(h.coordinator().isWorkerOfCoordinator(FIRST)).toBe(true);
@@ -306,7 +308,7 @@ describe("a request from a thread put under a coordinator", () => {
         fields: { operation: "escalate", kind: "scope-change", summary: "May I?" },
         scopeOrigin: {},
       });
-    return { h, sent, escalations, ask };
+    return { h, sent, openFor, ask };
   };
 
   it("wakes the coordinator where the person chose that", async () => {
@@ -317,10 +319,10 @@ describe("a request from a thread put under a coordinator", () => {
   });
 
   it("asks the person at once where they did not, and starts no turn", async () => {
-    const { h, ask, sent, escalations } = await asking(false);
+    const { h, ask, sent, openFor } = await asking(false);
     expect(await ask()).toMatchObject({ isError: false, result: { asked: "person" } });
     expect(sent).toHaveBeenCalledOnce();
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "person" }]);
     await h.coordinator().sweep();
     expect(h.base.hostTurns).toEqual([]);
     expect(h.coordinator().escalationsForPerson()).toHaveLength(1);
@@ -340,27 +342,27 @@ describe("a request from a thread put under a coordinator", () => {
   });
 
   it("stays with its thread and asks the person once the thread is handed back", async () => {
-    const { h, ask, escalations } = await asking(true);
+    const { h, ask, openFor } = await asking(true);
     h.base.turns.set(COORDINATOR, { id: "running", failed: false, running: true, sequence: 0 });
     await ask();
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
     await handBack(h, FIRST);
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "person" }]);
     expect(h.coordinator().isWorkerOfCoordinator(FIRST)).toBe(false);
     expect(await ask()).toMatchObject({ isError: true });
     h.restart();
     await h.coordinator().sweep();
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "person" }]);
     expect(threadOf(h, FIRST).lifecycle).toBe("active");
   });
 
   it("asks the person once the person archives the coordinator it waited for", async () => {
-    const { h, ask, escalations } = await asking(true);
+    const { h, ask, openFor } = await asking(true);
     h.base.turns.set(COORDINATOR, { id: "running", failed: false, running: true, sequence: 0 });
     await ask();
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
     await h.person({ kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" });
     await h.coordinator().sweep();
-    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(openFor(FIRST)).toMatchObject([{ asks: "person" }]);
   });
 });

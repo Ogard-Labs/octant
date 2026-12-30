@@ -1513,7 +1513,7 @@ export interface CodeOperationRuntimeOptions {
   readonly coordinatorContext?: CodeOperationServiceOptions["coordinatorContext"];
   readonly coordinatorScopeOriginOf?: CodeOperationServiceOptions["coordinatorScopeOriginOf"];
   /** The origin a turn holds now, less what it lost since it started. */
-  readonly coordinatorScopeOriginOfTurn?: CodeOperationServiceOptions["coordinatorScopeOriginOfTurn"];
+  readonly coordinatorScopeOriginOfTurn: CodeOperationServiceOptions["coordinatorScopeOriginOfTurn"];
   /** Records that a provider has accepted the turn carrying those messages. */
   readonly confirmAgentMessagesDelivered?: CodeOperationServiceOptions["confirmAgentMessagesDelivered"];
   /**
@@ -2439,9 +2439,7 @@ export function createCodeOperationRuntime(
     ...(options.coordinatorScopeOriginOf === undefined
       ? {}
       : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
-    ...(options.coordinatorScopeOriginOfTurn === undefined
-      ? {}
-      : { coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn }),
+    coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn,
     ...(options.carryAgentMessages === undefined
       ? {}
       : { carryAgentMessages: options.carryAgentMessages }),
@@ -7359,9 +7357,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   /** The origin the turn holds now: words that joined it can have taken the one it started with. */
   #scopeOriginNow(active: ActiveTurn): CoordinatorScopeOrigin | undefined {
     if (active.coordinatorScopeOrigin === undefined) return undefined;
-    return this.#options.coordinatorScopeOriginOfTurn === undefined
-      ? active.coordinatorScopeOrigin
-      : this.#options.coordinatorScopeOriginOfTurn(String(active.operationId));
+    return this.#options.coordinatorScopeOriginOfTurn(String(active.operationId));
   }
 
   #operationFrames(active: ActiveTurn): ReadonlyArray<CodeOperationEventFrame> {

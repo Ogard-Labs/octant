@@ -1226,7 +1226,11 @@ export class CodePlannerService {
         return this.#creationFailed(
           admitted,
           admittedVersion,
-          `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
+          // The person may decide later, or on another device, so a coordinator's
+          // proposal keeps the reason itself, as when the creation throws below.
+          admitted.fromCoordinator === true
+            ? creation.failure.message
+            : `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
           creation.failure.message,
           holdReason(),
         );

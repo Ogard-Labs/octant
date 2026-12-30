@@ -298,6 +298,7 @@ function makeProductionHarness(options: {
   let localReviewRunCalls = 0;
 
   const codeOperationService = new CodeOperationService({
+    coordinatorScopeOriginOfTurn: () => undefined,
     authority: {
       readThread: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
       readCheckout: (id) =>

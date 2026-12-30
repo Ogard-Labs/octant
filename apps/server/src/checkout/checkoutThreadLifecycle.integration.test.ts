@@ -1002,6 +1002,7 @@ function makeRuntime(
     hasActiveCheckoutProject: (id) => id === thread.projectId,
   });
   const runtime = createCodeOperationRuntime({
+    coordinatorScopeOriginOfTurn: () => undefined,
     persistence: {
       journal,
       readCheckoutRuntimeWorkAggregateVersion: (id) =>

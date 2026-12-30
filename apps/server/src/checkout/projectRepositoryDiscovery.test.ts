@@ -583,6 +583,7 @@ describe("plain-folder binding, checkout reachability, and per-repository Git is
     };
 
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         canAccessProject: async () => true,
         readThread: (id) => (String(id) === String(thread.id) ? thread : undefined),

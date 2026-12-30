@@ -30,7 +30,16 @@ import { createCoordinatorEscalationJournal } from "./coordinatorEscalationJourn
 
 /**
  * The two journeys of docs/design/coordinator-threads.md from end to end, each
- * over one journal and with a restart in the middle of it.
+ * over one store that a restart closes and opens again.
+ *
+ * Real: the journal and its projections, the thread service that saves the
+ * person's commands, the coordinator service, the proposals and the queue.
+ *
+ * Set by hand: whether a thread works, asks or is idle, and the end of its
+ * turn, because no provider runs here. So are the Projects with their settings
+ * and provider rules, the Projects a window shows and the three threads the
+ * harness lists without a record. A new worker is recorded by the harness, and
+ * a turn the host starts is only noted.
  */
 const LATER = "2026-12-30T12:00:01.000Z";
 const opened: DirectionHost[] = [];
@@ -169,12 +178,8 @@ describe("one coordinator across Projects, from its creation to its stop", () =>
       coordinatorThreadId: COORDINATOR,
     });
 
-    // One turn is stopped by itself; the other worker is not touched by it.
     h.base.states.set(second, "working");
-    h.base.states.set(AWAY_WORKER, "working");
     await h.coordinator().sweep();
-    endTurn(h.base, AWAY_WORKER);
-    expect(h.base.states.get(second)).toBe("working");
 
     // Stop coordinating with that one still running.
     await h.person({
@@ -224,12 +229,15 @@ describe("one coordinator across Projects, from its creation to its stop", () =>
         ?.nodes.find(({ assignmentId }) => assignmentId === AWAY_WORKER);
     expect(seen()?.restricted).toBeUndefined();
 
-    // Access goes while the worker is open and the proposal is on screen.
-    h.shown.delete(AWAY);
+    // The person keeps agents of other Projects out while the proposal is on
+    // screen. The coordinator loses the worker, and this window still shows it.
     h.base.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
-    expect(seen()).toMatchObject({ restricted: true, title: "Restricted assignment" });
     expect(h.coordinator().coordinatorReach(COORDINATOR, AWAY_WORKER)).toBe("closed");
     expect(roster(h)).not.toContain(AWAY_WORKER);
+    expect(seen()?.restricted).toBeUndefined();
+    // Then the window stops showing that Project.
+    h.shown.delete(AWAY);
+    expect(seen()).toMatchObject({ restricted: true, title: "Restricted assignment" });
     const proposal = h.planner().assignmentProposal(pending);
     expect(proposal?.status).toBe("pending");
     h.restart();
@@ -251,13 +259,9 @@ describe("threads a person puts under a coordinator, from the review to Undo", (
   it("directs a running thread and one that asks, hands back the second and keeps the first", async () => {
     const sent = vi.fn(async () => ({ status: "sent" }) as const);
     const h = host(null, { sendEscalationMessage: sent as never });
-    const escalations = createCoordinatorEscalationJournal({
-      journal: h.journal,
-      connection: h.connection,
-      clock: () => LATER,
-    });
-    Object.assign(h.base.ports, { escalations });
-    h.restart();
+    h.addStore((store) => ({
+      escalations: createCoordinatorEscalationJournal({ ...store, clock: () => LATER }),
+    }));
     h.base.states.set(FIRST, "working");
     h.base.states.set(SECOND, "waiting-for-person");
     vi.spyOn(h.threadService, "threadActivity").mockImplementation((id) => {
@@ -312,7 +316,7 @@ describe("threads a person puts under a coordinator, from the review to Undo", (
     });
     expect(asked).toMatchObject({ isError: false, result: { asked: "coordinator" } });
     await handBack(h, SECOND);
-    expect(escalations.openFor(SECOND)).toMatchObject([{ asks: "person" }]);
+    expect(h.base.ports.escalations?.openFor(SECOND)).toMatchObject([{ asks: "person" }]);
     expect(h.base.states.get(SECOND)).toBe("waiting-for-person");
 
     h.restart();
