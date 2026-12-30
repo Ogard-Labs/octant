@@ -1,4 +1,5 @@
 import {
+  decodeProjectId,
   decodeProjectWorkingFolderId,
   type AggregateId,
   type CoordinatorPlaces,
@@ -28,14 +29,14 @@ export const PLACE_PROJECTS: ReadonlyArray<ProjectSummary> = [
   withFolders(CODE_PROJECT, 10, "Design files", "Release notes"),
   withFolders(OCTANT_SITE, 20, "Guides"),
   STOREFRONT,
-  { ...STOREFRONT, id: "00000000-0000-4000-8000-000000000911", name: "Billing" },
+  { ...STOREFRONT, id: decodeProjectId("00000000-0000-4000-8000-000000000911"), name: "Billing" },
   {
     ...STOREFRONT,
-    id: "00000000-0000-4000-8000-000000000912",
+    id: decodeProjectId("00000000-0000-4000-8000-000000000912"),
     name: "Payroll",
     crossProjectThreadReads: "disabled",
-  },
-] as unknown as ReadonlyArray<ProjectSummary>;
+  } as ProjectSummary,
+];
 
 const SPREAD: CoordinatorPlaces = {
   projectIds: [OCTANT_SITE.id, STOREFRONT.id],
