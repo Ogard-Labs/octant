@@ -57,6 +57,12 @@ describe("a thread dropped on a coordinator's row", () => {
     expect(lead.dataset.dropLit).toBe("true");
     lightSidebarRowDropZone(undefined);
     expect(lead.dataset.dropLit).toBe(undefined);
+    // Outside the Groups view the row takes no group, and goes dark the same way.
+    delete lead.dataset.sidebarRowDrop;
+    lightSidebarRowDropZone(over?.zone);
+    expect(lead.dataset.dropLit).toBe("true");
+    lightSidebarRowDropZone(undefined);
+    expect(lead.dataset.dropLit).toBe(undefined);
     const onCoordinateThreads = vi.fn();
     if (over !== null)
       runSidebarRowDrop(

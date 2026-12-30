@@ -558,6 +558,106 @@ describe("App", () => {
     expect(screen.queryByText("Starting the first turn…")).not.toBeInTheDocument();
   });
 
+  it("puts a thread under a coordinator from its row's menu, and takes it back with Undo", async () => {
+    chooseProjectTree();
+    const user = userEvent.setup();
+    const base = codes();
+    const initial = await base.bootstrap();
+    const ordinary = initial.threads[0];
+    if (ordinary === undefined) throw new Error("Expected the fixture thread.");
+    const lead = decodeThreadWithCheckout({
+      ...ordinary,
+      id: "20000000-0000-4000-8000-0000000009c1",
+      title: "Release lead",
+      coordinator: true,
+    });
+    const directed = decodeThreadWithCheckout({
+      ...ordinary,
+      version: 2,
+      coordinatorDirection: {
+        directionId: "90000000-0000-4000-8000-000000000001",
+        coordinatorThreadId: lead.id,
+        since: ordinary.createdAt,
+      },
+    });
+    let listed = ordinary;
+    const sent: Array<Record<string, unknown>> = [];
+    const execute = async (command: { readonly kind: string }) => {
+      sent.push(command as never);
+      if (command.kind === THREAD_COMMAND.checkout.previewDirection) {
+        return {
+          kind: "thread-direction-previewed",
+          wake: "available",
+          threads: [{ status: "eligible", threadId: ordinary.id, version: 1, state: "idle" }],
+        };
+      }
+      if (command.kind === THREAD_COMMAND.checkout.directThreads) {
+        listed = directed;
+        return { kind: "threads-directed", threads: [directed] };
+      }
+      if (command.kind === THREAD_COMMAND.checkout.handBack) {
+        listed = { ...ordinary, version: 3 as never };
+        return { kind: "thread-updated", thread: listed };
+      }
+      return command;
+    };
+    render(
+      <App
+        checkoutThreadClient={
+          {
+            ...base,
+            execute,
+            bootstrap: async () => ({ ...initial, threads: [listed, lead] }),
+            navigation: async () => ({
+              ...(await base.navigation()),
+              threads: [listed, lead],
+            }),
+          } as never
+        }
+        folderlessThreadClient={chats()}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await screen.findByRole("textbox", { name: "First message" });
+    const row = () => screen.getByRole("button", { name: /^Controller foundation/ });
+    await waitFor(() => expect(row()).toBeVisible());
+    await user.pointer({ target: row(), keys: "[MouseRight]" });
+    await user.hover(await screen.findByRole("menuitem", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Coordinate…" }));
+
+    const review = await screen.findByRole("dialog", { name: "Coordinate this thread?" });
+    expect(await within(review).findByText("Idle")).toBeVisible();
+    expect(sent.map(({ kind }) => kind)).not.toContain(THREAD_COMMAND.checkout.directThreads);
+    await user.click(within(review).getByRole("button", { name: "Coordinate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent.at(-1)).toMatchObject({
+      kind: THREAD_COMMAND.checkout.directThreads,
+      threadId: lead.id,
+      threads: [{ threadId: ordinary.id, expectedVersion: 1 }],
+      wake: false,
+    });
+    expect(await screen.findByText("Release lead now directs the thread")).toBeVisible();
+    await waitFor(() => expect(row()).toHaveAccessibleName(/Release lead/));
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        kind: THREAD_COMMAND.checkout.handBack,
+        threadId: ordinary.id,
+        expectedVersion: 2,
+      }),
+    );
+    await waitFor(() => expect(row()).not.toHaveAccessibleName(/Release lead/));
+  }, 30_000);
+
   it("lists a coordinator under Across Projects once the host records other Projects for it", async () => {
     chooseProjectTree();
     const awayId = "00000000-0000-4000-8000-0000000009a1";
@@ -578,7 +678,11 @@ describe("App", () => {
     );
     render(
       <App
-        checkoutThreadClient={{ ...base, bootstrap: async () => ({ ...initial, threads }) }}
+        checkoutThreadClient={{
+          ...base,
+          bootstrap: async () => ({ ...initial, threads }),
+          navigation: async () => ({ ...(await base.navigation()), threads }),
+        }}
         contextClient={contextClient()}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -595,7 +699,6 @@ describe("App", () => {
         shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
-    // The list is drawn again as the window finishes loading, so each look starts from the screen.
     await waitFor(() =>
       expect(
         within(screen.getByRole("group", { name: "Across Projects" })).getByText("Release lead"),

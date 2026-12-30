@@ -1,4 +1,8 @@
-import type { AggregateVersion, CoordinatorDirection } from "@octant/contracts";
+import {
+  MAX_COORDINATOR_DIRECTION_THREADS,
+  type AggregateVersion,
+  type CoordinatorDirection,
+} from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { couldNot, type WindowNotice } from "../shell/windowNotice";
@@ -111,9 +115,14 @@ export async function handThreadsBack(act: Act, threadIds: ReadonlyArray<ThreadI
 async function directAgain(act: Act, handedBack: ReadonlyArray<HandedBack>): Promise<void> {
   const refused: Array<string> = [];
   const asleep: Array<string> = [];
+  // One request takes a limited number, and Hand back takes any.
   const groups = new Map<string, Array<HandedBack>>();
+  const sizes = new Map<string, number>();
   for (const entry of handedBack) {
-    const key = `${String(entry.direction.coordinatorThreadId)}:${String(entry.direction.wake === true)}`;
+    const same = `${String(entry.direction.coordinatorThreadId)}:${String(entry.direction.wake === true)}`;
+    const before = sizes.get(same) ?? 0;
+    sizes.set(same, before + 1);
+    const key = `${same}:${String(Math.floor(before / MAX_COORDINATOR_DIRECTION_THREADS))}`;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   for (const entries of groups.values()) {

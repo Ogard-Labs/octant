@@ -115,6 +115,17 @@ describe("Hand back and its Undo", () => {
     expect(say).not.toHaveBeenCalled();
   });
 
+  it("puts back more threads than one request takes", async () => {
+    const { act, client, say } = setup();
+    const many = Array.from({ length: 51 }, (_, index) => `t${String(index)}` as ThreadId);
+    await handThreadsBack(act, many);
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.directThreads.mock.calls.map(([, threads]) => threads.length)).toEqual([50, 1]);
+    expect(client.previewThreadDirection.mock.calls.map(([, ids]) => ids.length)).toEqual([50, 1]);
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it("restores no waking the coordinator no longer allows, and says so", async () => {
     const { act, client, say } = setup();
     client.previewThreadDirection.mockImplementationOnce(async (_lead, ids) => ({

@@ -79,7 +79,8 @@ export function lightSidebarRowDropZone(zone: SidebarRowDropZone | undefined): v
   for (const element of document.querySelectorAll<HTMLElement>("[data-coordinator-drop]")) {
     if (`coordinator:${element.dataset.coordinatorDrop ?? ""}` === zone)
       element.dataset.dropLit = "true";
-    else if (element.dataset.sidebarRowDrop !== zone) delete element.dataset.dropLit;
+    else if (zone === undefined || element.dataset.sidebarRowDrop !== zone)
+      delete element.dataset.dropLit;
   }
 }
 
