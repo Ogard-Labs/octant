@@ -55,6 +55,25 @@
   }
 }
 
+/* So do a list and a link: the list starts close under the title bar, and the
+   link's button stands beside its address. */
+.zen-el-body:has(> :is(.zen-checklist, .zen-reference)) {
+  container: zen-low / size;
+}
+
+@container zen-low (height < 7rem) {
+  .zen-el-body > .zen-checklist {
+    margin-block: calc(-1 * var(--oct-space-3));
+  }
+}
+
+@container zen-low (height < 4rem) {
+  .zen-el-body > .zen-reference {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
 .zen-notes,
 .zen-checklist {
   display: flex;
@@ -347,6 +366,32 @@
   width: calc(100% - var(--oct-space-5));
   max-width: none;
   margin-block-end: var(--oct-space-2);
+}
+
+/* A low window has few lines to give, so they go to the conversation: the
+   thread's own menu stands over it and not above it, the last line ends close
+   over the composer, and in the lowest windows the line about the model and the
+   time gives way to the answer. */
+.zen-el-body:has(> .zen-thread-element--live) {
+  container: zen-conversation / size;
+}
+
+.zen-thread-element__surface:not([data-shows]) .conversation-workspace__thread-actions {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--oct-space-2);
+  z-index: 2;
+  width: auto;
+}
+
+.zen-el .zen-thread-element__surface .transcript-scroll {
+  padding-bottom: calc(var(--oct-space-3) + var(--oct-composer-overlap, 0px));
+}
+
+@container zen-conversation (height < 15rem) {
+  .zen-thread-element__surface .transcript-scroll :is(.turn-actions, .turn-action-menu__more) {
+    display: none;
+  }
 }
 
 /* ─── a thread that waits for an answer ────────────────────────────────
@@ -762,13 +807,16 @@
   -webkit-user-select: none;
 }
 
-.zen-research--collapsed {
+/* Folded, it is a named key beside Tidy: over the cards it covered the × of
+   the one in the corner. */
+.zen-bar.zen-research--collapsed {
+  top: 12px;
+  right: 88px;
+  bottom: auto;
+  left: auto;
   width: auto;
   height: auto;
-  padding: var(--oct-space-2);
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  transform: none;
 }
 
 /* It wears the same title bar as every window on the desk. */

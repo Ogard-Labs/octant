@@ -12,7 +12,7 @@ import type { ZenResearchDock as ZenResearchDockBinding } from "@octant/contract
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronRight,
+  Minus,
   Globe,
   LoaderCircle,
   Plus,
@@ -453,17 +453,17 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
     return (
       <aside
         aria-label="Research browser"
-        className="zen-research zen-research--collapsed"
-        style={{ transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)` }}
-        {...movementHandlers}
+        className="zen-bar zen-research zen-research--collapsed window-no-drag"
       >
         <OctantButton
-          aria-label="Expand research browser"
+          aria-label="Restore research browser"
           onClick={() => props.onCollapse(false)}
+          size="sm"
           type="button"
-          variant="secondary"
+          variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={16} />
+          <Globe aria-hidden="true" size={16} />
+          Browser
         </OctantButton>
       </aside>
     );
@@ -506,12 +506,12 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
         </span>
         <OctantButton
           size="icon"
-          aria-label="Collapse research browser"
+          aria-label="Minimize research browser"
           onClick={() => props.onCollapse(true)}
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={16} />
+          <Minus aria-hidden="true" size={16} />
         </OctantButton>
         <OctantButton
           size="icon"

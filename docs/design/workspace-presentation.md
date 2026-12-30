@@ -2707,7 +2707,8 @@ of 200px. Where that still leaves too many rows, the windows stand 8px apart and
 not 16 (2026-12-28). All twenty a space can hold then stand inside the smallest
 window, 900 by 600px, none over another; past sixteen, the last row there reaches
 under the Navigator bar. A request in the middle of that row is read once its card
-is moved up. A space that has never been arranged is tiled the same way once, when
+is moved up. While the browser window is open its side of the desk is left to it,
+since its page lies over every card, unless the room beside it cannot hold them all. A space that has never been arranged is tiled the same way once, when
 it opens, and that tiling is written down as each window's own geometry, so
 nothing jumps when a person first drags one.
 
@@ -2730,7 +2731,8 @@ the focused card's first: a terminal runs in a Code thread's checkout and a
 browser in a Work or Code thread's browsing context, under that thread's
 authority. The browser is a window too; it wears the same title bar, named
 Browser with its thread, moves by it and resizes from the edges away from its
-anchor, for the session.
+anchor, for the session. It opens on the cards' own top line. Minimized, it is a key
+named **Browser** beside **Tidy**, clear of every card.
 
 A thread on the desk works as it does in a pane, whichever Project it belongs
 to. While the desk is in front of a window, the host counts every thread on the
@@ -2800,6 +2802,16 @@ the list's first 128, a proposal, an offer, a tool's request or a site's that
 another window is to answer, what a subagent of a text conversation asks, and what
 stays in the thread's own pane.
 A decision that a finished turn left gives none either, as nothing waits for it.
+
+A low window gives its few lines to the conversation: the thread's own menu stands
+over the first line, the last line ends close over the composer, and under 240px the
+line with the model and the time gives way, so a card always shows some of the answer.
+A low list starts close under its title bar, and a low link has its button beside the
+address.
+
+Navigator's sheet lists what needs the person in three lines each: the thread's name,
+what it asks, cut to one line, and its Project with the age. A thread already on the
+desk says **On desk** where the others offer **Pin**.
 
 The small windows say only what a person put in them. Notes are the note, and a
 checklist is its lines behind the to-do's round tick, a done one in the quiet

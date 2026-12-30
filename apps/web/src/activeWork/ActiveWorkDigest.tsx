@@ -25,6 +25,8 @@ export interface ActiveWorkDigestProps {
   /** Puts a thread that needs the person on the desk the digest stands beside; absent where there is no desk. */
   readonly onPin?: ActiveWorkViewProps["onOpen"];
   readonly canPin?: ActiveWorkViewProps["canOpen"];
+  /** True for a thread the desk already shows, which says so where Pin would stand. */
+  readonly isPinned?: ActiveWorkViewProps["canOpen"];
   /**
    * Threads of this window that wait for the person without the host saying so
    * in their row, such as a finished reply that ends in a question. They count
@@ -119,6 +121,8 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 >
                   Pin
                 </OctantButton>
+              ) : props.isPinned?.(host, row) === true ? (
+                <span className="active-work-digest__pinned oct-meta">On desk</span>
               ) : null}
             </li>
           ))}

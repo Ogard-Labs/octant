@@ -109,7 +109,9 @@ describe("the active-work digest", () => {
       <ActiveWorkDigest
         canOpen={() => true}
         canPin={(_host, candidate) => candidate.threadId === pinnable.threadId}
+        asks={() => "Bash · npm install --save-exact rate-limiter-flexible@9.0.1"}
         hosts={[host([pinnable, elsewhere])]}
+        isPinned={(_host, candidate) => candidate.threadId === elsewhere.threadId}
         onOpen={() => undefined}
         onPin={onPin}
       />,
@@ -119,6 +121,9 @@ describe("the active-work digest", () => {
     expect(
       within(digest).queryByRole("button", { name: "Pin Docs review to the desk" }),
     ).not.toBeInTheDocument();
+    // The thread the desk already shows says so, and a long question leaves both names whole.
+    expect(within(digest).getAllByText("On desk")).toHaveLength(1);
+    expect(within(digest).getByText("Docs review")).toHaveClass("active-work__title");
     await user.click(within(digest).getByRole("button", { name: "Pin Release notes to the desk" }));
     expect(onPin).toHaveBeenCalledWith(expect.objectContaining({ hostId: "studio" }), pinnable);
   });

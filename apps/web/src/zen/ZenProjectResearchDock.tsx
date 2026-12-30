@@ -11,7 +11,7 @@ import type {
   ProjectBrowserView,
 } from "@octant/contracts/project-browser";
 import type { ZenProjectResearchDock as ZenProjectResearchDockBinding } from "@octant/contracts/zen";
-import { ArrowLeft, ArrowRight, ChevronRight, Globe, RotateCw, ShieldCheck, X } from "../ui/icons";
+import { ArrowLeft, ArrowRight, Minus, Globe, RotateCw, ShieldCheck, X } from "../ui/icons";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeBrowserUrl } from "../browser/browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "../browser/rendererOverlaySelector";
@@ -230,14 +230,19 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
 
   if (props.dock.collapsed) {
     return (
-      <aside aria-label="Project browser" className="zen-research zen-research--collapsed">
+      <aside
+        aria-label="Project browser"
+        className="zen-bar zen-research zen-research--collapsed window-no-drag"
+      >
         <OctantButton
-          aria-label="Expand Project browser"
+          aria-label="Restore Project browser"
           onClick={() => props.onCollapse(false)}
+          size="sm"
           type="button"
-          variant="secondary"
+          variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={16} />
+          <Globe aria-hidden="true" size={16} />
+          Browser
         </OctantButton>
       </aside>
     );
@@ -332,12 +337,12 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
         <span className="zen-el-title">Browser · this Project</span>
         <OctantButton
           size="icon"
-          aria-label="Collapse Project browser"
+          aria-label="Minimize Project browser"
           onClick={() => props.onCollapse(true)}
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={16} />
+          <Minus aria-hidden="true" size={16} />
         </OctantButton>
         <OctantButton
           size="icon"

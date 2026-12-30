@@ -19,7 +19,7 @@
 
 .active-work__row.active-work__row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
   justify-content: stretch;
   width: 100%;
@@ -49,7 +49,7 @@ button.active-work__row:hover {
 
 .active-work__facts {
   display: flex;
-  grid-column: 2 / -1;
+  grid-column: 2;
   gap: var(--oct-space-3);
   justify-content: space-between;
   min-width: 0;
@@ -60,11 +60,14 @@ button.active-work__row:hover {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 560px) {
-  .active-work__reason {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
+/* What the thread asks stands under its name on one line of its own: beside
+   the name, a long question left no room for it. */
+.active-work__reason {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The digest: the overview's rows under one line that counts them, for a
@@ -91,7 +94,7 @@ button.active-work__row:hover {
 
 /* On Zen's desk a row that needs you also offers to pin its thread there, beside the
    row rather than inside it, so opening and pinning stay two targets. */
-.active-work-digest li:has(> .active-work-digest__pin) {
+.active-work-digest li:has(> :is(.active-work-digest__pin, .active-work-digest__pinned)) {
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
@@ -102,8 +105,13 @@ button.active-work__row:hover {
   min-width: 0;
 }
 
-.active-work-digest__pin {
+.active-work-digest__pin,
+.active-work-digest__pinned {
   flex: none;
+}
+
+.active-work-digest__pinned {
+  padding-inline: var(--oct-space-2);
 }
 
 /* Keep waiting-thread facts compact in Navigator's narrow digest so repo/branch

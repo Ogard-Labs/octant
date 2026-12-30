@@ -293,7 +293,11 @@ export function ActiveWorkRowItem(props: {
         still={row.board.reason !== "executing"}
       />
       <span className="active-work__title">{row.title ?? "Agent"}</span>
-      <span className="active-work__reason oct-meta">{reason}</span>
+      {reason === undefined ? null : (
+        <span className="active-work__reason oct-meta" title={reason}>
+          {reason}
+        </span>
+      )}
       <span className="active-work__facts oct-meta">
         <span className="active-work__facts-text">
           {row.projectName !== undefined ? (
