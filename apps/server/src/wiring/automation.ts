@@ -1697,6 +1697,10 @@ export function wireAutomation(deps: AutomationDependencies) {
       counts.recordWake(threadId, nowMs);
       return { allowed: true };
     },
+    confirmedScopeShowsProject: (scopeId, { mode, projectId }) =>
+      mode === THREAD_ROUTE.text ||
+      projectId === undefined ||
+      deps.windowHoldsProject?.(scopeId, projectId, mode) === true,
     isConfirmedScopeCurrent: (scopeId) =>
       windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
       createHostPersonScopes({

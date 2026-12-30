@@ -1280,6 +1280,50 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
+  it.each([
+    { shows: false, unattended: true, scope: "host" },
+    { shows: true, unattended: true, scope: "window" },
+    // The host's own turn would be the unattended one this sign-in refuses.
+    { shows: false, unattended: false, scope: "window" },
+  ] as const)(
+    "launches a run a person started for the $scope when the window shows its Project: $shows, and unattended runs are allowed: $unattended",
+    async ({ shows, unattended, scope }) => {
+      const session = openSession();
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      const windowId = "00000000-0000-4000-8000-000000000099" as never;
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationFolderDispatchPort(),
+        capacity: alwaysAdmit(),
+        confirmedScopeShowsProject: () => shows,
+        ...(unattended
+          ? {}
+          : {
+              personalSignInRefusals: () => ({
+                refusesUnattendedRuns: "Confirm before running unattended.",
+                routineConfirmation: "prompt-human" as const,
+              }),
+            }),
+        resolveFacts: () => matchingFacts(definition),
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await dispatcher.dispatchNow(definition.id, run.id, windowId);
+
+      expect(code.launch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopeId: scope === "window" ? windowId : ROUTINE_HOST_SCOPE_ID,
+        }),
+      );
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+      session.connection.close();
+    },
+  );
+
   it("retains confirmation across same-process capacity waits and fails closed after a restart", async () => {
     const promptHumanPolicy = () => ({
       refusesUnattendedRuns: "Confirm before running unattended.",

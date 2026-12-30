@@ -121,6 +121,15 @@ export interface AutomationDispatchServiceOptions {
    */
   readonly isConfirmedScopeCurrent?: (windowId: WindowId) => boolean;
   /**
+   * Whether the confirming window shows the run's Project, and so may drive a
+   * turn in it. A run whose window does not is launched as the host, as a
+   * scheduled run is. Absent, every confirming window is taken to show it.
+   */
+  readonly confirmedScopeShowsProject?: (
+    windowId: WindowId,
+    definition: AutomationThreadRun["definitionSnapshot"],
+  ) => boolean;
+  /**
    * When a `thread-finished` follow-up resumes a coordinator thread (Action 1),
    * counts the turn in the coordinator's hourly wake bound and refuses if the
    * bound is exceeded. Starts no worker.
@@ -173,6 +182,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #isConfirmedScopeCurrent:
     | AutomationDispatchServiceOptions["isConfirmedScopeCurrent"]
     | undefined;
+  readonly #confirmedScopeShowsProject: AutomationDispatchServiceOptions["confirmedScopeShowsProject"];
   readonly #admitCoordinatorWake:
     | AutomationDispatchServiceOptions["admitCoordinatorWake"]
     | undefined;
@@ -213,6 +223,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       });
     this.#onRunStatusChanged = options.onRunStatusChanged;
     this.#isConfirmedScopeCurrent = options.isConfirmedScopeCurrent;
+    this.#confirmedScopeShowsProject = options.confirmedScopeShowsProject;
     this.#admitCoordinatorWake = options.admitCoordinatorWake;
     this.#personalSignInRefusals = options.personalSignInRefusals ?? personalSignInRefusals;
   }
@@ -322,7 +333,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       this.#confirmedScopes.delete(runKey);
     }
     const humanConfirmed = scopeValid;
-    const turnScopeId = humanConfirmed ? candidateScope : undefined;
 
     if (run.lifecycle === "queued" || run.lifecycle === "recovering-dispatch") {
       const moved = this.#moveToDispatching(definition, run);
@@ -478,6 +488,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
+      const turnScopeId = humanConfirmed
+        ? this.#launchScope(definition, run, candidateScope)
+        : undefined;
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       if (launch.kind === "waiting-capacity") return;
       launchReturned = true;
@@ -901,6 +914,32 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (isConflict(error)) return undefined;
       throw error;
     }
+  }
+
+  /**
+   * The window a confirmed run's turn acts for. A window drives only the
+   * Projects it shows, and Run now stands on a page that shows every
+   * Project's routines, so a window that does not show this one hands the run
+   * to the host. A sign-in that refuses unattended runs keeps the window: the
+   * host's own turn would be the unattended one it refuses.
+   */
+  #launchScope(
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
+    confirmedScope: WindowId,
+  ): WindowId | undefined {
+    if (
+      run.definitionSnapshot.mode === THREAD_ROUTE.text ||
+      this.#confirmedScopeShowsProject?.(confirmedScope, run.definitionSnapshot) !== false
+    )
+      return confirmedScope;
+    const { providerInstance } = this.#resolveFacts({
+      definition,
+      run: this.#asLaunched(run, run.dispatchIntent?.threadId),
+    });
+    return this.#personalSignInRefusals(providerInstance)?.refusesUnattendedRuns === undefined
+      ? undefined
+      : confirmedScope;
   }
 
   async #launchFirstTurn(

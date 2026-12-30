@@ -591,6 +591,11 @@ host that could miss the handoff evidence.
   automatic source allowance, revives an ambiguous active launch, adopts newer
   input or silently widens authority. Changed definitions require a new manual
   decision through Run now; one-shot same-thread follow-ups are not retried.
+- **Whose turn a run is.** A run the person starts or confirms acts for their
+  window when that window shows the run's Project. When it does not, as on the
+  Automations page before the Project is opened and on a paired phone, the run
+  acts for the host at its stored level, as a scheduled run does. A sign-in that
+  refuses unattended runs always acts for the person's window.
 - **Authority ceiling.** A definition captures an execution profile (an existing
   agent profile: provider, model, policy, permission persistence) and an
   authority snapshot whose effective authority never widens the requested one
