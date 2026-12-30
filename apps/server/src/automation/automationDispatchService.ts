@@ -403,6 +403,21 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         );
         return;
       }
+      // Only the person's own window can start this sign-in's turn, and it
+      // drives only the Projects it shows. Said before a thread exists; Retry
+      // starts the run again once the Project is open.
+      if (
+        personal?.refusesUnattendedRuns !== undefined &&
+        candidateScope !== undefined &&
+        this.#hiddenFromScope(run, candidateScope)
+      ) {
+        this.#failRun(
+          run,
+          "provider-capability-mismatch",
+          "This sign-in runs only while you have the Project open. Open the Project in this window, then run the automation again.",
+        );
+        return;
+      }
       if (run.definitionSnapshot.mode === THREAD_ROUTE.folder && !this.#folderPort.available) {
         this.#refuse(
           definition,
@@ -933,6 +948,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
+  /** True when the window does not show the run's Project, and so cannot drive it. */
+  #hiddenFromScope(run: AutomationThreadRun, scope: WindowId): boolean {
+    return (
+      run.definitionSnapshot.mode !== THREAD_ROUTE.text &&
+      this.#confirmedScopeShowsProject?.(scope, run.definitionSnapshot) === false
+    );
+  }
+
   /**
    * The window a confirmed run's turn acts for. A window drives only the
    * Projects it shows, and Run now stands on a page that shows every
@@ -945,11 +968,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     run: AutomationThreadRun,
     confirmedScope: WindowId,
   ): WindowId | undefined {
-    if (
-      run.definitionSnapshot.mode === THREAD_ROUTE.text ||
-      this.#confirmedScopeShowsProject?.(confirmedScope, run.definitionSnapshot) !== false
-    )
-      return confirmedScope;
+    if (!this.#hiddenFromScope(run, confirmedScope)) return confirmedScope;
     const { providerInstance } = this.#resolveFacts({
       definition,
       run: this.#asLaunched(run, run.dispatchIntent?.threadId),

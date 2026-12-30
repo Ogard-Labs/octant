@@ -4,6 +4,7 @@ import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
 } from "../folderless/folderlessToolAuthority";
+import { createBoundFolderLook } from "../automation/automationBoundFolderLook";
 import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import { plainFolderCheckoutIdentity } from "../checkout/codeCheckoutRootResolver";
 import { deriveExistingWorktreeCheckoutId } from "../checkout/repositoryIdentity";
@@ -1506,17 +1507,15 @@ export function wireAutomation(deps: AutomationDependencies) {
    * The checkout a Code automation is bound to. A restart leaves it Waiting
    * until something looks, and an automation may be the first to need it.
    */
-  const recheckBoundFolder = async (binding: AutomationDefinition["binding"]) => {
-    if (
-      binding.kind !== THREAD_ROUTE.checkout ||
-      !(checkoutThreadService instanceof CheckoutThreadService)
-    )
-      return;
-    await checkoutThreadService.recheckBoundCheckout(ROUTINE_HOST_SCOPE_ID, binding);
-  };
-  const boundFolderNotLookedAt = (binding: AutomationDefinition["binding"]) =>
-    binding.kind === THREAD_ROUTE.checkout &&
-    persistence.readCodeCheckout(binding.checkoutId)?.availability === "waiting";
+  const { recheck: recheckBoundFolder, notLookedAt: boundFolderNotLookedAt } =
+    createBoundFolderLook({
+      look: async (binding) => {
+        if (checkoutThreadService instanceof CheckoutThreadService)
+          await checkoutThreadService.recheckBoundCheckout(ROUTINE_HOST_SCOPE_ID, binding);
+      },
+      isWaiting: (checkoutId) =>
+        persistence.readCodeCheckout(checkoutId)?.availability === "waiting",
+    });
 
   const workflowEngine = deps.workflowEngine;
   function workflowRoutineCurrent(

@@ -1284,8 +1284,7 @@ describe("AutomationDispatchService", () => {
   it.each([
     { shows: false, unattended: true, scope: "host" },
     { shows: true, unattended: true, scope: "window" },
-    // The host's own turn would be the unattended one this sign-in refuses.
-    { shows: false, unattended: false, scope: "window" },
+    { shows: true, unattended: false, scope: "window" },
   ] as const)(
     "launches a run a person started for the $scope when the window shows its Project: $shows, and unattended runs are allowed: $unattended",
     async ({ shows, unattended, scope }) => {
@@ -1324,6 +1323,43 @@ describe("AutomationDispatchService", () => {
       session.connection.close();
     },
   );
+
+  it("ends a run on a sign-in that needs the person, before any thread, when the window does not show its Project", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const code = createCodePort();
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationFolderDispatchPort(),
+      capacity: alwaysAdmit(),
+      confirmedScopeShowsProject: () => false,
+      personalSignInRefusals: () => ({
+        refusesUnattendedRuns: "Confirm before running unattended.",
+        routineConfirmation: "prompt-human" as const,
+      }),
+      resolveFacts: () => matchingFacts(definition),
+      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+    });
+
+    await dispatcher.dispatchNow(
+      definition.id,
+      run.id,
+      "00000000-0000-4000-8000-000000000099" as never,
+    );
+
+    expect(code.create).not.toHaveBeenCalled();
+    expect(code.launch).not.toHaveBeenCalled();
+    expect(session.projection.getRun(run.id)).toMatchObject({
+      lifecycle: "failed",
+      failure: { message: expect.stringContaining("Open the Project in this window") },
+    });
+    // The automation stays on for its next run, and Retry is offered.
+    expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("enabled");
+    session.connection.close();
+  });
 
   it("retains confirmation across same-process capacity waits and fails closed after a restart", async () => {
     const promptHumanPolicy = () => ({
