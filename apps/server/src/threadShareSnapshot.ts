@@ -23,19 +23,44 @@ function prefix(text: string, count: number) {
   return text.slice(0, /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end);
 }
 
-function changeBlocks(changes: string): string[] {
-  const bytes = encoder.encode(changes || "No captured changes are available.");
+/** What the turns changed: an excerpt per turn, and how many turns left none to copy. */
+export interface ThreadFileChanges {
+  readonly excerpts: string[];
+  missingTurns: number;
+}
+
+/** The copy's last words, on the files the thread changed, for a reader who never saw it. */
+function changeBlocks({ excerpts, missingTurns }: ThreadFileChanges): string[] {
+  if (excerpts.length === 0) {
+    return [
+      missingTurns > 0
+        ? "Any file changes made in this thread are not in this copy."
+        : "No file changes were recorded in this thread.",
+    ];
+  }
+  const missing =
+    missingTurns === 0
+      ? []
+      : [
+          "Changes from " +
+            missingTurns +
+            (missingTurns === 1 ? " turn are" : " turns are") +
+            " not in this copy.",
+        ];
+  const bytes = encoder.encode([...missing, ...excerpts].join("\n\n"));
   let text = new TextDecoder().decode(bytes.subarray(0, MAX_CHANGE_BYTES), { stream: true });
   if (bytes.length > MAX_CHANGE_BYTES) text += "\n[Changes truncated at 40 KiB]";
-  const first = prefix("Changes\n\n" + text, CANVAS_MAX_TEXT_LENGTH);
-  return [first, ("Changes\n\n" + text).slice(first.length)].filter((t) => t.trim().length > 0);
+  const first = prefix("Changes to files\n\n" + text, CANVAS_MAX_TEXT_LENGTH);
+  return [first, ("Changes to files\n\n" + text).slice(first.length)].filter(
+    (t) => t.trim().length > 0,
+  );
 }
 
 /** Takes only already-redacted export text. No evidence objects enter the Canvas. */
 export function buildThreadSnapshot(input: {
   readonly title: string;
   readonly entries: readonly Pick<ThreadExportTranscriptEntry, "role" | "text" | "sender">[];
-  readonly changes?: string;
+  readonly changes?: ThreadFileChanges;
   readonly omissions?: readonly ThreadExportOmission[];
 }) {
   const title = prefix(input.title.trim() || "Thread snapshot", CANVAS_CARD_TITLE_MAX_CHARS);

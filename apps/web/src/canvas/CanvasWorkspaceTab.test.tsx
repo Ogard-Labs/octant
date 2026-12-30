@@ -2300,8 +2300,41 @@ describe("CanvasWorkspaceTab", () => {
     expect(within(dialog).getByRole("button", { name: "Copy link" })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Revoke" })).toBeEnabled();
     expect(within(dialog).queryByRole("button", { name: "Update" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "Share snapshot" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Keep snapshot" })).toBeNull();
     expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("leads from Share to an export with Public link chosen, and says there when links are off", async () => {
+    const user = userEvent.setup();
+    const offers = await folderCopyFixture().exportOffers();
+    const exportOffers = vi.fn(async () => ({
+      ...offers,
+      canvasId: quarterlyCanvasId,
+      versionId: readyVersion.version.versionId,
+      sequence: readyVersion.version.sequence,
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      shareOverview,
+      publicShares,
+      revokePublicShare: vi.fn(),
+      exportOffers,
+      prepareExport: vi.fn(),
+      decideExport: vi.fn(),
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const share = await screen.findByRole("dialog", { name: "Share" });
+    await user.click(await within(share).findByRole("button", { name: "Make a public link…" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Export" });
+    const offered = offers.targets.some((target) => String(target.targetId) === "public-link");
+    if (offered) {
+      expect(await within(dialog).findByLabelText("Destination")).toHaveTextContent("Public link");
+    } else {
+      expect(await within(dialog).findByTestId("canvas-export-no-public-link")).toHaveTextContent(
+        "Public links are off. Turn them on in Settings › Computers & devices › Public links.",
+      );
+    }
   });
 
   it("checks the link chosen in Share before offering approval for the current version", async () => {
@@ -5557,8 +5590,21 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     const { rerender } = render(view());
     const choose = async () => {
       await openCanvasTool("Save as PowerPoint (.pptx)…");
-      const dialog = within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
-      expect(dialog.getByRole("button", { name: "Download PPTX" })).toBeDisabled();
+      const opened = async () =>
+        within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
+      const blocked = await opened();
+      // The first deck holds a part no slide can carry: a PDF is the way out.
+      expect(blocked.queryByRole("button", { name: "Download PPTX" })).toBeNull();
+      expect(blocked.getByRole("status")).toHaveTextContent(
+        /cannot be made editable because of its/,
+      );
+      const print = vi.fn();
+      vi.stubGlobal("print", print);
+      await user.click(blocked.getByRole("button", { name: "Print / Save PDF" }));
+      expect(print).toHaveBeenCalledOnce();
+      vi.unstubAllGlobals();
+      await openCanvasTool("Save as PowerPoint (.pptx)…");
+      const dialog = await opened();
       await user.click(dialog.getByRole("combobox", { name: "Deck" }));
       await user.click(await screen.findByRole("option", { name: "2. Report" }));
       expect(dialog.getByRole("region")).toHaveTextContent("First slide");

@@ -2485,10 +2485,14 @@ carried), as bytes in the document's `images`,
 resolved under the version's own authority when the share is made and named
 only by the share's own references (maintainer decision, 2026-11-22; see
 [Canvas public links](canvas-public-links.md) for the limits and the card).
-The Share dialog says in one line what a share is, then asks for its name and how
-long it opens, side by side, and gives one box to tick per thing the person agrees
-to. What this artifact already shares and its public links follow. The answers stand
-in the footer, which says "Tick the boxes to share." while one is missing.
+The Share dialog has two parts. **For other people** comes first: this artifact's
+public links, or that they are off and where they are turned on, and **Export a
+copy…**. **For you, on this Mac** keeps a snapshot: one line on what it is, its name
+and how long it opens, side by side, and one box to tick per thing the person
+agrees to. Snapshots already kept follow. The answers stand in the footer, whose
+**Keep snapshot** says "Tick the boxes to keep a snapshot." while one is missing.
+The dialog is not only about the snapshot, because a person who presses Share
+wants somebody else to see it.
 The share panel shows each image an authenticated snapshot would copy, as
 thumbnails beside the consent ticks, and the share request names their
 digests (`acknowledgedImages`); the host refuses a snapshot that would copy an
@@ -6334,7 +6338,9 @@ blocks. Check the original text and outgoing paragraphs for paths and
 secrets and replace detected values with `[redacted]` in the preview and file.
 Fonts and layout may differ. For unsupported content, including design
 frames, sheet-backed data or content too large for the layout, identify the
-first affected slide and disable the download. Offer **Print / Save PDF**
+first affected slide and the part of it that is the cause ("Slide 3 cannot be
+made editable because of its chart."), as the dialog's own text and not beside
+its answers. **Print / Save PDF** stands in the download's place as the button
 for a fixed copy of the Canvas. Never silently substitute pictures or skip a
 slide.
 

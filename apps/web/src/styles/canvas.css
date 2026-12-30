@@ -6434,6 +6434,36 @@
   color: var(--oct-muted);
 }
 
+/* What reaches other people stands over what the person keeps, each under its
+   own small heading, so "nothing is uploaded" is never read as the whole of it. */
+.canvas-share__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding-bottom: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-soft);
+}
+
+.canvas-share__part-title {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-share__export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.canvas-public-links__make {
+  justify-self: start;
+  align-self: flex-start;
+}
+
 .canvas-share__form {
   display: flex;
   flex-direction: column;
@@ -7359,6 +7389,12 @@
   .canvas-mockup__node--modal {
     background: Canvas;
   }
+}
+
+.canvas-export__blocked {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
 }
 
 .canvas-export__note {
