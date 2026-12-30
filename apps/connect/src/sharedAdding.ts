@@ -417,6 +417,15 @@ class Run {
             throw no("is-in");
           }
         }
+        // Atomically reject closing a predecessor without naming its open successor as `next`
+        // so concurrent replacement on another computer can never leave an orphaned successor.
+        const openSuccessors = this.#on.store.shares.openSuccessorsOf(this.#share);
+        if (
+          openSuccessors.length > 0 &&
+          (says.next === undefined || openSuccessors.some((child) => child !== says.next))
+        ) {
+          throw no("not-next");
+        }
         return {};
       }
     }

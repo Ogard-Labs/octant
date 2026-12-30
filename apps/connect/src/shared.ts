@@ -573,28 +573,45 @@ export class Shares {
       const told = ownerId === undefined ? [accountId] : [accountId, ownerId];
       return this.#tell({ status: "done", told });
     }
-    // If an open predecessor still has unfinished open successor(s), stop deepest
-    // successors first so stopping a predecessor can never orphan an unreconciled successor.
-    const toStop: string[] = [];
-    const seen = new Set<string>([share]);
-    const walk = (parent: string): void => {
-      for (const child of this.#records.openSuccessorsOf(parent)) {
-        if (seen.has(child)) continue;
-        seen.add(child);
-        walk(child);
-        toStop.push(child);
+    // Stop deepest unfinished open descendants and the predecessor inside one atomic
+    // SQLite transaction BEFORE awaiting disk cleanup, so no concurrent request can
+    // interleave or leave the database half-stopped.
+    const { targets, told } = this.#records.together(() => {
+      const heldNow = this.#records.share(share);
+      const ownNow = this.#records.personOf(share, accountId);
+      if (
+        heldNow === undefined ||
+        ownNow === undefined ||
+        heldNow.overAt !== undefined ||
+        ownNow.outAt !== undefined ||
+        ownNow.person !== SHARED_OWNER
+      ) {
+        return { targets: [] as string[], told: [] as string[] };
       }
-    };
-    walk(share);
-    toStop.push(share);
+      const toStop: string[] = [];
+      const seen = new Set<string>([share]);
+      const walk = (parent: string): void => {
+        for (const child of this.#records.openSuccessorsOf(parent)) {
+          if (seen.has(child)) continue;
+          seen.add(child);
+          walk(child);
+          toStop.push(child);
+        }
+      };
+      walk(share);
+      toStop.push(share);
 
-    const told = new Set<string>();
-    for (const target of toStop) {
-      for (const account of this.#records.accountsIn(target)) told.add(account);
-      this.#records.stop(target);
+      const accounts = new Set<string>();
+      for (const target of toStop) {
+        for (const account of this.#records.accountsIn(target)) accounts.add(account);
+        this.#records.stop(target);
+      }
+      return { targets: toStop, told: [...accounts] };
+    });
+    for (const target of targets) {
       await this.#records.disk.removeFolder(target);
     }
-    return this.#tell({ status: "done", told: [...told] });
+    return this.#tell({ status: "done", told });
   }
 
   // What is done without anybody asking.

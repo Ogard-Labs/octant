@@ -1600,4 +1600,91 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(anna.status.own.some((o) => o.share === replacedNext)).toBe(true);
     expect(ben.status.others.some((o) => o.share === replacedNext)).toBe(true);
   }, 20_000);
+
+  it("atomically rejects predecessor close during sign-out when another owner computer opens a replacement concurrently", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Concurrent Race");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await anna.looks();
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+    await annaTwo.has.write("Concurrent Race", { canvasId });
+    await ben.looks();
+
+    const { list } = await annaTwo.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+
+    // Right as `anna` submits its signed `close` during `leaving({all:true})`, `annaTwo`
+    // concurrently starts `begin-anew` (transfers Ben into a successor, then fails closing `share`).
+    let raceTriggered = false;
+    let racedNextShare: string | undefined;
+    anna.instead.add = async (request) => {
+      if (!raceTriggered && request.share === share) {
+        raceTriggered = true;
+        annaTwo.instead.add = async (req2) => {
+          if (req2.share !== share) {
+            racedNextShare = req2.share;
+            return await annaTwo.service.add(req2);
+          }
+          if (racedNextShare !== undefined) {
+            return { status: "refused", kind: "unavailable" };
+          }
+          return await annaTwo.service.add(req2);
+        };
+        await annaTwo.refusal({ kind: "begin-anew", shares: [share], reviewed });
+        delete annaTwo.instead.add;
+        // Remove Ben on predecessor right after the interrupted replacement.
+        await annaTwo.does({ kind: "end", share, person: 1 });
+      }
+      return await anna.service.add(request);
+    };
+
+    // Connect MUST atomically reject `anna`'s signed close without `next` while `racedNextShare` is open!
+    const leaving = await anna.shares.leaving({ all: true });
+    delete anna.instead.add;
+    expect(raceTriggered).toBe(true);
+    expect(racedNextShare).toBeDefined();
+    expect(leaving.status).toBe("incomplete");
+
+    // Even a newly admitted owner computer sees the predecessor still open and keeps publishing suspended!
+    const annaThree = await anna.accepts("Anna-3");
+    await annaThree.looks();
+    await annaThree.has.write("Confidential after removal", { canvasId });
+    await annaThree.passes(70_000);
+    await ben.looks();
+    const benRead = await ben.shares.pageGet({
+      kind: "share",
+      share: racedNextShare as typeof share,
+    });
+    if (benRead.outcome.kind === "ready") {
+      expect(texts(benRead.outcome.version.definition)).toEqual({ t1: "Concurrent Race" });
+    }
+  }, 20_000);
 });

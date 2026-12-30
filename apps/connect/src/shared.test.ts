@@ -1478,14 +1478,21 @@ describe("how much there may be", () => {
     const shares = open();
     const { anna, ben, share } = await three(shares);
     const gives = says.give(1, "view", [ben.first.card]);
-    // 1. Open predecessor with unfinished successor: owner stop() closes both.
+    // 1. Open predecessor with unfinished successor: signed close without `next` (or wrong `next`)
+    //    is atomically rejected by Connect so concurrent sign-out/stop can never orphan the successor!
     const unfinishedNext = await anna.begins({ after: share });
     expect(await anna.says(unfinishedNext, gives)).toBe("done");
+    expect(await anna.says(share, says.close)).toBe("not-next");
+    expect(
+      await anna.says(share, { kind: "close", next: "0".repeat(32) as typeof share.share }),
+    ).toBe("not-next");
+    expect(theStore().shares.share(share.share)?.overAt).toBeUndefined();
+    // Account-authorized owner stop() atomically closes both in the database before disk cleanup.
     expect(word(await shares.stop(anna.person.asking(anna.first), share.share))).toBe("done");
     expect(theStore().shares.share(share.share)?.overAt).toBeDefined();
     expect(theStore().shares.share(unfinishedNext.share)?.overAt).toBeDefined();
 
-    // 2. Completed replacement (predecessor closed with next): stale stop() leaves successor open.
+    // 2. Completed replacement (predecessor closed with matching `next`): accepted, and stale stop() leaves successor open.
     const pred2 = await anna.begins();
     const next2 = await anna.begins({ after: pred2 });
     expect(await anna.says(pred2, { kind: "close", next: next2.share })).toBe("done");
