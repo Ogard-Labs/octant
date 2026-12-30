@@ -524,8 +524,13 @@
 /* A button in a value is a link among the words: no box of its own height or
    room, so the value stands on its name's line. */
 .automation-detail__facts .automation-history__thread {
-  margin-inline-start: var(--oct-space-2);
   line-height: inherit;
+}
+
+.automation-detail__facts dd:has(> .automation-history__thread) {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
 }
 
 .automation-detail .automation-history__thread {
