@@ -531,7 +531,6 @@
 .automation-detail .automation-history__thread {
   height: auto;
   padding: 0;
-  border: 0;
 }
 
 /* In a run's row it ends the first line, so it never wraps to one of its own. */
