@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { diagnosticBrief, diagnosticFacts } from "@octant/domain";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +38,8 @@ import { readAllUsageRecords, UsageProjection } from "../persistence/usageProjec
 import type { OllamaFetch } from "../providers/ollamaEndpoint";
 import { startOctantServer } from "../server";
 import { SpendCeilingService } from "../spendCeilingService";
-import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { WINDOW_AUTHORITY_TTL_MS, WindowAuthorityStore } from "../windowAuthorityStore";
+import { createWorktreePreviewGateway } from "../worktreePreviewGateway";
 import { FolderlessThreadService } from "./folderlessThreadService";
 import { ResearchRouter } from "./research/researchRouter";
 import { createFolderlessThreadMentionDirectory } from "./threadMentionService";
@@ -211,13 +212,18 @@ async function fixture(directory?: string) {
   };
 }
 
-async function hostFixture() {
+async function hostFixture(worktreePreviewEnabled = false) {
   const base = await fixture();
   const { persistence, ordinary, capacityScheduler, hostDrain, fetch } = base;
-  const windowAuthorityStore = new WindowAuthorityStore();
+  const windowAuthorityStore = new WindowAuthorityStore(undefined, { worktreePreviewEnabled });
   const windowId = decodeWindowId(randomUUID());
   const capability = "A".repeat(43);
-  windowAuthorityStore.register({ windowId, capability, now: 0 });
+  windowAuthorityStore.register({
+    windowId,
+    capability,
+    now: Date.now(),
+    ...(worktreePreviewEnabled ? { rendererIdentity: randomBytes(32).toString("base64url") } : {}),
+  });
   const hidden = new Set<string>();
   const spend = new SpendCeilingService({
     connection: persistence.connection,
@@ -228,7 +234,6 @@ async function hostFixture() {
   const route = createFolderlessThreadRouteHandler({
     service: ordinary,
     windowAuthorityStore,
-    now: () => 1,
     toolsOff: createToolsOffFolderlessHost({
       persistence,
       capacityScheduler,
@@ -255,12 +260,76 @@ async function hostFixture() {
   return {
     ...base,
     thread: result.thread,
+    route,
+    windowAuthorityStore,
+    windowId,
+    capability,
     send: (input: ReturnType<typeof message>) =>
       post({ kind: THREAD_COMMAND.text.sendToolsOffTurn, ...input }),
     revoke: () => windowAuthorityStore.revoke(windowId),
     spend,
     hidden,
   };
+}
+
+async function rotatingHost() {
+  const host = await hostFixture(true);
+  const { windowAuthorityStore, route, windowId, thread } = host;
+  const dispatch = createWorktreePreviewGateway(
+    windowAuthorityStore,
+    undefined,
+  )(async (request) => (await route(request)) ?? new Response(null, { status: 404 }));
+  let generation = 0;
+  let headers: Record<string, string> = { "x-octant-window-capability": host.capability };
+  const rotate = (preview: boolean) => {
+    const newCapability = randomBytes(32).toString("base64url");
+    const newRendererIdentity = randomBytes(32).toString("base64url");
+    const origin = "octant-worktree://" + randomBytes(24).toString("hex");
+    windowAuthorityStore.rotateRenderer({
+      windowId,
+      expectedGeneration: generation,
+      newCapability,
+      newRendererIdentity,
+      newExpectedOrigin: preview ? origin : null,
+      previewProfile: preview,
+      now: Date.now(),
+    });
+    generation++;
+    headers = {
+      "x-octant-window-capability": newCapability,
+      "x-octant-renderer-identity": newRendererIdentity,
+      ...(preview ? { origin } : {}),
+    };
+  };
+  const sender = () => {
+    const presenting = headers;
+    return (signal: AbortSignal) =>
+      dispatch(
+        new Request("http://127.0.0.1:13774/api/chat/commands", {
+          method: "POST",
+          headers: { ...presenting, "content-type": "application/json" },
+          signal,
+          body: JSON.stringify({ kind: THREAD_COMMAND.text.sendToolsOffTurn, ...message(thread) }),
+        }),
+      );
+  };
+  return { ...host, sender, rotate };
+}
+
+async function delayedTurn(preview = false) {
+  const host = await rotatingHost();
+  if (preview) host.rotate(true);
+  const started = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<Response>();
+  host.fetch.mockImplementationOnce(() => {
+    started.resolve();
+    return delayed.promise;
+  });
+  const send = host.sender();
+  const connection = new AbortController();
+  const sending = send(connection.signal);
+  await started.promise;
+  return { ...host, send, connection, sending, delayed };
 }
 
 const openAi = {
@@ -910,6 +979,99 @@ describe("Tools off host commands", () => {
     ).toMatchObject({ threadRemaining: { reservedTokens: 0, usedTurns: 0 } });
     expect((await send(message(ordinary.read(thread.id).thread)))?.status).toBe(503);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["switch", "emergency restore", "switch and restore"])(
+    "settles a dispatched Tools off answer after %s without restoring retired admission",
+    async (reason) => {
+      const {
+        send,
+        sending,
+        connection,
+        delayed,
+        rotate,
+        fetch,
+        ordinary,
+        thread,
+        persistence,
+        hostDrain,
+      } = await delayedTurn(reason === "emergency restore");
+      rotate(reason !== "emergency restore");
+      if (reason === "switch and restore") rotate(false);
+      connection.abort();
+      expect([401, 403]).toContain((await send(signal)).status);
+      const retired = await sending;
+      expect([401, 403]).toContain(retired.status);
+      expect(await retired.text()).not.toContain("Text reply");
+      expect(hostDrain.enter(1)).toEqual({ state: "draining", running: 1 });
+      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+      delayed.resolve(reply());
+      await vi.waitFor(() => expect(hostDrain.status()).toEqual({ state: "drained" }));
+      const view = ordinary.read(thread.id);
+      expect(view.turns[0]?.attempts[0]?.outcome).toBe("completed");
+      expect(view.contents.map(({ body }) => body)).toContain("Text reply");
+      expect(readAllUsageRecords(persistence.connection)).toMatchObject([
+        { inputTokens: 4, outputTokens: 2 },
+      ]);
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["disconnect", "close", "close after rotation", "expiry after rotation"])(
+    "still cancels an admitted Tools off request on %s",
+    async (reason) => {
+      const {
+        sending,
+        connection,
+        delayed,
+        rotate,
+        fetch,
+        revoke,
+        ordinary,
+        thread,
+        windowAuthorityStore,
+        windowId,
+      } = await delayedTurn();
+      if (reason.endsWith("after rotation")) rotate(true);
+      if (reason === "disconnect") connection.abort();
+      else if (reason === "expiry after rotation")
+        expect(
+          windowAuthorityStore.currentAuthority(windowId, Date.now() + WINDOW_AUTHORITY_TTL_MS + 1),
+        ).toBeUndefined();
+      else revoke();
+      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      delayed.resolve(reply());
+      expect((await sending).ok).toBe(false);
+      await vi.waitFor(() =>
+        expect(ordinary.read(thread.id).turns[0]?.attempts[0]?.outcome).toBe("cancelled"),
+      );
+      expect(ordinary.read(thread.id).contents.map(({ body }) => body)).toEqual(["Hello"]);
+    },
+  );
+
+  it("withholds a dispatched reply if the thread becomes hidden after rotation", async () => {
+    const { sending, delayed, rotate, hidden, ordinary, thread } = await delayedTurn();
+    rotate(true);
+    expect((await sending).status).toBe(401);
+    hidden.add(thread.id);
+    delayed.resolve(reply());
+    await vi.waitFor(() =>
+      expect(ordinary.read(thread.id).turns[0]?.attempts[0]?.outcome).toBe("failed"),
+    );
+    expect(ordinary.read(thread.id).contents.map(({ body }) => body)).toEqual(["Hello"]);
+  });
+
+  it("does not start a provider request on behalf of a renderer retired before dispatch", async () => {
+    const { sender, rotate, fetch, persistence } = await rotatingHost();
+    const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
+      if (events.some((event) => event.eventName === "thread.text.turn-created@1")) rotate(true);
+    });
+    try {
+      expect((await sender()(signal)).ok).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("discards a late answer after revocation but still accounts the request", async () => {

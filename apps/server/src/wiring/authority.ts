@@ -672,6 +672,11 @@ export function wireAuthority(deps: AuthorityDependencies) {
     },
     {
       clampNow: processAuthorityNow,
+      worktreePreviewEnabled:
+        options.nightlyWorktreePreview === true &&
+        options.serviceMode === "desktop" &&
+        options.desktopBridgeSecret !== undefined &&
+        options.allowedRendererHttpOrigin === null,
     },
   );
   const personMemoryRoutes = createPersonMemoryRouteHandler({

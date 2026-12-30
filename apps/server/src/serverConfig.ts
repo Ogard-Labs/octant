@@ -1,6 +1,12 @@
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import type { HostRuntimeServiceMode } from "@octant/host-runtime";
+import {
+  DESKTOP_FLAVOR_IDENTITIES,
+  type HostRuntimeServiceMode,
+  KEYCHAIN_SERVICE_FAMILY_ENVIRONMENT,
+  nightlyOwnHostPlatform,
+  resolveDesktopPackageFlavor,
+} from "@octant/host-runtime";
 import type { TerminalLauncher } from "./checkout/terminalService";
 
 const DEFAULT_SERVER_PORT = 13_773;
@@ -163,6 +169,7 @@ export interface ServerLaunchConfig {
   readonly desktopBridgeSecret?: string;
   readonly allowedRendererHttpOrigin?: string | null;
   readonly packagedProviderSmokeControl?: true;
+  readonly nightlyWorktreePreview?: true;
   readonly hostServiceMode: Exclude<HostRuntimeServiceMode, "maintenance">;
   readonly linearOAuthClientId?: string;
   readonly linearOAuthRedirectUri?: string;
@@ -184,6 +191,36 @@ export function parseServerInstanceId(value: string | undefined): string | undef
     throw new Error("OCTANT server instance id is invalid");
   }
   return value;
+}
+
+// This desktop already tells its own host which packaged runtime, data
+// family and parent lifetime it serves. A dev URL never enables rotation.
+function isPackagedNightlyTestHost(
+  environment: ServerLaunchEnvironment,
+  platform: NodeJS.Platform,
+): boolean {
+  const { testHost } = DESKTOP_FLAVOR_IDENTITIES.nightly;
+  if (
+    environment.OCTANT_PACKAGED_RUNTIME !== "1" ||
+    environment.ELECTRON_RUN_AS_NODE !== "1" ||
+    environment.OCTANT_HOST_SERVICE_MODE !== "desktop" ||
+    environment.OCTANT_DESKTOP_PARENT_WATCH !== "1" ||
+    environment.OCTANT_DESKTOP_BRIDGE_SECRET === undefined ||
+    environment.OCTANT_SERVER_PORT !== String(testHost.serverPort) ||
+    environment[KEYCHAIN_SERVICE_FAMILY_ENVIRONMENT] !== testHost.keychainServiceFamily ||
+    !nightlyOwnHostPlatform(platform)
+  )
+    return false;
+  try {
+    return (
+      resolveDesktopPackageFlavor(
+        { OCTANT_PACKAGE_FLAVOR: "nightly" },
+        environment.OCTANT_ARTIFACT_VERSION ?? "",
+      ) === "nightly"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function parseServerLaunchConfig(
@@ -238,6 +275,9 @@ export function parseServerLaunchConfig(
     ...(instanceId === undefined ? {} : { instanceId }),
     ...(desktopBridgeSecret === undefined ? {} : { desktopBridgeSecret }),
     ...(allowedRendererHttpOrigin === undefined ? {} : { allowedRendererHttpOrigin }),
+    ...(isPackagedNightlyTestHost(environment, runtime.platform)
+      ? { nightlyWorktreePreview: true }
+      : {}),
     ...(packagedProviderSmokeControl === "1"
       ? { packagedProviderSmokeControl: true as const }
       : {}),

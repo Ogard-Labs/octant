@@ -22,12 +22,22 @@ export async function dispatchNativeWindowRequest(
     throw error;
   }
   if (leaseSignal === undefined) return dispatch(request);
+  return dispatchWithWindowLifetime(request, leaseSignal, dispatch);
+}
+
+/** Stop both the route producer and the bytes already queued for its reader. */
+export async function dispatchWithWindowLifetime(
+  request: Request,
+  leaseSignal: AbortSignal,
+  dispatch: (request: Request) => Promise<Response | undefined>,
+): Promise<Response | undefined> {
   const context = readPrincipalRouteContext(request);
   const signal = AbortSignal.any([
     request.signal,
     leaseSignal,
     ...(context?.abortSignal === undefined ? [] : [context.abortSignal]),
   ]);
+  if (signal.aborted) return expired();
   const currentRequest = new Request(request, { signal });
   if (context !== undefined)
     bindPrincipalRouteContext(currentRequest, { ...context, abortSignal: signal });
@@ -46,7 +56,7 @@ export async function dispatchNativeWindowRequest(
         if (finished) return;
         finished = true;
         signal.removeEventListener("abort", abort);
-        controller.error(new DOMException("Native window request ended.", "AbortError"));
+        controller.error(new DOMException("Window request ended.", "AbortError"));
         void reader.cancel().catch(() => undefined);
       };
       signal.addEventListener("abort", abort, { once: true });

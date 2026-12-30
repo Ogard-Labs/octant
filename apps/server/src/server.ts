@@ -282,6 +282,7 @@ import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
 import { createConnectorsHostPort } from "./extensions/connectorsAgentTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
+import { createWorktreePreviewGateway } from "./worktreePreviewGateway";
 
 export { MAX_FOLDERLESS_ATTACHMENT_BYTES };
 
@@ -4545,11 +4546,15 @@ export function startOctantServer(
             ],
             { fallbackOnMiss: false },
           );
+          const withWorktreePreview = createWorktreePreviewGateway(
+            windowAuthorityStore,
+            options.desktopBridgeSecret,
+          );
           const localServer = await serve({
             hostname: options.hostname,
             port: options.port,
             maxRequestBodySize: MAX_FOLDERLESS_ATTACHMENT_BYTES,
-            fetch: async (request) => {
+            fetch: withWorktreePreview(async (request) => {
               const url = new URL(request.url);
               if (url.pathname === "/health") {
                 return healthResponse(
@@ -4605,7 +4610,7 @@ export function startOctantServer(
                 (await webAssets(request)) ??
                 new Response("Not Found", { status: 404 })
               );
-            },
+            }),
           });
           // Warming keeps one idle runtime per enabled provider so the first
           // turn of a new thread does not pay provider startup. It starts only

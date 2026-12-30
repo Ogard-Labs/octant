@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { decodeShellCommand, type ShellFailure } from "@octant/contracts";
 import { WINDOW_CAPABILITY_HEADER } from "./clientPrincipal";
 import { authenticateRouteWindowId } from "./principalRouteContext";
@@ -135,6 +136,10 @@ export function createShellRouteHandler(
       }
 
       if (request.method !== "POST") return unsupportedMethod(origin);
+      const renderer = dependencies.windowAuthorityStore.rendererRequest(
+        request.headers.get(WINDOW_CAPABILITY_HEADER) ?? "",
+        now(),
+      );
       let body: unknown;
       try {
         body = await request.json();
@@ -159,6 +164,40 @@ export function createShellRouteHandler(
           origin,
         );
       }
+      // A full settings replacement also carries host administration. A
+      // preview may edit ordinary preferences without changing those fields.
+      if (command.kind === "replace-settings" && renderer?.previewProfile === true) {
+        const current = service.readBootstrap(windowId)?.settings;
+        if (
+          current === undefined ||
+          current.automaticUpdateChecks !== command.settings.automaticUpdateChecks ||
+          current.computerUse.automaticUpdates !== command.settings.computerUse.automaticUpdates ||
+          current.computerUse.automaticUpdatesChosen !==
+            command.settings.computerUse.automaticUpdatesChosen ||
+          current.releaseRing !== command.settings.releaseRing ||
+          current.updateChannel !== command.settings.updateChannel ||
+          current.pairedDeviceLifetime !== command.settings.pairedDeviceLifetime ||
+          !isDeepStrictEqual(
+            current.providerCredentialPassThrough,
+            command.settings.providerCredentialPassThrough,
+          )
+        ) {
+          return failureResponse(
+            {
+              category: "unsupported",
+              message: "Host administration is unavailable in a worktree preview.",
+            },
+            origin,
+            403,
+          );
+        }
+      }
+      if (renderer?.signal.aborted)
+        return failureResponse(
+          { category: "invalid", message: "Shell request is no longer current." },
+          origin,
+          401,
+        );
       return jsonResponse(service.execute(command), 200, origin);
     } catch (error) {
       if (error instanceof ShellServiceError) {
