@@ -2134,12 +2134,9 @@ function resolveGroundPicture(
  * A pixelated print keeps each cell's average colour, and a dithered one is
  * built to average back to it, so with cells of at most 16px either one
  * blurred 48px is its picture blurred, and a frost of the picture lines up
- * with the ground around the pane. An ASCII print sets a glyph in each cell
- * over the cell's colour at half strength: blurred, it is darker and flatter
- * than its picture, so a frost of the picture would be a brighter patch than
- * the ground, and the pane keeps the dense fill. The drawn grounds (the ASCII
- * field, the pixel ground, Flowing) are drawn live from the theme's ink and
- * accent and hold no picture to blur.
+ * with the ground around the pane. The drawn grounds (the pixel ground,
+ * Flowing) are drawn live from the theme's ink and accent and hold no picture
+ * to blur.
  */
 function resolveAppGroundPicture(
   ground: ResolvedAppBackground,
@@ -2148,7 +2145,6 @@ function resolveAppGroundPicture(
   | { readonly kind: "asset"; readonly src: string }
   | { readonly kind: "photo"; readonly backgroundId: string; readonly opacity: number }
   | undefined {
-  if (ground.effect.kind === "ascii") return undefined;
   if (ground.kind === "builtin") {
     // A built-in with a light print follows the window's scheme, plain or printed.
     const src =

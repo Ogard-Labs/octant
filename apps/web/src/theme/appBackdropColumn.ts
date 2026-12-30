@@ -141,8 +141,8 @@ export function readContentColumns(
 }
 
 /**
- * The sidebar, when the ground runs under it. Its rows are text, so a ground
- * calms there too: a scene to a third, the ASCII field as behind the column.
+ * The sidebar, when the ground runs under it. Its rows are text, so a scene
+ * calms there too, to a third.
  */
 export function readSidebarColumns(canvas: HTMLElement): ReadonlyArray<ContentColumn> {
   if (isCalmedElsewhere(canvas)) return [];

@@ -2387,7 +2387,7 @@ textarea.settings-view__text-input {
 
 .settings-appearance-preview__body[data-view="start"]
   .settings-appearance-preview__conversation[data-ground-scope="welcome"]
-  .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="characters"]) {
+  .app-backdrop[data-octant-app-backdrop="pixels"] {
   --preview-column: linear-gradient(
     to right,
     currentColor,
@@ -5949,18 +5949,6 @@ html[data-octant-increased-contrast="true"]
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
-}
-
-.settings-app-background__characters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-}
-
-.settings-app-background__characters > .settings-view__text-input {
-  width: 9ch;
-  flex: 0 0 auto;
 }
 
 .settings-setup-command {

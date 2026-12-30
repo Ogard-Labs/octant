@@ -1327,7 +1327,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // The character field's Adjust fold, open, with a set of its own.
+    // The pixel ground's Adjust fold, open, on a scene of its own.
     id: "settings-background-custom",
     render: () => (
       <SettingsView
@@ -1344,10 +1344,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           ...DEFAULT_THEME_SETTINGS,
           appBackground: {
             ...DEFAULT_THEME_SETTINGS.appBackground,
-            kind: "characters",
-            characterSet: "·•●",
-            characterDensity: 70,
-            characterSpeed: 30,
+            kind: "pixels",
+            scene: "drift",
           },
         })}
       />

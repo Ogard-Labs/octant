@@ -2,16 +2,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
-import { decodeAppBackground, DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { parseHexColor, relativeLuminance, type RgbChannels } from "@octant/theme/color";
-import { paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
+import { workspaceSurfaces } from "@octant/theme/contrast";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { afterAll, describe, expect, it } from "vitest";
-import { PEAK_ALPHA } from "./appBackdropAscii";
 import { throughGlass } from "./glassFilter.test-support";
 import { clearPaintedWindow, coat, paintWindow, type Coat } from "./paintedWindow.test-support";
-import { readingVeil, USUAL_VEIL } from "./readingVeil";
+import { USUAL_VEIL } from "./readingVeil";
 
 const styles = join(process.cwd(), "src");
 const read = (name: string): string => readFileSync(join(styles, name), "utf8");
@@ -642,24 +639,6 @@ describe("the ground behind a thread and Home", () => {
     }
   });
 
-  it.each(MODES)("reads the quietest ink over the ASCII field's strongest letter in %s", (mode) => {
-    const tokens = mode === "dark" ? DEFAULT_DARK_TOKENS : DEFAULT_LIGHT_TOKENS;
-    const surfaces = workspaceSurfaces(tokens, mode);
-    const roles = paintedRoles(tokens, surfaces, mode);
-    const muted = roles["text-muted"] ?? "";
-    const field = resolveAppBackground(
-      {
-        ...DEFAULT_THEME_SETTINGS,
-        appBackground: decodeAppBackground({ kind: "characters", scope: "everywhere" }),
-      },
-      false,
-    );
-    const keep = readingVeil(field, { mode, page: surfaces.base, ink: muted });
-    const ink = parseHexColor(roles["text-primary"] ?? "");
-    const letter = blend(ink, PEAK_ALPHA * (100 - keep), parseHexColor(surfaces.base));
-    expect(contrast(parseHexColor(muted), letter)).toBeGreaterThanOrEqual(4.5);
-  });
-
   it("shows no ground through the stage where transparency is reduced or contrast increased", () => {
     const rules = clearing();
     expect(rules.length).toBeGreaterThan(0);
@@ -758,16 +737,13 @@ describe("the ground behind a thread and Home", () => {
     // A picture greys the sidebar over it too, whichever setting put it there.
     const sidebar =
       lifted.find((selector) => selector.includes(":is(.sidebar-rail, .sidebar)")) ?? "";
-    const [behindStart = "", behindEverything = ""] = sidebar.split(
+    const [behindStart = "", behindEverything] = sidebar.split(
       ".shell--app-backdrop-sidebar.shell-frame:not(",
     );
     for (const kind of ["photo", "builtin"]) {
       expect(behindStart).toContain(`[data-octant-app-backdrop="${kind}"]`);
     }
-    // The ASCII field alone is too faint to grey anything.
-    expect(behindEverything).toContain(
-      ':has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))',
-    );
+    expect(behindEverything).toBeDefined();
   });
 
   it("lays a strip of the page under New thread's quiet line over any ground, and steps its ink up over a picture", () => {
@@ -779,7 +755,7 @@ describe("the ground behind a thread and Home", () => {
       )?.[1];
     expect(Number(strip)).toBeGreaterThanOrEqual(USUAL_VEIL);
     expect(surface).toContain(
-      '.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"])) .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',
+      ".shell-frame:has(> .app-backdrop) .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }",
     );
   });
 });

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { AppBackdrop } from "./AppBackdrop";
-import { acceptsRipple } from "./appBackdropCharacters";
 import { ThemeSettingsProvider } from "./ThemeSettingsProvider";
 
 afterEach(cleanup);
@@ -348,29 +347,5 @@ describe("the veil a ground is read under", () => {
       />,
     );
     expect(published()).toBeUndefined();
-  });
-});
-
-describe("which clicks send a ring", () => {
-  it("answers a click on a start screen's empty space and ignores one in a thread when limited to start screens", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="checkout-workspace"><p id="reply">Reply</p></div>';
-    const within = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
-    expect(acceptsRipple(document.getElementById("start"), within)).toBe(true);
-    expect(acceptsRipple(document.getElementById("reply"), within)).toBe(false);
-    expect(acceptsRipple(document.getElementById("reply"), undefined)).toBe(true);
-  });
-
-  it("sends no ring for a click on a control or anywhere in the composer's box, on any ground", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><button id="send">Send</button>' +
-      '<div class="thread-composer__surface"><div id="padding"></div><textarea id="prompt"></textarea></div>' +
-      '<a id="link" href="#x">Open</a><p id="space">Empty</p></div>';
-    const within = ".draft-thread";
-    for (const id of ["send", "padding", "prompt", "link"]) {
-      expect(acceptsRipple(document.getElementById(id), within), id).toBe(false);
-      expect(acceptsRipple(document.getElementById(id), undefined), id).toBe(false);
-    }
-    expect(acceptsRipple(document.getElementById("space"), within)).toBe(true);
   });
 });

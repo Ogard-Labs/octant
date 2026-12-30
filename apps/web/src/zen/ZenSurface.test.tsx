@@ -579,7 +579,7 @@ describe("ZenSurface", () => {
     expect(surface).toHaveAttribute("data-glass-ground", "plain");
   });
 
-  it("frosts the application's ground where it is a picture, and keeps the dense fill where it is printed in characters or drawn", async () => {
+  it("frosts the application's ground where it is a picture, and keeps the dense fill where it is drawn", async () => {
     // jsdom loads no picture and has no canvas: here a picture loads as soon
     // as it is asked for, the canvas draws nothing, and every frost is one blob.
     const read: string[] = [];
@@ -662,16 +662,6 @@ describe("ZenSurface", () => {
       const pane = screen.getByRole("group", { name: "Notes" });
       expect(pane.style.getPropertyValue("--zen-pane-x")).toBe("40px");
 
-      // An ASCII print is darker and flatter than its picture once blurred,
-      // so a frost of the picture would not match the ground around a pane.
-      rerender(
-        <ZenSurface
-          {...surfaceProps}
-          appBackground={{ ...APP_GROUND, effect: { kind: "ascii", cell: 14, levels: 8 } }}
-        />,
-      );
-      expect(surface).toHaveAttribute("data-glass-ground", "plain");
-
       // A picture with a light print is frosted from the print the window's
       // scheme shows.
       root.dataset.octantThemeMode = "light";
@@ -718,7 +708,8 @@ describe("ZenSurface", () => {
           {...surfaceProps}
           appBackground={{
             ...APP_GROUND,
-            kind: "characters",
+            kind: "pixels",
+            scene: "ridges",
             backgroundId: null,
             backgroundUrl: null,
             backgroundStillUrl: null,

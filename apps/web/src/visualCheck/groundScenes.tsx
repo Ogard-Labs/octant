@@ -136,12 +136,6 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "subtle",
     column: "start",
   },
-  {
-    id: "ground-builtin-ascii",
-    background: { kind: "builtin", presetId: "lofoten-night", effect: "ascii", ...everywhere },
-    glass: "off",
-    column: "page",
-  },
   // A person's photo.
   {
     id: "ground-photo",
@@ -166,39 +160,6 @@ const GROUNDS: ReadonlyArray<Ground> = [
     id: "ground-photo-dither-strong",
     background: { kind: "photo", backgroundId: PHOTO_ID, effect: "dither", ...welcome },
     glass: "strong",
-    column: "start",
-  },
-  {
-    id: "ground-photo-ascii-strong-tint",
-    background: { kind: "photo", backgroundId: PHOTO_ID, effect: "ascii", ...welcome },
-    glass: "strong",
-    tint: 82,
-    column: "start",
-  },
-  // The ASCII field of characters.
-  {
-    id: "ground-characters",
-    background: { kind: "characters", ...welcome },
-    glass: "off",
-    column: "start",
-  },
-  {
-    id: "ground-characters-everywhere",
-    background: { kind: "characters", ...everywhere },
-    glass: "off",
-    column: "start",
-  },
-  {
-    id: "ground-characters-subtle",
-    background: { kind: "characters", ...welcome },
-    glass: "subtle",
-    column: "start",
-  },
-  {
-    id: "ground-characters-everywhere-strong-tint",
-    background: { kind: "characters", ...everywhere },
-    glass: "strong",
-    tint: 64,
     column: "start",
   },
   // The pixel ground, each scene, in its two prints.
@@ -305,8 +266,8 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
   },
   {
-    id: "float-ground-characters-glass-model-picker",
-    background: { kind: "characters", ...everywhere },
+    id: "float-ground-pixels-glass-model-picker",
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
     glass: "strong",
     column: "thread",
     modelPicker: true,
@@ -315,8 +276,8 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // plan's limits, over a dark photo behind everything and under Glass too,
   // and no crest of Ridges runs through the sentence of an empty one.
   {
-    id: "ground-characters-quiet-home",
-    background: { kind: "characters", ...welcome },
+    id: "ground-pixels-quiet-home",
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
     glass: "off",
     column: "quiet-home",
   },
@@ -339,11 +300,11 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "empty-home",
   },
   // Home with work on it under Glass: rows and hairlines, flat on the page's
-  // veil, over the field of characters, over a photo at the thinnest coat, and
+  // veil, over the pixel ground, over a photo at the thinnest coat, and
   // with no ground. A ground shows here only where it is behind everything.
   {
-    id: "cards-ground-characters-strong",
-    background: { kind: "characters", ...everywhere },
+    id: "cards-ground-pixels-strong",
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
     glass: "strong",
     column: "home",
   },
@@ -363,7 +324,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // The fallbacks a person or the system can ask for.
   {
     id: "ground-reduced-transparency",
-    background: { kind: "characters", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
     glass: "strong",
     column: "start",
     reducedTransparency: true,
@@ -422,8 +383,6 @@ async function groundSettled(ground: Ground, resolved: ResolvedAppBackground): P
     if (url !== null) await decoded(url);
   } else if (resolved.kind === "builtin" || resolved.kind === "photo") {
     await drawn(".app-backdrop__photo[data-photo-ready='true']");
-  } else if (resolved.kind === "characters") {
-    await drawn(".app-backdrop__characters[data-ready='true']");
   } else if (resolved.kind === "pixels") {
     await drawn(".app-backdrop__pixels[data-ready='true']");
   } else if (resolved.kind === "flowing") {

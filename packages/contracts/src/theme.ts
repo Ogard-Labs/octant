@@ -194,8 +194,8 @@ export const DEFAULT_SIDEBAR_BACKGROUND: SidebarBackground = Schema.decodeSync(
 });
 
 // The application ground: a first-party built-in image, a photo from the
-// shared background image store, a field of pulsing characters, dithered
-// pixels, a flowing colour field, or the plain page. A photo reuses the
+// shared background image store, dithered pixels, a flowing colour field, or
+// the plain page. A photo reuses the
 // sidebar background id because both point at one image library on the host;
 // the ground does not keep a second copy. The tuning fields travel with every
 // kind, and `remembered` holds what each other kind was left with, so switching
@@ -226,9 +226,9 @@ export const AppBackgroundPercent = Schema.Int.check(
 export type AppBackgroundPercent = typeof AppBackgroundPercent.Type;
 
 /**
- * How a picture ground is printed: as it is, in square cells (`pixelate`),
- * in cells quantized through an ordered threshold (`dither`), or as one
- * character per cell picked by the cell's brightness (`ascii`). Absent on
+ * How a picture ground is printed: as it is, in square cells (`pixelate`), or
+ * in cells quantized through an ordered threshold (`dither`). `ascii`, one
+ * character per cell, is retired: it still decodes and is dithered. Absent on
  * rows written before it existed; the resolver then reads the older
  * `photoDithered` switch, so a dithered photo stays dithered.
  */
@@ -236,11 +236,9 @@ export const AppBackgroundEffect = Schema.Literals(["none", "pixelate", "dither"
 export type AppBackgroundEffect = typeof AppBackgroundEffect.Type;
 
 /**
- * Whether a drawn or printed ground moves. `still` holds one frame and takes
- * no clicks; `wave` (and `pulse`, which rows from the retired dot pattern
- * carry) lets the cells drift and sends a wave out from a click. Absent, the
- * character and pixel fields move and a printed picture stays still, which is
- * what each did before the choice existed.
+ * Whether a drawn ground moves. `still` holds one frame; `wave` (and `pulse`,
+ * which rows from the retired dot pattern carry) lets it drift. Absent, it
+ * drifts. A printed picture never moves, whatever it was saved with.
  */
 export const AppBackgroundMotion = Schema.Literals(["still", "pulse", "wave"]);
 export type AppBackgroundMotion = typeof AppBackgroundMotion.Type;
@@ -264,9 +262,9 @@ export const AppBackgroundEffectTones = Schema.Int.check(
 );
 
 /**
- * The characters the character field draws, one code point per cell. No
+ * The characters the retired character field drew, one code point per cell. No
  * controls, format or bidi characters, separators, whitespace, combining marks
- * or emoji, so every stored cell is one plain glyph the field can measure.
+ * or emoji. Rows that hold a set still decode, and nothing draws it.
  */
 export const AppBackgroundCharacterSet = Schema.String.check(
   Schema.isPattern(/^[^\p{C}\p{Z}\p{M}\s\p{Extended_Pictographic}]{1,64}$/u),
@@ -274,8 +272,8 @@ export const AppBackgroundCharacterSet = Schema.String.check(
 export type AppBackgroundCharacterSet = typeof AppBackgroundCharacterSet.Type;
 
 /**
- * Which pattern the character field draws: each of its three in turn
- * (`cycle`, what an absent value means) or one of them held.
+ * Which pattern the retired character field drew. It still decodes, and nothing
+ * reads it.
  */
 export const AppBackgroundCharacterPattern = Schema.Literals([
   "cycle",
@@ -339,7 +337,8 @@ const AppBackgroundTuning = {
   remembered: Schema.optional(RememberedAppBackgrounds),
   /** What the pixel ground draws; read by no other kind. */
   scene: Schema.optional(AppBackgroundScene),
-  /** What the character field draws, how much of it shows, and how fast it moves; absent means the default field. */
+  // Retired with the character field: rows that chose it carry these, so they
+  // still decode, and nothing reads them.
   characterSet: Schema.optional(AppBackgroundCharacterSet),
   characterDensity: Schema.optional(AppBackgroundPercent),
   characterSpeed: Schema.optional(AppBackgroundPercent),
@@ -365,8 +364,8 @@ const BuiltinAppBackground = Schema.Struct({
 });
 
 /**
- * A field of monospace characters that slowly pulse in and out, drawn by the
- * renderer in the theme's own ink. It carries no picture.
+ * Retired: a field of pulsing characters. It decodes and is drawn as the pixel
+ * ground (`currentAppBackground` in the theme policy).
  */
 const CharactersAppBackground = Schema.Struct({
   kind: Schema.Literal("characters"),
@@ -388,9 +387,8 @@ const PixelsAppBackground = Schema.Struct({
 
 /**
  * A field of large, soft colour that drifts like ink in water. Its stops are
- * taken from the theme's accent, it carries no picture, and it does not
- * answer clicks. Motion Still holds one frame; absent or Wave lets it keep
- * moving.
+ * taken from the theme's accent and it carries no picture. Motion Still holds
+ * one frame; absent or Wave lets it keep moving.
  */
 const FlowingAppBackground = Schema.Struct({
   kind: Schema.Literal("flowing"),

@@ -2503,11 +2503,12 @@ Deep-link capture and live transport ownership do not mount in that branch.
 Leaving the demo discards its sample state and returns to the explicit connection
 choice. This is review preparation, not evidence of native or store acceptance.
 
-Its background shares the desktop's three Gradient pictures and
-Pixelate/Dither/ASCII print effect (Settings › Appearance), drawn once
-through a GL shader that uses the same ordered threshold and the same glyph
-table, covering both the sidebar and stage on wide layouts behind a
-contrast-safe reading veil and turning off under Increase Contrast. The phone
+Its background shares the desktop's three Gradient pictures and its
+Pixelate and Dither print effects (Settings › Appearance), and has an ASCII
+effect of its own. It is drawn once through a GL shader that uses the same
+ordered threshold and, for ASCII, a small glyph table, since a GL shader has
+no font. It covers both the sidebar and stage on wide layouts behind a
+contrast-safe reading veil and turns off under Increase Contrast. The phone
 keeps its own theme preset and effect choice on the device; it never follows
 the desktop's effect.
 

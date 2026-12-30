@@ -53,8 +53,8 @@ export interface SceneMeta {
   /**
    * How far a colour channel may move before a pixel counts as changed, when
    * the scene needs a finer eye than the check's default. The ground scenes
-   * do: the ASCII field inks at most 38 of 255 and sits under a half-opacity
-   * backdrop, so clearing it moves a pixel by about 19, inside the default.
+   * do: a ground sits under a half-opacity backdrop, so clearing it moves a
+   * pixel by less than the default.
    */
   readonly tolerance?: number;
   /**
@@ -447,16 +447,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-builtin-everywhere-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-builtin-pixelate", tolerance: GROUND_TOLERANCE },
   { id: "ground-builtin-dither-subtle", tolerance: GROUND_TOLERANCE },
-  { id: "ground-builtin-ascii", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-everywhere-subtle-tint", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-pixelate", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-dither-strong", tolerance: GROUND_TOLERANCE },
-  { id: "ground-photo-ascii-strong-tint", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-everywhere", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-subtle", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-everywhere-strong-tint", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-start", narrow: true, tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-ridges-pixelate-everywhere", tolerance: GROUND_TOLERANCE },
@@ -480,17 +474,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     tolerance: GROUND_TOLERANCE,
   },
   {
-    id: "float-ground-characters-glass-model-picker",
+    id: "float-ground-pixels-glass-model-picker",
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
   // A quiet Home, which is open to the ground as a start screen is.
-  { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-quiet-home", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-quiet-home", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-quiet-home-everywhere-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-empty-home", tolerance: GROUND_TOLERANCE },
   // A busy Home over a ground: its rows and hairlines flat on the page's veil.
-  { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
+  { id: "cards-ground-pixels-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },

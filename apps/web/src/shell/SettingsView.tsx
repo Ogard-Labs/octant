@@ -3446,9 +3446,6 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
         onChange={(appBackground) => {
           void theme.applyPatch({ appBackground });
         }}
-        onPreview={(appBackground) => {
-          theme.updateDraft({ appBackground });
-        }}
       />
     );
   return (

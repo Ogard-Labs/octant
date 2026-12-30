@@ -404,7 +404,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
-    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(13);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(9);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",
@@ -1310,7 +1310,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-listener-key-pem",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
-  "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
   "agent-access-sign-in-code",

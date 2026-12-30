@@ -13188,9 +13188,6 @@ function LaunchedShell(
               : {
                   backdrop: shellBackdrop,
                   backdropCoversSidebar: shellBackdropCoversSidebar,
-                  ...(resolvedAppBackground === undefined
-                    ? {}
-                    : { backdropKind: resolvedAppBackground.kind }),
                 })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
             {...(props.availableFonts === undefined

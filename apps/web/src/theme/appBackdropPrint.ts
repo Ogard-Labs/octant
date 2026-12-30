@@ -1,13 +1,4 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import {
-  ECHO_DELAY,
-  RIPPLE_BAND,
-  RIPPLE_SPEED,
-  acceptsRipple,
-  createRipple,
-  rippleBrightness,
-  type Ripple,
-} from "./appBackdropCharacters";
 import { groundClock } from "./appBackdropClock";
 import {
   columnFloor,
@@ -23,14 +14,10 @@ import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { createScene, type SceneKind, type SceneSample } from "./appBackdropScenes";
 
 /**
- * The moving print: a ground drawn as square cells, one canvas pixel per cell
- * scaled up without smoothing, so a click can push a wave through the cells.
- * It prints a built-in scene or a picture. A scene (and a picture printed in
- * two tones) uses the theme's ink at a few ordered-dither levels and the accent
- * for one glow; a picture printed in colour keeps its own colours. A still
- * print draws one frame and takes no clicks; a moving one bounces the cells
- * outward from each click and lights the wave in the theme's accent, the way
- * the character field's ring does.
+ * The pixel ground: a scene or a photo drawn as square cells, one canvas pixel
+ * per cell scaled up without smoothing, in the theme's ink at a few
+ * ordered-dither levels with the accent for one glow. A scene drifts unless it
+ * was asked to be still; a photo is still. Nothing here answers a click.
  */
 
 /** The 4×4 ordered-dither thresholds, in [0, 1). */
@@ -51,15 +38,8 @@ const LIGHT_PAGE = { ink: 0.4, accent: 0.36 } as const;
  */
 const RIDGES_DARK_PAGE = { ink: 0.96, accent: 1 } as const;
 const RIDGES_LIGHT_PAGE = { ink: 0.8, accent: 0.72 } as const;
-/** How far a passing wave pushes a cell, in cells. */
-const BOUNCE_CELLS = 2.2;
-/** How strongly the wave lights a cell toward the accent. */
-const GLOW = 0.6;
-/** A scene drifts at fifteen frames a second; a wave runs at twenty-four. */
-const IDLE_FRAME_MS = 1000 / 15;
-const WAVE_FRAME_MS = 1000 / 24;
-/** A wave and its echo are gone after this long. */
-const WAVE_SECONDS = 1.9;
+/** A scene drifts at fifteen frames a second. */
+const FRAME_MS = 1000 / 15;
 /** The backing store never exceeds this ratio, however dense the display. */
 const MAX_RATIO = 2;
 /** Behind the sidebar a scene keeps a third of its strength. */
@@ -174,48 +154,6 @@ export function toTwoTone(cells: PictureCells): TwoTonePicture {
   return { columns: cells.columns, rows: cells.rows, light, glow };
 }
 
-export interface CellWave {
-  /** How far the cell is pushed, in cells, along each axis. */
-  readonly dx: number;
-  readonly dy: number;
-  /** How strongly the wave lights the cell, in [0, 1]. */
-  readonly glow: number;
-}
-
-const STILL: CellWave = { dx: 0, dy: 0, glow: 0 };
-
-/**
- * How the click waves move one cell at time `t`: each wave pushes the cell
- * outward from its click while the wave's edge passes, and lights it.
- */
-export function cellWave(
-  ripples: ReadonlyArray<Ripple>,
-  x: number,
-  y: number,
-  t: number,
-): CellWave {
-  let dx = 0;
-  let dy = 0;
-  let glow = 0;
-  for (const ripple of ripples) {
-    // Most cells are nowhere near a wave's edge; skip them before the angle
-    // and wobble math. The edge wobbles by at most a quarter and the band
-    // widens by a fifth, so this annulus holds every cell a wave can light.
-    const age = t - ripple.start;
-    const distance2 = (x - ripple.x) ** 2 + (y - ripple.y) ** 2;
-    const outer = age * RIPPLE_SPEED * 1.25 + RIPPLE_BAND * 1.2;
-    const inner = Math.max(0, (age - ECHO_DELAY) * RIPPLE_SPEED * 0.75 - RIPPLE_BAND * 1.2);
-    if (distance2 > outer * outer || distance2 < inner * inner) continue;
-    const lit = rippleBrightness(ripple, x, y, t);
-    if (lit <= 0) continue;
-    const distance = Math.hypot(x - ripple.x, y - ripple.y) || 1;
-    dx += ((x - ripple.x) / distance) * lit * BOUNCE_CELLS;
-    dy += ((y - ripple.y) / distance) * lit * BOUNCE_CELLS;
-    glow = Math.max(glow, lit);
-  }
-  return glow === 0 ? STILL : { dx, dy, glow };
-}
-
 /** A picture's cells, sampled once at the print's own resolution. */
 export interface PictureCells {
   readonly columns: number;
@@ -224,10 +162,7 @@ export interface PictureCells {
   readonly rgba: Uint8ClampedArray;
 }
 
-/**
- * Reads `source` into one colour per cell, covering the grid the way the
- * still print does, so the moving print starts from the same picture.
- */
+/** Reads `source` into one colour per cell, covering the grid. */
 export function samplePicture(
   source: CanvasImageSource,
   size: { readonly width: number; readonly height: number },
@@ -277,34 +212,28 @@ export function parseColor(value: string): readonly [number, number, number] | u
   return [channel(0), channel(2), channel(4)];
 }
 
-export interface MovingPrintSource {
-  readonly picture?: {
-    readonly source: CanvasImageSource;
-    readonly size: { readonly width: number; readonly height: number };
-  };
-  /**
-   * A built-in scene to draw in two tones. With a picture and no scene, the
-   * picture is printed in its own colours; with `twoTone` set it is printed in
-   * the theme's ink and accent instead.
-   */
-  readonly scene?: SceneKind;
-  readonly twoTone?: boolean;
-  readonly seed?: number;
-}
+/** What the pixel ground prints: a built-in scene, or a photo. */
+export type PixelPrintSource =
+  | { readonly scene: SceneKind; readonly seed?: number }
+  | {
+      readonly picture: {
+        readonly source: CanvasImageSource;
+        readonly size: { readonly width: number; readonly height: number };
+      };
+    };
 
 /**
- * Draws the print into `canvas` and, when `animated`, keeps it answering
- * clicks (and, for a scene, drifting) until the returned stop is called.
- * Setup waits for idle time, drawing stops while the document is hidden, the
- * canvas is off screen or nobody uses the window, and the canvas is marked
- * `data-ready` after its first frame so the stylesheet can fade it in.
+ * Draws the print into `canvas` and, when `animated`, keeps a scene drifting
+ * until the returned stop is called. Setup waits for idle time, drawing stops
+ * while the document is hidden, the canvas is off screen or nobody uses the
+ * window, and the canvas is marked `data-ready` after its first frame so the
+ * stylesheet can fade it in.
  */
-export function runMovingPrint(
+export function runPixelPrint(
   canvas: HTMLCanvasElement,
-  source: MovingPrintSource,
+  source: PixelPrintSource,
   effect: ResolvedAppBackground["effect"],
   animated: boolean,
-  ripplesWithin?: string,
 ): () => void {
   const context = canvas.getContext("2d");
   if (context === null) return () => undefined;
@@ -314,21 +243,19 @@ export function runMovingPrint(
   const cell = Math.max(2, effect.cell);
   const levels = Math.max(2, effect.levels);
   const dithered = effect.kind !== "pixelate";
-  const clock = animated ? groundClock(() => scheduleNext()) : undefined;
+  // A photo has nothing to move.
+  const drifts = animated && "scene" in source;
+  const clock = drifts ? groundClock(() => scheduleNext()) : undefined;
   let columns = 0;
   let rows = 0;
   let canvasWidth = 0;
   let canvasHeight = 0;
   let pixels: ImageData | undefined;
-  let picture: PictureCells | undefined;
-  let twoTone: TwoTonePicture | undefined;
+  let picture: TwoTonePicture | undefined;
   let scene: ReturnType<typeof createScene> | undefined;
   let shares = new Float32Array(0);
   let sceneRows = 0;
   let lead = 0;
-  let ripples: ReadonlyArray<Ripple> = [];
-  let waves: CellWave[] = [];
-  let blockColumns = 1;
   let frame: number | undefined;
   let nextFrame: ReturnType<typeof setTimeout> | undefined;
   let idle: number | undefined;
@@ -341,7 +268,7 @@ export function runMovingPrint(
   let page: { readonly ink: number; readonly accent: number } = DARK_PAGE;
   const sample: SceneSample = { ink: 0, glow: 0 };
   const toned: Toned = { accent: false, alpha: 0 };
-  const ridges = source.scene === "ridges";
+  const ridges = "scene" in source && source.scene === "ridges";
   const stage = stageOver(canvas);
 
   // The ink and accent only move when the theme rewrites the root element,
@@ -401,15 +328,12 @@ export function runMovingPrint(
     rows = nextRows;
     grid.width = columns;
     grid.height = rows;
-    const stride = Math.max(1, Math.round(4 / cell));
-    blockColumns = Math.ceil(columns / stride);
-    waves = Array.from({ length: blockColumns * Math.ceil(rows / stride) }, () => STILL);
     pixels = gridContext.createImageData(columns, rows);
-    picture =
-      source.picture === undefined
+    const sampled =
+      "scene" in source
         ? undefined
         : samplePicture(source.picture.source, source.picture.size, columns, rows);
-    twoTone = picture !== undefined && source.twoTone === true ? toTwoTone(picture) : undefined;
+    picture = sampled === undefined ? undefined : toTwoTone(sampled);
     // A start screen that scrolls makes the canvas as tall as its content,
     // whose middle is out of sight. A scene is composed for what the window
     // shows, and the heading and the composer sit within that, so the scene
@@ -417,111 +341,70 @@ export function runMovingPrint(
     const visibleHeight = Math.min(rows * cell, innerHeight || rows * cell);
     sceneRows = Math.max(1, Math.min(rows, Math.ceil(visibleHeight / cell)));
     scene =
-      source.scene === undefined
-        ? undefined
-        : createScene(source.scene, columns, sceneRows, source.seed, lead, hasHeadingOver(canvas));
-    // A scene is calmed behind the start screen's content column, across its
-    // full height; a colour picture keeps every cell.
+      "scene" in source
+        ? createScene(source.scene, columns, sceneRows, source.seed, lead, hasHeadingOver(canvas))
+        : undefined;
+    // It is calmed behind the start screen's content column, across its full
+    // height, and behind the sidebar.
     shares = new Float32Array(columns);
     const floor = columnFloor(isDarkPage(ink));
-    const calmed = scene !== undefined || twoTone !== undefined;
     for (let column = 0; column < columns; column += 1) {
       const x = (column + 0.5) * cell;
-      const content = calmed ? columnShare(x, contentColumn, floor) : 1;
-      const sidebar = calmed ? columnShare(x, sidebarColumn, CALM_FLOOR) : 1;
-      shares[column] = Math.min(content, sidebar);
+      shares[column] = Math.min(
+        columnShare(x, contentColumn, floor),
+        columnShare(x, sidebarColumn, CALM_FLOOR),
+      );
     }
   };
 
   const draw = (now: number) => {
     if (pixels === undefined) return;
-    // A still print holds the scene's first frame, as the character field
-    // does. Timed from the call, it held whichever frame was due when idle
+    // A still print holds the scene's first frame. Timed from the call, it
+    // held whichever frame was due when idle
     // time came, so the same still ground drew a little differently on each
     // load (up to 22 of 255 per channel between two runs of the visual check).
     const t = clock === undefined ? 0 : clock.moved(now) / 1000;
-    ripples = ripples.filter((ripple) => t - ripple.start <= WAVE_SECONDS);
     scene?.frame(t);
     const out = pixels.data;
-    // The wave is smooth across a few pixels, so small cells share one
-    // reading per block: at 2px cells a full-window wave measured about 40ms
-    // a frame computed per cell, and about a quarter of that per 2×2 block.
-    const stride = Math.max(1, Math.round(4 / cell));
     const darkPage = isDarkPage(ink);
-    let wave = STILL;
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
-        if (ripples.length === 0) wave = STILL;
-        else if (row % stride === 0 && column % stride === 0) {
-          wave = cellWave(ripples, (column + 0.5) * cell, (row + 0.5) * cell, t);
-          waves[(row / stride) * blockColumns + column / stride] = wave;
-        } else {
-          wave =
-            waves[Math.floor(row / stride) * blockColumns + Math.floor(column / stride)] ?? STILL;
+        sample.ink = 0;
+        sample.glow = 0;
+        if (scene !== undefined) {
+          if (row < sceneRows) scene.read(column, row, sample);
+        } else if (picture !== undefined) {
+          const index =
+            Math.min(picture.rows - 1, row) * picture.columns +
+            Math.min(picture.columns - 1, column);
+          const brightness = picture.light[index] ?? 0;
+          // On a pale page the ink is dark, so the dark parts of the picture
+          // take the ink and its bright, warm parts keep the glow.
+          // A steeper curve leaves mid-tones empty, so a photo reads as its
+          // shapes and not as a grey blanket; the pale page takes less ink.
+          sample.ink = (darkPage ? brightness : 1 - brightness) ** 1.6 * (darkPage ? 0.8 : 0.45);
+          sample.glow = picture.glow[index] ?? 0;
         }
+        // Limit the printed crests under the controls. Dimming before
+        // dithering still lets individual cells reach full ink at two shades.
+        const calm = shares[column] ?? 1;
+        const density = ridges ? 1 : calm;
+        toneCell(
+          sample.ink * density,
+          sample.glow * density,
+          levels,
+          dithered,
+          column,
+          row,
+          page,
+          toned,
+        );
+        const color = toned.accent ? accent : ink;
         const at = (row * columns + column) * 4;
-        if (scene !== undefined || twoTone !== undefined) {
-          const sourceColumn = Math.min(columns - 1, Math.max(0, Math.round(column - wave.dx)));
-          const sourceRow = Math.min(rows - 1, Math.max(0, Math.round(row - wave.dy)));
-          const calm = shares[column] ?? 1;
-          if (scene !== undefined) {
-            if (sourceRow < sceneRows) scene.read(sourceColumn, sourceRow, sample);
-            else {
-              sample.ink = 0;
-              sample.glow = 0;
-            }
-          } else if (twoTone !== undefined) {
-            const index =
-              Math.min(twoTone.rows - 1, sourceRow) * twoTone.columns +
-              Math.min(twoTone.columns - 1, sourceColumn);
-            const brightness = twoTone.light[index] ?? 0;
-            // On a pale page the ink is dark, so the dark parts of the picture
-            // take the ink and its bright, warm parts keep the glow.
-            // A steeper curve leaves mid-tones empty, so a photo reads as its
-            // shapes and not as a grey blanket; the pale page takes less ink.
-            sample.ink = (darkPage ? brightness : 1 - brightness) ** 1.6 * (darkPage ? 0.8 : 0.45);
-            sample.glow = twoTone.glow[index] ?? 0;
-          }
-          // Limit the printed crests under the controls. Dimming before
-          // dithering still lets individual cells reach full ink at two shades.
-          const density = ridges ? 1 : calm;
-          toneCell(
-            sample.ink * density,
-            Math.max(sample.glow * density, wave.glow * GLOW),
-            levels,
-            dithered,
-            column,
-            row,
-            page,
-            toned,
-          );
-          const color = toned.accent ? accent : ink;
-          out[at] = color[0];
-          out[at + 1] = color[1];
-          out[at + 2] = color[2];
-          out[at + 3] = Math.round(255 * toned.alpha * (ridges ? calm : 1));
-          continue;
-        }
-        const sourceColumn = Math.min(
-          (picture?.columns ?? 1) - 1,
-          Math.max(0, Math.round(column - wave.dx)),
-        );
-        const sourceRow = Math.min(
-          (picture?.rows ?? 1) - 1,
-          Math.max(0, Math.round(row - wave.dy)),
-        );
-        const glow =
-          wave.glow === 0 ? 0 : printLevel(wave.glow * GLOW * 0.6, levels, true, column, row);
-        const from = (sourceRow * (picture?.columns ?? 1) + sourceColumn) * 4;
-        for (let channel = 0; channel < 3; channel += 1) {
-          const value = (picture?.rgba[from + channel] ?? 0) / 255;
-          // Pixelate keeps a picture's colours, as the still print does;
-          // only dither steps them down.
-          const printed = dithered ? printLevel(value, levels, true, column, row) : value;
-          const toward = (accent[channel] ?? 0) / 255;
-          out[at + channel] = Math.round(255 * (printed + (toward - printed) * glow));
-        }
-        out[at + 3] = 255;
+        out[at] = color[0];
+        out[at + 1] = color[1];
+        out[at + 2] = color[2];
+        out[at + 3] = Math.round(255 * toned.alpha * (ridges ? calm : 1));
       }
     }
     gridContext.putImageData(pixels, 0, 0);
@@ -537,9 +420,9 @@ export function runMovingPrint(
     nextFrame = undefined;
   };
 
-  // A timer waits out each frame interval and one animation frame draws, for
-  // the reason given on the character field's tick: asking for a frame at
-  // every vsync kept the compositor busy even when most of them drew nothing.
+  // A timer waits out each frame interval and one animation frame draws: asking
+  // for a frame at every vsync kept the compositor busy even when most of them
+  // drew nothing.
   const tick = (now: number) => {
     frame = undefined;
     if (document.hidden || !onScreen || stopped || clock?.resting() === true) return;
@@ -547,46 +430,22 @@ export function runMovingPrint(
     draw(now);
     scheduleNext();
   };
-  const schedule = (intervalMs: number) => {
-    if (frame !== undefined || stopped) return;
+  const scheduleNext = () => {
+    if (!begun || stopped || document.hidden || !onScreen || clock?.resting() !== false) return;
+    if (frame !== undefined) return;
     if (nextFrame !== undefined) clearTimeout(nextFrame);
     nextFrame = setTimeout(
       () => {
         nextFrame = undefined;
         frame = requestAnimationFrame(tick);
       },
-      Math.max(0, lastDrawn + intervalMs - performance.now()),
+      Math.max(0, lastDrawn + FRAME_MS - performance.now()),
     );
-  };
-  // A scene keeps drifting and a wave runs at twice its pace; a picture has
-  // nothing to move between waves, so it rests until the next click.
-  const scheduleNext = () => {
-    if (!begun || document.hidden || !onScreen || clock?.resting() !== false) return;
-    const waving = ripples.length > 0;
-    if (!waving && picture !== undefined) return;
-    schedule(waving ? WAVE_FRAME_MS : IDLE_FRAME_MS);
   };
   // A hidden window ends the loop above; it starts again on return.
   const visibility = () => {
     if (!document.hidden) scheduleNext();
     else halt();
-  };
-
-  // Clicks are read on the window, like the character field's, and kept only
-  // when they land over the print.
-  const wave = (event: PointerEvent) => {
-    if (!begun || !acceptsRipple(event.target, ripplesWithin)) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
-    const ripple = createRipple(x, y, (clock?.moved() ?? 0) / 1000);
-    // A heart is the character field's joke; the print keeps to rings.
-    ripples = [...ripples, { ...ripple, heart: false }];
-    // A click may land mid-way through an idle wait or while a picture
-    // rests; the wave's first frame is due at its own, faster, cadence.
-    halt();
-    scheduleNext();
   };
 
   // Setup waits for idle time, so the first paint of the page is not delayed.
@@ -598,15 +457,12 @@ export function runMovingPrint(
     lastDrawn = performance.now();
     draw(lastDrawn);
     canvas.dataset["ready"] = "true";
-    if (animated) scheduleNext();
+    scheduleNext();
   };
   const hasIdle = typeof window.requestIdleCallback === "function";
   if (hasIdle) idle = window.requestIdleCallback(begin, { timeout: 600 });
   else idle = window.setTimeout(begin, 1);
-  if (animated) {
-    window.addEventListener("pointerdown", wave, { passive: true });
-    document.addEventListener("visibilitychange", visibility);
-  }
+  document.addEventListener("visibilitychange", visibility);
   let refitTimer: ReturnType<typeof setTimeout> | undefined;
   const refit = () => {
     if (!begun || stopped) return;
@@ -663,7 +519,6 @@ export function runMovingPrint(
       else window.clearTimeout(idle);
     }
     clock?.stop();
-    window.removeEventListener("pointerdown", wave);
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     screenObserver?.disconnect();

@@ -67,8 +67,6 @@ export interface ShellFrameProps {
    */
   readonly backdrop?: ReactNode;
   readonly backdropCoversSidebar?: boolean;
-  /** What `backdrop` draws, for the ink of the pages over it. */
-  readonly backdropKind?: string;
   /**
    * The theme's ground for the start screens: one layer in the frame, shown
    * only while a start screen is open, running under the sidebar too.
@@ -361,11 +359,6 @@ export function ShellFrame(props: ShellFrameProps) {
                   ? " shell--app-backdrop-sidebar"
                   : ""
               }`
-        }
-        data-backdrop-kind={
-          props.standaloneSurface === undefined && props.backdrop !== undefined
-            ? props.backdropKind
-            : undefined
         }
         data-dock-tile-columns={
           props.standaloneSurface === undefined && props.dockTileColumns === 2 ? "2" : undefined

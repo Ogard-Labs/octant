@@ -576,7 +576,7 @@ What a thread shows is in [Thread view](docs/design/thread-view.md).
 - **New thread** is the question, the box under it, and the line of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
 - **Home** is flat: headings over rows that thin lines divide (maintainer decision, 2026-12-23). A section with nothing in it takes no space, and no number is drawn at zero.
 - **The ground** stands behind the start screens by default, and behind every page where the person chose that. A quiet Home shows it too, clear of its words (maintainer decision, 2026-12-23). Its kinds and their controls are in [Application ground](docs/design/application-ground.md).
-- **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer but for the wave a moving print sends from a click on empty space, stops while it is out of sight, and waits for idle time. Text never sits on it bare. Reduced motion holds a still frame, and increased contrast turns it off.
+- **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer and answers no click, stops while it is out of sight, and waits for idle time. Text never sits on it bare. Reduced motion holds a still frame, and increased contrast turns it off.
 
 ### Guided tour
 

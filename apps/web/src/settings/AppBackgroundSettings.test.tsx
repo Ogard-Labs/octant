@@ -11,7 +11,7 @@ import {
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
-import { DEFAULT_CHARACTER_SET, resolveAppBackground } from "@octant/domain/theme-policy";
+import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { AppBackgroundSettings, type BackgroundImageLibrary } from "./AppBackgroundSettings";
 
 afterEach(cleanup);
@@ -81,11 +81,11 @@ describe("AppBackgroundSettings", () => {
         onChange={vi.fn()}
       />,
     );
-    const drawn = ["None", "Pictures", "Your photo", "Pixels", "ASCII", "Flowing"].map((name) =>
+    const drawn = ["None", "Pictures", "Your photo", "Pixels", "Flowing"].map((name) =>
       source(name).querySelector(".app-backdrop")?.getAttribute("data-octant-app-backdrop"),
     );
     // Your photo has none to draw until one is chosen.
-    expect(drawn).toEqual([undefined, "builtin", undefined, "pixels", "characters", "flowing"]);
+    expect(drawn).toEqual([undefined, "builtin", undefined, "pixels", "flowing"]);
     for (const backdrop of source("Pixels").querySelectorAll(".app-backdrop > *")) {
       expect(backdrop).toHaveAttribute("data-animated", "false");
     }
@@ -276,22 +276,6 @@ describe("AppBackgroundSettings", () => {
     );
   });
 
-  it("saves the ASCII field as the ground in one choice, keeping every dial", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <AppBackgroundSettings
-        background={DEFAULT_APP_BACKGROUND}
-        library={library()}
-        onChange={onChange}
-      />,
-    );
-
-    await user.click(source("ASCII"));
-
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, ...leftPixels, kind: "characters" });
-  });
-
   it("saves flowing color as the ground in one choice, then stills the field", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -459,7 +443,7 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ photoOpacity: 75 }));
   });
 
-  it("prints a picture as it is, pixelated, or dithered, offers motion only once printed, and never dots", async () => {
+  it("prints a picture as it is, pixelated, or dithered, and offers a still picture no motion", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const walnut = {
@@ -485,16 +469,7 @@ describe("AppBackgroundSettings", () => {
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
-    // A print stays still until a person asks it to wave.
-    const motion = screen.getByRole("group", { name: "Background motion" });
-    expect(within(motion).getByRole("button", { name: "Still" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(motion).getByRole("button", { name: "Wave" }));
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ effect: "pixelate", motion: "wave" }),
-    );
+    expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
 
     rerender(
       <AppBackgroundSettings
@@ -509,23 +484,6 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ effect: "dither", effectTones: 5 }),
     );
-
-    // ASCII starts at a readable character size, leaves the pixels' own size
-    // alone, and offers no tones or Motion.
-    await user.click(screen.getByRole("button", { name: "ASCII" }));
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ effect: "ascii", effectCell: 3 }),
-    );
-    rerender(
-      <AppBackgroundSettings
-        background={{ ...walnut, effect: "ascii" }}
-        library={library()}
-        onChange={onChange}
-      />,
-    );
-    expect(screen.getByRole("slider", { name: "Character size" })).toHaveValue("14");
-    expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
   });
 
   it("reads a photo saved before the effect choice as dithered", () => {
@@ -842,156 +800,30 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("radio", { name: "sunrise.png" })).toBeInTheDocument();
   });
 
-  describe("character field customization", () => {
-    const characters = { ...DEFAULT_APP_BACKGROUND, kind: "characters" as const };
+  it("shows a ground saved as the field of characters as the pixel ground it is drawn as, and saves that", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <AppBackgroundSettings
+        background={decodeAppBackground({ kind: "characters", scope: "everywhere" })}
+        library={library()}
+        onChange={onChange}
+      />,
+    );
+    expect(source("Pixels")).toBeChecked();
+    await openAdjust(user);
+    expect(screen.getByRole("radio", { name: "Ridges" })).toBeChecked();
+    expect(screen.queryByRole("textbox", { name: "Characters" })).toBeNull();
 
-    it("offers its characters only while the character field is the ground", async () => {
-      const user = userEvent.setup();
-      const { rerender } = render(
-        <AppBackgroundSettings
-          background={{ ...DEFAULT_APP_BACKGROUND, kind: "none" }}
-          onChange={vi.fn()}
-        />,
-      );
-      expect(screen.queryByText("Adjust")).toBeNull();
-      rerender(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      await openAdjust(user);
-      expect(screen.getByRole("textbox", { name: "Characters" })).toBeInTheDocument();
-    });
-
-    it("updates the ground as a person types their own characters", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.clear(field);
-      await user.type(field, "01");
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "characters", characterSet: "01" }),
-      );
-    });
-
-    it("keeps the last good set and says why when an emoji is typed", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(
-        <AppBackgroundSettings
-          background={{ ...characters, characterSet: "01" }}
-          onChange={onChange}
-        />,
-      );
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.type(field, "😀");
-      expect(onChange).not.toHaveBeenCalled();
-      expect(screen.getByText(/Emoji and spaces are left out/)).toBeInTheDocument();
-    });
-
-    it("moves density and speed on the ground", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openAdjust(user);
-      fireEvent.change(screen.getByRole("slider", { name: "Density" }), {
-        target: { value: "80" },
-      });
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterDensity: 80 }));
-      fireEvent.change(screen.getByRole("slider", { name: "Speed" }), { target: { value: "0" } });
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterSpeed: 0 }));
-    });
-
-    it("resets the characters, density and speed to the default field", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(
-        <AppBackgroundSettings
-          background={{
-            ...characters,
-            characterSet: "01",
-            characterDensity: 80,
-            characterSpeed: 10,
-            characterPattern: "rings",
-          }}
-          onChange={onChange}
-        />,
-      );
-      await openAdjust(user);
-      await user.click(screen.getByRole("button", { name: "Reset" }));
-      const next = onChange.mock.calls.at(-1)?.[0];
-      expect(next).toMatchObject({ kind: "characters" });
-      expect(next).not.toHaveProperty("characterSet");
-      expect(next).not.toHaveProperty("characterDensity");
-      expect(next).not.toHaveProperty("characterSpeed");
-      expect(next).not.toHaveProperty("characterPattern");
-    });
-
-    it("saves the chosen pattern once on pick, and shows all in turn when none is stored", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      const onPreview = vi.fn();
-      render(
-        <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
-      );
-      await openAdjust(user);
-      const pattern = screen.getByRole("combobox", { name: "Character pattern" });
-      expect(pattern).toHaveTextContent("All in turn");
-      await user.click(pattern);
-      expect(await screen.findAllByRole("option")).toHaveLength(4);
-      await user.click(screen.getByRole("option", { name: "Rings" }));
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "characters", characterPattern: "rings" }),
-      );
-    });
-
-    it("keeps a saved character set alongside the built-in starters", async () => {
-      const user = userEvent.setup();
-      const copy = { ...characters, characterSet: "AB", characterDensity: 60 };
-      render(<AppBackgroundSettings background={copy} onChange={vi.fn()} />);
-      await openAdjust(user);
-      await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
-      await screen.findByRole("option", { name: "Binary" });
-      expect(screen.queryByText("From plugins")).toBeNull();
-      expect(screen.getByRole("textbox", { name: "Characters" })).toHaveValue("AB");
-    });
-
-    it("previews slider and typing changes and saves once when the person lets go", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      const onPreview = vi.fn();
-      render(
-        <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
-      );
-      await openAdjust(user);
-      const density = screen.getByRole("slider", { name: "Density" });
-      fireEvent.change(density, { target: { value: "60" } });
-      fireEvent.change(density, { target: { value: "70" } });
-      expect(onPreview).toHaveBeenCalledTimes(2);
-      expect(onChange).not.toHaveBeenCalled();
-      fireEvent.pointerUp(density);
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterDensity: 70 }));
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.clear(field);
-      await user.type(field, "01");
-      expect(onChange).toHaveBeenCalledTimes(1);
-      await user.keyboard("{Enter}");
-      expect(onChange).toHaveBeenCalledTimes(2);
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterSet: "01" }));
-    });
-
-    it("clears the typed text and the note when Reset is pressed", async () => {
-      const user = userEvent.setup();
-      render(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.type(field, "😀");
-      expect(screen.getByText(/Emoji and spaces are left out/)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Reset" }));
-      expect(screen.queryByText(/Emoji and spaces are left out/)).toBeNull();
-      expect(field).toHaveValue(DEFAULT_CHARACTER_SET);
-    });
+    await user.click(screen.getByRole("button", { name: "Still" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "pixels",
+        scene: "ridges",
+        scope: "everywhere",
+        motion: "still",
+      }),
+    );
   });
 
   describe("bringing back the ground a person left", () => {
@@ -1065,9 +897,8 @@ describe("AppBackgroundSettings", () => {
     };
     /** A setting to change on each ground, unlike the photos' own. */
     const trying = {
-      Pictures: ["Background effect", "ASCII"],
+      Pictures: ["Background effect", "Pixelate"],
       Pixels: ["Background effect", "Dither"],
-      ASCII: ["Background motion", "Still"],
       Flowing: ["Background motion", "Still"],
     } as const;
     const others = Object.keys(trying) as ReadonlyArray<keyof typeof trying>;
@@ -1085,17 +916,6 @@ describe("AppBackgroundSettings", () => {
           motion: "wave",
           scope: "everywhere",
           coversSidebar: true,
-        },
-      ],
-      [
-        "ASCII",
-        {
-          kind: "characters",
-          characterSet: "01",
-          characterDensity: 80,
-          characterSpeed: 10,
-          characterPattern: "rings",
-          scope: "everywhere",
         },
       ],
       ["Pictures", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
@@ -1197,7 +1017,7 @@ describe("AppBackgroundSettings", () => {
       ["a fresh install", DEFAULT_APP_BACKGROUND],
       ["an old photo", oldPhoto],
       [
-        "a picture printed as ASCII",
+        "a picture once printed as ASCII",
         { kind: "builtin", presetId: "lofoten-night", effect: "ascii" },
       ],
       ["a photo None put aside", { kind: "none", previous: oldPhoto }],
@@ -1214,7 +1034,7 @@ describe("AppBackgroundSettings", () => {
           picture: layer?.style.getPropertyValue("--app-backdrop-image"),
         };
       };
-      for (const name of ["Pictures", "Your photo", "Pixels", "ASCII", "Flowing"]) {
+      for (const name of ["Pictures", "Your photo", "Pixels", "Flowing"]) {
         const view = openBackground(ground);
         const before = drawing(name);
         if (before.ground !== undefined && source(name).getAttribute("aria-checked") !== "true") {
@@ -1262,19 +1082,6 @@ describe("AppBackgroundSettings", () => {
       expect(tile.querySelector(".app-backdrop")).toHaveAttribute("data-scene", "picture");
     });
 
-    it("shows Dither on the pixel ground when the picture before it was printed as ASCII", async () => {
-      const view = openBackground({ kind: "builtin", presetId: "lofoten-night", effect: "ascii" });
-
-      await view.bring("Pixels");
-      await openAdjust(view.user);
-
-      const effect = within(screen.getByRole("group", { name: "Background effect" }));
-      expect(effect.getByRole("button", { name: "Dither" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-    });
-
     it.each([
       [
         "a picture",
@@ -1282,10 +1089,10 @@ describe("AppBackgroundSettings", () => {
       ],
       ["an old photo", oldPhoto],
     ])(
-      "brings the print of %s back once ASCII or no effect has been tried on it",
+      "brings the print of %s back once another or no effect has been tried on it",
       async (_, ground) => {
         const view = openBackground(ground);
-        for (const tried of ["ASCII", "Off"]) {
+        for (const tried of ["Pixelate", "Off"]) {
           await view.tune("Background effect", tried);
           expect(drawn(view.saved.at(-1))).not.toEqual(drawn(ground));
           await view.tune("Background effect", "Dither");
@@ -1293,22 +1100,6 @@ describe("AppBackgroundSettings", () => {
         }
       },
     );
-
-    it("draws the pixel ground at the pixel size when the picture before it was printed as ASCII", async () => {
-      const picture = {
-        kind: "builtin",
-        presetId: "lofoten-night",
-        effect: "dither",
-        effectCell: 4,
-      };
-      const view = openBackground(picture);
-      await view.tune("Background effect", "ASCII");
-
-      await view.bring("Pixels");
-
-      expect(drawn(view.saved.at(-1)).effect).toEqual({ kind: "dither", cell: 4, levels: 4 });
-      expect(screen.getByRole("slider", { name: "Pixel size" })).toHaveValue("4");
-    });
 
     it("shows the outline on a tile whose photo can no longer be read", async () => {
       openBackground(oldPhoto, { fetch: vi.fn(async () => Promise.reject(new Error("gone"))) });

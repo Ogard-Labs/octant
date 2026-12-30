@@ -12,12 +12,13 @@ The maintainer's wishes about how the grounds look.
 - Text over a ground has one even veil from edge to edge, with no plate behind the reading column (2026-12-07).
 - A tool's pane and the Environment card never stand on the ground (2026-11-16).
 - The words of a start screen read over any ground, also with a ground behind everything (2026-11-29).
+- No ground is made of letters, and nothing on a ground answers a click (2026-12-31).
 
 ## The ground
 
 The screen sits on the application ground, set as two plain choices: what it is, and where it shows.
 
-**What it is.** One of the first-party pictures, a person's photo, the pixel ground, a field of pulsing characters (the ASCII field), a flowing color field, or the plain page. A fresh install starts on the pixel ground's Ridges, behind the start screens only. A saved choice always wins: only a fresh install and Reset take that default. A settings row written before the ground existed replays as the plain page it showed, and a ground saved with the retired dot pattern resolves to the plain page.
+**What it is.** One of the first-party pictures, a person's photo, the pixel ground, a flowing color field, or the plain page. A fresh install starts on the pixel ground's Ridges, behind the start screens only. A saved choice always wins: only a fresh install and Reset take that default. A settings row written before the ground existed replays as the plain page it showed, and a ground saved with the retired dot pattern resolves to the plain page. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
 
 **Where it shows.** Behind the start screens, or behind every page. It is one choice for all grounds.
 
@@ -29,11 +30,9 @@ The screen sits on the application ground, set as two plain choices: what it is,
 
 The pictures are the first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, and eight photographs (Landscape, Forest and Wood). Each carries a light and a dark print, so the ground follows the window's scheme. The stylesheet swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative.
 
-**Effect.** A picture is shown as it is, pixelated, dithered, or in ASCII, at a chosen pixel size and colour count. An animated picture is printed from its still frame.
+**Effect.** A picture is shown as it is, pixelated or dithered, at a chosen pixel size and colour count. An animated picture is printed from its still frame. A picture saved with the retired print in characters is dithered.
 
-An ASCII print has one character per cell, picked from the ramp ` .:-=+*#%@` by the cell's luminance and drawn as a 5×5 bitmap glyph in the cell's sampled colour, over that colour made fainter so titles laid over it stay readable. The glyph table is one pure table in `@octant/domain`, which the desktop's canvas and the phone's shader both read, because a GL shader has no font and a system font would differ between the two. An ASCII cell is never smaller than 10 pixels, below which a glyph cannot be told, and choosing ASCII at a smaller saved size starts it at 14. On the desktop the saved size and colour count stay as they are, so Pixelate and Dither come back as they were once ASCII or Off has been tried. ASCII has no Colors dial and no Motion: a wave through characters flickers.
-
-**Motion.** A printed picture is still unless a person sets its Motion to Wave. Then a click on a start screen's empty space (never one on a control or anywhere in the composer's box) pushes a ring outward through its cells, lit toward the accent. Between clicks the print rests and draws nothing.
+A printed picture is still, so it has no Motion to set.
 
 Increased contrast turns every print off.
 
@@ -54,35 +53,17 @@ The pixel ground is a drawn field of square cells, printed by an ordered dither 
 
 A ground saved before scenes existed has none and draws Drift, the nearest to the field it drew. A Picture scene without a photo draws Drift too. The effect (Pixelate or Dither), cell size, shade count and scope are set as for any print: a fresh install has eight shades, and a person who first picks it gets four unless they have set another count.
 
-Motion is slow. Reduced motion, or Motion Still, holds its first frame, the same one on every load. A click on a start screen sends the same accent-lit ring through it as through a printed picture.
+Motion is slow. Reduced motion, or Motion Still, holds its first frame, the same one on every load. Your picture does not move.
 
 ### Flowing
 
-Flowing is a drawn ground of large, soft, edgeless colour that drifts like ink in water, and only when a person picks it. Its four stops are taken from the theme's accent in OKLCH, so a change of accent recolours the field. Dark mode is predominantly dark with one luminous corner, never a pastel wash. Light mode inverts that ramp into a pale wash whose every stop still clears WCAG AA against primary text. A static grain and a quiet vignette sit on top so the wash does not band. It answers no clicks. Motion Still holds it on one frame; Wave lets the colour keep drifting. Reduced motion holds it still.
-
-### ASCII
-
-The ASCII field (Pulsing characters) is a canvas of small monospace letters and digits in the theme's primary ink, at most 15% opaque, that shows only inside slowly drifting patches and leaves the rest empty. Three patterns (blotches, long horizontal currents, rings) take turns and cross-fade.
-
-A person can set what the field draws, in Settings › Appearance › **Adjust** while **ASCII** is the ground:
-
-- **Pattern:** all in turn, or blotches, currents or rings held alone, with no cross-fade. Saved on pick.
-- **Characters:** one to 64, one code point per cell. Whitespace and repeats are dropped. Controls, bidi and format characters, combining marks and emoji are refused, and a refused text keeps the last good set.
-- **Density:** it moves both patch edges by 0.004 per point from the default 50, so 100 shows more and 0 less.
-- **Speed:** the patches' drift and the glyph swap share scale by speed ÷ 50; 0 holds one frame, as Motion Still does.
-
-Edits preview in the running ground at once and are saved when the person lets go of a slider or leaves the field. A row without these values draws the default field. A still sample beside the editable characters puts foreground text over the current valid set on an opaque surface; increased contrast hides the pattern there, just as it does on the page.
-
-Readability holds for any set and density: the average ink is no heavier than the default field at the default density, and the peak ink is never above 15%. The field measures each glyph's mean alpha in one 7 × 13 cell and scales the peak by min(1, coverage of the default letters and digits ÷ coverage of the chosen set), and by min(1, the default field's mean patch strength ÷ the mean for the chosen pattern and density), so a block character or a dense field draws fainter; a set that inks less is not boosted.
-
-A click on empty ground (not on a control, a menu or a dialog, and not the end of a drag or of a text selection) sends an uneven ring of glyphs out across the field in the theme's accent, trailed by a fainter echo; about one click in six draws a heart instead. The ring fades within two seconds. Under the whole shell the field answers only a click on a start screen, never one in a thread or a list. Reduced motion, or Motion Still, holds the field on one still frame and takes no rings.
+Flowing is a drawn ground of large, soft, edgeless colour that drifts like ink in water, and only when a person picks it. Its four stops are taken from the theme's accent in OKLCH, so a change of accent recolours the field. Dark mode is predominantly dark with one luminous corner, never a pastel wash. Light mode inverts that ramp into a pale wash whose every stop still clears WCAG AA against primary text. A static grain and a quiet vignette sit on top so the wash does not band. Motion Still holds it on one frame; Wave lets the colour keep drifting. Reduced motion holds it still.
 
 ## What it may cost
 
 - A drawn ground stops while the document is hidden or the ground is off screen, sets up in idle time and fades in once it has drawn. A renderer loads only when its ground is used.
 - A moving ground also stands still while another window has the focus, and after a minute without a key, a click or a moved pointer. It goes on from where it stood, so nothing jumps.
-- The pixel ground and the ASCII field run at about fifteen frames a second. While a ring is alive the pixel ground runs at twenty-four and the field at about forty, for under two seconds.
-- The pixel ground's backing store is capped at twice the display ratio, and so is the ASCII field's, which is also capped at about five million pixels. The field's glyphs are painted once into a layer and a frame only rewrites one alpha value per cell, so the cost does not grow with the number of glyphs.
+- The pixel ground runs at about fifteen frames a second, and its backing store is capped at twice the display ratio.
 - Flowing is painted in one GPU pass at about half resolution and thirty frames a second, and falls back to a few blurred radial gradients that use the same stops when that path is unavailable.
 - Every ground sits behind the content with no pointer events and is hidden from assistive technology.
 
@@ -104,7 +85,7 @@ It keeps calm where words stand. A drawn field is dimmed behind the start screen
 
 ## Behind everything
 
-A person may instead put the ground behind every page, on the stage, and under the sidebar too when they ask for it. Each surface then brings its own calm (a thread's and a page's veil, a start screen's wash, the sidebar's colour), so a scene and the ASCII field are drawn at full strength all over: dimmed there as well, a scene seemed to be missing. In a Zen space the cards carry a fill of their own, so there too the ground is drawn whole, from edge to edge.
+A person may instead put the ground behind every page, on the stage, and under the sidebar too when they ask for it. Each surface then brings its own calm (a thread's and a page's veil, a start screen's wash, the sidebar's colour), so a scene is drawn at full strength all over: dimmed there as well, it seemed to be missing. In a Zen space the cards carry a fill of their own, so there too the ground is drawn whole, from edge to edge.
 
 The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-keep`), as a wash of its colour with the window opaque. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to the same share there ([Translucency](../../DESIGN.md#translucency)). While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
 
@@ -122,11 +103,10 @@ The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-
   | Ridges                         | 78%  | 70%   |
   | Your picture, printed as cells | 75%  | 40%   |
   | Flowing colour                 | 64%  | 40%   |
-  | ASCII field                    | 52%  | 45%   |
 
-**Quiet text over a ground.** A page's meta ink takes the secondary ink, and so do a transcript's times in an opaque window, except over the ASCII field, which is too faint to need it. The sidebar's does over a picture, and over a scene or Flowing colour shown behind everything, since times over Ridges fell under 4.5:1 otherwise.
+**Quiet text over a ground.** A page's meta ink takes the secondary ink, and so do a transcript's times in an opaque window. The sidebar's does over a picture, and over a scene or Flowing colour shown behind everything, since times over Ridges fell under 4.5:1 otherwise.
 
-**A start screen** (a welcome or a new thread) is the one exception and stays open on the ground, but only its stage: behind everything never shows less than behind start screens. Its reading column carries a soft wash of the page's colour that fades out before the edges, laid by its pane from the stage's top edge as a thread's veil is. The question, the note under it and the way to the tour carry a thin glow in the page's colour, in either material; it covers, blurs and recolours nothing else. The line under the composer's box (the computer, the worktree, who may do what) lies on a soft strip of the page's colour, whichever setting put the ground there, and takes the secondary ink, except over the ASCII field, because no glow carries a quiet ink over a bright picture. What a draft still needs before it can be sent (a provider, a model, a Project) stands under that line on a strip of its own.
+**A start screen** (a welcome or a new thread) is the one exception and stays open on the ground, but only its stage: behind everything never shows less than behind start screens. Its reading column carries a soft wash of the page's colour that fades out before the edges, laid by its pane from the stage's top edge as a thread's veil is. The question, the note under it and the way to the tour carry a thin glow in the page's colour, in either material; it covers, blurs and recolours nothing else. The line under the composer's box (the computer, the worktree, who may do what) lies on a soft strip of the page's colour, whichever setting put the ground there, and takes the secondary ink, because no glow carries a quiet ink over a bright picture. What a draft still needs before it can be sent (a provider, a model, a Project) stands under that line on a strip of its own.
 
 **The shell's own fill.** With the window opaque the shell lays one solid fill under the stage's column, and a veil over that fill would hide the ground whole. So with the ground behind everything the fill goes clear while every pane in the stage is a start screen, a thread or a Project's page, and while a destination page or Settings covers the panes, whatever they hold: each surface then lies on the ground under exactly one veil. The rule names the pane kinds the contract writes (`WorkspaceTab`), and `translucencyContract.test.ts` places every one of them, so a kind that is renamed or added cannot lose the ground unseen. Under Glass the shell lays no fill, and reduced transparency and increased contrast keep it. The veil is one rule in `surface.css` keyed on the pane kind and the destination layers, never a colour per screen; a page drawn over the panes clears their veil so the two never stack.
 
@@ -138,4 +118,4 @@ Increased contrast turns the ground off; reduced motion shows an animated pictur
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
 
-The phone shares the three Gradient pictures and the Pixelate, Dither and ASCII effects, beside backgrounds and effects of its own, under Appearance › Background ([Mobile maturity](mobile-maturity.md)).
+The phone shares the three Gradient pictures and the Pixelate and Dither effects, beside backgrounds and effects of its own, under Appearance › Background ([Mobile maturity](mobile-maturity.md)).

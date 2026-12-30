@@ -99,12 +99,9 @@ describe("mobile theme resolution", () => {
         const colors = colorsForScheme(scheme, style);
         expect(colors.send).toBe(colors.textStrong);
         expect(colors.proceedFill).toBe(colors.textStrong);
-        if (style === "colour") {
-          expect(colors.accent).toBe(colors.link);
-          expect(colors.accent).not.toBe(colors.textStrong);
-        } else {
-          expect(colors.accent).toBe(colors.textStrong);
-        }
+        // Octant's own accent is ink; colour is kept for what waits.
+        expect(colors.accent).toBe(colors.link);
+        expect(colors.accent).toBe(colors.textStrong);
         for (const ground of mobileSurfaces(colors)) {
           for (const ink of [
             colors.textStrong,
@@ -357,10 +354,14 @@ describe("mobile theme resolution", () => {
     for (const scheme of ["light", "dark"] as const) {
       const mono = colorsForScheme(scheme, "mono");
       const colour = colorsForScheme(scheme, "colour");
-      expect(mono.primary).not.toBe(colour.primary);
-      expect(mono.link).not.toBe(colour.link);
-      expect(mono.accent).not.toBe(colour.accent);
+      // Octant's own accent is ink already, so what waits is what turns neutral.
+      expect(mono.warning).not.toBe(colour.warning);
       expect(mono.paletteBlue).toBe(mono.textSecondary);
+      const preset = { presetId: "aurora" } as const;
+      const tinted = colorsForScheme(scheme, "colour", undefined, preset);
+      const neutral = colorsForScheme(scheme, "mono", undefined, preset);
+      expect(neutral.link).not.toBe(tinted.link);
+      expect(neutral.accent).not.toBe(tinted.accent);
       for (const fill of [
         mono.canvas,
         mono.sidebar,

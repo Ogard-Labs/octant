@@ -1,23 +1,11 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { DEFAULT_CHARACTER_LEVEL, DEFAULT_CHARACTER_SET } from "@octant/domain/theme-policy";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import type { AsciiFieldOptions, AsciiFieldStop } from "./appBackdropAscii";
 import type { DecodedPhoto } from "./appBackdropPhoto";
 import { readingVeil, type PictureTones } from "./readingVeil";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
 
-const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
-  characterSet: DEFAULT_CHARACTER_SET,
-  density: DEFAULT_CHARACTER_LEVEL,
-  speed: DEFAULT_CHARACTER_LEVEL,
-  pattern: "cycle",
-};
-
 export type BackgroundImageFetcher = (backgroundId: string) => Promise<Blob>;
-
-/** The new-thread start screens, the only place the shell's ground answers a click. */
-const START_SCREEN_SELECTOR = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
 
 /**
  * Where the ground is drawn: in the window frame, as one layer, for as long as
@@ -38,16 +26,9 @@ export interface AppBackdropProps {
 
 export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) {
   const photoCanvas = useRef<HTMLCanvasElement>(null);
-  const charactersCanvas = useRef<HTMLCanvasElement>(null);
   const pixelsCanvas = useRef<HTMLCanvasElement>(null);
   const flowingRoot = useRef<HTMLDivElement>(null);
   const flowingCanvas = useRef<HTMLCanvasElement>(null);
-  const wavesWithin =
-    placement === "shell"
-      ? START_SCREEN_SELECTOR
-      : placement === "welcome"
-        ? ".welcome-stage"
-        : undefined;
   const [photo, setPhoto] = useState<DecodedPhoto | null>(null);
   const active = resolved.kind !== "none";
   // The pixel ground's Picture scene reads its photo the same way a photo
@@ -106,26 +87,6 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     if (photo === null || canvas === null) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    // A print set to Wave is drawn cell by cell so a click can move it; a
-    // still print keeps the one-pass print below.
-    if (resolved.backgroundAnimated && resolved.effect.kind !== "none") {
-      void import("./appBackdropPrint")
-        .then(({ runMovingPrint }) => {
-          if (cancelled) return;
-          stop = runMovingPrint(
-            canvas,
-            { picture: { source: photo.source, size: photo.size } },
-            resolved.effect,
-            true,
-            wavesWithin,
-          );
-        })
-        .catch(() => undefined);
-      return () => {
-        cancelled = true;
-        stop?.();
-      };
-    }
     void import("./appBackdropPhoto")
       .then(({ drawPrinted, watchDisplayPixelRatio }) => {
         if (cancelled) return;
@@ -158,14 +119,7 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
       cancelled = true;
       stop?.();
     };
-  }, [
-    photo,
-    resolved.backgroundAnimated,
-    resolved.effect.kind,
-    resolved.effect.cell,
-    resolved.effect.levels,
-    wavesWithin,
-  ]);
+  }, [photo, resolved.effect.kind, resolved.effect.cell, resolved.effect.levels]);
 
   // Behind everything the ground says how thick a veil it is read under. Threads
   // and pages are not inside the ground, so the document carries the answer to
@@ -195,52 +149,6 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     };
   }, [veiled, veil]);
 
-  const characters = resolved.kind === "characters";
-  // The field reads its set, density and speed each frame, so editing them
-  // changes the running field instead of restarting it.
-  const characterOptions = useRef<AsciiFieldOptions>(FALLBACK_ASCII_OPTIONS);
-  characterOptions.current =
-    resolved.characters === undefined
-      ? FALLBACK_ASCII_OPTIONS
-      : {
-          characterSet: resolved.characters.characterSet,
-          density: resolved.characters.density,
-          speed: resolved.characters.speed,
-          pattern: resolved.characters.pattern,
-        };
-  const asciiField = useRef<AsciiFieldStop | undefined>(undefined);
-  useEffect(() => {
-    const canvas = charactersCanvas.current;
-    if (!characters || canvas === null) return;
-    let cancelled = false;
-    let stop: AsciiFieldStop | undefined;
-    void import("./appBackdropAscii")
-      .then(({ runAsciiField }) => {
-        if (cancelled) return;
-        stop = runAsciiField(
-          canvas,
-          resolved.backgroundAnimated,
-          wavesWithin,
-          () => characterOptions.current,
-        );
-        asciiField.current = stop;
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      asciiField.current = undefined;
-      stop?.();
-    };
-  }, [characters, wavesWithin, resolved.backgroundAnimated]);
-  // A still field draws one frame, so it draws that frame again in place when
-  // what it draws changes; its glyphs are not rebuilt.
-  const characterSet = resolved.characters?.characterSet;
-  const characterDensity = resolved.characters?.density;
-  const characterPattern = resolved.characters?.pattern;
-  useEffect(() => {
-    asciiField.current?.redraw();
-  }, [characterSet, characterDensity, characterPattern]);
-
   const pixels = resolved.kind === "pixels";
   const scene = resolved.scene;
   useEffect(() => {
@@ -251,7 +159,7 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
       scene === "picture"
         ? photo === null
           ? undefined
-          : { picture: { source: photo.source, size: photo.size }, twoTone: true }
+          : { picture: { source: photo.source, size: photo.size } }
         : scene === undefined
           ? undefined
           : { scene };
@@ -259,15 +167,9 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     let cancelled = false;
     let stop: (() => void) | undefined;
     void import("./appBackdropPrint")
-      .then(({ runMovingPrint }) => {
+      .then(({ runPixelPrint }) => {
         if (cancelled) return;
-        stop = runMovingPrint(
-          canvas,
-          printed,
-          resolved.effect,
-          resolved.backgroundAnimated,
-          wavesWithin,
-        );
+        stop = runPixelPrint(canvas, printed, resolved.effect, resolved.backgroundAnimated);
       })
       .catch(() => undefined);
     return () => {
@@ -278,7 +180,6 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     pixels,
     scene,
     photo,
-    wavesWithin,
     resolved.backgroundAnimated,
     resolved.effect.kind,
     resolved.effect.cell,
@@ -342,13 +243,6 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
           style={builtinStyle}
         />
       )}
-      {characters ? (
-        <canvas
-          className="app-backdrop__characters"
-          data-animated={resolved.backgroundAnimated ? "true" : "false"}
-          ref={charactersCanvas}
-        />
-      ) : null}
       {pixels ? (
         <canvas
           className="app-backdrop__pixels"

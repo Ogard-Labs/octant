@@ -274,15 +274,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("app-background-motion"),
           label: "Background motion",
           scope: "app",
-          keywords:
-            "background motion still wave animate animated move click ripple bounce pixels flowing",
+          keywords: "background motion still wave animate animated move drift pixels flowing",
         },
         {
           id: settingId("app-background-effect"),
           label: "Background effect",
           scope: "app",
-          keywords:
-            "background effect pixels pixelated dithered dither ascii characters text picture photo",
+          keywords: "background effect pixels pixelated dithered dither picture photo",
         },
         {
           id: settingId("app-background-effect-cell"),
@@ -302,31 +300,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Background colors",
           scope: "app",
           keywords: "background colours colors tones shades dither bold",
-        },
-        {
-          id: settingId("app-background-characters"),
-          label: "Background characters",
-          scope: "app",
-          keywords: "background characters ascii letters glyphs symbols custom pattern",
-        },
-        {
-          id: settingId("app-background-character-pattern"),
-          label: "Character pattern",
-          scope: "app",
-          keywords:
-            "background characters pattern blotches currents rings all in turn shape ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-density"),
-          label: "Character density",
-          scope: "app",
-          keywords: "background characters density amount how much ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-speed"),
-          label: "Character speed",
-          scope: "app",
-          keywords: "background characters speed motion drift still ascii glyphs custom",
         },
         {
           id: settingId("app-background-photo"),

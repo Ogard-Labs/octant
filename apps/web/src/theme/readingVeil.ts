@@ -49,8 +49,7 @@ const ROOM = { dark: { broad: 18, peak: 33 }, light: { broad: 29, peak: 46 } } a
  * it, so each scene has one veil, set by the same room in the theme where it is
  * brightest. Ridges' crests are drawn in nearly the whole ink, and a crest is a
  * line that runs through words, so it has less room than a shade that lies under
- * them. The ASCII field has a seventh of the ink, and its quietest neighbour is
- * the muted ink.
+ * them.
  */
 const SCENE_VEILS: Readonly<Record<AppBackgroundScene, VeilByMode>> = {
   drift: { dark: 40, light: 40 },
@@ -59,7 +58,6 @@ const SCENE_VEILS: Readonly<Record<AppBackgroundScene, VeilByMode>> = {
   picture: { dark: 75, light: 40 },
 };
 const FLOWING_VEIL: VeilByMode = { dark: 64, light: 40 };
-const CHARACTER_VEIL: VeilByMode = { dark: 52, light: 45 };
 
 /**
  * The built-in pictures' tones, read with `pictureTones` when each was added.
@@ -105,7 +103,6 @@ export function readingVeil(
   page: ReadingPage,
   tones?: PictureTones,
 ): number {
-  if (ground.kind === "characters") return CHARACTER_VEIL[page.mode];
   if (ground.kind === "flowing") return FLOWING_VEIL[page.mode];
   if (ground.kind === "pixels") return SCENE_VEILS[ground.scene ?? "drift"][page.mode];
   const shown =

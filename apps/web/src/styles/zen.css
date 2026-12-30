@@ -605,8 +605,8 @@ img.zen-appearance__thumb {
    colour or a gradient it is the ground as it is, which is already smooth.
    Either way it is `--zen-frost-image` over `--zen-frost-color`, sized to
    the surface and offset by where the pane stands, under the pane's fill. The application's ground frosts the same way when it is a
-   picture or photo shown plain, pixelated or dithered; a drawn ground, an
-   ASCII print, or a picture that cannot be read keeps the dense fill,
+   picture or photo shown plain, pixelated or dithered; a drawn
+   ground, or a picture that cannot be read, keeps the dense fill,
    because nothing here can blur it faithfully.
 
    A pane therefore shows the ground and not a pane under it. The fill alone

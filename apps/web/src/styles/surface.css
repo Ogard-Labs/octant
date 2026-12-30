@@ -1122,7 +1122,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .shell--app-backdrop-sidebar.shell-frame:not(
       .shell--material-translucent,
       .shell--sidebar-collapsed
-    ):has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))
+    )
     > :is(.sidebar-rail, .sidebar) {
     --octant-text-muted: var(--octant-text-secondary);
     --oct-meta: var(--octant-text-secondary);
@@ -1222,31 +1222,26 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   -webkit-mask-composite: source-in;
 }
 
-/* The character field and the pixel ground dim their own middle and their
-   sidebar (see appBackdropAscii.ts and appBackdropPrint.ts), so the question and
-   the composer read on a calm page without the ground being cut away in a fixed
-   ellipse. They take the same fade toward the foot and the same quiet top row as
-   the pictures, and nothing else. Each fades in once it has drawn its first
-   frame. */
-.app-backdrop[data-octant-app-backdrop="characters"][data-placement="welcome"] > *,
+/* The pixel ground dims its own middle and its sidebar (appBackdropPrint.ts),
+   so the question and the composer read on a calm page without the ground being
+   cut away in a fixed ellipse. It takes the same fade toward the foot and the
+   same quiet top row as the pictures, and nothing else. It fades in once it has
+   drawn its first frame. */
 .app-backdrop[data-octant-app-backdrop="pixels"][data-placement="welcome"] > * {
   mask-image:
     var(--oct-ground-fade), var(--oct-ground-head, linear-gradient(currentColor, currentColor));
 }
 
-.app-backdrop__characters,
 .app-backdrop__pixels {
   opacity: 0;
   transition: opacity var(--oct-motion-ground-in) var(--oct-ease-standard);
 }
 
-.app-backdrop__characters[data-ready="true"],
 .app-backdrop__pixels[data-ready="true"] {
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-backdrop__characters,
   .app-backdrop__pixels {
     transition: none;
   }
@@ -1286,7 +1281,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .app-backdrop__builtin,
 .app-backdrop__photo,
-.app-backdrop__characters,
 .app-backdrop__pixels,
 .app-backdrop__flowing,
 .app-backdrop__flowing-canvas,
@@ -1592,8 +1586,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   isolation: isolate;
 }
 
-.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))
-  .composer-row[data-start] {
+.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
 }
@@ -1720,15 +1713,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* The veil lets a dark picture grey a light page, and a bright one a dark page,
    where the meta ink fell to 3.4:1. A page over a ground steps it up as Glass
    does (shell.css), and so do a transcript's times where the window is opaque;
-   Glass has stepped those up already. The ASCII field's own ink is faint enough
-   for the quiet ink to stand as it is. */
-.shell--app-backdrop.shell-frame:not(.shell-frame[data-backdrop-kind="characters"])
-  :is(.primary-workspace-layer > :not(.workspace), .settings-layer),
-.shell--app-backdrop.shell-frame:not(
-    .shell--material-translucent,
-    .shell-frame[data-backdrop-kind="characters"]
-  )
-  .transcript-scroll {
+   Glass has stepped those up already. */
+.shell--app-backdrop.shell-frame :is(.primary-workspace-layer > :not(.workspace), .settings-layer),
+.shell--app-backdrop.shell-frame:not(.shell--material-translucent) .transcript-scroll {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
 }

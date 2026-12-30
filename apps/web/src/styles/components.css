@@ -729,7 +729,7 @@ html[data-octant-native-host="true"][data-octant-theme-mode="light"]:not(
   background: color-mix(in srgb, var(--octant-float) 78%, transparent);
 }
 
-/* Where a ground is drawn behind the window (a picture, pixels, characters), a
+/* Where a ground is drawn behind the window (a picture, pixels, flowing colour), a
    modal surface keeps it out of its text: at 66% the pixel ground's ridges ran
    across Settings' rows and swatches. The glass coat alone, with no ground
    drawn, stays at the normal alpha above. */

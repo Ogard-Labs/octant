@@ -179,9 +179,9 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "ground-photo-light-1280",
   "ground-photo-dark-1280",
   "ground-flowing-light-1280",
-  "ground-characters-dark-1280",
+  "ground-pixels-start-dark-1280",
   "ground-increased-contrast-dark-1280",
   "thread-ground-everywhere-light-1280",
   "float-ground-none-glass-model-picker-dark-1280",
-  "cards-ground-characters-strong-light-1280",
+  "cards-ground-pixels-strong-light-1280",
 ];

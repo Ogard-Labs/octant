@@ -123,7 +123,6 @@ describe("the veil a thread, a page and Settings are read on", () => {
 
   it("has a veil for every ground Octant draws, each thinner than a strong picture's", () => {
     const drawn: ReadonlyArray<ResolvedAppBackground> = [
-      { ...GROUND, kind: "characters" },
       { ...GROUND, kind: "flowing" },
       ...AppBackgroundScene.literals.map((scene) => ({
         ...GROUND,

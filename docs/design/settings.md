@@ -123,7 +123,7 @@ says what shows through now.
 
 A background is chosen by eye, from a still of what each kind gives, drawn by
 that background's own renderer: **None**, **Pictures**, **Your photo**,
-**Pixels**, **ASCII** and **Flowing**. **None** gives the plain page and keeps
+**Pixels** and **Flowing**. **None** gives the plain page and keeps
 every other choice, and picking a tile again brings back what it last drew
 ([Application ground](application-ground.md)). What tunes the chosen one stands
 in one **Adjust** fold, and a renderer loads when its tile is first drawn.

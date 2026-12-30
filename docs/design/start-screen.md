@@ -1630,5 +1630,5 @@ Models.
   `packages/domain/src/homeSectionsPolicy.test.ts`.
 - Visual scenes of the real components: `new-thread`, `new-thread-no-project`, `home-page`,
   `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
-  `home-cards`, `home-more-widgets` and `ground-characters-quiet-home`, in light
+  `home-cards`, `home-more-widgets` and `ground-pixels-quiet-home`, in light
   and dark at 1280px and, where narrow, 760px.
