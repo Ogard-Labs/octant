@@ -11,7 +11,7 @@ import type {
 import { useState, type ReactNode } from "react";
 import { RightUtilityDockSurface } from "../shell/RightUtilityDockSurface";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeFilesViewer, type CodeFilesViewerProps } from "./CodeFilesViewer";
@@ -611,6 +611,57 @@ describe("CodeFilesViewer", () => {
     expect(tabNames()).toEqual(["b.ts"]);
     await user.click(screen.getByRole("treeitem", { name: "notes.md" }));
     expect(tabNames()).toEqual(["b.ts", "notes.md, preview"]);
+  });
+
+  it("lets the tree stand still until a double click on the first file is over", async () => {
+    const user = userEvent.setup();
+    mount({ dock: true });
+    await user.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+    // The file is open at once; the bar that would push the tree down is not.
+    expect(await screen.findByRole("button", { name: "Edit a.ts" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: /a\.ts/ })).toBeNull();
+    await user.dblClick(screen.getByRole("treeitem", { name: "a.ts" }));
+    expect(screen.getByRole("tab", { name: "a.ts" })).toBeVisible();
+    await user.click(screen.getByRole("treeitem", { name: "b.ts" }));
+    expect(screen.getByRole("tab", { name: "a.ts" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "b.ts, preview" })).toBeVisible();
+  });
+
+  it("shows the first file's tab by itself after a single click", async () => {
+    const user = userEvent.setup();
+    mount({ dock: true });
+    await user.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+    expect(await screen.findByRole("tab", { name: "a.ts, preview" })).toBeVisible();
+  });
+
+  it("keeps the first row's file when a slow second click lands on another row", async () => {
+    const user = userEvent.setup();
+    mount({ dock: true });
+    await user.click(await screen.findByRole("treeitem", { name: "b.ts" }));
+    await screen.findByRole("tab", { name: "b.ts, preview" });
+    const above = screen.getByRole("treeitem", { name: "a.ts" });
+    fireEvent.click(above, { detail: 2 });
+    fireEvent.doubleClick(above, { detail: 2 });
+    expect(screen.getByRole("tab", { name: "b.ts" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: /^a\.ts/ })).toBeNull();
+  });
+
+  it("keeps the file when the second click lands where a narrow pane drew it", async () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 360, 600));
+    try {
+      const user = userEvent.setup();
+      mount();
+      await user.click(await screen.findByRole("treeitem", { name: "a.ts" }));
+      expect(tabNames()).toEqual(["a.ts, preview"]);
+      const editor = await screen.findByRole("button", { name: "Edit a.ts" });
+      // The browser counts clicks by place and time, not by what lies there.
+      fireEvent.click(editor, { detail: 2 });
+      expect(tabNames()).toEqual(["a.ts"]);
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it("distinguishes open tabs and their close buttons when two files have the same name", async () => {
