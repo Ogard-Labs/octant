@@ -17,9 +17,12 @@ import type {
   CodeReviewFindingReference,
   ComputerUseDestinationSelection,
   CoordinatorBounds,
+  CoordinatorChange,
+  CoordinatorChangePreviewed,
   CoordinatorChoices,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
+  CoordinatorPlaces,
   CoordinatorStartingByProject,
   CoordinatorStartingChoice,
   CoordinatorWorkerChoice,
@@ -178,7 +181,9 @@ import {
   setCheckoutThreadCoordinator,
   setCheckoutThreadCoordinatorBounds,
   setCheckoutThreadCoordinatorChoices,
+  previewCheckoutThreadCoordinatorChange,
   setCheckoutThreadCoordinatorDoneWhen,
+  setCheckoutThreadCoordinatorScope,
   setCheckoutThreadCoordinatorWake,
   setCheckoutThreadMessageWake,
   setCheckoutThreadAutoSettle,
@@ -4063,6 +4068,31 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       restCommand(threadId, (thread) => setCheckoutThreadCoordinatorDoneWhen(thread, doneWhen)),
     [restCommand],
   );
+  const setThreadCoordinatorScope = useCallback(
+    (threadId: ThreadId, places: CoordinatorPlaces, digest?: string) =>
+      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorScope(thread, places, digest)),
+    [restCommand],
+  );
+  const previewThreadCoordinatorChange = useCallback(
+    async (
+      threadId: ThreadId,
+      change: CoordinatorChange,
+    ): Promise<
+      | ({ readonly status: "ready" } & Pick<CoordinatorChangePreviewed, "digest" | "effects">)
+      | { readonly status: "refused"; readonly message: string }
+    > => {
+      const thread = findThreadWithCheckout(bootstrapRef.current?.threads, threadId);
+      if (thread === undefined) {
+        return { status: "refused", message: "This thread is no longer in the list." };
+      }
+      const request = previewCheckoutThreadCoordinatorChange(thread, change);
+      const result = await execute(request);
+      return result?.kind === "coordinator-change-previewed"
+        ? { status: "ready", digest: result.digest, effects: result.effects }
+        : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+    },
+    [execute],
+  );
   const setThreadMessageWake = useCallback(
     (threadId: ThreadId, wake: boolean) =>
       restCommand(threadId, (thread) => setCheckoutThreadMessageWake(thread, wake)),
@@ -5182,6 +5212,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     setThreadCoordinatorBounds,
     setThreadCoordinatorChoices,
     setThreadCoordinatorDoneWhen,
+    setThreadCoordinatorScope,
+    previewThreadCoordinatorChange,
     setThreadCoordinatorWake,
     setThreadMessageWake,
     setThreadRestartContinuation,

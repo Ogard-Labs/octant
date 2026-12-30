@@ -124,9 +124,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "qa-device-self-full", narrow: true },
   // New thread, from its own component; Home is a page of its own.
   { id: "new-thread", narrow: true },
-  // The same page with Coordinator on: a line under the question, Limits beside
-  // the pressed option, and the composer where it was.
+  // The same page with Coordinator on: a line under the question, Projects &
+  // folders and Limits beside the pressed option, and the composer where it was.
   { id: "new-thread-coordinator", narrow: true },
+  // Where a new coordinator's workers may start, over the draft it belongs to.
+  {
+    id: "new-thread-coordinator-places",
+    open: ".composer-option[title^='Workers may start in']",
+    waitFor: ".coordinator-places-dialog",
+  },
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
@@ -218,6 +224,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
   // The same dialog as the Project conversation's own, which keeps no choices.
   { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
+  // Projects & folders of a running coordinator: three Projects and a folder, and
+  // the home Project alone.
+  { id: "coordinator-places", narrow: true },
+  { id: "coordinator-places-home" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",

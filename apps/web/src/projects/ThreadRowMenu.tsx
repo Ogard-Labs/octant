@@ -6,6 +6,7 @@ import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   BellRing,
   ClipboardCheck,
+  Folder,
   Gauge,
   Network,
   RotateCw,
@@ -17,6 +18,7 @@ import {
   OctantContextMenuGroup,
   OctantContextMenuItem,
   OctantContextMenuLabel,
+  OctantContextMenuSeparator,
   OctantContextMenuSub,
   OctantContextMenuSubContent,
   OctantContextMenuSubTrigger,
@@ -153,6 +155,8 @@ export interface ThreadRowActions {
   ) => void;
   /** Opens a running coordinator's limits. Absent where the host has no coordinators. */
   readonly onEditCoordinatorBounds?: (threadId: string) => void;
+  /** Opens Projects & folders, on a coordinator and on a thread about to become one. */
+  readonly onEditCoordinatorPlaces?: (threadId: string) => void;
   /** The thread's Wake when a message arrives switch, in Code and Work. Absent in Chat. */
   readonly onSetMessageWake?: (threadId: string, wake: boolean) => void;
   /** Whether this row's kind has the message wake, in a list that mixes kinds. */
@@ -193,6 +197,7 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onTurnIntoProject === undefined &&
     actions.onSetCoordinator === undefined &&
     actions.onEditCoordinatorBounds === undefined &&
+    actions.onEditCoordinatorPlaces === undefined &&
     actions.onSetMessageWake === undefined &&
     actions.onSetCoordinatorWake === undefined &&
     actions.onSetRestartContinuation === undefined &&
@@ -205,6 +210,7 @@ export type ThreadCoordinatorActions = Pick<
   ThreadRowActions,
   | "onSetCoordinator"
   | "onEditCoordinatorBounds"
+  | "onEditCoordinatorPlaces"
   | "onSetMessageWake"
   | "onSetCoordinatorWake"
   | "onSetRestartContinuation"
@@ -232,6 +238,8 @@ export function coordinatorMenuChoices(
       thread.coordinator === true && thread.planner !== true
         ? actions.onEditCoordinatorBounds
         : undefined,
+    // The planner stays with its Project, as its designation does.
+    places: worker || thread.planner === true ? undefined : actions.onEditCoordinatorPlaces,
     messageWake:
       actions.canSetMessageWake?.(thread.navigationId ?? thread.threadId) === false
         ? undefined
@@ -250,6 +258,7 @@ export function threadCoordinatorMenuOffers(
   return (
     choices.role !== undefined ||
     choices.bounds !== undefined ||
+    choices.places !== undefined ||
     choices.messageWake !== undefined ||
     choices.coordinatorWake !== undefined ||
     choices.restartContinuation !== undefined ||
@@ -262,7 +271,7 @@ export function ThreadCoordinatorMenuItems(props: {
   readonly actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
-  const { role, bounds, messageWake, coordinatorWake, restartContinuation, autoSettle } =
+  const { role, bounds, places, messageWake, coordinatorWake, restartContinuation, autoSettle } =
     coordinatorMenuChoices(props.thread, props.actions);
   const coordinator = props.thread.coordinator === true;
   return (
@@ -302,6 +311,22 @@ export function ThreadCoordinatorMenuItems(props: {
                 </OctantContextMenuItem>
               ))}
             </OctantContextMenuGroup>
+            {/* A level above keeps the home Project alone, in one press. This
+                asks where the workers may start as well. */}
+            {places === undefined ? null : (
+              <>
+                <OctantContextMenuSeparator />
+                <OctantContextMenuItem
+                  className="thread-row-context-menu__item"
+                  label="Projects & folders…"
+                  onClick={() => places(threadId)}
+                >
+                  <span className="thread-row-context-menu__item-label">
+                    Projects &amp; folders…
+                  </span>
+                </OctantContextMenuItem>
+              </>
+            )}
           </OctantContextMenuSubContent>
         </OctantContextMenuSub>
       )}
@@ -312,6 +337,15 @@ export function ThreadCoordinatorMenuItems(props: {
           onClick={() => bounds(threadId)}
         >
           <MenuContent icon={Gauge}>Coordinator limits…</MenuContent>
+        </OctantContextMenuItem>
+      )}
+      {places === undefined || !coordinator ? null : (
+        <OctantContextMenuItem
+          className="thread-row-context-menu__item"
+          label="Projects & folders…"
+          onClick={() => places(threadId)}
+        >
+          <MenuContent icon={Folder}>Projects &amp; folders…</MenuContent>
         </OctantContextMenuItem>
       )}
       {messageWake === undefined ? null : (

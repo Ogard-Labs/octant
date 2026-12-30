@@ -15,6 +15,7 @@ import { firstSelectableProviderSelection } from "../providers/firstSelectablePr
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
+import { CoordinatorPlacesScene, PLACE_PROJECTS } from "./coordinatorPlacesScene";
 import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
@@ -88,6 +89,7 @@ import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
+import type { CoordinatorDraftChoices } from "../shell/CoordinatorOption";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { setEnvironmentCardHost } from "../shell/environmentCardHost";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
@@ -423,6 +425,7 @@ function NewThreadScene(props: {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const model = chosen?.sections[0]?.models[0]?.model.id;
+  const [choices, setChoices] = useState<CoordinatorDraftChoices>({});
   return (
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <DraftThreadWorkspace
@@ -437,7 +440,7 @@ function NewThreadScene(props: {
         onSelectProvider={noop}
         projectId={CODE_PROJECT.id}
         projectName="Octant"
-        projects={[CODE_PROJECT]}
+        projects={props.coordinator === true ? PLACE_PROJECTS : [CODE_PROJECT]}
         providerGroups={groups}
         {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
         {...(model === undefined ? {} : { selectedModelId: model })}
@@ -447,9 +450,9 @@ function NewThreadScene(props: {
           ? {
               coordinator: {
                 projectId: CODE_PROJECT.id,
-                choices: {},
+                choices,
                 onCancel: noop,
-                onChoicesChange: noop,
+                onChoicesChange: setChoices,
               },
             }
           : {})}
@@ -2128,6 +2131,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  { id: "new-thread-coordinator-places", render: () => <NewThreadScene coordinator /> },
+  { id: "coordinator-places", render: () => <CoordinatorPlacesScene spread /> },
+  { id: "coordinator-places-home", render: () => <CoordinatorPlacesScene spread={false} /> },
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,

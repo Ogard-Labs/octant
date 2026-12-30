@@ -461,8 +461,21 @@ wherever the window can start one: in a Code Project of this computer.
 
 - **On**, it stands in the accent, the page says under the question "One thread
   plans the work and hands it to workers.", the prompt asks "What should the
-  workers get done?", and **Limits** stands before it. Turning it on or off
-  keeps the words, the files, the model and the place, and moves nothing.
+  workers get done?", and **Projects & folders** and **Limits** stand before
+  it. Turning it on or off keeps the words, the files, the model and the place,
+  and moves nothing. Where the line wraps it starts at the left, so the two
+  stand after the access level there.
+- **Projects & folders** opens a list of the Code Projects on this computer,
+  each with the folders approved in it beside its main one. The home Project is
+  the draft's own. It stands first, ticked, and cannot be unticked. A Project's
+  folders are listed before it is ticked, so a tick moves nothing, and they go
+  with it when it is unticked. A Project that keeps agents in other Projects out
+  is listed with that reason and cannot be ticked. Under the list one sentence
+  says where the workers may start. Once that is more than the home Project, it
+  takes the place of the line under the question, on one line with the whole in
+  its title. A list of nine Projects or more can be searched. The host checks
+  the places when the thread exists. If it refuses them, the thread coordinates
+  its home Project alone, says why, and the first message is not sent.
 - **Limits** opens **New coordinator**: what level the workers start at, the
   three bounds with their defaults filled in, and which models the workers run
   on with the two places that is changed

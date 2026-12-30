@@ -1,5 +1,9 @@
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import type { CoordinatorBounds, CoordinatorWorkerLevel } from "@octant/contracts";
+import type {
+  CoordinatorBounds,
+  CoordinatorPlaces,
+  CoordinatorWorkerLevel,
+} from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import {
   effectiveWorkerRoleSlot,
@@ -14,10 +18,17 @@ import {
   COORDINATOR_BOUND_FIELDS,
   COORDINATOR_WORKER_LEVELS,
 } from "../projects/coordinatorChoices";
+import {
+  coordinatorPlaceRows,
+  NO_PLACES,
+  placesFrom,
+  placesSentence,
+  samePlaces,
+} from "../projects/coordinatorPlaces";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Network } from "../ui/icons";
-import { CoordinatorBoundsDialog } from "./deferredSurfaces";
+import { CoordinatorBoundsDialog, CoordinatorPlacesDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 
 /** What the thread will be, under the page's question while the option is on. */
@@ -28,11 +39,31 @@ export const COORDINATOR_PLACEHOLDER = "What should the workers get done?";
 /**
  * What a person may set while creating a coordinator: the level fixed for
  * its workers, which the host accepts only while the thread is made a
- * coordinator, and its wake, round and start bounds.
+ * coordinator, its wake, round and start bounds, and where the workers may
+ * start beside the home Project.
  */
 export interface CoordinatorDraftChoices {
   readonly workerLevel?: CoordinatorWorkerLevel;
   readonly bounds?: CoordinatorBounds;
+  /** As the person ticked them. `placesFrom` keeps what fits the draft's Project. */
+  readonly places?: CoordinatorPlaces;
+}
+
+/**
+ * The line under the page's question: what a coordinator is, or where its
+ * workers may start once that is more than the home Project.
+ */
+export function coordinatorNote(
+  coordinator: CoordinatorDraft,
+  projects: ReadonlyArray<ProjectSummary>,
+): string {
+  const places = placesFrom(coordinator.projectId, coordinator.choices?.places ?? NO_PLACES);
+  return samePlaces(places, NO_PLACES)
+    ? COORDINATOR_NOTE
+    : placesSentence(
+        coordinatorPlaceRows({ home: coordinator.projectId, projects, places }),
+        places,
+      );
 }
 
 /** A draft whose thread becomes a coordinator: its Project and the way back to an ordinary thread. */
@@ -55,8 +86,9 @@ interface CoordinatorModelRouting {
  * Whether the thread about to start is a coordinator, as one option beside the
  * access level (docs/design/coordinator-threads.md). It is a choice about a
  * new thread and not a page of its own, so turning it on or off keeps the
- * words, the model and the place. On, it stands in the accent, and Limits
- * before it opens what its workers may do and which models they run on.
+ * words, the model and the place. On, it stands in the accent. Projects &
+ * folders before it says where its workers may start, and Limits what they may
+ * do and which models they run on.
  */
 export function CoordinatorOption(props: {
   /** The draft's coordinator while the option is on. */
@@ -64,20 +96,31 @@ export function CoordinatorOption(props: {
   readonly onStart: () => void;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly project: ProjectSummary;
+  /** Every Project of this computer. */
+  readonly projects: ReadonlyArray<ProjectSummary>;
   readonly disabled: boolean;
 }) {
   const { coordinator } = props;
   return (
     <>
       {coordinator?.onChoicesChange === undefined ? null : (
-        <CoordinatorLimits
-          choices={coordinator.choices ?? {}}
-          disabled={props.disabled}
-          groups={props.groups}
-          modelRouting={coordinator.modelRouting}
-          onChoicesChange={coordinator.onChoicesChange}
-          project={props.project}
-        />
+        <>
+          <CoordinatorPlacesOption
+            choices={coordinator.choices ?? {}}
+            disabled={props.disabled}
+            onChoicesChange={coordinator.onChoicesChange}
+            project={props.project}
+            projects={props.projects}
+          />
+          <CoordinatorLimits
+            choices={coordinator.choices ?? {}}
+            disabled={props.disabled}
+            groups={props.groups}
+            modelRouting={coordinator.modelRouting}
+            onChoicesChange={coordinator.onChoicesChange}
+            project={props.project}
+          />
+        </>
       )}
       <OctantButton
         aria-pressed={coordinator !== undefined}
@@ -92,6 +135,54 @@ export function CoordinatorOption(props: {
         <Network aria-hidden="true" size={16} />
         <span>Coordinator</span>
       </OctantButton>
+    </>
+  );
+}
+
+/** Where the new coordinator's workers may start. The host checks it once the thread exists. */
+function CoordinatorPlacesOption(props: {
+  readonly choices: CoordinatorDraftChoices;
+  readonly disabled: boolean;
+  readonly onChoicesChange: (choices: CoordinatorDraftChoices) => void;
+  readonly project: ProjectSummary;
+  readonly projects: ReadonlyArray<ProjectSummary>;
+}) {
+  const [open, setOpen] = useState(false);
+  const { choices, project, projects } = props;
+  const places = placesFrom(project.id, choices.places ?? NO_PLACES);
+  return (
+    <>
+      <OctantButton
+        className="composer-option"
+        disabled={props.disabled}
+        onClick={() => setOpen(true)}
+        size="sm"
+        title={placesSentence(coordinatorPlaceRows({ home: project.id, projects, places }), places)}
+        type="button"
+        variant="ghost"
+      >
+        <span>Projects &amp; folders</span>
+      </OctantButton>
+      {open ? (
+        <DockModuleBoundary onClose={() => setOpen(false)}>
+          <Suspense fallback={null}>
+            <CoordinatorPlacesDialog
+              home={project.id}
+              onClose={() => setOpen(false)}
+              onSave={async (choice) => {
+                const { places: _replaced, ...others } = choices;
+                props.onChoicesChange({
+                  ...others,
+                  ...(samePlaces(choice.places, NO_PLACES) ? {} : { places: choice.places }),
+                });
+                return undefined;
+              }}
+              places={places}
+              projects={projects}
+            />
+          </Suspense>
+        </DockModuleBoundary>
+      ) : null}
     </>
   );
 }
@@ -141,6 +232,7 @@ function CoordinatorLimits(props: {
               onClose={() => setOpen(false)}
               onSave={(bounds, workerLevel) => {
                 props.onChoicesChange({
+                  ...(choices.places === undefined ? {} : { places: choices.places }),
                   ...(workerLevel?.level === undefined ? {} : { workerLevel: workerLevel.level }),
                   ...(Object.keys(bounds).length === 0 ? {} : { bounds }),
                 });

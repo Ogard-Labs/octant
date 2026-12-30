@@ -346,7 +346,7 @@ export function CoordinatorMenu(props: {
   const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const [modelRoutingOpen, setModelRoutingOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const { bounds, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
+  const { bounds, places, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const routingOnly = props.routingOnly === true;
   return (
@@ -371,6 +371,11 @@ export function CoordinatorMenu(props: {
                 <OctantMenuItem onClick={() => bounds(threadId)}>
                   Limits and Done when
                   {props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
+                </OctantMenuItem>
+              )}
+              {places === undefined || routingOnly ? null : (
+                <OctantMenuItem onClick={() => places(threadId)}>
+                  Projects &amp; folders…
                 </OctantMenuItem>
               )}
               {routingOnly ? null : (

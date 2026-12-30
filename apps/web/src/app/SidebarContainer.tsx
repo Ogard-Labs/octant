@@ -148,6 +148,7 @@ export interface SidebarContainerProps {
     | "completeCodeFollowUp"
     | "completeCheckoutThread"
     | "editCheckoutThreadCoordinatorBounds"
+    | "editCheckoutThreadCoordinatorPlaces"
     | "enterZen"
     | "setCoordinatorFilter"
     | "setShowProjectConversations"

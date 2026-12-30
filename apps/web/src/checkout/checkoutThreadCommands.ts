@@ -1,8 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   CoordinatorBounds,
+  CoordinatorChange,
   CoordinatorChoices,
   CoordinatorDoneWhen,
+  CoordinatorPlaces,
   CoordinatorWorkerLevel,
   UtcTimestamp,
   AggregateVersion,
@@ -241,6 +243,34 @@ export function setCheckoutThreadCoordinatorBounds(
     threadId: thread.id,
     expectedVersion: thread.version,
     bounds,
+  };
+}
+
+/** Where a coordinator may start workers beside its home Project. */
+export function setCheckoutThreadCoordinatorScope(
+  thread: ThreadWithCheckout,
+  places: CoordinatorPlaces,
+  previewDigest?: string,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    places,
+    ...(previewDigest === undefined ? {} : { previewDigest }),
+  };
+}
+
+/** Asks what a change to a coordinator reaches. It changes nothing. */
+export function previewCheckoutThreadCoordinatorChange(
+  thread: ThreadWithCheckout,
+  change: CoordinatorChange,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    change,
   };
 }
 

@@ -112,6 +112,7 @@ import { ProjectCreateDialog } from "./deferredSurfaces";
 import {
   COORDINATOR_NOTE,
   COORDINATOR_PLACEHOLDER,
+  coordinatorNote,
   CoordinatorOption,
   type CoordinatorDraft,
 } from "./CoordinatorOption";
@@ -1013,6 +1014,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           groups={props.providerGroups}
           onStart={() => onCoordinate?.(selectedProject.id)}
           project={selectedProject}
+          projects={props.projects ?? []}
         />
       );
     const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
@@ -1054,7 +1056,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         startOptions={startOptions}
         {...(coordinator === undefined
           ? {}
-          : { headingNote: COORDINATOR_NOTE, placeholder: COORDINATOR_PLACEHOLDER })}
+          : {
+              headingNote: coordinatorNote(coordinator, props.projects ?? []),
+              placeholder: COORDINATOR_PLACEHOLDER,
+            })}
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
         {...(coordinator === undefined &&

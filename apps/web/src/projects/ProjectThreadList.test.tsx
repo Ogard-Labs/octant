@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
+import { threadCoordinatorMenuOffers } from "./ThreadRowMenu";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
 import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
@@ -2774,6 +2775,51 @@ describe("coordinator threads in a thread row's menu", () => {
     await openMore();
     await userEvent.click(await screen.findByRole("menuitem", { name: "Coordinator limits…" }));
     expect(onEditCoordinatorBounds).toHaveBeenCalledExactlyOnceWith("thread-one");
+  });
+
+  it("offers Projects & folders with Make coordinator, on a coordinator, and never on a worker or a planner", async () => {
+    const onEditCoordinatorPlaces = vi.fn();
+    const actions = { onSetCoordinator: vi.fn(), onEditCoordinatorPlaces };
+    const { rerender } = render(
+      <ProjectThreadRows actions={actions} onSelectThread={vi.fn()} threads={[thread]} />,
+    );
+    const item = { name: "Projects & folders…" };
+    await openMenu(/Controller foundation/);
+    await openMore();
+    // On an ordinary thread it is part of making it a coordinator.
+    await screen.findByRole("menuitem", { name: "Make coordinator" });
+    expect(screen.queryByRole("menuitem", item)).toBeNull();
+    await userEvent.hover(screen.getByRole("menuitem", { name: "Make coordinator" }));
+    await userEvent.click(await screen.findByRole("menuitem", item));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledExactlyOnceWith("thread-one");
+
+    const show = (over: object) =>
+      rerender(
+        <ProjectThreadRows
+          actions={actions}
+          onSelectThread={vi.fn()}
+          threads={[{ ...thread, ...over }]}
+        />,
+      );
+    show({ coordinator: true });
+    await openMenu(/Controller foundation/);
+    await openMore();
+    await userEvent.click(await screen.findByRole("menuitem", item));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledTimes(2);
+    expect(actions.onSetCoordinator).not.toHaveBeenCalled();
+
+    expect(
+      threadCoordinatorMenuOffers(
+        { ...thread, coordinatorThreadId: "c" },
+        { onEditCoordinatorPlaces },
+      ),
+    ).toBe(false);
+    expect(
+      threadCoordinatorMenuOffers(
+        { ...thread, coordinator: true, planner: true },
+        { onEditCoordinatorPlaces },
+      ),
+    ).toBe(false);
   });
 
   it("turns Wake when a message arrives on and off from its checked state", async () => {

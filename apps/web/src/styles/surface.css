@@ -787,9 +787,15 @@
   margin: 0 auto;
 }
 
-/* Where to begin sits under the question, quieter than it. */
+/* Where to begin sits under the question, quieter than it. It is one line, as
+   the question is: a coordinator's names its Projects, and a second line would
+   push the composer down. The whole of it is in the title. */
 .welcome__status {
+  max-width: 100%;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A start screen's composer is the same width as a thread's (octant.css),

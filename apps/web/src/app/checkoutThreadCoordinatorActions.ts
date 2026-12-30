@@ -20,6 +20,7 @@ export function checkoutThreadCoordinatorActions(
     ShellActions,
     | "setCheckoutThreadCoordinator"
     | "editCheckoutThreadCoordinatorBounds"
+    | "editCheckoutThreadCoordinatorPlaces"
     | "setCheckoutThreadCoordinatorWake"
     | "setCheckoutThreadMessageWake"
     | "setCheckoutThreadRestartContinuation"
@@ -39,6 +40,8 @@ export function checkoutThreadCoordinatorActions(
         .then(noteRefusal(coordinator ? "make the thread a coordinator" : "stop coordinating")),
     onEditCoordinatorBounds: (threadId) =>
       actions.editCheckoutThreadCoordinatorBounds(decodeThreadId(threadId)),
+    onEditCoordinatorPlaces: (threadId) =>
+      actions.editCheckoutThreadCoordinatorPlaces(decodeThreadId(threadId)),
     onSetMessageWake: (threadId, wake) =>
       void actions
         .setCheckoutThreadMessageWake(decodeThreadId(threadId), wake)

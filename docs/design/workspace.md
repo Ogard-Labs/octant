@@ -1037,7 +1037,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   available candidate for each task when the worker starts.
 - **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Settle (Un-settle once settled, or Reopen for a historical mark), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Settle files a thread under Settled. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
-  coordinating** on a coordinator (never on a worker); on a coordinator
+  coordinating** on a coordinator (never on a worker). Under the levels in that
+  submenu, **Projects & folders…** opens the list New thread uses, with the
+  level in the same dialog, and **Make coordinator** saves both. A coordinator's
+  own menu has **Projects & folders…** too. There, a save that reaches work
+  already given out first lists that work by what happens to it, and **Cancel**
+  returns to the list with every tick kept. A Project conversation and a
+  designated planner stay with their Project and offer neither; on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
   the coordinator's host-checked **Done when** conditions (view, add, remove,
   clear), and Save, without the workers' level, since the host refuses a later
@@ -1103,7 +1109,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   It opens a panel beside the transcript, or over it when the pane is narrow,
   as it is beside an open tool. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
-  available, **Limits and Done when…** with the count of conditions and
+  available, **Projects & folders…**, **Limits and Done when…** with the count
+  of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
   coordinator's own models per role and its review flows choices
   ([Coordinator threads: A coordinator's own choices](coordinator-threads.md#a-coordinators-own-choices));

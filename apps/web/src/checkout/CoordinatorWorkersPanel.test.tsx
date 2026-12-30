@@ -283,6 +283,24 @@ describe("the coordinator's Workers panel", () => {
     ).toBeNull();
   });
 
+  it("opens Projects & folders from the Coordinator menu, and not on a Project conversation", async () => {
+    const user = userEvent.setup();
+    const onEditCoordinatorPlaces = vi.fn();
+    const { rerender } = render(
+      <CoordinatorMenu {...menuProps} actions={{ onEditCoordinatorPlaces }} />,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole("button", { name: "Coordinator" }));
+      return await screen.findByRole("menu", { name: "Coordinator" });
+    };
+    await user.click(within(await open()).getByRole("menuitem", { name: "Projects & folders…" }));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledExactlyOnceWith(menuProps.thread.threadId);
+    rerender(<CoordinatorMenu {...menuProps} actions={{ onEditCoordinatorPlaces }} routingOnly />);
+    expect(
+      within(await open()).queryByRole("menuitem", { name: "Projects & folders…" }),
+    ).toBeNull();
+  });
+
   it("offers Limits and Done when beside Model routing on a Project conversation when allowWatches is set", async () => {
     const user = userEvent.setup();
     const onEditCoordinatorBounds = vi.fn();

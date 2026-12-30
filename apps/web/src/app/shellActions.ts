@@ -463,6 +463,10 @@ export type ShellActions = {
   readonly editCheckoutThreadCoordinatorBounds: (
     threadId: Parameters<CheckoutThreadController["setThreadCoordinator"]>[0],
   ) => void;
+  /** Opens Projects & folders for a coordinator, or for a thread about to become one. */
+  readonly editCheckoutThreadCoordinatorPlaces: (
+    threadId: Parameters<CheckoutThreadController["setThreadCoordinator"]>[0],
+  ) => void;
   readonly setCheckoutThreadCoordinatorWake: CheckoutThreadController["setThreadCoordinatorWake"];
   readonly setCheckoutThreadMessageWake: CheckoutThreadController["setThreadMessageWake"];
   readonly setCheckoutThreadAutoSettle: CheckoutThreadController["setThreadAutoSettle"];

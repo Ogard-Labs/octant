@@ -109,6 +109,7 @@ export interface ThreadPaneContainerProps {
       | "pinCheckoutThread"
       | "setCheckoutThreadCoordinator"
       | "editCheckoutThreadCoordinatorBounds"
+      | "editCheckoutThreadCoordinatorPlaces"
       | "setCheckoutThreadCoordinatorWake"
       | "setCheckoutThreadMessageWake"
       | "setCheckoutThreadRestartContinuation"

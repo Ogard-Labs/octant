@@ -674,6 +674,7 @@ export function commandReloadsThread(command: CheckoutThreadCommand, threadId: T
   return (
     "threadId" in command &&
     command.threadId === threadId &&
+    command.kind !== THREAD_COMMAND.checkout.previewCoordinatorChange &&
     command.kind !== THREAD_COMMAND.checkout.changeProvider &&
     command.kind !== THREAD_COMMAND.checkout.changeDocumentDelivery
   );

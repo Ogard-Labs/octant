@@ -1706,6 +1706,11 @@ function controller(): CheckoutThreadController {
     setThreadCoordinatorBounds: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorChoices: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorDoneWhen: vi.fn(async () => ({ status: "ok" as const })),
+    setThreadCoordinatorScope: vi.fn(async () => ({ status: "ok" as const })),
+    previewThreadCoordinatorChange: vi.fn(async () => ({
+      status: "refused" as const,
+      message: "No preview here.",
+    })),
     setThreadCoordinatorWake: vi.fn(async () => ({ status: "ok" as const })),
     setThreadMessageWake: vi.fn(async () => ({ status: "ok" as const })),
     setThreadRestartContinuation: vi.fn(async () => ({ status: "ok" as const })),
