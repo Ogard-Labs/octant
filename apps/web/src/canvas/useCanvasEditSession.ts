@@ -477,10 +477,13 @@ export function useCanvasEditSession<T>(
     lastCoalesceRef.current = undefined;
     lastLocalCommitSequenceRef.current = undefined;
     pendingExternalRevisionRef.current = undefined;
-    sequenceRef.current = options.baseSequence;
-    committedBaseRef.current = options.baseValue;
-    setDraft(options.baseValue);
-    draftRef.current = options.baseValue;
+    const latestSequence = baseSequenceRef.current;
+    const latestValue = baseValueRef.current;
+    sequenceRef.current = latestSequence;
+    committedBaseRef.current = latestValue;
+    syncedBaseRef.current = { value: latestValue, sequence: latestSequence };
+    setDraft(latestValue);
+    draftRef.current = latestValue;
     undoStackRef.current = [];
     redoStackRef.current = [];
     setUndoStack([]);
@@ -489,7 +492,7 @@ export function useCanvasEditSession<T>(
     dirtyRef.current = false;
     setStaleConflict(undefined);
     setErrorMessage(undefined);
-  }, [clearTimer, options.baseSequence, options.baseValue]);
+  }, [clearTimer]);
 
   const discardIfUnchanged = useCallback(
     (expectedDraft: T): boolean => {

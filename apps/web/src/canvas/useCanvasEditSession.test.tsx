@@ -957,4 +957,48 @@ describe("useCanvasEditSession", () => {
     expect(result.current.draft).toBe("Base");
     expect(result.current.dirty).toBe(false);
   });
+
+  it("discardIfUnchanged adopts the latest authoritative base and sequence even when captured before a head update", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+    const { result, rerender } = renderHook(
+      (props: { readonly baseValue: string; readonly baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 1_000,
+        }),
+      { initialProps: { baseValue: "Owner v2", baseSequence: 2 } },
+    );
+
+    act(() => {
+      result.current.edit("Guest draft");
+    });
+    const capturedSnapshot = result.current.getDraft();
+    const capturedDiscard = result.current.discardIfUnchanged;
+
+    // Owner advances head to sequence 3 while the guest draft is still dirty.
+    rerender({ baseValue: "Owner v3", baseSequence: 3 });
+
+    // Calling the previously captured `discardIfUnchanged` MUST adopt "Owner v3" at sequence 3!
+    act(() => {
+      expect(capturedDiscard(capturedSnapshot)).toBe(true);
+    });
+    expect(result.current.draft).toBe("Owner v3");
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.getBaseSequence()).toBe(3);
+
+    // Next edit submits expectedSequence 3, not obsolete 2.
+    act(() => {
+      result.current.edit("Guest edit on v3");
+    });
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(onCommit).toHaveBeenCalledWith("Guest edit on v3", 3);
+  });
 });

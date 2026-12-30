@@ -2223,7 +2223,8 @@ describe("Connect shared artifacts UI", () => {
     const liveCheckboxes = screen.getAllByRole("checkbox");
     fireEvent.click(liveCheckboxes[1]!);
 
-    // 5. Complete delayed `preserve-work` -> MUST NOT discard draft #2; Back must flush BOTH checkboxes!
+    // 5. Complete delayed `preserve-work` carrying the STALE view-only status -> must NOT undo the newer
+    //    edit permission refresh and must NOT discard draft #2; Back must flush BOTH checkboxes as a live document edit!
     resolvePreserve?.({
       result: {
         kind: "accepted",
@@ -2231,7 +2232,20 @@ describe("Connect shared artifacts UI", () => {
         versionId: VERSION_2,
         sequence: 2,
       },
-      shares: currentStatus,
+      shares: emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Delayed Preserve Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "view",
+            changedAt: decodeUtcTimestamp("2026-12-29T12:01:00.000Z"),
+            standing: { kind: "in-step" },
+          },
+        ],
+      }),
       workId: "work-delayed-1",
     });
 
@@ -2240,5 +2254,170 @@ describe("Connect shared artifacts UI", () => {
     const savedText = JSON.stringify(committedDocs[0]);
     expect(savedText).toContain("[x] First item");
     expect(savedText).toContain("[x] Second item");
+  });
+
+  it("adopts a newer owner revision when delayed preserve-work completes without reverting to an obsolete sequence", async () => {
+    let currentMay: "edit" | "view" = "edit";
+    let headSeq = 2;
+    let changedAt = "2026-12-29T12:00:00.000Z";
+    let resolvePreserve:
+      | ((value: {
+          readonly result: {
+            readonly kind: "accepted";
+            readonly canvasId: typeof CANVAS_ID;
+            readonly versionId: typeof VERSION_2;
+            readonly sequence: number;
+          };
+          readonly shares: ConnectSharedHostStatus;
+          readonly workId: string;
+        }) => void)
+      | undefined;
+    const submittedExpectedSequences: number[] = [];
+
+    const statusFor = (): ConnectSharedHostStatus =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Owner Revision Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: currentMay,
+            changedAt: decodeUtcTimestamp(changedAt),
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    let currentStatus = statusFor();
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string, body?: unknown) => {
+        if (kind === "connect-shares") return { status: 200, body: currentStatus };
+        if (kind === "connect-shares-page-get") {
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: sampleVersion(
+                  "Owner Revision Plan",
+                  headSeq === 2 ? "- [ ] Owner v2 item" : "- [ ] Owner v3 item",
+                  {
+                    versionId: headSeq === 2 ? VERSION_1 : VERSION_2,
+                    sequence: headSeq,
+                  },
+                ),
+              },
+              meta: {
+                title: "Owner Revision Plan",
+                share: SHARE_ID,
+                may: currentMay,
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                passedOver: [],
+              },
+            },
+          };
+        }
+        if (kind === "connect-shares-page-edit") {
+          const payload = body as {
+            readonly edit: {
+              readonly kind: string;
+              readonly command?: { readonly expectedSequence?: number };
+            };
+          };
+          if (payload.edit.kind === "preserve-work") {
+            const response = await new Promise<{
+              readonly result: {
+                readonly kind: "accepted";
+                readonly canvasId: typeof CANVAS_ID;
+                readonly versionId: typeof VERSION_2;
+                readonly sequence: number;
+              };
+              readonly shares: ConnectSharedHostStatus;
+              readonly workId: string;
+            }>((resolve) => {
+              resolvePreserve = resolve;
+            });
+            return { status: 200, body: response };
+          }
+          if (payload.edit.command?.expectedSequence !== undefined) {
+            submittedExpectedSequences.push(payload.edit.command.expectedSequence);
+          }
+          return {
+            status: 200,
+            body: {
+              result: {
+                kind: "accepted",
+                canvasId: CANVAS_ID,
+                versionId: VERSION_2,
+                sequence: headSeq + 1,
+              },
+              shares: currentStatus,
+            },
+          };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    // 1. Edit at sequence 2, then revoke editing so delayed preserve-work starts capturing sequence 2.
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    currentMay = "view";
+    changedAt = "2026-12-29T12:01:00.000Z";
+    currentStatus = statusFor();
+    await connectSharesOf(hub).refresh();
+    await waitFor(() => expect(resolvePreserve).toBeDefined());
+
+    // 2. Restore editing and advance the owner's document to sequence 3 before preserve completes.
+    currentMay = "edit";
+    headSeq = 3;
+    changedAt = "2026-12-29T12:02:00.000Z";
+    currentStatus = statusFor();
+    await connectSharesOf(hub).refresh();
+    await waitFor(() => expect(headSeq).toBe(3));
+
+    // 3. Complete delayed preserve-work without another local edit -> MUST adopt Owner v3 (sequence 3)!
+    resolvePreserve?.({
+      result: {
+        kind: "accepted",
+        canvasId: CANVAS_ID,
+        versionId: VERSION_2,
+        sequence: 2,
+      },
+      shares: emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Owner Revision Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "view",
+            changedAt: decodeUtcTimestamp("2026-12-29T12:01:00.000Z"),
+            standing: { kind: "in-step" },
+          },
+        ],
+      }),
+      workId: "work-rev-1",
+    });
+
+    expect(await screen.findByText("Owner v3 item")).toBeVisible();
+
+    // 4. Next edit + Back MUST submit expectedSequence: 3, not obsolete 2!
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(submittedExpectedSequences).toEqual([3]));
   });
 });

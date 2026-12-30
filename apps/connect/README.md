@@ -538,22 +538,25 @@ copy them to another place too, with something that keeps hard links, such as
 password, so keep that where you keep passwords.
 
 To put one back, stay in the repository root, point `backup` at the backup folder you want to
-restore, verify `SHA256SUMS`, and hand its `library` and `shares` folders and then its
-`connect.sqlite` to the `connect` service. Published pages are put back only on an empty share
-service, because one that was withdrawn since the backup would be public again:
+restore, verify `SHA256SUMS`, stage and verify its `library` and `shares` folders (refusing any
+conflicting existing file without overwriting it), and then restore `connect.sqlite`. Published
+pages are put back only on an empty share service, because one that was withdrawn since the
+backup would be public again — leave `restore_public_pages=0` unless the share service is empty:
 
 ```sh
 (
   set -eu
   backup=/var/backups/octant-connect/<timestamp>
+  restore_public_pages=0 # set to 1 only on an empty share service
   test -f "$backup/SHA256SUMS"
   test -s "$backup/connect.sqlite"
   test -s "$backup/share.tar.gz"
   test -d "$backup/library"
   test -d "$backup/shares"
   tmp=$(mktemp -d)
+  stage=""
   inside=""
-  trap 'rm -rf -- "$tmp"; if [ -n "$inside" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside" 2>/dev/null || true; fi' EXIT
+  trap 'rm -rf -- "$tmp"; if [ -n "$stage" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -rf -- "$stage" 2>/dev/null || true; fi; if [ -n "$inside" ]; then docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside" 2>/dev/null || true; fi' EXIT
   (
     cd "$backup"
     printf '%s\n' connect.sqlite share.tar.gz > "$tmp/expected.raw"
@@ -567,26 +570,106 @@ service, because one that was withdrawn since the backup would be public again:
     cmp -s "$tmp/expected" "$tmp/listed"
     sha256sum -c SHA256SUMS
   )
+  stage_candidate=$(docker compose -f apps/connect/compose.yaml exec -T connect mktemp -d /data/.restore-files.XXXXXX)
+  case $stage_candidate in
+    /data/.restore-files.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) stage=$stage_candidate ;;
+    *) exit 1 ;;
+  esac
   {
     if tar -C "$backup" -cf - library shares; then
       printf '0\n' > "$tmp/tar_status"
     else
       printf '1\n' > "$tmp/tar_status"
     fi
-  } | docker compose -f apps/connect/compose.yaml exec -T connect tar -C /data --skip-old-files -xf -
+  } | docker compose -f apps/connect/compose.yaml exec -T connect tar -C "$stage" -xf -
   test "$(cat "$tmp/tar_status")" = 0
+  docker compose -f apps/connect/compose.yaml exec -T connect bun -e '
+    import { createHash } from "node:crypto";
+    import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync } from "node:fs";
+    import { dirname, join } from "node:path";
+    const stage = process.argv[1];
+    const shaOf = (p) => {
+      const h = createHash("sha256");
+      const fd = openSync(p, "r");
+      try {
+        const buf = Buffer.allocUnsafe(1024 * 1024);
+        for (;;) { const n = readSync(fd, buf, 0, buf.length, null); if (n === 0) break; h.update(buf.subarray(0, n)); }
+      } finally { closeSync(fd); }
+      return h.digest("hex");
+    };
+    const files = [];
+    const walk = (root, rel) => {
+      for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+        const next = `${rel}/${entry.name}`;
+        const full = join(root, next);
+        const st = lstatSync(full);
+        if (st.isSymbolicLink()) throw new Error(`Refusing symlink: ${next}`);
+        if (st.isDirectory()) walk(root, next);
+        else if (st.isFile()) files.push({ src: full, dst: join("/data", next), size: st.size, sha: shaOf(full) });
+        else throw new Error(`Refusing non-regular entry: ${next}`);
+      }
+    };
+    for (const top of readdirSync(stage)) {
+      if (top !== "library" && top !== "shares") throw new Error(`Unexpected entry: ${top}`);
+      const st = lstatSync(join(stage, top));
+      if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`Invalid directory: ${top}`);
+      walk(stage, top);
+    }
+    for (const f of files) {
+      if (!existsSync(f.dst)) continue;
+      const st = lstatSync(f.dst);
+      if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+        throw new Error(`Existing file differs from backup: ${f.dst}`);
+    }
+    for (const f of files) {
+      mkdirSync(dirname(f.dst), { recursive: true });
+      try { linkSync(f.src, f.dst); } catch (err) {
+        if (err && typeof err === "object" && "code" in err && err.code === "EEXIST") {
+          const st = lstatSync(f.dst);
+          if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+            throw new Error(`Existing file differs from backup: ${f.dst}`);
+        } else throw err;
+      }
+    }
+    for (const f of files) {
+      const st = lstatSync(f.dst);
+      if (st.isSymbolicLink() || !st.isFile() || st.size !== f.size || shaOf(f.dst) !== f.sha)
+        throw new Error(`Verification failed: ${f.dst}`);
+    }
+  ' "$stage"
+  docker compose -f apps/connect/compose.yaml exec -T connect rm -rf -- "$stage"
+  stage=""
+  db_sha_out=$(sha256sum "$backup/connect.sqlite")
+  db_sha=${db_sha_out%% *}
+  db_size=$(wc -c < "$backup/connect.sqlite" | tr -d '[:space:]')
   candidate=$(docker compose -f apps/connect/compose.yaml exec -T connect mktemp /data/.restore.XXXXXX)
   case $candidate in
     /data/.restore.[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]) inside=$candidate ;;
     *) exit 1 ;;
   esac
   docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > "$1"' sh "$inside" < "$backup/connect.sqlite"
+  docker compose -f apps/connect/compose.yaml exec -T connect bun -e '
+    import { createHash } from "node:crypto";
+    import { closeSync, openSync, readSync, statSync } from "node:fs";
+    const [path, wantSize, wantSha] = process.argv.slice(1);
+    if (String(statSync(path).size) !== wantSize) process.exit(1);
+    const h = createHash("sha256");
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.allocUnsafe(1024 * 1024);
+      for (;;) { const n = readSync(fd, buf, 0, buf.length, null); if (n === 0) break; h.update(buf.subarray(0, n)); }
+    } finally { closeSync(fd); }
+    if (h.digest("hex") !== wantSha) process.exit(1);
+  ' "$inside" "$db_size" "$db_sha"
   connect restore "$inside"
   docker compose -f apps/connect/compose.yaml exec -T connect rm -f -- "$inside"
   inside=""
+  if [ "$restore_public_pages" = 1 ]; then
+    tar -tzf "$backup/share.tar.gz" >/dev/null
+    docker compose -f apps/connect/compose.yaml exec -T share sh -c 'test -z "$(find /data -type f)"'
+    docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < "$backup/share.tar.gz"
+  fi
 )
-# Only on an empty share service, after SHA256SUMS verification succeeds above:
-docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < /var/backups/octant-connect/<timestamp>/share.tar.gz
 ```
 
 A backup holds email addresses, computer names, profiles, shared thread settings

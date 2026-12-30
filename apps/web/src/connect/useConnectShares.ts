@@ -97,7 +97,9 @@ export class ConnectSharesStore {
   readonly #listeners = new Set<() => void>();
   #current: ConnectShares;
   #running = 0;
-  #changes = 0;
+  #nextToken = 0;
+  #appliedToken = 0;
+  #startedMutationToken = 0;
   #reading: Promise<void> | undefined;
 
   constructor(send: Send) {
@@ -138,28 +140,36 @@ export class ConnectSharesStore {
   }
 
   async #read(): Promise<void> {
-    const before = this.#changes;
+    const token = (this.#nextToken += 1);
     try {
       const reply = await this.#send("connect-shares");
       if (reply.status !== 200) throw new Error("This computer refused.");
       const status = decodeConnectSharedHostStatus(reply.body);
-      if (before === this.#changes) this.#show({ status, unread: false });
+      if (token > this.#appliedToken && token >= this.#startedMutationToken) {
+        this.#appliedToken = token;
+        this.#show({ status, unread: false });
+      }
     } catch {
-      if (before === this.#changes) this.#show({ unread: true });
+      if (token > this.#appliedToken && token >= this.#startedMutationToken) {
+        this.#show({ unread: true });
+      }
     }
   }
 
   async #run(command: ConnectSharedHostCommand): Promise<ConnectSharesOutcome> {
-    this.#changes += 1;
+    const token = (this.#nextToken += 1);
+    this.#startedMutationToken = token;
     this.#running += 1;
     this.#show({ busy: true });
     try {
       const reply = await this.#send("connect-shares-command", command);
       if (reply.status !== 200) throw new Error("This computer refused.");
       const answer = decodeConnectSharedHostAnswer(reply.body);
-      this.#changes += 1;
       const { shares } = answer;
-      this.#show({ status: shares, unread: false });
+      if (token > this.#appliedToken) {
+        this.#appliedToken = token;
+        this.#show({ status: shares, unread: false });
+      }
       if (answer.status === "refused") {
         const { address, kind } = answer;
         return {
@@ -260,12 +270,15 @@ export class ConnectSharesStore {
   }
 
   async #pageEdit(request: ConnectSharedPageEditRequest): Promise<ConnectSharedPageEditAnswer> {
-    this.#changes += 1;
+    const token = (this.#nextToken += 1);
+    this.#startedMutationToken = token;
     const reply = await this.#send("connect-shares-page-edit", request);
     if (reply.status !== 200) throw new Error("Could not save changes to shared artifact.");
     const answer = decodeConnectSharedPageEditAnswer(reply.body);
-    this.#changes += 1;
-    this.#show({ status: answer.shares, unread: false });
+    if (token > this.#appliedToken) {
+      this.#appliedToken = token;
+      this.#show({ status: answer.shares, unread: false });
+    }
     return answer;
   }
 }
