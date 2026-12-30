@@ -47,7 +47,7 @@ const REFUSALS: Record<HostWorktreeRefusalReason, string> = {
   locked:
     "Git has this worktree locked; something asked for it to be kept. Unlock it with git worktree unlock first.",
   "owned-by-octant":
-    "Octant made this worktree and still uses it. Let the agent working in it finish, archive its thread, or remove it from the list above.",
+    "Octant made this worktree and still uses it. Stop the agent in it or let it finish, archive the thread it belongs to, or remove it from the list above.",
   "linked-elsewhere": "This folder now belongs to another repository, so it was left alone.",
   "broken-link":
     "Git's record of this worktree no longer leads to its folder. Run git worktree repair in the repository first.",
