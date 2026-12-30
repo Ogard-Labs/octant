@@ -258,6 +258,36 @@ describe("a sheet's summaries", () => {
     expect(table?.formats.map((format) => format.type)).toEqual(["text", "number", "number"]);
   });
 
+  it.each(["=B2*(B2/B1)", "=AVERAGE(B1:B2)", "=SUM(B1:B2)*1.1"])(
+    "keeps a month worked out from the ones above it: %s",
+    (formula) => {
+      const table = summarized(
+        typed([
+          ["January", 100],
+          ["February", 110],
+          ["March", { formula }],
+        ]),
+      );
+      expect(table?.rows.map((row) => row[0])).toEqual(["January", "February", "March"]);
+      expect(table?.total[1]).toBeGreaterThan(300);
+    },
+  );
+
+  it.each(["=SUM(B1:B2)", "=B1+B2", "=SUBTOTAL(9,B1:B2)"])(
+    "leaves out a row that only adds up the ones above it: %s",
+    (formula) => {
+      const table = summarized(
+        typed([
+          ["January", 100],
+          ["February", 110],
+          ["Total", { formula }],
+        ]),
+      );
+      expect(table?.rows.map((row) => row[0])).toEqual(["January", "February"]);
+      expect(table?.total[1]).toBe(210);
+    },
+  );
+
   it("totals figures written as text with spaces, commas, and a currency", () => {
     const amounts = (...written: ReadonlyArray<string>) =>
       summarized(typed([["Item", "Amount"], ...written.map((text) => ["Rent", text])]));

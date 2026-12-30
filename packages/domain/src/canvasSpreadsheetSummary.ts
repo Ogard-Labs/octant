@@ -191,15 +191,21 @@ function columnFigures(
   };
 }
 
+/** One sum of references and nothing more: "=SUM(B2:B9)", "=SUBTOTAL(9,B2:B9)" or "=B4+B8". */
+const PLAIN_SUM =
+  /^=\s*(?:(?:SUM|SUBTOTAL)\([^()]*\)|\$?[A-Z]+\$?\d+(?:\s*\+\s*\$?[A-Z]+\$?\d+)+)\s*$/iu;
+
 /**
- * Whether a row only adds up rows above it: it holds a formula over several
- * cells of its own column, and no number typed in.
+ * Whether a row only adds up rows above it: it holds a plain sum of several
+ * cells of its own column, and no number typed in. Any other formula over
+ * earlier rows, such as a forecast, is data like the rest.
  */
 function isOwnTotalsRow(sheet: SheetRows, row: number): boolean {
   const cells = sheet.rows[row]?.cells ?? [];
   if (cells.some((cell) => typeof cell === "number")) return false;
   return cells.some((cell, col) => {
     if (cell === null || cell === undefined || !isFormulaCell(cell)) return false;
+    if (!PLAIN_SUM.test(cell.formula)) return false;
     let above = 0;
     for (const range of spreadsheetFormulaReads(cell.formula)) {
       if (range.left <= col && range.right >= col && range.bottom < row) {
