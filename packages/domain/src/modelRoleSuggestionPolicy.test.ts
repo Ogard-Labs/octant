@@ -129,7 +129,9 @@ describe("suggesting model roles", () => {
 
     const sibling = suggestModelRoles({ models: claude });
     expect(roleOf(sibling, "default").picks[1]?.providerInstanceId).toBe("claude");
-    expect(roleOf(sibling, "default").picks[1]?.reason).toMatch(/another model on the same account/);
+    expect(roleOf(sibling, "default").picks[1]?.reason).toMatch(
+      /another model on the same account/,
+    );
   });
 
   it("says no fallback when only one model fits", () => {
