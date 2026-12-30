@@ -172,9 +172,20 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setPreservedWorkId(next);
   }, []);
 
+  const [loadedTargetKey, setLoadedTargetKey] = useState<string>();
+  const loadedTargetKeyRef = useRef<string | undefined>(undefined);
+  const setLoadedTarget = useCallback((next: string | undefined) => {
+    loadedTargetKeyRef.current = next;
+    setLoadedTargetKey(next);
+  }, []);
   const loadTokenRef = useRef(0);
   const isWork = props.target.kind === "work";
   const shareId = props.target.kind === "share" ? props.target.share : meta?.share;
+
+  const targetKeyOf = (target: ConnectSharedPageTarget): string =>
+    target.kind === "work"
+      ? `work:${target.workId}`
+      : `share:${String(target.share)}:${target.versionId === undefined ? "head" : String(target.versionId)}`;
 
   const activeTarget = useMemo<ConnectSharedPageTarget>(
     () =>
@@ -187,11 +198,20 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           },
     [props.target, selectedVersionId],
   );
+  const activeTargetKey = targetKeyOf(activeTarget);
 
   const loadPage = useCallback(
     async (currentShares: ConnectShares, target: ConnectSharedPageTarget, silent = false) => {
       const token = (loadTokenRef.current += 1);
-      if (!silent) setLoading(true);
+      const key = targetKeyOf(target);
+      if (!silent) {
+        setLoading(true);
+        if (loadedTargetKeyRef.current !== key) {
+          setDefinition(undefined);
+          setVersionId(undefined);
+          setLoadedTarget(undefined);
+        }
+      }
       setLoadError(undefined);
       try {
         const answer = await currentShares.pageGet(target);
@@ -205,8 +225,11 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             updateHeadSequence(answer.outcome.version.sequence);
           }
           setDefinition(answer.outcome.version.definition);
+          setLoadedTarget(key);
         } else {
           setDefinition(undefined);
+          setVersionId(undefined);
+          setLoadedTarget(undefined);
           setLoadError(
             answer.outcome.kind === "unavailable"
               ? answer.outcome.reason
@@ -215,12 +238,17 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         }
       } catch {
         if (loadTokenRef.current !== token) return;
+        if (!silent || loadedTargetKeyRef.current !== key) {
+          setDefinition(undefined);
+          setVersionId(undefined);
+          setLoadedTarget(undefined);
+        }
         setLoadError("Could not load this shared artifact.");
       } finally {
         if (loadTokenRef.current === token) setLoading(false);
       }
     },
-    [],
+    [setLoadedTarget, updateHeadSequence],
   );
 
   const loadHistory = useCallback(async (currentShares: ConnectShares, share: ConnectSharedId) => {
@@ -247,10 +275,13 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   useEffect(() => {
     setSelectedVersionId(props.target.kind === "share" ? props.target.versionId : undefined);
     updateHeadSequence(undefined);
+    setDefinition(undefined);
+    setVersionId(undefined);
+    setLoadedTarget(undefined);
     setPreservedWork(undefined);
     setRecoveryWorkMeta(undefined);
     preserveInFlightRef.current = null;
-  }, [targetIdentity, setPreservedWork, updateHeadSequence]);
+  }, [targetIdentity, setLoadedTarget, setPreservedWork, updateHeadSequence]);
 
   useEffect(() => {
     if (shares === undefined) return;
@@ -484,7 +515,12 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setPreservedWork,
   ]);
 
-  const displayedDefinition = isCurrentVersion ? (editSession.draft ?? definition) : definition;
+  const isActiveTargetLoaded = loadedTargetKey === activeTargetKey && definition !== undefined;
+  const displayedDefinition = !isActiveTargetLoaded
+    ? undefined
+    : isCurrentVersion
+      ? (editSession.draft ?? definition)
+      : definition;
 
   // Shared design assets (pictures & block fonts) through the desktop bridge.
   const designAssetRuntime = useMemo<DesignAssetRuntime | undefined>(() => {
@@ -828,7 +864,12 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   };
 
   const selectVersion = async (nextVersionId: CanvasVersionId | undefined) => {
-    if (nextVersionId === selectedVersionId) return;
+    if (nextVersionId === selectedVersionId) {
+      if (!isActiveTargetLoaded && shares !== undefined) {
+        void loadPage(shares, activeTarget);
+      }
+      return;
+    }
     setActionError(undefined);
     if (nextVersionId !== undefined) {
       const ok = await flushPendingEdits(
@@ -839,8 +880,17 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     setSelectedVersionId(nextVersionId);
   };
 
-  const restoreVersion = async (targetVersionId: CanvasVersionId) => {
+  const restoreVersion = async (
+    targetVersionId: CanvasVersionId,
+    options?: { readonly requireLoaded?: boolean },
+  ) => {
     if (shares === undefined || props.target.kind !== "share" || canvasId === undefined) return;
+    if (
+      options?.requireLoaded === true &&
+      (!isActiveTargetLoaded || versionId !== targetVersionId || loadError !== undefined)
+    ) {
+      return;
+    }
     setActionError(undefined);
     setActionMessage(undefined);
     if (
@@ -1135,7 +1185,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           ) : null}
 
           <OctantButton
-            disabled={shares?.busy === true || definition === undefined}
+            disabled={shares?.busy === true || !isActiveTargetLoaded}
             onClick={() => void keepCopy()}
             size="sm"
             type="button"
@@ -1240,7 +1290,14 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                 </OctantButton>
                 {effectiveMay === "edit" && selectedVersionId !== undefined ? (
                   <OctantButton
-                    onClick={() => void restoreVersion(selectedVersionId)}
+                    disabled={
+                      !isActiveTargetLoaded ||
+                      versionId !== selectedVersionId ||
+                      loading ||
+                      loadError !== undefined ||
+                      shares?.busy === true
+                    }
+                    onClick={() => void restoreVersion(selectedVersionId, { requireLoaded: true })}
                     size="sm"
                     type="button"
                     variant="default"
@@ -1253,7 +1310,10 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             tone="neutral"
           >
             Viewing an earlier version
-            {meta?.versionAuthor?.name === undefined ? "" : ` by ${meta.versionAuthor.name}`}.
+            {isActiveTargetLoaded && meta?.versionAuthor?.name !== undefined
+              ? ` by ${meta.versionAuthor.name}`
+              : ""}
+            .
           </OctantAlert>
         ) : null}
 

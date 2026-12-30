@@ -825,8 +825,10 @@ describe("Connect shared artifacts UI", () => {
     events.length = 0;
     fireEvent.click(olderEntry);
     expect(await screen.findByText(/Viewing an earlier version/)).toBeVisible();
-    expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
-    expect(events.indexOf("get:v1")).toBeGreaterThan(events.indexOf("edit:document"));
+    await waitFor(() => {
+      expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
+      expect(events.indexOf("get:v1")).toBeGreaterThan(events.indexOf("edit:document"));
+    });
     const lastDocumentEdit = edits.findLast((req) => req.edit.kind === "document");
     expect(lastDocumentEdit?.edit.kind).toBe("document");
     if (lastDocumentEdit?.edit.kind === "document") {
@@ -2419,5 +2421,115 @@ describe("Connect shared artifacts UI", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(submittedExpectedSequences).toEqual([3]));
+  });
+
+  it("clears stale content and disables Restore this version when loading a historical version fails", async () => {
+    let failV1 = true;
+    const { edits, hub } = makeSharesHub({
+      status: emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "edit",
+            changedAt: NOW_ISO,
+            standing: { kind: "in-step" },
+          },
+        ],
+      }),
+      pageGet: (target) => {
+        if (target.kind === "share" && target.versionId === VERSION_1) {
+          if (failV1) {
+            throw new Error("Network error loading v1");
+          }
+          return {
+            outcome: {
+              kind: "ready",
+              version: sampleVersion("Quarterly Plan (draft)", "Earlier v1 content", {
+                versionId: VERSION_1,
+                sequence: 1,
+              }),
+            },
+            meta: {
+              title: "Quarterly Plan (draft)",
+              share: SHARE_ID,
+              may: "edit",
+              standing: { kind: "in-step" },
+              from: { name: "Anna", address: "anna@example.org" },
+              passedOver: [],
+            },
+          };
+        }
+        return {
+          outcome: {
+            kind: "ready",
+            version: sampleVersion("Quarterly Plan", "Current v2 content", {
+              versionId: VERSION_2,
+              sequence: 2,
+            }),
+          },
+          meta: {
+            title: "Quarterly Plan",
+            share: SHARE_ID,
+            may: "edit",
+            standing: { kind: "in-step" },
+            from: { name: "Anna", address: "anna@example.org" },
+            passedOver: [],
+          },
+        };
+      },
+      onEdit: () => ({
+        kind: "accepted",
+        canvasId: CANVAS_ID,
+        versionId: VERSION_2,
+        sequence: 3,
+      }),
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    expect(await screen.findByText("Current v2 content", {}, { timeout: 5_000 })).toBeVisible();
+
+    // Open history and click v1 while v1 fetch throws.
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const olderEntry = await screen.findByRole("button", {
+      name: /v1 · Quarterly Plan \(draft\)/,
+    });
+    fireEvent.click(olderEntry);
+
+    expect(await screen.findByText("Could not load this shared artifact.")).toBeVisible();
+    // Stale v2 content MUST NOT remain visible under the historical banner!
+    expect(screen.queryByText("Current v2 content")).toBeNull();
+    // Restore this version MUST be disabled while v1 failed to load!
+    const restoreBtn = screen.getByRole("button", { name: "Restore this version" });
+    expect(restoreBtn).toBeDisabled();
+    fireEvent.click(restoreBtn);
+    expect(edits.some((e) => e.edit.kind === "restore")).toBe(false);
+
+    // Once v1 loads successfully on retry, Restore this version becomes enabled and submits v1!
+    failV1 = false;
+    fireEvent.click(olderEntry);
+    expect(await screen.findByText("Earlier v1 content")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Restore this version" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
+    await waitFor(() =>
+      expect(
+        edits.some(
+          (e) => e.edit.kind === "restore" && e.edit.command.targetVersionId === VERSION_1,
+        ),
+      ).toBe(true),
+    );
   });
 });
