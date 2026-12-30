@@ -2832,7 +2832,16 @@ export class CheckoutThreadService {
     const proposers = new Set(this.#persistence.readOpenCoordinatorProposerIds?.() ?? []);
     if (proposers.size === 0) return {};
     const left = threads
-      .filter((thread) => thread.coordinator !== true && proposers.has(String(thread.id)))
+      .filter(
+        (thread) =>
+          proposers.has(String(thread.id)) &&
+          !readsAsCoordinator({
+            lifecycle: thread.lifecycle,
+            coordinator: thread.coordinator === true,
+            startedByCoordinator: thread.coordinatorThreadId !== undefined,
+            designatedPlanner: this.#isDesignatedPlanner(thread),
+          }),
+      )
       .map((thread) => thread.id);
     return left.length === 0 ? {} : { leftProposalThreadIds: left };
   }

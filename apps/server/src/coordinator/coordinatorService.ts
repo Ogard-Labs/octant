@@ -620,7 +620,7 @@ function underDirection(thread: ThreadWithCheckout | undefined, at: string): boo
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const REMOVED_REASON = "You removed this place from the coordinator before the work started.";
 const LOST_ORIGIN_REASON =
-  "The device this work came from no longer has Full access, so it starts nothing in another Project.";
+  "The device this work came from no longer has Full access, so it starts nothing outside the coordinator's own Project folder.";
 const STOPPED_REASON = "You stopped the coordinator before the work started.";
 const DONE_REASON = "The coordinator was marked Done before the work started.";
 const ARCHIVED_REASON = "The coordinator was archived before the work started.";
@@ -2965,9 +2965,14 @@ export class CoordinatorService {
     if (decision.entryId !== input.entryId) {
       return "The person removed that place from the scope before the worker was made.";
     }
-    if (!away) return undefined;
-    if (input.origin !== undefined && !this.#originStands(input.origin)) return LOST_ORIGIN_REASON;
-    return input.unasked &&
+    if (
+      (away || input.place.folderId !== undefined) &&
+      input.origin !== undefined &&
+      !this.#originStands(input.origin)
+    )
+      return LOST_ORIGIN_REASON;
+    return away &&
+      input.unasked &&
       this.#startingFor(this.#ports.readSettings(), [
         coordinator.projectId,
         input.place.projectId,
@@ -8114,8 +8119,9 @@ export class CoordinatorService {
         ? []
         : [{ providerInstanceId: item.approvedProviderInstanceId, modelId: item.approvedModelId }],
     );
+    // An extra folder at home is a place of the scope too.
     const lost =
-      item.projectId !== String(coordinator.projectId) &&
+      (item.projectId !== String(coordinator.projectId) || place.folderId !== undefined) &&
       !this.#originStands(this.#originOfStaged(item));
     const reason =
       decision.status === "out-of-scope" || decision.status === "folder-gone"

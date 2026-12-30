@@ -7210,6 +7210,10 @@ describe("CheckoutThreadService commands", () => {
     expect((await fixture.service.bootstrap(ids.window)).leftProposalThreadIds).toEqual([
       ids.thread,
     ]);
+    // The thread that surveys the board coordinates without the flag.
+    Object.assign(fixture.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toBeUndefined();
+    expect((await fixture.service.bootstrap(ids.window)).leftProposalThreadIds).toBeUndefined();
   });
 
   it("answers setting the role a thread already has without appending anything", async () => {

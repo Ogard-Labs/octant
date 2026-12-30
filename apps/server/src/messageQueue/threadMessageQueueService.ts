@@ -633,14 +633,19 @@ export class ThreadMessageQueueService {
             ? { ...withoutHold, paused: false, continuedPast: CONTINUED_PAST_RESTART }
             : // A person looked: the queue may again pass one failure by itself,
               // and every message now waits under the window that resumed it.
+              // One press covers words the person did not write, so it raises
+              // no message's origin and holds each to the person's own.
               {
                 ...withoutHold,
                 paused: false,
-                items: state.items.map(({ coordinatorScopeOrigin: _origin, ...item }) => ({
-                  ...item,
-                  queuedBy: windowId,
-                  ...(origin === undefined ? {} : { coordinatorScopeOrigin: origin }),
-                })),
+                items: state.items.map(({ coordinatorScopeOrigin: queuedWith, ...item }) => {
+                  const holds = sharedScopeOrigin([queuedWith, origin]);
+                  return {
+                    ...item,
+                    queuedBy: windowId,
+                    ...(holds === undefined ? {} : { coordinatorScopeOrigin: holds }),
+                  };
+                }),
               },
           { command, ...actor },
         );

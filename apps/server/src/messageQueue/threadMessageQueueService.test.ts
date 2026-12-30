@@ -2144,7 +2144,7 @@ describe("queue after a failure or a restart", () => {
       },
     );
 
-    it("gives a restricted device's message to the person who presses Resume, and never the other way", async () => {
+    it("raises no message to the origin of who presses Resume, and holds each to it", async () => {
       const f = queue();
       await f.service.execute(restricted, enqueue());
       const reopened = await afterRestart(f);
@@ -2153,7 +2153,9 @@ describe("queue after a failure or a restart", () => {
         command("resume", (await snapshot(reopened.service)).version),
       );
       await reopened.service.tick(scope);
-      expect(sent(reopened)?.coordinatorScopeOrigin).toEqual({});
+      // It waits under the person's window now, and the words are still the device's.
+      expect(String(sent(reopened)?.windowId)).toBe(String(windowId));
+      expect(sent(reopened)?.coordinatorScopeOrigin).toBeUndefined();
 
       const g = queue();
       await g.service.execute(windowId, enqueue());
@@ -2165,6 +2167,24 @@ describe("queue after a failure or a restart", () => {
       await again.service.tick(scope);
       expect(sent(again)?.payload.prompt).toBe("private prompt");
       expect(sent(again)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("leaves an agent's message without an origin when the person resumes the queue", async () => {
+      const f = queue();
+      const agent = {
+        kind: "thread",
+        threadId: randomUUID(),
+        textAt: { start: 0, end: 1 },
+      } as const;
+      await f.service.execute(windowId, enqueue(), agent, { origin: undefined });
+      const reopened = await afterRestart(f);
+      await reopened.service.execute(
+        windowId,
+        command("resume", (await snapshot(reopened.service)).version),
+      );
+      await reopened.service.tick(scope);
+      expect(reopened.p.admit).toHaveBeenCalledOnce();
+      expect(sent(reopened)?.coordinatorScopeOrigin).toBeUndefined();
     });
 
     it("drops the person's origin once a device below Full changed the message", async () => {

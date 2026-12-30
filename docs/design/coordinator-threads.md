@@ -291,8 +291,10 @@ home Project alone, as every coordinator did before scopes existed.
     follow-up after a move to a worktree copies the origin of the turn that asked
     for it.
   - A turn the host runs again keeps the origin of the one it stands in for, which
-    covers a usage limit that resets, a restart and a queue let go after one. A
-    person who presses Resume on a held queue takes its messages over.
+    covers a usage limit that resets, a restart and a queue let go after one.
+  - A person who presses Resume on a held queue raises no message in it. One
+    press covers words the person did not write, so each message holds the least
+    of its own origin and that person's.
   - A person who edits a queued message, or steers or resumes a helper, can only
     lower the origin it had. The words are then from both, so it holds the least
     of the two.
@@ -309,8 +311,8 @@ home Project alone, as every coordinator did before scopes existed.
   coordinator's work reaches, so this holds with Strict off. In other threads no
   act depends on the origin, and steering works as before.
 - **When a device loses Full access.** The host asks whether the origin still
-  stands before it makes anything in another Project, and again after the
-  worktree is made. A start the coordinator queued on its own is cancelled with
+  stands before it makes anything in another Project or in an extra folder of
+  the scope, also one at home, and again after the worktree is made. A start the coordinator queued on its own is cancelled with
   the reason. Work a person approved from that device goes back on hold with the
   reason, for the person to decide again. No automatic review starts in another
   Project after a change whose origin no longer stands.

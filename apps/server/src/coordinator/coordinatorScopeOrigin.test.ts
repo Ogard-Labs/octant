@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentMessageBodyStore } from "../agentMessage/agentMessageBodyStore";
 import { AgentMessageProjection } from "../agentMessage/agentMessageProjection";
 import { AgentMessageService } from "../agentMessage/agentMessageService";
+import { approvedWorkingFolderId } from "../approvedWorkingFolders";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import {
   coordinatorScopeOriginOf,
@@ -380,8 +381,18 @@ describe("queued work for another Project, once its device lost Full access", ()
     starting: "start-without-asking" | "propose-for-approval",
     projectId: string,
     from: { readonly deviceId?: string } | undefined = device,
+    /** Work in an extra folder at home, which needs the scope as another Project does. */
+    inFolder = false,
   ) {
-    const h = opened(acrossProjectsWithPlanner());
+    const root = "/repos/shared-docs";
+    const home = codeProject(HOME, { extraFolders: [{ canonicalRoot: root, addedAt: NOW }] });
+    const folderId = String(approvedWorkingFolderId(home as never, root));
+    const h = opened(
+      acrossProjectsWithPlanner(
+        inFolder ? { projects: [], folders: [{ projectId: HOME, folderId }] } : AWAY_SCOPE,
+      ),
+    );
+    if (inFolder) h.base.projects.set(HOME, home);
     h.base.settings = { coordinatorStarting: starting } as CheckoutSettings;
     h.base.windowOrigins.set(String(windowId), from);
     h.base.states.set(HOME_WORKER, "working");
@@ -393,6 +404,7 @@ describe("queued work for another Project, once its device lost Full access", ()
         title: "Fix it",
         prompt: "Fix it.",
         projectId,
+        ...(inFolder ? { workingFolderId: folderId } : {}),
         after: [HOME_WORKER],
       },
       profileAllowsStart: true,
@@ -471,6 +483,37 @@ describe("queued work for another Project, once its device lost Full access", ()
       ]);
     },
   );
+
+  it.each([
+    ["before it starts", "start-without-asking", false],
+    ["before it starts", "propose-for-approval", false],
+    ["while its worktree is made", "start-without-asking", true],
+    ["while its worktree is made", "propose-for-approval", true],
+  ] as const)(
+    "makes nothing in an extra folder at home when it is lost %s (%s)",
+    async (_name, starting, late) => {
+      const { h, entry, made } = await queued(starting, HOME, device, true);
+      if (!late) h.base.loweredDevices.add(FULL);
+      h.base.whileCreating = () => void h.base.loweredDevices.add(FULL);
+      await h.coordinator().sweep();
+      await h.coordinator().sweep();
+      expect(made()).toBe(0);
+      expect(h.queued()).toMatchObject([
+        { status: "cancelled", reason: expect.stringContaining(LOST) },
+      ]);
+      if (starting === "propose-for-approval")
+        expect(entry().proposal).toMatchObject({
+          status: "pending",
+          held: { reason: expect.stringContaining(LOST) },
+        });
+    },
+  );
+
+  it("still makes one in that folder while the device stands", async () => {
+    const { h, made } = await queued("start-without-asking", HOME, device, true);
+    await h.coordinator().sweep();
+    expect(made()).toBe(1);
+  });
 
   it("makes a worker at home as before, and away while the device stands", async () => {
     for (const [projectId, lowered] of [
