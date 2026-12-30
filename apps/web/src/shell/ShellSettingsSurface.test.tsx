@@ -23,6 +23,7 @@ describe("ShellSettingsSurface", () => {
         onResetNativeBounds={vi.fn()}
         onSearchChange={vi.fn()}
         onSettingsChange={vi.fn()}
+        readSettingsRefusal={() => undefined}
         providerController={{} as never}
         search=""
         settings={{ ...defaultShellSettings(), firstRunOnboarding: "completed" }}

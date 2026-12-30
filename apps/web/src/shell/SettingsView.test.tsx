@@ -2136,9 +2136,12 @@ describe("SettingsView", () => {
     const onSettingsChange = vi
       .fn<SettingsViewProps["onSettingsChange"]>()
       .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(false)
       .mockResolvedValue(true);
+    let refusal: string | undefined = "This computer does not have that setting.";
     renderSettings({
       onSettingsChange,
+      readSettingsRefusal: () => refusal,
       providerController: providerControllerFixture(),
       discoveryController: discoveryControllerFixture(),
       initialDeepLink: { section: "providers" },
@@ -2147,7 +2150,17 @@ describe("SettingsView", () => {
       name: "Let providers send their own telemetry",
     });
     await user.click(telemetry);
-    expect(await screen.findByText(/Your last change here was not saved/)).toBeVisible();
+    // Refused outright, the same change would be refused again.
+    expect(
+      await screen.findByText(
+        "Your last change here was not saved. This computer does not have that setting.",
+      ),
+    ).toBeVisible();
+    refusal = undefined;
+    await user.click(telemetry);
+    expect(
+      await screen.findByText("Your last change here was not saved. Make it again to save it."),
+    ).toBeVisible();
     await user.click(telemetry);
     await waitFor(() =>
       expect(screen.queryByText(/Your last change here was not saved/)).toBeNull(),

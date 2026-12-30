@@ -3049,6 +3049,7 @@ describe("useShellController", () => {
 
     expect(result.current.settings?.sidebarMaterial).toBe("system");
     expect(result.current.errorMessage).toBe("Sidebar material was rejected.");
+    expect(result.current.readSettingsRefusal()).toBe("Sidebar material was rejected.");
     expect(result.current.announcement).toMatch(/^Octant could not do that\./);
   });
 
@@ -3719,6 +3720,8 @@ describe("useShellController", () => {
     // alone cannot tell a caller its write was thrown away. A caller whose
     // next step is durable has to be able to see that it was.
     await expect(write).resolves.toBe(false);
+    // The host refused nothing about the change, so it may be made again.
+    expect(result.current.readSettingsRefusal()).toBeUndefined();
     expect(result.current.status).toBe("ready");
     expect(result.current.settings?.textThreadsEnabled).toBe(true);
     await waitFor(() =>

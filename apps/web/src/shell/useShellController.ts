@@ -384,6 +384,9 @@ export function useShellController(options: ShellControllerOptions) {
   // Changes to the panes asked for and not yet answered by the host.
   const [paneChanges, setPaneChanges] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string>();
+  // Why the host refused the last settings change outright; undefined when the
+  // same change may be made again.
+  const settingsRefusal = useRef<string | undefined>(undefined);
   const [crossContextOffer, setCrossContextOffer] = useState<
     | {
         readonly message: string;
@@ -1120,8 +1123,13 @@ export function useShellController(options: ShellControllerOptions) {
         sameThreadViews(patch.mobileThreadViews, result.settings.mobileThreadViews)
       );
     } catch (error) {
+      const failure = shellFailure(error);
+      settingsRefusal.current =
+        failure.category === "conflict" || failure.category === "unavailable"
+          ? undefined
+          : failure.message;
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
-      if (shellFailure(error).category !== "conflict") {
+      if (failure.category !== "conflict") {
         await recoverCommandFailure(error);
         return false;
       }
@@ -1605,6 +1613,7 @@ export function useShellController(options: ShellControllerOptions) {
     status,
     tabActivation,
     updateSettings,
+    readSettingsRefusal: () => settingsRefusal.current,
     workspace: authoritative?.workspace,
     /** The layout as the host last took it; `workspace` can run ahead of it. */
     committedWorkspace: committedShell.current?.workspace,

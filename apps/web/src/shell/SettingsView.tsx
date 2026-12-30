@@ -362,6 +362,8 @@ export interface SettingsViewProps {
   readonly onSearchChange: (value: string) => void;
   /** May resolve to whether the host accepted the patch; a void result is read as accepted. */
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | boolean | void;
+  /** Why the host refused the last change outright; undefined when it may be made again. */
+  readonly readSettingsRefusal?: () => string | undefined;
   readonly search: string;
   readonly settings: ShellSettings;
   readonly sidebarVibrancySupported: boolean;
@@ -689,13 +691,18 @@ export function SettingsView(props: SettingsViewProps) {
   // Handlers keep one identity across renders so a section that lists
   // `onSettingsChange` as an effect dependency does not re-run on every save.
   const latestSettingsChange = useRef(props.onSettingsChange);
+  const readRefusal = useRef(props.readSettingsRefusal);
   const shownPage = useRef(route.activeSection);
   useEffect(() => {
     latestSettingsChange.current = props.onSettingsChange;
+    readRefusal.current = props.readSettingsRefusal;
     shownPage.current = route.activeSection;
-  }, [props.onSettingsChange, route.activeSection]);
-  // The page whose last change the host did not take.
-  const [unsavedPage, setUnsavedPage] = useState<SettingsSectionId>();
+  }, [props.onSettingsChange, props.readSettingsRefusal, route.activeSection]);
+  // The page whose last change the host did not take, and why when it refused it.
+  const [unsaved, setUnsaved] = useState<{
+    readonly page: SettingsSectionId;
+    readonly refusal: string | undefined;
+  }>();
   const onSettingsChange = useCallback(
     (patch: Partial<ShellSettings>): SettingsWriteResult => {
       const page = shownPage.current;
@@ -703,7 +710,7 @@ export function SettingsView(props: SettingsViewProps) {
       if (!(written instanceof Promise)) return acknowledge(written);
       return acknowledge(
         written.then((accepted) => {
-          setUnsavedPage(accepted ? undefined : page);
+          setUnsaved(accepted ? undefined : { page, refusal: readRefusal.current?.() });
           return accepted;
         }),
       );
@@ -1114,9 +1121,10 @@ export function SettingsView(props: SettingsViewProps) {
                   settingId={route.focusedSetting}
                 />
               )}
-              {hasQuery || unsavedPage !== route.activeSection ? null : (
+              {hasQuery || unsaved?.page !== route.activeSection ? null : (
                 <OctantAlert className="settings-view__error" tone="danger">
-                  Your last change here was not saved. Make it again to save it.
+                  Your last change here was not saved.{" "}
+                  {unsaved.refusal ?? "Make it again to save it."}
                 </OctantAlert>
               )}
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
