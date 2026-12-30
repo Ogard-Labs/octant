@@ -351,6 +351,39 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               />
             </>
           )}
+          <p className="canvas-create__label" id={`${fieldId}-model`}>
+            Model
+          </p>
+          {groups.length === 0 ? (
+            <p className="canvas-start-from__note" role="note">
+              No model here can make artifacts. Turn on one that can in Settings.
+            </p>
+          ) : (
+            <ComposerModelPicker
+              ariaLabel="Model that makes it"
+              disabled={busy}
+              groups={groups}
+              menuSide="bottom"
+              onSelect={(next) =>
+                setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
+              }
+              {...(props.onOpenProviderSettings === undefined
+                ? {}
+                : { onOpenSettings: props.onOpenProviderSettings })}
+              rememberChoice={false}
+              {...(selection === undefined
+                ? {}
+                : {
+                    selectedModelId: selection.modelId,
+                    selectedProviderInstanceId: selection.providerInstanceId,
+                  })}
+            />
+          )}
+          {unreadable ? (
+            <p className="canvas-start-from__note" role="note">
+              This model does not read pictures. Choose one that does, or remove the pictures.
+            </p>
+          ) : null}
           {pictureSource === undefined && !inProject ? null : (
             <section
               aria-labelledby={`${fieldId}-references`}
@@ -488,39 +521,6 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               )}
             </section>
           )}
-          <p className="canvas-create__label" id={`${fieldId}-model`}>
-            Model
-          </p>
-          {groups.length === 0 ? (
-            <p className="canvas-start-from__note" role="note">
-              No model here can make artifacts. Turn on one that can in Settings.
-            </p>
-          ) : (
-            <ComposerModelPicker
-              ariaLabel="Model that makes it"
-              disabled={busy}
-              groups={groups}
-              menuSide="bottom"
-              onSelect={(next) =>
-                setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
-              }
-              {...(props.onOpenProviderSettings === undefined
-                ? {}
-                : { onOpenSettings: props.onOpenProviderSettings })}
-              rememberChoice={false}
-              {...(selection === undefined
-                ? {}
-                : {
-                    selectedModelId: selection.modelId,
-                    selectedProviderInstanceId: selection.providerInstanceId,
-                  })}
-            />
-          )}
-          {unreadable ? (
-            <p className="canvas-start-from__note" role="note">
-              This model does not read pictures. Choose one that does, or remove the pictures.
-            </p>
-          ) : null}
         </div>
         {refusal === undefined ? null : (
           <OctantAlert tone="danger" layout="row">

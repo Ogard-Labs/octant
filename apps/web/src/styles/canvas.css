@@ -3666,6 +3666,10 @@
   pointer-events: none;
 }
 
+.canvas-whiteboard__words[data-hint="true"] {
+  fill: var(--oct-fg-muted);
+}
+
 .canvas-whiteboard__words[data-role="title"] {
   font-weight: var(--oct-weight-strong);
 }

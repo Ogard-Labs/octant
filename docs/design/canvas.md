@@ -732,8 +732,9 @@ and **New template…** in the footer of the New dialog and of From a template, 
 the same dialog. The description and the Project pictures named in it are kept while the
 window is open when Escape or an outside press closes the dialog, apart for a look and a
 template; **Cancel** and a thread that started forget them. It asks what to make (a look, or a deck, document,
-dashboard, or sheet template), a description, where the thread opens,
-references, and the model, from the picker a new thread uses, on one line. It offers only
+dashboard, or sheet template), a description, where the thread opens, the
+model, from the picker a new thread uses, on one line, and references last, so
+the model stays in view however many pictures are listed. It offers only
 models that can call tools and that are set up and available. It adds no tool
 and no authority: the thread runs under its own ordinary authority.
 
@@ -2721,7 +2722,9 @@ Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
 guidance to cluster notes in sections 180 points apart, to place a picture
 by naming its image block, and to keep a person's positions and words, and
 a worked workshop board, and the
-`workshop-board` recipe opens as a board with one note to write over.
+`workshop-board` recipe opens as a board with one note to write over: its words
+are a hint in the muted ink, writing on it starts empty, and leaving it empty
+keeps the hint.
 
 **Everywhere it is drawn.** The phone draws the board from the same layout
 as native views scaled to the screen, then the board as a list. A share
@@ -6306,8 +6309,10 @@ running headers and footers, contents, numbered captions and notes. Check
 both the original text and the text after formatting. Replace detected
 paths and secrets with `[redacted]` and drop links from redacted paragraphs.
 Headings, captions, quotes and code wear their own styles and a table is a
-table with its head, never lines split by bars. One line in the ordinary ink
-says what is missing in everyday words, "The two key figures and the slides are
+table with its head, never lines split by bars. A key figure is one line, its
+name and value and then its change, goal and note, "Open orders: 2,345 · +12 ·
+Goal 3,000", in the same number style on every computer. One line in the ordinary ink
+says what is missing in everyday words, "The two bar lists and the slides are
 not in the file.", and which blocks only a caption or alt text stands in for,
 images and videos included. Mention discarded
 directions without revealing their contents. For a fixed layout, point to
