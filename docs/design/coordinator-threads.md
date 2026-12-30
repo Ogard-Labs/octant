@@ -561,8 +561,33 @@ history and never changes.
   while the coordinator's **Wake when a message arrives** is on. The hard line is
   that no turn starts by itself without the person's consent, so this holds with
   Strict off.
+- **What the coordinator learns.** Its roster lists the thread with its state,
+  outcome, open requests and pull request, marked as one the person put there
+  with work under way. These are the host's own facts. No turn starts to collect
+  them and no task is given twice. What the thread did before the direction
+  began is no news. **Done when** reads its pull request as it reads a worker's.
+- **What counts from before.** A turn that began before the direction lends its
+  origin to nothing: not to a wake, a message or a request. When it ends it
+  wakes the coordinator only if the person started that turn. A turn that
+  another coordinator, a thread or the host started is told in the roster alone.
+  The hard line is that no coordinator acts with a scope another one was given,
+  so this holds with Strict off.
+- **Requests.** The thread may ask its coordinator as a worker does. Without the
+  person's choice about waking, a request for the coordinator goes to the person
+  at once. Approvals and the provider's own questions stay on the thread and stay
+  the person's.
+- **Messages.** Whatever either side sends the other carries the direction's id.
+  The host asks again as it is delivered, in a queue, in a running turn and in
+  the mailbox. If that direction no longer stands, the message is refused, also
+  when the person has since begun another. The hard line is that nothing acts
+  through a relationship the person ended, so this holds with Strict off.
+- **What stays with the starter.** Model roles, review flows, automatic review,
+  moves to another model, secrets, start counts and the limit on open workers
+  read who started a thread. A direction changes none of them.
 - **Handing back.** Handing back ends direction, its wake permission and any
-  instruction still waiting. The running turn goes on. Handing back does not
+  instruction still waiting. The coordinator's next turn says the thread was
+  taken back. A request that waited for the coordinator asks the person. The
+  running turn goes on. Handing back does not
   change what threads in one Project may already do with each other. An Undo is a
   new direction with a new id and every check again.
 - **When the coordinator ends.** **Stop coordinating**, Archive and Done on the

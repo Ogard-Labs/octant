@@ -6,10 +6,12 @@ import {
   checkoutThread,
   COORDINATOR,
   HOME_WORKER,
+  NOW,
 } from "./coordinatorAcrossProjects.test-support";
 import { createScopedSteering } from "./scopedSteering";
 
 const PHONE: CoordinatorScopeOrigin = { deviceId: "10000000-0000-4000-8000-0000000000d1" };
+const DIRECTED = "20000000-0000-4000-8000-000000000011";
 const TABLET: CoordinatorScopeOrigin = { deviceId: "10000000-0000-4000-8000-0000000000d2" };
 
 function takes(
@@ -25,6 +27,13 @@ function takes(
     }),
     checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR }),
     checkoutThread(AWAY_WORKER, { coordinatorThreadId: COORDINATOR }),
+    checkoutThread(DIRECTED, {
+      coordinatorDirection: {
+        directionId: "50000000-0000-4000-8000-0000000000aa",
+        coordinatorThreadId: COORDINATOR,
+        since: NOW,
+      },
+    }),
   ];
   return createScopedSteering({
     runningTurn: () => (turn === undefined ? {} : { coordinatorScopeOrigin: turn }),
@@ -50,6 +59,7 @@ describe("a message for a running turn that holds a coordinator's scope", () => 
     // A worker's words reach its coordinator with the origin of the worker's turn.
     expect(takes(HOME_WORKER, turn, message)).toBe(enters);
     expect(takes(AWAY_WORKER, turn, message)).toBe(enters);
+    expect(takes(DIRECTED, turn, message)).toBe(enters);
   });
 
   it("waits once its device has lost Full access, also in that device's own turn", () => {

@@ -9,6 +9,10 @@ import type {
 export const WORKER_MODEL_REFUSED =
   "Nothing was sent. Your scope no longer reaches this worker, or the provider rule of a Project in it refuses this worker's model or yours.";
 
+/** What either side hears when a person ended the direction before the message left. */
+export const THREAD_HANDED_BACK =
+  "Nothing was sent. The person handed this thread back while the message was on its way.";
+
 export type ThreadSendMode = "auto" | "queue" | "steer" | "restart";
 
 export type ThreadOrganizeAction =

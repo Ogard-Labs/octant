@@ -115,7 +115,12 @@ describe("a coordinator's workspace graph at the route", () => {
 });
 
 describe("a message queued between a coordinator and its worker", () => {
-  const stands = (h: AcrossProjectsHarness, from = COORDINATOR, to = AWAY_WORKER) =>
+  const stands = (
+    h: AcrossProjectsHarness,
+    from = COORDINATOR,
+    to = AWAY_WORKER,
+    directionId?: string,
+  ) =>
     queuedSenderStands(
       {
         reach: (a, b) => h.service.coordinatorReach(a, b),
@@ -124,7 +129,7 @@ describe("a message queued between a coordinator and its worker", () => {
         modelAllowed: (project, providerInstanceId, modelId) =>
           h.ports.isModelAllowed?.(project as never, { providerInstanceId, modelId }) === true,
       },
-      { threadId: from },
+      { threadId: from, ...(directionId === undefined ? {} : { directionId }) },
       to,
     );
 
@@ -153,6 +158,27 @@ describe("a message queued between a coordinator and its worker", () => {
     h.projects.set(AWAY, codeProject(AWAY));
     h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
     expect(stands(h)).toBe(false);
+  });
+
+  it("goes under a direction a person chose only while that very one stands", () => {
+    const h = host(null);
+    const DIRECTED = "20000000-0000-4000-8000-000000000011";
+    const under = (directionId: string) => ({
+      coordinatorDirection: { directionId, coordinatorThreadId: COORDINATOR, since: NOW },
+    });
+    const first = "50000000-0000-4000-8000-0000000000a1";
+    h.threads.set(DIRECTED, checkoutThread(DIRECTED, under(first)));
+    const both = () => [
+      stands(h, COORDINATOR, DIRECTED, first),
+      stands(h, DIRECTED, COORDINATOR, first),
+    ];
+    expect(both()).toEqual([true, true]);
+    change(h, DIRECTED, under("50000000-0000-4000-8000-0000000000a2"));
+    expect(both()).toEqual([false, false]);
+    change(h, DIRECTED, { coordinatorDirection: undefined });
+    expect(both()).toEqual([false, false]);
+    // What either sends after that is an ordinary message.
+    expect(stands(h, COORDINATOR, DIRECTED)).toBe(true);
   });
 
   it("asks nothing of a sender that is no thread here", () => {

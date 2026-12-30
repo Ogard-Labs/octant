@@ -531,6 +531,61 @@ describe("the agent message delivery service", () => {
     expect(await bodyStore.read(record.bodyReference.contentReference)).toBeUndefined();
   });
 
+  describe("under a direction a person chose", () => {
+    const FIRST = "7f000000-0000-4000-8000-000000000001";
+    const AGAIN = "7f000000-0000-4000-8000-000000000002";
+    const under = (directionId: string) =>
+      ({
+        ...inProject(PROJECT_A),
+        coordinatorDirection: {
+          directionId,
+          coordinatorThreadId: String(senderThreadId),
+          since: "2026-12-30T12:00:00.000Z",
+        },
+      }) as unknown as AgentMessageEndpointFacts;
+    const cases = [
+      ["it still stands", under(FIRST), 1],
+      ["the person ended it", inProject(PROJECT_A), 0],
+      ["the person ended it and began another", under(AGAIN), 0],
+    ] as const;
+
+    it.each(cases)(
+      "delivers an instruction and a report only while %s",
+      async (_n, now, carried) => {
+        for (const [from, to] of [
+          [senderThreadId, recipientThreadId],
+          [recipientThreadId, senderThreadId],
+        ] as const) {
+          const { service, endpoints, projection } = fixture();
+          endpoints.set(String(recipientThreadId), under(FIRST));
+          const [sent] = await service.send({
+            senderThreadId: from,
+            recipients: [{ threadId: to }],
+            body: handoff,
+          });
+          expect(projection.lookup(String(sent!.messageId))).toMatchObject({ directionId: FIRST });
+          endpoints.set(String(recipientThreadId), now);
+          expect(await service.carryIntoTurn(String(to))).toHaveLength(carried);
+          if (carried === 0)
+            expect(projection.lookup(String(sent!.messageId))).toMatchObject({
+              refuseReason: "unauthorized",
+            });
+        }
+      },
+    );
+
+    it("delivers a message sent after it ended as any other thread's", async () => {
+      const { service, endpoints } = fixture();
+      endpoints.set(String(recipientThreadId), inProject(PROJECT_A));
+      await service.send({
+        senderThreadId,
+        recipients: [{ threadId: recipientThreadId }],
+        body: handoff,
+      });
+      expect(await service.carryIntoTurn(String(recipientThreadId))).toHaveLength(1);
+    });
+  });
+
   it("refuses at delivery when the recipient left the sender's Project after admission", async () => {
     const { service, projection, ingested, endpoints } = fixture();
     const [outcome] = await service.send({

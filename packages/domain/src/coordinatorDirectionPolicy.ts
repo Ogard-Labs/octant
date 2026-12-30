@@ -25,7 +25,9 @@ export interface DirectingThread {
 }
 
 /** The thread that directs this one: its starter, or the coordinator a person put it under. */
-export function directorOf(thread: DirectedThread): string | undefined {
+export function directorOf(
+  thread: Pick<DirectedThread, "coordinatorThreadId" | "coordinatorDirection">,
+): string | undefined {
   const director = thread.coordinatorThreadId ?? thread.coordinatorDirection?.coordinatorThreadId;
   return director === undefined ? undefined : String(director);
 }
@@ -43,6 +45,28 @@ export function putUnderCoordinator(thread: DirectedThread, place: CoordinatorPl
 /** Whether the coordinator directs this thread, as its starter or because a person chose it. */
 export function directedByCoordinator(thread: DirectedThread, place: CoordinatorPlace): boolean {
   return workerBelongsToCoordinator(thread, place) || putUnderCoordinator(thread, place);
+}
+
+/** The parts of a thread's record that a direction joins it by. */
+export interface DirectionEnd {
+  readonly id: string;
+  readonly coordinatorDirection?: CoordinatorDirection | undefined;
+}
+
+/**
+ * The direction that joins two threads now, whichever of them directs the
+ * other. What one sent the other under it counts only while it is the same.
+ */
+export function directionBetween(one: DirectionEnd, other: DirectionEnd): string | undefined {
+  for (const [director, thread] of [
+    [one, other],
+    [other, one],
+  ] as const) {
+    const direction = thread.coordinatorDirection;
+    if (direction !== undefined && String(direction.coordinatorThreadId) === String(director.id))
+      return String(direction.directionId);
+  }
+  return undefined;
 }
 
 /** Whether a thread may hold existing threads: a coordinator a person made, at work. */

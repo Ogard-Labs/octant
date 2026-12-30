@@ -88,6 +88,8 @@ import {
   coordinatorSpansProjects,
   coordinatorStartingFor,
   crossProjectThreadsOpen,
+  directedByCoordinator,
+  directorOf,
   decideCoordinatorDestination,
   decideCoordinatorStart,
   decideMessageWake,
@@ -393,6 +395,10 @@ export interface CoordinatorServicePorts {
   /** Whether the thread's journal has a turn, whatever became of it since. */
   readonly turnOnRecord?: (threadId: string) => boolean;
   readonly scopeOriginOfTurn?: (operationId: string) => CoordinatorScopeOrigin | undefined;
+  /** When a turn began and whether a person started it. Unknown counts as neither. */
+  readonly turnBegan?: (
+    operationId: string,
+  ) => { readonly at: string; readonly byPerson: boolean } | undefined;
   /** The standing of the person or device behind this window. */
   readonly scopeOriginOfWindow?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
   /** Whether an origin still holds the scope: a device's does while it stays paired at Full. */
@@ -588,6 +594,27 @@ function isOwnWorker(
   coordinator: ThreadWithCheckout,
 ): thread is ThreadWithCheckout {
   return thread !== undefined && workerBelongsToCoordinator(thread, coordinator);
+}
+
+/** Whether the coordinator directs a thread now: it started it, or a person put it there. */
+function isDirectedBy(
+  thread: ThreadWithCheckout | undefined,
+  coordinator: ThreadWithCheckout,
+): thread is ThreadWithCheckout {
+  return thread !== undefined && directedByCoordinator(thread, coordinator);
+}
+
+/** The direction a thread has from a person's choice; a worker has none. */
+function chosenDirection(
+  thread: ThreadWithCheckout | undefined,
+): ThreadWithCheckout["coordinatorDirection"] {
+  return thread?.coordinatorThreadId === undefined ? thread?.coordinatorDirection : undefined;
+}
+
+/** Whether something happened under the direction a thread has now, and not before it. */
+function underDirection(thread: ThreadWithCheckout | undefined, at: string): boolean {
+  const direction = chosenDirection(thread);
+  return direction === undefined || Date.parse(at) >= Date.parse(String(direction.since));
 }
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -817,6 +844,11 @@ export class CoordinatorService {
   readonly #ports: CoordinatorServicePorts;
   readonly #lastState = new Map<string, CoordinatorWorkerState>();
   readonly #lastTurn = new Map<string, string | undefined>();
+  /** The direction each thread was last seen under, so its end is noticed. */
+  readonly #directions = new Map<
+    string,
+    { readonly directionId: string; readonly coordinatorThreadId: string }
+  >();
   readonly #notices = new Map<string, Map<string, PendingNotice>>();
   readonly #owedWakes = new OwedWakes<OwedWorkerWake>();
   readonly #firstTurns = new Map<string, WatchedFirstTurn>();
@@ -953,17 +985,17 @@ export class CoordinatorService {
     return this.levelOf(threadId) !== undefined;
   }
 
-  /** Whether this active thread is a worker of an active coordinator. */
+  /** Whether an active coordinator directs this active thread. */
   isWorkerOfCoordinator(threadId: string): boolean {
     const worker = this.#ports.readThread(threadId);
     if (worker === undefined || worker.lifecycle === "archived") return false;
-    if (worker.coordinatorThreadId === undefined) return false;
-    const coordinator = this.#ports.readThread(String(worker.coordinatorThreadId));
+    const directorId = directorOf(worker);
+    const coordinator = directorId === undefined ? undefined : this.#ports.readThread(directorId);
     return (
       coordinator !== undefined &&
       !this.#isCoordinatorDone(coordinator) &&
       this.#readsAsCoordinator(coordinator) &&
-      isOwnWorker(worker, coordinator)
+      isDirectedBy(worker, coordinator)
     );
   }
 
@@ -990,21 +1022,17 @@ export class CoordinatorService {
       return refusedAnswer("policy", "The escalation input is invalid or over its bounds.");
     }
     const worker = this.#ports.readThread(input.callerThreadId);
-    if (
-      worker === undefined ||
-      worker.lifecycle === "archived" ||
-      worker.coordinatorThreadId === undefined
-    ) {
+    const coordinatorId = worker === undefined ? undefined : directorOf(worker);
+    if (worker === undefined || worker.lifecycle === "archived" || coordinatorId === undefined) {
       return refusedAnswer("unauthorized", "Only a worker thread may escalate to its coordinator.");
     }
     const workerId = String(worker.id);
-    const coordinatorId = String(worker.coordinatorThreadId);
     const coordinator = this.#ports.readThread(coordinatorId);
     if (
       coordinator === undefined ||
       this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
-      !isOwnWorker(worker, coordinator)
+      !isDirectedBy(worker, coordinator)
     ) {
       return refusedAnswer(
         "unauthorized",
@@ -1042,6 +1070,8 @@ export class CoordinatorService {
     const at = new Date(this.#ports.now()).toISOString();
     const escalationId = this.#ports.uuid();
     const asks = workerEscalationAsksFirst(call.kind);
+    const sets = this.#setsOff(worker);
+    const scopeOrigin = sets.origin ? input.scopeOrigin : undefined;
     this.#escalating.add(workerId);
     try {
       escalations?.raise(workerId, {
@@ -1053,7 +1083,7 @@ export class CoordinatorService {
         asks,
         raisedAt: decodeUtcTimestamp(at),
       });
-      this.#recordOrigin(workerId, "escalation", escalationId, input.scopeOrigin);
+      this.#recordOrigin(workerId, "escalation", escalationId, scopeOrigin);
       const lines = [
         `[Worker escalation · ${call.kind}]`,
         words.summary,
@@ -1065,19 +1095,18 @@ export class CoordinatorService {
             ]),
       ];
       const delivery =
-        input.scopeOrigin === undefined &&
-        String(worker.projectId) !== String(coordinator.projectId)
+        scopeOrigin === undefined && String(worker.projectId) !== String(coordinator.projectId)
           ? ({ status: "refused", message: "This turn may not message another Project." } as const)
           : await this.#ports.sendEscalationMessage?.({
               fromThreadId: workerId,
               toThreadId: coordinatorId,
               text: lines.join("\n"),
-              scopeOrigin: input.scopeOrigin,
+              scopeOrigin,
             });
       // The wake turn reads the request from its mailbox, so a request the
       // mailbox refused wakes nobody. It still waits for the person.
       const woken =
-        delivery?.status === "refused"
+        delivery?.status === "refused" || !sets.wake
           ? false
           : await this.#wakeForEscalation(coordinatorId, {
               workerThreadId: workerId,
@@ -1295,7 +1324,8 @@ export class CoordinatorService {
     for (const escalation of escalations.open()) {
       const { workerThreadId, coordinatorThreadId, escalationId } = escalation;
       if (this.#escalating.has(workerThreadId)) continue;
-      if (this.#ports.readThread(workerThreadId) === undefined) {
+      const worker = this.#ports.readThread(workerThreadId);
+      if (worker === undefined) {
         // Purged with its thread: writing about it would bring the record back.
         escalations.forget(workerThreadId);
         continue;
@@ -1317,8 +1347,12 @@ export class CoordinatorService {
       if (this.answerWaits(workerThreadId, escalationId)) continue;
       const coordinator = this.#ports.readThread(coordinatorThreadId);
       if (coordinator === undefined) continue;
+      // A request from before the direction it has now was another
+      // coordinator's, or the person took the thread back meanwhile.
       const coordinates =
-        this.#readsAsCoordinator(coordinator) && this.#noticeInReach(workerThreadId, coordinator);
+        this.#readsAsCoordinator(coordinator) &&
+        this.#noticeInReach(workerThreadId, coordinator) &&
+        underDirection(worker, String(escalation.raisedAt));
       if (
         escalation.asks === "coordinator" &&
         !(coordinates && this.#coordinatorAtWork(coordinatorThreadId))
@@ -1347,7 +1381,12 @@ export class CoordinatorService {
       };
       const scopeOrigin = this.#recordedOrigin(workerThreadId, "escalation", escalationId);
       if (
-        !this.#wakeWouldTell({ worker: workerThreadId, hop: 0, notice, scopeOrigin }, coordinator)
+        !this.#wakeWouldTell(
+          { worker: workerThreadId, hop: 0, notice, scopeOrigin },
+          coordinator,
+        ) ||
+        !this.#wakeAllowed(notice) ||
+        !this.#setsOff(worker).wake
       )
         continue;
       await this.#wakeForEscalation(coordinatorThreadId, { workerThreadId, escalationId, notice });
@@ -1389,13 +1428,23 @@ export class CoordinatorService {
           this.#settleEscalation(escalation, "person-answered");
       } else if (
         sender.kind === "coordinator" &&
-        sender.threadId === escalation.coordinatorThreadId &&
+        this.#stillAnswers(escalation, sender.threadId) &&
         // What it knew when it wrote a queued message is on record from then.
         (answers?.has(escalation.escalationId) ??
           (queued === undefined && this.#knowsOf(escalation)))
       )
         this.#settleEscalation(escalation, "coordinator-answered");
     }
+  }
+
+  /** Whether a thread is the coordinator a request went to and still directs who asked. */
+  #stillAnswers(escalation: OpenCoordinatorEscalation, senderId: string | undefined): boolean {
+    const worker = this.#ports.readThread(escalation.workerThreadId);
+    return (
+      senderId === escalation.coordinatorThreadId &&
+      worker !== undefined &&
+      directorOf(worker) === senderId
+    );
   }
 
   /**
@@ -1420,8 +1469,9 @@ export class CoordinatorService {
             .find((message) => message.messageId === messageId)?.sender;
     if (messageId !== undefined && sender?.kind === "coordinator") {
       for (const escalation of escalations.openFor(workerThreadId)) {
-        const { escalationId, coordinatorThreadId } = escalation;
-        if (sender.threadId !== coordinatorThreadId || !this.#knowsOf(escalation)) continue;
+        const { escalationId } = escalation;
+        if (!this.#stillAnswers(escalation, sender.threadId) || !this.#knowsOf(escalation))
+          continue;
         try {
           escalations.answerSent(workerThreadId, { escalationId, messageId, by: "coordinator" });
         } catch (error) {
@@ -1447,8 +1497,7 @@ export class CoordinatorService {
       return;
     }
     const worker = this.#ports.readThread(workerId);
-    if (worker?.coordinatorThreadId === undefined || worker.coordinatorThreadId !== coordinatorId)
-      return;
+    if (worker === undefined || directorOf(worker) !== coordinatorId) return;
     const owed = this.#owedWakes.owedTo(coordinatorId).find((wake) => wake.worker === workerId);
     const activity = this.#workerActivity(worker);
     // The answer told only that state, and not that the worker moved to another model.
@@ -1482,7 +1531,7 @@ export class CoordinatorService {
   }
 
   /**
-   * The workers a thread started, while that thread reads as a coordinator;
+   * The threads a coordinator directs, while that thread reads as a coordinator;
    * `undefined` for any other thread, so a caller that asks about a thread
    * that never coordinated, or stopped, learns nothing about its lineage.
    * The same workers and the same bound as the roster a coordinator's turn
@@ -1512,7 +1561,7 @@ export class CoordinatorService {
     return (
       coordinator !== undefined &&
       this.#readsAsCoordinator(coordinator) &&
-      isOwnWorker(this.#ports.readThread(workerThreadId), coordinator)
+      isDirectedBy(this.#ports.readThread(workerThreadId), coordinator)
     );
   }
 
@@ -1528,8 +1577,8 @@ export class CoordinatorService {
     const caller = this.#ports.readThread(callerId);
     const target = this.#ports.readThread(targetId);
     if (caller === undefined || target === undefined) return undefined;
-    const directs = String(target.coordinatorThreadId) === String(caller.id);
-    if (!directs && String(caller.coordinatorThreadId) !== String(target.id)) return undefined;
+    const directs = directorOf(target) === String(caller.id);
+    if (!directs && directorOf(caller) !== String(target.id)) return undefined;
     const [coordinator, worker] = directs ? [caller, target] : [target, caller];
     if (String(coordinator.projectId) === String(worker.projectId)) {
       return directs &&
@@ -3505,18 +3554,16 @@ export class CoordinatorService {
   ): { readonly projectId: ProjectId; readonly named: string } | undefined {
     const thread = this.#ports.readThread(threadId);
     if (thread === undefined) return undefined;
-    const starter =
-      thread.coordinatorThreadId === undefined
-        ? undefined
-        : this.#ports.readThread(String(thread.coordinatorThreadId));
+    const directorId = directorOf(thread);
+    const director = directorId === undefined ? undefined : this.#ports.readThread(directorId);
     const coordinator =
       thread.coordinatorScope !== undefined
         ? thread
-        : starter !== undefined &&
-            starter.coordinatorScope !== undefined &&
-            this.#readsAsCoordinator(starter) &&
-            isOwnWorker(thread, starter)
-          ? starter
+        : director !== undefined &&
+            director.coordinatorScope !== undefined &&
+            this.#readsAsCoordinator(director) &&
+            isDirectedBy(thread, director)
+          ? director
           : undefined;
     if (coordinator === undefined) return undefined;
     // A worker still away holds what its coordinator sent from home, also once
@@ -3684,7 +3731,7 @@ export class CoordinatorService {
             `; ${kind} request unanswered (${asks === "person" ? "the person is asked too" : "answer it with send"})`,
         )
         .join("");
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${requests}${evidence} (updated ${worker.updatedAt})`;
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${requests}${evidence}${describeDirection(chosenDirection(worker))} (updated ${worker.updatedAt})`;
     });
     const otherProjectRows = isProjectConv
       ? this.#formatOtherProjectWork(coordinator, otherProjectThreads, evidenceById)
@@ -3698,7 +3745,7 @@ export class CoordinatorService {
     // The worker may have moved while the coordinator was busy.
     const waiting = notices.flatMap(([key, notice]) => {
       const worker = this.#ports.readThread(notice.workerThreadId);
-      return isOwnWorker(worker, coordinator) ? [{ key, notice, worker }] : [];
+      return isDirectedBy(worker, coordinator) ? [{ key, notice, worker }] : [];
     });
     // What happened in a Project that is closed now is told once it opens again.
     const withheld = waiting.filter(({ worker }) => !tells(worker));
@@ -3948,14 +3995,25 @@ export class CoordinatorService {
       }
       if (sent.senderRunId !== undefined || sent.recipientRunId !== undefined) continue;
       const sender = String(sent.senderThreadId);
+      const recipient = String(sent.recipientThreadId);
       this.#onWorkerMessage({
         workerThreadId: String(sent.recipientThreadId),
         messageId: String(sent.messageId),
         sender: { kind: "coordinator", threadId: sender },
       });
-      void this.#maybeWake(String(sent.recipientThreadId), sender, this.#hopFrom(sender), {
+      const from = this.#ports.readThread(sender);
+      const direction = chosenDirection(from);
+      const sets =
+        from !== undefined && String(direction?.coordinatorThreadId) === recipient
+          ? this.#setsOff(from)
+          : undefined;
+      // The person's choice about waking covers the request itself, and what a
+      // turn from before the direction still says wakes nobody.
+      if (sets?.wake === false && (this.#escalating.has(sender) || direction?.wake === true))
+        continue;
+      void this.#maybeWake(recipient, sender, this.#hopFrom(sender), {
         kind: "message",
-        scopeOrigin: sent.coordinatorScopeOrigin,
+        scopeOrigin: sets?.origin === false ? undefined : sent.coordinatorScopeOrigin,
       }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
     }
   }
@@ -3969,6 +4027,7 @@ export class CoordinatorService {
       return;
     }
     const threadId = String(thread.id);
+    this.#followDirection(thread);
     // Making it a coordinator again before the next sweep brings no wake back.
     if (!this.#readsAsCoordinator(thread)) this.#owedWakes.settle(threadId);
     for (const escalation of this.#ports.escalations?.open() ?? []) {
@@ -3992,6 +4051,47 @@ export class CoordinatorService {
     if (persisted !== undefined && (nextKey === undefined || persisted !== nextKey)) {
       this.#resetPersistedDoneWhen(threadId);
     }
+  }
+
+  /**
+   * Notes who directs a thread from now on. What it did before a direction
+   * began is no news to the coordinator, so its state now is where the sweep
+   * starts from. Once it is handed back, the coordinator is owed nothing about
+   * it, is told so in its next turn, and an open request asks the person.
+   */
+  #followDirection(thread: ThreadWithCheckout): void {
+    const threadId = String(thread.id);
+    const known = this.#directions.get(threadId);
+    const direction = chosenDirection(thread);
+    if (known?.directionId === direction?.directionId) return;
+    if (known !== undefined) {
+      const { coordinatorThreadId } = known;
+      this.#directions.delete(threadId);
+      const notices = this.#notices.get(coordinatorThreadId);
+      for (const [key, notice] of notices ?? [])
+        if (notice.workerThreadId === threadId) notices?.delete(key);
+      this.#owedWakes.forget(coordinatorThreadId, threadId);
+      for (const { asks, escalationId } of this.#ports.escalations?.openFor(threadId) ?? [])
+        if (asks === "coordinator")
+          this.#ports.escalations?.passOn(threadId, {
+            escalationId,
+            reason: "coordinator-unavailable",
+          });
+      const coordinator = this.#ports.readThread(coordinatorThreadId);
+      if (coordinator !== undefined && this.#readsAsCoordinator(coordinator))
+        this.#alertRoster(coordinatorThreadId, {
+          line: `- ${threadId}@${String(thread.projectId)} was taken back by the person; you no longer direct it`,
+          elsewhere: false,
+        });
+    }
+    if (direction === undefined) return;
+    this.#directions.set(threadId, {
+      directionId: String(direction.directionId),
+      coordinatorThreadId: String(direction.coordinatorThreadId),
+    });
+    const { state, turnId } = this.#workerActivity(thread);
+    if (state !== undefined) this.#lastState.set(threadId, state);
+    this.#lastTurn.set(threadId, turnId);
   }
 
   #markPersistedDoneWhenSatisfied(threadId: string, conditionKey: string): void {
@@ -4046,7 +4146,8 @@ export class CoordinatorService {
       const coordinatorId = String(coordinator.id);
       const changes: PendingNotice[] = [];
       for (const worker of threads) {
-        if (!isOwnWorker(worker, coordinator)) continue;
+        if (!isDirectedBy(worker, coordinator)) continue;
+        this.#followDirection(worker);
         // Its state is not read while its Project is closed, so what changed
         // meanwhile is news in the first sweep after it opens.
         if (!this.#workerInReach(coordinator, worker)) continue;
@@ -4076,12 +4177,13 @@ export class CoordinatorService {
         };
         pending.set(key, notice);
         this.#notices.set(coordinatorId, pending);
-        if (!known)
+        const sets = this.#setsOff(worker, turnId);
+        if (!known && sets.wake)
           this.#owedWakes.owe(coordinatorId, key, {
             worker: key,
             hop: this.#hopFrom(key),
             notice,
-            scopeOrigin: this.#originOfChange(worker, turnId),
+            scopeOrigin: sets.origin ? this.#originOfChange(worker, turnId) : undefined,
           });
         changes.push(notice);
       }
@@ -6758,7 +6860,7 @@ export class CoordinatorService {
         }
       | undefined;
     for (const thread of this.#ports.readThreads()) {
-      if (!isOwnWorker(thread, coordinator)) continue;
+      if (!isDirectedBy(thread, coordinator)) continue;
       const pr = this.#ports.workerPullRequestHead(String(thread.id));
       if (
         pr !== undefined &&
@@ -7212,7 +7314,8 @@ export class CoordinatorService {
     if (notice === undefined) return true;
     const thread = this.#ports.readThread(worker);
     return (
-      isOwnWorker(thread, coordinator) &&
+      isDirectedBy(thread, coordinator) &&
+      this.#wakeAllowed(notice) &&
       (notice.state === "continued-on-fallback" || this.#workerActivity(thread).state !== "working")
     );
   }
@@ -7233,6 +7336,36 @@ export class CoordinatorService {
     );
   }
 
+  /**
+   * What a thread's change, request or message may set off in its coordinator:
+   * a wake, and with it the origin of the turn it came from. A worker's always
+   * may. For a thread a person put there, waking is that person's choice. A
+   * turn from before the direction lends its origin to nothing, and it wakes
+   * the coordinator only if the person started it.
+   */
+  #setsOff(
+    thread: ThreadWithCheckout,
+    turnId: string | undefined = this.#ports.threadActivity(thread.id).latestTurn?.id,
+  ): { readonly wake: boolean; readonly origin: boolean } {
+    const direction = chosenDirection(thread);
+    if (direction === undefined) return { wake: true, origin: true };
+    const wake = direction.wake === true;
+    if (settledByAct(thread)) {
+      const since = underDirection(thread, String(thread.completedAt));
+      return { wake: wake && since, origin: since };
+    }
+    const began = turnId === undefined ? undefined : this.#ports.turnBegan?.(turnId);
+    if (began !== undefined && underDirection(thread, began.at)) return { wake, origin: true };
+    return { wake: wake && began?.byPerson === true, origin: false };
+  }
+
+  /** Whether a worker's change may wake now: a person may have ended the direction, or its wakes. */
+  #wakeAllowed({ workerThreadId, at }: PendingNotice): boolean {
+    const worker = this.#ports.readThread(workerThreadId);
+    const direction = chosenDirection(worker);
+    return direction === undefined || (direction.wake === true && underDirection(worker, at));
+  }
+
   /** Whether work of this origin holds the scope now. Its device may have lost Full since. */
   #originStands(origin: CoordinatorScopeOrigin | undefined): boolean {
     return origin !== undefined && this.#ports.scopeOriginStands?.(origin) === true;
@@ -7246,15 +7379,8 @@ export class CoordinatorService {
     worker: ThreadWithCheckout,
     turnId: string | undefined,
   ): CoordinatorScopeOrigin | undefined {
-    const { settledBy, completedAt } = worker;
-    if (
-      completedAt !== undefined &&
-      (settledBy === undefined ||
-        settledBy === "person" ||
-        settledBy === "agent" ||
-        settledBy === "marked-done")
-    )
-      return this.#recordedOrigin(String(worker.id), "settled", String(completedAt));
+    if (settledByAct(worker))
+      return this.#recordedOrigin(String(worker.id), "settled", String(worker.completedAt));
     return turnId === undefined ? undefined : this.#ports.scopeOriginOfTurn?.(turnId);
   }
 
@@ -7281,7 +7407,7 @@ export class CoordinatorService {
 
   #noticeInReach(workerId: string, coordinator: ThreadWithCheckout): boolean {
     const worker = this.#ports.readThread(workerId);
-    return isOwnWorker(worker, coordinator) && this.#workerInReach(coordinator, worker);
+    return isDirectedBy(worker, coordinator) && this.#workerInReach(coordinator, worker);
   }
 
   /** Wakes a coordinator for a worker's change; one that cannot be woken now is still owed the wake. */
@@ -7326,7 +7452,8 @@ export class CoordinatorService {
       cause.kind === "notice" &&
       cause.notice !== undefined &&
       (!this.#readsAsCoordinator(recipient) ||
-        !this.#noticeInReach(cause.notice.workerThreadId, recipient))
+        !this.#noticeInReach(cause.notice.workerThreadId, recipient) ||
+        !this.#wakeAllowed(cause.notice))
     )
       return;
     if (cause.kind === "message" && this.coordinatorReach(senderId, recipientId) === "closed")
@@ -7335,12 +7462,7 @@ export class CoordinatorService {
     const decision = decideMessageWake({
       recipient: {
         messageWake: recipient.messageWake === true,
-        // A worker keeps its lineage as history after its coordinator stops
-        // coordinating; only a current coordinator wakes it without its switch.
-        coordinatorThreadId:
-          recipient.coordinatorThreadId === undefined || !this.isCoordinator(senderId)
-            ? undefined
-            : String(recipient.coordinatorThreadId),
+        coordinatorThreadId: this.#wakingCoordinator(recipient, senderId),
         coordinatorWakeOff: recipient.coordinatorWakeOff === true,
         idle: this.#idle(recipient),
       },
@@ -7378,14 +7500,26 @@ export class CoordinatorService {
     });
   }
 
-  /** Whether one of the two threads is the other's own worker now. */
+  /**
+   * The coordinator that may wake a thread without the thread's own switch, if
+   * the sender is a coordinator now. A worker keeps its lineage as history
+   * after its coordinator stops. A thread a person put under one is woken only
+   * where the person chose that too.
+   */
+  #wakingCoordinator(recipient: ThreadWithCheckout, senderId: string): string | undefined {
+    if (!this.isCoordinator(senderId)) return undefined;
+    const direction = chosenDirection(recipient);
+    return direction === undefined || direction.wake === true ? directorOf(recipient) : undefined;
+  }
+
+  /** Whether one of the two threads directs the other now. */
   joins(oneId: string, otherId: string): boolean {
     const one = this.#ports.readThread(oneId);
     const other = this.#ports.readThread(otherId);
     if (one === undefined || other === undefined) return false;
     return (
-      (isOwnWorker(one, other) && this.#readsAsCoordinator(other)) ||
-      (isOwnWorker(other, one) && this.#readsAsCoordinator(one))
+      (isDirectedBy(one, other) && this.#readsAsCoordinator(other)) ||
+      (isDirectedBy(other, one) && this.#readsAsCoordinator(one))
     );
   }
 
@@ -7467,11 +7601,7 @@ export class CoordinatorService {
         : decideMessageWake({
             recipient: {
               messageWake: recipient.messageWake === true,
-              coordinatorThreadId:
-                recipient.coordinatorThreadId === undefined ||
-                !this.isCoordinator(wake.senderThreadId)
-                  ? undefined
-                  : String(recipient.coordinatorThreadId),
+              coordinatorThreadId: this.#wakingCoordinator(recipient, wake.senderThreadId),
               coordinatorWakeOff: recipient.coordinatorWakeOff === true,
               idle: this.#idle(recipient),
             },
@@ -7490,7 +7620,8 @@ export class CoordinatorService {
       (wake.notice !== undefined &&
         (wake.notice.workerThreadId !== wake.senderThreadId ||
           !this.#readsAsCoordinator(recipient) ||
-          !this.#noticeInReach(wake.notice.workerThreadId, recipient))) ||
+          !this.#noticeInReach(wake.notice.workerThreadId, recipient) ||
+          !this.#wakeAllowed(wake.notice))) ||
       (wake.cause === "done-when" &&
         (recipient.coordinator !== true || recipient.coordinatorDoneWhen === undefined))
     ) {
@@ -7590,13 +7721,16 @@ export class CoordinatorService {
   /**
    * The wake and round bounds a person set for the coordinator that directs
    * this thread: its own while it holds the role, its coordinator's while it
-   * is that coordinator's worker. Any other thread has none and takes the
-   * defaults, as does a worker whose coordinator stopped coordinating.
+   * is that coordinator's worker, or a thread the person let it wake. Any other
+   * thread has none and takes the defaults, as does a worker whose coordinator
+   * stopped coordinating.
    */
   #boundsFor(thread: ThreadWithCheckout): CoordinatorBounds | undefined {
     if (thread.coordinator === true) return thread.coordinatorBounds;
-    if (thread.coordinatorThreadId === undefined) return undefined;
-    const coordinator = this.#ports.readThread(String(thread.coordinatorThreadId));
+    const direction = chosenDirection(thread);
+    if (direction !== undefined && direction.wake !== true) return undefined;
+    const directorId = directorOf(thread);
+    const coordinator = directorId === undefined ? undefined : this.#ports.readThread(directorId);
     return coordinator?.coordinator === true ? coordinator.coordinatorBounds : undefined;
   }
 
@@ -8620,11 +8754,11 @@ export class CoordinatorService {
     }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
   }
 
-  /** A coordinator's workers that are not archived, most recently changed first. */
+  /** The threads a coordinator directs that are not archived, most recently changed first. */
   #rosterOf(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
     return this.#ports
       .readThreads()
-      .filter((thread) => isOwnWorker(thread, coordinator) && thread.lifecycle !== "archived")
+      .filter((thread) => isDirectedBy(thread, coordinator) && thread.lifecycle !== "archived")
       .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
 
@@ -8642,7 +8776,7 @@ export class CoordinatorService {
           String(thread.projectId) === String(coordinator.projectId) &&
           thread.lifecycle !== "archived" &&
           String(thread.id) !== String(coordinator.id) &&
-          String(thread.coordinatorThreadId) !== String(coordinator.id),
+          directorOf(thread) !== String(coordinator.id),
       )
       .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
@@ -8661,7 +8795,8 @@ export class CoordinatorService {
       const { state, outcome } = this.#workerActivity(thread);
       const evidence = evidenceById?.get(String(thread.id));
       const evidenceText = formatCoordinatorEvidenceFacts(evidence);
-      const isOtherWorker = thread.coordinatorThreadId !== undefined;
+      const directorId = directorOf(thread);
+      const isOtherWorker = directorId !== undefined;
       const isOtherCoordinator = this.#readsAsCoordinator(thread);
       const hasActivePullRequest =
         evidence?.pullRequest?.state === "open" || evidence?.pullRequest?.state === "draft";
@@ -8670,15 +8805,12 @@ export class CoordinatorService {
         !isOtherCoordinator &&
         (state === "working" || state === "waiting-for-person" || hasActivePullRequest);
       if (!isOtherWorker && !isActiveStandalone) continue;
-      const director =
-        thread.coordinatorThreadId === undefined
-          ? undefined
-          : this.#ports.readThread(String(thread.coordinatorThreadId));
+      const director = directorId === undefined ? undefined : this.#ports.readThread(directorId);
       const ownerPart = !isOtherWorker
         ? ", standalone"
         : director !== undefined && String(director.projectId) !== String(coordinator.projectId)
           ? ", another coordinator's worker"
-          : `, coordinator ${String(thread.coordinatorThreadId)}@${String(coordinator.projectId)}`;
+          : `, coordinator ${directorId}@${String(coordinator.projectId)}`;
       visible.push({
         thread,
         line: `- ${String(thread.id)}@${String(coordinator.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${ownerPart}${evidenceText} (updated ${thread.updatedAt})`,
@@ -8775,6 +8907,24 @@ export class CoordinatorService {
       ).length;
     return Math.max(created, this.#ports.counts.startsSince(String(coordinator.id), now - HOUR_MS));
   }
+}
+
+/** Says in the roster that a thread is not one the coordinator started. */
+function describeDirection(direction: ThreadWithCheckout["coordinatorDirection"]): string {
+  return direction === undefined
+    ? ""
+    : `; the person put it under you at ${String(direction.since)}, with its own work under way${direction.wake === true ? "" : ", and it does not wake you"}`;
+}
+
+/** Whether a person or an agent settled a thread, and not the host after its turn. */
+function settledByAct({ settledBy, completedAt }: ThreadWithCheckout): boolean {
+  return (
+    completedAt !== undefined &&
+    (settledBy === undefined ||
+      settledBy === "person" ||
+      settledBy === "agent" ||
+      settledBy === "marked-done")
+  );
 }
 
 function modelOf(thread: ThreadWithCheckout): CoordinatorScopeModel {

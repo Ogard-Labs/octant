@@ -1,4 +1,7 @@
-import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
+import {
+  readCodeProviderTurnQuietFacts,
+  readCoordinatorScopeOrigin,
+} from "../checkout/codeProviderTurnRecordedState";
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import {
   THREAD_PROTOCOL,
@@ -4284,6 +4287,12 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }).turns.length > 0,
       scopeOriginOfTurn: (operationId) =>
         readCoordinatorScopeOrigin(persistence.journal, operationId),
+      turnBegan: (operationId) => {
+        const turn = readCodeProviderTurnQuietFacts(persistence.journal, operationId);
+        return turn?.startedAt === undefined
+          ? undefined
+          : { at: turn.startedAt, byPerson: turn.sender === undefined };
+      },
       scopeOriginOfWindow,
       scopeOriginStands,
       scopeOrigins: coordinatorScopeOrigins,

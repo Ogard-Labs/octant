@@ -28,6 +28,7 @@ import type { ActiveWorkRow } from "@octant/contracts/active-work";
 import {
   type CoordinatorReach,
   crossProjectThreadsOpen,
+  directorOf,
   permissionModeOf,
   folderAccessOfMode,
 } from "@octant/domain";
@@ -237,9 +238,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
       ...projectAdmission(thread.projectId),
       ...(coordinatorReach === undefined ? {} : { coordinatorReach }),
-      ...(row === undefined
-        ? {}
-        : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
+      ...(row === undefined ? {} : rowFactsFromActiveWork(row, directorOf(thread) !== undefined)),
     };
   };
 

@@ -75,6 +75,7 @@ import {
   coordinatorDoneWhenEqual,
   coordinatorDoneWhenKey,
   coordinatorScopeProjects,
+  directorOf,
   endsDirection,
   mayDirectThreads,
   standingDirector,
@@ -3127,9 +3128,7 @@ export class CheckoutThreadService {
     const hasCoordinatorOrWorker =
       plannerSet.size > 0 ||
       conversationSet.size > 0 ||
-      threads.some(
-        (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
-      );
+      threads.some((thread) => thread.coordinator === true || directorOf(thread) !== undefined);
     if (!hasCoordinatorOrWorker) {
       return rows;
     }
@@ -3155,7 +3154,8 @@ export class CheckoutThreadService {
       const id = String(thread.id);
       const isCoordinator =
         thread.coordinator === true || plannerSet.has(id) || conversationSet.has(id);
-      const isWorker = thread.coordinatorThreadId !== undefined;
+      const ownerId = directorOf(thread);
+      const isWorker = ownerId !== undefined;
       if (!isCoordinator && !isWorker) continue;
       const rawWorks = worksByThread.get(id) ?? [];
       const activeWorks = this.#activeWorksForThread(thread.id, rawWorks);
@@ -3200,8 +3200,7 @@ export class CheckoutThreadService {
         openPullRequestCount: openPrs.length,
       };
       progressFactsByThread.set(id, facts);
-      if (thread.coordinatorThreadId !== undefined) {
-        const ownerId = String(thread.coordinatorThreadId);
+      if (ownerId !== undefined) {
         const list = workersByCoordinator.get(ownerId);
         if (list === undefined) workersByCoordinator.set(ownerId, [facts]);
         else list.push(facts);
@@ -4771,7 +4770,7 @@ export class CheckoutThreadService {
         if (
           next.completedAt !== undefined &&
           next.completedAt !== current.completedAt &&
-          next.coordinatorThreadId !== undefined
+          directorOf(next) !== undefined
         ) {
           this.#recordScopedAct?.({
             threadId: String(current.id),

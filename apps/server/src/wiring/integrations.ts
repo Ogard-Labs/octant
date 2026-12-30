@@ -107,7 +107,7 @@ import {
   toolEgressLaunchTaintReference,
   ToolEgressRules,
 } from "../harness/nativeHarnessEgressRules";
-import { isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
+import { directorOf, isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
@@ -373,9 +373,10 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       return {
         ...endpoint,
         ...(projectConversation ? { projectConversation: true } : {}),
-        ...(thread.coordinatorThreadId === undefined
+        ...(directorOf(thread) === undefined ? {} : { coordinatorThreadId: directorOf(thread) }),
+        ...(thread.coordinatorDirection === undefined
           ? {}
-          : { coordinatorThreadId: thread.coordinatorThreadId }),
+          : { coordinatorDirection: thread.coordinatorDirection }),
         terminal:
           endpoint.terminal ||
           (projectConversation &&

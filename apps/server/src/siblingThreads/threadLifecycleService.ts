@@ -19,6 +19,7 @@ import {
   type CheckoutThreadCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
+  type CoordinatorDirection,
   type ThreadWithCheckout,
   type MessageSender,
   type MessageSenderTextRange,
@@ -38,6 +39,8 @@ import {
   accessLevelName,
   accessPosturesAbove,
   deriveDeliveryBranch,
+  directionBetween,
+  directorOf,
   launchModelPair,
   parseSiblingThreadReference,
   resolveOrchestrationModelOptionValues,
@@ -55,7 +58,7 @@ import type {
 } from "../context/externalContentIngestionStore";
 import { senderComputer } from "../messageSender/messageSender";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
-import { WORKER_MODEL_REFUSED } from "./threadLifecyclePort";
+import { THREAD_HANDED_BACK, WORKER_MODEL_REFUSED } from "./threadLifecyclePort";
 import type {
   ThreadLaunchSpec,
   ThreadLifecycleToolOutcome,
@@ -195,8 +198,9 @@ interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
   readonly fromComputer?: string;
-  /** The coordinator that started the caller, when it is a worker. */
+  /** The coordinator that directs the caller, when one does. */
   readonly coordinatorThreadId?: string;
+  readonly coordinatorDirection?: CoordinatorDirection | undefined;
 }
 
 /**
@@ -410,15 +414,16 @@ export function createCheckoutThreadLifecyclePort(
       };
     }
     const own = resolveThread(callerThreadId, undefined);
-    return own === undefined
-      ? undefined
-      : {
-          id: String(own.id),
-          projectId: String(own.projectId),
-          ...(own.coordinatorThreadId === undefined
-            ? {}
-            : { coordinatorThreadId: String(own.coordinatorThreadId) }),
-        };
+    if (own === undefined) return undefined;
+    const coordinatorThreadId = directorOf(own);
+    return {
+      id: String(own.id),
+      projectId: String(own.projectId),
+      ...(coordinatorThreadId === undefined ? {} : { coordinatorThreadId }),
+      ...(own.coordinatorDirection === undefined
+        ? {}
+        : { coordinatorDirection: own.coordinatorDirection }),
+    };
   };
 
   // A target in another Project reaches here only after the tool admitted it
@@ -444,14 +449,23 @@ export function createCheckoutThreadLifecyclePort(
 
   /**
    * Why a coordinator may not send this worker anything now. Reads the pair
-   * once here and again at each call, since the person can change the scope
-   * while an approval is open or a file is read.
+   * once here and again at each call, since the person can change the scope or
+   * hand the thread back while an approval is open or a file is read.
    */
   const contentCheck = (caller: ActingCaller, target: ThreadWithCheckout) => {
     const read = () => deps.coordinatorReach?.(caller.id, String(target.id));
     const before = read();
+    const direction = () => {
+      const [from, to] = [caller.id, String(target.id)].map((id) =>
+        deps.readThread(decodeThreadId(id)),
+      );
+      return from === undefined || to === undefined ? undefined : directionBetween(from, to);
+    };
+    const under = direction();
     return (): ThreadLifecycleToolOutcome | undefined => {
       const now = read();
+      if (under !== undefined && direction() !== under)
+        return fail("worker-closed", THREAD_HANDED_BACK);
       return now === "closed" || (before === "directs" && now !== "directs")
         ? fail("worker-closed", WORKER_MODEL_REFUSED)
         : undefined;
@@ -1941,19 +1955,30 @@ export function agentMessageSender(
     readonly projectId: string;
     readonly fromComputer?: string | undefined;
     readonly coordinatorThreadId?: string | undefined;
+    readonly coordinatorDirection?: CoordinatorDirection | undefined;
   },
-  target: { readonly id: unknown; readonly coordinatorThreadId?: unknown },
+  target: {
+    readonly id: unknown;
+    readonly coordinatorThreadId?: string | undefined;
+    readonly coordinatorDirection?: CoordinatorDirection | undefined;
+  },
   textAt: MessageSenderTextRange | undefined,
 ): MessageSender {
+  const directionId = directionBetween(caller, { ...target, id: String(target.id) });
   const kind =
-    target.coordinatorThreadId !== undefined && String(target.coordinatorThreadId) === caller.id
+    directorOf(target) === caller.id
       ? "coordinator"
       : caller.coordinatorThreadId === String(target.id)
         ? "worker"
         : "thread";
   return {
     ...(caller.fromComputer === undefined
-      ? { kind, threadId: caller.id, projectId: caller.projectId }
+      ? {
+          kind,
+          threadId: caller.id,
+          projectId: caller.projectId,
+          ...(directionId === undefined ? {} : { directionId }),
+        }
       : {
           kind: "computer" as const,
           threadId: caller.id,

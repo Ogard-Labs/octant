@@ -15,6 +15,7 @@ import {
   type AgentMessageStatusSummary,
   type AgentMessageEndpointId,
   type AgentMessageRefuseReason,
+  type CoordinatorDirection,
   type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -23,6 +24,7 @@ import {
   agentMessagesCarriedByTurn,
   decideAgentMessageDelivery,
   decideAgentMessageDeliveryAtRecheck,
+  directionBetween,
   type CoordinatorReach,
 } from "@octant/domain";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
@@ -63,7 +65,9 @@ const MAX_RECIPIENTS_PER_SEND = 4;
  */
 export interface AgentMessageEndpointFacts {
   readonly projectConversation?: true;
+  /** The coordinator that directs it now, whether or not that one started it. */
   readonly coordinatorThreadId?: string;
+  readonly coordinatorDirection?: CoordinatorDirection | undefined;
   readonly mode: ThreadRoute;
   /** The Project the thread belongs to, when it has one. */
   readonly projectId: string | undefined;
@@ -567,6 +571,7 @@ export class AgentMessageService {
     }
 
     const admittedAt = this.#clock();
+    const directionId = this.#directionBetween(request.senderThreadId, recipient.threadId);
     try {
       await this.#appendJournaled(
         AGENT_MESSAGE_EVENT_NAMES.sent,
@@ -585,6 +590,7 @@ export class AgentMessageService {
           ...(request.coordinatorScopeOrigin === undefined
             ? {}
             : { coordinatorScopeOrigin: request.coordinatorScopeOrigin }),
+          ...(directionId === undefined ? {} : { directionId }),
           occurredAt: admittedAt,
         },
         String(messageId),
@@ -661,6 +667,15 @@ export class AgentMessageService {
     return decision.status === "refused" ? decision : undefined;
   }
 
+  /** The direction a person's choice joins the two threads by now, if one does. */
+  #directionBetween(one: AgentMessageEndpointId, other: AgentMessageEndpointId) {
+    const end = (id: AgentMessageEndpointId) => ({
+      id: String(id),
+      coordinatorDirection: this.#resolveEndpoint(String(id))?.coordinatorDirection,
+    });
+    return directionBetween(end(one), end(other));
+  }
+
   /** A device's origin is asked about again at each use. */
   #scopeStands(origin: CoordinatorScopeOrigin | undefined): boolean {
     return origin !== undefined && this.#scopeOriginStands?.(origin) === true;
@@ -685,6 +700,10 @@ export class AgentMessageService {
     );
     if (
       reach === "closed" ||
+      // Sent under a direction a person has since ended, or begun anew.
+      (record.directionId !== undefined &&
+        record.directionId !==
+          this.#directionBetween(record.senderThreadId, record.recipientThreadId)) ||
       outsideMessageScope(String(record.senderThreadId), senderEndpoint, recipientEndpoint)
     ) {
       return { status: "refused", reason: "unauthorized", message: AGENT_MESSAGE_UNREACHABLE };

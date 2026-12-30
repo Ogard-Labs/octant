@@ -1,0 +1,356 @@
+import { randomUUID } from "node:crypto";
+import { AGENT_MESSAGE_EVENT_NAMES } from "@octant/contracts";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AWAY,
+  AWAY_SCOPE,
+  COORDINATOR,
+  endTurn,
+  HOME,
+  HOME_WORKER,
+  NOW,
+  PROVIDER,
+} from "./coordinatorAcrossProjects.test-support";
+import {
+  direct,
+  directionHost,
+  FIRST,
+  handBack,
+  on,
+  SECOND,
+  threadOf,
+  type DirectionHost,
+} from "./coordinatorDirection.test-support";
+import { createCoordinatorEscalationJournal } from "./coordinatorEscalationJournal";
+
+const EARLIER = "2026-12-30T11:00:00.000Z";
+const LATER = "2026-12-30T12:00:01.000Z";
+const opened: DirectionHost[] = [];
+afterEach(() => {
+  for (const host of opened.splice(0)) host.close();
+});
+const host = (...input: Parameters<typeof directionHost>) => {
+  const h = directionHost(...input);
+  opened.push(h);
+  h.base.clock = Date.parse(LATER);
+  return h;
+};
+/** A turn the thread runs now. */
+const begin = (h: DirectionHost, id: string, at: string, byPerson: boolean) => {
+  const turn = `turn-of-${id.slice(-2)}-${at}`;
+  h.base.turnOrigins.set(turn, {});
+  h.base.turnStarts.set(turn, { at, byPerson });
+  h.base.turns.set(id, { id: turn, failed: false });
+  h.base.states.set(id, "working");
+};
+const finish = (h: DirectionHost, id: string) => h.base.states.set(id, "idle");
+const roster = (h: DirectionHost) =>
+  h.coordinator().contextFor(COORDINATOR, { holdsScope: true }) ?? "";
+
+describe("what the coordinator is told of a thread put under it", () => {
+  it("lists its work under way at once, and starts nothing", async () => {
+    const h = host();
+    begin(h, FIRST, EARLIER, true);
+    await direct(h, [FIRST, SECOND]);
+    await h.coordinator().sweep();
+    const text = roster(h);
+    expect(text).toContain(
+      `- ${FIRST}@${HOME}: working; the person put it under you at ${NOW}, with its own work under way, and it does not wake you`,
+    );
+    expect(text).toContain(`- ${SECOND}@${HOME}: idle; the person put it under you`);
+    expect(text).toMatch(new RegExp(`- ${HOME_WORKER}@${HOME}: idle \\(updated`));
+    expect(text).not.toContain("First");
+    expect(h.base.hostTurns).toEqual([]);
+    expect(h.coordinator().workersOf(COORDINATOR)?.workers).toContain(FIRST);
+  });
+
+  it("stops telling of it once it is handed back, and says so once", async () => {
+    const h = host();
+    await direct(h, [FIRST, SECOND]);
+    begin(h, FIRST, LATER, true);
+    await h.coordinator().sweep();
+    finish(h, FIRST);
+    await h.coordinator().sweep();
+    await handBack(h, FIRST);
+    const text = roster(h);
+    expect(text).toContain(`- ${FIRST}@${HOME} was taken back by the person`);
+    expect(text).not.toContain(`${FIRST}@${HOME} became`);
+    expect(text).not.toContain(`${FIRST}@${HOME}: `);
+    expect(text).toContain(`${SECOND}@${HOME}: `);
+    expect(roster(h)).not.toContain(FIRST);
+  });
+
+  it("tells the Project conversation who directs it", async () => {
+    const conversation = "20000000-0000-4000-8000-000000000021";
+    const h = host(null, {
+      isProjectConversation: (thread) => String(thread.id) === conversation,
+    });
+    h.addThread(conversation, { coordinator: true });
+    await direct(h, [FIRST]);
+    const read = () => h.coordinator().contextFor(conversation) ?? "";
+    expect(read()).toContain(`${FIRST}@${HOME}: idle, coordinator ${COORDINATOR}@${HOME}`);
+    await handBack(h, FIRST);
+    expect(read()).not.toContain(FIRST);
+  });
+
+  it("holds its model to the rule of every Project in the scope while it is directed", async () => {
+    const h = host();
+    await direct(h, [FIRST]);
+    h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+    expect(h.coordinator().assignmentModelRefusal(FIRST)).toMatchObject({ projectId: AWAY });
+    expect(h.coordinator().coordinatorReach(COORDINATOR, FIRST)).toBe("closed");
+    await handBack(h, FIRST);
+    expect(h.coordinator().assignmentModelRefusal(FIRST)).toBeUndefined();
+    expect(h.coordinator().coordinatorReach(COORDINATOR, FIRST)).toBeUndefined();
+  });
+});
+
+describe("what a thread put under a coordinator wakes it for", () => {
+  /** A turn ends under a direction, and the sweeps on either side of it run. */
+  const reports = async (
+    wake: boolean,
+    turn: { readonly at: string; readonly byPerson: boolean },
+  ) => {
+    const h = host();
+    if (turn.at === EARLIER) begin(h, FIRST, turn.at, turn.byPerson);
+    await direct(h, [FIRST], wake);
+    if (turn.at !== EARLIER) begin(h, FIRST, turn.at, turn.byPerson);
+    await h.coordinator().sweep();
+    finish(h, FIRST);
+    await h.coordinator().sweep();
+    return h;
+  };
+
+  it("wakes it with the turn's own origin for a turn begun since, where the person chose that", async () => {
+    const h = await reports(true, { at: LATER, byPerson: false });
+    expect(h.base.hostTurns).toMatchObject([{ threadId: COORDINATOR, scopeOrigin: {} }]);
+  });
+
+  it("only tells it where the person did not", async () => {
+    const h = await reports(false, { at: LATER, byPerson: true });
+    expect(h.base.hostTurns).toEqual([]);
+    expect(roster(h)).toContain(`- ${FIRST}@${HOME} became idle`);
+  });
+
+  it("wakes it without the origin for a turn the person began before", async () => {
+    const h = await reports(true, { at: EARLIER, byPerson: true });
+    expect(h.base.hostTurns).toHaveLength(1);
+    expect(h.base.hostTurns[0]?.scopeOrigin).toBeUndefined();
+  });
+
+  it("only tells it of a turn someone else began before", async () => {
+    const h = await reports(true, { at: EARLIER, byPerson: false });
+    expect(h.base.hostTurns).toEqual([]);
+    expect(roster(h)).toContain(`- ${FIRST}@${HOME} became idle`);
+  });
+
+  it("says nothing of what ended before", async () => {
+    const h = host();
+    begin(h, FIRST, EARLIER, true);
+    await h.coordinator().sweep();
+    finish(h, FIRST);
+    await direct(h, [FIRST], true);
+    await h.coordinator().sweep();
+    expect(h.base.hostTurns).toEqual([]);
+    expect(roster(h)).not.toContain(`${FIRST}@${HOME} became`);
+  });
+
+  it("says nothing of what ended between two directions", async () => {
+    const h = host();
+    await direct(h, [FIRST], true);
+    begin(h, FIRST, LATER, true);
+    await h.coordinator().sweep();
+    await handBack(h, FIRST);
+    finish(h, FIRST);
+    await direct(h, [FIRST], true);
+    await h.coordinator().sweep();
+    expect(h.base.hostTurns).toEqual([]);
+    expect(roster(h)).not.toContain(`${FIRST}@${HOME} became`);
+  });
+
+  it("owes no wake once the person takes the thread or the choice back", async () => {
+    for (const change of [
+      handBack,
+      (h: DirectionHost, id: string) =>
+        on(h, id, { kind: THREAD_COMMAND.checkout.setCoordinatorWake, wake: false }),
+    ]) {
+      const h = host();
+      await direct(h, [FIRST], true);
+      h.base.states.set(COORDINATOR, "working");
+      begin(h, FIRST, LATER, true);
+      await h.coordinator().sweep();
+      finish(h, FIRST);
+      await h.coordinator().sweep();
+      await change(h, FIRST);
+      h.base.states.set(COORDINATOR, "idle");
+      await h.coordinator().sweep();
+      expect(h.base.hostTurns).toEqual([]);
+    }
+  });
+
+  it("keeps waking it for its own workers", async () => {
+    const h = host();
+    await direct(h, [FIRST]);
+    h.base.states.set(HOME_WORKER, "working");
+    await h.coordinator().sweep();
+    endTurn(h.base, HOME_WORKER);
+    await h.coordinator().sweep();
+    expect(h.base.hostTurns).toMatchObject([{ threadId: COORDINATOR, scopeOrigin: {} }]);
+  });
+
+  it.each([
+    ["still holds", true, "dispatched"],
+    ["ended", false, "superseded"],
+  ] as const)("continues a wake after a restart only while it %s", async (_n, holds, kind) => {
+    const h = host();
+    await direct(h, [FIRST], true);
+    if (!holds) await handBack(h, FIRST);
+    h.restart();
+    const wake = {
+      wakeId: randomUUID(),
+      threadId: COORDINATOR,
+      cause: "notice",
+      senderThreadId: FIRST,
+      hop: 0,
+      notice: { workerThreadId: FIRST, state: "idle", at: LATER },
+      coordinatorScopeOrigin: {},
+    } as never;
+    expect(await h.coordinator().continueWakeAfterRestart(wake)).toMatchObject({ kind });
+    expect(h.base.hostTurns).toHaveLength(holds ? 1 : 0);
+  });
+
+  it("drops a wake from an earlier direction after a restart", async () => {
+    const h = host();
+    await direct(h, [FIRST], true);
+    h.restart();
+    const wake = {
+      wakeId: randomUUID(),
+      threadId: COORDINATOR,
+      cause: "notice",
+      senderThreadId: FIRST,
+      hop: 0,
+      notice: { workerThreadId: FIRST, state: "idle", at: EARLIER },
+    } as never;
+    expect(await h.coordinator().continueWakeAfterRestart(wake)).toEqual({ kind: "superseded" });
+  });
+});
+
+describe("a message between a coordinator and a thread put under it", () => {
+  const message = (h: DirectionHost, from: string, to: string) => {
+    h.coordinator().onCommittedEvents([
+      {
+        eventName: AGENT_MESSAGE_EVENT_NAMES.sent,
+        aggregateType: "agent-message",
+        payload: {
+          kind: "message-sent",
+          messageId: randomUUID(),
+          correlationId: randomUUID(),
+          senderThreadId: from,
+          recipientThreadId: to,
+          bodyReference: { contentReference: `sha256:${"a".repeat(64)}`, byteLength: 2 },
+          coordinatorScopeOrigin: {},
+          occurredAt: LATER,
+        },
+      },
+    ] as never);
+    return vi.waitFor(() => undefined);
+  };
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("wakes the thread only where the person chose that: %s", async (wake, turns) => {
+    const h = host();
+    await direct(h, [FIRST], wake);
+    await message(h, COORDINATOR, FIRST);
+    expect(h.base.hostTurns).toHaveLength(turns);
+    await handBack(h, FIRST);
+    h.base.hostTurns.length = 0;
+    await message(h, COORDINATOR, FIRST);
+    expect(h.base.hostTurns).toEqual([]);
+  });
+
+  it("reaches the coordinator with the origin of a turn begun since, and none from before", async () => {
+    for (const [at, byPerson, expected] of [
+      [LATER, false, [{ scopeOrigin: {} }]],
+      [EARLIER, true, [{ scopeOrigin: undefined }]],
+      [EARLIER, false, []],
+    ] as const) {
+      const h = host();
+      await direct(h, [FIRST], true);
+      begin(h, FIRST, at, byPerson);
+      await message(h, FIRST, COORDINATOR);
+      expect(h.base.hostTurns.map(({ scopeOrigin }) => ({ scopeOrigin }))).toEqual(expected);
+    }
+  });
+});
+
+describe("a request from a thread put under a coordinator", () => {
+  const asking = async (wake: boolean, at = LATER, byPerson = true) => {
+    const sent = vi.fn(async () => ({ status: "sent" }) as const);
+    const h = host(AWAY_SCOPE, { sendEscalationMessage: sent as never });
+    const escalations = createCoordinatorEscalationJournal({
+      journal: h.journal,
+      connection: h.connection,
+      clock: () => LATER,
+    });
+    Object.assign(h.base.ports, { escalations });
+    h.restart();
+    begin(h, FIRST, at, byPerson);
+    await direct(h, [FIRST], wake);
+    expect(h.coordinator().isWorkerOfCoordinator(FIRST)).toBe(true);
+    const ask = () =>
+      h.coordinator().escalate({
+        callerThreadId: FIRST,
+        fields: { operation: "escalate", kind: "scope-change", summary: "May I?" },
+        scopeOrigin: {},
+      });
+    return { h, sent, escalations, ask };
+  };
+
+  it("wakes the coordinator where the person chose that", async () => {
+    const { h, ask } = await asking(true);
+    h.base.turns.set(COORDINATOR, { id: "running", failed: false, running: true, sequence: 9_999 });
+    await ask();
+    expect(h.base.hostTurns).toMatchObject([{ threadId: COORDINATOR, scopeOrigin: {} }]);
+  });
+
+  it("asks the person at once where they did not, and starts no turn", async () => {
+    const { h, ask, sent, escalations } = await asking(false);
+    expect(await ask()).toMatchObject({ isError: false, result: { asked: "person" } });
+    expect(sent).toHaveBeenCalledOnce();
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    await h.coordinator().sweep();
+    expect(h.base.hostTurns).toEqual([]);
+    expect(h.coordinator().escalationsForPerson()).toHaveLength(1);
+  });
+
+  it("lends no origin from a turn begun before the direction", async () => {
+    const { sent, ask } = await asking(true, EARLIER);
+    await ask();
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ scopeOrigin: undefined }));
+  });
+
+  it("asks the person at once from a turn someone else began before", async () => {
+    const { h, ask } = await asking(true, EARLIER, false);
+    expect(await ask()).toMatchObject({ result: { asked: "person" } });
+    await h.coordinator().sweep();
+    expect(h.base.hostTurns).toEqual([]);
+  });
+
+  it("stays with its thread and asks the person once the thread is handed back", async () => {
+    const { h, ask, escalations } = await asking(true);
+    h.base.turns.set(COORDINATOR, { id: "running", failed: false, running: true, sequence: 0 });
+    await ask();
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
+    await handBack(h, FIRST);
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(h.coordinator().isWorkerOfCoordinator(FIRST)).toBe(false);
+    expect(await ask()).toMatchObject({ isError: true });
+    h.restart();
+    await h.coordinator().sweep();
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+    expect(threadOf(h, FIRST).lifecycle).toBe("active");
+  });
+});

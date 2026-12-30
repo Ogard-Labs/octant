@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import {
-  acrossProjectsWithPlanner,
   AWAY,
   AWAY_SCOPE,
   AWAY_WORKER,
@@ -15,50 +14,36 @@ import {
   PROVIDER,
   windowId,
 } from "./coordinatorAcrossProjects.test-support";
+import {
+  direct,
+  directionHost,
+  directionOf,
+  FIRST,
+  handBack,
+  on,
+  SECOND,
+  threadOf,
+  type DirectionHost,
+} from "./coordinatorDirection.test-support";
 
-const FIRST = "20000000-0000-4000-8000-000000000011";
-const SECOND = "20000000-0000-4000-8000-000000000012";
 const OTHER_COORDINATOR = "20000000-0000-4000-8000-000000000013";
 
-type Host = ReturnType<typeof acrossProjectsWithPlanner>;
+type Host = DirectionHost;
+const thread = threadOf;
 const opened: Host[] = [];
 afterEach(() => {
   for (const host of opened.splice(0)) host.close();
 });
-const host = (...input: Parameters<typeof acrossProjectsWithPlanner>) => {
-  const h = acrossProjectsWithPlanner(...input);
+const host = (...input: Parameters<typeof directionHost>) => {
+  const h = directionHost(...input);
   opened.push(h);
-  h.addThread(FIRST, { title: "First" });
-  h.addThread(SECOND, { title: "Second" });
   return h;
 };
-const thread = (h: Host, id: string) => {
-  const found = h.base.threads.get(id);
-  if (found === undefined) throw new Error("No such thread.");
-  return found;
-};
-const direct = (
-  h: Host,
-  ids: ReadonlyArray<string>,
-  wake = false,
-  fields: Record<string, unknown> = {},
-) =>
-  h.person({
-    kind: THREAD_COMMAND.checkout.directThreads,
-    threads: ids.map((threadId) => ({ threadId, expectedVersion: thread(h, threadId).version })),
-    wake,
-    ...fields,
-  });
-const on = (h: Host, id: string, command: Record<string, unknown>) =>
-  h.person({ threadId: id, expectedVersion: thread(h, id).version, ...command });
-const handBack = (h: Host, id: string) => on(h, id, { kind: THREAD_COMMAND.checkout.handBack });
 const review = async (h: Host, threadIds: ReadonlyArray<string>) => {
   const answer = await h.person({ kind: THREAD_COMMAND.checkout.previewDirection, threadIds });
   if (answer.kind !== "thread-direction-previewed") throw new Error("No review.");
   return answer;
 };
-const directionOf = (h: Host, id: string) =>
-  readThreadWithCheckout(h.connection, id as never)?.coordinatorDirection;
 
 describe("putting an existing thread under a coordinator", () => {
   it("records who directs it and changes nothing else about the thread", async () => {

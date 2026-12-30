@@ -40,6 +40,8 @@ export interface AgentMessageRecord {
   readonly expiresAt?: string;
   /** Where the turn that sent it came from, when it held its coordinator's scope. */
   readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
+  /** The direction it was sent under, when one joined the two threads. */
+  readonly directionId?: string;
   readonly state: AgentMessageState;
   readonly refuseReason?: AgentMessageRefuseReason;
   /** When the record last moved. */
@@ -108,6 +110,7 @@ export class AgentMessageProjection {
         recipientThreadId: sent.recipientThreadId,
         ...(sent.recipientRunId === undefined ? {} : { recipientRunId: sent.recipientRunId }),
         bodyReference: sent.bodyReference,
+        ...(sent.directionId === undefined ? {} : { directionId: String(sent.directionId) }),
         ...(sent.coordinatorScopeOrigin === undefined
           ? {}
           : { coordinatorScopeOrigin: sent.coordinatorScopeOrigin }),

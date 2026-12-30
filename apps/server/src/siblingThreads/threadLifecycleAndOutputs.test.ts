@@ -4271,9 +4271,17 @@ describe("thread actions for every running turn", () => {
       requestedAt: "2026-12-08T00:00:00.000Z",
       answer: { requestId: "q1" },
     };
-    const paired = (reach: () => "directs" | "closed" | undefined) => {
+    const paired = (
+      reach: () => "directs" | "closed" | undefined,
+      now: (thread: ThreadWithCheckout) => ThreadWithCheckout = (thread) => thread,
+    ) => {
       const delivered: string[] = [];
-      const made = codePort(makeThread({ title: "Coordinator" }), {
+      const caller = makeThread({ title: "Coordinator" });
+      const made = codePort(caller, {
+        readThread: (id) =>
+          [caller, makeThread({ id: siblingThreadId })]
+            .filter((thread) => String(thread.id) === String(id))
+            .map(now)[0],
         coordinatorReach: reach,
         readProjectRoot: () => process.cwd(),
         readCheckoutPath: async () => undefined,
@@ -4348,6 +4356,31 @@ describe("thread actions for every running turn", () => {
           reach = after;
           expect(await outcome).toMatchObject({ result: { error: "worker-closed" } });
           expect(pair.delivered).toEqual([]);
+        }
+      },
+    );
+
+    it.each(Object.entries(content))(
+      "sends nothing once the thread was handed back while the person was asked: %s",
+      async (_name, act) => {
+        const under = {
+          directionId: "50000000-0000-4000-8000-0000000000a1",
+          coordinatorThreadId: threadId,
+          since: "2026-12-08T00:00:00.000Z",
+        } as never;
+        for (const handedBack of [false, true]) {
+          let direction: object = { coordinatorDirection: under };
+          const pair = paired(
+            () => undefined,
+            (thread) =>
+              String(thread.id) === String(siblingThreadId) ? { ...thread, ...direction } : thread,
+          );
+          const outcome = act(pair.port, true);
+          if (handedBack) direction = {};
+          expect(await outcome).toMatchObject(
+            handedBack ? { result: { error: "worker-closed" } } : { isError: false },
+          );
+          expect(pair.delivered).toHaveLength(handedBack ? 0 : 1);
         }
       },
     );

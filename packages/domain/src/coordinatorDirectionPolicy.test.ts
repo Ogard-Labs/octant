@@ -2,6 +2,7 @@ import type { CoordinatorDirection } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   coordinatorDirectionRefusal,
+  directionBetween,
   directedByCoordinator,
   directorOf,
   endsDirection,
@@ -29,16 +30,28 @@ const worker = { ...thread, coordinatorThreadId: "coordinator" };
 
 describe("who directs a thread", () => {
   it("names the starter or the coordinator a person chose", () => {
-    expect([thread, directed, worker].map((entry) => directorOf(entry))).toEqual([
-      undefined,
-      "coordinator",
-      "coordinator",
-    ]);
+    expect([
+      directorOf({ ...thread, coordinatorThreadId: undefined }),
+      directorOf(directed),
+      directorOf(worker),
+    ]).toEqual([undefined, "coordinator", "coordinator"]);
     expect(directedByCoordinator(worker, coordinator)).toBe(true);
     expect(directedByCoordinator(directed, coordinator)).toBe(true);
     expect(directedByCoordinator(thread, coordinator)).toBe(false);
     expect(putUnderCoordinator(worker, coordinator)).toBe(false);
     expect(putUnderCoordinator({ ...directed, projectId: AWAY }, coordinator)).toBe(false);
+  });
+
+  it("names the direction that joins two threads, whichever is asked first", () => {
+    const { directionId } = direction;
+    expect(directionBetween(coordinator, directed)).toBe(directionId);
+    expect(directionBetween(directed, coordinator)).toBe(directionId);
+    expect(
+      directionBetween({ id: "other", coordinatorDirection: undefined }, directed),
+    ).toBeUndefined();
+    expect(
+      directionBetween(coordinator, { id: "worker", coordinatorDirection: undefined }),
+    ).toBeUndefined();
   });
 
   it("reads nothing from a coordinator that ended", () => {

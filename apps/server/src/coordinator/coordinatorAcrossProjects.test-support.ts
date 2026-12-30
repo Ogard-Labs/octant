@@ -132,6 +132,8 @@ export interface AcrossProjectsHarness {
   }>;
   /** The origin each turn is recorded with, by its id; host turns are added as they start. */
   readonly turnOrigins: Map<string, CoordinatorScopeOrigin | undefined>;
+  /** When a turn began and who started it, by its id; a turn not named here is unknown. */
+  readonly turnStarts: Map<string, { readonly at: string; readonly byPerson: boolean }>;
   /** The standing of each window that is not the person's own: a device's, or none. */
   readonly windowOrigins: Map<string, CoordinatorScopeOrigin | undefined>;
   /** Devices that are not paired at Full any more. */
@@ -196,6 +198,7 @@ export function acrossProjects(
   const hostTurns: AcrossProjectsHarness["hostTurns"] = [];
   const turnOrigins: AcrossProjectsHarness["turnOrigins"] = new Map();
   const windowOrigins: AcrossProjectsHarness["windowOrigins"] = new Map();
+  const turnStarts: AcrossProjectsHarness["turnStarts"] = new Map();
   const loweredDevices = new Set<string>();
   const recorded = new Map<string, { readonly origin: CoordinatorScopeOrigin | undefined }>();
   const keyOf = (threadId: string, work: ScopedWork) => `${threadId} ${work.subject} ${work.id}`;
@@ -270,6 +273,7 @@ export function acrossProjects(
       return { status: "started", operationId };
     },
     scopeOriginOfTurn: (operationId) => turnOrigins.get(operationId),
+    turnBegan: (operationId) => turnStarts.get(operationId),
     scopeOriginOfWindow: (id) => {
       // The host's own scope says nothing about who acts.
       if (id === ROUTINE_HOST_SCOPE_ID) return undefined;
@@ -299,6 +303,7 @@ export function acrossProjects(
     executed,
     hostTurns,
     turnOrigins,
+    turnStarts,
     windowOrigins,
     loweredDevices,
     close: () => {

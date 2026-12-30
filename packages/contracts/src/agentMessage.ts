@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { CoordinatorScopeOrigin } from "./coordinatorScopeOrigin";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CorrelationId, UtcTimestamp } from "./events";
+import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
 
 /**
  * Structured agent-to-agent messages.
@@ -97,6 +97,8 @@ export const AgentMessageSent = Schema.Struct({
    * joins, and the turn it wakes copies it. Absent, neither.
    */
   coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
+  /** The direction it was sent under. It is refused at delivery once that ended. */
+  directionId: Schema.optional(AggregateId),
   occurredAt: Schema.String,
 });
 export type AgentMessageSent = typeof AgentMessageSent.Type;

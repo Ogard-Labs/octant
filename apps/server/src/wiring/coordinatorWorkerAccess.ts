@@ -9,7 +9,7 @@ import {
   type ThreadWithCheckout,
   type WindowId,
 } from "@octant/contracts";
-import { crossProjectThreadsOpen, type CoordinatorReach } from "@octant/domain";
+import { crossProjectThreadsOpen, directionBetween, type CoordinatorReach } from "@octant/domain";
 import type { CoordinatorService } from "../coordinator/coordinatorService";
 
 /** What the areas built before the coordinator service ask it once it exists. */
@@ -79,14 +79,22 @@ export function queuedSenderStands(
       modelId: ProviderModelId,
     ) => boolean;
   },
-  sender: Pick<MessageSender, "threadId">,
+  sender: Pick<MessageSender, "threadId" | "directionId">,
   targetId: string,
 ): boolean {
   if (sender.threadId === undefined) return true;
-  const reach = deps.reach(sender.threadId, targetId);
-  if (reach !== undefined) return reach !== "closed";
   const from = deps.readThread(decodeThreadId(sender.threadId));
   const target = deps.readThread(decodeThreadId(targetId));
+  // Sent under a direction a person has since ended, or begun anew.
+  if (
+    sender.directionId !== undefined &&
+    (from === undefined ||
+      target === undefined ||
+      directionBetween(from, target) !== sender.directionId)
+  )
+    return false;
+  const reach = deps.reach(sender.threadId, targetId);
+  if (reach !== undefined) return reach !== "closed";
   if (from === undefined || target === undefined) return true;
   const pair =
     String(target.coordinatorThreadId) === String(from.id) ||
