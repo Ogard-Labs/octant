@@ -264,20 +264,60 @@ export class SharedGuest {
    * past the newest 50 versions, or begins anew in a successor book; and drops
    * 30-day kept work whose time is up.
    */
-  reconcile(): void {
+  reconcile(): boolean {
     const { computer, now, people, store, sync } = this.#options;
     const at = now();
     const atIso = new Date(at).toISOString();
+    let carriedAny = false;
 
-    // 1. Carry over unsent or post-fork work to a successor share ("beginning anew").
+    // 1a. Immediate carry-over when old and successor books coexist on this computer.
     for (const oldKept of computer.shares.values()) {
       const nextShare = oldKept.book.closed?.next;
       if (nextShare === undefined || oldKept.guest === undefined) continue;
       const nextKept = computer.share(nextShare);
       const after = nextKept?.book.after;
       if (nextKept === undefined || after?.share !== oldKept.book.share) continue;
-      if (computer.personIn(nextKept) === undefined || nextKept.end !== undefined) continue;
-      this.#carryOverToNext(oldKept, nextKept, after.place);
+      const nextPerson = computer.personIn(nextKept);
+      if (
+        nextPerson === undefined ||
+        nextPerson === SHARED_OWNER ||
+        nextKept.end !== undefined ||
+        nextKept.book.people[nextPerson]?.may !== "edit"
+      ) {
+        continue;
+      }
+      if (this.#carryOverToNext(oldKept, nextKept, after.place)) carriedAny = true;
+    }
+
+    // 1b. Delayed-readmission carry-over when the old share ended and promoted work to 30-day
+    //     kept work before the guest was re-invited into the successor.
+    for (const nextKept of computer.shares.values()) {
+      const after = nextKept.book.after;
+      if (after === undefined || nextKept.isMet !== true || nextKept.end !== undefined) continue;
+      const nextPerson = computer.personIn(nextKept);
+      if (
+        nextPerson === undefined ||
+        nextPerson === SHARED_OWNER ||
+        nextKept.book.people[nextPerson]?.may !== "edit"
+      ) {
+        continue;
+      }
+      if (nextKept.guest?.draft !== undefined || nextKept.guest?.lastSent !== undefined) continue;
+      if (
+        nextKept.book.versions.length > 0 &&
+        computer.standing(nextKept).standing.kind !== "stands"
+      ) {
+        continue;
+      }
+      const candidates = [...store.works.values()]
+        .filter((work) => work.share === after.share)
+        .toSorted((a, b) => Date.parse(b.writtenAt) - Date.parse(a.writtenAt));
+      const work =
+        candidates.find((each) => each.kind === "unsent") ??
+        candidates.find((each) => each.kind === "sent" && (each.sentPlace ?? 0) > after.place);
+      if (work !== undefined && this.#carryWorkToNext(work, nextKept, after.place)) {
+        carriedAny = true;
+      }
     }
 
     // 2. Promote draft / lastSent to 30-day kept work when a share ends, loses edit, or rolls past 50.
@@ -305,6 +345,7 @@ export class SharedGuest {
           keptAt: atIso,
           artifact: nextDraft.artifact,
           shows: nextDraft.shows,
+          base: nextDraft.base,
         });
         nextDraft = undefined;
       }
@@ -320,6 +361,7 @@ export class SharedGuest {
             keptAt: atIso,
             artifact: nextLastSent.artifact,
             shows: nextLastSent.shows,
+            sentPlace: nextLastSent.place,
           });
           nextLastSent = undefined;
         }
@@ -358,6 +400,7 @@ export class SharedGuest {
         store.deleteWork(work.workId);
       }
     }
+    return carriedAny;
   }
 
   /** Preserves the standing version for 30 days when an owner closes a share without taking it in. */
@@ -2067,65 +2110,67 @@ export class SharedGuest {
     return { kind: "in-step" };
   }
 
-  #carryOverToNext(oldKept: KeptShare, nextKept: KeptShare, afterPlace: number): void {
+  #remapCarriedToNext(
+    nextKept: KeptShare,
+    oldShows: ReadonlyArray<SharedKeptShown>,
+    baseArtifact: ConnectSharedArtifact,
+    carriedArtifact: ConnectSharedArtifact,
+  ): {
+    readonly shows: ReadonlyArray<SharedKeptShown>;
+    readonly base: ConnectSharedArtifact;
+    readonly artifact: ConnectSharedArtifact;
+  } {
+    const nextStanding = this.#options.computer.standing(nextKept).standing;
+    const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
+    if (nextBase === undefined) {
+      return { shows: [], base: baseArtifact, artifact: carriedArtifact };
+    }
+    const byContent = new Map<string, SharedKeptShown>();
+    for (const each of keptShowsFrom(nextKept.book, nextBase.shows.values())) {
+      byContent.set(`${each.sha256}/${String(each.bytes)}`, each);
+    }
+    const shows: SharedKeptShown[] = [];
+    const renames = new Map<string, string>();
+    for (const each of oldShows) {
+      const matched = byContent.get(`${each.sha256}/${String(each.bytes)}`);
+      if (matched === undefined) continue;
+      shows.push(matched);
+      const oldColon = each.name.indexOf(":");
+      const nextColon = matched.name.indexOf(":");
+      if (
+        oldColon > 0 &&
+        nextColon === oldColon &&
+        each.name.slice(0, oldColon) === matched.name.slice(0, nextColon)
+      ) {
+        const oldPlace = each.name.slice(oldColon + 1);
+        const nextPlace = matched.name.slice(nextColon + 1);
+        if (oldPlace !== "" && oldPlace !== nextPlace) renames.set(oldPlace, nextPlace);
+      }
+    }
+    if (renames.size === 0) {
+      return { shows, base: baseArtifact, artifact: carriedArtifact };
+    }
+    return {
+      shows,
+      base: remapArtifactPlaces(baseArtifact, renames),
+      artifact: remapArtifactPlaces(carriedArtifact, renames),
+    };
+  }
+
+  #carryOverToNext(oldKept: KeptShare, nextKept: KeptShare, afterPlace: number): boolean {
     const { computer, goesAt } = this.#options;
     const oldGuest = oldKept.guest;
-    if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return;
+    if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return false;
     const nextShare = nextKept.book.share;
     const nextStanding = computer.standing(nextKept).standing;
     const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
     const nowMs = goesAt();
-
-    const remapCarried = (
-      oldShows: ReadonlyArray<SharedKeptShown>,
-      baseArtifact: ConnectSharedArtifact,
-      carriedArtifact: ConnectSharedArtifact,
-    ): {
-      readonly shows: ReadonlyArray<SharedKeptShown>;
-      readonly base: ConnectSharedArtifact;
-      readonly artifact: ConnectSharedArtifact;
-    } => {
-      if (nextBase === undefined) {
-        return { shows: [], base: baseArtifact, artifact: carriedArtifact };
-      }
-      const byContent = new Map<string, SharedKeptShown>();
-      for (const each of keptShowsFrom(nextKept.book, nextBase.shows.values())) {
-        byContent.set(`${each.sha256}/${String(each.bytes)}`, each);
-      }
-      const shows: SharedKeptShown[] = [];
-      const renames = new Map<string, string>();
-      for (const each of oldShows) {
-        const matched = byContent.get(`${each.sha256}/${String(each.bytes)}`);
-        if (matched === undefined) continue;
-        shows.push(matched);
-        const oldColon = each.name.indexOf(":");
-        const nextColon = matched.name.indexOf(":");
-        if (
-          oldColon > 0 &&
-          nextColon === oldColon &&
-          each.name.slice(0, oldColon) === matched.name.slice(0, nextColon)
-        ) {
-          const oldPlace = each.name.slice(oldColon + 1);
-          const nextPlace = matched.name.slice(nextColon + 1);
-          if (oldPlace !== "" && oldPlace !== nextPlace) renames.set(oldPlace, nextPlace);
-        }
-      }
-      if (renames.size === 0) {
-        return { shows, base: baseArtifact, artifact: carriedArtifact };
-      }
-      return {
-        shows,
-        base: remapArtifactPlaces(baseArtifact, renames),
-        artifact: remapArtifactPlaces(carriedArtifact, renames),
-      };
-    };
-
     const carriedSequence =
       Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
 
     if (oldGuest.draft !== undefined) {
       const { draft } = oldGuest;
-      const carried = remapCarried(draft.shows, draft.base, draft.artifact);
+      const carried = this.#remapCarriedToNext(nextKept, draft.shows, draft.base, draft.artifact);
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
@@ -2149,7 +2194,7 @@ export class SharedGuest {
           ? undefined
           : rest,
       );
-      return;
+      return true;
     }
 
     if (oldGuest.lastSent !== undefined && oldGuest.lastSent.place > afterPlace) {
@@ -2163,7 +2208,12 @@ export class SharedGuest {
         forkRead?.kind === "good"
           ? forkRead.text.artifact
           : (nextBase?.artifact ?? lastSent.artifact);
-      const carried = remapCarried(lastSent.shows, baseArtifact, lastSent.artifact);
+      const carried = this.#remapCarriedToNext(
+        nextKept,
+        lastSent.shows,
+        baseArtifact,
+        lastSent.artifact,
+      );
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
@@ -2187,7 +2237,51 @@ export class SharedGuest {
           ? undefined
           : rest,
       );
+      return true;
     }
+    return false;
+  }
+
+  #carryWorkToNext(work: SharedKeptWork, nextKept: KeptShare, afterPlace: number): boolean {
+    const { computer, goesAt, store } = this.#options;
+    if (nextKept.guest?.draft !== undefined) return false;
+    const nextShare = nextKept.book.share;
+    const nextStanding = computer.standing(nextKept).standing;
+    const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
+    const oldKept = computer.share(work.share);
+    const forkVersion =
+      oldKept === undefined
+        ? undefined
+        : (oldKept.end?.before ?? oldKept.book).versions.findLast((v) => v.place <= afterPlace);
+    const forkRead =
+      oldKept === undefined || forkVersion === undefined
+        ? undefined
+        : computer.version(oldKept, forkVersion);
+    const baseArtifact =
+      work.base ??
+      (forkRead?.kind === "good" ? forkRead.text.artifact : (nextBase?.artifact ?? work.artifact));
+    const carried = this.#remapCarriedToNext(nextKept, work.shows, baseArtifact, work.artifact);
+    const nowMs = goesAt();
+    const carriedSequence =
+      Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
+    computer.setGuest(nextShare, {
+      ...nextKept.guest,
+      draft: {
+        snapshotId: randomUUID(),
+        revision: 1,
+        sequence: carriedSequence,
+        // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
+        baseEntry: "",
+        base: carried.base,
+        artifact: carried.artifact,
+        shows: carried.shows,
+        since: nowMs,
+        last: nowMs,
+        autoPinnedBytes: 0,
+      },
+    });
+    store.deleteWork(work.workId);
+    return true;
   }
 
   #saveWork(input: {
@@ -2198,6 +2292,8 @@ export class SharedGuest {
     readonly keptAt: string;
     readonly artifact: ConnectSharedArtifact;
     readonly shows: ReadonlyArray<SharedKeptShown>;
+    readonly base?: ConnectSharedArtifact;
+    readonly sentPlace?: number;
   }): string {
     const { store } = this.#options;
     // Deduplicate if the exact same share/kind/writtenAt was already saved.
@@ -2223,6 +2319,8 @@ export class SharedGuest {
       keptAt: input.keptAt,
       artifact: input.artifact,
       shows: input.shows,
+      ...(input.base === undefined ? {} : { base: input.base }),
+      ...(input.sentPlace === undefined ? {} : { sentPlace: input.sentPlace }),
     });
     return workId;
   }

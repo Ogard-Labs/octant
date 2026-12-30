@@ -282,7 +282,11 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
                 ),
               )
             ) {
-              return fail("Nothing changed.");
+              return fail(
+                outcome.kind === "shares-incomplete"
+                  ? "Still signed in. Earlier share closures or leaves already sent to Octant Connect remain in effect."
+                  : "Nothing changed.",
+              );
             }
           }
           sharesWarned = true;

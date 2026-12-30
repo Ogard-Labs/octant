@@ -2207,4 +2207,132 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     if (pageOne.outcome.kind !== "ready") throw new Error("expected Ben-1 ready on nextShare");
     expect(texts(pageOne.outcome.version.definition)).toEqual({ t1: "Two Computers" });
   }, 20_000);
+
+  it("carries over a guest's unsent draft automatically after delayed readmission via new invitation", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // Ben makes an unsent edit on the old share.
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+        paragraph("t1", "Delayed reinvite carried edit"),
+      ]),
+    );
+    expect(ben.status.others[0]?.unsent).toBe(true);
+
+    // Anna runs `begin-anew`, simulating `no-card` for Ben so he must be reinvited later.
+    const { list } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((person) => person.own !== true && person.may !== "own")
+          .map((person) => ({
+            person: person.person,
+            may: person.may as "view" | "edit",
+            cards: [...person.cards],
+          })),
+      },
+    ];
+    anna.instead.add = async (request) => {
+      if (
+        request.share !== share &&
+        request.entries.some(
+          (entry) => (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+        )
+      ) {
+        return { status: "not-taken", why: "no-card" };
+      }
+      return await anna.service.add(request);
+    };
+    const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+    delete anna.instead.add;
+    const nextShare = begun.begunAnew?.[0]?.next;
+    expect(nextShare).toBeDefined();
+    expect(begun.begunAnew?.[0]?.reinvite).toHaveLength(1);
+
+    // Ben syncs BEFORE being reinvited: old share ends and draft is promoted to 30-day kept work.
+    await ben.looks();
+    expect(ben.status.others).toEqual([]);
+    expect(ben.status.work?.some((w) => w.share === share && w.kind === "unsent")).toBe(true);
+
+    // Later, Anna sends a new invitation for the artifact (which now uses `nextShare`) and lets Ben in.
+    const invite = await anna.does({
+      kind: "share",
+      canvasId: canvasId as typeof got.outcome.version.canvasId,
+      may: "edit",
+      name: "Anna",
+    });
+    expect(invite.share).toBe(nextShare);
+    expect(invite.code).toBeDefined();
+    await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+
+    // Ben looks: his unsent kept work carries over automatically into `nextShare` and sends to Anna!
+    await ben.looks();
+    expect(ben.status.work ?? []).toEqual([]);
+    expect(ben.status.others).toMatchObject([{ share: nextShare, unsent: true }]);
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toEqual({
+      t1: "Delayed reinvite carried edit",
+    });
+  }, 20_000);
+
+  it("refuses begin-anew with artifact-elsewhere on an owner computer that does not hold the local artifact", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+
+    const written = await anna.has.write("Only On Computer One");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "view");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "view",
+      hasCompared: false,
+    });
+    await anna.looks();
+    await annaTwo.looks();
+    await anna.looks();
+    await annaTwo.looks();
+
+    // `annaTwo` does NOT hold the local artifact (standing is `elsewhere`).
+    expect(annaTwo.own(share).canvasId).toBeUndefined();
+    const { list } = await annaTwo.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    expect(await annaTwo.refusal({ kind: "begin-anew", shares: [share], reviewed })).toBe(
+      "artifact-elsewhere",
+    );
+  }, 20_000);
 });

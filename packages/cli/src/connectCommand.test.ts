@@ -819,6 +819,15 @@ describe("octant connect", () => {
     expect(noTermUnchecked.code).toBe(1);
     expect(noTermUnchecked.sent).toHaveLength(1);
 
+    const declinedUnchecked = await run(
+      { action: "sign-out" },
+      [refused("shares-unchecked", signedIn)],
+      ["no"],
+    );
+    expect(declinedUnchecked.code).toBe(1);
+    expect(declinedUnchecked.sent).toHaveLength(1);
+    expect(declinedUnchecked.stderr).toContain("Nothing changed.");
+
     const declinedIncomplete = await run(
       { action: "sign-out" },
       [refused("shares-incomplete", signedIn)],
@@ -826,6 +835,10 @@ describe("octant connect", () => {
     );
     expect(declinedIncomplete.code).toBe(1);
     expect(declinedIncomplete.sent).toHaveLength(1);
+    expect(declinedIncomplete.stderr).toContain(
+      "Still signed in. Earlier share closures or leaves already sent to Octant Connect remain in effect.",
+    );
+    expect(declinedIncomplete.stderr).not.toContain("Nothing changed.");
 
     const confirmedIncomplete = await run(
       { action: "sign-out" },

@@ -562,11 +562,12 @@ export class ConnectSharedService {
     await this.#closeIdleEmpty(ready);
     if (!this.#isStill(opened)) return;
 
-    guest.reconcile();
+    const carried = guest.reconcile();
     sync.sweep();
     for (const share of opened.looks.keys()) {
       if (computer.share(share) === undefined) opened.looks.delete(share);
     }
+    if (carried) this.#take("send");
     this.#bringSoon();
   }
 
@@ -1026,6 +1027,7 @@ export class ConnectSharedService {
       let remainingOwn = 0;
       let remainingOthers = 0;
       let firstWhy: ConnectSharedHostRefusalKind | undefined;
+      const endedShares: string[] = [];
 
       // Order successors before predecessors across arbitrary chains (e.g. C -> B -> A) and
       // never close a predecessor if any open successor failed to close or remains open.
@@ -1052,6 +1054,7 @@ export class ConnectSharedService {
         const isEnded =
           stop === undefined && (kind === "left" || computer.share(share)?.end !== undefined);
         if (isEnded) {
+          endedShares.push(share);
           if (kind === "close") closed += 1;
           else left += 1;
         } else {
@@ -1078,6 +1081,7 @@ export class ConnectSharedService {
         }
         const stopOutcome = await engine.client.stop(share);
         if (stopOutcome.status === "done") {
+          endedShares.push(share);
           if (isOwner) closed += 1;
           else left += 1;
         } else {
@@ -1085,6 +1089,17 @@ export class ConnectSharedService {
           else remainingOthers += 1;
           firstWhy ??= refusalOf(stopOutcome);
         }
+      }
+
+      // Reconcile kept work and sweep ended shares right away so leaving a share during
+      // sign-out never leaves encrypted versions or wrapped share keys behind locally.
+      engine.guest.reconcile();
+      engine.sync.sweep();
+      for (const share of endedShares) {
+        computer.emptyEnded(share, engine.guest.shownDigests(share));
+      }
+      for (const share of ready.opened.looks.keys()) {
+        if (computer.share(share) === undefined) ready.opened.looks.delete(share);
       }
 
       if (remainingOwn > 0 || remainingOthers > 0) {
@@ -1304,6 +1319,9 @@ export class ConnectSharedService {
               store: opened.store,
               looks: opened.looks,
               titleOf: this.#options.artifacts.title,
+              ...(this.#options.artifacts.location === undefined
+                ? {}
+                : { locationOf: this.#options.artifacts.location }),
             },
       entryOf: (member) => this.#host?.entryOf(member),
     });
@@ -1856,21 +1874,32 @@ export class ConnectSharedService {
     const reviewedByShare = new Map<string, ConnectSharedHostBeginAnewReviewed>(
       reviewed.map((entry) => [String(entry.share), entry]),
     );
-    // Validate every target share's reviewed membership snapshot before making any change.
+    // Validate every target share's reviewed membership snapshot and local artifact presence
+    // before making any change so an owner computer lacking the artifact never silently skips it.
     for (const oldShare of shares) {
       const expected = reviewedByShare.get(String(oldShare));
       if (expected === undefined) return "membership-changed";
       const kept = computer.share(oldShare);
-      if (kept === undefined || kept.isMet !== true || !computer.isOwnersIn(kept)) continue;
+      if (kept === undefined || kept.isMet !== true || !computer.isOwnersIn(kept)) {
+        return "share-over";
+      }
       if (!membershipMatchesReviewed(kept, expected)) return "membership-changed";
+      const canvasId = kept.home?.canvasId;
+      if (canvasId === undefined || this.#options.artifacts.read(canvasId) === undefined) {
+        return "artifact-elsewhere";
+      }
     }
 
     const results: NonNullable<Done["begunAnew"]>[number][] = [];
     for (const oldShare of shares) {
       const kept = computer.share(oldShare);
-      if (kept === undefined || kept.isMet !== true || !computer.isOwnersIn(kept)) continue;
+      if (kept === undefined || kept.isMet !== true || !computer.isOwnersIn(kept)) {
+        return "share-over";
+      }
       const canvasId = kept.home?.canvasId;
-      if (canvasId === undefined) continue;
+      if (canvasId === undefined || this.#options.artifacts.read(canvasId) === undefined) {
+        return "artifact-elsewhere";
+      }
       const expected = reviewedByShare.get(String(oldShare));
       if (expected === undefined || !membershipMatchesReviewed(kept, expected)) {
         return "membership-changed";

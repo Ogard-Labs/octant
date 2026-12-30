@@ -914,13 +914,30 @@ function ThreadRetention({
     bridge?.managedInOctant === true ? undefined : hubAdministrationOf(bridge),
     { for: "notice" },
   );
-  const sharedPeopleTotal = (connectShares?.status?.own ?? []).reduce(
-    (sum, item) => sum + item.people,
-    0,
-  );
-  const sharedArtifactsCount = (connectShares?.status?.own ?? []).filter(
-    (item) => item.people > 0,
-  ).length;
+  const ownedWithPeople = (connectShares?.status?.own ?? []).filter((item) => item.people > 0);
+  const affectedSharedOwn = ownedWithPeople.filter((item) => {
+    if (selectedScope === undefined) return false;
+    if (selectedScope.kind === "host") return item.canvasId !== undefined;
+    if (selectedScope.kind === "project") {
+      return (
+        item.projectId !== undefined && String(item.projectId) === String(selectedScope.projectId)
+      );
+    }
+    return (
+      item.threadId !== undefined &&
+      String(item.threadId) === String(selectedScope.threadId) &&
+      (item.threadMode === undefined || item.threadMode === selectedScope.mode)
+    );
+  });
+  const sharedArtifactsCount = affectedSharedOwn.length;
+  const allOwnedAffected =
+    selectedScope?.kind === "host" && sharedArtifactsCount === ownedWithPeople.length;
+  const sharedPeopleUnique =
+    sharedArtifactsCount === 1
+      ? affectedSharedOwn[0]?.people
+      : allOwnedAffected
+        ? connectShares?.status?.people?.count
+        : undefined;
 
   const purgeTarget =
     selectedScope === undefined
@@ -1162,8 +1179,10 @@ function ThreadRetention({
             >
               {purgeTarget.sentence} This cannot be undone. Backups made before it still hold the
               history.
-              {sharedPeopleTotal > 0
-                ? ` If any of your ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} are deleted, ${sharedPeopleTotal === 1 ? "1 person" : `${String(sharedPeopleTotal)} people`} will lose access.`
+              {sharedArtifactsCount > 0
+                ? sharedPeopleUnique !== undefined && sharedPeopleUnique > 0
+                  ? ` If any of your ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} in this scope are deleted, ${sharedPeopleUnique === 1 ? "1 person" : `${String(sharedPeopleUnique)} people`} will lose access.`
+                  : ` Deleting ${sharedArtifactsCount === 1 ? "1 shared artifact" : `${String(sharedArtifactsCount)} shared artifacts`} in this scope will end access for everyone ${sharedArtifactsCount === 1 ? "it is" : "they are"} shared with.`
                 : ""}
             </OctantConfirmDialog>
           ) : null}

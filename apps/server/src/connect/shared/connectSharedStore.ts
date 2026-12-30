@@ -140,6 +140,10 @@ export interface SharedKeptWork {
   readonly keptAt: string;
   readonly artifact: ConnectSharedArtifact;
   readonly shows: ReadonlyArray<SharedKeptShown>;
+  /** Base artifact at the time an unsent draft began, preserved for 3-way carry-over after delayed readmission. */
+  readonly base?: ConnectSharedArtifact;
+  /** Predecessor book place of a sent version, preserved for post-fork carry-over after delayed readmission. */
+  readonly sentPlace?: number;
 }
 
 export interface KeptShare {

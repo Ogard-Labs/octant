@@ -452,6 +452,29 @@ describe("hub administration controls", () => {
       },
     });
     expect(largeEdit.status).toBe(200);
+    // Large `begin-anew` reviewed payloads (> 64 KiB, e.g. 400 guests with two cards each) also succeed.
+    const largeBeginAnew = await sendHubAdministrationOperation(
+      controls,
+      "connect-shares-command",
+      {
+        kind: "begin-anew",
+        shares: [share],
+        reviewed: [
+          {
+            share,
+            people: Array.from({ length: 400 }, (_, index) => ({
+              person: index + 1,
+              may: "view",
+              cards: [
+                String(index * 2 + 1).padStart(64, "a"),
+                String(index * 2 + 2).padStart(64, "b"),
+              ],
+            })),
+          },
+        ],
+      },
+    );
+    expect(largeBeginAnew.status).toBe(200);
     expect(calls.map(({ init, url }) => `${init?.method} ${new URL(url).pathname}`)).toEqual([
       "GET /api/desktop/connect/shares",
       "POST /api/desktop/connect/shares/command",
@@ -462,11 +485,12 @@ describe("hub administration controls", () => {
       "POST /api/desktop/connect/shares/page/design-run",
       "POST /api/desktop/connect/shares/page/video-ticket",
       "POST /api/desktop/connect/shares/page/edit",
+      "POST /api/desktop/connect/shares/command",
     ]);
     expect(
       await sendHubAdministrationOperation(controls, "connect-shares-command", { kind: "leave" }),
     ).toMatchObject({ status: 400 });
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(10);
   });
 
   it("throws when the host cannot be reached", async () => {

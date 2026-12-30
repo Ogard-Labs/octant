@@ -35,8 +35,10 @@ import {
 import { CONNECT_INVITATION_MOST } from "./connectSharedStore";
 import { UtcTimestamp } from "./events";
 import { ConnectEntryId, ConnectHostRefusalKind, ConnectName } from "./octantConnect";
+import { ProjectId } from "./projects";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
+import { ThreadRoute } from "./threadRoute";
 import { UserEmailAddress } from "./userProfile";
 
 // What a window on this computer asks its own host about artifacts that people
@@ -177,6 +179,10 @@ export const ConnectSharedHostOwn = Schema.Struct({
   share: ConnectSharedId,
   /** Absent where it is in no thread of this computer. */
   canvasId: Schema.optional(CanvasId),
+  /** Thread and Project that hold this local artifact on this computer, when present here. */
+  threadId: Schema.optional(ThreadId),
+  projectId: Schema.optional(ProjectId),
+  threadMode: Schema.optional(ThreadRoute),
   title: Schema.optional(Title),
   /** How many others are in it. */
   people: NonNegativeInt,

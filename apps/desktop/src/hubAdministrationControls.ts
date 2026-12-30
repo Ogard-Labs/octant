@@ -261,6 +261,7 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: CONNECT_SHARED_HOST_ROUTES.command,
     decodeBody: decodeConnectSharedHostCommand,
+    maxBodyBytes: 8 * 1_024 * 1_024,
   },
   "connect-shares-page-get": {
     method: "POST",

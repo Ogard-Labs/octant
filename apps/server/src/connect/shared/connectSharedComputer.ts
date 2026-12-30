@@ -592,6 +592,13 @@ export class SharedComputer {
     }
   }
 
+  /** Clears cached versions, media, and wrapped keys for a share that just ended. */
+  emptyEnded(share: string, except: ReadonlySet<string> = new Set()): void {
+    this.#keys.delete(share);
+    this.#versions.delete(share);
+    this.#store.empty(share, except);
+  }
+
   #forget(share: string): void {
     this.#keys.delete(share);
     this.#versions.delete(share);

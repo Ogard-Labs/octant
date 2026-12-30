@@ -238,6 +238,30 @@ describe("Octant Connect routes on this computer", () => {
     expect(asked[6]).toMatchObject({ principalKind: "local-window" });
     expect(asked[7]).toEqual({ share, editKind: "document" });
 
+    // Large `begin-anew` reviewed payloads (> 64 KiB, e.g. 400 guests with two cards each) also succeed.
+    expect(
+      (
+        await ask(CONNECT_SHARED_HOST_ROUTES.command, {
+          kind: "begin-anew",
+          shares: [share],
+          reviewed: [
+            {
+              share,
+              people: Array.from({ length: 400 }, (_, index) => ({
+                person: index + 1,
+                may: "view",
+                cards: [
+                  String(index * 2 + 1).padStart(64, "a"),
+                  String(index * 2 + 2).padStart(64, "b"),
+                ],
+              })),
+            },
+          ],
+        })
+      )?.status,
+    ).toBe(200);
+    expect(asked).toHaveLength(9);
+
     // Refuses browser origins, remote hosts, bad bodies, and missing shares service.
     expect(
       (

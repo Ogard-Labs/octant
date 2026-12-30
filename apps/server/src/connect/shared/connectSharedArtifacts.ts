@@ -38,11 +38,19 @@ export interface SharedAppend {
   readonly parents: ReadonlyArray<string>;
 }
 
+export interface SharedArtifactLocation {
+  readonly threadId: string;
+  readonly projectId: string | null;
+  readonly mode: string;
+}
+
 export interface SharedArtifacts {
   /** The ids of those that are in a thread here. */
   readonly ids: () => Iterable<string>;
   readonly read: (canvasId: string) => SharedOwnArtifact | undefined;
   readonly title: (canvasId: string) => string | undefined;
+  /** Thread and Project owning this local artifact on this computer, when present here. */
+  readonly location?: (canvasId: string) => SharedArtifactLocation | undefined;
   /** Takes in a version of another of this person's computers, just as sync does. */
   readonly adopt: (canvasId: string, versionId: string) => boolean;
   /** Takes in what somebody else wrote, or what came of that and of what was made here. */
@@ -108,6 +116,16 @@ export function sharedArtifactsOf(host: SharedArtifactsHost): SharedArtifacts {
       };
     },
     title: (canvasId) => host.canvas(decodeCanvasId(canvasId))?.currentVersion.definition.title,
+    location: (canvasId) => {
+      const provenance = host.canvas(decodeCanvasId(canvasId))?.currentVersion.definition
+        .provenance;
+      if (provenance === undefined) return undefined;
+      return {
+        threadId: String(provenance.threadId),
+        projectId: provenance.projectId === null ? null : String(provenance.projectId),
+        mode: provenance.mode,
+      };
+    },
     adopt: (canvasId, versionId) => host.takeIn(decodeCanvasId(canvasId), versionId),
     append: ({ canvasId: id, parents, ...version }) => {
       const canvasId = decodeCanvasId(id);

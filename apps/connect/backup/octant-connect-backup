@@ -34,23 +34,12 @@ trap 'exit 1' HUP INT TERM
 cleanup
 mkdir "$work"
 
-# The service writes a whole copy of its database, and the copy is read back.
-compose exec -T connect octant-connect backup "$inside"
-compose exec -T connect bun -e '
-  import { Database } from "bun:sqlite";
-  const copy = new Database(process.argv[1], { readonly: true });
-  const found = copy.query("PRAGMA integrity_check").all();
-  if (found.length !== 1 || found[0].integrity_check !== "ok") {
-    console.error("The copy of the database is damaged.");
-    process.exit(1);
-  }
-' "$inside"
-compose exec -T connect cat "$inside" >"$work/connect.sqlite"
-
-# The files of the artifact libraries and of shared artifacts, which are locked.
-# One never changes, so what the last backup has is linked from there and takes
-# no room twice. One that is dropped while they are read makes it look at what
-# there is again.
+# The files of the artifact libraries and of shared artifacts, which are locked
+# and write-once. Copy them BEFORE snapshotting SQLite so pre-existing files
+# stay preserved if Connect evicts a version or closes a share right after the
+# snapshot. Then snapshot SQLite, top up any files written between the initial
+# copy and the snapshot, and verify every file referenced by the snapshot exists
+# with its exact byte length before publishing the backup.
 last=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z' | sort | tail -n 1)
 locked_files() {
   rm -rf "${work:?}/$1"
@@ -73,16 +62,66 @@ locked_files() {
       <"$work/.new" | tar -C "$work/$1" -xf -
   (cd "$work/$1" && find . -type f) | LC_ALL=C sort | cmp -s - "$work/.there"
 }
-for folder in library shares; do
-  attempt=1
-  until locked_files "$folder"; do
-    [ "$attempt" -lt 3 ] || { echo "The files in $folder could not be read." >&2; exit 1; }
-    attempt=$((attempt + 1))
-    sleep 2
+
+snapshot_and_files() {
+  for folder in library shares; do
+    locked_files "$folder" || return 1
   done
+
+  compose exec -T connect rm -f "$inside"
+  compose exec -T connect octant-connect backup "$inside"
+  compose exec -T connect bun -e '
+    import { Database } from "bun:sqlite";
+    const copy = new Database(process.argv[1], { readonly: true });
+    const found = copy.query("PRAGMA integrity_check").all();
+    if (found.length !== 1 || found[0].integrity_check !== "ok") {
+      console.error("The copy of the database is damaged.");
+      process.exit(1);
+    }
+    const lib = copy.query("SELECT account_id, row_id, name, bytes FROM library_files").all();
+    for (const r of lib) console.log(`library/${r.account_id}/${r.row_id}/${r.name}\t${r.bytes}`);
+    const sh = copy
+      .query(
+        "SELECT shared_files.share_id, shared_files.name, shared_files.bytes FROM shared_files JOIN shared_books USING (share_id) WHERE shared_books.over_at IS NULL",
+      )
+      .all();
+    for (const r of sh) console.log(`shares/${r.share_id}/${r.name}\t${r.bytes}`);
+  ' "$inside" >"$work/.manifest"
+  compose exec -T connect cat "$inside" >"$work/connect.sqlite"
+
+  # Top up any file added between the initial file copy and the SQLite snapshot,
+  # then verify every file referenced by the snapshot exists with its exact size.
+  : >"$work/.missing"
+  tab=$(printf '\t')
+  while IFS="$tab" read -r rel bytes; do
+    [ -n "$rel" ] || continue
+    if [ ! -f "$work/$rel" ] || [ "$(wc -c <"$work/$rel" | tr -d '[:space:]')" != "$bytes" ]; then
+      rm -f "$work/$rel"
+      printf '%s\n' "$rel" >>"$work/.missing"
+    fi
+  done <"$work/.manifest"
+  if [ -s "$work/.missing" ]; then
+    docker compose -f "$COMPOSE_FILE" exec -T connect tar -C /data -cf - -T - \
+      <"$work/.missing" | tar -C "$work" -xf - || return 1
+  fi
+  while IFS="$tab" read -r rel bytes; do
+    [ -n "$rel" ] || continue
+    [ -f "$work/$rel" ] || return 1
+    actual=$(wc -c <"$work/$rel" | tr -d '[:space:]')
+    [ "$actual" = "$bytes" ] || return 1
+  done <"$work/.manifest"
+}
+
+attempt=1
+until snapshot_and_files; do
+  [ "$attempt" -lt 3 ] || { echo "The database and locked files could not be backed up consistently." >&2; exit 1; }
+  attempt=$((attempt + 1))
+  sleep 2
+done
+for folder in library shares; do
   find "$work/$folder" -mindepth 1 -type d -empty -delete
 done
-rm -f "$work/.list" "$work/.there" "$work/.here" "$work/.new"
+rm -f "$work/.list" "$work/.there" "$work/.here" "$work/.new" "$work/.manifest" "$work/.missing"
 
 # A published page is put in place whole, so only the list of them can move
 # while it is read. Then it is read again.
@@ -94,7 +133,13 @@ until compose exec -T share tar -C /data --exclude='*.tmp' -czf - . >"$work/shar
 done
 tar -tzf "$work/share.tar.gz" >/dev/null
 
-(cd "$work" && sha256sum connect.sqlite share.tar.gz >SHA256SUMS)
+(
+  cd "$work"
+  {
+    printf '%s\n' connect.sqlite share.tar.gz
+    find library shares -type f | LC_ALL=C sort
+  } | tr '\n' '\0' | xargs -0 sha256sum >SHA256SUMS
+)
 sync
 mv "$work" "$BACKUP_DIR/$stamp"
 

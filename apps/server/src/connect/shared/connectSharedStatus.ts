@@ -19,6 +19,9 @@ import type {
 } from "@octant/contracts/connect-shared-store";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import { ConnectName, type ConnectEntryId } from "@octant/contracts/octant-connect";
+import { ProjectId } from "@octant/contracts/projects";
+import { ThreadId } from "@octant/contracts/thread-id";
+import { ThreadRoute } from "@octant/contracts/thread-route";
 import { SHARED_OWNER, sharedBookUse } from "@octant/domain/connect-shared-book";
 import { Schema } from "effect";
 import { inspectWorkMedia, SYNC_STATUS_VERIFY_BUDGET_BYTES } from "./connectSharedAssets";
@@ -31,6 +34,9 @@ import type { KeptShare, SharedStore } from "./connectSharedStore";
 import type { SharedStop, SharedSync, SharedTrouble } from "./connectSharedSync";
 
 const isName = Schema.is(ConnectName);
+const isThreadId = Schema.is(ThreadId);
+const isProjectId = Schema.is(ProjectId);
+const isThreadRoute = Schema.is(ThreadRoute);
 
 export interface SharedStatusGiven {
   readonly address: string | undefined;
@@ -53,6 +59,14 @@ export interface SharedStatusGiven {
         readonly looks: ReadonlyMap<string, SharedHomeLook>;
         /** What an artifact of this person's own is called here. */
         readonly titleOf: (canvasId: string) => string | undefined;
+        /** Thread and Project holding a local artifact on this computer, when present. */
+        readonly locationOf?: (canvasId: string) =>
+          | {
+              readonly threadId: string;
+              readonly projectId: string | null;
+              readonly mode: string;
+            }
+          | undefined;
       }
     | undefined;
   readonly entryOf: (member: string) => ConnectEntryId | undefined;
@@ -207,6 +221,7 @@ function ownOf(
     waitingOf(open, share) ?? { kind: "in-step" };
   if (kept === undefined) return [{ share, people: 0, standing }];
   const { canvasId, both } = kept.home ?? {};
+  const location = canvasId === undefined ? undefined : open.locationOf?.(canvasId);
   const text = textOf(computer, kept);
   const title = (canvasId === undefined ? undefined : titleOf(canvasId)) ?? text?.artifact.title;
   const lacks = lacksOf(look);
@@ -216,6 +231,15 @@ function ownOf(
       ...(canvasId === undefined
         ? {}
         : { canvasId: canvasId as NonNullable<ConnectSharedHostOwn["canvasId"]> }),
+      ...(location === undefined
+        ? {}
+        : {
+            ...(isThreadId(location.threadId) ? { threadId: location.threadId } : {}),
+            ...(location.projectId !== null && isProjectId(location.projectId)
+              ? { projectId: location.projectId }
+              : {}),
+            ...(isThreadRoute(location.mode) ? { threadMode: location.mode } : {}),
+          }),
       ...titled(title),
       people: SharedPeople.count(kept),
       ...changedAt(kept),

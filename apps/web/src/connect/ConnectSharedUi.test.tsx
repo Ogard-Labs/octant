@@ -1745,4 +1745,51 @@ describe("Connect shared artifacts UI", () => {
     fireEvent.click(beginBtn);
     await waitFor(() => expect(commands.some((cmd) => cmd.kind === "begin-anew")).toBe(true));
   });
+
+  it("disables Begin anew when the held artifact is on another computer instead of reporting empty success", async () => {
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        own: [
+          {
+            share: SHARE_ID,
+            title: "Remote Only Doc",
+            people: 1,
+            standing: { kind: "held" },
+          },
+        ],
+      }),
+      onCommand: (command) => {
+        if (command.kind === "list") {
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                {
+                  person: 1,
+                  name: "Ben",
+                  address: "ben@example.org",
+                  may: "view",
+                  cards: [BEN_CARD],
+                },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(<ConnectSharedInWindow hub={hub} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review & begin anew…" }));
+    const dialog = await screen.findByRole("dialog", { name: /Begin shares anew\?/i });
+    expect(
+      await within(dialog).findByText(
+        /Open Octant on the computer that holds it to begin this share anew/i,
+      ),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Begin anew" })).toBeDisabled();
+    expect(commands.some((cmd) => cmd.kind === "begin-anew")).toBe(false);
+  });
 });

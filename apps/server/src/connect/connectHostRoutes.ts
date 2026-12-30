@@ -35,8 +35,8 @@ import type { ConnectLibraryService } from "./library/connectLibraryService";
 import type { ConnectSharedService } from "./shared/connectSharedService";
 
 const MAX_BODY_BYTES = 64 * 1_024;
-/** Document/spreadsheet edits on a shared artifact carry block payloads up to the Canvas route cap. */
-const MAX_SHARED_EDIT_BODY_BYTES = 8 * 1_024 * 1_024;
+/** Shared artifact edits and multi-share/large-guest commands (e.g. begin-anew) may exceed 64 KiB. */
+const MAX_SHARED_LARGE_BODY_BYTES = 8 * 1_024 * 1_024;
 
 export interface ConnectHostRouteOptions {
   readonly desktopBridgeSecret: string | undefined;
@@ -114,8 +114,9 @@ export function createConnectHostRouteHandler(
     }
     if (request.method !== "POST") return failure("invalid", 400);
     const maxBytes =
-      url.pathname === CONNECT_SHARED_HOST_ROUTES.pageEdit
-        ? MAX_SHARED_EDIT_BODY_BYTES
+      url.pathname === CONNECT_SHARED_HOST_ROUTES.pageEdit ||
+      url.pathname === CONNECT_SHARED_HOST_ROUTES.command
+        ? MAX_SHARED_LARGE_BODY_BYTES
         : MAX_BODY_BYTES;
     const text = await request.text();
     if (Buffer.byteLength(text) > maxBytes) return failure("invalid", 413);

@@ -259,14 +259,18 @@ export function ConnectBeginAnewDialog(props: {
     };
   }, [loadLists]);
 
+  const isElsewhere = (item: ConnectSharedHostOwn): boolean =>
+    item.canvasId === undefined || item.standing.kind === "elsewhere";
+  const localTargets = targets.filter((item) => !isElsewhere(item));
+  const elsewhereTargets = targets.filter(isElsewhere);
   const allLoaded =
     !loadingLists &&
-    targets.length > 0 &&
-    targets.every((item) => lists.has(String(item.share))) &&
-    loadErrors.size === 0;
+    localTargets.length > 0 &&
+    localTargets.every((item) => lists.has(String(item.share))) &&
+    localTargets.every((item) => !loadErrors.has(String(item.share)));
   const hasUnidentifiedGuest =
     allLoaded &&
-    targets.some((item) => {
+    localTargets.some((item) => {
       const list = lists.get(String(item.share));
       return (
         list?.people.some(
@@ -278,7 +282,7 @@ export function ConnectBeginAnewDialog(props: {
   const canSubmit = allLoaded && !hasUnidentifiedGuest;
 
   const begin = async () => {
-    if (submitting || !canSubmit || targets.length === 0) return;
+    if (submitting || !canSubmit || localTargets.length === 0) return;
     setSubmitting(true);
     setProblem(undefined);
     try {
@@ -290,7 +294,7 @@ export function ConnectBeginAnewDialog(props: {
           readonly cards: ReadonlyArray<string>;
         }>;
       }> = [];
-      for (const item of targets) {
+      for (const item of localTargets) {
         const list = lists.get(String(item.share));
         if (list === undefined) return;
         reviewed.push({
@@ -309,7 +313,7 @@ export function ConnectBeginAnewDialog(props: {
       }
       const outcome = await shares.run({
         kind: "begin-anew",
-        shares: targets.map((item) => item.share),
+        shares: localTargets.map((item) => item.share),
         reviewed,
       });
       if (outcome.refused !== undefined) {
@@ -319,7 +323,13 @@ export function ConnectBeginAnewDialog(props: {
         }
         return;
       }
-      setDone(outcome.begunAnew ?? []);
+      if (outcome.begunAnew === undefined || outcome.begunAnew.length === 0) {
+        setProblem(
+          "No shares could be begun anew from this computer. Open Octant on the computer that holds the artifact.",
+        );
+        return;
+      }
+      setDone(outcome.begunAnew);
     } finally {
       setSubmitting(false);
     }
@@ -354,13 +364,18 @@ export function ConnectBeginAnewDialog(props: {
               const error = loadErrors.get(String(item.share));
               const guests = list?.people.filter((person) => person.own !== true) ?? [];
               const standing = connectSharedStandingWords(item.standing, { isOwner: true });
+              const missingHere = isElsewhere(item);
               return (
                 <li className="connect-shared__row" key={String(item.share)}>
                   <div className="connect-shared__row-main">
                     <span className="connect-shared__title">{item.title ?? "Shared artifact"}</span>
                     <span className="connect-shared__meta">
                       <span>{standing.state}</span>
-                      {list === undefined ? (
+                      {missingHere ? (
+                        <span>
+                          On another of your computers — open Octant there to begin this share anew
+                        </span>
+                      ) : list === undefined ? (
                         <span>{error !== undefined ? error : "Loading who is in this share…"}</span>
                       ) : guests.length === 0 ? (
                         <span>No other people</span>
@@ -385,7 +400,18 @@ export function ConnectBeginAnewDialog(props: {
               );
             })}
           </ul>
-          {loadErrors.size > 0 || hasUnidentifiedGuest ? (
+          {elsewhereTargets.length > 0 ? (
+            <OctantAlert tone="warning">
+              {localTargets.length === 0
+                ? elsewhereTargets.length === 1
+                  ? "This artifact is on another of your computers. Open Octant on the computer that holds it to begin this share anew."
+                  : "These artifacts are on other computers of yours. Open Octant on the computers that hold them to begin these shares anew."
+                : `${elsewhereTargets.length === 1 ? "1 share is" : `${String(elsewhereTargets.length)} shares are`} on another computer and will stay pending until you begin ${elsewhereTargets.length === 1 ? "it" : "them"} anew there.`}
+            </OctantAlert>
+          ) : null}
+          {(localTargets.some((item) => loadErrors.has(String(item.share))) ||
+            hasUnidentifiedGuest) &&
+          localTargets.length > 0 ? (
             <OctantAlert
               action={
                 <OctantButton
@@ -414,13 +440,15 @@ export function ConnectBeginAnewDialog(props: {
           {problem === undefined ? null : <OctantAlert tone="danger">{problem}</OctantAlert>}
           <OctantDialogFooter
             reason={
-              loadingLists
-                ? "Loading who is in each share…"
-                : loadErrors.size > 0
-                  ? "Load every recipient list before beginning anew."
-                  : hasUnidentifiedGuest
-                    ? "Confirm every recipient's identity before beginning anew."
-                    : undefined
+              localTargets.length === 0
+                ? "Open Octant on the computer that holds the artifact to begin anew."
+                : loadingLists
+                  ? "Loading who is in each share…"
+                  : localTargets.some((item) => loadErrors.has(String(item.share)))
+                    ? "Load every recipient list before beginning anew."
+                    : hasUnidentifiedGuest
+                      ? "Confirm every recipient's identity before beginning anew."
+                      : undefined
             }
           >
             <OctantButton
@@ -448,6 +476,13 @@ export function ConnectBeginAnewDialog(props: {
               ? "The share was begun anew."
               : `${String(done.length)} shares were begun anew.`}
           </OctantAlert>
+          {elsewhereTargets.length > 0 ? (
+            <OctantAlert tone="warning">
+              {elsewhereTargets.length === 1
+                ? `${elsewhereTargets[0]?.title ?? "1 share"} is still pending because its artifact is on another computer. Open Octant there to begin it anew.`
+                : `${String(elsewhereTargets.length)} shares are still pending because their artifacts are on other computers. Open Octant there to begin them anew.`}
+            </OctantAlert>
+          ) : null}
           {done.some((item) => item.reinvite.length > 0) ? (
             <div className="connect-shared__section">
               <h3 className="connect-shared__section-title">Needs a new invitation</h3>

@@ -148,10 +148,31 @@ describe("Connect shared artifacts lifecycle rules", () => {
     expect(anna.shares.lastComputerShares()).toEqual({ own: 1, others: 0 });
     expect(ben.shares.lastComputerShares()).toEqual({ own: 0, others: 1 });
 
-    // Ben signs out on his only computer -> signs `left`, so Anna sees 0 people in the share.
+    // Ben signs out on his only computer -> signs `left`, so Anna sees 0 people in the share,
+    // and Ben's local share database retains no encrypted versions or wrapped share keys.
     await ben.host.connect.command({ kind: "sign-out" });
     await anna.looks();
     expect(anna.own(share).people).toBe(0);
+
+    const { readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { openSqlite } = await import("../../persistence/sqlitePort");
+    const root = join(ben.has.folder, "connect-shares");
+    for (const dir of readdirSync(root)) {
+      const db = openSqlite(join(root, dir, "shares.sqlite"));
+      try {
+        const texts = db.prepare("SELECT count(*) AS count FROM texts").get() as {
+          readonly count: number;
+        };
+        const keys = db
+          .prepare("SELECT count(*) AS count FROM secrets WHERE name LIKE 'key/%'")
+          .get() as { readonly count: number };
+        expect(texts.count).toBe(0);
+        expect(keys.count).toBe(0);
+      } finally {
+        db.close();
+      }
+    }
   });
 
   it("refuses mirroring to a folder once somebody else has written in an artifact", () => {
