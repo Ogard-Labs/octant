@@ -297,7 +297,8 @@ Checks read in words, counted out of all ("1 of 2 checks failing"), with a stale
 note when they could not be refreshed. The person can open the full list.
 Failures and unfinished checks come first. The comment count opens Timeline;
 with no comments, and nothing unread about them, it is not drawn. Linked threads
-and the automatic switches follow. A failed or missing read says so with its
+and the automatic switches follow, and a screen reader reads what each
+switch does with its name. A failed or missing read says so with its
 age.
 
 **Merge** offers Squash and merge (the default), Create merge commit and Rebase

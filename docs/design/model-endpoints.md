@@ -261,13 +261,14 @@ switching methods removes what was stored for the other. An organization account
 adds the checkbox "Allow sign-in with a code from this computer's terminal", off
 by default, whose hint names `octant provider sign-in "<name>"` for a host
 without the desktop app and says many organizations block signing in with a
-code. A device code is shown only on the host itself: in the terminal that ran
-the command, or in a local desktop window, never in a paired or remote client
-(Amazon Bedrock has [a rule of its own](#organization-sign-in-amazon-bedrock));
-the sign-in otherwise runs through the browser ([Enterprise provider
+code. A device code is shown only in the terminal that ran the command, in a
+local desktop window, or on a device the host's own person paired with Full
+access; every other remote client is refused. The sign-in otherwise runs
+through the browser ([Enterprise provider
 identity](enterprise-provider-identity.md) owns the rule; maintainer request,
-2026-11-12). Built: in a local desktop window a signed-out endpoint that opted
-in offers "Sign in with a code" beside the browser sign-in; it shows the terms,
+2026-11-12). Built: in a local desktop window or on such a device, a signed-out
+endpoint that opted in offers "Sign in with a code" beside the browser
+sign-in; it shows the terms,
 then the code, its page, and a line saying to enter a code only because the
 person just started the sign-in there. Diagnostics adds "Signed in for", the
 tenant, client, and origin the last check bound to.
@@ -317,14 +318,13 @@ with `octant provider sign-in "<name>"` or in a local desktop window, which may
 show the code itself, or from a paired device over its authenticated session
 (maintainer decision, 2026-11-12). A device code shown on a page someone else
 can reach is how device-code phishing works, so no unauthenticated page, peer
-computer or agent grant begins one or shows a code. This is the rule for Bedrock
-alone: an Azure AI Foundry code is shown only on the host itself. Not built yet:
-today a paired or remote client never begins one or shows a code. The card also
+computer or agent grant begins one or shows a code. The card also
 offers the opt-in "Use my AWS profile", off by default, which reads the person's
 existing cloud profile in place of the portal sign-in (maintainer request,
-2026-11-12). Built: a local desktop window's card shows "Sign in with a code"
-beside the terminal command, and a paired or remote client keeps the command
-alone. Built (maintainer decision, 2026-11-16, under [Provider reach Octant no
+2026-11-12). Built: the card shows "Sign in with a code" beside the terminal
+command in a local desktop window and on a device the host's own person paired
+with Full access; every other client has the command alone. Built
+(maintainer decision, 2026-11-16, under [Provider reach Octant no
 longer narrows](approvals.md#approval-policies)): when the endpoint is signed
 out, the detail page's Sign-in section also offers "Use my AWS profile" (a
 profile name and Connect profile) and long-lived access keys (Access key ID,

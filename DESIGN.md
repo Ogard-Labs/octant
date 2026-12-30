@@ -152,7 +152,7 @@ The material the look is made of. A design round may change every value here. Th
 - **Fills are flat.** Nothing on a page has a gradient, a sheen or a shadow, unless the person picks another [depth](#depth).
 - **The window is two grounds** side by side, the sidebar's a step darker than the page's in both themes, with one hairline between them ([Window frame](#window-frame)).
 - **Corners are on one scale:** a control, a container, a floating surface, a dialog. A corner inside another is concentric.
-- **Only what floats casts a shadow.**
+- **Only what floats, and the message box, casts a shadow.**
 - **When a material cannot hold the text's floor, the surface goes denser.** The text is never made fainter.
 
 ### Colour roles and surfaces
@@ -221,8 +221,8 @@ Roles are defined in `packages/theme/src/tokens.ts`, mirrored by the fallback in
 
 One **Transparency** choice (Off, Sidebar or Window) and an **Opacity** (maintainer request, 2026-12-07).
 
-- **The host decides whether it is on.** It is off under Reduce transparency, high contrast and thermal pressure, on a system without the material and in a browser. Settings then says why, in one sentence. The renderer thins its ground only on the host's word (`html[data-octant-host-vibrancy="active"]`), so an unpainted window never shows.
-- **The material is the platform's own:** Liquid Glass on macOS 26 and later through Octant's own module with public AppKit alone, the older sidebar material before that, and Mica on Windows 11 (maintainer decisions, 2026-11-28). A system without one gets an opaque window and no imitation.
+- **The host decides whether it is on.** It is off under Reduce transparency, high contrast and thermal pressure, on a system without the material and in a browser. Settings then says why, in one sentence. The renderer thins its ground only on the host's word (`html[data-octant-host-vibrancy="active"]`), so an unpainted window never shows. The host follows those system settings as they change.
+- **The material is the platform's own:** Liquid Glass on macOS 26 and later through Octant's own module with public AppKit alone, the older sidebar material before that, and Mica on Windows 11 (maintainer decisions, 2026-11-28). A Mac window whose glass module cannot be loaded or attached keeps the older sidebar material. A system without one gets an opaque window and no imitation.
 - **Two colours at one density.** The window paints its two grounds once each, on the shell, and nothing inside paints a further coat (maintainer decision, 2026-12-23). Light lets less through than dark (maintainer decision, 2026-12-29), and the default is dense enough that the apps behind do not read through (maintainer request, 2026-11-15).
 - **The floor is set for the worst desktop:** white behind a dark theme and black behind a light one. Under glass the two quiet inks lift together, as far as the density needs, and stay a step apart (maintainer decision, 2026-12-10).
 - **Text keeps a calm ground.** Where a background runs behind text, one even veil lies over it, edge to edge, with no plate behind the column (maintainer request, 2026-12-07).
@@ -255,7 +255,7 @@ The platform's own face for the interface, and Geist Mono for code, paths and id
 - A title is never the size and weight of the text it heads. Figures that change or stand in a column are tabular. Nothing essential is under 12px at the default size.
 - A feature reads a type token and never computes a size.
 
-**Window manners.** Chrome text does not select, controls keep the arrow and only a link shows the hand, nothing in chrome underlines when pointed at, and icons do not drag. A desktop window that is not in front steps its toolbar and its accent back at once and moves nothing.
+**Window manners.** Chrome text does not select, controls keep the arrow and only a link shows the hand, nothing in chrome underlines when pointed at, and icons do not drag. What is read can still be selected and copied. A desktop window that is not in front steps its toolbar and its accent back at once and moves nothing. The desktop host says which window is in front, since a page loses its focus to a Browser page in the same window, and a browser tab is never stepped back.
 
 ### Spacing
 
@@ -333,9 +333,9 @@ One indicator, declared once in `octant.css`: a 2px inset edge in the ink on `:f
 
 - Contrast holds on every material and on a lit row as at rest. A lit row's meta steps up. `floatContrastContract.test.ts` scores the pairs from the shipped tokens.
 - Every overlay opens, moves and closes by keyboard and gives the focus back. A menu opened by keyboard starts on its current choice. A radio group and a listbox take one Tab stop, arrows move, Home and End jump, and disabled options are skipped.
-- Tab follows reading order from the left. A surface that takes Tab or Escape says one way out.
+- Tab follows reading order from the left, except in the [composer](#composer-row), where the message comes first. A surface that takes Tab or Escape says one way out.
 - Increased contrast is one state with two triggers, the app's setting and the system's.
-- Forms are `noValidate`, and Octant owns their errors. A refused command is never silent.
+- Forms are `noValidate`, and Octant owns their errors. A refused command is never silent. A failure or a warning is announced as an alert, and other news and a loading state as a status. A remark that only explains what stands beside it is not announced.
 - What a box cuts fades at the edge it goes on past, and at no edge it has reached. There is one scrollbar.
 
 ### Layers
@@ -356,7 +356,7 @@ Two flat grounds and one line between them (maintainer decision, 2026-12-23). Th
 - **The stage** is flat panes that touch and share one line. A pane, its header and its content are one colour. A header stands over what scrolls and is never painted over it: the scroller's own edge cuts the rows (maintainer, 2026-12-03).
 - **Titles hold still.** A thread's title stands on the stage's top row, over the column it names, and a page's title has [one place on every page](#page-shell). Neither moves when a thread, a page or a dock opens.
 - **The window's controls** (Hide or Show sidebar, Back, Forward) are one cluster at one place in both sidebar states, so a control pressed twice stays under the pointer. Leave the system's own window buttons where they are. With the sidebar hidden, Search and New thread follow them.
-- **The list beside a hidden sidebar.** Resting the pointer on Home in the rail shows the list floating beside it. A choice, Escape or leaving puts it away. A native page under it leaves the window while it stands (maintainer request, 2026-12-10).
+- **The list beside a hidden sidebar.** Resting the pointer on Home in the rail shows the list floating beside it. A choice, Escape or leaving puts it away. An open menu or a search field in use keeps it. A native page under it leaves the window while it stands (maintainer request, 2026-12-10).
 - **The thread's header** ends with Environment and the panel toggles. When the side panel is open, the toggles stand at the end of its own bar (maintainer decision, 2026-12-06). A toggle draws one glyph in both states, and its pressed face and its name say which (maintainer decision, 2026-12-09). [What gives way first](#window-row-and-stage-headers) is below.
 - **The rail** starts with Home. The number that waits stands on Inbox (maintainer decision, 2026-12-26). A pinned Project's mark carries one dot for what its threads come to. The foot holds Navigator and the person's account face, with plan usage as the person chose: a ring round the face by default, a button, or neither (maintainer decisions, 2026-12-07 and 2026-12-09).
 - **The list's head** holds Search and New thread, and New thread is the one way to start (maintainer decision, 2026-12-27). The list ends with its own rows and no strip under them (maintainer decision, 2026-12-07).
@@ -367,7 +367,7 @@ Two flat grounds and one line between them (maintainer decision, 2026-12-23). Th
 - **A tool that is read** (Tasks, Tests, Run and debug, Vitals, Agents, Decisions, Artifacts) comes from one recipe, `apps/web/src/surface/ToolParts.tsx`. Its first line is what is true now, and a program's own count never replaces the host's verdict.
 - **Environment** is facts in rows, headed by its name, Pin and Close, with no captions between its parts ([Environment](docs/design/workspace-presentation.md#environment-tool)).
 - **Dragging the window.** One drag layer covers the window row, and each control in it opts out on its own box. No wide container is `window-no-drag`. Test the row in the packaged app.
-- **Narrow windows.** At 960px and below the right dock is a sheet over the stage and no rail shows. At 680px and below the sidebar is a drawer under one row of controls, and that row is `--oct-toolbar-h`.
+- **Narrow windows.** At 960px and below the right dock is a sheet over the stage and no rail shows. At 680px and below the sidebar is a drawer under one row of controls, and that row is `--oct-toolbar-h`. The drawer starts closed, and Escape, a press outside or a choice closes it.
 
 ## Components
 
@@ -392,22 +392,22 @@ An object a person acts on as a whole. One recipe (`octant-card`) for a card, a 
 
 ### OctantDialog
 
-Three widths (`--oct-dialog-sm`, `-md`, `-lg`), one title block and one footer ([Dialogs and sheets](#dialogs-and-sheets)). Escape and a press outside close it, and a dialog that asks for written text keeps the words for the next time, as only Cancel throws them away. Focus goes back to the opener as it leaves. **OctantFormDialog** asks for input and starts in its first field. **OctantSheet** is for a page-sized surface with the app live behind it.
+Three widths (`--oct-dialog-sm`, `-md`, `-lg`), one title block and one footer ([Dialogs and sheets](#dialogs-and-sheets)). Escape and a press outside close it, and a dialog that asks for written text keeps the words for the next time, as only Cancel throws them away. Focus goes back to the opener as it leaves, unless the person has moved it meanwhile. **OctantFormDialog** asks for input and starts in its first field. **OctantSheet** is for a page-sized surface with the app live behind it.
 
 ### OctantConfirmDialog
 
-For an act that cannot be undone. The title is a question that names the object ("Remove Storefront?"). The body says what is lost and what stays. The answer repeats the verb and its noun ("Remove worktree"), never Confirm, OK or Yes. The way out is Cancel, or **Keep changes** beside **Discard changes**. Focus starts on the way out. The button that opens it ends in an ellipsis. The same act asks in the same words wherever it starts.
+For an act that cannot be undone. The title is a question that names the object ("Remove Storefront?"). The body says what is lost and what stays. The answer repeats the verb and its noun ("Remove worktree"), never Confirm, OK or Yes. The way out is Cancel, or **Keep changes** beside **Discard changes**. Focus starts on the way out. The button that opens it ends in an ellipsis. The same act asks in the same words wherever it starts. While the act is under way both answers are held, and neither Escape nor a press outside closes the dialog.
 
 ### Floats
 
 - **Menus** are in [Menus](#menus). **OctantPopover** starts on its first control, or on itself when that control is a choice not yet made.
-- **OctantPreviewCard** opens after a short rest of the pointer or the keyboard, can be entered, and is the only one open in the window.
-- **OctantTooltip** names a control. It is never the only place an essential word appears, opens after a rest and at once by keyboard, and never covers the list it stands beside.
+- **OctantPreviewCard** opens after a short rest of the pointer or the keyboard, can be entered, and is the only one open in the window. It stays closed while its trigger's menu is open, and the focus that menu hands back does not open it.
+- **OctantTooltip** names a control. It is never the only place an essential word appears, opens after a rest and at once by keyboard, and never covers the list it stands beside. It closes on Escape, on a press and when the pointer leaves. Focus that a click put there, or that a menu or a sheet hands back, does not open it.
 
 ### Marks
 
 - **StatusMark** is one entry of the [state table](#colour-roles-and-surfaces), the glyph and its word. A feature takes the entry and never picks a glyph or an ink.
-- **OctantStatusChip** says a state where a chip is needed, **OctantBadge** counts or names a kind, and **OctantStatusDot** marks a connection, a server or a filter beside its word.
+- **OctantStatusChip** says a state where a chip is needed, **OctantBadge** counts or names a kind, and **OctantStatusDot** marks a connection, a server or a filter beside its word. A mark beside its word is hidden from a screen reader, which reads the word.
 - **OctantSpinner** is every "this is running" mark. **OctantKbd** is every key hint, as a cap in a sentence and bare at the end of a row.
 
 ### OctantAlert
@@ -429,7 +429,7 @@ The one card every ask is drawn on, in the stack [above the composer](#cards-abo
 ### Menus
 
 - **Every menu, select and right-click menu is Octant's own,** in the desktop app, a browser and on the phone's web view (maintainer decision, 2026-11-15). The code editor's text menu and the native phone app's menus are the system's.
-- **One menu row** (`ui/shadcn/menu-row.ts`) serves every list a person picks from. A choice is marked with a check at the row's end and never a fill. A menu of choices has no icons, and a menu of actions has one on every row. The keyboard and the pointer move one highlight.
+- **One menu row** (`ui/shadcn/menu-row.ts`) serves every list a person picks from. A choice is marked with a check at the row's end and never a fill. A menu of choices has no icons, and a menu of actions has one on every row. The keyboard and the pointer move one highlight. A pick closes the menu and gives the focus back to its button. A switch in a menu turns with Space, Enter or a click, and the menu stays open.
 - **A destructive row** has danger ink and the ordinary highlight, never a red fill (maintainer request, 2026-11-16). Archive is an ordinary row, last and in a group of its own, since it can be undone.
 - **A menu fits the window.** It scrolls past the room it has and keeps a greatest width (maintainer request, 2026-11-16). It hangs a small step from its trigger and never covers it, opens to the side with room, and does not change side while open. One opened from another float stands a step in front of it.
 - **A popup the composer opens** stays inside that composer's pane. A chosen Project is a check, and a refused row gives its whole reason (maintainer request, 2026-11-16). Actions that add something stay pinned under the list.
@@ -447,7 +447,7 @@ A thread's header starts with the Project's mark and name and the thread's title
 - A tab shows its whole name or its icon alone, and never a cut word. The open tool keeps its name. Choosing, opening or closing a tab never reorders the others. Closing the open one opens its right neighbour, else its left.
 - When the controls do not fit they fold into one More menu before any state the tool reports about itself does. Folded state is said whole in that menu, and More then carries the worst tone among it.
 - A bar never shrinks and nothing covers it. The content under it scrolls inside itself.
-- A switch between views of one thing is a segmented choice, not a tab. A tablist takes arrows, Home and End, and a middle click or Cmd+W closes a tab that can be closed. A tab with unsaved edits shows a dot.
+- A switch between views of one thing is a segmented choice, not a tab. A tablist takes arrows, Home and End, and a middle click, Delete, Backspace or Cmd+W closes a tab that can be closed. A tab with unsaved edits shows a dot.
 - Closing a file or the Files tool with unsaved edits asks "Save changes to <name>?" with Cancel, Don't save and Save, in that order, with the focus on Cancel. Several files ask once each.
 - The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md).
 
@@ -464,7 +464,7 @@ What each control says and does is in [Thread view](docs/design/thread-view.md).
 - **Narrow composers** follow the composer's own width. The place's name is read whole or not at all (maintainer decision, 2026-12-25), the model's name is cut last, and the access word never.
 - **A suggestion** in an empty field reads as an offer. It is faded so that it cannot be taken for a draft, and it says which key accepts it (maintainer decisions, 2026-12-20 and 2026-12-27).
 - **The box never moves for a message.** What the composer has to say is in [its pill](#the-composers-pill), and a card that asks stands in [the stack above it](#cards-above-the-composer). The draft grows the box up to a limit and then scrolls, with a fade at the edge it goes on past.
-- **The keyboard** goes through the plus, the prompt, the microphone, Stop or Send, and then the row from the left.
+- **The keyboard** goes through the message first (the plus, the prompt, the microphone, Stop or Send) and then the row from the left. When a mark leaves with the focus on it, the focus goes to the plus.
 - **The boundary the next message crosses** (a new session on another provider, a branch's or a fork's first) is a hairline in the transcript, not a card.
 - **Markdown as you type** draws the marks in place and never changes the prompt's value.
 
@@ -478,7 +478,7 @@ A list, a board, a reader and a settings page are built from `Surface`, `Surface
 - **One column.** List pages share one centred column. A board, and a page with a reader beside its list, take the pane's width (maintainer decision, 2026-12-26).
 - **One list.** A part of a page is a name, a count and rows on one grid. History is folded to its heading. What a row offers shows under the pointer or the focus, and always under a finger. An answer a row asks for is always shown (maintainer decision, 2026-12-27).
 - **Nothing says nothing.** A part with no rows is not drawn, and neither is a count of zero. When a page's first question has no rows, the header answers it ("Nothing needs you").
-- **Refresh** keeps the rows when it fails, and the header says so once with the age of what still shows. A page that is always current has none.
+- **Refresh** keeps the rows when it fails, and the header says so once with the age of what still shows. A page that is always current has none. While it reads, Refresh keeps the focus and another press does nothing.
 - **Back** belongs to a page opened from another page. One that the rail opens has none (maintainer decision, 2026-12-23).
 - **One edge.** Titles, search, headings and rows start on the content's left edge, and actions and times end on its right.
 
@@ -518,7 +518,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 
   (Maintainer requests, 2026-12-10, and decision, 2026-12-23.)
 
-- **Notices** stand in one stack at the top centre, under the window row, so they cover neither the composer nor Environment. A page's own failure leaves with the page. A failure of the host's own restart, or a thread that could not be opened from the menu bar, stays until dismissed.
+- **Notices** stand in one stack at the top centre, under the window row, so they cover neither the composer nor Environment. A page's own failure leaves with the page. A failure of the host's own restart, or a thread that could not be opened from the menu bar, stays until dismissed. The window's next notice never replaces it, and the newest three are kept.
 - **Ask or undo.** An act that is held or reversed on this computer runs at once and offers **Undo**. An act that cannot be taken back asks first: something erased, a run or a process ended, a device or an account cut off, or anything sent to another service. **Archive Project** does both, since it takes every thread along: it asks with their number and offers Undo.
 - **A notice about the computer** (it restarted, it is short of memory) waits out of sight while a dialog is open.
 - **A lost connection to this computer** is one row at the foot of the workspace with **Retry now**, however many panes are open (maintainer request, 2026-12-10). A thread on another computer says its own loss in its pill.
@@ -738,16 +738,16 @@ Everything a composer has to say about its thread or about sending is one line i
 
 - **One shape** (`.thread-pill`) for every one-line thing at a thread's foot, the folded request among them: round ends, the card's fill, one hairline, as wide as its words and never wider than a card there. The tone is the glyph's ink and nothing else.
 - **It shows the most serious message:** why Send is held, then a failure, a warning, a fact. A count says how many wait behind it. The popover holds every message whole with all it offers, so the box never moves for a second one.
-- **Words.** The first ones name what happened to what ("Couldn't attach forecast.mov"), and the reason follows. A failed turn that stands in the transcript is not said again in the pill (maintainer decision, 2026-12-25).
+- **Words.** The first ones name what happened to what ("Couldn't attach forecast.mov"), and the reason follows. A failed turn that stands in the transcript is not said again in the pill (maintainer decision, 2026-12-25). It is still announced once, and a failure that no turn there tells stays in the pill.
 - **Controls.** At most one safe action, a cross and a chevron. An answer that grants access stands only in the popover, under the whole text, and opening the popover never puts the keyboard on it.
-- **What the thread has in hand** is a row of short pills over the box (maintainer decision, 2026-12-26): its workers, the agents a turn started, how far down its task list it is, what an idle thread waits on, and the queue. Each opens its list above it. A pill whose work is over leaves. **Stop all** asks once more in the list's own foot. A pill is amber only while something in its list waits for the person.
+- **What the thread has in hand** is a row of short pills over the box (maintainer decision, 2026-12-26): its workers, the agents a turn started, how far down its task list it is, what an idle thread waits on, and the queue. Each opens its list above it. A pill whose work is over leaves. **Stop all** asks once more in the list's own foot, with the focus on Cancel. A pill is amber only while something in its list waits for the person.
 - **The queue's pill** says how many messages wait, or why a held queue waits with one **Resume**.
 - **The note's pill** is the field for a note to a lead that works. It is as wide as its hint until it is used, so it does not read as a second message box (maintainer decision, 2026-12-25). While a card asks, the field is a row of that card.
-- **Aloud.** Each message is announced once, as it comes.
+- **Aloud.** Each message is announced once, as it comes. A message behind the count stays readable to a screen reader.
 
 ### A dictation in the pill's place
 
-While a composer's microphone runs, its own line stands in the pill's place, and the message that waits comes back after it (maintainer decision, 2026-12-23). It shows the recording's own level, the time and a cross that drops what was said. Words take the bars' place where they say more, such as **Not hearing anything**. The bars and the time are never read aloud. A failure is an ordinary message in the pill.
+While a composer's microphone runs, its own line stands in the pill's place, and the message that waits comes back after it (maintainer decision, 2026-12-23). It shows the recording's own level, the time and a cross that drops what was said. Words take the bars' place where they say more, such as **Not hearing anything**. The bars and the time are never read aloud. That it records, hears nothing, is about to stop by itself or turns speech into text is announced, and the time counts down before it stops. A failure is an ordinary message in the pill.
 
 ### Empty, loading and whole-window states
 

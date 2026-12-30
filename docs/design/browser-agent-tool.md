@@ -652,7 +652,7 @@ never expires into a refusal. Not yet checked: the person's own download,
 built in the desktop pane's download handler, has not been run in a packaged
 window.
 
-- **The switch.** Settings › Permissions has "Let agents download files", off by
+- **The switch.** Settings › Browser has "Let agents download files", off by
   default. It decides for threads below Full access only.
   It is a host setting in the shell settings, which a window of this computer
   or a device the host's own person paired writes (maintainer decision, 2026-11-12; built on the shell settings route); a

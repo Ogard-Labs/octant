@@ -2491,7 +2491,6 @@ entry show:
 - **Live tasks** (Work and Code): background work the thread's last turn
   started (a dev server, a watch) that still runs after it completed, each
   with its command.
-  tasks**.
 - **Pull requests the thread waits on** (Code; maintainer request, 2026-11-25):
   the agent's own watch, and babysitting or
   Auto-fix this thread repairs. They say **Paused** when every one of them is on

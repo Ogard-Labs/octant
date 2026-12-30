@@ -1688,6 +1688,7 @@ The host's read of the page says only that an action failed, so the window
 remembers which page's load failed, where it was going and the page it failed
 on. Once the agent has moved that page on, a failure of its own keeps the
 host's words.
+A screenshot or a stop that fails on a page that did load keeps them too, since **Try again** would load the page anew and lose it.
 A web pane draws no picture of the page before it under that row, and the
 address field keeps what was written, never the Browser's own error page
 address. An address written without a scheme is taken as `https`, except one on
@@ -2453,7 +2454,8 @@ Zen's default is `Mod+Alt+E`. A chord saved for Zen
 that another action also holds stays with that action, and Settings marks Zen as
 the one that will not run.
 
-Navigator's default is `Mod+Alt+A`. It
+Navigator's default is `Mod+Alt+A`, held by no other default and no desktop
+menu item. It
 answers in a text field, because the composer is where a question usually
 occurs to a person and the chord types nothing there. Reply detail's cycle is `Mod+Alt+R`, and
 Dictate is
