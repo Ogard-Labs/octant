@@ -701,7 +701,7 @@ export function threadSnoozeChoices(now: Date, hour12?: boolean, locale?: string
     {
       id: "indefinite",
       label: "Indefinitely",
-      whenLabel: undefined,
+      whenLabel: "No set time",
       until: INDEFINITE_SNOOZE_UNTIL,
     },
   ] as const;

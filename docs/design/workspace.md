@@ -1657,7 +1657,8 @@ how far off the time is and the time zone ("Wakes Wednesday, in 15 hours
 (GMT+1)"). Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.
 
-**Indefinitely** has no timed wake. It keeps all the early wakes above,
+**Indefinitely** has no timed wake and says "No set time" where the other
+choices show theirs. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
 `9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
 existing journals and paired clients. Check waits use the same time with

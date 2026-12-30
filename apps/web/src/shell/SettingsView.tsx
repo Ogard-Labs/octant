@@ -2799,7 +2799,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
         <div className="setgroup">
           <SettingRow
             focused={focusedSetting === settingId("user-profile")}
-            label="Your profile"
+            accessibleLabel="Your profile"
+            label="Picture"
             scope="app"
             settingId="user-profile"
           >
@@ -4021,7 +4022,7 @@ function DiagnosticsReportsSection({
   }
   return (
     <SettingsSection
-      description="Review information about this computer before you share it."
+      description="For an ordinary problem, start with Troubleshoot Octant. Send the others when support asks for them."
       id="settings-diagnostics-reports"
       title="Reports"
     >

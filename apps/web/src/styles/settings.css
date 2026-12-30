@@ -2805,6 +2805,7 @@ textarea.settings-view__text-input {
 .settings-view .profile-editor__field > .profile-editor__label {
   grid-area: 1 / 1;
   font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-view .profile-editor__field > input {

@@ -220,7 +220,7 @@ export function GitLabConnectionSettings({
       </SettingsSection>
 
       <SettingsSection
-        description="The GitLab servers your Projects push to, and whether you are signed in to each."
+        description="The GitLab sites your Projects push to, and whether you are signed in to each."
         title="GitLab addresses"
       >
         {hosts.length === 0 ? (

@@ -133,9 +133,11 @@ function skillStanding(skill: StandaloneSkillRecord): string {
     return "Not in use until you review it.";
   if (!skill.provenance.reviewed || (state.kind === "blocked" && state.reason === "untrusted"))
     return "Not in use until you trust it.";
-  if (!skill.desiredEnabled) return "Off.";
+  if (!skill.desiredEnabled) return "Agents do not use it while it is off.";
   if (state.kind === "blocked") return `On, but not in use: ${BLOCK_REASON_LABELS[state.reason]}.`;
-  return skill.skill.available ? "On." : "On, but it could not be loaded.";
+  return skill.skill.available
+    ? "Agents can use it when it fits what you ask."
+    : "On, but it could not be loaded.";
 }
 
 type LoadStatus = "loading" | "ready" | "unavailable";

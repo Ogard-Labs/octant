@@ -610,7 +610,8 @@ A count of connected windows, open sessions or recorded events is no sign of
 health and is not read as one: the number of read models stood beside the number
 of events as "42 recorded, 42 applied", and read as work left undone where the
 two differed on a computer with nothing wrong. **Refresh status** is at the
-section's head. Then **Reports** (Save diagnostics and the failure report,
+section's head. Then **Reports**, whose note says which to start with
+for an ordinary problem, since four rows gather something to send (Troubleshoot Octant, Save diagnostics and the failure report,
 which asks what failed, for the ID shown with the error and for a
 description, in
 the Settings form dialog from **Export a failure report…**, because labels over
@@ -829,7 +830,7 @@ short clip back on this computer, the image providers, custom image
 sources (a row per source that says what it runs), with **Add image source**,
 **Add image provider** and **Add video provider** each the last row of its list,
 the secondary button in words alone (it opens its form below, not a menu, so it
-carries no chevron). A setting that needs an endpoint nobody has added is the
+carries no chevron, and reads **Cancel** while the form is open). A setting that needs an endpoint nobody has added is the
 first row of its own section, the empty line that says what it needs with **Open
 Model endpoints** at its end; while nothing here works yet, dictation and reading
 aloud are one **Speech** section with that one line. Notices over the page's first

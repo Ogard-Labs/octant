@@ -248,6 +248,7 @@ function ImageProviderSettings(props: { readonly controller: ProviderController 
       controller={props.controller}
       createForm={<ImageProviderCreateForm controller={props.controller} />}
       heading="Image providers"
+      note="OpenAI, Gemini, Black Forest Labs and Ideogram, or a service that works like OpenAI's."
       includes={(driverKind) =>
         isImageProfileDriverKind(driverKind) || driverKind === "openai-compatible"
       }
