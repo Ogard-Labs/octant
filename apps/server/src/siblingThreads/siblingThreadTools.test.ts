@@ -151,6 +151,10 @@ interface HarnessOptions {
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
   readonly deviceRestricted?: boolean;
+  readonly holdsCoordinatorScope?: Parameters<
+    typeof createThreadsTools
+  >[0]["holdsCoordinatorScope"];
+  readonly widerView?: boolean;
   readonly messaging?: Parameters<typeof createThreadsTools>[0]["messaging"];
 }
 
@@ -207,6 +211,7 @@ function harness(options: HarnessOptions = {}) {
       readOptions?.observeAnswerProvider?.(options.answerProvider);
       return transcripts.get(String(threadId));
     },
+    ...(options.widerView === undefined ? {} : { widerView: options.widerView }),
     ...(options.remote === undefined ? {} : { widerView: true, remote: options.remote }),
     ...(options.remoteActions === undefined
       ? {}
@@ -292,6 +297,9 @@ function harness(options: HarnessOptions = {}) {
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
+      ...(options.holdsCoordinatorScope === undefined
+        ? {}
+        : { holdsCoordinatorScope: options.holdsCoordinatorScope }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -1539,6 +1547,16 @@ describe("starting workers through the threads tool", () => {
     const call = { operation: "start", title: "Fix", prompt: "Fix it.", projectId: projectB };
     expect((await harness({ coordinator }).call(call)).isError).toBe(false);
     expect(starts).toEqual([{ fields: call, linked: undefined }]);
+    // A turn that is not the person's own names no place the scope holds.
+    const folder = { ...call, projectId: undefined, workingFolderId: "folder_1" };
+    for (const turn of [{ deviceRestricted: true }, { holdsCoordinatorScope: () => false }]) {
+      const held = harness({ coordinator, ...turn });
+      for (const elsewhere of [call, folder])
+        expect((await held.call(elsewhere)).isError).toBe(true);
+      expect(starts).toHaveLength(1);
+      expect((await held.call({ ...call, projectId: projectA })).isError).toBe(false);
+      starts.length = 1;
+    }
   });
 
   it("replays a provider tool call as the same assignment and distinguishes subsequent calls and turns", async () => {
@@ -2086,6 +2104,7 @@ describe("acting on another computer's threads", () => {
       lifecycle: port("own"),
       workerLifecycle: () => ({ windowId: hostWindow, port: port("worker") }),
       callerAccess: () => "auto",
+      widerView: true,
     });
     const send = (id: SiblingThreadId) =>
       h.call({ operation: "send", reference: String(id), message: "Carry on." });

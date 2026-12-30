@@ -180,9 +180,8 @@ export function siblingThreadAccessible(
     return target.providerRuleAdmitsCaller !== false;
   }
 
-  if (target.coordinatorReach === "closed") return false;
+  if (caller.widerView !== true || target.coordinatorReach === "closed") return false;
   if (target.coordinatorReach === "directs") return true;
-  if (caller.widerView !== true) return false;
   if (target.windowCanReachProject !== true) return false;
   if (target.providerRuleAdmitsCaller !== true) return false;
   return target.crossProjectThreadReadsEnabled === true;
@@ -217,9 +216,8 @@ export function siblingThreadActionable(
   if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
     return target.providerRuleAdmitsCaller !== false;
   }
-  if (target.coordinatorReach === "closed") return false;
+  if (caller.widerView !== true || target.coordinatorReach === "closed") return false;
   if (target.coordinatorReach === "directs") return true;
-  if (caller.widerView !== true) return false;
   return (
     target.windowCanReachProject === true &&
     target.providerRuleAdmitsCaller === true &&

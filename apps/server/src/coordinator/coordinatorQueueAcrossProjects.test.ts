@@ -150,6 +150,22 @@ describe("work queued for another Project", () => {
     }
   });
 
+  it.each(both)(
+    "waits for a worker in a removed Project until it really finishes: %s",
+    async (_name, approved) => {
+      const h = host();
+      await queue(h, approved, { projectId: HOME, after: [AWAY_WORKER] });
+      setScope(h, AWAY_REMOVED);
+      h.base.states.set(AWAY_WORKER, "idle");
+      await h.coordinator().sweep();
+      expect(creations(h)).toEqual([]);
+      expect(stagedNode(h)).toMatchObject({ status: "queued" });
+      settle(h, AWAY_WORKER);
+      await h.coordinator().sweep();
+      expect(creations(h)).toHaveLength(1);
+    },
+  );
+
   it("ends work the coordinator queued on its own once the person removes the Project", async () => {
     const h = host();
     await queue(h, false);

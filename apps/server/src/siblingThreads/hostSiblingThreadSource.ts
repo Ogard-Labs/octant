@@ -151,6 +151,8 @@ export interface HostSiblingThreadSourceInput {
   readonly callerModelId: ProviderModel["id"];
   /** What joins the calling thread to this one as coordinator and worker now. */
   readonly coordinatorReach?: (threadId: string) => CoordinatorReach | undefined;
+  /** Whether this turn acts with its coordinator's scope; absent holds it. */
+  readonly holdsCoordinatorScope?: () => boolean;
   /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
   readonly fallback: SiblingThreadSource;
 }
@@ -211,8 +213,15 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     };
   };
 
+  // A turn that is not the person's gains nothing from the scope they recorded.
+  // What the scope shuts stays shut for it.
+  const reachOf = (threadId: string): CoordinatorReach | undefined => {
+    const reach = input.coordinatorReach?.(threadId);
+    return reach === "closed" || input.holdsCoordinatorScope?.() !== false ? reach : undefined;
+  };
+
   const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {
-    const coordinatorReach = input.coordinatorReach?.(String(thread.id));
+    const coordinatorReach = reachOf(String(thread.id));
     return {
       threadId: decodeSiblingThreadId(String(thread.id)),
       projectId: thread.projectId,
@@ -319,9 +328,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       const id = decodeMentionableThreadId(String(threadId));
       if (host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId))) !== undefined) {
         return await host[THREAD_ROUTE.checkout].mentions.readTranscript(
-          input.coordinatorReach?.(String(threadId)) === "directs"
-            ? ROUTINE_HOST_SCOPE_ID
-            : input.windowId,
+          reachOf(String(threadId)) === "directs" ? ROUTINE_HOST_SCOPE_ID : input.windowId,
           id,
           options,
         );

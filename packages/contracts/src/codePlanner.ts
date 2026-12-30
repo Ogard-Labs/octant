@@ -362,6 +362,12 @@ export const CodePlannerProposalOutcome = Schema.Union([
     status: Schema.Literal("confirmed"),
     proposal: CodePlannerWorkProposal,
     creation: CheckoutThreadCommandResult,
+    /**
+     * Whether the host sent the worker its first message. Only where the person
+     * approved from a window that does not show the worker's Project; absent,
+     * the approving client sends it.
+     */
+    firstMessage: Schema.optional(Schema.Literals(["sent", "not-sent"])),
   }),
   Schema.Struct({
     status: Schema.Literal("queued"),

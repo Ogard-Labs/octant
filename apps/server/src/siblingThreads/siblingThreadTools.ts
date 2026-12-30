@@ -1572,6 +1572,8 @@ const NOT_MESSAGING = "This thread cannot message other threads.";
 const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
 const NOT_PLANNER = "Only the thread chosen to survey this Project's board may read it.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
+const OUTSIDE_SCOPE_TURN =
+  "Only a turn the person or this computer runs may start work in another Project or folder.";
 const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 
 /**
@@ -1594,6 +1596,7 @@ export interface CoordinatorToolPort {
   escalate?(input: {
     readonly callerThreadId: string;
     readonly fields: Readonly<Record<string, unknown>>;
+    readonly holdsScope?: boolean;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
   /**
    * The caller's own `read` or `wait` told it what the thread at this
@@ -1738,8 +1741,11 @@ export function createThreadsTools(input: {
     | undefined;
   /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
+  /** Whether this turn acts with its coordinator's scope; absent holds it unless the device is restricted. */
+  readonly holdsCoordinatorScope?: () => boolean;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
+  const holdsCoordinatorScope = () => !restricted && input.holdsCoordinatorScope?.() !== false;
   const actions = restricted ? undefined : input.lifecycle;
   const workReads = restricted ? undefined : input.workReads;
   const codeReads = restricted ? undefined : input.codeReads;
@@ -2650,6 +2656,13 @@ export function createThreadsTools(input: {
           projectId !== undefined &&
           member === undefined &&
           targets === undefined;
+        const ownProject = callerOf(input.source, callerThreadId)?.projectId;
+        if (
+          !holdsCoordinatorScope() &&
+          (worker.workingFolderId !== undefined ||
+            (onThisComputer && String(projectId) !== String(ownProject)))
+        )
+          return policy(OUTSIDE_SCOPE_TURN);
         if (
           !onThisComputer &&
           (member !== undefined || projectId !== undefined || targets !== undefined)
@@ -2714,6 +2727,7 @@ export function createThreadsTools(input: {
         return await input.coordinator.escalate({
           callerThreadId: String(callerThreadId),
           fields,
+          holdsScope: holdsCoordinatorScope(),
         });
       }
       if (operation === "move") {

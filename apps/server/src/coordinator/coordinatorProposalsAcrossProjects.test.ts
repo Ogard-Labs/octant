@@ -60,6 +60,16 @@ const entryOf = (h: Host, id: string) => {
   if (entry === undefined) throw new Error("The proposal is gone.");
   return entry;
 };
+/** The same, where the window may no longer read the other Project. */
+const proposalOf = (h: Host, id: string) => {
+  const hidden = [HOME, AWAY].filter((projectId) => !h.shown.has(projectId));
+  for (const projectId of hidden) h.shown.add(projectId);
+  try {
+    return entryOf(h, id);
+  } finally {
+    for (const projectId of hidden) h.shown.delete(projectId);
+  }
+};
 const NEW_THREAD = "20000000-0000-4000-8000-0000000000aa";
 /** What a client sends: the coordinator's own base and remote, copied onto the other Project. */
 const approve = (
@@ -67,7 +77,7 @@ const approve = (
   id: string,
   creation: Record<string, unknown> = {},
 ): Promise<CodePlannerProposalOutcome> => {
-  const { proposal, proposalVersion } = entryOf(h, id);
+  const { proposal, proposalVersion } = proposalOf(h, id);
   const coordinator = checkoutThread(COORDINATOR);
   return h.planner().resolveProposal(windowId, {
     kind: "confirm-planner-work-proposal",
@@ -142,19 +152,203 @@ describe("a proposal for work in another Project", () => {
     expect(creations(h)[0]).toMatchObject({ sourceBranch: "main", remoteName: "elsewhere" });
   });
 
-  it("needs a window that shows that Project", async () => {
+  /** One decision about a proposal, from a window that does not show the other Project. */
+  const decideAs = (
+    h: Host,
+    id: string,
+    kind: string,
+    actor?: unknown,
+    fields: Record<string, unknown> = {},
+  ) =>
+    h
+      .planner()
+      .resolveProposal(
+        windowId,
+        { kind, proposalId: id, expectedVersion: proposalOf(h, id).proposalVersion, ...fields },
+        undefined,
+        actor as never,
+      );
+  const refusedHere = "This window cannot manage";
+
+  it("can be decided from a window that shows the coordinator's home Project alone", async () => {
     const h = host();
     const id = await propose(h);
-    const { proposalVersion } = entryOf(h, id);
+    const declined = await propose(h);
     h.shown.delete(AWAY);
-    await expect(
-      h.planner().resolveProposal(windowId, {
-        kind: "decline-planner-work-proposal",
-        proposalId: id,
-        expectedVersion: proposalVersion,
-      }),
-    ).rejects.toThrow("This window cannot manage");
+    expect((await decideAs(h, id, "hold-planner-work-proposal")).status).toBe("updated");
+    expect((await decideAs(h, id, "resume-planner-work-proposal")).status).toBe("updated");
+    const edited = await decideAs(h, id, "edit-planner-work-proposal", undefined, {
+      executionPolicy: "approval-gated",
+    });
+    expect(edited.status).toBe("updated");
+    expect((await decideAs(h, declined, "decline-planner-work-proposal")).status).toBe("declined");
+    // The window cannot send the worker its first message there, so the host does.
+    expect(await approve(h, id)).toMatchObject({ status: "confirmed", firstMessage: "sent" });
+    expect(h.base.threads.get(NEW_THREAD)?.projectId).toBe(AWAY);
+    expect(h.base.hostTurns).toEqual([{ threadId: NEW_THREAD, prompt: "Fix the build." }]);
   });
+
+  it("can be queued from that window too", async () => {
+    const h = host();
+    const id = await propose(h, { after: [HOME_WORKER] });
+    h.shown.delete(AWAY);
+    expect((await decideAs(h, id, "queue-planner-work-proposal")).status).toBe("queued");
+  });
+
+  it("leaves the first message to a window that shows the Project", async () => {
+    const h = host();
+    const outcome = await approve(h, await propose(h));
+    expect(outcome.status).toBe("confirmed");
+    expect(outcome).not.toHaveProperty("firstMessage");
+    expect(h.base.hostTurns).toEqual([]);
+  });
+
+  it.each([
+    ["the window does not show the home Project", (h: Host) => void h.shown.delete(HOME)],
+    ["the Project left the scope", (h: Host) => setScope(h, AWAY_REMOVED)],
+    [
+      "the coordinator stopped",
+      (h: Host) =>
+        h.base.threads.set(COORDINATOR, {
+          ...h.base.threads.get(COORDINATOR),
+          coordinator: undefined,
+          coordinatorScope: undefined,
+        } as never),
+    ],
+  ])("cannot be decided from another window once %s", async (_name, arrange) => {
+    const h = host();
+    const id = await propose(h);
+    h.shown.delete(AWAY);
+    arrange(h);
+    for (const kind of ["decline-planner-work-proposal", "hold-planner-work-proposal"]) {
+      const { proposalVersion } = proposalOf(h, id);
+      await expect(
+        h
+          .planner()
+          .resolveProposal(windowId, { kind, proposalId: id, expectedVersion: proposalVersion }),
+      ).rejects.toThrow(refusedHere);
+    }
+  });
+
+  it("gives an agent, a routine and the host's own timer nothing", async () => {
+    const h = host();
+    const id = await propose(h);
+    h.shown.delete(AWAY);
+    for (const kind of ["agent", "system"]) {
+      await expect(
+        decideAs(h, id, "decline-planner-work-proposal", { kind, actorId: COORDINATOR }),
+      ).rejects.toThrow(refusedHere);
+    }
+    expect(proposalOf(h, id).proposal.status).toBe("pending");
+  });
+
+  it("is approved once when two windows approve it together", async () => {
+    let waiting: (() => void) | undefined;
+    const h = host(AWAY_SCOPE);
+    const id = await propose(h);
+    const second = "20000000-0000-4000-8000-0000000000ab";
+    const third: CodePlannerProposalOutcome[] = [];
+    h.base.whileCreating = () => new Promise<void>((resolve) => (waiting = resolve));
+    const approvals = [approve(h, id), approve(h, id, { threadId: second })];
+    const lost = await Promise.race(approvals);
+    expect(lost).toMatchObject({ status: "refused", reason: "proposal-changed" });
+    third.push(await decideAs(h, id, "decline-planner-work-proposal"));
+    expect(third[0]).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("already creating its thread"),
+    });
+    while (waiting === undefined) await new Promise((resolve) => setImmediate(resolve));
+    waiting();
+    const outcomes = await Promise.all(approvals);
+    expect(outcomes.map(({ status }) => status).toSorted()).toEqual(["confirmed", "refused"]);
+    expect(creations(h)).toHaveLength(1);
+  });
+
+  it("is listed while a direct approval makes its worker, and waits on hold when overtaken", async () => {
+    const h = host();
+    const id = await propose(h);
+    h.base.whileCreating = async () => {
+      h.base.whileCreating = undefined;
+      const { effects } = await h.preview({
+        kind: "scope",
+        places: { projectIds: [], folders: [] },
+      });
+      expect(effects.map(({ kind, subjectId }) => [kind, String(subjectId)])).toEqual([
+        ["worker-goes-on", AWAY_WORKER],
+        ["approval-held", id],
+      ]);
+      await h.saveScope([]);
+    };
+    expect((await approve(h, id)).status).toBe("refused");
+    expect(h.base.threads.has(NEW_THREAD)).toBe(false);
+    expect(entryOf(h, id).proposal).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("removed this place") },
+    });
+  });
+
+  it("keeps the first other Project out while an approved worker at home is made", async () => {
+    const h = host(null);
+    const id = await propose(h, { projectId: HOME });
+    let refusal: unknown;
+    h.base.whileCreating = async () => {
+      h.base.whileCreating = undefined;
+      refusal = await h.saveScope([AWAY]).catch((error: unknown) => error);
+    };
+    expect((await approve(h, id)).status).toBe("confirmed");
+    expect(refusal).toMatchObject({ failure: { message: expect.stringContaining("starting") } });
+    expect(h.reload().coordinatorScope).toBeUndefined();
+    await h.saveScope([AWAY]);
+    expect(h.reload().coordinatorScope?.projects).toHaveLength(1);
+  });
+
+  it.each([
+    ["stopped the coordinator", { coordinator: undefined, coordinatorScope: undefined }],
+    ["removed this place", { coordinatorScope: AWAY_REMOVED }],
+  ])(
+    "waits on hold when the person %s before the worktree step, through the host's own creation",
+    async (reason, fields) => {
+      const prepared: string[] = [];
+      const commit = async () => {
+        throw new Error("No worktree may be made.");
+      };
+      const h: Host = host(
+        AWAY_SCOPE,
+        {},
+        {
+          prepare: async () => {
+            prepared.push("prepared");
+            h.base.threads.set(COORDINATOR, {
+              ...h.base.threads.get(COORDINATOR),
+              ...fields,
+            } as never);
+            return {
+              status: "prepared",
+              preparation: {
+                checkoutKind: "managed-worktree",
+                branchIntent: "octant/fix-it",
+                resolvedHead: "a".repeat(40),
+                repositoryId: `repo_${"a".repeat(64)}`,
+                checkoutId: "30000000-0000-4000-8000-0000000000aa",
+              },
+            };
+          },
+          commit,
+        },
+      );
+      const id = await propose(h);
+      expect(await approve(h, id)).toMatchObject({
+        status: "refused",
+        reason: "creation-not-started",
+      });
+      expect(prepared).toEqual(["prepared"]);
+      expect(entryOf(h, id).proposal).toMatchObject({
+        status: "pending",
+        creationAttempt: { status: "failed" },
+        held: { reason: expect.stringContaining(reason) },
+      });
+    },
+  );
 
   it.each([
     ["the person removed the Project", (h: Host) => setScope(h, AWAY_REMOVED)],

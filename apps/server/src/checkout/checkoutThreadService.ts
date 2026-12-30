@@ -1215,6 +1215,11 @@ export interface CheckoutThreadServiceOptions {
     coordinator: ThreadWithCheckout,
     change: CoordinatorChange,
   ) => CoordinatorChangePlan;
+  /** Why a coordinator that spans Projects, or a worker of one, may not change to a model. */
+  readonly assignmentModelRefusal?: (
+    threadId: ThreadId,
+    model: { readonly providerInstanceId: string; readonly modelId: string },
+  ) => string | undefined;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -1987,6 +1992,7 @@ export class CheckoutThreadService {
   readonly #openFollowUps: CheckoutThreadServiceOptions["openFollowUps"];
   readonly #queuedCoordinatorStarts: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
   readonly #coordinatorChangePlan: CheckoutThreadServiceOptions["coordinatorChangePlan"];
+  readonly #assignmentModelRefusal: CheckoutThreadServiceOptions["assignmentModelRefusal"];
   readonly #liveTurns: LiveTurnRegistry | undefined;
   readonly #runningSubagentCounts: (() => ReadonlyMap<string, number>) | undefined;
   readonly #runningTerminalCounts: (() => ReadonlyMap<string, number>) | undefined;
@@ -2106,6 +2112,7 @@ export class CheckoutThreadService {
     this.#openFollowUps = options.openFollowUps;
     this.#queuedCoordinatorStarts = options.queuedCoordinatorStarts;
     this.#coordinatorChangePlan = options.coordinatorChangePlan;
+    this.#assignmentModelRefusal = options.assignmentModelRefusal;
     if (options.issueContext !== undefined) {
       this.#issueContext = options.issueContext;
     }
@@ -4633,6 +4640,11 @@ export class CheckoutThreadService {
           "This provider or model is not allowed by this Project's provider policy.",
         );
       }
+      const refusal = this.#assignmentModelRefusal?.(current.id, {
+        providerInstanceId: String(command.providerInstanceId),
+        modelId: String(command.modelId),
+      });
+      if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
     }
     // The choice takes effect when the next turn launches its provider; a
     // running turn keeps the launch it started with.

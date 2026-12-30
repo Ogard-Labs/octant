@@ -9,7 +9,12 @@ import {
 } from "@octant/plugin-host/platform-tools";
 import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
-import { platformToolOfferedUnderScope, turnScopeCurrent, turnScopeTools } from "./turnScope";
+import {
+  platformToolOfferedUnderScope,
+  turnHoldsCoordinatorScope,
+  turnScopeCurrent,
+  turnScopeTools,
+} from "./turnScope";
 
 const window = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const fullDevice = decodeWindowId("20000000-0000-4000-8000-000000000001");
@@ -23,6 +28,36 @@ function facts(registered: ReadonlyArray<WindowId>) {
     isRestrictedDeviceScope: (scopeId: WindowId) => String(scopeId) === String(restrictedDevice),
   };
 }
+
+describe("whether a turn holds the scope a person gave its coordinator", () => {
+  const outsideAgent = decodeWindowId("30000000-0000-4000-8000-000000000001");
+  it("is the person's own turn, a device's paired at Full, or the host's", () => {
+    for (const scope of [window, fullDevice, ROUTINE_HOST_SCOPE_ID])
+      expect(turnHoldsCoordinatorScope(scope, facts([window]))()).toBe(true);
+  });
+
+  it("is never a restricted device's, a revoked device's or an outside agent's", () => {
+    for (const scope of [restrictedDevice, outsideAgent])
+      expect(turnHoldsCoordinatorScope(scope, facts([window]))()).toBe(false);
+  });
+
+  it("stays with a window's turn that outlives the window, and ends with a device's Full access", () => {
+    let open: ReadonlyArray<WindowId> = [window];
+    let restricted = false;
+    const live = {
+      registeredWindowIds: () => open,
+      isPairedDeviceScope: (scopeId: WindowId) => String(scopeId) === String(fullDevice),
+      isRestrictedDeviceScope: () => restricted,
+    };
+    const windowTurn = turnHoldsCoordinatorScope(window, live);
+    const deviceTurn = turnHoldsCoordinatorScope(fullDevice, live);
+    expect(deviceTurn()).toBe(true);
+    open = [];
+    restricted = true;
+    expect(windowTurn()).toBe(true);
+    expect(deviceTurn()).toBe(false);
+  });
+});
 
 describe("a turn's platform tools under each scope a turn runs as", () => {
   it("keeps a turn the host runs as itself, such as a routine's, able to use its tools with no window open", () => {

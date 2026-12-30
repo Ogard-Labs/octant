@@ -146,6 +146,17 @@ export const CoordinatorScopeFolder = Schema.Struct({
 export type CoordinatorScopeFolder = typeof CoordinatorScopeFolder.Type;
 
 /**
+ * A chosen folder on the coordinator's record. Its entry is new each time a
+ * person adds the folder, so work let into an earlier one never counts for it.
+ * A folder recorded before folders had entries has none.
+ */
+export const CoordinatorScopeFolderEntry = Schema.Struct({
+  ...CoordinatorScopeFolder.fields,
+  entryId: Schema.optional(AggregateId),
+});
+export type CoordinatorScopeFolderEntry = typeof CoordinatorScopeFolderEntry.Type;
+
+/**
  * Where a person lets a coordinator send work beside its home Project's main
  * folder. The home Project is implied and never listed. It names destinations
  * and grants no access: the host checks each one again when it is used.
@@ -155,7 +166,7 @@ export const CoordinatorScope = Schema.Struct({
     Schema.isMaxLength(MAX_COORDINATOR_SCOPE_PROJECTS),
   ),
   folders: Schema.optional(
-    Schema.Array(CoordinatorScopeFolder).check(
+    Schema.Array(CoordinatorScopeFolderEntry).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(MAX_COORDINATOR_SCOPE_FOLDERS),
       Schema.makeFilter(

@@ -25,6 +25,7 @@ import {
   createPeerThreadsHostPort,
   hostSiblingThreadSource,
 } from "./hostSiblingThreadSource";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { SiblingThreadsService } from "./siblingThreadTools";
 
 const cleanups: Array<() => void> = [];
@@ -267,6 +268,77 @@ function fixture(options: {
 
   return { service, source, slot, checkoutThreads, folderThreads };
 }
+
+describe("a coordinator's worker in another Project", () => {
+  const sourceOf = (holdsCoordinatorScope: boolean, widerView = true) => {
+    const { service, slot, checkoutThreads } = fixture({ widerView });
+    const host = slot.currentHost()!;
+    const scopes: string[] = [];
+    slot.bindHost({
+      ...host,
+      windowCanReachProject: (_window, project) => String(project.id) === String(projectA),
+      code: {
+        ...host.code,
+        mentions: {
+          readTranscript: async (scope) => {
+            scopes.push(String(scope));
+            return [];
+          },
+        },
+      },
+    });
+    const source = hostSiblingThreadSource({
+      slot,
+      callerMode: "code",
+      windowId,
+      widerView,
+      hubReads: false,
+      callerProviderInstanceId: providerAllowed,
+      callerModelId: modelId,
+      coordinatorReach: (threadId) => (threadId === String(threadBCode) ? "directs" : undefined),
+      holdsCoordinatorScope: () => holdsCoordinatorScope,
+      fallback: {
+        thread: () => undefined,
+        projectThreads: () => [],
+        readTranscript: async () => undefined,
+      },
+    });
+    const read = () =>
+      service.answer({
+        callerThreadId: decodeSiblingThreadId(String(threadA)),
+        source,
+        call: {
+          operation: "read",
+          reference: `${String(threadBCode)}@${String(projectB)}`,
+        } as never,
+      });
+    return { source, scopes, read, checkoutThreads };
+  };
+
+  it("is read under the host while the turn holds the person's scope", async () => {
+    const { read, scopes } = sourceOf(true);
+    expect((await read()).answer.status).not.toBe("refused");
+    expect(scopes).toEqual([String(ROUTINE_HOST_SCOPE_ID)]);
+  });
+
+  it("is refused to a turn that does not hold it, as any thread there is", async () => {
+    for (const widerView of [true, false]) {
+      const { read, scopes, source } = sourceOf(false, widerView);
+      expect((await read()).answer.status).toBe("refused");
+      expect(scopes).toEqual([]);
+      expect(
+        source.thread(decodeSiblingThreadId(String(threadBCode)))?.coordinatorReach,
+      ).toBeUndefined();
+    }
+  });
+
+  it("reads a thread of its own Project under its own window", async () => {
+    const { source, scopes, checkoutThreads } = sourceOf(true);
+    checkoutThreads.push({ ...checkoutThreads[0]!, id: threadC, projectId: projectA } as never);
+    await source.readTranscript(decodeSiblingThreadId(String(threadC)), {} as never);
+    expect(scopes).toEqual([String(windowId)]);
+  });
+});
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
   it("lists open folder and checkout threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {

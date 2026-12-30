@@ -828,6 +828,8 @@ export interface CodeOperationRuntimeOptions {
   readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
   /** Refuses every new checkout turn whose current Project policy no longer accepts its provider/model. */
   readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  /** Why a coordinator that spans Projects, or a worker of one, may not run on its model now. */
+  readonly assignmentModelRefusal?: CodeOperationServiceOptions["assignmentModelRefusal"];
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
    * Read access to journaled subagent runs, for verifying the delivery mark a
@@ -2231,6 +2233,9 @@ export function createCodeOperationRuntime(
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.assignmentModelRefusal === undefined
+      ? {}
+      : { assignmentModelRefusal: options.assignmentModelRefusal }),
     ...(options.projectAccessLimit === undefined
       ? {}
       : { projectAccessLimit: options.projectAccessLimit }),
@@ -3330,12 +3335,15 @@ export function createCodeOperationRuntime(
           );
         }
         if (thread !== undefined) releaseAdmission = ownership.holdAdmission(thread.id);
-        if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
+        const modelRefusal =
+          thread === undefined
+            ? undefined
+            : options.isProviderModelAllowed?.(thread) === false
+              ? "This provider or model is not allowed by this Project's provider policy."
+              : options.assignmentModelRefusal?.(thread);
+        if (modelRefusal !== undefined) {
           throw new CheckoutThreadServiceError(
-            decodeCheckoutThreadFailure({
-              category: "unauthorized",
-              message: "This provider or model is not allowed by this Project's provider policy.",
-            }),
+            decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),
           );
         }
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {

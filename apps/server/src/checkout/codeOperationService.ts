@@ -1824,6 +1824,8 @@ export interface CodeOperationServiceOptions {
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  /** Why a coordinator that spans Projects, or a worker of one, may not run on its model now. */
+  readonly assignmentModelRefusal?: (thread: ThreadWithCheckout) => string | undefined;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
@@ -2094,7 +2096,7 @@ export interface CodeOperationServiceOptions {
    * or `undefined` for any other thread. Facts only, no agent-written text,
    * so carrying it marks nothing.
    */
-  readonly coordinatorContext?: (threadId: string) => string | undefined;
+  readonly coordinatorContext?: (threadId: string, windowId: WindowId) => string | undefined;
   readonly carryAgentMessages?: (
     threadId: string,
   ) => Promise<ReadonlyArray<{ readonly messageId: string; readonly text: string }>>;
@@ -2739,15 +2741,10 @@ export class CodeOperationService {
       return deliveredResult(existing.event.result);
     }
 
-    if (
-      command.kind === "start-provider-turn" &&
-      this.#options.isProviderModelAllowed?.(scope.thread) === false
-    ) {
-      return this.#failed(
-        command.operationId,
-        "unauthorized",
-        "This provider or model is not allowed by this Project's provider policy.",
-      );
+    const modelRefusal =
+      command.kind === "start-provider-turn" ? this.#modelRefusal(scope.thread) : undefined;
+    if (modelRefusal !== undefined) {
+      return this.#failed(command.operationId, "unauthorized", modelRefusal);
     }
 
     if (command.kind === "start-provider-turn" && options.admissionCurrent?.() === false) {
@@ -3344,6 +3341,13 @@ export class CodeOperationService {
     return result;
   }
 
+  /** Why the thread's model may not take a turn now, by its own Project or its coordinator's. */
+  #modelRefusal(thread: ThreadWithCheckout): string | undefined {
+    return this.#options.isProviderModelAllowed?.(thread) === false
+      ? "This provider or model is not allowed by this Project's provider policy."
+      : this.#options.assignmentModelRefusal?.(thread);
+  }
+
   /**
    * A4 recovery entry: when a start-provider-turn operation result says
    * `running` but no durable provider-turn launch/stream evidence exists,
@@ -3365,12 +3369,9 @@ export class CodeOperationService {
     // changed, and this path starts a real provider session. The policy admits
     // every provider turn, so the same refusal as `execute()` applies before
     // any checkout authority or runtime work happens.
-    if (this.#options.isProviderModelAllowed?.(thread) === false) {
-      return this.#failed(
-        command.operationId,
-        "unauthorized",
-        "This provider or model is not allowed by this Project's provider policy.",
-      );
+    const modelRefusal = this.#modelRefusal(thread);
+    if (modelRefusal !== undefined) {
+      return this.#failed(command.operationId, "unauthorized", modelRefusal);
     }
     const root = await this.#options.authority.resolveCheckoutRoot(windowId, thread, checkout);
     if (root === undefined) {
@@ -9423,7 +9424,7 @@ export class CodeOperationService {
       this.#options.carryAgentMessages?.(String(thread.id)) ?? Promise.resolve([])
     ).catch(() => []);
     for (const message of agentMessages) context.push({ kind: "user-message", text: message.text });
-    const roster = this.#options.coordinatorContext?.(String(thread.id));
+    const roster = this.#options.coordinatorContext?.(String(thread.id), windowId);
     if (roster !== undefined) context.push({ kind: "user-message", text: roster });
     // Only the host-vouched local person send carries their chosen notes.
     // Child results, usage recovery, and replay recovery are not that intent.

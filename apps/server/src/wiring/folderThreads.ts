@@ -291,6 +291,7 @@ import {
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
+import { queuedSenderStands } from "./coordinatorWorkerAccess";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
 import type { ComputerUseWiring } from "./computerUse";
@@ -3948,8 +3949,17 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
       senderStands: (sender, threadId) =>
-        sender.threadId === undefined ||
-        deps.coordinatorWorkersHolder.reach?.(String(sender.threadId), threadId) !== "closed",
+        queuedSenderStands(
+          {
+            reach: (senderId, targetId) =>
+              deps.coordinatorWorkersHolder.reach?.(senderId, targetId),
+            readThread: (id) => persistence.readThreadWithCheckout(id),
+            readProject: (id) => persistence.readProject(id),
+            modelAllowed: deps.isProjectPolicyTargetAllowed,
+          },
+          sender,
+          threadId,
+        ),
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
       [THREAD_ROUTE.text]: folderlessThreadService,

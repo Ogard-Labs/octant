@@ -211,6 +211,7 @@ import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWork
 import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
+import { assignmentAdmitsHelper } from "./coordinatorWorkerAccess";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 /**
@@ -1124,6 +1125,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     ) => boolean;
     /** What joins two threads as coordinator and worker now, for messages between them. */
     reach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
+    /** Why a thread in a coordinator's assignment may not run on a model; see the service. */
+    modelRefusal?: (
+      threadId: string,
+      model?: { readonly providerInstanceId: string; readonly modelId: string },
+    ) => string | undefined;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
     /**
@@ -1563,7 +1569,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         if (run.workspaceReceipt.kind === THREAD_WORKSPACE.text) return true;
         const project = persistence.readProject(run.workspaceReceipt.projectId);
         if (project?.type !== run.workspaceReceipt.mode) return false;
-        return isProjectPolicyTargetAllowed(project, providerInstanceId, modelId);
+        return (
+          isProjectPolicyTargetAllowed(project, providerInstanceId, modelId) &&
+          assignmentAdmitsHelper(coordinatorWorkersHolder, run, { providerInstanceId, modelId })
+        );
       },
       helperRunRefusal: (providerInstanceId) =>
         helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),

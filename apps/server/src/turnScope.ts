@@ -42,6 +42,18 @@ export function turnScopeTools(
 }
 
 /**
+ * Whether a turn acts with the scope a person gave its coordinator. A turn the
+ * person started in a window keeps it when that window closes, and so do the
+ * host's own turns. A device paired below Full, an unproved or revoked one and
+ * an outside agent on a grant, whose scope is no device's, never hold it: the
+ * ordinary rule between Projects decides for them.
+ */
+export function turnHoldsCoordinatorScope(scopeId: WindowId, facts: TurnScopeFacts): () => boolean {
+  const startedInWindow = facts.registeredWindowIds().some((id) => String(id) === String(scopeId));
+  return () => startedInWindow || turnScopeCurrent(scopeId, facts);
+}
+
+/**
  * The platform tools a turn the host runs as itself is offered: its structured
  * output, and inline HTML in its own thread (which folder turns under that scope
  * already get). The others change the host's Projects, settings, theme,

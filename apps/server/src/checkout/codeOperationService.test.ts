@@ -3157,6 +3157,17 @@ describe("CodeOperationService", () => {
     expect(fixture.events.append).not.toHaveBeenCalled();
   });
 
+  it("starts and resumes no turn on a model a coordinator's other Project refuses", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const fixture = providerTurnFixture({ assignmentModelRefusal: () => message });
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized", message },
+    });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+    expect(fixture.events.append).not.toHaveBeenCalled();
+  });
+
   it("runs only a definition the server discovered for the checkout", async () => {
     const discovered = {
       id: "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd",
@@ -5712,6 +5723,7 @@ function providerTurnFixture(
       | "describeImages"
       | "git"
       | "isProviderModelAllowed"
+      | "assignmentModelRefusal"
       | "projectAccessLimit"
       | "agentRuns"
       | "onSideTaskReportAdmitted"

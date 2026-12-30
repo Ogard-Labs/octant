@@ -1,3 +1,4 @@
+import { isRoutineHostScope } from "../routineHostScope";
 import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { projectConversationId } from "./projectConversationBinding";
 import {
@@ -177,6 +178,8 @@ export interface CodePlannerServiceOptions {
         readonly creation: CheckoutPlannerThreadCreation;
         readonly creationRefusal?: () => string | undefined;
         readonly holdReason?: () => string | undefined;
+        /** Called once the approval is settled, whatever came of it. */
+        readonly done?: () => void;
       }
     | {
         readonly status: "refused";
@@ -184,6 +187,19 @@ export interface CodePlannerServiceOptions {
         readonly message: string;
       }
   >;
+  /**
+   * Whether a proposal's coordinator still works, and the place the work goes
+   * to stands in its scope now. It lets the host's person decide the proposal
+   * from a window that shows the coordinator's home Project alone.
+   */
+  readonly proposalInScope?: (proposal: CodePlannerWorkProposal) => boolean;
+  /** The host's own scope, under which such an approval creates its worker. */
+  readonly hostWindowId?: WindowId;
+  /** Sends a worker approved from such a window its first message; false when it did not start. */
+  readonly startApprovedWorker?: (
+    proposal: CodePlannerWorkProposal,
+    workerId: ThreadId,
+  ) => Promise<boolean>;
   /**
    * Whether the coordinator may hear of this worker of its now. Work never
    * starts on what happened in a Project that is closed to it.
@@ -250,6 +266,9 @@ export class CodePlannerService {
   readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
   readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
   readonly #approvedCreation: CodePlannerServiceOptions["approvedCreation"];
+  readonly #proposalInScope: CodePlannerServiceOptions["proposalInScope"];
+  readonly #hostWindowId: CodePlannerServiceOptions["hostWindowId"];
+  readonly #startApprovedWorker: CodePlannerServiceOptions["startApprovedWorker"];
   readonly #prerequisiteInReach: CodePlannerServiceOptions["prerequisiteInReach"];
   readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
   readonly #cancelQueuedProposalStart: CodePlannerServiceOptions["cancelQueuedProposalStart"];
@@ -266,6 +285,9 @@ export class CodePlannerService {
     this.#rechooseAsBuilder = options.rechooseAsBuilder;
     this.#validateProposalForHost = options.validateProposalForHost;
     this.#approvedCreation = options.approvedCreation;
+    this.#proposalInScope = options.proposalInScope;
+    this.#hostWindowId = options.hostWindowId;
+    this.#startApprovedWorker = options.startApprovedWorker;
     this.#prerequisiteInReach = options.prerequisiteInReach;
     this.#queueStagedProposal = options.queueStagedProposal;
     this.#cancelQueuedProposalStart = options.cancelQueuedProposalStart;
@@ -660,9 +682,15 @@ export class CodePlannerService {
       );
     }
     let projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
-    if (projected !== undefined) {
+    const throughScope =
+      projected !== undefined &&
+      this.#decidesThroughScope(authenticatedWindowId, projected.proposal, actor);
+    if (projected !== undefined && !throughScope) {
       this.#assertWindowAccess(authenticatedWindowId, projected.proposal.projectId);
     }
+    const actingWindowId = throughScope
+      ? (this.#hostWindowId ?? authenticatedWindowId)
+      : authenticatedWindowId;
     const key = String(command.proposalId);
     if (command.kind === "use-builder-for-planner-work-proposal") {
       return this.#useBuilderInstead(projected, command.expectedVersion, actor);
@@ -677,7 +705,7 @@ export class CodePlannerService {
       return this.#resumeProposal(projected, command.expectedVersion, actor);
     }
     if (command.kind === "queue-planner-work-proposal") {
-      return this.#queueProposal(authenticatedWindowId, projected, command.expectedVersion, actor);
+      return this.#queueProposal(actingWindowId, projected, command.expectedVersion, actor);
     }
     if (this.#creating.has(key))
       return {
@@ -914,43 +942,50 @@ export class CodePlannerService {
         admittedAt: decodeTimestamp(this.#clock()),
       },
     };
-    const approved = await this.#approvedCreation?.({
-      windowId: authenticatedWindowId,
-      proposal: decision.proposal,
-      creation: command.creation,
-    });
-    if (approved?.status === "refused") return approved;
-    const creationWithOptions = this.#withProposedModelOptionValues(
-      decision.proposal,
-      approved?.creation ?? command.creation,
-    );
-    let unwanted: string | undefined;
-    const creationCommand: CheckoutPlannerThreadCreation =
-      dependencyBaseBranch !== undefined &&
-      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
-        ? {
-            ...creationWithOptions,
-            sourceBranch: dependencyBaseBranch,
-            startFromOrigin: false,
-          }
-        : creationWithOptions;
-    const executionContext = {
-      ...this.#inheritedMarkFor(decision.proposal),
-      ...this.#choiceFor(decision.proposal, creationCommand),
-      ...(resolvedAfterThreadIds.length === 0 ? {} : { coordinatorAfter: resolvedAfterThreadIds }),
-      ...(approved?.creationRefusal === undefined
-        ? {}
-        : { creationRefusal: () => (unwanted = approved.creationRefusal?.()) }),
-    };
+    // Held from here, before anything is awaited, so a second approval of the
+    // same proposal is refused and cannot take this one's hold away.
     this.#creating.add(key);
+    let approved:
+      | Awaited<ReturnType<NonNullable<CodePlannerServiceOptions["approvedCreation"]>>>
+      | undefined;
+    let unwanted: string | undefined;
     let admittedVersion: number | undefined;
+    const holdReason = () => (approved?.status === "ok" ? approved.holdReason?.() : undefined);
     try {
+      approved = await this.#approvedCreation?.({
+        windowId: actingWindowId,
+        proposal: decision.proposal,
+        creation: command.creation,
+      });
+      if (approved?.status === "refused") return approved;
+      const creationWithOptions = this.#withProposedModelOptionValues(
+        decision.proposal,
+        approved?.creation ?? command.creation,
+      );
+      const creationCommand: CheckoutPlannerThreadCreation =
+        dependencyBaseBranch !== undefined &&
+        creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
+          ? {
+              ...creationWithOptions,
+              sourceBranch: dependencyBaseBranch,
+              startFromOrigin: false,
+            }
+          : creationWithOptions;
+      const refusal = approved?.creationRefusal;
+      const executionContext = {
+        ...this.#inheritedMarkFor(decision.proposal),
+        ...this.#choiceFor(decision.proposal, creationCommand),
+        ...(resolvedAfterThreadIds.length === 0
+          ? {}
+          : { coordinatorAfter: resolvedAfterThreadIds }),
+        ...(refusal === undefined ? {} : { creationRefusal: () => (unwanted = refusal()) }),
+      };
       // The journal CAS is the admission owner across windows and restarts.
       // It runs synchronously before ordinary creation can await anything.
       this.#appendProposal(admitted, command.expectedVersion, actor);
       admittedVersion = Number(command.expectedVersion) + 1;
       const creation = await this.#createThread(
-        authenticatedWindowId,
+        actingWindowId,
         creationCommand,
         signal,
         executionContext,
@@ -970,6 +1005,7 @@ export class CodePlannerService {
           admittedVersion,
           `The host refused this attempt (${creation.failure.category}). Review the provider, Project and checkout settings before approving again.`,
           creation.failure.message,
+          unwanted === undefined ? undefined : holdReason(),
         );
       }
       if (
@@ -990,7 +1026,15 @@ export class CodePlannerService {
         createdThreadId: submittedId,
       };
       this.#appendProposal(confirmed, admittedVersion, actor);
-      return { status: "confirmed", proposal: this.#requireProposal(confirmed.id), creation };
+      const outcome = {
+        status: "confirmed",
+        proposal: this.#requireProposal(confirmed.id),
+        creation,
+      } as const;
+      if (!throughScope) return outcome;
+      const sent =
+        (await this.#startApprovedWorker?.(confirmed, submittedId).catch(() => false)) === true;
+      return { ...outcome, firstMessage: sent ? "sent" : "not-sent" };
     } catch (error) {
       if (
         admittedVersion !== undefined &&
@@ -1001,8 +1045,7 @@ export class CodePlannerService {
       ) {
         // The host took the worktree back before it recorded a thread, so the
         // outcome is known and the person may decide again.
-        const held = approved?.holdReason?.();
-        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted, held);
+        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted, holdReason());
       }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
       if (error instanceof ConcurrencyConflict) {
@@ -1015,6 +1058,7 @@ export class CodePlannerService {
       throw error;
     } finally {
       this.#creating.delete(key);
+      if (approved?.status === "ok") approved.done?.();
     }
   }
 
@@ -1827,6 +1871,34 @@ export class CodePlannerService {
       occurredAt: decodeTimestamp(this.#clock()),
       payload,
     };
+  }
+
+  /**
+   * Whether the host's person decides a coordinator's own proposal from a
+   * window that does not show where the work goes. The window must show the
+   * coordinator's home Project. The route lets in only a local window or a
+   * device paired at Full, as for a change to the scope.
+   */
+  #decidesThroughScope(
+    windowId: WindowId,
+    proposal: CodePlannerWorkProposal,
+    actor: EventActor | undefined,
+  ): boolean {
+    if (
+      proposal.fromCoordinator !== true ||
+      isRoutineHostScope(windowId) ||
+      actor?.kind === "agent" ||
+      actor?.kind === "system" ||
+      this.#canAccessProject(windowId, proposal.projectId)
+    ) {
+      return false;
+    }
+    const coordinator = this.#persistence.readThreadWithCheckout(proposal.plannerThreadId);
+    return (
+      coordinator !== undefined &&
+      this.#canAccessProject(windowId, coordinator.projectId) &&
+      this.#proposalInScope?.(proposal) === true
+    );
   }
 
   #assertWindowAccess(authenticatedWindowId: WindowId, projectId: ProjectId): void {

@@ -60,6 +60,20 @@ describe("a coordinator's workers across Projects", () => {
     expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(false);
   });
 
+  it("tells a turn that is not the person's nothing of the scope, and keeps the news for one that is", async () => {
+    const h = harness();
+    h.states.set(AWAY_WORKER, "working");
+    h.states.set(COORDINATOR, "working");
+    await h.service.sweep();
+    h.states.set(AWAY_WORKER, "idle");
+    await h.service.sweep();
+    const outside = h.service.contextFor(COORDINATOR, { holdsScope: false }) ?? "";
+    expect(outside).toContain(HOME_WORKER);
+    expect(outside).not.toContain(AWAY_WORKER);
+    expect(outside).not.toContain("Project 2");
+    expect(h.service.contextFor(COORDINATOR)).toContain(`${AWAY_WORKER}@${AWAY} became idle`);
+  });
+
   it.each(Object.entries(shut))("says nothing of a worker whose Project %s", (_name, close) => {
     const h = harness();
     close(h);
@@ -181,19 +195,69 @@ describe("messages between a coordinator and its workers across Projects", () =>
     expect(h.service.coordinatorReach(HOME_WORKER, COORDINATOR)).toBeUndefined();
   });
 
-  it("leaves a coordinator in one Project, and its worker a person moved, to the ordinary rules", () => {
-    const h = harness(null);
-    h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
-    expect(h.service.coordinatorReach(COORDINATOR, HOME_WORKER)).toBeUndefined();
-    expect(h.service.coordinatorReach(COORDINATOR, AWAY_WORKER)).toBeUndefined();
+  const pairs = [
+    [COORDINATOR, HOME_WORKER],
+    [COORDINATOR, AWAY_WORKER],
+    [AWAY_WORKER, COORDINATOR],
+  ] as const;
+  const ended = {
+    "goes on": {},
+    "is stopped": { coordinator: undefined },
+    "is marked Done": { completedAt: NOW },
+    "is archived": { lifecycle: "archived" },
+  };
+
+  it.each(Object.entries(ended))(
+    "leaves a one-Project coordinator that %s, and its worker a person moved, to the ordinary rules",
+    (_name, fields) => {
+      const h = harness(null);
+      h.refusedModels.add(`${HOME} ${PROVIDER}:model-a`);
+      h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+      h.threads.set(COORDINATOR, { ...h.threads.get(COORDINATOR), ...fields } as never);
+      for (const [from, to] of pairs) expect(h.service.coordinatorReach(from, to)).toBeUndefined();
+      // The same pair under a scope is joined, or shut by the same rule.
+      const scope = { coordinator: true, coordinatorScope: AWAY_SCOPE };
+      h.threads.set(COORDINATOR, checkoutThread(COORDINATOR, scope));
+      for (const [from, to] of pairs) expect(h.service.coordinatorReach(from, to)).toBe("closed");
+    },
+  );
+
+  it("gives a coordinator nothing of its own between Projects once it stops, is Done or archived", () => {
+    for (const fields of [
+      { coordinator: undefined, coordinatorScope: undefined },
+      { completedAt: NOW },
+      { lifecycle: "archived" },
+    ]) {
+      const h = harness();
+      h.threads.set(COORDINATOR, { ...h.threads.get(COORDINATOR), ...fields } as never);
+      for (const [from, to] of pairs) expect(h.service.coordinatorReach(from, to)).toBeUndefined();
+    }
   });
 
-  it("ends between two Projects when the person stops the coordinator", () => {
-    const h = harness();
-    h.threads.set(COORDINATOR, checkoutThread(COORDINATOR));
-    expect(h.service.coordinatorReach(COORDINATOR, AWAY_WORKER)).toBe("closed");
-    expect(h.service.coordinatorReach(AWAY_WORKER, COORDINATOR)).toBe("closed");
-    expect(h.service.coordinatorReach(COORDINATOR, HOME_WORKER)).toBeUndefined();
+  it("shuts a worker in a removed Project once it finishes, and never one still in scope", () => {
+    for (const finished of [
+      { completedAt: NOW },
+      { markedDoneAt: NOW },
+      { lifecycle: "archived" },
+    ]) {
+      const h = harness(AWAY_REMOVED);
+      h.threads.set(AWAY_WORKER, { ...h.threads.get(AWAY_WORKER), ...finished } as never);
+      expect(h.service.coordinatorReach(COORDINATOR, AWAY_WORKER)).toBe("closed");
+      expect(h.service.coordinatorReach(AWAY_WORKER, COORDINATOR)).toBe("closed");
+      h.threads.set(COORDINATOR, {
+        ...h.threads.get(COORDINATOR),
+        coordinatorScope: AWAY_SCOPE,
+      } as never);
+      expect(h.service.coordinatorReach(COORDINATOR, AWAY_WORKER)).toBe("directs");
+    }
+  });
+
+  it("keeps a removed Project's provider rule on what the coordinator hears of a finished worker", () => {
+    const h = harness(AWAY_REMOVED);
+    h.threads.set(AWAY_WORKER, { ...h.threads.get(AWAY_WORKER), completedAt: NOW } as never);
+    expect(h.service.contextFor(COORDINATOR)).toContain(AWAY_WORKER);
+    h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+    expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
   });
 });
 
@@ -231,8 +295,9 @@ describe("a worker's request across Projects", () => {
         rmSync(directory, { recursive: true, force: true });
       },
     } as AcrossProjectsHarness);
-    const escalate = () =>
+    const escalate = (turn: { readonly holdsScope?: boolean } = {}) =>
       h.service.escalate({
+        ...turn,
         callerThreadId: AWAY_WORKER,
         fields: {
           operation: "escalate",
@@ -262,6 +327,14 @@ describe("a worker's request across Projects", () => {
     expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
   });
 
+  it("goes to the person from a turn that is not theirs, and tells the coordinator nothing", async () => {
+    const { h, messages, escalate } = asking();
+    expect((await escalate({ holdsScope: false })).result).toMatchObject({ asked: "person" });
+    expect(messages).toEqual([]);
+    expect(h.hostTurns).toEqual([]);
+    expect(h.service.escalationsForPerson()).toHaveLength(1);
+  });
+
   it("passes an open request to the person when the person stops the coordinator", async () => {
     const { h, escalate } = asking();
     await escalate();
@@ -270,5 +343,49 @@ describe("a worker's request across Projects", () => {
     expect(h.service.escalationsForPerson().map(({ worker }) => String(worker.id))).toEqual([
       AWAY_WORKER,
     ]);
+  });
+});
+
+describe("the model of a coordinator that spans Projects, and of its workers", () => {
+  const model = (modelId: string) => ({ providerInstanceId: PROVIDER, modelId });
+
+  it("is refused where any Project in the assignment refuses it, and the reason names that Project", () => {
+    const h = harness();
+    h.refusedModels.add(`${HOME} ${PROVIDER}:model-b`);
+    h.refusedModels.add(`${AWAY} ${PROVIDER}:model-c`);
+    for (const id of [COORDINATOR, HOME_WORKER, AWAY_WORKER]) {
+      expect(h.service.assignmentModelRefusal(id)).toBeUndefined();
+      expect(h.service.assignmentModelRefusal(id, model("model-b"))).toContain("Project 1");
+      expect(h.service.assignmentModelRefusal(id, model("model-c"))).toContain("Project 2");
+    }
+  });
+
+  it("is judged as each turn starts, whoever changed it and also once the coordinator is Done", () => {
+    const h = harness();
+    h.refusedModels.add(`${HOME} ${PROVIDER}:model-b`);
+    const set = (id: string, fields: Record<string, unknown>) =>
+      h.threads.set(id, { ...h.threads.get(id), ...fields } as never);
+    set(AWAY_WORKER, { modelId: "model-b" });
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER)).toContain("Project 1");
+    set(COORDINATOR, { markedDoneAt: NOW });
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER)).toContain("Project 1");
+  });
+
+  it("still holds a finished worker in a Project the person took out", () => {
+    const h = harness(AWAY_REMOVED);
+    h.refusedModels.add(`${HOME} ${PROVIDER}:model-b`);
+    h.threads.set(AWAY_WORKER, {
+      ...h.threads.get(AWAY_WORKER),
+      completedAt: NOW,
+    } as never);
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER, model("model-b"))).toContain("Project 1");
+  });
+
+  it("is the ordinary Project's own choice with no scope, after Stop and for other threads", () => {
+    const h = harness(null);
+    h.refusedModels.add(`${HOME} ${PROVIDER}:model-b`);
+    for (const id of [COORDINATOR, HOME_WORKER, AWAY_WORKER]) {
+      expect(h.service.assignmentModelRefusal(id, model("model-b"))).toBeUndefined();
+    }
   });
 });

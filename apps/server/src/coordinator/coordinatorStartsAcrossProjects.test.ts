@@ -265,6 +265,46 @@ describe("a change while the worker is being made", () => {
   });
 });
 
+describe("a worker a person moved to another Project", () => {
+  it.each(["reviews", "retries"])(
+    "is still one its one-Project coordinator may name in %s",
+    async (field) => {
+      const h = harness(null, {
+        readRoles: () => ({
+          host: {
+            slots: ["default", "deep", "slow"].map((id) => ({
+              id,
+              candidates: [{ hostId: windowId, providerInstanceId: PROVIDER, modelId: "model-a" }],
+            })),
+            jobSlots: [],
+          } as never,
+        }),
+        candidateFacts: () => ({
+          label: "Model",
+          providerName: "Provider",
+          providerKind: "provider",
+          allowed: true,
+          toolsVerified: true,
+          readsImages: true,
+        }),
+      });
+      const answer = await start(h, {
+        task: "feature",
+        size: "hard",
+        [field]: `${AWAY_WORKER}@${AWAY}`,
+      });
+      expect(JSON.stringify(answer.result)).not.toContain("names no worker");
+      // One another coordinator started stays refused.
+      h.threads.set(AWAY_WORKER, {
+        ...h.threads.get(AWAY_WORKER),
+        coordinatorThreadId: HOME_WORKER,
+      } as never);
+      const foreign = await start(h, { task: "feature", size: "hard", [field]: AWAY_WORKER });
+      expect(JSON.stringify(foreign.result)).toContain("names no worker");
+    },
+  );
+});
+
 describe("a replacement model for a worker in another Project", () => {
   const MODEL = (modelId: string) => ({ hostId: windowId, providerInstanceId: PROVIDER, modelId });
   const offered = async () => {

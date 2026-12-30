@@ -3003,6 +3003,30 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("refuses a turn on a model a coordinator's other Project refuses, before admission", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const admit = vi.fn();
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const fixture = runtimeFixture({
+      provider: providerDriver(providerConnection(queue)),
+      approvalValidator: false,
+      spendCeiling: { admit, settle: vi.fn() },
+      assignmentModelRefusal: () => message,
+    });
+    await expect(
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
+    expect(admit).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
   it("refuses a turn while the thread's session is being compacted, and starts nothing", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -18916,6 +18940,7 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
   isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  assignmentModelRefusal?: (thread: ThreadWithCheckout) => string | undefined;
   readProjectExtraFolders?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
@@ -19509,6 +19534,9 @@ function runtimeFixture(options: {
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.assignmentModelRefusal === undefined
+      ? {}
+      : { assignmentModelRefusal: options.assignmentModelRefusal }),
     ...(options.compactionRunning === undefined
       ? {}
       : { compactionRunning: options.compactionRunning }),

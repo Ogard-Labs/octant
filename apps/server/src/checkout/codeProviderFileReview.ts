@@ -104,6 +104,7 @@ export function createCodeProviderFileReview(options: {
     | "resolveCheckoutRoot"
     | "resolveProviderDriver"
     | "isProviderModelAllowed"
+    | "assignmentModelRefusal"
     | "acpPathPort"
     | "resolveProviderNativeSetup"
     | "resolveStrict"
@@ -168,7 +169,8 @@ export function createCodeProviderFileReview(options: {
       !signal?.aborted &&
       access(windowId, thread.projectId) &&
       JSON.stringify(host.persistence.readThreadWithCheckout(thread.id)) === threadIdentity &&
-      host.isProviderModelAllowed?.(thread) !== false;
+      host.isProviderModelAllowed?.(thread) !== false &&
+      host.assignmentModelRefusal?.(thread) === undefined;
     if (!current() || String(thread.checkoutId) !== String(request.checkoutId))
       return refused("stale");
     const driver = await wait(host.resolveProviderDriver(thread)).catch(() => undefined);

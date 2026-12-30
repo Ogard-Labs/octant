@@ -500,9 +500,15 @@ describe("sibling thread policy", () => {
 
     it("lets a coordinator work with its own worker in another Project on the scope alone", () => {
       const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
-      expect(siblingThreadAccessible(caller, worker, "text")).toBe(true);
-      expect(siblingThreadActionable(caller, worker)).toBe(true);
-      expect(siblingThreadAccessible(caller, { ...worker, closed: true }, "text")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, worker, "text")).toBe(true);
+      expect(siblingThreadActionable(widerCaller, worker)).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, { ...worker, closed: true }, "text")).toBe(false);
+    });
+
+    it("gives a turn without the wider view nothing from the scope", () => {
+      const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
+      expect(siblingThreadAccessible(caller, worker, "text")).toBe(false);
+      expect(siblingThreadActionable(caller, worker)).toBe(false);
     });
 
     it("shuts a closed pair in two Projects, whatever the window and the switch allow", () => {

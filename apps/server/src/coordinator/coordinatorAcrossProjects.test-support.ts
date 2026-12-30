@@ -2,6 +2,7 @@ import {
   decodeThreadWithCheckout,
   decodeWindowId,
   type CheckoutSettings,
+  type CheckoutPlannerThreadCreation,
   type CheckoutThreadCommand,
   type CoordinatorChange,
   type Project,
@@ -31,6 +32,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
 import { createCoordinatorStagedStartJournal } from "./coordinatorStagedJournal";
+import { createPlannerThreadCreation } from "../wiring/plannerThreadCreation";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { CoordinatorTurn } from "./workerOutcome";
 
@@ -119,7 +121,7 @@ export interface AcrossProjectsHarness {
   }>;
   readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
   /** Runs while a worker's worktree is made, before its thread is recorded. */
-  whileCreating: (() => void) | undefined;
+  whileCreating: (() => unknown) | undefined;
   settings: CheckoutSettings | undefined;
   clock: number;
   readonly close: () => void;
@@ -195,7 +197,7 @@ export function acrossProjects(
         } as never;
       }
       if (command.kind === THREAD_COMMAND.checkout.createManaged) {
-        self.whileCreating?.();
+        await self.whileCreating?.();
         const refusal = context.creationRefusal?.();
         if (refusal !== undefined) throw new Error(refusal);
         threads.set(
@@ -251,6 +253,8 @@ export function acrossProjects(
 export function acrossProjectsWithPlanner(
   scope: unknown = AWAY_SCOPE,
   extra: Partial<CoordinatorServicePorts> = {},
+  /** Given, an approval creates its worker through the host's own wrapper and thread service. */
+  managedThreadCreation?: unknown,
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-across-planner-"));
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -290,6 +294,12 @@ export function acrossProjectsWithPlanner(
   });
   /** Projects the person's window shows. */
   const shown = new Set([HOME, AWAY, ELSEWHERE]);
+  const canAccessProject = (window: WindowId, projectId: string) =>
+    window === ROUTINE_HOST_SCOPE_ID || shown.has(String(projectId));
+  const creationProject = (creation: CheckoutPlannerThreadCreation) =>
+    creation.kind === THREAD_COMMAND.checkout.createManaged
+      ? creation.projectId
+      : creation.thread.projectId;
   const build = () => {
     service = new CoordinatorService({ ...base.ports, stagedStarts: staged() });
     planner = new CodePlannerService({
@@ -302,10 +312,24 @@ export function acrossProjectsWithPlanner(
       } as unknown as PersistenceService,
       uuid: randomUUID,
       clock: () => NOW,
-      canAccessProject: (_window, projectId) => shown.has(String(projectId)),
+      canAccessProject,
       isMarkedWithOutsideContent: () => false,
-      createThread: async (callerWindow, creation, _signal, context) => {
+      proposalInScope: (proposal) => service.proposalInScope(proposal),
+      hostWindowId: ROUTINE_HOST_SCOPE_ID,
+      startApprovedWorker: (proposal, workerId) => service.startApprovedWorker(proposal, workerId),
+      createThread: async (callerWindow, creation, signal, context) => {
+        if (managedThreadCreation !== undefined) {
+          return createPlannerThreadCreation(() => threadService)(
+            callerWindow,
+            creation,
+            signal,
+            context,
+          );
+        }
         try {
+          if (!canAccessProject(callerWindow, creationProject(creation))) {
+            throw new Error("Managed thread creation is unauthorized.");
+          }
           await base.ports.executeCode(
             callerWindow,
             creation as CheckoutThreadCommand,
@@ -365,11 +389,13 @@ export function acrossProjectsWithPlanner(
       readProject: (id: string) => base.projects.get(String(id)),
       readThreadWithCheckout: (id: string) => base.threads.get(String(id)),
       readThreadsWithCheckout: () => [...base.threads.values()],
+      readCheckoutSettings: () => undefined,
+      readRoutesForThreadId: () => [],
     },
-    access: {
-      canBrowseProject: () => true,
-      canAccessProject: (_window: WindowId, id: string) => shown.has(String(id)),
-    },
+    access: { canBrowseProject: () => true, canAccessProject },
+    ...(managedThreadCreation === undefined
+      ? {}
+      : { managedThreadCreation, workingDirectories: {} }),
     coordinatorChangePlan: (
       _window: WindowId,
       coordinator: ThreadWithCheckout,
@@ -407,6 +433,8 @@ export function acrossProjectsWithPlanner(
   };
   return {
     base,
+    /** Every start this coordinator ever queued, as the journal has it now. */
+    queued: () => staged().historyFor?.(COORDINATOR) ?? [],
     person,
     preview,
     reload,

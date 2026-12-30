@@ -414,7 +414,271 @@ describe("taking a Project out of the scope", () => {
   });
 });
 
+describe("work whose worker is being made as the person changes something", () => {
+  const stopNow = async (h: Host) => stop(h, (await h.preview({ kind: "stop" })).digest);
+  /** Runs once, while the first worker's worktree is made. */
+  const during = (h: Host, act: () => Promise<unknown>) => {
+    h.base.whileCreating = () => {
+      h.base.whileCreating = undefined;
+      return act();
+    };
+  };
+  const settled = (h: Host, id: string) =>
+    h.queued().find(({ stagedStartId }) => stagedStartId === id);
+  const ready = (h: Host) => change(h, HOME_WORKER, { completedAt: NOW });
+  const isQueued = async (h: Host, id: string) => {
+    expect((await decide(h, "queue-planner-work-proposal", id)).status).toBe("queued");
+    const proposal = held(h, id);
+    if (proposal?.status !== "queued") throw new Error("The proposal is not queued.");
+    return String(proposal.stagedStartId);
+  };
+
+  it("starts nothing the person cancelled, though the sweep already had it in hand", async () => {
+    const h = host();
+    const behind = { projectId: HOME, after: [HOME_WORKER] };
+    const first = (await start(h, false, "First", behind)).stagedStartId;
+    const second = (await start(h, false, "Second", behind)).stagedStartId;
+    ready(h);
+    const before = h.base.threads.size;
+    during(h, async () => {
+      await stopNow(h);
+      await make(h);
+    });
+    await h.coordinator().sweep();
+    await h.coordinator().sweep();
+    expect(h.base.threads.size).toBe(before);
+    expect(creations(h)).toEqual([HOME]);
+    for (const id of [first, second]) {
+      expect(settled(h, id)).toMatchObject({
+        status: "cancelled",
+        reason: expect.stringContaining("You stopped the coordinator"),
+      });
+    }
+  });
+
+  it("keeps the recorded reason of a start a removal cancelled", async () => {
+    const h = host();
+    const first = { projectId: HOME, after: [HOME_WORKER] };
+    await start(h, false, "First", first);
+    const away = (await start(h, false, "Second", { ...first, projectId: AWAY })).stagedStartId;
+    ready(h);
+    during(h, () => h.saveScope([]));
+    await h.coordinator().sweep();
+    expect(settled(h, away)).toMatchObject({
+      status: "cancelled",
+      reason: expect.stringContaining("You removed this place"),
+    });
+  });
+
+  it("waits for the new approval of work it follows, by the queued start's id too", async () => {
+    const h = host();
+    const away = (await start(h, true, "Away", { projectId: AWAY, after: [HOME_WORKER] }))
+      .proposalId;
+    const queueId = await isQueued(h, away);
+    const next = (await start(h, true, "Next", { after: [queueId] })).proposalId;
+    await isQueued(h, next);
+    await h.saveScope([]);
+    ready(h);
+    await h.coordinator().sweep();
+    expect(held(h, away)?.held).toBeDefined();
+    expect(held(h, next)?.status).toBe("queued");
+    expect(settled(h, (held(h, next) as { stagedStartId: string }).stagedStartId)?.status).toBe(
+      "queued",
+    );
+    await h.saveScope([AWAY]);
+    await decide(h, "resume-planner-work-proposal", away);
+    await isQueued(h, away);
+    await h.coordinator().sweep();
+    expect(creations(h)).toEqual([AWAY]);
+    await h.coordinator().sweep();
+    expect(creations(h)).toEqual([AWAY]);
+    change(h, away, { completedAt: NOW });
+    await h.coordinator().sweep();
+    expect(creations(h)).toEqual([AWAY, HOME]);
+    expect(held(h, next)?.status).toBe("confirmed");
+  });
+
+  it.each([
+    ["while its worker is made", true],
+    ["before its worker is made", false],
+  ])("hands approved work back when the coordinator is marked Done %s", async (_name, making) => {
+    const h = host();
+    const id = (await start(h, true, "Away", { projectId: AWAY, after: [HOME_WORKER] })).proposalId;
+    await isQueued(h, id);
+    ready(h);
+    const done = async () => change(h, COORDINATOR, { completedAt: NOW, markedDoneAt: NOW });
+    if (making) during(h, done);
+    else await done();
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(held(h, id)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("Done") },
+    });
+    change(h, COORDINATOR, { completedAt: undefined, markedDoneAt: undefined });
+    await decide(h, "resume-planner-work-proposal", id);
+    await isQueued(h, id);
+    await h.coordinator().sweep();
+    expect(h.base.threads.get(id)?.projectId).toBe(AWAY);
+  });
+
+  it.each([
+    ["the removal", { kind: "scope", places: places([]) }, "removed this place"],
+    ["Stop", { kind: "stop" }, "stopped the coordinator"],
+  ])("lists an approved start under way in the preview of %s", async (_name, asked, reason) => {
+    const h = host();
+    const id = (await start(h, true, "Away", { projectId: AWAY, after: [HOME_WORKER] })).proposalId;
+    await isQueued(h, id);
+    ready(h);
+    const save = (digest?: string) =>
+      asked.kind === "stop" ? stop(h, digest) : saveAs(h, [], digest);
+    during(h, async () => {
+      const { digest, effects } = await h.preview(asked);
+      expect(effects).toContainEqual({
+        kind: "approval-held",
+        projectId: AWAY,
+        subjectId: id,
+        title: "Away",
+      });
+      await expect(save()).rejects.toMatchObject({ failure: { category: "stale" } });
+      await save(digest);
+    });
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(held(h, id)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining(reason) },
+    });
+  });
+
+  it("lists a start the coordinator is making on its own, and that start makes no worker", async () => {
+    const h = host();
+    const before = h.base.threads.size;
+    let effects: ReadonlyArray<{ readonly kind: string; readonly title?: string }> = [];
+    during(h, async () => {
+      const shown = await h.preview({ kind: "scope", places: places([]) });
+      effects = shown.effects as typeof effects;
+      await saveAs(h, [], shown.digest);
+    });
+    h.base.settings = { coordinatorStarting: "start-without-asking" } as CheckoutSettings;
+    const answer = await h.coordinator().start({
+      callerThreadId: COORDINATOR,
+      windowId,
+      fields: { operation: "start", title: "New", prompt: "New.", projectId: AWAY },
+      profileAllowsStart: true,
+    });
+    expect(effects.map(({ kind, title }) => [kind, title])).toEqual([
+      ["worker-goes-on", "Thread"],
+      ["start-cancelled", "New"],
+    ]);
+    expect(answer.isError).toBe(true);
+    expect(h.base.threads.size).toBe(before);
+    await h.coordinator().sweep();
+    expect(h.base.threads.size).toBe(before);
+  });
+
+  it("holds approved work at home when Stop overtakes it, also once it coordinates again", async () => {
+    const h = host();
+    const id = (await start(h, true, "Home", { projectId: HOME, after: [HOME_WORKER] })).proposalId;
+    await isQueued(h, id);
+    ready(h);
+    during(h, async () => {
+      await stopNow(h);
+      await make(h);
+    });
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(held(h, id)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("stopped the coordinator") },
+    });
+  });
+
+  it("starts nothing for a folder taken out and added back while its worker is made", async () => {
+    const root = "/repos/2/docs";
+    const project = codeProject(AWAY, { extraFolders: [{ canonicalRoot: root, addedAt: NOW }] });
+    const folderId = String(approvedWorkingFolderId(project as never, root));
+    const folders = [{ projectId: AWAY, folderId }];
+    const h = host();
+    h.base.projects.set(AWAY, project);
+    await h.saveScope([AWAY], folders);
+    const fields = { projectId: AWAY, workingFolderId: folderId, after: [HOME_WORKER] };
+    const id = (await start(h, true, "Docs", fields)).proposalId;
+    await isQueued(h, id);
+    ready(h);
+    h.base.whileCreating = () => {
+      h.base.whileCreating = undefined;
+      // The scope alone is written, as a second host process would have left it.
+      const { coordinatorScope } = h.base.threads.get(COORDINATOR) ?? {};
+      change(h, COORDINATOR, {
+        coordinatorScope: {
+          ...coordinatorScope,
+          folders: [{ ...folders[0], entryId: "90000000-0000-4000-8000-0000000000ff" }],
+        },
+      });
+    };
+    await h.coordinator().sweep();
+    await h.coordinator().sweep();
+    expect(h.base.threads.has(id)).toBe(false);
+    expect(held(h, id)).toMatchObject({ status: "pending", held: {} });
+  });
+
+  it("gives a folder a new entry when it is added again, and keeps it while it stays", async () => {
+    const root = "/repos/2/docs";
+    const project = codeProject(AWAY, { extraFolders: [{ canonicalRoot: root, addedAt: NOW }] });
+    const folderId = String(approvedWorkingFolderId(project as never, root));
+    const folders = [{ projectId: AWAY, folderId }];
+    const h = host(null);
+    h.base.projects.set(AWAY, project);
+    const entryId = () => scopeOf(h)?.folders?.[0]?.entryId;
+    await h.saveScope([AWAY], folders);
+    const first = entryId();
+    expect(first).toBeDefined();
+    await h.saveScope([AWAY, ELSEWHERE], folders);
+    expect(entryId()).toBe(first);
+    await h.saveScope([AWAY]);
+    await h.saveScope([AWAY], folders);
+    expect(entryId()).toBeDefined();
+    expect(entryId()).not.toBe(first);
+  });
+
+  it("records the worker an unasked start already made, though its place left the scope", async () => {
+    const h = host();
+    const id = (await start(h, false, "Away", { projectId: AWAY, after: [HOME_WORKER] }))
+      .stagedStartId;
+    // The host stopped after it made the worker and before it settled the start.
+    h.base.threads.set(id, {
+      ...h.base.threads.get(AWAY_WORKER),
+      id,
+      title: "Away",
+    } as never);
+    const { effects } = await h.preview({ kind: "scope", places: places([]) });
+    expect(kinds(effects)).toEqual(["worker-goes-on", "worker-goes-on"]);
+    await h.saveScope([]);
+    h.restart();
+    await h.coordinator().sweep();
+    expect(settled(h, id)).toMatchObject({ workerThreadId: id });
+    expect(settled(h, id)?.status).not.toBe("cancelled");
+  });
+});
+
 describe("Stop coordinating with work in other Projects", () => {
+  it("holds approved work and cancels unasked work of a coordinator in one Project too", async () => {
+    const h = host(null);
+    const work = await busy(h, HOME);
+    const { digest, effects } = await h.preview({ kind: "stop" });
+    expect(kinds(effects)).toEqual(["approval-held", "start-cancelled", "worker-goes-on"]);
+    await stop(h, digest);
+    expect(held(h, work.approved)).toMatchObject({
+      status: "pending",
+      held: { reason: expect.stringContaining("You stopped the coordinator") },
+    });
+    expect(h.queued().find(({ stagedStartId }) => stagedStartId === work.own)).toMatchObject({
+      status: "cancelled",
+      reason: expect.stringContaining("You stopped the coordinator"),
+    });
+  });
+
   it("shows what ends, clears it together and leaves the workers running", async () => {
     const h = host();
     const work = await busy(h);
@@ -439,7 +703,8 @@ describe("Stop coordinating with work in other Projects", () => {
     }
     expect(held(h, work.approved)).toMatchObject({ status: "pending", held: {} });
     expect(h.base.threads.get(AWAY_WORKER)?.lifecycle).toBe("active");
-    expect(h.coordinator().coordinatorReach(COORDINATOR, AWAY_WORKER)).toBe("closed");
+    // No scope joins them any more, so the ordinary rule between Projects decides.
+    expect(h.coordinator().coordinatorReach(COORDINATOR, AWAY_WORKER)).toBeUndefined();
 
     // Making it a coordinator again brings nothing back.
     await make(h);

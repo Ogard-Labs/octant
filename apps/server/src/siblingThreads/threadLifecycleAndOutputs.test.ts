@@ -2166,6 +2166,38 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(executeCodeOperation).not.toHaveBeenCalled();
   });
 
+  it("refuses a model a coordinator's other Project refuses before it asks or changes anything", async () => {
+    const caller = makeThread();
+    const execute = vi.fn();
+    const askApproval = vi.fn(async () => "approved" as const);
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const lifecycle = createCheckoutThreadLifecyclePort({
+      uuid: () => "99000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: () => caller,
+      listThreads: () => [caller],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCheckoutThreadCommand: execute,
+      executeCodeOperation: async () => ({}) as never,
+      stagePrompt: async () => ({}) as never,
+      readTranscript: () => [],
+      askApproval,
+      assignmentModelRefusal: (_id, model) => (model.modelId === "model-b" ? message : undefined),
+    });
+    expect(
+      await lifecycle.configure({
+        windowId,
+        callerThreadId: String(caller.id),
+        strict: true,
+        reference: `${String(caller.id)}@${String(projectId)}`,
+        modelSelection: { modelId: "model-b" },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "model-not-allowed", message } });
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("derives a fresh branch on branchless worktree launches, rejects freshContext queue/steer, and resolves reasoning options in configure", async () => {
     const baseThread = makeThread();
     const caller = makeThread({

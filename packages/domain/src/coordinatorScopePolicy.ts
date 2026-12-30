@@ -43,7 +43,7 @@ export type CoordinatorDestinationClosedReason =
 export type CoordinatorDestinationDecision =
   | {
       readonly status: "ok";
-      /** The scope entry the work goes under; absent in the home Project. */
+      /** The entry the work goes under: the folder's, else the Project's. Home has none. */
       readonly entryId?: string;
     }
   | { readonly status: "out-of-scope" }
@@ -77,13 +77,13 @@ export function placesHold(
 export function coordinatorPlaces(scope: CoordinatorScope | undefined): CoordinatorPlaces {
   return {
     projectIds: (scope?.projects ?? []).map((entry) => entry.projectId),
-    folders: scope?.folders ?? [],
+    folders: (scope?.folders ?? []).map(({ projectId, folderId }) => ({ projectId, folderId })),
   };
 }
 
 /**
- * The record after a person saves their places. A Project that stays keeps its
- * entry. One that is added gets a new entry, also when it was removed before,
+ * The record after a person saves their places. A Project or folder that stays
+ * keeps its entry. One that is added gets a new entry, also when it was removed before,
  * so nothing queued under the old one counts as approved. A removed Project
  * stays on record while there is room: one with an open worker is kept before
  * one without, and then the newest.
@@ -106,6 +106,13 @@ export function nextCoordinatorScope(input: {
         addedAt: input.now,
       },
   );
+  const folders = places.folders.map(
+    (folder) =>
+      (current?.folders ?? []).find((entry) => entry.folderId === folder.folderId) ?? {
+        ...folder,
+        entryId: input.newEntryId(),
+      },
+  );
   const removed = [
     ...(current?.removed ?? []).filter((entry) => !wanted.has(String(entry.projectId))),
     ...before
@@ -117,12 +124,12 @@ export function nextCoordinatorScope(input: {
     const idle = removed.findIndex((entry) => !busy.has(String(entry.projectId)));
     removed.splice(Math.max(idle, 0), 1);
   }
-  if (projects.length === 0 && places.folders.length === 0 && removed.length === 0) {
+  if (projects.length === 0 && folders.length === 0 && removed.length === 0) {
     return undefined;
   }
   return {
     projects,
-    ...(places.folders.length === 0 ? {} : { folders: places.folders }),
+    ...(folders.length === 0 ? {} : { folders }),
     ...(removed.length === 0 ? {} : { removed }),
   };
 }
@@ -244,17 +251,19 @@ export function decideCoordinatorDestination(input: {
   if (refusal !== undefined) {
     return { status: "closed", reason: "provider-rule", projectId: refusal.projectId };
   }
+  const chosen =
+    input.folderId === undefined
+      ? undefined
+      : (input.place.coordinatorScope?.folders ?? []).find(
+          (folder) =>
+            String(folder.projectId) === projectId && String(folder.folderId) === input.folderId,
+        );
   if (input.folderId !== undefined) {
-    const chosen = (input.place.coordinatorScope?.folders ?? []).some(
-      (folder) =>
-        String(folder.projectId) === projectId && String(folder.folderId) === input.folderId,
-    );
-    if (!chosen) return { status: "out-of-scope" };
+    if (chosen === undefined) return { status: "out-of-scope" };
     if (!(input.destination?.approvedFolderIds ?? []).includes(input.folderId)) {
       return { status: "folder-gone" };
     }
   }
-  return away && entry !== undefined
-    ? { status: "ok", entryId: String(entry.entryId) }
-    : { status: "ok" };
+  const entryId = chosen?.entryId ?? (away ? entry?.entryId : undefined);
+  return { status: "ok", ...(entryId === undefined ? {} : { entryId: String(entryId) }) };
 }
