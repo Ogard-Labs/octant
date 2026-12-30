@@ -32,7 +32,9 @@ export const AutomationListResponse = Schema.Struct({
   /**
    * Counts over every Automation the caller may see on this host for the
    * queried mode and Project, not just this page, so the header stays true
-   * while the list pages. `succeeded` counts runs that completed.
+   * while the list pages. `succeeded` counts runs that completed, and
+   * `ended` the runs no longer going, which is what a share is of; a host that
+   * sends none counts every run.
    */
   totals: Schema.optional(
     Schema.Struct({
@@ -41,6 +43,7 @@ export const AutomationListResponse = Schema.Struct({
       windowDays: Schema.Literal(30),
       runs: NonNegativeInt,
       succeeded: NonNegativeInt,
+      ended: Schema.optional(NonNegativeInt),
     }),
   ),
 });

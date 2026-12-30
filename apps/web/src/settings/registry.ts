@@ -28,6 +28,13 @@ export interface SettingsNativeCapabilities {
   readonly cloudDocumentsAvailable?: boolean;
 }
 
+/**
+ * What a row needs before its page draws it, where that is not every window
+ * and every computer. Search says it beside the result, so a result never
+ * promises a row that is not there.
+ */
+export type SettingsRowNeed = "desktop-app" | "linked-password-manager";
+
 export type SettingsNativeCapabilityKey = keyof SettingsNativeCapabilities;
 
 export interface SettingsSettingEntry {
@@ -50,6 +57,8 @@ export interface SettingsSettingEntry {
    * to nothing. Links to it still open it.
    */
   readonly existingGroupOnly?: true;
+  /** Named beside the search result while this window may not draw the row. */
+  readonly needs?: SettingsRowNeed;
   /**
    * The Settings section a plugin contributes that this row belongs to, by the
    * id the plugin declares. The row is absent while that plugin is off.
@@ -88,6 +97,7 @@ export type SettingsSearchResult =
       readonly settingId: SettingsSettingId;
       readonly label: string;
       readonly scope: SettingsScope;
+      readonly needs?: SettingsRowNeed;
     };
 
 /**
@@ -441,6 +451,7 @@ export function searchSettings(
           settingId: setting.id,
           label: setting.label,
           scope: setting.scope,
+          ...(setting.needs === undefined ? {} : { needs: setting.needs }),
         },
         // Within a tier, rows on the page the query names come first.
         rank:

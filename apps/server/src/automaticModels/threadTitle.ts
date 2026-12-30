@@ -1,5 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { earlierPromptTitle, promptTitle } from "@octant/domain/thread-title-policy";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
 import {
@@ -330,10 +331,14 @@ export function createThreadTitleGenerator(input: {
 
 function isPromptTitle(title: string, prompt: string): boolean {
   const trimmed = prompt.trim();
-  const desktop = trimmed.length > 60 ? `${trimmed.slice(0, 57)}…` : trimmed;
   const line = trimmed.replace(/\s+/g, " ");
   const mobile = line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
-  return title === desktop || title === mobile || title === pairedTodoThreadTitle(trimmed);
+  return (
+    title === promptTitle(trimmed) ||
+    title === earlierPromptTitle(trimmed) ||
+    title === mobile ||
+    title === pairedTodoThreadTitle(trimmed)
+  );
 }
 
 function cleanTitle(text: string): string {

@@ -246,7 +246,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   Anthropic-compatible, Azure AI Foundry, Ollama) fail only with fixed
   Octant-authored sentences that carry no response body or credential, so a
   failed probe keeps that sentence on the observation and it survives a
-  reload. An answer that is not the expected protocol (an HTML page, a body
+  reload. A Claude Code check that does not finish says why in Octant's own
+  words (the runtime exited, could not be started, or could not reach Claude),
+  so an account that reads "Degraded" always comes with its reason. An answer that is not the expected protocol (an HTML page, a body
   that is not a model list) is `incompatible`, not `degraded`. Readiness
   otherwise follows the driver's failure category, so an unreachable
   endpoint is `unavailable`, and so is an OpenAI-compatible,

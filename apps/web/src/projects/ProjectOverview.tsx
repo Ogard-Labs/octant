@@ -33,7 +33,7 @@ import type {
   ProjectProviderPolicy,
 } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
-import { Ellipsis, SquarePen } from "../ui/icons";
+import { Archive, Devices, Ellipsis, FolderInput, Image, RotateCcw, SquarePen } from "../ui/icons";
 import {
   Children,
   lazy,
@@ -338,6 +338,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       ? []
       : [
           {
+            icon: <Image aria-hidden="true" size={16} />,
             label: "Change icon…",
             value: "icon-change",
             disabled: !canChooseIcon,
@@ -346,8 +347,16 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           ...(iconDetails?.custom === true
             ? [
                 iconDetails.foundAvailable
-                  ? { label: "Use found icon", value: "icon-reset" }
-                  : { label: "Remove custom icon", value: "icon-reset" },
+                  ? {
+                      icon: <RotateCcw aria-hidden="true" size={16} />,
+                      label: "Use found icon",
+                      value: "icon-reset",
+                    }
+                  : {
+                      icon: <RotateCcw aria-hidden="true" size={16} />,
+                      label: "Remove custom icon",
+                      value: "icon-reset",
+                    },
               ]
             : []),
         ];
@@ -363,10 +372,26 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
     ...iconItems,
     ...(canAddToAnotherComputer
-      ? [{ label: "Add to another computer…", value: "add-to-computer" }]
+      ? [
+          {
+            icon: <Devices aria-hidden="true" size={16} />,
+            label: "Add to another computer…",
+            value: "add-to-computer",
+          },
+        ]
       : []),
-    ...(canRelink && !unavailable ? [{ label: "Relink folder", value: "relink" }] : []),
+    ...(canRelink && !unavailable
+      ? [
+          {
+            icon: <FolderInput aria-hidden="true" size={16} />,
+            label: "Relink folder",
+            value: "relink",
+          },
+        ]
+      : []),
     {
+      icon: <Archive aria-hidden="true" size={16} />,
+      startsGroup: true,
       label: props.project.type === THREAD_ROUTE.text ? "Archive" : "Archive Project",
       value: "archive",
     },
@@ -556,7 +581,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 }}
                 trigger={pageMark}
                 triggerClassName="project-overview__color"
-                triggerLabel={`Project colour for ${props.project.name}`}
+                triggerLabel={`Project color for ${props.project.name}`}
                 value={projectColorMenuValue(props.project.color)}
               />
             )}
@@ -568,27 +593,34 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   void commitName();
                 }}
               >
-                <label className="sr-only" htmlFor={`project-name-${props.project.id}`}>
-                  Project name
-                </label>
+                {archived || connectionStale ? null : (
+                  <label className="sr-only" htmlFor={`project-name-${props.project.id}`}>
+                    Project name
+                  </label>
+                )}
                 {/* The name is the page title, edited in place: the heading carries
                   the page title role every destination uses (22px), and the
                   field inherits its type. */}
                 <h1 className="oct-page-title project-overview__title">
-                  <OctantInput
-                    className="project-overview__name"
-                    defaultValue={props.project.name}
-                    id={`project-name-${props.project.id}`}
-                    onBlur={() => void commitName()}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Escape") return;
-                      event.currentTarget.value = props.project.name;
-                      event.currentTarget.blur();
-                    }}
-                    readOnly={archived || connectionStale}
-                    ref={nameInput}
-                    unstyled
-                  />
+                  {/* A name that cannot be changed is text: as a field it took the
+                    focus the archive left behind and drew a frame around it. */}
+                  {archived || connectionStale ? (
+                    <span className="project-overview__name">{props.project.name}</span>
+                  ) : (
+                    <OctantInput
+                      className="project-overview__name"
+                      defaultValue={props.project.name}
+                      id={`project-name-${props.project.id}`}
+                      onBlur={() => void commitName()}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Escape") return;
+                        event.currentTarget.value = props.project.name;
+                        event.currentTarget.blur();
+                      }}
+                      ref={nameInput}
+                      unstyled
+                    />
+                  )}
                 </h1>
               </form>
             </div>
@@ -729,10 +761,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   </ProjectSettingRowSlotContext.Provider>
                 ) : props.project.type === THREAD_ROUTE.folder &&
                   props.workOverview !== undefined ? (
-                  <div className="project-overview__stack">
-                    {props.workOverview}
-                    {props.workPromotion}
-                  </div>
+                  <ProjectSettingRowSlotContext.Provider value={modeRows}>
+                    <ProjectDecisionsWaitingContext.Provider value={setWaiting}>
+                      <div className="project-overview__stack">
+                        {props.workOverview}
+                        {props.workPromotion}
+                      </div>
+                    </ProjectDecisionsWaitingContext.Provider>
+                  </ProjectSettingRowSlotContext.Provider>
                 ) : props.project.type === THREAD_ROUTE.folder ? (
                   props.workPromotion
                 ) : null}
@@ -869,10 +905,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             )}
             <OctantTabsPanel className="project-overview__rows-part" keepMounted value="settings">
               <ProjectOverviewGroup label="Agents and models">
-                {/* The Code overview draws Coordinator and workers here, first
+                {/* The mode's overview draws Coordinator and workers here, first
                   among the settings; it opens itself while a proposal waits. */}
-                {props.project.type === THREAD_ROUTE.checkout &&
-                props.codeOverview !== undefined ? (
+                {(props.project.type === THREAD_ROUTE.checkout &&
+                  props.codeOverview !== undefined) ||
+                (props.project.type === THREAD_ROUTE.folder && props.workOverview !== undefined) ? (
                   <div className="project-overview__mode-rows" ref={setModeRows} />
                 ) : null}
                 {props.project.type !== THREAD_ROUTE.text &&

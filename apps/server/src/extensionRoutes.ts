@@ -73,6 +73,7 @@ import type { LocalPluginFolderRegistry } from "./extensions/localPluginFolderRe
 import type { LocalPluginImportReceiptStore } from "./extensions/localPluginImportReceiptStore";
 import type { ExtensionToolApprovalAnswerer } from "./extensions/extensionToolApprovalService";
 import type { DiscoveredServerRefusal } from "./extensions/agentToolingDiscovery";
+import { withoutServerSummaries } from "./extensions/mcpServerConnections";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
 import { REMOTE_DEFAULT_RESPONSE_MAX_BYTES } from "./remoteRoutePolicy";
 
@@ -178,7 +179,11 @@ export function createExtensionRouteHandler(options: {
   readonly mcpServerConnections?: {
     list(): Promise<McpServerConnectionListing>;
     forThread?(request: ThreadMcpSignInRequest): Promise<McpServerConnectionListing>;
-    reconnect(extensionId: string, componentId: string): Promise<McpServerReconnectResult>;
+    reconnect(
+      extensionId: string,
+      componentId: string,
+      actor?: EventActor,
+    ): Promise<McpServerReconnectResult>;
   };
   /** Lists MCP servers other agent tools on this computer know, for the person to add. */
   readonly agentToolingDiscovery?: {
@@ -1048,13 +1053,20 @@ export function createExtensionRouteHandler(options: {
             origin,
           );
         }
+        if (connection.kind === "list") {
+          const listing = await options.mcpServerConnections.list();
+          return response(
+            principalKind === "local-window" ? listing : withoutServerSummaries(listing),
+            200,
+            origin,
+          );
+        }
         return response(
-          connection.kind === "list"
-            ? await options.mcpServerConnections.list()
-            : await options.mcpServerConnections.reconnect(
-                String(connection.extensionId),
-                String(connection.componentId),
-              ),
+          await options.mcpServerConnections.reconnect(
+            String(connection.extensionId),
+            String(connection.componentId),
+            actor,
+          ),
           200,
           origin,
         );

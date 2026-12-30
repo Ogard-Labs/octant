@@ -58,6 +58,7 @@ import type {
   BrowserDialogReport,
   BrowserEmulationReport,
   BrowserRecordingTruncation,
+  BrowserViewportSize,
 } from "@octant/contracts/browser-automation";
 import {
   DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
@@ -348,6 +349,8 @@ export interface PlaywrightContextPort {
 export interface PlaywrightBrowserPort {
   newContext(options?: {
     readonly ignoreHTTPSErrors?: true;
+    /** The size the person's page opens at; Chromium's usual size without it. */
+    readonly viewport?: BrowserViewportSize;
     /** The recording encoder's context: no network at all. */
     readonly offline?: true;
   }): Promise<PlaywrightContextPort>;
@@ -419,6 +422,8 @@ interface OwnedRuntimeContext {
   allowedOrigins: ReadonlyArray<string>;
   readonly acceptsLocalCertificate: boolean;
   readonly protectCredentials: boolean;
+  /** The size the page opened at, which a restoring resize returns it to. */
+  readonly openingViewport: BrowserViewportSize;
   readonly maxTabs: number;
   /** The tab in front, the one every action but a tab action acts on. */
   page: PlaywrightPagePort | undefined;
@@ -621,6 +626,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     contextId: BrowserContextId,
     policy: BrowserContextPolicy,
     signal: AbortSignal,
+    _owner?: unknown,
+    opening?: { readonly viewport?: BrowserViewportSize | undefined },
   ): Promise<"headless"> {
     throwIfAborted(signal);
     if (policy.profileMode !== "isolated") {
@@ -641,15 +648,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     // origin-exact: this context cannot reach any origin outside its allowlist,
     // so a neighbouring self-signed service on another port of the same loopback
     // host is never contacted and no trust root is installed anywhere.
+    const contextOptions = {
+      ...(policy.acceptsLocalCertificate === true ? { ignoreHTTPSErrors: true as const } : {}),
+      ...(opening?.viewport === undefined ? {} : { viewport: { ...opening.viewport } }),
+    };
     const context =
-      policy.acceptsLocalCertificate === true
-        ? await browser.newContext({ ignoreHTTPSErrors: true })
-        : await browser.newContext();
+      Object.keys(contextOptions).length === 0
+        ? await browser.newContext()
+        : await browser.newContext(contextOptions);
     const owned: OwnedRuntimeContext = {
       context,
       allowedOrigins: policy.allowedOrigins,
       acceptsLocalCertificate: policy.acceptsLocalCertificate === true,
       protectCredentials: policy.credentialFieldProtection,
+      openingViewport: opening?.viewport ?? DEFAULT_VIEWPORT,
       maxTabs: policy.maxConcurrentTabs,
       page: undefined,
       tabs: [],
@@ -1921,7 +1933,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       case "resize":
         // A size change ends the recording before the page takes the new
         // size, under the page it shows now.
-        await this.#emulate(page, request, () => this.#cutRecording(owned, "viewport-changed"));
+        await this.#emulate(page, request, owned?.openingViewport ?? DEFAULT_VIEWPORT, () =>
+          this.#cutRecording(owned, "viewport-changed"),
+        );
         break;
       case "hover": {
         const target = await at(request.target, "Hover actions require an element.");
@@ -2529,6 +2543,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   async #emulate(
     page: PlaywrightPagePort,
     request: BrowserRuntimeAction,
+    openingViewport: BrowserViewportSize,
     beforeSizeChange: () => Promise<void>,
   ): Promise<void> {
     const restoring = emulationRestore(request);
@@ -2545,7 +2560,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return opened;
     };
     const sizing = request.viewport !== undefined || restoring;
-    const size = request.viewport ?? DEFAULT_VIEWPORT;
+    const size = request.viewport ?? openingViewport;
     const scale = request.deviceScaleFactor ?? 1;
     const mobile = request.mobile ?? false;
     const touch = restoring ? false : request.touch;

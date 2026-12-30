@@ -76,7 +76,7 @@ function ChildResultCard(
   const label =
     block.kind === "raw"
       ? "an agent result"
-      : `the ${subagentRoleWord(block.role).toLowerCase()} agent (generation ${block.generation})`;
+      : `the ${subagentRoleWord(block.role).toLowerCase()} agent (attempt ${block.generation})`;
   const title = childResultTitle(block);
   const target =
     scope?.target?.row === props.rowKey && scope?.target?.block === props.blockKey
@@ -144,13 +144,14 @@ function ChildResultCard(
         ) : (
           resultText(block.text, true)
         )
-      ) : (
+      ) : block.text === undefined && lifecycle === "cancelled" ? null : (
         <p className="child-result__note">{block.text ?? "No reason was recorded."}</p>
       )}
       {block.truncated ? <p className="child-result__note">The reply was cut short.</p> : null}
       <ResultDisclosure label="Details">
         <p>
-          Run: <code>{block.runId}</code> · Generation {block.generation}
+          Run: <code>{block.runId}</code>
+          {Number(block.generation) > 1 ? ` · Attempt ${block.generation}` : null}
         </p>
         <p>
           Provider ID: <code>{block.providerInstanceId}</code> · Model: <code>{block.modelId}</code>

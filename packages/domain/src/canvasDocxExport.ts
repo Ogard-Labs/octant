@@ -764,14 +764,34 @@ export function buildCanvasDocx(
   return buildSupportBundleZip(wordParts(definition, look).files, modifiedAt);
 }
 
+/** One paragraph or table the Word file holds, as a person reads it there. */
+export type CanvasDocxPreviewPart =
+  | {
+      readonly kind: "paragraph";
+      /** The paragraph style the file names, such as `Heading1`, if it names one. */
+      readonly style?: string;
+      readonly text: string;
+    }
+  | { readonly kind: "table"; readonly rows: ReadonlyArray<ReadonlyArray<string>> };
+
 /** Read the writer's runs in order, including link destinations and note numbers.
  * Only field results are visible. Never render markup or follow a link. */
-function wordText(xml: string, links: ReadonlyArray<DocxLinkRef> = []): string {
+function wordReading(
+  xml: string,
+  links: ReadonlyArray<DocxLinkRef> = [],
+): ReadonlyArray<CanvasDocxPreviewPart> {
   const targets = new Map(links.map(({ id, href }) => [id, href]));
+  const parts: CanvasDocxPreviewPart[] = [];
   let from = 0;
   let target: string | undefined;
-  let inRow = false;
-  const text: string[] = [];
+  let style: string | undefined;
+  let rows: string[][] | undefined;
+  let text: string[] = [];
+  const takeText = () => {
+    const taken = text.join("");
+    text = [];
+    return taken;
+  };
   for (const tag of ooxmlTags(xml)) {
     const attribute = (name: string) => ooxmlAttribute(xml.slice(tag.start, tag.end), name);
     if (tag.name === "w:t") {
@@ -786,25 +806,35 @@ function wordText(xml: string, links: ReadonlyArray<DocxLinkRef> = []): string {
     ) {
       const id = attribute("w:id");
       if (id !== undefined && Number(id) > 0) text.push(`[${id}]`);
-    } else if (tag.name === "w:tr") {
-      inRow = tag.kind === "open";
-      if (!inRow) text.push("\n");
-    } else if (tag.name === "w:tc" && tag.kind === "open") {
-      if (text.length > 0 && text.at(-1) !== "\n") text.push(" | ");
+    } else if (tag.name === "w:tbl") {
+      if (tag.kind === "open") rows = [];
+      else if (rows !== undefined) {
+        parts.push({ kind: "table", rows });
+        rows = undefined;
+      }
+    } else if (tag.name === "w:tr" && tag.kind === "open") {
+      rows?.push([]);
+    } else if (tag.name === "w:tc" && tag.kind === "close") {
+      rows?.at(-1)?.push(takeText());
+    } else if (tag.name === "w:pStyle") {
+      style = attribute("w:val");
     } else if (tag.name === "w:tab" && attribute("w:val") === undefined) {
       text.push(" ");
-    } else if (
-      tag.name === "w:p" &&
-      tag.kind === "close" &&
-      !inRow &&
-      text.length > 0 &&
-      text.at(-1) !== "\n"
-    ) {
-      text.push("\n");
+    } else if (tag.name === "w:p" && tag.kind === "close" && rows === undefined) {
+      const line = takeText();
+      if (line.length > 0) {
+        parts.push({ kind: "paragraph", ...(style === undefined ? {} : { style }), text: line });
+      }
+      style = undefined;
     }
   }
-  return text.join("").trimEnd();
+  return parts;
 }
+
+const partText = (part: CanvasDocxPreviewPart): string =>
+  part.kind === "paragraph" ? part.text : part.rows.map((row) => row.join(" | ")).join("\n");
+
+const wordText = (xml: string): string => wordReading(xml).map(partText).join("\n");
 
 export type CanvasDocxPreview =
   | { readonly kind: "too-large" }
@@ -812,6 +842,9 @@ export type CanvasDocxPreview =
       readonly kind: "ready";
       readonly fileName: string;
       readonly byteLength: number;
+      /** Everything the file reads as, from its header to its footer. */
+      readonly parts: ReadonlyArray<CanvasDocxPreviewPart>;
+      /** The same reading as plain lines. */
       readonly text: string;
       readonly captionOnly: ReadonlyArray<CanvasBlock["kind"]>;
       readonly omitted: ReadonlyArray<CanvasBlock["kind"]>;
@@ -828,18 +861,22 @@ export function canvasDocxPreview(definition: CanvasDefinition): CanvasDocxPrevi
   if (byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
   const header = wordText(parts.pageParts[0]?.contents ?? "");
   const footer = wordText(parts.pageParts[1]?.contents ?? "");
+  const reading: ReadonlyArray<CanvasDocxPreviewPart> = [
+    ...(header === ""
+      ? []
+      : [{ kind: "paragraph", style: "Header", text: `Header · ${header}` } as const]),
+    ...wordReading(parts.documentXml, parts.links),
+    ...(parts.notes === undefined ? [] : wordReading(parts.notes, parts.noteLinks)),
+    ...(footer === ""
+      ? []
+      : [{ kind: "paragraph", style: "Footer", text: `Footer · ${footer}` } as const]),
+  ];
   return {
     kind: "ready",
     fileName: canvasDocxFileName(definition.title),
     byteLength,
-    text: [
-      header && `Header · ${header}`,
-      wordText(parts.documentXml, parts.links),
-      parts.notes && wordText(parts.notes, parts.noteLinks),
-      footer && `Footer · ${footer}`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    parts: reading,
+    text: reading.map(partText).join("\n").trimEnd(),
     captionOnly: parts.captionOnly,
     omitted: parts.omitted,
     discarded: parts.discarded,

@@ -68,6 +68,10 @@ Treat the states independently:
    the secret file variable `GOOGLE_SERVICES_JSON`. The `android-internal` and
    `production` Android builders require a matching client. A local configuration
    check cannot read that secret. Rebuild after changing the file.
+   Inspect the merged release manifest with `apkanalyzer manifest print`. Both
+   `firebase_messaging_auto_init_enabled` and `firebase_analytics_collection_enabled`
+   must be false. On a fresh install, check for automatic FCM registration
+   before granting permission, without recording identifiers or message content.
 2. **Register.** Enable **Settings › Notifications › Phone notifications** on the sending
    host or grant Push to a configured hub. The host or hub needs the publisher's
    permission to send for this build. For Android, enable the Firebase Cloud
@@ -82,6 +86,10 @@ Treat the states independently:
 4. **Device receipt.** Confirm the alert appears on the backgrounded phone and
    opens the intended computer. Record the build, OS, time and observed result
    separately from provider acceptance. Omit tokens and credentials.
+5. **Withdraw permission.** Block notifications in Android settings and return
+   to Octant with Live status saved as on. Check that the computer drops the
+   live registration. Changing title visibility must not register a cached
+   token. Restore permission and verify the saved choice still applies.
 
 ## What the Android build adds
 

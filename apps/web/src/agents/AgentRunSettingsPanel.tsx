@@ -157,7 +157,10 @@ export function AgentRunSettingsPanel(props: {
 
   return (
     <section aria-label="Agents" className="agent-run-settings-panel">
-      <SettingsSection title="Agents">
+      <SettingsSection
+        description="A thread starts an agent to do part of its work and report back."
+        title="Agents"
+      >
         <div className="setgroup">
           <SettingRow
             description={DESCRIPTION[on ? "automatic" : "off"]}
@@ -175,7 +178,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             description="How many agents one thread may have working at the same time."
-            more="An agent waiting for room or for another agent does not count. One waiting for your answer does."
+            more="An agent waiting for room or for another agent does not count. One waiting for your answer does. Agents at once under Limits caps this too."
             label="At once in one thread"
             scope="app"
             settingId="subagent-concurrency-per-thread"
@@ -191,6 +194,7 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
+            description="Agents at once under Limits counts too, and the lower number applies."
             label="At once across Octant"
             scope="app"
             settingId="subagent-concurrency-on-host"
@@ -206,12 +210,12 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            label="Working minutes per attempt"
+            label="Working time per attempt"
             atDefault={
               (settings?.workingTimeLimitMinutes ?? DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES) ===
               DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES
             }
-            defaultValue={String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)}
+            defaultValue={`${String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)} min`}
             description="Stops an agent after this long on one try, unless the row below lifts it."
             more="Time spent waiting for you does not count. A change applies from the next try."
             scope="app"
@@ -219,7 +223,8 @@ export function AgentRunSettingsPanel(props: {
           >
             <OctantNumberStepper
               field
-              label="Working minutes per attempt"
+              label="Working time per attempt, in minutes"
+              suffix="min"
               min={1}
               max={MAX_AGENT_RUN_WORKING_TIME_MINUTES}
               saved={!saving}
@@ -250,13 +255,13 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            label="Minutes to wait for a full provider"
+            label="Wait for a full provider"
             atDefault={
               (settings?.providerSlotWaitMinutes ??
                 DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES) ===
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
-            defaultValue={String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)}
+            defaultValue={`${String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)} min`}
             description="How long an agent waits for a provider that has no room for it."
             more="Then it stops, and you can try again."
             scope="app"
@@ -264,7 +269,8 @@ export function AgentRunSettingsPanel(props: {
           >
             <OctantNumberStepper
               field
-              label="Minutes to wait for a full provider"
+              label="Wait for a full provider, in minutes"
+              suffix="min"
               min={1}
               max={MAX_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES}
               saved={!saving}
@@ -304,6 +310,8 @@ export function CoordinatorPlaybookSettings(props: {
   const playbooks = props.playbooks ?? hostPlaybooks;
   return playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />;
 }
+
+const PLAYBOOKS_NOTE = "A playbook is a list of steps a coordinator saves and can run again.";
 
 const PLAYBOOK_LIMIT_ROWS: Readonly<
   Record<
@@ -444,7 +452,7 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
     );
   }
   return (
-    <SettingsSection title="Coordinator playbooks">
+    <SettingsSection description={PLAYBOOKS_NOTE} title="Coordinator playbooks">
       <div className="setgroup">
         <PlaybookLimitRow
           limit="stepsPerPlaybook"

@@ -469,7 +469,7 @@ call and the Project's root, never tool results or outside content) and
 memory's (a thread's title and the person's own messages, secrets redacted as
 today) and the second opinion's (the decision's ask, why and options and at
 most 3,000 characters of the reply before it, secrets removed; never files,
-tool output or web pages; one request per decision). Each row's line names
+tool output or web pages; one request per decision). Each row's line says what a job does where its name does not, then names
 where the content goes ("What the Judge reviews goes to Team key."), or for
 the second opinion while it is off that nothing is sent, and what is sent
 waits behind the row's details mark, because the whole account ran four or five

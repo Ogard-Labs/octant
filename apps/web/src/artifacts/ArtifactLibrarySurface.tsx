@@ -8,7 +8,11 @@ import type {
   MediaArtifactTagTarget,
 } from "@octant/contracts/canvas-tags";
 import { decodeUtcTimestamp } from "@octant/contracts";
-import { createCanvasClient, type CanvasClient } from "@octant/client-runtime/canvas-client";
+import {
+  CanvasClientFailure,
+  createCanvasClient,
+  type CanvasClient,
+} from "@octant/client-runtime/canvas-client";
 import type { ConnectSharedPageTarget } from "@octant/contracts/connect-shared-host";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -18,10 +22,13 @@ import {
 import { useConnectShares } from "../connect/useConnectShares";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
+import { askForExportOnOpen } from "../canvas/canvasExportOnOpen";
 import { useCanvasGenerator } from "../canvas/canvasGeneratorContext";
 import { withWorkspaceFrameTheme } from "../canvas/blocks/designDocument";
 import { useCanvasExportFolder } from "../canvas/useCanvasExportFolder";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { Surface } from "../surface/SurfaceHeader";
 import {
@@ -171,9 +178,17 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
       const offers = await exportClient.exportOffers(entry.canvasId);
       if (exportToken.current !== current) return;
       setExportOffers(offers);
-    } catch {
+    } catch (error) {
       if (exportToken.current !== current) return;
-      setExportMessage("Export is unavailable.");
+      // The page lists every Project's artifacts, and the host exports only
+      // what this window has open: the artifact is opened, and exports there.
+      if (error instanceof CanvasClientFailure && error.status === 403) {
+        setExportEntry(undefined);
+        askForExportOnOpen(String(entry.canvasId));
+        props.onOpen(entry);
+        return;
+      }
+      setExportMessage("Octant couldn’t read where this artifact can go.");
       setExportOffers(undefined);
     } finally {
       if (exportToken.current === current) setRefreshingExport(false);
@@ -427,7 +442,25 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 onPrepare={(request) => prepareExport(withWorkspaceFrameTheme(request))}
               />
             ) : exportMessage === undefined ? null : (
-              <p className="canvas-export__note">{exportMessage}</p>
+              <div className="canvas-export">
+                <OctantDialogHeader title="Export" titleId="canvas-export-title" />
+                <p className="canvas-export__note" id="canvas-export-description" role="status">
+                  {exportMessage}
+                </p>
+                <OctantDialogFooter>
+                  <OctantButton onClick={closeExport} type="button" variant="outline">
+                    Close
+                  </OctantButton>
+                  <OctantButton
+                    onClick={() => {
+                      if (exportEntry !== undefined) void openExport(exportEntry);
+                    }}
+                    type="button"
+                  >
+                    Try again
+                  </OctantButton>
+                </OctantDialogFooter>
+              </div>
             )}
           </OctantDialog>
         ) : null}

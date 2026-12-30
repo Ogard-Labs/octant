@@ -110,8 +110,8 @@ export class ExtensionActivationService {
       query.expectedCatalogEpoch !== undefined && query.expectedCatalogEpoch !== catalogEpoch;
     const packages = evaluated.map(({ packageState, environmentCompatible, components }) => ({
       // A package's publisher keys, an npm package's source, the
-      // mark for a server added in Settings and the notice of an update kept
-      // from its trusted source are lifecycle facts for Settings, not part of
+      // mark for a server added in Settings, the notice of an update kept
+      // from its trusted source and a server's failed start are lifecycle facts for Settings, not part of
       // what a scope may use. The effective schema refuses excess fields, so
       // leaving one in failed every effective-state query.
       ...withoutSettingsFacts(packageState),
@@ -179,7 +179,7 @@ function withoutSettingsFacts(
   packageState: ExtensionPackageState,
 ): Omit<
   ExtensionPackageState,
-  "publisher" | "npm" | "addedInSettings" | "localSetupId" | "updated"
+  "publisher" | "npm" | "addedInSettings" | "localSetupId" | "updated" | "failedStart"
 > {
   const {
     publisher: _publisher,
@@ -187,6 +187,7 @@ function withoutSettingsFacts(
     addedInSettings: _added,
     localSetupId: _local,
     updated: _updated,
+    failedStart: _failedStart,
     ...rest
   } = packageState;
   return rest;

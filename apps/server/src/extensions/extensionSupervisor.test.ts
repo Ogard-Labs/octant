@@ -415,4 +415,44 @@ describe("extension runtime supervisor", () => {
     await vi.waitFor(() => expect(processes).toHaveLength(2));
     await expect(runtime.receipts()).resolves.toMatchObject([{ state: "ready" }]);
   });
+
+  it("tells a program that did not start from a launch it refused, and lets only the first be tried again", async () => {
+    const processes: FakeProcess[] = [];
+    const port = processPort(processes);
+    const start = vi.mocked(port.start);
+    start.mockRejectedValueOnce(new Error("spawn ENOENT"));
+    const evidence: unknown[] = [];
+    let owned = true;
+    const runtime = supervisor(port, evidence, { authorizeLaunch: async () => owned });
+    const last = () => evidence.at(-1);
+
+    await expect(runtime.start(startInput())).rejects.toMatchObject({ category: "failed" });
+    expect(last()).toMatchObject({ state: "quarantined", reason: "process-start-failed" });
+    await expect(runtime.start(startInput())).rejects.toMatchObject({ category: "blocked" });
+    runtime.forgetFailedStarts(extensionId);
+    await expect(runtime.start(startInput())).resolves.toMatchObject({ state: "ready" });
+
+    const refused = startInput({ componentId: "other" });
+    owned = false;
+    await expect(runtime.start(refused)).rejects.toMatchObject({ category: "failed" });
+    expect(last()).toMatchObject({ state: "quarantined", reason: "startup-failed" });
+    owned = true;
+    runtime.forgetFailedStarts(extensionId);
+    await expect(runtime.start(refused)).rejects.toMatchObject({ category: "blocked" });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a start that ran out of time be tried again once nothing of it is left", async () => {
+    const processes: FakeProcess[] = [];
+    const port = processPort(processes);
+    const slow = new FakeProcess();
+    slow.ready = new Promise(() => undefined);
+    vi.mocked(port.start).mockResolvedValueOnce(slow);
+    const evidence: unknown[] = [];
+    const runtime = supervisor(port, evidence);
+    await expect(runtime.start(startInput())).rejects.toMatchObject({ category: "waiting" });
+    expect(evidence.at(-1)).toMatchObject({ state: "quarantined", reason: "startup-timeout" });
+    runtime.forgetFailedStarts(extensionId);
+    await expect(runtime.start(startInput())).resolves.toMatchObject({ state: "ready" });
+  });
 });

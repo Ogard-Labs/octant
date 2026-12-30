@@ -8,6 +8,7 @@ import {
   type ThreadRowActivity,
   threadRowStatusInput,
 } from "./navigationModel";
+import { projectThreadRowKey, resolveCoordinatorScope } from "../projects/projectThreadGrouping";
 import { isFinishedThread } from "./runningNow";
 
 export const ACTIVITY_VIEW_STORAGE_KEY = "octant.sidebar.activity-view.v1";
@@ -65,6 +66,8 @@ export interface SidebarActivityThread extends ThreadNavigationItem {
   readonly pinned?: boolean;
   readonly navigationId: string;
   readonly projectName: string;
+  /** Compact multi-Project scope for named coordinators spanning Projects. */
+  readonly coordinatorScopeLabel?: string;
   readonly threadId: string;
   readonly title: string;
   readonly updatedAt?: string;
@@ -90,9 +93,29 @@ export interface SidebarActivityView {
   readonly working: ReadonlyArray<SidebarActivityThread>;
 }
 
-/** A running thread the list moves by its state: a pin and a coordinator keep their place. */
+/** Named coordinators stay under Pinned while coordinating; permanent Project conversations appear by activity unless explicitly pinned. */
+export function isNamedCoordinator(
+  thread: Pick<ThreadNavigationItem, "coordinator" | "projectConversation">,
+): boolean {
+  return thread.coordinator === true && thread.projectConversation !== true;
+}
+
+/** Untouched permanent Project conversations never populate Activity or Groups. */
+export function isUnusedProjectConversation(
+  thread: Pick<
+    ThreadNavigationItem,
+    "projectConversation" | "projectConversationUsed" | "projectConversationShortcut"
+  >,
+): boolean {
+  return (
+    thread.projectConversation === true &&
+    (thread.projectConversationShortcut === true || thread.projectConversationUsed === false)
+  );
+}
+
+/** A running thread the list moves by its state: a manual pin and a named coordinator keep their place. */
 export function isListedWorking(thread: SidebarActivityThread): boolean {
-  return thread.activity === "working" && thread.pinned !== true && thread.coordinator !== true;
+  return thread.activity === "working" && thread.pinned !== true && !isNamedCoordinator(thread);
 }
 
 /**
@@ -286,11 +309,17 @@ export const EARLIER_GROUP_ID = "idle";
  */
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
+  readonly scratchProjectIds?: ReadonlySet<string>;
   readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
-  const rows = input.threads
+  const rows = dedupeActivityThreads(input.threads)
+    .filter(
+      (thread) =>
+        !isUnusedProjectConversation(thread) &&
+        !isInaccessibleProjectBoundWorker(thread, projectNames, input.scratchProjectIds),
+    )
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const working = rows.filter(isListedWorking);
@@ -329,18 +358,24 @@ export function buildSidebarFolderView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
+  readonly scratchProjectIds?: ReadonlySet<string>;
   readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
-  const rows = input.threads
+  const rows = dedupeActivityThreads(input.threads)
+    .filter(
+      (thread) =>
+        !isUnusedProjectConversation(thread) &&
+        !isInaccessibleProjectBoundWorker(thread, projectNames, input.scratchProjectIds),
+    )
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const groupIdFor = (thread: SidebarActivityThread): string => {
-    // A coordinator stays open for as long as its line of work lasts, so it
-    // keeps a fixed place with the pins rather than moving between headings
-    // as its turns start and end (docs/design/workspace.md#coordinators).
-    if (thread.pinned === true || thread.coordinator === true) return PINNED_GROUP_ID;
+    // A named coordinator stays under Pinned while it coordinates; a used
+    // permanent Project conversation appears by activity unless explicitly
+    // pinned (independently of the icon rail).
+    if (thread.pinned === true || isNamedCoordinator(thread)) return PINNED_GROUP_ID;
     if (thread.activity === "attention") return NEEDS_YOU_GROUP_ID;
     if (isListedWorking(thread)) return WORKING_GROUP_ID;
     return isFinishedThread(thread) ? FINISHED_GROUP_ID : EARLIER_GROUP_ID;
@@ -396,6 +431,34 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
   };
 }
 
+/**
+ * Project-bound workers targeting a Project absent from the authorized catalog
+ * fail closed so inaccessible titles or counts never fall back into No Project.
+ */
+function isInaccessibleProjectBoundWorker(
+  thread: Pick<ThreadNavigationItem, "coordinatorThreadId" | "projectId">,
+  authorizedProjectNames: ReadonlyMap<string, string>,
+  scratchProjectIds?: ReadonlySet<string>,
+): boolean {
+  if (thread.coordinatorThreadId === undefined || thread.projectId === undefined) return false;
+  if (scratchProjectIds?.has(thread.projectId) === true) return false;
+  return !authorizedProjectNames.has(thread.projectId);
+}
+
+function dedupeActivityThreads(
+  threads: ReadonlyArray<ThreadNavigationItem>,
+): ReadonlyArray<ThreadNavigationItem> {
+  const seen = new Set<string>();
+  const unique: ThreadNavigationItem[] = [];
+  for (const thread of threads) {
+    const key = projectThreadRowKey(thread);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(thread);
+  }
+  return unique;
+}
+
 function toActivityThread(
   thread: ThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
@@ -405,7 +468,9 @@ function toActivityThread(
     thread.projectId === undefined
       ? unfiledLabel
       : (projectNames.get(thread.projectId) ?? unfiledLabel);
+  const scope = resolveCoordinatorScope(thread, projectNames);
   const activity = threadRowActivity(thread);
+  const title = thread.projectConversation === true ? "Project conversation" : thread.title;
   return {
     ...thread,
     activity,
@@ -419,8 +484,9 @@ function toActivityThread(
     ...(thread.pinned === true ? { pinned: true } : {}),
     navigationId: thread.navigationId ?? thread.threadId,
     projectName,
+    ...(scope.compactLabel === undefined ? {} : { coordinatorScopeLabel: scope.compactLabel }),
     threadId: thread.threadId,
-    title: thread.title,
+    title,
     ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
   };
 }

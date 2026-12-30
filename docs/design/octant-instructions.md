@@ -16,7 +16,7 @@ Octant Harness's system prompt; Project instructions as a
 as an `orchestration-instructions` block for coordinator threads and a
 Project's designated planner; the route that changes them, the inspector
 labels, Export my data, and the Your instructions and Orchestration fields in
-Settings › General.
+Settings › Threads › Instructions.
 
 ## Why
 
@@ -34,9 +34,9 @@ so it cannot carry a rule the person wants followed.
 
 | Text                 | Written where                                 | Reaches                                                                                  | Limit       |
 | -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------- |
-| Your instructions    | Settings › General, under Your identity       | Every new turn in Chat, Work, and Code, on every provider, in every Project              | 8,000 chars |
+| Your instructions    | Settings › Threads › Instructions             | Every new turn in Chat, Work, and Code, on every provider, in every Project              | 8,000 chars |
 | Project instructions | The Project's settings, beside Project memory | Every turn in that Project's threads, after your instructions                            | 4,000 chars |
-| Orchestration        | Settings › General, under Your instructions   | Coordinator threads only (and a Project's designated planner), after the two texts above | 4,000 chars |
+| Orchestration        | Settings › Threads › Instructions             | Coordinator threads only (and a Project's designated planner), after the two texts above | 4,000 chars |
 
 Each text is plain text the person writes. Octant never generates, rewrites,
 or appends to it, and an empty text sends nothing.
@@ -169,7 +169,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 
 ## Settings
 
-Settings › General, under Your identity, gains **Your instructions** and
+Settings › Threads › Instructions holds **Your instructions** and
 **Orchestration**, each a multi-line text field with its character count and
 limit, a line saying what it is for and that a provider's own instruction files
 still apply, and Save. A Project's settings gain **Project instructions**
@@ -189,7 +189,7 @@ Each slice lands on its own:
 
 1. Contracts, the journal events, and the `person-instructions` block in context
    assembly for every mode and provider, with Octant Harness.
-2. Settings › General: Your instructions.
+2. Settings › Threads › Instructions: Your instructions.
 3. Project instructions: the Project field and its block.
 4. Orchestration: the field and its block for coordinator threads and a
    Project's designated planner.
@@ -266,6 +266,10 @@ with the correction, at most 2,000 characters of the message or finding, and
 the root brief's section headings. The call uses the Project's model and data
 rules, account readiness and spend limits, with tools disabled. A refused,
 unavailable or malformed answer leaves an editable rule in the thread.
+
+What the person typed in **Teach the repo** is kept for that message while the window is
+open when Escape or an outside press closes the dialog; **Cancel** and a proposal that was
+made forget it.
 
 The proposal appears in the thread and in Needs you. It targets the bound Work
 folder or Code checkout, including its branch when applicable. It chooses

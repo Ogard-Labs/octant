@@ -55,10 +55,10 @@ describe("CodeReviewPane", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Finding summary"), {
+    fireEvent.change(screen.getByLabelText(/^Comment on /), {
       target: { value: "Handle the failure before continuing." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add local finding" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
 
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
@@ -110,11 +110,11 @@ describe("CodeReviewPane", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Finding summary"), {
+    fireEvent.change(screen.getByLabelText(/^Comment on /), {
       target: { value: "Handle the failure." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add local finding" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/review command failed/i);
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/did not save/i);
   });
 
   it("adopts returned finding state without duplicating refreshed findings", async () => {
@@ -173,3 +173,38 @@ function finding(): CodeReviewFinding {
     updatedAt: now,
   } as never;
 }
+
+describe("the comment form on a picked line", () => {
+  it("opens under the line with the keyboard before the host has recorded it", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const onCloseComment = vi.fn();
+    render(
+      <CodeReviewPane
+        client={checkoutThreadClient()}
+        comment={{ path: "src/changed.ts", side: "modified", line: 14 }}
+        commentHost={host}
+        createFindingId={() => ids.finding as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        findings={[]}
+        onCloseComment={onCloseComment}
+        scope={scope}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "Comment on src/changed.ts, line 14" });
+    expect(host).toContainElement(field);
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Handle the failure." } });
+    // Nothing can be added until the host has its own record of the line.
+    expect(screen.getByRole("button", { name: "Add comment" })).toBeDisabled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onCloseComment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCloseComment).toHaveBeenCalled();
+    expect(opener).toHaveFocus();
+    host.remove();
+    opener.remove();
+  });
+});

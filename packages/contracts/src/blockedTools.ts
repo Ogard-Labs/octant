@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
+import { McpPlanServerName } from "./mcpPlanReadOnly";
 
 /**
  * The providers whose tools a person may block in Settings › Permissions ›
@@ -38,22 +39,52 @@ export const BlockedTool = Schema.Struct({
 });
 export type BlockedTool = typeof BlockedTool.Type;
 
+/**
+ * The providers whose own MCP servers Octant can keep from starting, by name,
+ * in the sessions it starts and in nothing else: Claude Code reads a deny list
+ * from the launch's own settings, Codex an `enabled` switch from the thread's
+ * own configuration. Neither writes to the provider's files.
+ */
+export const SwitchableServerProvider = Schema.Literals(["claude", "codex"]);
+export type SwitchableServerProvider = typeof SwitchableServerProvider.Type;
+
+/** One of a provider's own MCP servers the person turned off for Octant on this host. */
+export const ProviderServerOff = Schema.Struct({
+  provider: SwitchableServerProvider,
+  serverName: McpPlanServerName,
+});
+export type ProviderServerOff = typeof ProviderServerOff.Type;
+
 export const BlockedToolsSettings = Schema.Struct({
   kind: Schema.Literal("blocked-tools-settings"),
   tools: Schema.Array(BlockedTool).check(Schema.isMaxLength(256)),
+  /** Absent from a host that cannot turn a provider's own server off yet. */
+  serversOff: Schema.optional(Schema.Array(ProviderServerOff).check(Schema.isMaxLength(256))),
   version: AggregateVersion,
   updatedAt: Schema.optional(UtcTimestamp),
 });
 export type BlockedToolsSettings = typeof BlockedToolsSettings.Type;
 
-/** Blocking or unblocking one tool, made from the version the person read. */
-export const BlockedToolsCommand = Schema.Struct({
-  kind: Schema.Literal("set-provider-tool-blocked"),
-  provider: BlockableToolProvider,
-  tool: BlockedToolName,
-  blocked: Schema.Boolean,
-  expectedVersion: AggregateVersion,
-});
+/**
+ * Blocking or unblocking one tool, or turning one of a provider's own servers
+ * off or on for Octant, made from the version the person read.
+ */
+export const BlockedToolsCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("set-provider-tool-blocked"),
+    provider: BlockableToolProvider,
+    tool: BlockedToolName,
+    blocked: Schema.Boolean,
+    expectedVersion: AggregateVersion,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-provider-server-off"),
+    provider: SwitchableServerProvider,
+    serverName: McpPlanServerName,
+    off: Schema.Boolean,
+    expectedVersion: AggregateVersion,
+  }),
+]);
 export type BlockedToolsCommand = typeof BlockedToolsCommand.Type;
 
 export const BlockedToolsResult = Schema.Union([
@@ -77,6 +108,7 @@ export type BlockedToolsResult = typeof BlockedToolsResult.Type;
 
 export const BLOCKED_TOOLS_AGGREGATE_TYPE = "blocked-tools";
 export const PROVIDER_TOOL_BLOCKED_SET = "blocked-tools.tool-set@1";
+export const PROVIDER_SERVER_OFF_SET = "blocked-tools.server-set@1";
 
 /** Journaled for every block and unblock; the actor names who changed it. */
 export const ProviderToolBlockedSet = Schema.Struct({
@@ -85,6 +117,14 @@ export const ProviderToolBlockedSet = Schema.Struct({
   blocked: Schema.Boolean,
 });
 export type ProviderToolBlockedSet = typeof ProviderToolBlockedSet.Type;
+
+/** Journaled when one of a provider's own servers is turned off or on for Octant. */
+export const ProviderServerOffSet = Schema.Struct({
+  provider: SwitchableServerProvider,
+  serverName: McpPlanServerName,
+  off: Schema.Boolean,
+});
+export type ProviderServerOffSet = typeof ProviderServerOffSet.Type;
 
 export const decodeBlockedToolsSettings = Schema.decodeUnknownSync(
   BlockedToolsSettings,

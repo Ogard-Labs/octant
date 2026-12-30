@@ -168,7 +168,7 @@ describe("the library view", () => {
       "start-tool --profile Juniper",
     );
     setMask(true);
-    await user.click(screen.getByRole("button", { name: "Manage server" }));
+    await user.click(screen.getByRole("button", { name: "Open MCP servers" }));
     expect(onOpen).toHaveBeenCalledWith("installed", expect.objectContaining({ name: "Cedar" }));
   });
 

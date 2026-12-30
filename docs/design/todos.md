@@ -267,9 +267,10 @@ A to-do may be started again; each start adds a link.
   "@ Project" at its end until something is typed, and Add there after. Enter adds the to-do on
   top. `#word` adds a tag and `@name` picks a Project by name: the Project
   whose name, without spaces and ignoring case, is the word, or the only one
-  that starts with it. A word that names no Project or several stays in the
+  that starts with it. A name written with its spaces (`@Board papers`) is
+  taken whole. A word that names no Project or several stays in the
   title. Both show as chips before the to-do is added, and removing a chip
-  removes its word.
+  removes its words.
 - **Filters.** One **Filter** menu in the page's header. It holds a Project
   group (this list's Projects and No Project), a Tag group once the list has a
   tag, and Show dropped. Filter shows how many of those choices are on, and
@@ -280,7 +281,8 @@ A to-do may be started again; each start adds a link.
   a tag never takes their place. A narrow column puts the tags and Projects
   under the title. Start (Start again for a started to-do, Tick off once its thread is
   settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
-  Delete) appear at the end on hover and keyboard focus. Selecting a row
+  Delete) appear at the end on hover and keyboard focus, in room the row keeps
+  for them so the Projects' column never moves. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
   link to another host's Project is kept as it is. Rows drag to reorder within
   their part, and Move up and Move down do the same from the keyboard. Delete asks first and

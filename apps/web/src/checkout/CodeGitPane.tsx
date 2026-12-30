@@ -317,6 +317,15 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       ? []
       : withRenameSource([discarding]);
   const plan = props.executionPolicy === "plan";
+  // What a greyed Commit is waiting for, said under it.
+  const commitNeeds =
+    staged.length === 0
+      ? commitMessage.trim().length === 0
+        ? "Include a file and write a message to commit."
+        : "Include a file to commit."
+      : commitMessage.trim().length === 0
+        ? "Write a message to commit."
+        : undefined;
   const branchWords =
     head.kind === "detached"
       ? "Detached HEAD"
@@ -355,15 +364,17 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           )}
           {plan ? null : (
             <OctantTooltip label={remote === undefined ? "Pull" : `Pull from ${remote}`}>
-              <OctantIconButton
+              {/* A bare down arrow did not say what it would do. */}
+              <OctantButton
+                aria-label={remote === undefined ? "Pull" : `Pull from ${remote}`}
                 disabled={busy || head.kind !== "branch"}
-                label={remote === undefined ? "Pull" : `Pull from ${remote}`}
                 onClick={pull}
-                title=""
                 type="button"
+                variant="ghost"
               >
                 <ArrowDown aria-hidden="true" size={16} />
-              </OctantIconButton>
+                Pull
+              </OctantButton>
             </OctantTooltip>
           )}
           {props.onRefresh === undefined ? null : (
@@ -435,7 +446,8 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             )}
             {status.length === 0 ? null : (
               <OctantButton
-                disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
+                aria-describedby={commitNeeds === undefined ? undefined : `${messageId}-needs`}
+                disabled={busy || commitNeeds !== undefined}
                 onClick={() =>
                   void execute(
                     "commit",
@@ -462,6 +474,11 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               </OctantButton>
             )}
           </div>
+          {status.length === 0 || commitNeeds === undefined ? null : (
+            <p className="oct-meta code-git-pane__needs" id={`${messageId}-needs`}>
+              {commitNeeds}
+            </p>
+          )}
         </div>
       )}
       {failure === undefined ? null : (

@@ -435,7 +435,9 @@ const CATEGORY_TONES: Readonly<Record<string, ContextTone>> = {
   "extension-instructions": 6,
   skills: 6,
   "provider-framing": 7,
-  "system-prompt": 7,
+  // Teal, not the framing's yellow: MCP tools are orange, and in a runtime's
+  // one bar the two read as one hue. Attachments, teal too, never stand in it.
+  "system-prompt": 4,
   "octant-tools": 8,
   "system-tools": 8,
   "current-request": 9,

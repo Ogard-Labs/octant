@@ -23,6 +23,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
@@ -37,12 +38,12 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 import { McpServerSignInControl } from "./McpServerSignInControl";
-import { ConnectionStatus, connectionNeedsAttention } from "./ServerConnections";
+import { ConnectionStatus, connectionNeedsAttention } from "./ConnectionStatus";
+import { NEW_THREAD_OFFER_READ_ONLY, NewThreadOfferSwitch } from "./NewThreadOfferSwitch";
 import {
   ALL_PROVIDERS,
   LIBRARY_KIND_LABEL,
@@ -97,12 +98,18 @@ const AUTHORITY_DOTS: Readonly<Record<AuthorityLevel, number>> = {
 
 const HANDOFF_ACTION: Readonly<Record<LibraryHandoff, string>> = {
   connectors: "Connect…",
-  installed: "Manage server",
+  installed: "Open MCP servers",
 };
 
 export interface LibraryViewProps {
   readonly items: ReadonlyArray<LibraryItem>;
   readonly initialDetailId?: string;
+  /** Draws only the connector's dialog, for a page that lists its servers itself. */
+  readonly detailOnly?: boolean;
+  /** Where the focus returns when that dialog closes. */
+  readonly detailOpener?: RefObject<HTMLElement | null>;
+  /** Opens Settings › Integrations, for a service that Octant also connects to itself. */
+  readonly onOpenIntegrations?: () => void;
   readonly onCloseDetail?: () => void;
   readonly onRemoveOldConnection?: (item: LibraryItem) => Promise<boolean>;
   /** Set while the connected set has not been read yet. */
@@ -349,6 +356,58 @@ export function LibraryView(props: LibraryViewProps) {
     );
   };
 
+  const detail = (
+    <OctantDialogPresence>
+      {open === undefined ? null : (
+        <LibraryDetail
+          busy={
+            props.busyExtensionId !== undefined &&
+            props.busyExtensionId === open.packageRef?.extensionId
+          }
+          canConnect={canConnect}
+          connecting={connectingId !== undefined}
+          connectClient={props.connectClient}
+          connectFailure={failure}
+          disabled={props.disabled}
+          fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
+          item={displayItem(open)}
+          localHost={props.localHost === true}
+          {...(props.otherComputers === undefined ? {} : { otherComputers: props.otherComputers })}
+          newThreadOffers={props.newThreadOffers}
+          key={open.connectorId ?? open.id}
+          options={options}
+          onSelectOption={(item) => {
+            setOpenId(item.id);
+            setFailure(undefined);
+            setFresh({});
+          }}
+          onConnectionChanged={() => props.onConnected?.()}
+          onRemoveOldConnection={async () => {
+            if (open.connectorId === undefined || props.onRemoveOldConnection === undefined) return;
+            if (await props.onRemoveOldConnection(open)) {
+              setFresh({});
+              setOpenId(`connector:${open.connectorId}`);
+            }
+          }}
+          onClose={closeDetail}
+          onConnect={(secret) => connect(open, secret)}
+          onOpen={(target) => {
+            closeDetail();
+            props.onOpen(target, open);
+          }}
+          onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
+          onTrust={(trusted) => props.onTrust(open, trusted)}
+          restoreFocus={props.detailOpener ?? opener}
+          {...(props.detailOnly === true ? { standsAlone: true } : {})}
+          {...(props.onOpenIntegrations === undefined
+            ? {}
+            : { onOpenIntegrations: props.onOpenIntegrations })}
+        />
+      )}
+    </OctantDialogPresence>
+  );
+  if (props.detailOnly === true) return detail;
+
   return (
     <div data-setting-id="connectors-catalog">
       <SettingsSection
@@ -504,53 +563,7 @@ export function LibraryView(props: LibraryViewProps) {
             </div>
           )}
         </div>
-        <OctantDialogPresence>
-          {open === undefined ? null : (
-            <LibraryDetail
-              busy={
-                props.busyExtensionId !== undefined &&
-                props.busyExtensionId === open.packageRef?.extensionId
-              }
-              canConnect={canConnect}
-              connecting={connectingId !== undefined}
-              connectClient={props.connectClient}
-              connectFailure={failure}
-              disabled={props.disabled}
-              fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
-              item={displayItem(open)}
-              localHost={props.localHost === true}
-              {...(props.otherComputers === undefined
-                ? {}
-                : { otherComputers: props.otherComputers })}
-              newThreadOffers={props.newThreadOffers}
-              key={open.connectorId ?? open.id}
-              options={options}
-              onSelectOption={(item) => {
-                setOpenId(item.id);
-                setFailure(undefined);
-                setFresh({});
-              }}
-              onConnectionChanged={() => props.onConnected?.()}
-              onRemoveOldConnection={async () => {
-                if (open.connectorId === undefined || props.onRemoveOldConnection === undefined)
-                  return;
-                if (await props.onRemoveOldConnection(open)) {
-                  setFresh({});
-                  setOpenId(`connector:${open.connectorId}`);
-                }
-              }}
-              onClose={closeDetail}
-              onConnect={(secret) => connect(open, secret)}
-              onOpen={(target) => {
-                closeDetail();
-                props.onOpen(target, open);
-              }}
-              onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
-              onTrust={(trusted) => props.onTrust(open, trusted)}
-              restoreFocus={opener}
-            />
-          )}
-        </OctantDialogPresence>
+        {detail}
       </SettingsSection>
     </div>
   );
@@ -685,7 +698,7 @@ function LibraryRow(props: LibraryRowProps) {
             onClick={(event) => props.onAct(event.currentTarget)}
             size="sm"
             type="button"
-            variant={item.kind === "connector" ? "outline" : "ghost"}
+            variant={item.kind === "connector" ? "secondary" : "ghost"}
           >
             {action}
           </OctantButton>
@@ -708,9 +721,16 @@ function LibraryRow(props: LibraryRowProps) {
   );
 }
 
-/** Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles. */
+/**
+ * Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles.
+ * Google's apps share their first word, so theirs come from the app's own name:
+ * Drive and Docs were both "Gd".
+ */
 export function monogramFor(name: string): string {
-  const words = name.trim().split(/\s+/);
+  const words = name
+    .trim()
+    .replace(/^Google\s+/, "")
+    .split(/\s+/);
   const first = words[0] ?? "";
   const second = words[1];
   const letters =
@@ -789,6 +809,14 @@ function AuthorityDots(props: { readonly level: AuthorityLevel }) {
   );
 }
 
+/** Connectors to a service Octant also connects to itself, on Settings › Integrations. */
+const ALSO_INTEGRATIONS: ReadonlySet<string> = new Set([
+  "github",
+  "github-oauth",
+  "github-repositories",
+  "linear",
+]);
+
 const STEP_LABEL: ReadonlyArray<readonly [keyof LibrarySteps, string]> = [
   ["install", "Install"],
   ["trust", "Trust"],
@@ -854,7 +882,10 @@ interface LibraryDetailProps {
   readonly onOpen: (target: LibraryHandoff) => void;
   readonly onTrust: (trusted: boolean) => void;
   readonly onPluginDesired: (desired: boolean) => void;
-  readonly restoreFocus: React.RefObject<HTMLElement | null>;
+  readonly restoreFocus: RefObject<HTMLElement | null>;
+  /** Opened over the MCP servers page, which already is where its server is managed. */
+  readonly standsAlone?: boolean;
+  readonly onOpenIntegrations?: () => void;
   readonly newThreadOffers: ReadonlyArray<string> | undefined;
 }
 
@@ -988,7 +1019,7 @@ function ConnectorAccessControl({
                 onClick={() => void save({ kind: "set", mode })}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 {label}
               </OctantButton>
@@ -1062,45 +1093,6 @@ function ConnectorAccessControl({
   );
 }
 
-/**
- * The person's mark to offer a connector in every new thread. It grants
- * nothing, so it sits under Agent access, which still decides every call.
- */
-function NewThreadOfferSwitch(props: {
-  readonly checked: boolean;
-  readonly disabled: boolean;
-  readonly disabledReason?: string;
-  readonly agentAccessOff: boolean;
-  readonly onCheckedChange: (checked: boolean) => void;
-}) {
-  const help = useId();
-  return (
-    <div className="library-detail__new-thread-offer">
-      <span className="library-detail__label">Offer in every new thread</span>
-      <OctantSwitch
-        checked={props.checked}
-        describedBy={help}
-        disabled={props.disabled}
-        {...(props.disabledReason === undefined ? {} : { disabledReason: props.disabledReason })}
-        label="Offer in every new thread"
-        onCheckedChange={props.onCheckedChange}
-      />
-      <div id={help}>
-        <p className="oct-meta">
-          New threads start with this connector, without @. Running threads keep their tools. Agent
-          access still applies.
-        </p>
-        {props.agentAccessOff ? (
-          <p className="oct-meta">Agent access is Off, so it is not offered.</p>
-        ) : null}
-        {props.disabledReason === undefined ? null : (
-          <p className="oct-meta">{props.disabledReason}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
   const display = useSettingsDisplay();
@@ -1117,6 +1109,8 @@ function LibraryDetail(props: LibraryDetailProps) {
   const available = ref === undefined;
   const connector = available && item.kind === "connector" && item.connectorId !== undefined;
   const localSetup = item.localSetupId === "paper";
+  const alsoAnIntegration =
+    item.connectorId !== undefined && ALSO_INTEGRATIONS.has(item.connectorId);
   const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
@@ -1200,21 +1194,37 @@ function LibraryDetail(props: LibraryDetailProps) {
       {props.options.length === 0 ? null : (
         <section aria-label="Other connection options" className="library-detail__review">
           <h4 className="library-detail__label">Other connection options</h4>
-          {props.options.map((option) => (
-            <OctantButton
-              disabled={props.connecting || props.disabled}
-              key={option.id}
-              onClick={() => props.onSelectOption(option)}
-              size="sm"
-              type="button"
-              variant="link"
-            >
-              {option.connectorId === "github" ? "GitHub personal access token" : option.name}
-            </OctantButton>
-          ))}
+          <div className="library-detail__options">
+            {props.options.map((option) => (
+              <OctantButton
+                disabled={props.connecting || props.disabled}
+                key={option.id}
+                onClick={() => props.onSelectOption(option)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {option.connectorId === "github" ? "GitHub personal access token" : option.name}
+              </OctantButton>
+            ))}
+          </div>
         </section>
       )}
-      <StepLadder steps={item.steps} />
+      {/* Connect and Add install, trust and turn on as one act, so the steps are
+          drawn only for a server where each is still its own press. */}
+      {available || next === "" ? null : <StepLadder steps={item.steps} />}
+      {alsoAnIntegration ? (
+        <p className="library__note">
+          This gives agents {item.name.startsWith("Linear") ? "Linear" : "GitHub"}&apos;s tools. To
+          see its issues{item.name.startsWith("Linear") ? "" : " and pull requests"} in Octant,
+          connect it on Integrations as well.{" "}
+          {props.onOpenIntegrations === undefined ? null : (
+            <OctantButton onClick={props.onOpenIntegrations} size="sm" type="button" variant="link">
+              Open Integrations
+            </OctantButton>
+          )}
+        </p>
+      ) : null}
       {localSetup ? (
         <section aria-label="Paper Desktop setup" className="library-detail__review">
           <h4 className="library-detail__label">On this computer</h4>
@@ -1244,8 +1254,8 @@ function LibraryDetail(props: LibraryDetailProps) {
         <div className="library__note">
           <ConnectionStatus connection={item.connection} />
           {item.connectorId === undefined && !localSetup ? (
-            <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="link">
-              Server connections
+            <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="secondary">
+              Open MCP servers
             </OctantButton>
           ) : item.connection.state === "failed" &&
             props.localHost &&
@@ -1254,7 +1264,7 @@ function LibraryDetail(props: LibraryDetailProps) {
               disabled={locked || reconnecting}
               onClick={() => void reconnect()}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               {reconnecting ? "Reconnecting…" : "Reconnect"}
             </OctantButton>
@@ -1378,7 +1388,7 @@ function LibraryDetail(props: LibraryDetailProps) {
           agentAccessOff={false}
           checked={props.newThreadOffers.includes(signInExtension)}
           disabled
-          disabledReason="Only the computer's own window or a device you paired can change this."
+          disabledReason={NEW_THREAD_OFFER_READ_ONLY}
           onCheckedChange={() => undefined}
         />
       ) : null}
@@ -1468,7 +1478,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             disabled={locked}
             onClick={() => void props.onRemoveOldConnection()}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Remove old connection
           </OctantButton>
@@ -1508,7 +1518,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             disabled={locked}
             onClick={() => props.onPluginDesired(false)}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Turn off
           </OctantButton>
@@ -1518,28 +1528,28 @@ function LibraryDetail(props: LibraryDetailProps) {
             {HANDOFF_ACTION[item.handoff]}
           </OctantButton>
         ) : null}
-        {ref !== undefined ? (
+        {ref !== undefined && props.standsAlone !== true ? (
           <OctantButton
             onClick={() => props.onOpen("installed")}
             type="button"
-            variant={item.state === "blocked" ? "outline" : "ghost"}
+            variant={item.state === "blocked" ? "secondary" : "ghost"}
           >
-            Manage server
+            Open MCP servers
           </OctantButton>
         ) : null}
       </footer>
       <p className="library-detail__foot oct-meta">
         {localSetup
           ? props.localHost
-            ? "Adds this local server, trusts it and turns it on after this confirmation. Tool calls still follow the thread's approval policy."
+            ? "Adds this local server, trusts it and turns it on after this confirmation."
             : "Add the local server from the Octant window on that computer."
           : connector
             ? props.localHost
-              ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation. Tool calls still follow the thread's approval policy."
+              ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
               : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
             : ref === undefined
-              ? "Review the server details before adding it. Tool calls still follow the thread's approval policy."
-              : "Tool calls follow the thread's approval policy, including approvals you chose to remember."}
+              ? "Review the server details before adding it."
+              : "Approvals you chose to remember count here too."}
       </p>
     </OctantDialog>
   );

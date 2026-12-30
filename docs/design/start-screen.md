@@ -276,7 +276,9 @@ folders. Server folders come from the same catalog as the composer's. A server
 Work Project needs a binding revision to start a thread. The last row adds a
 Project. Each folder shows its computer and directory name, with
 the full path on hover. Cmd+1 to Cmd+9 select the first nine folders.
-Option+Cmd+N selects **No Project** when offered. Scratch folders never
+Option+Cmd+N selects **No Project** when offered. A search puts names that
+start with the typed letters first, then words inside a name, then the rest,
+here and in the draft's own picker. Scratch folders never
 appear as suggestions. Escape opens the draft directly. **New coordinator** (the
 palette, its key and a Code Project's own menu) opens this same page with its
 [Coordinator option](#the-coordinator-option) on. It requires a Code Project, and
@@ -295,7 +297,12 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    thread starts once, in the place a person reads first. Until a Project is
    chosen the picker leads the line under the box. It keeps the place it was
    opened from until its menu closes. Cmd+1 to Cmd+9 choose a listed Project
-   there too, and Option+Cmd+N clears the selection where allowed. Changing Projects keeps
+   there too, and Option+Cmd+N clears the selection where allowed. The picker
+   lists the same folders as the list New thread opens, with **No Project** drawn
+   and described the same way. A folder of the other kind takes the words and
+   files to a draft of its own kind. What that draft cannot take stays under
+   Drafts. A coordinator's draft and one started from a branch list only their
+   own kind. Changing Projects keeps
    the draft in place with its words and files, Create from, named threads, the
    model and the models added beside it, and an open Environment card. Code's
    branch and Where choices start over, since they belong to the Project they
@@ -723,8 +730,9 @@ the window's own pending-request read, the one the Inbox badge and the sidebar
 list from, so Home neither asks the host again nor disagrees with them. That
 read holds the Projects the window has open. Every other thread the sidebar
 counts as waiting is one row after them, with its Project and **Permission**,
-**Input**, the follow-up that is due or what it suggested, and **Open**: the
-line under Home's title never says more threads than the section lists. Then
+**Input**, the follow-up that is due or what it suggested, and **Answer…**
+(**Open** for a follow-up): the line under Home's title never says more threads
+than the section lists. Then
 come the requests the person's other computers hold, which open on that
 computer. When a computer's requests cannot be read, each thread there that
 still waits is one row that opens it, and a line under the section says that not
@@ -734,12 +742,13 @@ asks the host again, and the rows drawn stay until it answers.
 
 A request is a two-line row like the others: the mark of what is asked in the
 amber that waits on the person, the thread's title over one
-line that names the Project and says what is asked, and at most two answers at
+line that names the Project and says what is asked (several questions asked at
+once say the first and how many follow, never their headers alone), and at most two answers at
 the row's end: **Deny** in the quiet fill and **Allow once** in the accent, or
 a question's two short choices. The title opens the thread. A worker's line ends with
 "Worker of {coordinator}". Anything a row cannot hold whole (more choices, a
 decision's options, a reply, a waiting subagent, an agent's own harness
-approval, a question that asks for a secret) offers **Answer…**, which opens the thread; a
+approval, a question that asks for a secret, a line the row has to cut) offers **Answer…**, which opens the thread; a
 decision's line is its question, and choosing among its options happens there
 or in the Inbox. A refusal, or how the request left, takes the line's place, and
 a row answered while the pointer or focus is on the section keeps its place
@@ -861,9 +870,14 @@ latest first: a turn that ended and that the person has not opened since
 threads with No Project included, whichever thread is under Home, so a thread is
 on Home exactly when its row in the sidebar says Finished, and the two counts
 are equal. One the person pinned says it under **Pinned**. Opening a thread takes its row off Home as it leaves
-the sidebar's group. The Board and the Inbox ask another question, whether the
+the sidebar's group. Before them stand the threads whose row in the sidebar says
+**Failed**, latest first, with that mark and that word on their line, and the
+sentence under Home's title counts them on their own ("one failed and three
+finished since you looked"). The number beside the heading counts the finished
+ones alone. They stay until another turn runs or the thread is
+settled, as in the sidebar. The Board and the Inbox ask another question, whether the
 thread is settled, and say so in their heading. This heading opens the Inbox,
-where the threads the Board lists as Finished stand, opened or not.
+where the threads that failed and those the Board lists as Finished stand, opened or not.
 Before this Home listed those too, and said "5 of 8" beside a sidebar with
 nothing under Finished.
 
@@ -961,6 +975,12 @@ is empty.
 
 #### Today and this week
 
+Turns, runs and questions found in replies come from the Projects this window
+has open, not every Project on the computer. While others exist, one quiet line
+at the foot of Home names the ones counted ("Turns, runs and questions in
+replies are counted for harbor only, open in this window."), so a number is
+never read as the whole computer's. It leaves when every Project is open.
+
 One short strip of real numbers: today's turns ("9 turns today, 1 failed"), then
 four counts over the chosen period, **pull requests merged**, **issues closed**,
 **releases published** and **successful runs**, each a number and its words on a
@@ -980,8 +1000,10 @@ another one stays. The comparison with the previous stretch and where the count 
 read (**Your GitHub account** or **Recorded by Octant**) are the line's tooltip
 and its text for screen readers. A count with records behind it is one button
 over the whole line and opens a drill-down dialog listing the records (at most
-25 a page against the frozen snapshot); a run opens its thread, a pull request
-or issue its GitHub page. The comparison is given only when the read is
+25 a page against the frozen snapshot); a run is named by its
+thread and says when it was, its Project, that an agent did it and how it ended,
+never an id, and opens the thread; a pull request
+or issue opens its GitHub page. The comparison is given only when the read is
 complete. Runs always read Octant's journal; the choice of source, in the
 section's arrange menu (History from), applies to the three delivery counts. A
 count pinned to its own timeframe before Home was arranged by widgets stays in
@@ -1253,6 +1275,7 @@ a drag or a press never opens a row; dimmed, a section that is shown looked hidd
   dragged by its grip or its heading onto the place of another, in either
   column, or to a column's end; the one picked up stays in its place at half
   strength and the place it would take carries the accent edge. The grip's menu
+  opens when a press is let go without moving, so a press that moves drags, and
   makes the same moves from the keyboard: **Move up**, **Move down**, and **Move
   to the side column** or **Move to the main column**. The activity strip's menu
   also holds where its counts come from (**History from**: Your GitHub account
@@ -1267,7 +1290,7 @@ A column with nothing in it says so and takes a section dropped on it. Every
 change is stored as it happens, starting from the person's last change rather
 than from settings that have not come back yet. **Reset** brings back Octant's
 own order and keeps the timeframe and source, which are not the order's. It then
-leaves the header, and focus goes to Done.
+leaves the header, focus goes to Done, and **Undo** is offered for five seconds.
 
 **Storage.** The order is the `sections` field of the `homeCards` shell setting,
 so the host's windows and paired browsers share it: a list of placements, each a
@@ -1295,7 +1318,8 @@ it looks like (maintainer decision, 2026-12-26; a 308px panel of names stood
 beside the page before). Its title is "Widgets" over "Add what you want to see
 on Home. A widget shows once it has something in it.", then a search field
 ("Search widgets", focused when the gallery opens) and a body that scrolls and
-fades its last 32px. Escape leaves the form of **Make a widget** first, then
+fades its last 32px. It keeps one height while a search shortens the list, so the
+field stays under the pointer. Escape leaves the form of **Make a widget** first, then
 closes the gallery, and focus returns to Add.
 
 **Yours** lists personal widgets and pinned Canvas blocks and offers
@@ -1303,7 +1327,8 @@ closes the gallery, and focus returns to Add.
 widgets still available to add first. The widgets are cards, three in a row
 where there is room: a small picture of two example rows, the name, a short
 description and **Add** or "On Home". The picture is drawn from words Octant
-ships and never from the person's own data. **Delete** in Yours removes a
+ships and never from the person's own data. A name in Yours keeps the card's
+whole line, over Add and Delete. **Delete** in Yours removes a
 personal widget from both Yours and Home.
 Search matches a widget's name, read label or source. With no match the
 gallery says "No widgets match." **Clear search** empties the field and
@@ -1318,7 +1343,9 @@ each read and every action keeps its own permission checks.
 
 Personal widgets are data only in `homeCards.customWidgets`:
 either a read widget created via **Make a widget** in the gallery's **Yours**
-part from a title, one of Octant's reads and an icon, or a read-only pinned
+part from a title and one of Octant's reads, beside an example of how it will
+look (no icon is asked for, since a section's heading has no mark), or a
+read-only pinned
 Canvas block created via **Pin to Home** on displayable blocks of a saved
 Canvas (never running prototype scripts or actions, and saying in one line, with
 Try again, that the Canvas could not be read;
@@ -1480,11 +1507,13 @@ comparing a clickable prototype of two directions): a radio pair (arrow keys
 move, Escape closes and returns focus to the control) drawn as two described
 rows, each with its icon, its name over its line and a check on the chosen one:
 **This checkout**, "On <branch>", with the folder's path as its tooltip, and
-**New worktree**, "Own branch, from <branch>"; then, each behind its own icon,
+**New worktree**, "Own branch, from <branch>", where a long branch goes on to a second
+line and is never cut; then, each behind its own icon,
 **Branch** (a fact for this checkout) or **Start from ›** (the base-branch
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
 pop-out beside the row, which keeps what was typed when it closes); **Remember
-for this Project** as a check, where it can be recorded; and **Worktree
+for this Project** as a check over the line "New threads here start in this checkout." or "…in a new
+worktree.", where it can be recorded; and **Worktree
 options…**, a small dialog with the **Branch name** field (maintainer decision,
 2026-11-25), "Start from origin", the Remote and what the source resolved to,
 reachable once New worktree is chosen. The field shows the exact name the thread

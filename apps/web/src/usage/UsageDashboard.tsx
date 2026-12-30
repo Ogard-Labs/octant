@@ -1,5 +1,10 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
+import {
+  UsageName,
+  usageKindLabel,
+  useUsageModelFilter,
+  useFilterableUsageNames,
+} from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import type {
   UsageExportFormat,
@@ -10,10 +15,9 @@ import type {
 import { UsageQualityLine } from "./UsageQualityLine";
 import type { ContextEntryCategory } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
-import type { HostId } from "@octant/contracts/host";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { ChevronDown, ChevronUp, Download, Filter, RefreshCw, Trash2 } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -99,6 +103,8 @@ export function UsageDashboard(props: UsageDashboardProps) {
   const [data, setData] = useState<UsageQueryResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [filter, setFilter] = useState<UsageQueryFilter>({});
+  // Clearing the filters mounts their fields anew, so text no filter held goes too.
+  const [cleared, setCleared] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [activityView, setActivityView] = useState<ActivityView>("daily");
   const [confirmAction, setConfirmAction] = useState<
@@ -299,7 +305,17 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </div>
       </div>
 
-      <UsageFilters filter={filter} onChange={setFilter} open={filtersOpen} />
+      <p className="usage-workspace__note">
+        What Octant recorded for the requests it sent. Spending counts other work too.
+      </p>
+
+      <UsageFilters
+        key={cleared}
+        filter={filter}
+        onChange={setFilter}
+        open={filtersOpen}
+        records={data?.records ?? []}
+      />
 
       {actionMessage === undefined ? null : (
         <p className="oct-meta usage-dashboard__action-message" role="status">
@@ -358,7 +374,14 @@ export function UsageDashboard(props: UsageDashboardProps) {
             <div className="settings-card-section settings-card-section--open">
               <SettingsEmptyRow>
                 No usage matches.{" "}
-                <OctantButton onClick={() => setFilter({})} type="button" variant="link">
+                <OctantButton
+                  onClick={() => {
+                    setFilter({});
+                    setCleared((count) => count + 1);
+                  }}
+                  type="button"
+                  variant="link"
+                >
                   Clear filters
                 </OctantButton>
               </SettingsEmptyRow>
@@ -554,11 +577,28 @@ interface UsageFiltersProps {
   readonly filter: UsageQueryFilter;
   readonly onChange: (filter: UsageQueryFilter) => void;
   readonly open: boolean;
+  readonly records: UsageQueryResponse["records"];
 }
 
-function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
+function UsageFilters({ filter, onChange, open, records }: UsageFiltersProps) {
+  const names = useFilterableUsageNames();
+  const display = useSettingsDisplay();
+  // What the fields offer: everything this window has a name for and may read,
+  // and the models and kinds of request in the records on screen.
+  const providers = namedChoices(names, /^provider\//, display.label);
+  const projects = namedChoices(names, /^project\//, display.label);
+  const threads = namedChoices(names, /^thread\.[a-z]+\//, display.label);
+  const models = plainChoices(
+    records.map((record) => record.modelId),
+    display.label,
+  );
+  const requestKinds = plainChoices(
+    records.map((record) => record.requestShape),
+    display.label,
+  );
   const model = useUsageModelFilter(filter.modelId);
   const [rangeError, setRangeError] = useState<string>();
+  const [nameError, setNameError] = useState<string>();
   const update = <K extends keyof UsageQueryFilter>(
     key: K,
     value: UsageQueryFilter[K] | undefined,
@@ -598,21 +638,37 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
       role="group"
     >
       <label className="usage-dashboard__field">
-        <span>Provider</span>
+        <span>From date</span>
         <OctantInput
-          aria-label="Filter by provider instance id"
+          aria-label="Usage from date"
           className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "providerInstanceId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : (event.currentTarget.value.trim() as ProviderInstanceId),
-            )
+          onChange={(event) => updateDate("from", event.currentTarget.value)}
+          type="date"
+          value={dateInputValue(filter.from)}
+        />
+      </label>
+      <label className="usage-dashboard__field">
+        <span>To date</span>
+        <OctantInput
+          aria-label="Usage to date"
+          className="usage-dashboard__text-input window-no-drag"
+          onChange={(event) => updateDate("to", event.currentTarget.value)}
+          type="date"
+          value={dateInputValue(filter.to)}
+        />
+      </label>
+      <label className="usage-dashboard__field">
+        <span>Provider</span>
+        <NamedFilterInput
+          ariaLabel="Filter by provider instance id"
+          choices={providers}
+          onChange={(value) =>
+            update("providerInstanceId", value as ProviderInstanceId | undefined)
           }
+          onProblem={setNameError}
+          thing="provider"
           placeholder="Any provider"
-          type="search"
-          value={filter.providerInstanceId ?? ""}
+          value={filter.providerInstanceId}
         />
       </label>
       <label className="usage-dashboard__field">
@@ -631,28 +687,16 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
                       : (event.currentTarget.value.trim() as ProviderModelId),
                   )
           }
+          list="usage-filter-models"
           placeholder="Any model"
           type="search"
           {...model}
         />
-      </label>
-      <label className="usage-dashboard__field">
-        <span>Computer</span>
-        <OctantInput
-          aria-label="Filter by computer ID"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "hostId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : (event.currentTarget.value.trim() as HostId),
-            )
-          }
-          placeholder="Any computer"
-          type="search"
-          value={filter.hostId ?? ""}
-        />
+        <datalist id="usage-filter-models">
+          {models.map((choice) => (
+            <option key={choice.id} value={choice.id} />
+          ))}
+        </datalist>
       </label>
       <label className="usage-dashboard__field">
         <span>Thread scope</span>
@@ -668,59 +712,45 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
       </label>
       <label className="usage-dashboard__field">
         <span>Project</span>
-        <OctantInput
-          aria-label="Filter by project id"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "projectId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : event.currentTarget.value.trim(),
-            )
-          }
+        <NamedFilterInput
+          ariaLabel="Filter by project id"
+          choices={projects}
+          knownOnly
+          onChange={(value) => update("projectId", value)}
+          onProblem={setNameError}
+          thing="Project"
           placeholder="Any Project"
-          type="search"
-          value={filter.projectId ?? ""}
+          value={filter.projectId}
         />
       </label>
       <label className="usage-dashboard__field">
         <span>Thread</span>
-        <OctantInput
-          aria-label="Filter by thread id"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => {
-            const value = event.currentTarget.value.trim();
-            if (value === "") {
+        <NamedFilterInput
+          ariaLabel="Filter by thread id"
+          choices={threads}
+          onChange={(value) => {
+            if (value === undefined) {
               clear("subjectAggregateType", "subjectAggregateId");
               return;
             }
-            onChange({
-              ...filter,
-              subjectAggregateId: value,
-            });
+            onChange({ ...filter, subjectAggregateId: value });
           }}
+          onProblem={setNameError}
+          thing="thread"
           placeholder="Any thread"
-          type="search"
-          value={filter.subjectAggregateId ?? ""}
+          value={filter.subjectAggregateId}
         />
       </label>
       <label className="usage-dashboard__field">
-        <span>Request shape</span>
-        <OctantInput
-          aria-label="Filter by request shape"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "requestShape",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : event.currentTarget.value.trim(),
-            )
-          }
-          placeholder="Any request shape"
-          type="search"
-          value={filter.requestShape ?? ""}
+        <span>Kind of request</span>
+        <NamedFilterInput
+          ariaLabel="Filter by request shape"
+          choices={requestKinds}
+          onChange={(value) => update("requestShape", value)}
+          onProblem={setNameError}
+          thing="kind of request"
+          placeholder="Any kind of request"
+          value={filter.requestShape}
         />
       </label>
       <label className="usage-dashboard__field">
@@ -756,33 +786,124 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
           value={filter.category ?? ""}
         />
       </label>
-      <label className="usage-dashboard__field">
-        <span>From date</span>
-        <OctantInput
-          aria-label="Usage from date"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => updateDate("from", event.currentTarget.value)}
-          type="date"
-          value={dateInputValue(filter.from)}
-        />
-      </label>
-      <label className="usage-dashboard__field">
-        <span>To date</span>
-        <OctantInput
-          aria-label="Usage to date"
-          className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) => updateDate("to", event.currentTarget.value)}
-          type="date"
-          value={dateInputValue(filter.to)}
-        />
-      </label>
-      {rangeError !== undefined ? (
-        /* ui-boundary-exception: inline-field-error */
-        <p className="usage-dashboard__filter-error" role="alert">
-          {rangeError}
-        </p>
-      ) : null}
+      {[rangeError, nameError].map((problem) =>
+        problem === undefined ? null : (
+          /* ui-boundary-exception: inline-field-error */
+          <p className="usage-dashboard__filter-error" key={problem} role="alert">
+            {problem}
+          </p>
+        ),
+      )}
     </div>
+  );
+}
+
+interface FilterChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The named things of one kind; `prefix` is what stands before the id in their keys. */
+function namedChoices(
+  names: ReadonlyMap<string, string>,
+  prefix: RegExp,
+  label: (text: string) => string,
+): ReadonlyArray<FilterChoice> {
+  const found = [...names]
+    .filter(([key]) => prefix.test(key))
+    .map(([key, name]) => ({ id: key.replace(prefix, ""), name: label(name) }));
+  // Two things of one name are told apart, or choosing by name would pick one.
+  return found.map((choice) =>
+    found.some((other) => other.id !== choice.id && other.name === choice.name)
+      ? { id: choice.id, name: `${choice.name} (${choice.id.slice(0, 8)})` }
+      : choice,
+  );
+}
+
+function plainChoices(
+  values: ReadonlyArray<string>,
+  label: (text: string) => string,
+): ReadonlyArray<FilterChoice> {
+  return [...new Set(values)].toSorted().map((id) => ({ id, name: label(id) }));
+}
+
+/**
+ * A field that offers what exists by name and still takes an ID typed whole.
+ * A name is applied as soon as it is complete, which is also how a pick from
+ * the list arrives; any other text waits for Enter or for the field to be left,
+ * so a half-typed name is never asked for.
+ */
+function NamedFilterInput(props: {
+  readonly ariaLabel: string;
+  readonly choices: ReadonlyArray<FilterChoice>;
+  /** Whether only what is offered may be asked for; the host refuses the rest. */
+  readonly knownOnly?: boolean;
+  readonly onChange: (value: string | undefined) => void;
+  readonly onProblem: (problem: string | undefined) => void;
+  readonly placeholder: string;
+  /** What the field names, in the sentence that says none has the typed name. */
+  readonly thing: string;
+  readonly value: string | undefined;
+}) {
+  const listId = useId();
+  const [typed, setTyped] = useState<string>();
+  const [unknown, setUnknown] = useState(false);
+  const report = (problem: boolean) => {
+    setUnknown(problem);
+    props.onProblem(problem ? `No ${props.thing} here has that name.` : undefined);
+  };
+  const choiceOf = (text: string) => {
+    const wanted = text.trim().toLocaleLowerCase();
+    return props.choices.find(
+      (choice) => choice.name.toLocaleLowerCase() === wanted || choice.id === text.trim(),
+    );
+  };
+  const commit = () => {
+    if (typed === undefined) return;
+    const text = typed.trim();
+    const id = text === "" ? undefined : choiceOf(text)?.id;
+    // An ID has no spaces in it, so other text is a name nothing here has.
+    if (text !== "" && id === undefined && (props.knownOnly === true || /\s/.test(text))) {
+      report(true);
+      return;
+    }
+    setTyped(undefined);
+    const next = text === "" ? undefined : (id ?? text);
+    if (next !== props.value) props.onChange(next);
+  };
+  return (
+    <>
+      <OctantInput
+        aria-invalid={unknown || undefined}
+        aria-label={props.ariaLabel}
+        className="usage-dashboard__text-input window-no-drag"
+        list={listId}
+        onBlur={commit}
+        onChange={(event) => {
+          const text = event.currentTarget.value;
+          setTyped(text);
+          if (unknown) report(false);
+          const id = text.trim() === "" ? undefined : choiceOf(text)?.id;
+          if ((text.trim() === "" || id !== undefined) && id !== props.value) props.onChange(id);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+        }}
+        placeholder={props.placeholder}
+        type="search"
+        value={
+          typed ??
+          props.choices.find((choice) => choice.id === props.value)?.name ??
+          props.value ??
+          ""
+        }
+      />
+      <datalist id={listId}>
+        {props.choices.map((choice) => (
+          <option key={choice.id} value={choice.name} />
+        ))}
+      </datalist>
+    </>
   );
 }
 
@@ -950,7 +1071,11 @@ function TopConsumersSection({
   readonly consumers: ReadonlyArray<UsageTopConsumer>;
 }) {
   return (
-    <SurfaceSection className="usage-dashboard__section" label="Top consumers">
+    <SurfaceSection
+      className="usage-dashboard__section"
+      label="Top consumers"
+      note="Counted request by request, so a thread's figures can differ from those under Threads."
+    >
       <div className="usage-dashboard__table-card">
         <table
           className="usage-dashboard__table usage-dashboard__table--two-labels usage-dashboard__table--consumers"

@@ -10,6 +10,7 @@ import type {
   RuntimeCompactionDefaults,
   UserAddedMcpServerRequest,
 } from "@octant/contracts/extension-rpc";
+import { parseToml } from "./tomlDocument";
 
 /** A name that usually carries a credential, so its value goes to the credential store. */
 const SECRET_NAME = /(token|secret|key|password|passwd|authorization|credential|cookie)/i;
@@ -24,8 +25,8 @@ const PLACEHOLDER =
 const MAX_CONFIG_BYTES = 256 * 1024;
 /**
  * Claude Code keeps per-Project history in its global file, which was 200 KB
- * on an ordinary computer; its compaction switches are read past the usual
- * limit so a long history does not read as the runtime's defaults.
+ * on an ordinary computer; its servers and compaction switches are read past
+ * the usual limit so a long history does not read as none and the defaults.
  */
 const MAX_CLAUDE_GLOBAL_BYTES = 8 * 1024 * 1024;
 
@@ -109,7 +110,6 @@ export interface AgentToolingDiscoveryOptions {
   readonly projectEntries?: () => ReadonlyArray<DiscoveredProjectRootEntry>;
   /** The environment the other tools would read `${VAR}` and token variables from. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly parseToml: (text: string) => unknown;
   /** Absent reads the default folder alone, with no accounts. */
   readonly claudeFolders?: () => Promise<ClaudeSettingsFolders>;
   readonly fs?: {
@@ -118,6 +118,19 @@ export interface AgentToolingDiscoveryOptions {
     readonly isDirectory?: (path: string) => Promise<boolean>;
     readonly realpath?: (path: string) => Promise<string>;
   };
+}
+
+/** What one scan leaves out, for the listing to say. */
+interface ScanNotes {
+  readonly leftOut: string[];
+  /** The files that are there and could not be read, whose servers are then not known. */
+  readonly unread: Array<NonNullable<DiscoveredAgentToolingListing["unread"]>[number]>;
+}
+
+/** Whose file is read, and the scan that wants to know when it could not be. */
+interface FileOwner {
+  readonly origin: DiscoveredAgentToolingOrigin;
+  readonly notes: ScanNotes;
 }
 
 interface DiscoveredServerRecord {
@@ -172,7 +185,7 @@ export class AgentToolingDiscovery {
   async list(): Promise<DiscoveredAgentToolingListing> {
     const servers = new Map<string, DiscoveredServerRecord>();
     const identities = new Map<string, string>();
-    const notes: string[] = [];
+    const notes: ScanNotes = { leftOut: [], unread: [] };
     await this.#projectMcpJsonServers(servers, identities, notes);
     await this.#claudeCodeServers(servers, identities, notes);
     await this.#codexServers(servers, identities, notes);
@@ -193,7 +206,8 @@ export class AgentToolingDiscovery {
     return {
       servers: [...servers.values()].map((record) => record.listing).slice(0, 256),
       plugins: [],
-      notes: [...new Set(notes)].slice(0, 64),
+      notes: [...new Set(notes.leftOut)].slice(0, 64),
+      ...(notes.unread.length === 0 ? {} : { unread: notes.unread.slice(0, 64) }),
     };
   }
 
@@ -268,7 +282,7 @@ export class AgentToolingDiscovery {
   async #projectMcpJsonServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     const entries: ReadonlyArray<DiscoveredProjectRootEntry> =
       this.#options.projectEntries?.() ??
@@ -281,7 +295,7 @@ export class AgentToolingDiscovery {
       const normalizedRoot = resolve(entry.root);
       if (seenRoots.has(normalizedRoot)) continue;
       seenRoots.add(normalizedRoot);
-      const projectConfig = await this.#readConfinedProjectJson(entry.root, ".mcp.json");
+      const projectConfig = await this.#readConfinedProjectJson(entry.root, ".mcp.json", notes);
       if (isRecord(projectConfig)) {
         const trimmedName = entry.name.trim().slice(0, 128);
         this.#collectNamedServers(
@@ -297,7 +311,11 @@ export class AgentToolingDiscovery {
     }
   }
 
-  async #readConfinedProjectJson(root: string, fileName: string): Promise<unknown> {
+  async #readConfinedProjectJson(
+    root: string,
+    fileName: string,
+    notes: ScanNotes,
+  ): Promise<unknown> {
     const filePath = join(root, fileName);
     if (this.#options.fs === undefined) {
       try {
@@ -326,17 +344,29 @@ export class AgentToolingDiscovery {
         return undefined;
       }
     }
-    return this.#readJson(filePath);
+    return this.#readJson(filePath, MAX_CONFIG_BYTES, { origin: "project-mcp-json", notes });
   }
 
   async #claudeCodeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
-    const config = await this.#readJson(join(this.#options.home, ".claude.json"));
     const roots = this.#options.projectRoots();
-    if (isRecord(config)) {
+    // Each Claude account Octant runs with its own folder keeps its own servers.
+    const folders = await this.#options.claudeFolders?.();
+    const directories = new Set([
+      this.#options.home,
+      ...(folders?.own === undefined ? [] : [folders.own]),
+      ...(folders?.accounts ?? []).slice(0, 64).flatMap((account) => account.directory ?? []),
+    ]);
+    for (const directory of directories) {
+      const config = await this.#readJson(
+        join(directory, ".claude.json"),
+        MAX_CLAUDE_GLOBAL_BYTES,
+        { origin: "claude-code", notes },
+      );
+      if (!isRecord(config)) continue;
       this.#collectClaudeServers(servers, identities, notes, config.mcpServers, "user");
       const projects = isRecord(config.projects) ? config.projects : {};
       for (const root of roots) {
@@ -350,7 +380,7 @@ export class AgentToolingDiscovery {
   #collectClaudeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     declared: unknown,
     scope: "user" | "project",
   ): void {
@@ -362,19 +392,37 @@ export class AgentToolingDiscovery {
   async #codexServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
-    const config = await this.#readToml(join(this.#options.home, ".codex", "config.toml"));
-    if (!isRecord(config) || !isRecord(config.mcp_servers)) return;
-    this.#collectCodexLike(
-      servers,
-      identities,
-      notes,
-      "codex",
-      "user",
-      config.mcp_servers,
-      "http_headers",
-    );
+    await this.#tomlServers(servers, identities, notes, "codex", ".codex", "http_headers");
+  }
+
+  /** A tool that keeps `[mcp_servers.<name>]` in a `config.toml`, the person's and each Project's. */
+  async #tomlServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: ScanNotes,
+    origin: "codex" | "grok",
+    folder: string,
+    headersKey: "headers" | "http_headers",
+  ): Promise<void> {
+    const files = [
+      { root: this.#options.home, scope: "user" as const },
+      ...this.#options.projectRoots().map((root) => ({ root, scope: "project" as const })),
+    ];
+    for (const { root, scope } of files) {
+      const config = await this.#readToml(join(root, folder, "config.toml"), { origin, notes });
+      if (!isRecord(config) || !isRecord(config.mcp_servers)) continue;
+      this.#collectCodexLike(
+        servers,
+        identities,
+        notes,
+        origin,
+        scope,
+        config.mcp_servers,
+        headersKey,
+      );
+    }
   }
 
   /**
@@ -524,21 +572,24 @@ export class AgentToolingDiscovery {
   async #openCodeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     const configDir = join(this.#options.home, ".config", "opencode");
-    const user = await this.#readFirstJson([
-      join(configDir, "opencode.jsonc"),
-      join(configDir, "opencode.json"),
-    ]);
+    const user = await this.#readFirstJson(
+      [join(configDir, "opencode.jsonc"), join(configDir, "opencode.json")],
+      { origin: "opencode", notes },
+    );
     this.#collectOpenCodeLike(servers, identities, notes, "opencode", "user", user);
     for (const root of this.#options.projectRoots()) {
-      const project = await this.#readFirstJson([
-        join(root, "opencode.jsonc"),
-        join(root, "opencode.json"),
-        join(root, ".opencode", "opencode.jsonc"),
-        join(root, ".opencode", "opencode.json"),
-      ]);
+      const project = await this.#readFirstJson(
+        [
+          join(root, "opencode.jsonc"),
+          join(root, "opencode.json"),
+          join(root, ".opencode", "opencode.jsonc"),
+          join(root, ".opencode", "opencode.json"),
+        ],
+        { origin: "opencode", notes },
+      );
       this.#collectOpenCodeLike(servers, identities, notes, "opencode", "project", project);
     }
   }
@@ -546,22 +597,24 @@ export class AgentToolingDiscovery {
   async #kiloServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     const configDir = join(this.#options.home, ".config", "kilo");
-    const user = await this.#readFirstJson([
-      join(configDir, "kilo.jsonc"),
-      join(configDir, "kilo.json"),
-      join(configDir, "config.json"),
-    ]);
+    const user = await this.#readFirstJson(
+      [join(configDir, "kilo.jsonc"), join(configDir, "kilo.json"), join(configDir, "config.json")],
+      { origin: "kilo", notes },
+    );
     this.#collectOpenCodeLike(servers, identities, notes, "kilo", "user", user);
     for (const root of this.#options.projectRoots()) {
-      const project = await this.#readFirstJson([
-        join(root, ".kilo", "kilo.jsonc"),
-        join(root, ".kilo", "kilo.json"),
-        join(root, "kilo.jsonc"),
-        join(root, "kilo.json"),
-      ]);
+      const project = await this.#readFirstJson(
+        [
+          join(root, ".kilo", "kilo.jsonc"),
+          join(root, ".kilo", "kilo.json"),
+          join(root, "kilo.jsonc"),
+          join(root, "kilo.json"),
+        ],
+        { origin: "kilo", notes },
+      );
       this.#collectOpenCodeLike(servers, identities, notes, "kilo", "project", project);
     }
   }
@@ -569,40 +622,15 @@ export class AgentToolingDiscovery {
   async #grokServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
-    const config = await this.#readToml(join(this.#options.home, ".grok", "config.toml"));
-    if (isRecord(config) && isRecord(config.mcp_servers)) {
-      this.#collectCodexLike(
-        servers,
-        identities,
-        notes,
-        "grok",
-        "user",
-        config.mcp_servers,
-        "headers",
-      );
-    }
-    for (const root of this.#options.projectRoots()) {
-      const project = await this.#readToml(join(root, ".grok", "config.toml"));
-      if (isRecord(project) && isRecord(project.mcp_servers)) {
-        this.#collectCodexLike(
-          servers,
-          identities,
-          notes,
-          "grok",
-          "project",
-          project.mcp_servers,
-          "headers",
-        );
-      }
-    }
+    await this.#tomlServers(servers, identities, notes, "grok", ".grok", "headers");
   }
 
   async #geminiServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -629,7 +657,7 @@ export class AgentToolingDiscovery {
   async #qwenServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -656,7 +684,7 @@ export class AgentToolingDiscovery {
   async #antigravityServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -683,7 +711,7 @@ export class AgentToolingDiscovery {
   async #kiroServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -710,7 +738,7 @@ export class AgentToolingDiscovery {
   async #devinServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -755,7 +783,7 @@ export class AgentToolingDiscovery {
   async #kimiServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -782,7 +810,7 @@ export class AgentToolingDiscovery {
   async #copilotServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -809,7 +837,7 @@ export class AgentToolingDiscovery {
   async #piServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -836,7 +864,7 @@ export class AgentToolingDiscovery {
   async #clineServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
     await this.#collectJsonMcp(
       servers,
@@ -852,12 +880,18 @@ export class AgentToolingDiscovery {
   async #vibeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
   ): Promise<void> {
-    const config = await this.#readToml(join(this.#options.home, ".vibe", "config.toml"));
+    const config = await this.#readToml(join(this.#options.home, ".vibe", "config.toml"), {
+      origin: "mistral-vibe",
+      notes,
+    });
     this.#collectVibeServers(servers, identities, notes, "user", config);
     for (const root of this.#options.projectRoots()) {
-      const project = await this.#readToml(join(root, ".vibe", "config.toml"));
+      const project = await this.#readToml(join(root, ".vibe", "config.toml"), {
+        origin: "mistral-vibe",
+        notes,
+      });
       this.#collectVibeServers(servers, identities, notes, "project", project);
     }
   }
@@ -865,13 +899,13 @@ export class AgentToolingDiscovery {
   async #collectJsonMcp(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     origin: DiscoveredAgentToolingOrigin,
     path: string,
     scope: "user" | "project",
     http: HttpShape,
   ): Promise<void> {
-    const config = await this.#readJson(path);
+    const config = await this.#readJson(path, MAX_CONFIG_BYTES, { origin, notes });
     if (!isRecord(config)) return;
     this.#collectNamedServers(
       servers,
@@ -887,7 +921,7 @@ export class AgentToolingDiscovery {
   #collectNamedServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     origin: DiscoveredAgentToolingOrigin,
     scope: "user" | "project",
     declared: unknown,
@@ -900,14 +934,14 @@ export class AgentToolingDiscovery {
       if (found === undefined) {
         const skipped = skippedTransport(value, options.http);
         if (skipped !== undefined) {
-          notes.push(
+          notes.leftOut.push(
             `${name} (${ORIGIN_NOTE_LABEL[origin]}): its ${skipped} transport is not one Octant connects to.`,
           );
         }
         continue;
       }
       if (found.type === "stdio" && typeof value.cwd === "string" && value.cwd.length > 0) {
-        notes.push(
+        notes.leftOut.push(
           `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
         );
       }
@@ -918,7 +952,7 @@ export class AgentToolingDiscovery {
   #collectOpenCodeLike(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     origin: DiscoveredAgentToolingOrigin,
     scope: "user" | "project",
     config: unknown,
@@ -933,7 +967,7 @@ export class AgentToolingDiscovery {
         const executable = command[0];
         if (executable === undefined) continue;
         if (typeof value.cwd === "string" && value.cwd.length > 0) {
-          notes.push(
+          notes.leftOut.push(
             `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
           );
         }
@@ -958,7 +992,7 @@ export class AgentToolingDiscovery {
         continue;
       }
       const type = typeof value.type === "string" ? value.type : "unknown";
-      notes.push(
+      notes.leftOut.push(
         `${name} (${ORIGIN_NOTE_LABEL[origin]}): its ${type} transport is not one Octant connects to.`,
       );
     }
@@ -967,7 +1001,7 @@ export class AgentToolingDiscovery {
   #collectCodexLike(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     origin: DiscoveredAgentToolingOrigin,
     scope: "user" | "project",
     declared: Readonly<Record<string, unknown>>,
@@ -996,7 +1030,7 @@ export class AgentToolingDiscovery {
       }
       if (typeof value.command !== "string") continue;
       if (typeof value.cwd === "string" && value.cwd.length > 0) {
-        notes.push(
+        notes.leftOut.push(
           `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
         );
       }
@@ -1012,7 +1046,7 @@ export class AgentToolingDiscovery {
   #collectVibeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
-    notes: string[],
+    notes: ScanNotes,
     scope: "user" | "project",
     config: unknown,
   ): void {
@@ -1049,54 +1083,73 @@ export class AgentToolingDiscovery {
         });
         continue;
       }
-      notes.push(
+      notes.leftOut.push(
         `${name} (Mistral Vibe): its ${transport || "unknown"} transport is not one Octant connects to.`,
       );
     }
   }
 
-  async #readFirstJson(paths: ReadonlyArray<string>): Promise<unknown> {
+  async #readFirstJson(paths: ReadonlyArray<string>, owner: FileOwner): Promise<unknown> {
     for (const path of paths) {
-      const parsed = await this.#readJson(path);
+      const parsed = await this.#readJson(path, MAX_CONFIG_BYTES, owner);
       if (parsed !== undefined) return parsed;
     }
     return undefined;
   }
 
-  async #readJson(path: string, maxBytes = MAX_CONFIG_BYTES): Promise<unknown> {
-    try {
-      const text = await this.#readBounded(path, maxBytes);
-      if (text === undefined) return undefined;
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        const stripped = stripJsonc(text);
-        if (stripped === undefined) return undefined;
-        try {
-          return JSON.parse(stripped) as unknown;
-        } catch {
-          return undefined;
-        }
-      }
-    } catch {
-      return undefined;
-    }
+  #readJson(path: string, maxBytes = MAX_CONFIG_BYTES, owner?: FileOwner): Promise<unknown> {
+    return this.#readParsed(path, parseJsonc, maxBytes, owner);
   }
 
-  async #readToml(path: string): Promise<unknown> {
-    try {
-      const text = await this.#readBounded(path);
-      if (text === undefined) return undefined;
-      return this.#options.parseToml(text);
-    } catch {
-      return undefined;
-    }
+  #readToml(path: string, owner?: FileOwner): Promise<unknown> {
+    return this.#readParsed(path, parseToml, MAX_CONFIG_BYTES, owner);
   }
 
-  async #readBounded(path: string, maxBytes = MAX_CONFIG_BYTES): Promise<string | undefined> {
-    const text = await this.#readFile(path);
-    if (Buffer.byteLength(text, "utf8") > maxBytes) return undefined;
-    return text.replace(/^\uFEFF/, "");
+  /**
+   * A file's contents, or undefined when it is missing, empty, too large or
+   * not what its name says. Every case but the first two is told to the scan:
+   * a tool's servers would otherwise be missing without a word.
+   */
+  async #readParsed(
+    path: string,
+    parse: (text: string) => unknown,
+    maxBytes: number,
+    owner: FileOwner | undefined,
+  ): Promise<unknown> {
+    try {
+      const text = (await this.#readFile(path)).replace(/^\uFEFF/, "");
+      if (text.trim() === "") return undefined;
+      if (Buffer.byteLength(text, "utf8") <= maxBytes) return parse(text);
+    } catch (error) {
+      if (isMissingFile(error)) return undefined;
+    }
+    const file = this.#shownPath(path);
+    if (owner?.notes.unread.some((entry) => entry.file === file) === false) {
+      owner.notes.unread.push({ origin: owner.origin, file });
+    }
+    return undefined;
+  }
+
+  /** A path as the person writes it, from their home folder where it is inside it. */
+  #shownPath(path: string): string {
+    const inside = relative(this.#options.home, path);
+    const outside = inside.startsWith("..") || isAbsolute(inside);
+    return (outside ? path : join("~", inside)).slice(-512);
+  }
+}
+
+function isMissingFile(error: unknown): boolean {
+  const code = isRecord(error) ? error.code : undefined;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function parseJsonc(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (error) {
+    const stripped = stripJsonc(text);
+    if (stripped === undefined) throw error;
+    return JSON.parse(stripped) as unknown;
   }
 }
 

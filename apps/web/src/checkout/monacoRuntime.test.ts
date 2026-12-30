@@ -164,11 +164,13 @@ vi.mock("monaco-editor", () => ({
       modeConfiguration: { definitions: true, hovers: true },
       setModeConfiguration: (modes: unknown) =>
         mocks.modeConfigurations.push(["typescript", modes]),
+      setDiagnosticsOptions: () => undefined,
     },
     javascriptDefaults: {
       modeConfiguration: { definitions: true, hovers: true },
       setModeConfiguration: (modes: unknown) =>
         mocks.modeConfigurations.push(["javascript", modes]),
+      setDiagnosticsOptions: () => undefined,
     },
     getTypeScriptWorker: async () => async () => ({
       getDefinitionAtPosition: async () => mocks.workerDefinitions,

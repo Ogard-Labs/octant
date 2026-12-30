@@ -7,6 +7,8 @@ const MODEL_ACRONYMS: ReadonlySet<string> = new Set(["ai", "glm", "gpt", "llm"])
  * The raw id stays in the picker's own details.
  */
 export function readableModelId(id: string): string {
+  // A runtime writes this where a line in its log came from no model.
+  if (id === "<synthetic>") return "No model";
   const name = id.slice(id.lastIndexOf("/") + 1);
   if (name === "" || /[A-Z\s]/.test(name)) return id;
   const words: Array<string> = [];

@@ -4,7 +4,16 @@
  * so the kind is a best reading and `other` is an honest answer: it draws the
  * generic tool mark and no count word of its own.
  */
-export type ToolKind = "command" | "read" | "edit" | "search" | "web" | "mcp" | "agent" | "other";
+export type ToolKind =
+  | "command"
+  | "read"
+  | "edit"
+  | "search"
+  | "web"
+  | "mcp"
+  | "agent"
+  | "artifact"
+  | "other";
 
 function compact(toolName: string): string {
   return toolName
@@ -14,8 +23,12 @@ function compact(toolName: string): string {
 }
 
 export function toolKind(toolName: string): ToolKind {
-  const raw = toolName.trim().toLowerCase();
-  const name = compact(toolName);
+  const given = toolName.trim().toLowerCase();
+  // Octant's own tools stand on a server only to reach the provider; nothing
+  // outside the app is called, so they are read by their own names.
+  const raw = given.startsWith(OCTANT_SERVER) ? given.slice(OCTANT_SERVER.length) : given;
+  if (ARTIFACT_TOOLS.has(raw)) return "artifact";
+  const name = compact(raw);
   if (/^mcp[_ ]/.test(raw) || raw === "provider-tool") return "mcp";
   if (name.includes("web") || name.startsWith("fetch") || name.includes("browser")) return "web";
   if (name === "task" || name === "agent" || name.includes("subagent")) return "agent";
@@ -47,6 +60,9 @@ export function toolKind(toolName: string): ToolKind {
   if (name === "filechange" || name === "delete" || name === "move") return "edit";
   return "other";
 }
+
+/** The tools that make an artifact or an interactive visual, Claude's own included. */
+const ARTIFACT_TOOLS: ReadonlySet<string> = new Set(["octant_canvas", "octant_html", "artifact"]);
 
 const INTERNAL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 
@@ -127,6 +143,7 @@ const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
   web: ["web request", "web requests"],
   mcp: ["connector call", "connector calls"],
   agent: ["agent", "agents"],
+  artifact: ["artifact call", "artifact calls"],
   other: ["other call", "other calls"],
 };
 
@@ -166,6 +183,7 @@ const PREVIEW_FIELDS: Readonly<Record<ToolKind, ReadonlyArray<string>>> = {
   web: ["url", "query"],
   mcp: [],
   agent: ["description", "prompt"],
+  artifact: ["title"],
   other: [],
 };
 

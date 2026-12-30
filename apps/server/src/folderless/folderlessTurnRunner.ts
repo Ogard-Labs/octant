@@ -1,3 +1,4 @@
+import { AGENT_STOPPED_REPLY } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
@@ -75,6 +76,7 @@ import {
   markThreadToolStepSentMessages,
   observeTurnMetrics,
   observeTurnRuntimeEvent,
+  placeThreadToolSteps,
   recordThreadAppToolStep,
   recordThreadToolStep,
   startTurnMetrics,
@@ -701,6 +703,7 @@ export class FolderlessTurnRunner {
         input.researchRoute.kind === "ready" ? input.researchRoute.backend : "searxng";
       let handledEvents = 0;
       let responseText = "";
+      let responseBytes = 0;
       let parkedQuestionRequestId: string | undefined;
       const updatedAt = () => decodeTimestamp(clock());
       const observeCompleted = (nativeNextMessages?: readonly string[]) =>
@@ -774,8 +777,9 @@ export class FolderlessTurnRunner {
                     ? {}
                     : { skipped: currentAttempt.toolStepsSkipped }),
                 };
-          const after = fold(before);
-          if (after === undefined || after === before) return;
+          const folded = fold(before);
+          if (folded === undefined || folded === before) return;
+          const after = placeThreadToolSteps(before, folded, responseBytes);
           currentAttempt = {
             ...currentAttempt,
             toolSteps: after.steps,
@@ -1584,6 +1588,7 @@ export class FolderlessTurnRunner {
                     });
                   }
                   const responseRef = yield* input.persistResponse(event.text);
+                  responseBytes += Buffer.byteLength(event.text, "utf8");
                   currentAttempt = {
                     ...currentAttempt,
                     responseRefs: [...currentAttempt.responseRefs, responseRef],
@@ -2035,10 +2040,20 @@ export class FolderlessTurnRunner {
                 if (event.kind === "waiting") {
                   const closed = turnTiming.closeReasoningAt(event.occurredAt);
                   if (closed !== undefined) yield* noteReasoningTotal(closed);
-                  yield* persistOutcome("waiting");
-                  terminalOutcome = "waiting";
+                  // A runtime that went away answers to nobody afterwards. Kept
+                  // as waiting, the reply held the thread and its queue with
+                  // nothing to answer, stop or try again.
                   providerEndedTurn = true;
-                  return;
+                  return yield* failTurn(
+                    {
+                      code: decodeDiagnosticFailureCode("provider-failed"),
+                      message: AGENT_STOPPED_REPLY,
+                    },
+                    decodeFolderlessThreadFailure({
+                      category: "failed",
+                      message: AGENT_STOPPED_REPLY,
+                    }),
+                  );
                 }
                 if (event.kind === "user-input-request") {
                   if (parkedQuestionRequestId !== undefined) {

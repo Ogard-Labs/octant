@@ -16,18 +16,16 @@ export function LatencyStatsSection({
     <section aria-label="Latency" className={`${className} usage-latency`}>
       <h3>Latency</h3>
       {latencyStats.measurements.length === 0 ? (
-        <p className="usage-latency__empty">
-          No latency observations have been recorded on this computer.
-        </p>
+        <p className="usage-latency__empty">Nothing has been timed on this computer yet.</p>
       ) : (
         <ul className="usage-latency__measurements">
           {latencyStats.measurements.map((measurement) => (
             <li key={measurement.key}>
               <strong>{measurement.label}</strong>
               <span>
-                {measurement.observationCount} observation
-                {measurement.observationCount === 1 ? "" : "s"} · p50 {measurement.p50Ms} ms · p95{" "}
-                {measurement.p95Ms} ms · max {measurement.maxMs} ms
+                {measurement.observationCount} time
+                {measurement.observationCount === 1 ? "" : "s"} · typical {measurement.p50Ms} ms ·
+                slow {measurement.p95Ms} ms · longest {measurement.maxMs} ms
                 {measurement.slowThresholdMs === undefined
                   ? ""
                   : ` · ${measurement.slowCount ?? 0} past ${measurement.slowThresholdMs / 1_000}s`}

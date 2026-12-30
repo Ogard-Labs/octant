@@ -216,7 +216,7 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
-import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import { agentStoppedEarly, STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -406,6 +406,12 @@ import {
 } from "../canvas/canvasDeliveryInstructions";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
 import { appToolHostLines } from "../providers/appToolHostLines";
+import { redactHostSecrets } from "../process/secretRedaction";
+import {
+  ANSWERED_QUESTION_STEP,
+  answeredQuestionStepId,
+  answeredQuestionText,
+} from "@octant/domain/answered-questions";
 import {
   nativeSessionHistoryAppend,
   readImportedSessionHistory,
@@ -1770,10 +1776,13 @@ export interface CodeOperationRuntime {
    * Settles one operation a host restart cut off, by its id alone, for the
    * host caller that owns it. Every other operation on the thread, and its
    * open asks, are left as they are. Repeatable: a second call appends nothing.
+   * With `agentGone` the turn's agent had ended before the restart, so the turn
+   * reads as failed, not as cut off.
    */
   settleCutOffOperation?(
     threadId: string,
     operationId: string,
+    options?: { readonly agentGone?: boolean },
   ): Promise<CodeCutOffOperationSettlement>;
   /** The operation is running or being prepared in this process. */
   operationLive?(operationId: string): boolean;
@@ -3476,8 +3485,8 @@ export function createCodeOperationRuntime(
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
-    settleCutOffOperation: async (threadId, operationId) =>
-      turns.settleCutOffOperation(threadId, operationId),
+    settleCutOffOperation: async (threadId, operationId, settle) =>
+      turns.settleCutOffOperation(threadId, operationId, settle),
     operationLive: (operationId) => ownership.operationLive(operationId),
     observeOperation: (operationId) => service.observeOperation(operationId),
     interruptOperation: (input) => service.interruptOperation(input),
@@ -4766,6 +4775,8 @@ interface ActiveTurn {
   /** The provider questions on this turn that ask for a secret; see `answerInput`. */
   readonly secretQuestions: Set<string>;
   readonly providerQuestionnaires: Map<string, Questionnaire>;
+  /** What each open provider question asks, for the line its answer leaves; none for a secret. */
+  readonly questionPrompts: Map<string, string>;
   /** Questions the native harness asked on this turn; answered by the host, not the provider. */
   readonly harnessQuestions: Set<string>;
   providerSession?: CheckoutTurnSession;
@@ -6213,6 +6224,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       secretQuestions: new Set(),
       harnessQuestions: new Set(),
       providerQuestionnaires: new Map(),
+      questionPrompts: new Map(),
       cursor: 0,
       state: "running",
     };
@@ -6858,6 +6870,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.questions.delete(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
+    const prompt = active.questionPrompts.get(input.requestId);
+    active.questionPrompts.delete(input.requestId);
     try {
       await Effect.runPromise(
         active.providerSession.connection.answerUserInput({
@@ -6873,7 +6887,53 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       throw error;
     }
     this.#recordInputSettled(active, "question", String(input.requestId), "answered");
+    if (prompt !== undefined)
+      this.#recordAnswer(active, {
+        requestId: String(input.requestId),
+        prompt,
+        questionnaire,
+        response: input.response,
+      });
     return answeredTurnState(active.state);
+  }
+
+  /**
+   * Leaves what was asked and what the person answered in the turn, since the
+   * card is gone. The agent already has the answer, so a journal that refuses
+   * the line leaves the result as it is.
+   */
+  #recordAnswer(
+    active: ActiveTurn,
+    answered: {
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly questionnaire: Questionnaire | undefined;
+      readonly response: string;
+    },
+  ): void {
+    if (active.closed) return;
+    const text = answeredQuestionText(answered);
+    const summary =
+      text === undefined
+        ? undefined
+        : boundProviderSummary(
+            redactHostSecrets(sanitizeProviderText(text, active.checkoutRoot, active.secrets)),
+          );
+    if (summary === undefined) return;
+    try {
+      const frame = this.#appendTurnEvent(active, {
+        event: {
+          kind: "tool-activity",
+          toolCallId: answeredQuestionStepId(answered.requestId),
+          toolName: ANSWERED_QUESTION_STEP,
+          state: "completed",
+          summary,
+        },
+      });
+      active.cursor = frame.cursor;
+    } catch {
+      // The transcript misses one line; nothing else depends on this row.
+    }
   }
 
   /**
@@ -8759,6 +8819,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   settleCutOffOperation(
     threadIdInput: string,
     operationIdInput: string,
+    options: { readonly agentGone?: boolean } = {},
   ): CodeCutOffOperationSettlement {
     let threadId: ThreadId;
     let operationId: CodeOperationId;
@@ -8824,10 +8885,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       );
       return { status: "unlaunched" };
     }
-    return this.#interruptOwner(threadId, { operationId, cursor: turn.cursor }, RESTART_FAILURE) ===
-      "interrupted"
-      ? { status: "settled" }
-      : { status: "append-failed" };
+    const owner = { operationId, cursor: turn.cursor };
+    const settled =
+      options.agentGone === true
+        ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
+        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+    return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
   /**
@@ -8908,15 +8971,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Journals the turn interrupted with the reason and closes its runtime work
-   * record. `unrecorded`: the interruption itself was refused, so nothing
-   * changed. `asks-open`: the turn reads interrupted, but an ask it held could
+   * Journals the turn interrupted (or failed, when its agent had already gone)
+   * with the reason and closes its runtime work record. `unrecorded`: the
+   * interruption itself was refused, so nothing changed. `asks-open`: the turn reads interrupted, but an ask it held could
    * not be settled.
    */
   #interruptOwner(
     threadId: ThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
+    state: "interrupted" | "failed" = "interrupted",
   ): "interrupted" | "asks-open" | "unrecorded" {
     const open = this.#operationAsks(threadId, owner.operationId)?.asks ?? [];
     let cursor: number;
@@ -8925,7 +8989,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         threadId,
         operationId: owner.operationId,
         expectedCursor: owner.cursor,
-        event: { kind: "operation-state", state: "interrupted", failure },
+        event: { kind: "operation-state", state, failure },
         // The restart, not the turn's starter, ended it.
         journaledAs: "host",
       }).cursor;
@@ -8938,7 +9002,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         id: owner.operationId,
         threadId,
         kind: "provider-turn",
-        state: "interrupted",
+        state,
       }),
     );
     return settled === undefined ? "asks-open" : "interrupted";
@@ -11815,6 +11879,9 @@ const DEAD_TURN_FAILURE = {
     "The provider session that asked ended when Octant stopped. Send a new message to continue.",
 } as const;
 
+/** The end of an old turn that waited on an agent that had already gone. */
+const AGENT_GONE_FAILURE = { category: "failed", message: agentStoppedEarly() } as const;
+
 /** The end of a turn a restart cut off before it reached its provider. */
 const RESTART_UNLAUNCHED_FAILURE = {
   category: "failed",
@@ -11922,6 +11989,7 @@ function normalizedOperationEvent(
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
+    else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)
       active.providerQuestionnaires.set(event.requestId, event.questionnaire);
     const offered = boundProviderInputOptions(event.options ?? []);

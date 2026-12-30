@@ -52,7 +52,9 @@ export interface MarkdownLayout {
 }
 
 const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
-const HEADING = /^(#{1,6})(?: +|$)/;
+// A heading needs its space: a `#` alone also opens the list of threads, and
+// hidden as a marker it left the box looking empty.
+const HEADING = /^(#{1,6}) +/;
 const QUOTE = /^ {0,3}> ?/;
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const LIST = /^( *)(?:([-*+])|(\d{1,9})([.)])) (?:\[( |x|X)\] )?/;

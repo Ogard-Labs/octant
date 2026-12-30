@@ -52,7 +52,7 @@ export function ClaudeCreateAuthenticationFields(props: {
             // A host that has said which it is gets only its own route; one
             // that has not yet gets both rather than a guess.
             <p className="provider-settings__field-guidance">
-              Add this profile without a key.{" "}
+              Add this provider without a key.{" "}
               {hostPlatform === "darwin" ? null : (
                 <>
                   On the Linux computer, run{" "}
@@ -62,15 +62,15 @@ export function ClaudeCreateAuthenticationFields(props: {
               )}
               {hostPlatform === "linux"
                 ? null
-                : "On macOS, open this profile in Octant desktop to add its key. "}
+                : "On macOS, open this provider in Octant desktop to add its key. "}
               This browser cannot save API keys.
             </p>
           ) : null}
         </>
       ) : (
         <p className="provider-settings__field-guidance">
-          Sign in with the official Claude Code CLI using the unmodified claude auth login command
-          in a terminal for this account, then check the connection.
+          Sign in to this account by running the official Claude Code command, claude auth login, in
+          a terminal, then check the connection.
         </p>
       )}
     </>

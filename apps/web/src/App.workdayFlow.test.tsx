@@ -686,7 +686,7 @@ describe("end-to-end workday flow", () => {
       expect(
         within(disconnectedRegion).getByText("Reconnect to answer this request."),
       ).toBeVisible();
-      expect(within(disconnectedRegion).queryByRole("button", { name: "Approve" })).toBeNull();
+      expect(within(disconnectedRegion).queryByRole("button", { name: "Allow once" })).toBeNull();
       expect(within(disconnectedRegion).queryByText("Unrelated approval")).toBeNull();
       expect(recordedCommands).toHaveLength(0);
 
@@ -703,7 +703,7 @@ describe("end-to-end workday flow", () => {
           />
         </ThreadConnectionLostContext.Provider>,
       );
-      const approveButton = await screen.findByRole("button", { name: "Approve" });
+      const approveButton = await screen.findByRole("button", { name: "Allow once" });
       await user.click(approveButton);
       await waitFor(() => expect(recordedCommands).toHaveLength(1));
       expect(recordedCommands[0]).toEqual({
@@ -719,7 +719,7 @@ describe("end-to-end workday flow", () => {
         }),
       });
       // Exactly-once delivery: button is disabled after answering so duplicate dispatch cannot fire.
-      expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
 
       // Switch to the worker question card and answer it over the same real paired transport.
       await user.click(screen.getByRole("button", { name: "Request 2" }));
@@ -765,7 +765,7 @@ describe("end-to-end workday flow", () => {
           workers={workers}
         />,
       );
-      await user.click(await screen.findByRole("button", { name: "Approve" }));
+      await user.click(await screen.findByRole("button", { name: "Allow once" }));
       expect(await screen.findByRole("status")).toHaveTextContent(
         "The answer was not delivered. The turn changed since it asked.",
       );
@@ -872,7 +872,7 @@ describe("end-to-end workday flow", () => {
           workers={workers}
         />,
       );
-      await user.click(await screen.findByRole("button", { name: "Approve" }));
+      await user.click(await screen.findByRole("button", { name: "Allow once" }));
       await waitFor(() => expect(restrictedServerState.attempts).toHaveLength(1));
       expect(restrictedServerState.attempts[0]).toEqual({
         path: THREAD_COMMAND_PATH.checkout,

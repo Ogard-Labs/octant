@@ -8,10 +8,10 @@ afterEach(() => {
 });
 
 describe("Send with", () => {
-  it("names the chord the person recorded for sending the other way", () => {
+  it("names the recorded chord and what it does while a turn runs", () => {
     localStorage.setItem(KEYBINDINGS_STORAGE_KEY, '{"composer-send-other":"Mod+Alt+Enter"}');
     const view = render(<ComposerSendKeySettings focused={false} />);
-    expect(view.container.textContent).toMatch(/Ctrl\+Alt\+Enter sends the other way/);
-    expect(view.container.textContent).not.toMatch(/Shift\+Enter sends the other way/);
+    expect(view.container.textContent).toMatch(/Ctrl\+Alt\+Enter queues one message/);
+    expect(view.container.textContent).not.toMatch(/Shift\+Enter queues one message/);
   });
 });

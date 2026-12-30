@@ -207,7 +207,7 @@ describe("Make this an Octant computer", () => {
       "Verify it on the serverWaiting",
       "InstallWaiting",
       "Start the serviceWaiting",
-      "Turn on the listenerWaiting",
+      "Turn on remote accessWaiting",
       "Join the hubWaiting",
     ]);
     expect(
@@ -222,7 +222,7 @@ describe("Make this an Octant computer", () => {
       "Verify it on the serverDone",
       "InstallDone",
       "Start the serviceDone",
-      "Turn on the listenerFailed100.101.102.103 is not an address of this computer.",
+      "Turn on remote accessFailed100.101.102.103 is not an address of this computer.",
       "Join the hubNot run",
     ]);
   });

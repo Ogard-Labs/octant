@@ -42,7 +42,7 @@ const DOWNLOAD_TYPES = [
   ["text/html", "HTML documents"],
   ["application/xml", "XML documents"],
 ] as const;
-const mebibytes = (bytes: number) => `${Number((bytes / 1_048_576).toFixed(2))} MiB`;
+const mebibytes = (bytes: number) => `${Number((bytes / 1_048_576).toFixed(2))} MB`;
 
 export function BrowserDownloadPermissionsSection(props: {
   readonly client: Pick<BrowserAutomationClient, "manageDownloadPermissions">;
@@ -379,7 +379,7 @@ export function BrowserDownloadPermissionsSection(props: {
                   </fieldset>
                   <p>
                     The directory must already exist. Every native redirect origin must match a
-                    reviewed source site. Unverified sources, other types and files above 25 MiB are
+                    reviewed source site. Unverified sources, other types and files above 25 MB are
                     refused. Files never overwrite existing files.
                   </p>
                   <label className="field">
@@ -394,9 +394,9 @@ export function BrowserDownloadPermissionsSection(props: {
                     />
                   </label>
                   <label className="field">
-                    <span className="field__label">Total file contents, MiB</span>
+                    <span className="field__label">Total file contents, MB</span>
                     <OctantInput
-                      aria-label="Total download MiB"
+                      aria-label="Total download MB"
                       type="number"
                       min={1}
                       max={250}

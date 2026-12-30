@@ -920,9 +920,9 @@ describe("starting a checkout thread from a browser the host's own person paired
     await user.click(trigger);
     await waitFor(() => expect(list).toHaveBeenCalledWith(project.id));
     const row = await screen.findByRole("button", {
-      name: /Refactor auth guard on ••••.*\/Users\/••••\/notes/,
+      name: /Refactor auth guard on ••••.* · notes/,
     });
-    expect(row).toHaveAttribute("title", "Refactor auth guard on ••••");
+    expect(row).toHaveAttribute("title", "Refactor auth guard on ••••\n/Users/••••/notes");
     await user.click(row);
 
     expect(screen.getByText("Claude Code: Refactor auth guard on ••••")).toBeVisible();

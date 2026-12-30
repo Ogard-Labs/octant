@@ -271,6 +271,9 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       <h2 className="visually-hidden">Repository tests</h2>
       <div className="tool-pane code-test-pane__body">
         <ToolHead
+          {...(activeRun === undefined && passedWhole
+            ? { lead: <StatusMark state={{ glyph: "check", tone: "positive" }} /> }
+            : {})}
           actions={
             selected === undefined ? undefined : (
               <>
@@ -326,10 +329,11 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             {failure}
           </OctantAlert>
         )}
-        {/* A reading already says what failed and how much passed. Without
-            one, or where its counts miss the outcome, a sentence says it. */}
+        {/* A reading already says what failed and how much passed, and a pass
+            is the head's own word. Otherwise a sentence says what happened. */}
         {activeRun !== undefined ||
         result === undefined ||
+        passedWhole ||
         (reading !== undefined && countsSayAll) ? null : (
           <p className="tool-part__empty">{outcomeCopy(result)}</p>
         )}
@@ -389,14 +393,14 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           </ToolPart>
         )}
         {activeRun !== undefined || evidence === undefined ? null : reading === undefined ? (
-          <pre className="tool-well">{evidence}</pre>
+          <pre className="tool-well">{withoutLeadingBlankLines(evidence)}</pre>
         ) : (
           <TestOutput
             open={
               reading.failed > reading.failures.length || (!passedWhole && reading.failed === 0)
             }
           >
-            {evidence}
+            {withoutLeadingBlankLines(evidence)}
           </TestOutput>
         )}
       </div>
@@ -558,6 +562,11 @@ function TestOutput(props: { readonly open: boolean; readonly children: string }
       {open ? <pre className="tool-well">{props.children}</pre> : null}
     </section>
   );
+}
+
+/** A package script prints empty lines before the runner says anything. */
+function withoutLeadingBlankLines(output: string): string {
+  return output.replace(/^(?:[ \t]*\r?\n)+/u, "");
 }
 
 function checkoutPath(folder: string, file: string): string {

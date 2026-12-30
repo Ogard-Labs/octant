@@ -127,6 +127,6 @@ describe("Local display scopes", () => {
     mounted.rerender(preview(false));
     expect(screen.getByLabelText("Name")).toBe(name);
     expect(name).toHaveValue("New draft ");
-    expect(screen.getByLabelText("Email (optional)")).toHaveValue(profile.email);
+    expect(screen.getByLabelText("Email")).toHaveValue(profile.email);
   });
 });

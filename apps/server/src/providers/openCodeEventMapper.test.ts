@@ -1078,7 +1078,7 @@ describe("OpenCode 2.0.22 events", () => {
     expect(adaptAndMap("session.execution.interrupted", { reason: "shutdown" })).toEqual([
       expect.objectContaining({
         kind: "waiting",
-        message: "OpenCode shut down while this turn was running. Check what it did, then resume.",
+        message: expect.stringContaining("OpenCode stopped before it finished."),
       }),
     ]);
   });

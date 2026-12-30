@@ -112,10 +112,10 @@ describe("a new ACP agent profile in Settings", () => {
     const form = screen.getByRole("form", { name: "Add Probe Agent provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Probe local");
     await user.type(
-      within(form).getByLabelText("Probe Agent binary"),
+      within(form).getByLabelText("Probe Agent program"),
       "/opt/homebrew/bin/probe-agent",
     );
-    expect(within(form).getByLabelText("Probe Agent binary")).toHaveAttribute(
+    expect(within(form).getByLabelText("Probe Agent program")).toHaveAttribute(
       "placeholder",
       "/absolute/path/to/probe-agent",
     );
@@ -153,7 +153,7 @@ describe("a new ACP agent profile in Settings", () => {
 
     // The compiler knows only the shipped rows; only the mocked table knows this one.
     expect(settings.presentation.driverLabel(instance.driverKind)).toBe("Probe Agent");
-    expect(screen.getByLabelText("probe-agent binary path for Probe local")).toHaveValue(
+    expect(screen.getByLabelText("probe-agent program path for Probe local")).toHaveValue(
       "/opt/homebrew/bin/probe-agent",
     );
     await chooseSelectFieldOption(

@@ -66,7 +66,6 @@ export function useWorkOverviewController(
             sectionMessage: {
               folder: "Loading the folder.",
               filesAndArtifacts: "Loading recent files and artifacts.",
-              workflowsAndThreads: "Loading active workflows and threads.",
               approvals: "Loading approvals.",
               versions: "Loading versions.",
               validation: "Loading validation.",
@@ -82,7 +81,6 @@ export function useWorkOverviewController(
         const input: WorkOverviewProjectionInput = {
           ...(options.availability === undefined ? {} : { availability: options.availability }),
           filesAndArtifacts: projection.filesAndArtifacts,
-          workflowsAndThreads: projection.workflowsAndThreads,
           approvals: projection.approvals,
           versions: projection.versions,
           validation: projection.validation,
@@ -106,7 +104,6 @@ export function useWorkOverviewController(
             sectionMessage: {
               folder: messageFor(failureStatus, "Folder contents"),
               filesAndArtifacts: messageFor(failureStatus, "Recent files"),
-              workflowsAndThreads: messageFor(failureStatus, "Workflows and threads"),
               approvals: messageFor(failureStatus, "Approvals"),
               versions: messageFor(failureStatus, "Versions"),
               validation: messageFor(failureStatus, "Validation"),
@@ -130,7 +127,6 @@ function allSections(
   return {
     folder: status,
     filesAndArtifacts: status,
-    workflowsAndThreads: status,
     approvals: status,
     versions: status,
     validation: status,

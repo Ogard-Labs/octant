@@ -1,7 +1,10 @@
 import type { ProjectSummary } from "@octant/contracts/projects";
+import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
+import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import type { ThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowStatusInput, type ThreadNavigationItem } from "../shell/navigationModel";
 import { orderThreadsByRecency, threadsInProject } from "./projectThreadGrouping";
+import { threadListCount } from "./threadRowState";
 import { ProjectThreadList, type ProjectThreadListStatus } from "./ProjectThreadList";
 
 /**
@@ -79,18 +82,33 @@ export function ProjectThreadsSection(props: { readonly project: ProjectSummary 
     [onPinThread],
   );
   if (access === undefined) return null;
+  const statuses = threads.map((thread) =>
+    resolveSidebarThreadStatus(threadRowStatusInput(thread)),
+  );
+  const inStatus = (status: SidebarThreadStatus) =>
+    statuses.filter((each) => each === status).length;
+  const count = threadListCount({
+    threads: threads.length,
+    needsYou: inStatus("attention"),
+    waiting: inStatus("waiting"),
+    finished: inStatus("unread"),
+  });
   return (
     <section
       aria-label={`Threads and recent activity in ${props.project.name}`}
       className="project-overview__threads"
     >
       <header className="project-overview__threads-header">
-        <h2>Threads and recent activity</h2>
-        <p>Threads in this Project, most recently updated first.</p>
+        <h2>Threads</h2>
+        {count === undefined ? null : <p>{count}</p>}
       </header>
       <ProjectThreadList
         {...(actions === undefined ? {} : { actions })}
-        emptyMessage="No threads in this Project yet."
+        emptyMessage={
+          props.project.lifecycle === "archived"
+            ? "Restore this Project to see its threads."
+            : "No threads in this Project yet."
+        }
         {...(access.errorMessage === undefined ? {} : { errorMessage: access.errorMessage })}
         {...(access.onRetry === undefined ? {} : { onRetry: access.onRetry })}
         onSelectThread={access.onSelectThread}

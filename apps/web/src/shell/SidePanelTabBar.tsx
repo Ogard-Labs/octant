@@ -101,8 +101,7 @@ export interface SidePanelTabBarProps {
   /** Drawn after the + (the narrow window's sheet puts its Close there). */
   readonly trailing?: ReactNode;
   /**
-   * The bar heads the narrow window's sheet: the open tool keeps its name, and
-   * a lone tab has no close of its own, since the sheet's Close is the one way
+   * The bar heads the narrow window's sheet: a lone tab has no close of its own, since the sheet's Close is the one way
    * out (two × in one row closed the same thing).
    */
   readonly sheet?: boolean;
@@ -120,7 +119,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
   const strip = useSelectedTabStrip(props.activeTabId);
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ readonly tabId: string; readonly after: boolean }>();
-  const { bar, fit } = useSidePanelTabFit(props.tabs, props.activeTabId, props.sheet === true);
+  const { bar, fit } = useSidePanelTabFit(props.tabs, props.activeTabId);
   const { visible, folded } =
     fit.kind === "overflow"
       ? shownSidePanelTabs(props.tabs, props.activeTabId, fit.shown)
@@ -218,7 +217,6 @@ function tabFace(fit: SidePanelTabFit, selected: boolean): "name" | "icon" {
 function useSidePanelTabFit(
   tabs: ReadonlyArray<SidePanelTabEntry>,
   activeTabId: string | undefined,
-  keepOpenName: boolean,
 ) {
   const bar = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
@@ -260,7 +258,6 @@ function useSidePanelTabFit(
     available: labelWidths.length === tabs.length ? room : 0,
     labelWidths,
     selectedIndex: tabs.findIndex((tab) => tab.id === activeTabId),
-    keepOpenName,
   });
   return { bar, fit };
 }
@@ -387,8 +384,14 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
         <span aria-hidden="true" className="side-panel-empty__icon">
           <DockToolIcon surface={tool.id} />
         </span>
-        <span className="side-panel-empty__words">
+        <span className="side-panel-empty__words" data-reason={disabled ? "" : undefined}>
           <span className="side-panel-empty__label">{tool.label}</span>
+          {/* A dimmed tool says why in view; the button's description says it aloud. */}
+          {disabled ? (
+            <span aria-hidden="true" className="side-panel-empty__reason">
+              {tool.disabledReason}
+            </span>
+          ) : null}
           {/* The space keeps the two apart in the tool's spoken name. */}
           {state === undefined ? null : (
             <>

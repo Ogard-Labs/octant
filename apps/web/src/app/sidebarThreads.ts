@@ -19,12 +19,21 @@ export function sidebarProjects(
   all: ReadonlyArray<ProjectSummary>,
   modes: ReadonlyArray<ThreadRoute>,
 ) {
-  const listed = all.filter(
-    (project) => modes.includes(project.type) && !isScratchProject(project),
+  const inModes = all.filter((project) => modes.includes(project.type));
+  const listed = inModes.filter((project) => !isScratchProject(project));
+  const authorizedScratchProjectIds = new Set(
+    inModes
+      .filter(
+        (project) =>
+          isScratchProject(project) &&
+          (project.lifecycle === "active" || project.lifecycle === "archived"),
+      )
+      .map((project) => String(project.id)),
   );
   return {
     active: listed.filter((project) => project.lifecycle === "active"),
     archived: listed.filter((project) => project.lifecycle === "archived"),
+    authorizedScratchProjectIds,
   };
 }
 
@@ -41,6 +50,7 @@ export function sidebarThreads(input: {
     | "folderProjectThreads"
     | "folderSidebarThreads"
     | "checkoutSidebarThreads"
+    | "hiddenAttentionWorkers"
     | "withProviderMark"
   >;
   readonly server: Pick<
@@ -93,7 +103,23 @@ export function sidebarThreads(input: {
       }
     }
   }
-  return { local, remote, serverProjects };
+  const hiddenAttentionWorkers: SidebarThread[] = [];
+  for (const row of navigation.hiddenAttentionWorkers ?? []) {
+    if (row.mode === undefined || !readyModes.includes(row.mode)) continue;
+    const thread: SidebarThread = {
+      ...(row.mode === THREAD_ROUTE.text ? row : navigation.withProviderMark(row)),
+      mode: row.mode,
+    };
+    if (row.projectId !== undefined && serverIds.has(row.projectId)) continue;
+    if (
+      row.projectId === undefined ||
+      localIds.has(row.projectId) ||
+      (server.catalog !== "loading" && server.catalog !== "failed")
+    ) {
+      hiddenAttentionWorkers.push(thread);
+    }
+  }
+  return { local, remote, serverProjects, hiddenAttentionWorkers };
 }
 
 export function sidebarSearchRows(
@@ -104,6 +130,7 @@ export function sidebarSearchRows(
   const titles: ThreadSearchThread[] = [];
   const states = new Map<string, SidebarThread>();
   for (const thread of threads) {
+    if (thread.projectConversation === true) continue;
     if (scope !== undefined && (thread.projectId === undefined || !scope.has(thread.projectId))) {
       continue;
     }

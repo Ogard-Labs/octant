@@ -551,11 +551,29 @@ describe("WindowChrome", () => {
     expect(projectStyles).not.toMatch(
       /\.project-block > \.project-threads[^{]*\{[^}]*border-inline/,
     );
+    // An owner row's words start there too. Its fold control stands over the
+    // row's own inset, in the chevron's column, and takes no room of its own:
+    // beside the row it pushed the title 28px right of every other thread's.
+    expect(cssRule(".project-coordinator__thread .sidebar-navigation__thread")).toContain(
+      "padding-inline-start: var(--project-row-mark);",
+    );
+    const fold = cssRule(".project-coordinator__fold");
+    expect(fold).toContain("position: absolute;");
+    expect(fold).toContain("width: var(--project-row-mark);");
+    // Its workers step in from it, never back out to the left of it.
+    expect(
+      cssRule(".project-coordinator .project-coordinator__workers .sidebar-navigation__thread"),
+    ).toContain("padding-inline-start: calc(var(--project-row-mark) + var(--oct-space-5));");
 
     // Folding is a navigation aid, so its control should recede below a
     // normal thread row while remaining keyboard reachable.
     const more = cssRule(".project-threads__more");
     expect(more).toContain("min-height: var(--oct-space-6);");
+    // Its words start where the thread titles above it start.
+    expect(more).toContain("padding: 0 var(--oct-nav-inset);");
+    expect(cssRule(".project-block > .project-threads .project-threads__more")).toContain(
+      "padding-inline-start: var(--project-row-mark);",
+    );
     // Its size is the sidebar's meta role (13px at the default size).
     expect(more).toContain("font-size: var(--oct-type-meta);");
     // It recedes by its role colour alone: a dimmed meta ink fell under 4.5:1.

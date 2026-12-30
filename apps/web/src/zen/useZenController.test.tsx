@@ -521,6 +521,58 @@ describe("useZenController", () => {
     );
   });
 
+  it("starts a timer on the press that also brought its window forward", async () => {
+    const timer = {
+      elementId: "00000000-0000-4000-8000-000000000936" as ZenElementId,
+      kind: "timer" as const,
+      durationMs: 60_000,
+      remainingMs: 60_000,
+      status: "idle" as const,
+      startedAt: null,
+      deadlineAt: null,
+      clockSessionId: null,
+      monotonicStartedMs: null,
+      geometry: { x: 64, y: 96, width: 360, height: 220 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const initial = makeSpace({ active: true, elements: [timer] });
+    let version: number = initial.version;
+    const host = createClient({
+      bootstrap: vi.fn(async () => ({ space: initial, focusZone: makeZone(initial), windowId })),
+      command: vi.fn(async (command: ZenCommand): Promise<ZenResult> => {
+        if (!("expectedVersion" in command) || command.expectedVersion !== version) {
+          throw new Error("Zen error: stale-version");
+        }
+        version += 1;
+        return {
+          result: "mutation",
+          space: makeSpace({
+            version: version as AggregateVersion,
+            active: true,
+            elements: [timer],
+          }),
+        };
+      }),
+    });
+    const { result } = renderHook(() => useZenController({ client: host, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+    // Both calls come from one render's callbacks, as one press does.
+    const { updateElement, timerAction } = result.current;
+    await act(async () => {
+      const raised = updateElement({ ...timer, zIndex: 2 });
+      await Promise.all([raised, timerAction(timer.elementId, "start")]);
+    });
+
+    expect(result.current.message).toBeUndefined();
+    expect(host.command).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: "timer-action", expectedVersion: version - 1 }),
+    );
+  });
+
   it("treats a pin whose reply was lost as pinned when the space holds the card", async () => {
     let written: ZenSpace | null = null;
     const lost = createClient({

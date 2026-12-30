@@ -48,7 +48,13 @@ window.showSheetRange = (anchor, text, editable = false) => {
         key={String(editable)}
         entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
         root={drive}
-        detail={editable ? "Drive · Lea · Read and write" : "Drive · Personal · Read only"}
+        detail={(copyOnly) =>
+          copyOnly
+            ? "Drive · Lea · Changes are saved as a copy"
+            : editable
+              ? "Drive · Lea · Read and write"
+              : "Drive · Personal · Read only"
+        }
         documents={{
           scopeKey: "drive",
           roots: [drive],

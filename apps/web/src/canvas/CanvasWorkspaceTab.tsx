@@ -95,7 +95,9 @@ import {
   Share2,
   X,
 } from "../ui/icons";
+import { groupedCanvasMenu } from "./canvasOverflowMenu";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
@@ -213,6 +215,7 @@ import {
   printCanvasHtml,
   saveCanvasHtmlFile,
 } from "./canvasHtmlFile";
+import { askForExportOnOpen, useExportOnOpen } from "./canvasExportOnOpen";
 import { copyPngToClipboard } from "./canvasCopyOut";
 import { createCanvasTurnPictures } from "./canvasTurnPictures";
 import { studioExportFrames } from "./studio/studioExportFrames";
@@ -279,6 +282,11 @@ import { useConnectShares } from "../connect/useConnectShares";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import "../styles/canvas-bar.css";
 import "../styles/canvas.css";
+
+const DECK_MADE_NOTICE =
+  "The figures, charts, tables and screens moved into slides at the end. Undo puts them back.";
+/** The later changes a restore names one by one; the rest it counts. */
+const RESTORE_CHANGES_SHOWN = 6;
 
 const CANVAS_TOOL_DIALOGS = [
   "refine",
@@ -507,7 +515,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     | {
         readonly targetVersionId: string;
         readonly scope: CanvasRestoreScope;
-        readonly message: string;
         readonly conflicts: ReadonlyArray<CanvasRestoreConflict>;
       }
     | undefined
@@ -801,8 +808,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
   }, [clearCanvas, props.client, props.tab.canvasId]);
 
+  // Export was asked for on the Artifacts page, which opened this artifact to do it.
+  const exportAsked = useExportOnOpen(String(props.tab.canvasId));
+  const exportOnOpen = exportAsked && definition !== undefined;
   useEffect(() => {
-    if (commentsOpen) closeCommentsButton.current?.focus();
+    if (!exportOnOpen) return;
+    askForExportOnOpen(undefined);
+    if (props.client?.exportOffers === undefined) return;
+    void loadExportOffers();
+    setDialog("export");
+  }, [exportOnOpen, loadExportOffers, props.client]);
+  // Opened on a part, the drawer has already put focus in its comment field;
+  // opened on them all, or before the field is drawn, it takes focus itself.
+  useEffect(() => {
+    if (!commentsOpen) return;
+    const close = closeCommentsButton.current;
+    const drawer = close?.closest(".canvas-workspace-tab__drawer");
+    if (drawer?.contains(document.activeElement) !== true) close?.focus();
   }, [commentsOpen, focusedBlockId, focusedRowId]);
   // The drawer takes its own room and the document reflows narrower, which
   // can carry the block the comments are on below the fold: it is brought
@@ -1845,6 +1867,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
   }, [props.imageResults, reviseBase]);
   // The sheets `/` may chart whole, read from the document as it is being edited.
+  const { undo: undoStep } = editSession;
+  // Undone, the deck is gone and the note about it goes too.
+  const undoEdit = useCallback(() => {
+    undoStep();
+    setHtmlFileMessage((message) => (message === DECK_MADE_NOTICE ? undefined : message));
+  }, [undoStep]);
   const editedBlocks = (editSession.draft ?? definition)?.blocks;
   const chartSources = useMemo(
     () => (editedBlocks === undefined ? [] : canvasChartableSheets(editedBlocks)),
@@ -1855,7 +1883,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     return {
       canUndo: editSession.canUndo,
       canRedo: editSession.canRedo,
-      onUndo: editSession.undo,
+      onUndo: undoEdit,
       onRedo: editSession.redo,
       onSave: () => {
         void editSession.flush();
@@ -1964,7 +1992,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editSession.flush,
     editSession.redo,
     editSession.staleConflict,
-    editSession.undo,
+    undoEdit,
     handleReloadAfterConflict,
     htmlFileMessage,
     isHeadSelected,
@@ -2019,12 +2047,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
         if (result.denialCode === "restore-conflicts" && result.conflicts !== undefined) {
+          setVersionsOpen(false);
           setPendingRestore({
             targetVersionId: input.targetVersionId,
             scope: input.scope,
-            message: result.message,
             conflicts: result.conflicts,
           });
+          // The question is a dialog of its own, not a box in this list.
+          setVersionsOpen(false);
           return;
         }
         setPendingRestore(undefined);
@@ -2261,6 +2291,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // One click: the host derives a deck from the version on screen and
   // journals it. Like a drag, it targets the head only; on stale the surface
   // reloads, and on nothing-to-present the person learns why.
+  const { takeOwnStep } = editSession;
   const proposeDeck = useCallback(async () => {
     const deckPropose = props.client?.proposeDeck;
     if (deckPropose === undefined || selectedVersionId === undefined) return;
@@ -2282,6 +2313,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       });
       if (result.kind === "accepted") {
         noteLocalVersionId(String(result.versionId));
+        takeOwnStep(result.sequence);
         const loaded = await loadCanvas();
         if (loaded.kind !== "unavailable") {
           await loadHistory();
@@ -2289,8 +2321,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
         setHtmlFileMessage(
           loaded.kind === "failed"
-            ? "A deck was added, but reloading the latest view failed."
-            : "A deck was added from this artifact's screens and numbers.",
+            ? "The slides were made, but the artifact could not be read again. Reopen it to see them."
+            : DECK_MADE_NOTICE,
         );
       } else {
         setHtmlFileMessage(result.message);
@@ -2303,7 +2335,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
       }
     } catch {
-      setHtmlFileMessage("The deck could not be proposed. Try again.");
+      setHtmlFileMessage("The slides could not be made. Try again.");
     } finally {
       setHtmlFileBusy(false);
     }
@@ -2316,6 +2348,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.client,
     props.tab.canvasId,
     selectedVersionId,
+    takeOwnStep,
   ]);
 
   // The person's choice of how the agent's revisions arrive, a version of the
@@ -3291,7 +3324,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const activeBlocks = canvasShareActiveBlocks(definition);
   const workbooks = activeBlocks.filter((block) => block.kind === "spreadsheet");
   const decks = activeBlocks.filter((block) => block.kind === "deck");
-  const overflowItems = [
+  const overflowItems = groupedCanvasMenu([
     ...(foldsTools && commentsAvailable
       ? [
           {
@@ -3503,7 +3536,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ]),
         ]
       : []),
-  ];
+  ]);
 
   const openCommentsOn = (blockId: string | undefined, rowId?: string) => {
     // A tool's pick moves no focus, so with the drawer already open focus is
@@ -3652,12 +3685,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? {
               onRestore: (input) => void handleRestoreVersion(input),
               restoreBusy,
-              ...(pendingRestore === undefined
-                ? {}
-                : {
-                    pendingRestore,
-                    onCancelRestore: () => setPendingRestore(undefined),
-                  }),
             }
           : {})}
       />
@@ -3665,15 +3692,80 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantButton
           disabled={loading}
           onClick={() => void openCompare()}
+          className="canvas-workspace-tab__compare"
           size="sm"
           type="button"
-          variant="secondary"
+          variant="outline"
         >
           Compare with v{previousEntry.sequence}
         </OctantButton>
       )}
     </OctantPopover>
   );
+  const publicLinks =
+    publicShares !== undefined && props.client !== undefined ? (
+      <CanvasPublicLinksSection
+        canvasId={props.tab.canvasId}
+        headSequence={headSequence}
+        onList={publicShares}
+        {...(props.client.revokePublicShare === undefined
+          ? {}
+          : { onRevoke: props.client.revokePublicShare })}
+        {...(!sharingHead ||
+        props.client.exportOffers === undefined ||
+        props.client.prepareExport === undefined ||
+        props.client.decideExport === undefined
+          ? {}
+          : {
+              onUpdate: (url: string) => {
+                setUpdateLink(url);
+                void loadExportOffers();
+                setDialog("export");
+              },
+            })}
+        revision={headSequence}
+      />
+    ) : null;
+  const restoreEntry = history.find(
+    (entry) => String(entry.versionId) === pendingRestore?.targetVersionId,
+  );
+  const restoreQuestion =
+    pendingRestore === undefined ? null : (
+      <OctantConfirmDialog
+        confirmLabel={pendingRestore.scope.kind === "agent-turn" ? "Undo change" : "Go back"}
+        details={
+          <ul className="canvas-version-history__replaced">
+            {pendingRestore.conflicts.slice(0, RESTORE_CHANGES_SHOWN).map((conflict) => (
+              <li
+                key={`${String(conflict.blockId)}:${String(conflict.frameId ?? "")}:${String(conflict.modifiedAtSequence)}`}
+              >
+                {conflict.reason}
+              </li>
+            ))}
+            {pendingRestore.conflicts.length > RESTORE_CHANGES_SHOWN ? (
+              <li>{`And ${String(pendingRestore.conflicts.length - RESTORE_CHANGES_SHOWN)} more`}</li>
+            ) : null}
+          </ul>
+        }
+        onCancel={() => setPendingRestore(undefined)}
+        onConfirm={() =>
+          void handleRestoreVersion({
+            targetVersionId: pendingRestore.targetVersionId,
+            scope: pendingRestore.scope,
+            acknowledgeConflicts: true,
+          })
+        }
+        pending={restoreBusy}
+        title={
+          pendingRestore.scope.kind === "agent-turn"
+            ? "Undo the agent’s change?"
+            : `Go back to version ${String(restoreEntry?.sequence ?? "")}?`
+        }
+      >
+        These later changes leave the artifact. They stay in the version history, so you can bring
+        them back.
+      </OctantConfirmDialog>
+    );
   // A Canvas's tools for what it holds sit in the one toolbar beside its
   // version: the preview width (with the rarer stress tests behind it) and the
   // design directions. Each was a bar of its own over the document, so a
@@ -3954,7 +4046,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           canRedo={editSession.canRedo}
           canUndo={editSession.canUndo}
           onRedo={editSession.redo}
-          onUndo={editSession.undo}
+          onUndo={undoEdit}
         />
       ) : null}
       {displayedDefinition.blocks.filter((block) => block.kind === "heading").length >= 2 ? (
@@ -4212,6 +4304,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ref={measureTab}
     >
       {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker, toolbarControls)}
+      {restoreQuestion}
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"
@@ -4749,6 +4842,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 canvasId={props.tab.canvasId}
                 expectedSequence={expectedSequence}
                 holdsDesign={holdsDesign}
+                onClose={() => setDialog(undefined)}
                 onOpen={handleOpenShare}
                 onRevoke={handleRevokeShare}
                 onShare={handleShare}
@@ -4757,36 +4851,22 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 {...(props.client?.sharedDesignPageUrl === undefined
                   ? {}
                   : { resolveDesignPage: props.client.sharedDesignPageUrl })}
-              />
+              >
+                {publicLinks}
+              </CanvasSharePanel>
             ) : (
               // With only the public links drawn the panel's title is not
               // there, so the dialog draws it: the name it is called by is
               // one a person can see.
-              <OctantDialogHeader title="Share" titleId="canvas-share-title" />
+              <>
+                <OctantDialogHeader
+                  onClose={() => setDialog(undefined)}
+                  title="Share"
+                  titleId="canvas-share-title"
+                />
+                {publicLinks}
+              </>
             )}
-            {publicShares !== undefined && props.client !== undefined ? (
-              <CanvasPublicLinksSection
-                canvasId={props.tab.canvasId}
-                headSequence={headSequence}
-                onList={publicShares}
-                {...(props.client.revokePublicShare === undefined
-                  ? {}
-                  : { onRevoke: props.client.revokePublicShare })}
-                {...(!sharingHead ||
-                props.client.exportOffers === undefined ||
-                props.client.prepareExport === undefined ||
-                props.client.decideExport === undefined
-                  ? {}
-                  : {
-                      onUpdate: (url: string) => {
-                        setUpdateLink(url);
-                        void loadExportOffers();
-                        setDialog("export");
-                      },
-                    })}
-                revision={headSequence}
-              />
-            ) : null}
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>
@@ -4925,7 +5005,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 <p id="canvas-export-description" className="canvas-export__note" role="status">
                   {exportRefresh === "loading"
                     ? "Checking destinations…"
-                    : "Export is unavailable."}
+                    : "Octant couldn’t read where this artifact can go."}
                 </p>
               </div>
             )}

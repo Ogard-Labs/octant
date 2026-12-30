@@ -232,6 +232,8 @@ describe("redrafting a pull request description", () => {
     expect(await screen.findByText("Current")).toBeVisible();
     const draft = screen.getByRole("textbox", { name: "Draft" });
     expect(draft).toHaveValue("Drafted body.");
+    // The buttons stand with the draft they act on.
+    expect(draft.closest("div")).toContainElement(screen.getByRole("button", replace));
     await user.clear(draft);
     await user.type(draft, "My edits.");
     await user.click(screen.getByRole("tab", { name: "Timeline" }));

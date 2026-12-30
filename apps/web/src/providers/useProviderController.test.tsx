@@ -309,6 +309,45 @@ describe("useProviderController", () => {
     expect(api.execute).toHaveBeenCalledTimes(2);
   });
 
+  it("shows a model's data handling labels as soon as the host has saved them", async () => {
+    const model = {
+      id: decodeProviderModelId("model-1"),
+      displayName: "Model One",
+      source: "runtime",
+      verification: "discovered",
+      inputModalities: [],
+      outputModalities: [],
+    } as unknown as ProviderCatalogSnapshot["models"][number];
+    const catalog = (dataTags: ReadonlyArray<"eu" | "zdr">, version: number) =>
+      ({
+        instanceId: id,
+        version,
+        models: [{ ...model, dataTags }],
+        manualModelOrder: [],
+        updatedAt: "2026-07-14T10:00:00.000Z",
+      }) as unknown as ProviderCatalogSnapshot;
+    const api = client();
+    vi.mocked(api.bootstrap).mockResolvedValue(
+      snapshot([provider()], [observation({ models: [model] })]),
+    );
+    vi.mocked(api.execute)
+      .mockResolvedValueOnce({ kind: "provider-model-tags-updated", snapshot: catalog(["eu"], 2) })
+      .mockResolvedValueOnce({ kind: "provider-model-tags-updated", snapshot: catalog([], 3) });
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const shownTags = () => result.current.observedByInstance.get(id)?.models[0]?.dataTags;
+
+    await act(async () => {
+      await result.current.setModelDataTags(id, model.id, ["eu"]);
+    });
+    expect(shownTags()).toEqual(["eu"]);
+
+    await act(async () => {
+      await result.current.setModelDataTags(id, model.id, []);
+    });
+    expect(shownTags()).toEqual([]);
+  });
+
   it("keeps the host's withheld reason when a withheld provider is turned off", async () => {
     const fx = provider({
       displayName: "fx local",

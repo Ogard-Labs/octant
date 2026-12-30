@@ -1591,9 +1591,8 @@ describe("a checkout turn parked because its saved session could not be resumed"
   });
 });
 
-describe("a folderless attempt parked on a usage limit after the thread moved to another account", () => {
-  it("lets the next Chat message dispatch once the hand-off released the parked attempt", async () => {
-    const { deps } = setup();
+describe("a parked folderless attempt", () => {
+  const parked = (waitsOn: object) => {
     const now = thread.createdAt;
     const turnId = "92000000-0000-4000-8000-000000000030";
     const attemptId = "92000000-0000-4000-8000-000000000031";
@@ -1620,7 +1619,7 @@ describe("a folderless attempt parked on a usage limit after the thread moved to
                 outcome: "waiting",
                 responseRefs: [],
                 citationIds: [],
-                usageLimit: { kind: "exhausted" },
+                ...waitsOn,
                 createdAt: now,
                 updatedAt: now,
               },
@@ -1636,6 +1635,13 @@ describe("a folderless attempt parked on a usage limit after the thread moved to
         followUpVersion: 0,
         lastSequence: 3,
       });
+    return { attemptId, view };
+  };
+  const input = { scope: { mode: "chat", threadId }, windowId, intent: "dispatch" } as const;
+
+  it("lets the next Chat message dispatch once a move to another account released it", async () => {
+    const { deps } = setup();
+    const { attemptId, view } = parked({ usageLimit: { kind: "exhausted" } });
     let current = thread;
     const port = createThreadMessageQueuePort({
       ...deps,
@@ -1645,7 +1651,6 @@ describe("a folderless attempt parked on a usage limit after the thread moved to
         readFolderlessThreadView: () => view(current),
       },
     });
-    const input = { scope: { mode: "chat", threadId }, windowId, intent: "dispatch" } as const;
 
     expect(await port.inspect(input)).toMatchObject({ status: "busy" });
     current = decodeThreadWithoutFolder({
@@ -1653,6 +1658,24 @@ describe("a folderless attempt parked on a usage limit after the thread moved to
       providerInstanceId: "92000000-0000-4000-8000-000000000021",
       releasedStopId: attemptId,
     });
+    expect(await port.inspect(input)).toMatchObject({
+      status: "ready",
+      tail: { id: attemptId, status: "failed", ordinaryFailure: true },
+    });
+  });
+
+  it("lets the next Chat message dispatch when it waits on nothing", async () => {
+    const { deps } = setup();
+    const { attemptId, view } = parked({});
+    const port = createThreadMessageQueuePort({
+      ...deps,
+      persistence: {
+        ...deps.persistence,
+        readThreadWithoutFolder: () => thread,
+        readFolderlessThreadView: () => view(thread),
+      },
+    });
+
     expect(await port.inspect(input)).toMatchObject({
       status: "ready",
       tail: { id: attemptId, status: "failed", ordinaryFailure: true },

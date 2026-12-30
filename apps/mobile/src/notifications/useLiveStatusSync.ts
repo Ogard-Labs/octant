@@ -10,8 +10,14 @@ import {
 } from "@octant/client-runtime";
 import type { MobileThreadViews, RemoteLiveStatusDelivery } from "@octant/contracts";
 import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+import type { MobileHostRegistry } from "../hosts/HostRegistry";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
+import {
+  allowAndroidLiveStatusHost,
+  drainPendingNativeForgets,
+  rollbackAndroidLiveStatusHost,
+} from "./enablePhoneNotifications";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import {
   followsLiveStatus,
@@ -134,8 +140,27 @@ export function useLiveStatusSync(input: {
   readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
   readonly permission: MobileNotificationPermissionPort;
   readonly preferences: LiveStatusPreferencesStore;
+  /** Authoritative paired-computer store, checked before clearing native forgotten-host blocks. */
+  readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
   /** Which computers notifications come on for while Octant is open. */
-  readonly registrations?: Pick<PushRegistrationBook, "onTurnedOn"> | undefined;
+  readonly registrations?:
+    | (Pick<PushRegistrationBook, "onTurnedOn"> &
+        Partial<
+          Pick<
+            PushRegistrationBook,
+            | "lifecycle"
+            | "list"
+            | "subscribe"
+            | "isHostRemoving"
+            | "clearHostRemoving"
+            | "removingHosts"
+            | "getHostGeneration"
+            | "listPendingNativeForgets"
+            | "markPendingNativeForget"
+            | "clearPendingNativeForget"
+          >
+        >)
+    | undefined;
 }): void {
   const {
     collections,
@@ -150,6 +175,7 @@ export function useLiveStatusSync(input: {
     preferences,
     projectName,
     registrations,
+    registry,
     rows,
     transportForHost,
   } = input;
@@ -174,11 +200,185 @@ export function useLiveStatusSync(input: {
   const [openings, setOpenings] = useState(0);
   // Bumped when notifications come on for a computer, to ask that one again.
   const [turnedOn, setTurnedOn] = useState(0);
+  // A pending withdrawal on Android still owes the computer a clear and keeps
+  // the computer forgotten locally until it finishes; live status waits for it.
+  const [bookChanges, setBookChanges] = useState(0);
+  // A saved choice or token can outlive Android's notification permission.
+  // Wait for a fresh answer on return from Settings, choice changes, and
+  // registration book changes.
+  const [androidAccess, setAndroidAccess] = useState<{
+    readonly openings: number;
+    readonly turnedOn: number;
+    readonly bookChanges: number;
+    readonly choices: typeof prefList;
+    readonly granted: boolean;
+  }>();
+  const { platform, getStatus } = permission;
+  useEffect(() => {
+    if (!enabled || platform !== "android" || prefList === undefined) return;
+    let current = true;
+    void getStatus()
+      .catch(() => "undetermined" as const)
+      .then((status) => {
+        if (current)
+          setAndroidAccess({
+            openings,
+            turnedOn,
+            bookChanges,
+            choices: prefList,
+            granted: status === "granted",
+          });
+      });
+    return () => {
+      current = false;
+    };
+  }, [enabled, platform, getStatus, openings, turnedOn, bookChanges, prefList]);
+  const allowed =
+    platform !== "android"
+      ? true
+      : androidAccess?.openings === openings &&
+          androidAccess.turnedOn === turnedOn &&
+          androidAccess.bookChanges === bookChanges &&
+          androidAccess.choices === prefList
+        ? androidAccess.granted
+        : undefined;
+  const [forgetPendingHosts, setForgetPendingHosts] = useState<ReadonlySet<string> | undefined>(
+    () => (registrations?.list === undefined ? new Set() : undefined),
+  );
+  const [pendingNativeForgetHosts, setPendingNativeForgetHosts] = useState<
+    ReadonlySet<string> | undefined
+  >(() => (registrations?.listPendingNativeForgets === undefined ? new Set() : undefined));
+  // Bumped once Android native eligibility is restored for a followed computer.
+  const [nativeAllowedTick, setNativeAllowedTick] = useState(0);
   // Bumped when a card's quiet time is up, so it is ended with nothing else happening.
   const [idleChecks, setIdleChecks] = useState(0);
   // Computers told to show thread names on a card they start, until one
   // answers a registration without them. Kept for this run of the app only.
   const [namesTold, setNamesTold] = useState<ReadonlySet<string>>(new Set());
+
+  const mountedRef = useRef(true);
+  const eligibleAndroidHostsRef = useRef<ReadonlySet<string>>(new Set());
+  const nativeAllowedHostsRef = useRef(new Set<string>());
+  const allowingHostsRef = useRef(new Map<string, symbol>());
+  const allowFailedRef = useRef(
+    new Map<
+      string,
+      {
+        readonly opening: number;
+        readonly bookChanges: number;
+        readonly turnedOn: number;
+        readonly choices: typeof prefList;
+        readonly retryAt: number;
+      }
+    >(),
+  );
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      eligibleAndroidHostsRef.current = new Set();
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    return registrations?.subscribe?.((change) => {
+      if (platform === "android") {
+        // A withdrawal, opt-out, or failed native rollback may have added or
+        // queued a computer for the native forgotten-host list, so live status
+        // must allow it again once clear and still followed.
+        if (change === undefined) {
+          nativeAllowedHostsRef.current.clear();
+        } else if (change.kind === "book" || change.kind === "pending-native-forget") {
+          nativeAllowedHostsRef.current.delete(change.hostId);
+        } else if (change.kind === "paired") {
+          nativeAllowedHostsRef.current.delete(change.hostId);
+          allowingHostsRef.current.delete(change.hostId);
+          allowFailedRef.current.delete(change.hostId);
+        }
+      }
+      setBookChanges((count) => count + 1);
+    });
+  }, [enabled, platform, registrations]);
+  useEffect(() => {
+    if (!enabled || platform !== "android") return;
+    if (registrations?.list === undefined) {
+      setForgetPendingHosts((current) => (current?.size === 0 ? current : new Set()));
+      return;
+    }
+    let live = true;
+    void registrations.list().then(
+      (entries) => {
+        if (!live) return;
+        const pending = new Set(
+          entries.filter((entry) => entry.forgetPending === true).map((entry) => entry.hostId),
+        );
+        setForgetPendingHosts((current) =>
+          current !== undefined &&
+          current.size === pending.size &&
+          [...pending].every((id) => current.has(id))
+            ? current
+            : pending,
+        );
+      },
+      () => {
+        if (!live) return;
+        setForgetPendingHosts(undefined);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled, platform, registrations, openings, bookChanges]);
+  useEffect(() => {
+    if (!enabled || platform !== "android") return;
+    if (registrations?.listPendingNativeForgets === undefined) {
+      setPendingNativeForgetHosts((current) => (current?.size === 0 ? current : new Set()));
+      return;
+    }
+    let live = true;
+    void registrations.listPendingNativeForgets().then(
+      (entries) => {
+        if (!live) return;
+        const pending = new Set(entries.map((entry) => entry.hostId));
+        setPendingNativeForgetHosts((current) =>
+          current !== undefined &&
+          current.size === pending.size &&
+          [...pending].every((id) => current.has(id))
+            ? current
+            : pending,
+        );
+      },
+      () => {
+        if (!live) return;
+        setPendingNativeForgetHosts(undefined);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled, platform, registrations, openings, bookChanges]);
+  useEffect(() => {
+    if (!enabled || platform !== "android") return;
+    if (
+      registrations?.lifecycle === undefined ||
+      registrations.listPendingNativeForgets === undefined
+    ) {
+      return;
+    }
+    void drainPendingNativeForgets({
+      book: {
+        lifecycle: registrations.lifecycle,
+        ...(registrations.getHostGeneration === undefined
+          ? {}
+          : { getHostGeneration: registrations.getHostGeneration }),
+        listPendingNativeForgets: registrations.listPendingNativeForgets,
+        ...(registrations.clearPendingNativeForget === undefined
+          ? {}
+          : { clearPendingNativeForget: registrations.clearPendingNativeForget }),
+      },
+      permission,
+    });
+  }, [enabled, platform, registrations, permission, openings]);
 
   const sequenceRef = useRef(0);
   const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
@@ -370,7 +570,12 @@ export function useLiveStatusSync(input: {
   // retain the latest token per computer so changing "Show thread names" on a
   // live-only device immediately re-registers the updated preference.
   useEffect(() => {
-    if (!enabled || permission.subscribeLiveStatusPushToken === undefined) return;
+    if (
+      !enabled ||
+      permission.platform !== "ios" ||
+      permission.subscribeLiveStatusPushToken === undefined
+    )
+      return;
     return permission.subscribeLiveStatusPushToken(({ hostId, token }) => {
       liveTokensByHostRef.current.set(hostId, token);
       const transport = transportForHostRef.current(hostId);
@@ -395,17 +600,38 @@ export function useLiveStatusSync(input: {
   }, [enabled, permission]);
 
   useEffect(() => {
-    if (!enabled || !hostsLoaded) return;
+    if (!enabled || !hostsLoaded) {
+      eligibleAndroidHostsRef.current = new Set();
+      return;
+    }
     let cancelled = false;
+    const pairedHostIds = new Set(hosts.map((host) => host.hostId));
+    // Once a removed computer has left the paired list, drop its in-memory
+    // removal guard so a later fresh pairing of the same computer works cleanly.
+    const removingHosts = registrations?.removingHosts?.();
+    if (removingHosts !== undefined) {
+      for (const hostId of removingHosts) {
+        if (!pairedHostIds.has(hostId)) {
+          registrations?.clearHostRemoving?.(hostId);
+        }
+      }
+    }
     const unauthorizedHosts = new Set(
       health.filter((entry) => entry.kind === "unauthorized").map((entry) => entry.hostId),
     );
-    const activeHosts = hosts.filter((host) => !unauthorizedHosts.has(host.hostId));
+    const activeHosts = hosts.filter(
+      (host) =>
+        !unauthorizedHosts.has(host.hostId) &&
+        registrations?.isHostRemoving?.(host.hostId) !== true,
+    );
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
     const forgetSession = (hostId: string) => {
       lastHeard.delete(hostId);
       liveTokensByHostRef.current.delete(hostId);
       lastSyncedLiveRegRef.current.delete(hostId);
+      nativeAllowedHostsRef.current.delete(hostId);
+      allowingHostsRef.current.delete(hostId);
+      allowFailedRef.current.delete(hostId);
       retryAtRef.current.delete(hostId);
       retryAtRef.current.delete(`status ${hostId}`);
       retryAtRef.current.delete(`clear ${hostId}`);
@@ -479,9 +705,10 @@ export function useLiveStatusSync(input: {
     // Undefined while the choices are unread, or a computer with no choice has
     // not said whether it can send: nothing is started and nothing is cleared.
     const follows = (hostId: string): boolean | undefined =>
-      prefList === undefined
+      prefList === undefined || allowed === undefined
         ? undefined
-        : followsLiveStatus(
+        : allowed &&
+          followsLiveStatus(
             prefByHost.get(hostId),
             liveStatusByDefault(permission, sendsByHost.get(hostId)),
           );
@@ -542,14 +769,7 @@ export function useLiveStatusSync(input: {
         if ((retryAtRef.current.get(`status ${host.hostId}`) ?? 0) > nowMs) continue;
         const hostId = host.hostId;
         askedRef.current.set(hostId, { transport, opening: openings });
-        void Promise.all([
-          readMobilePushStatus(transport),
-          // Android shows its ongoing notification only where the person
-          // allows Octant's notifications; a Live Activity needs no such leave.
-          permission.platform === "android"
-            ? permission.getStatus().catch(() => "undetermined" as const)
-            : ("granted" as const),
-        ]).then(([status, allowed]) => {
+        void readMobilePushStatus(transport).then((status) => {
           if (transportForHostRef.current(hostId) !== transport) return;
           const sends = hostSendsLiveStatus(status, permission.platform);
           if (sends === undefined) {
@@ -558,19 +778,169 @@ export function useLiveStatusSync(input: {
             retryAtRef.current.set(`status ${hostId}`, Date.now() + RETRY_AFTER_MS);
             return;
           }
-          const shown = sends && allowed === "granted";
           setSendsByHost((current) =>
-            current.get(hostId) === shown ? current : new Map(current).set(hostId, shown),
+            current.get(hostId) === sends ? current : new Map(current).set(hostId, sends),
           );
         });
       }
     }
 
+    // On Android, revoking notification permission forgets a previously
+    // registered computer on the native side. When permission returns and live
+    // status is still followed for that still-paired computer, clear its native
+    // forgotten-host entry before registering or posting live status, without
+    // opting back into ordinary alerts or racing a pending withdrawal.
+    const eligibleAndroidHosts = new Set<string>();
+    if (
+      permission.platform === "android" &&
+      forgetPendingHosts !== undefined &&
+      pendingNativeForgetHosts !== undefined
+    ) {
+      for (const host of activeHosts) {
+        if (forgetPendingHosts.has(host.hostId) || pendingNativeForgetHosts.has(host.hostId)) {
+          nativeAllowedHostsRef.current.delete(host.hostId);
+          continue;
+        }
+        if (follows(host.hostId) === true) {
+          eligibleAndroidHosts.add(host.hostId);
+        } else if (follows(host.hostId) === false) {
+          nativeAllowedHostsRef.current.delete(host.hostId);
+        }
+      }
+    }
+    eligibleAndroidHostsRef.current = eligibleAndroidHosts;
+
+    const registrationBook =
+      registrations?.lifecycle !== undefined && registrations.list !== undefined
+        ? {
+            lifecycle: registrations.lifecycle,
+            list: registrations.list,
+            ...(registrations.isHostRemoving === undefined
+              ? {}
+              : { isHostRemoving: registrations.isHostRemoving }),
+            ...(registrations.getHostGeneration === undefined
+              ? {}
+              : { getHostGeneration: registrations.getHostGeneration }),
+            ...(registrations.listPendingNativeForgets === undefined
+              ? {}
+              : { listPendingNativeForgets: registrations.listPendingNativeForgets }),
+            ...(registrations.markPendingNativeForget === undefined
+              ? {}
+              : { markPendingNativeForget: registrations.markPendingNativeForget }),
+          }
+        : undefined;
+    for (const hostId of eligibleAndroidHosts) {
+      if (nativeAllowedHostsRef.current.has(hostId) || allowingHostsRef.current.has(hostId)) {
+        continue;
+      }
+      const failed = allowFailedRef.current.get(hostId);
+      if (
+        failed !== undefined &&
+        failed.opening === openings &&
+        failed.bookChanges === bookChanges &&
+        failed.turnedOn === turnedOn &&
+        failed.choices === prefList &&
+        failed.retryAt > nowMs
+      ) {
+        continue;
+      }
+      const attempt = Symbol();
+      allowingHostsRef.current.set(hostId, attempt);
+      const lifecycleCancelled = registrations?.lifecycle?.watch?.(hostId) ?? (() => false);
+      const hostGeneration = registrations?.getHostGeneration?.(hostId);
+      const generationChanged = () =>
+        hostGeneration !== undefined &&
+        registrations?.getHostGeneration !== undefined &&
+        registrations.getHostGeneration(hostId) !== hostGeneration;
+      const isAborted = () => !mountedRef.current || lifecycleCancelled() || generationChanged();
+      const isEligible = async (): Promise<boolean> => {
+        if (!mountedRef.current || !eligibleAndroidHostsRef.current.has(hostId)) return false;
+        if (generationChanged() || registrations?.isHostRemoving?.(hostId) === true) return false;
+        if (registry !== undefined) {
+          const paired = await registry.get(hostId).catch(() => undefined);
+          if (paired === undefined) return false;
+        }
+        const livePref = await preferences.get(hostId).catch(() => undefined);
+        if (livePref === undefined || livePref.liveStatus === false) return false;
+        return (
+          mountedRef.current &&
+          eligibleAndroidHostsRef.current.has(hostId) &&
+          !generationChanged() &&
+          registrations?.isHostRemoving?.(hostId) !== true
+        );
+      };
+      void allowAndroidLiveStatusHost({
+        hostId,
+        permission,
+        book: registrationBook,
+        registry,
+        isEligible,
+        isAborted,
+      })
+        .then((outcome) => {
+          const currentAttempt = allowingHostsRef.current.get(hostId) === attempt;
+          if (currentAttempt) allowingHostsRef.current.delete(hostId);
+          if (!mountedRef.current || !currentAttempt || generationChanged()) return;
+          if (
+            outcome === "allowed" &&
+            eligibleAndroidHostsRef.current.has(hostId) &&
+            registrations?.isHostRemoving?.(hostId) !== true &&
+            !lifecycleCancelled()
+          ) {
+            allowFailedRef.current.delete(hostId);
+            nativeAllowedHostsRef.current.add(hostId);
+            lastWidgetJson.current = undefined;
+            setNativeAllowedTick((count) => count + 1);
+          } else if (outcome === "denied") {
+            setAndroidAccess((current) =>
+              current === undefined || !current.granted ? current : { ...current, granted: false },
+            );
+          } else if (outcome === "failed") {
+            allowFailedRef.current.set(hostId, {
+              opening: openings,
+              bookChanges,
+              turnedOn,
+              choices: prefList,
+              retryAt: Date.now() + RETRY_AFTER_MS,
+            });
+          }
+        })
+        .catch(() => {
+          const currentAttempt = allowingHostsRef.current.get(hostId) === attempt;
+          if (currentAttempt) allowingHostsRef.current.delete(hostId);
+          if (!currentAttempt || generationChanged()) return;
+          allowFailedRef.current.set(hostId, {
+            opening: openings,
+            bookChanges,
+            turnedOn,
+            choices: prefList,
+            retryAt: Date.now() + RETRY_AFTER_MS,
+          });
+        });
+    }
+
+    const nativeLiveStatusReady = (hostId: string): boolean => {
+      if (permission.platform !== "android") return true;
+      return (
+        forgetPendingHosts !== undefined &&
+        !forgetPendingHosts.has(hostId) &&
+        pendingNativeForgetHosts !== undefined &&
+        !pendingNativeForgetHosts.has(hostId) &&
+        nativeAllowedHostsRef.current.has(hostId)
+      );
+    };
+
     // Keep each followed computer's registration current: the start token
     // where this phone has one, its own activity's token, and thread names.
     for (const host of activeHosts) {
       const transport = transportForHost(host.hostId);
-      if (follows(host.hostId) !== true || transport === undefined) continue;
+      if (
+        follows(host.hostId) !== true ||
+        !nativeLiveStatusReady(host.hostId) ||
+        transport === undefined
+      ) {
+        continue;
+      }
       if (drawnHereOnly(host.hostId)) continue;
       if ((retryAtRef.current.get(host.hostId) ?? 0) > nowMs) continue;
       const hostId = host.hostId;
@@ -629,10 +999,80 @@ export function useLiveStatusSync(input: {
           );
         }
       } else if (permission.platform === "android" && permission.available) {
+        const lifecycleCancelled = registrations?.lifecycle?.watch?.(hostId) ?? (() => false);
+        const hostGeneration = registrations?.getHostGeneration?.(hostId);
+        const stillValid = () =>
+          !cancelled &&
+          mountedRef.current &&
+          !lifecycleCancelled() &&
+          registrations?.isHostRemoving?.(hostId) !== true &&
+          (hostGeneration === undefined ||
+            registrations?.getHostGeneration === undefined ||
+            registrations.getHostGeneration(hostId) === hostGeneration) &&
+          eligibleAndroidHostsRef.current.has(hostId) &&
+          nativeAllowedHostsRef.current.has(hostId) &&
+          transportForHostRef.current(hostId) === transport;
+        const rollbackDenied = async (expectedKeyId?: string) => {
+          if (
+            hostGeneration !== undefined &&
+            registrations?.getHostGeneration !== undefined &&
+            registrations.getHostGeneration(hostId) !== hostGeneration
+          ) {
+            return;
+          }
+          nativeAllowedHostsRef.current.delete(hostId);
+          liveTokensByHostRef.current.delete(hostId);
+          if (mountedRef.current) {
+            setAndroidAccess((current) =>
+              current === undefined || !current.granted ? current : { ...current, granted: false },
+            );
+          }
+          await rollbackAndroidLiveStatusHost({
+            hostId,
+            permission,
+            book: registrationBook,
+            generation: hostGeneration,
+            registry,
+            expectedKeyId,
+          });
+        };
         void permission
           .getDevicePushToken()
-          .then((token) => {
-            if (cancelled || token === undefined) return;
+          .then(async (token) => {
+            if (token === undefined) {
+              if (
+                (await permission.getStatus().catch(() => "undetermined" as const)) !== "granted"
+              ) {
+                await rollbackDenied();
+              }
+              return;
+            }
+            if (!stillValid()) return;
+            if ((await permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+              await rollbackDenied();
+              return;
+            }
+            if (!stillValid()) return;
+            let expectedKeyId: string | undefined;
+            if (registry !== undefined) {
+              const paired = await registry.get(hostId).catch(() => undefined);
+              if (paired === undefined) {
+                if (
+                  (await permission.getStatus().catch(() => "undetermined" as const)) !== "granted"
+                ) {
+                  await rollbackDenied();
+                }
+                return;
+              }
+              expectedKeyId = paired.keyId;
+            }
+            // Recheck Android notification permission after the final async
+            // eligibility lookup resolves, immediately before sending the PUT.
+            if ((await permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+              await rollbackDenied(expectedKeyId);
+              return;
+            }
+            if (!stillValid()) return;
             liveTokensByHostRef.current.set(hostId, token);
             const synced = lastSyncedLiveRegRef.current.get(hostId);
             if (synced?.activityToken === token && synced.threadTitles === threadTitles) return;
@@ -700,8 +1140,10 @@ export function useLiveStatusSync(input: {
     for (const host of activeHosts) {
       const followed = follows(host.hostId);
       if (followed === undefined) continue;
+      if (followed && !nativeLiveStatusReady(host.hostId)) continue;
       const hereOnly = drawnHereOnly(host.hostId);
       if (!followed || hereOnly) {
+        if (!followed) nativeAllowedHostsRef.current.delete(host.hostId);
         liveTokensByHostRef.current.delete(host.hostId);
         lastSyncedLiveRegRef.current.delete(host.hostId);
         refusedRef.current.delete(host.hostId);
@@ -830,8 +1272,15 @@ export function useLiveStatusSync(input: {
     hosts,
     hostsLoaded,
     permission,
+    allowed,
+    forgetPendingHosts,
+    pendingNativeForgetHosts,
+    bookChanges,
+    nativeAllowedTick,
     prefList,
     preferences,
+    registrations,
+    registry,
     projectName,
     rows,
     widgetRows,

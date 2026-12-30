@@ -164,9 +164,10 @@ function audienceSummary(readiness: unknown, sender: PushSenderKeys): string {
   const total = ios + android;
   if ((mode === "off" || mode === "invalid") && total !== 0) return unavailable;
   if (isCount(size) && total > size) return unavailable;
-  const summary = `${lead} Set up to receive them: ${ios} iOS, ${android} Android.`;
-  if (total === 0) return summary;
-  if (failed === 0) return `${summary} None failed at the last try.`;
+  if (total === 0) return `${lead} No phone is set up to receive them yet.`;
+  const kinds = ios > 0 && android > 0 ? ` (${ios} iOS, ${android} Android)` : "";
+  const summary = `${lead} ${total} ${total === 1 ? "phone is" : "phones are"} set up to receive them${kinds}.`;
+  if (failed === 0) return summary;
   return `${summary} The last try failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
 }
 

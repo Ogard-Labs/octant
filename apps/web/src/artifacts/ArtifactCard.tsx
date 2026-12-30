@@ -1,7 +1,7 @@
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import { artifactEditedAgo } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, Link, Lock } from "../ui/icons";
+import { Download, Ellipsis, Hash, History, Link, Lock } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
@@ -42,7 +42,7 @@ export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
   code: "Code",
   image: "Image",
   video: "Video",
-  mixed: "Mixed",
+  mixed: "Page",
 };
 
 /**
@@ -69,11 +69,17 @@ export function ArtifactCard(props: ArtifactCardProps) {
     return () => cancelAnimationFrame(frame);
   }, [addingTag]);
   const menuItems: ReadonlyArray<OctantMenuItem> = [
-    ...(props.onTagAdd === undefined ? [] : [{ label: "Add tag…", value: "tag" }]),
-    ...(props.onExport === undefined ? [] : [{ label: "Export…", value: "export" }]),
+    ...(props.onTagAdd === undefined
+      ? []
+      : [{ icon: <Hash aria-hidden="true" size={16} />, label: "Add tag…", value: "tag" }]),
+    ...(props.onExport === undefined
+      ? []
+      : [{ icon: <Download aria-hidden="true" size={16} />, label: "Export…", value: "export" }]),
     ...(props.onSync === undefined || entry.writtenOn === undefined
       ? []
-      : [{ label: "Versions…", value: "versions" }]),
+      : [
+          { icon: <History aria-hidden="true" size={16} />, label: "Versions…", value: "versions" },
+        ]),
   ];
   return (
     <li className="artifact-card artifact-card--canvas">

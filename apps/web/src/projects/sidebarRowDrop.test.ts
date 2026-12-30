@@ -27,6 +27,20 @@ describe("a thread row dropped within the sidebar", () => {
     expect(sidebarRowDropAction({ row: { ...ROW, pinned: true }, zone: "list" })).toBe(null);
   });
 
+  it("offers a Project conversation Pinned and nothing else, since its Project owns the rest", () => {
+    const conversation = { ...ROW, pinOnly: true } as const;
+    expect(sidebarRowDropAction({ row: conversation, zone: "pinned" })).toBe("pin");
+    expect(
+      sidebarRowDropAction({
+        row: { ...conversation, pinned: true, fromPinned: true },
+        zone: "list",
+      }),
+    ).toBe("unpin");
+    for (const zone of ["completed", "ungrouped", "group:g1", "thread:code:other"] as const) {
+      expect(sidebarRowDropAction({ row: conversation, zone })).toBe(null);
+    }
+  });
+
   it("settles a thread dropped on the Settled shelf and un-settles one dragged out", () => {
     expect(sidebarRowDropAction({ row: ROW, zone: "completed" })).toBe("settle");
     expect(sidebarRowDropAction({ row: { ...ROW, shelf: "completed" }, zone: "list" })).toBe(

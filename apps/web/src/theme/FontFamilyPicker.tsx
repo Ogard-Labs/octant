@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { GEIST_UI_FAMILY, SYSTEM_UI_FAMILY, savedUiFamily } from "@octant/theme";
 import { Check, ChevronDown } from "../ui/icons";
 import {
@@ -60,8 +61,17 @@ const MONO_FONTS: ReadonlyArray<FontOption> = [
   { label: "MesloLGS NF", family: "'MesloLGS NF', ui-monospace, monospace" },
 ];
 
+// The terminal's own default is a list of faces that no single entry names, so
+// it read as a "Custom stack" nobody had made.
+const TERMINAL_FONTS: ReadonlyArray<FontOption> = [
+  { label: "Default", family: DEFAULT_THEME_SETTINGS.typography.terminal.family },
+  ...MONO_FONTS,
+];
+
+const SURFACE_FONTS = { ui: UI_FONTS, editor: MONO_FONTS, terminal: TERMINAL_FONTS } as const;
+
 export function FontFamilyPicker(props: FontFamilyPickerProps) {
-  const baseOptions = props.surface === "ui" ? UI_FONTS : MONO_FONTS;
+  const baseOptions = SURFACE_FONTS[props.surface];
   const value = props.surface === "ui" ? savedUiFamily(props.value) : props.value;
   const known = baseOptions.some((option) => option.family === value);
   const options = known

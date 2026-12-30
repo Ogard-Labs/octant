@@ -423,7 +423,7 @@ export function incompatibleReadinessFacts(
         observed?.message ??
         "No incompatibility detail was recorded on this computer.",
     },
-    ...(binaryPath === undefined ? [] : [{ label: "Binary", value: binaryPath }]),
+    ...(binaryPath === undefined ? [] : [{ label: "Program", value: binaryPath }]),
     { label: "Version", value: observed?.detectedVersion ?? "Unavailable" },
     ...providerProcessDiagnosticFacts(observed),
     ...(authentication === undefined ? [] : [{ label: "Authentication", value: authentication }]),

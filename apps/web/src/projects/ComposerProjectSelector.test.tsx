@@ -279,7 +279,7 @@ describe("ComposerProjectSelector", () => {
     expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project: No Project" }));
     const row = screen.getByRole("option", { name: /No Project/ });
-    expect(row).toHaveTextContent("Start an unfiled thread");
+    expect(row).toHaveTextContent("Start without a Project");
     expect(row).toHaveAttribute("aria-selected", "true");
     await user.click(row);
     expect(onSelect).toHaveBeenCalledWith({ kind: "unfiled" });
@@ -299,7 +299,7 @@ describe("ComposerProjectSelector", () => {
     expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project: No Project" }));
     const row = screen.getByRole("option", { name: /No Project/ });
-    expect(row).toHaveTextContent("Start in a new folder for this thread");
+    expect(row).toHaveTextContent("Start without a Project");
     expect(row).toHaveAttribute("aria-selected", "true");
     await user.click(row);
     expect(onSelect).toHaveBeenCalledWith({ kind: "scratch-folder" });

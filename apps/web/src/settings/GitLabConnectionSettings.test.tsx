@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
@@ -296,6 +296,31 @@ describe("GitLabConnectionSettings", () => {
 });
 
 describe("GitLabSettingsSectionModule", () => {
+  it.each([
+    ["glab missing", snapshot([], { status: "missing" }), "Not connected", /glab is not installed/],
+    [
+      "glab too old",
+      snapshot([], { status: "too-old", version: "1.100.0" }),
+      "Not connected",
+      /glab 1\.100\.0 is too old/,
+    ],
+    [
+      "a signed-out address",
+      snapshot([CONNECTED, SIGNED_OUT]),
+      "Needs attention",
+      /stays with glab/,
+    ],
+  ])("says the state on the closed card with %s", async (_name, answer, state, detail) => {
+    render(<GitLabSettingsSectionModule gitlabClient={makeClient(answer)} />);
+    const card = document.getElementById("settings-gitlab-card") as HTMLElement;
+    const head = card.querySelector(".integration-card__head") as HTMLElement;
+    expect(await within(head).findByText(state)).toBeVisible();
+    expect(within(head).getByText(detail)).toBeVisible();
+    expect(within(head).queryByText("Uses glab on this computer") === null).toBe(
+      answer.glab.status !== "installed",
+    );
+  });
+
   it("a paired device, which gets no GitLab client, sees a note pointing to the computer that runs Octant", () => {
     render(<GitLabSettingsSectionModule />);
     expect(

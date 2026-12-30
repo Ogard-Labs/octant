@@ -76,8 +76,8 @@ describe("ProjectsDirectory", () => {
     ).toHaveAccessibleDescription(
       "Relink required /Volumes/Data/Builds/run-1/qa/moved No threads yet",
     );
-    // A long folder shows its first and last folders, the whole path in its tooltip.
-    expect(screen.getByText("/Volumes/…/moved")).toBeVisible();
+    // Only the middle of a long folder may be cut; the whole path is in its tooltip.
+    expect(screen.getByText("/qa/moved")).toBeVisible();
     expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
   });
 

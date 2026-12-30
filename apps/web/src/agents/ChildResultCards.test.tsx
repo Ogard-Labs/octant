@@ -135,7 +135,7 @@ describe("ChildResultCards", () => {
     expect(card).not.toHaveTextContent(provider);
 
     await user.click(within(card).getByRole("button", { name: "Details" }));
-    expect(card).toHaveTextContent(`Run: ${run} · Generation 2`);
+    expect(card).toHaveTextContent(`Run: ${run} · Attempt 2`);
     expect(card).toHaveTextContent(`Provider ID: ${provider}`);
   });
 

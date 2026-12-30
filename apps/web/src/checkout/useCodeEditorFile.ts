@@ -61,7 +61,13 @@ export function useCodeEditorFile(options: {
   const openedScope = useRef<string | undefined>(undefined);
   const { client, enabled, waitUntilReady, relativePath, threadId, checkoutId, executionPolicy } =
     options;
-  const refresh = useCallback(() => setRefreshGeneration((generation) => generation + 1), []);
+  const opened = file !== undefined;
+  const refresh = useCallback(() => {
+    // With no file on screen the error is all there is, so trying again shows
+    // the opening line rather than the same words until the answer comes.
+    if (!opened) setOpenError(undefined);
+    setRefreshGeneration((generation) => generation + 1);
+  }, [opened]);
 
   useEffect(() => {
     if (
@@ -107,7 +113,7 @@ export function useCodeEditorFile(options: {
           setOpenError(
             result.status === "failed"
               ? editorFileFailureText(result.failure.code)
-              : "Opening the file was interrupted. Try again.",
+              : "Opening the file was interrupted.",
           );
           if (scopeChanged) setFile(undefined);
           return;
@@ -156,7 +162,7 @@ export function useCodeEditorFile(options: {
  */
 function editorFileOpenError(error: unknown): string {
   if (error instanceof CheckoutThreadClientFailure) return checkoutUnreadableReason(error.message);
-  return "The file is unavailable. Reconnect and retry.";
+  return "The file could not be opened.";
 }
 
 /**
@@ -178,22 +184,22 @@ function editorFileFailureText(code: string): string {
     case "escaped":
       return "That path leaves the checkout.";
     case "interrupted":
-      return "Opening the file was interrupted. Try again.";
+      return "Opening the file was interrupted.";
     case "raced":
     case "device-mismatch":
     case "identity-mismatch":
     case "digest-mismatch":
     case "stale":
     case "eof":
-      return "The file changed while it was being opened. Try again.";
+      return "The file changed while it was being opened.";
     case "malformed":
-      return "This computer's answer could not be read. Reconnect and retry.";
+      return "This computer's answer could not be read.";
     case "oversized":
-      return "This computer's answer was too large to read. Reconnect and retry.";
+      return "This computer's answer was too large to read.";
     default:
       return code.startsWith("content-")
-        ? "The file's content is unavailable. Reconnect and retry."
-        : "The file could not be opened. Reconnect and retry.";
+        ? "The file's content is unavailable."
+        : "The file could not be opened.";
   }
 }
 

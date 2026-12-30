@@ -1766,6 +1766,9 @@ type ThreadEdit = CommandOf<
   | typeof THREAD_COMMAND.checkout.changeWorkingDirectory
 >;
 
+// Activity pinning is permitted on permanent Project conversations independently
+// of the icon rail; all lifecycle, placement, role, and naming mutations remain
+// owned by the Project.
 const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Set<
   CheckoutThreadCommand["kind"]
 >([
@@ -1780,7 +1783,6 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Se
   THREAD_COMMAND.checkout.snooze,
   THREAD_COMMAND.checkout.snoozeUntilChecks,
   THREAD_COMMAND.checkout.snoozeAtUsageReset,
-  THREAD_COMMAND.checkout.pin,
 ]);
 
 export class CheckoutThreadServiceError extends Error {
@@ -3350,11 +3352,37 @@ export class CheckoutThreadService {
   #limitedFact(
     thread: ThreadWithCheckout,
     works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CheckoutRuntimeWorkId } {
+  ): {
+    readonly limited?: ThreadUsageLimited;
+    readonly latestTurnFailed?: true;
+    readonly stoppedTurnId?: CheckoutRuntimeWorkId;
+  } {
+    const read = this.#recordedWait(thread, works);
+    if (read === undefined) return {};
+    const stop = currentUsageLimitStop(thread, {
+      state: read.state,
+      limit: read.limit,
+      turnId: String(read.turnId),
+    });
+    if (stop !== undefined)
+      return { limited: limitedThreadFact(stop.limit), stoppedTurnId: read.turnId };
+    // Parked without a limit, its provider refused to go on: the turn is over
+    // and says why, so the thread is marked as any failed turn's is.
+    return read.state === "waiting" && read.limit === undefined
+      ? { latestTurnFailed: true, stoppedTurnId: read.turnId }
+      : {};
+  }
+
+  /**
+   * What the journal recorded of the latest turn, where its work reads
+   * `waiting`. A recorded `waiting` has ended: a limit stopped it, or its
+   * provider refused to go on. Read once for each stop.
+   */
+  #recordedWait(thread: ThreadWithCheckout, works: ReadonlyArray<ProjectedCheckoutRuntimeWork>) {
     const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
-      return {};
+      return undefined;
     }
     const key = `${String(latest.id)} ${String(latest.updatedAt)}`;
     let read = this.#limitStops.get(String(thread.id));
@@ -3363,14 +3391,7 @@ export class CheckoutThreadService {
       read = { key, state: stopped?.state, limit: stopped?.failure?.usageLimit };
       this.#limitStops.set(String(thread.id), read);
     }
-    const stop = currentUsageLimitStop(thread, {
-      state: read.state,
-      limit: read.limit,
-      turnId: String(latest.id),
-    });
-    return stop === undefined
-      ? {}
-      : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
+    return { state: read.state, limit: read.limit, turnId: latest.id };
   }
 
   #linkedIssuesForThreads(
@@ -4788,9 +4809,7 @@ export class CheckoutThreadService {
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case THREAD_COMMAND.checkout.complete: {
         // Use host activity so settling cannot hide work still in progress.
-        const restSignals = boardRuntimeActivityFromWorks(
-          this.#persistence.readCheckoutRuntimeWorks(current.id),
-        );
+        const restSignals = this.#restSignals(current);
         const decision = decideCompleteThread({
           lifecycle: current.lifecycle,
           executing: restSignals.executing,
@@ -4824,7 +4843,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.snoozeAtUsageReset: {
         const restSignals = checkWait
           ? this.threadActivity(current.id)
-          : boardRuntimeActivityFromWorks(this.#persistence.readCheckoutRuntimeWorks(current.id));
+          : this.#restSignals(current);
         // A limit-owned wake time comes from the current journaled stop.
         const snoozeUntil =
           command.kind === THREAD_COMMAND.checkout.snooze
@@ -5928,6 +5947,7 @@ export class CheckoutThreadService {
     if (
       command.thread.coordinator !== undefined ||
       command.thread.coordinatorThreadId !== undefined ||
+      command.thread.coordinatorMode !== undefined ||
       command.thread.coordinatorChoice !== undefined ||
       command.thread.coordinatorFlow !== undefined ||
       command.thread.coordinatorBounds !== undefined ||
@@ -6646,6 +6666,9 @@ export class CheckoutThreadService {
   ): CompletedThreadArchiveOutcome {
     const current = this.#persistence.readThreadWithCheckout(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (projectConversationId(this.#persistence.journal, current.projectId) === current.id) {
+      return { status: "skipped", reason: "not-due" };
+    }
     if (
       !completedThreadArchiveDue({
         lifecycle: current.lifecycle,
@@ -6824,6 +6847,24 @@ export class CheckoutThreadService {
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)
     );
+  }
+
+  /**
+   * What stops a person from putting the thread away or snoozing it. A turn
+   * its provider would not go on with, or a usage limit stopped, still reads
+   * `waiting`, but the thread says Failed or Limited and holds no question, so
+   * telling the person to answer it first would leave them no way to let the
+   * thread go.
+   */
+  #restSignals(thread: ThreadWithCheckout): {
+    readonly executing: boolean;
+    readonly awaitingInput: boolean;
+  } {
+    const works = this.#persistence.readCheckoutRuntimeWorks(thread.id);
+    const { executing, awaitingInput, stoppedShort } = boardRuntimeActivityFromWorks(works);
+    const ended =
+      stoppedShort !== undefined && this.#recordedWait(thread, works)?.state === "waiting";
+    return { executing, awaitingInput: awaitingInput && !ended };
   }
 
   /**

@@ -736,7 +736,10 @@ runtime scratch (maintainer request, 2026-12-13).
 **Host resources.** `GET /api/host/resources` is a read-only snapshot of this
 host's load: CPU use averaged over a short sample of the process's CPU times,
 used and total memory, the core count, and used and free space on the volume
-that holds the data directory. When the host can read them it also reports
+that holds the data directory. Memory counts as used only when a program could
+not be given it, so cache the system can take back is not: Linux leaves
+`MemAvailable`, macOS counts app, wired and compressed memory as used (from
+`vm_stat`), and other platforms report their own available figure. When the host can read them it also reports
 network and block-device throughput (bytes per second between its last two
 samples, so absent on the first), the busiest GPU's utilisation, and battery
 level with charging state; each is omitted when unreadable. Linux reads

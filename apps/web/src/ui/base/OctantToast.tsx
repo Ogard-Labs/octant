@@ -30,7 +30,15 @@ export interface OctantToastProps {
    * the desktop host does not count it.
    */
   readonly lasting?: boolean;
+  /**
+   * A notice about the computer, not about what the person just did: it waits
+   * out of sight while a dialog or a sheet is open, and stands again once that
+   * closes. Over a dialog it covered the question the person was answering.
+   */
+  readonly waitsForDialog?: boolean;
 }
+
+const OPEN_DIALOG = ".octant-dialog__backdrop, .octant-sheet__backdrop";
 
 export function OctantToast({
   title,
@@ -40,6 +48,7 @@ export function OctantToast({
   onDismiss,
   leavesAfterMs,
   lasting,
+  waitsForDialog = false,
 }: OctantToastProps) {
   // The pointer and the keyboard each hold the notice. As one flag, the
   // pointer leaving let go of a notice the keyboard was still on.
@@ -52,9 +61,17 @@ export function OctantToast({
   dismiss.current = onDismiss;
   useEffect(() => {
     if (leavesAfterMs === undefined || held) return;
-    const timer = window.setTimeout(() => dismiss.current(), leavesAfterMs);
+    let timer: number;
+    const start = () => {
+      timer = window.setTimeout(() => {
+        // Its time is time in sight: one that waited behind a dialog starts over.
+        if (waitsForDialog && document.querySelector(OPEN_DIALOG) !== null) start();
+        else dismiss.current();
+      }, leavesAfterMs);
+    };
+    start();
     return () => window.clearTimeout(timer);
-  }, [held, leavesAfterMs]);
+  }, [held, leavesAfterMs, waitsForDialog]);
   const hold =
     leavesAfterMs === undefined
       ? {}
@@ -97,6 +114,7 @@ export function OctantToast({
       className="toast"
       data-lasting={lasting === true ? "true" : undefined}
       data-tone={tone}
+      data-waits-for-dialog={waitsForDialog ? "true" : undefined}
       role={tone === "danger" ? "alert" : "status"}
       {...hold}
     >

@@ -408,6 +408,12 @@ function toHierarchyEntry(entry: AgentRunParentSummaryClientEntry): AgentHierarc
       ? {}
       : { normalizedReasoning: entry.normalizedReasoning }),
     ...(entry.recoveryReason === undefined ? {} : { recoveryReason: entry.recoveryReason }),
+    ...(entry.heldBeforeStart === undefined ? {} : { heldBeforeStart: entry.heldBeforeStart }),
+    ...(entry.startsByItself === undefined ? {} : { startsByItself: entry.startsByItself }),
+    ...(entry.resultHeldBecause === undefined
+      ? {}
+      : { resultHeldBecause: entry.resultHeldBecause }),
+    ...(entry.usageLimit === undefined ? {} : { usageLimit: entry.usageLimit }),
     ...(entry.latestStep === undefined ? {} : { latestStep: entry.latestStep }),
     ...(entry.resultDeliveryOutcome === undefined
       ? {}

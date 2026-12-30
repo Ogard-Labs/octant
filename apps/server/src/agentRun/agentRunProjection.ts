@@ -444,8 +444,15 @@ export class AgentRunProjection implements Projection {
     return earliest;
   }
 
-  /** Navigation needs only the two status counts, never the sorted child results or routes. */
-  childActivity(parentThreadId: ParentThreadId): {
+  /**
+   * Navigation needs only the two status counts, never the sorted child results
+   * or routes. A run the host will start by itself counts as active: nothing it
+   * waits for is the person's to give.
+   */
+  childActivity(
+    parentThreadId: ParentThreadId,
+    startsWithoutPerson: (run: AgentRun) => boolean = () => false,
+  ): {
     readonly childActive: number;
     readonly childWaiting: number;
   } {
@@ -454,7 +461,7 @@ export class AgentRunProjection implements Projection {
     for (const id of this.#byParent.get(parentThreadId) ?? []) {
       const run = this.#byId.get(id);
       if (run === undefined) continue;
-      if (run.lifecycleStatus === "waiting") childWaiting += 1;
+      if (run.lifecycleStatus === "waiting" && !startsWithoutPerson(run)) childWaiting += 1;
       else if (isAgentRunActiveStatus(run.lifecycleStatus)) childActive += 1;
     }
     return { childActive, childWaiting };

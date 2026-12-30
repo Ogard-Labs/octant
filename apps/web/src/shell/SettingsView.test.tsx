@@ -1738,7 +1738,7 @@ describe("SettingsView", () => {
     expect(section).toHaveTextContent(/^Managed in Octant\./);
     expect(within(section).getAllByText(/Managed in Octant\./)).toHaveLength(1);
     // Nothing here pairs, listens or signs in, and no part repeats why not.
-    for (const name of ["Remote listener", "Pair a device", "Octant Connect", "Access activity"]) {
+    for (const name of ["Remote access", "Pair a device", "Octant Connect", "Access activity"]) {
       expect(within(section).queryByRole("heading", { name })).toBeNull();
     }
     expect(section).not.toHaveTextContent(/on the host computer/);
@@ -1821,7 +1821,7 @@ describe("SettingsView", () => {
     await user.click(await screen.findByRole("radio", { name: "Work in a server folder" }));
     await user.click(screen.getByRole("button", { name: "Continue to server Projects" }));
 
-    const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
+    const form = await screen.findByRole("form", { name: "Use a folder on a server as a Project" });
     await waitFor(() => expect(within(form).getByLabelText("Project name")).toHaveFocus());
     expect(command).not.toHaveBeenCalled();
   });
@@ -2393,6 +2393,17 @@ describe("SettingsView", () => {
     expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
   });
 
+  it("starts the light opacity where the slider paints what the window already shows", () => {
+    renderSettings({
+      themeController: {
+        draft: { ...DEFAULT_THEME_SETTINGS, mode: "light" },
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Appearance");
+    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("65");
+  });
+
   it("enables vibrancy on the theme when turning on Window transparency", async () => {
     const user = userEvent.setup();
     const applyPatch = vi.fn(async () => true);
@@ -2484,7 +2495,7 @@ describe("SettingsView", () => {
       }),
     ).toHaveAttribute("aria-pressed", "true");
     const note = screen.getByText(
-      "Transparency is off because a browser window has no translucent material.",
+      "Transparency is off because a browser window cannot be see-through.",
     );
     expect(note).toHaveClass("settings-view__effective-note");
     expect(note).toHaveAttribute("data-visible-when-material", "opaque");
@@ -2656,7 +2667,8 @@ describe("SettingsView", () => {
     // 150, 158 and 180 — seven staggered left edges under a right edge they
     // already shared. A stepper's width in particular moved by 16px depending
     // on whether it happened to spell out a unit.
-    expect(styles).toMatch(/--oct-settings-control:\s*180px;/);
+    // One column, from a token that grows with the interface size.
+    expect(styles).toMatch(/--oct-settings-control:\s*var\(--oct-control-column\);/);
     for (const selector of [
       "\\.settings-view__select",
       "\\.settings-font-picker",
@@ -2737,6 +2749,10 @@ describe("SettingsView", () => {
     );
     expect(settings).toMatch(
       /\.settings-view__content\s*\{[^}]*container:\s*settings-content \/ inline-size;/,
+    );
+    // The top edge fades once the page has moved, as the page list's does.
+    expect(settings).toMatch(
+      /\.settings-view__content\s*\{[^}]*mask-image:[^}]*animation-timeline:\s*scroll\(self block\);/,
     );
   });
 
@@ -2963,7 +2979,7 @@ describe("SettingsView", () => {
       },
     } as const;
     const browser = renderSettings(props);
-    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    expectOpen("Connectors");
     expect(screen.queryByRole("button", { name: "Choose files…" })).toBeNull();
     expect(list).not.toHaveBeenCalled();
     browser.unmount();
@@ -2980,8 +2996,24 @@ describe("SettingsView", () => {
 
   it("sends a link to a setting's old page to the page it moved to", () => {
     renderSettings({ initialDeepLink: { section: "general", setting: "marketplace-fetches" } });
-    expectOpen("MCP & Connectors");
+    expectOpen("Connectors");
     expect(screen.getByRole("switch", { name: /package downloads/i })).toHaveFocus();
+  });
+
+  it("sends a link written for the old connectors page to the tab that holds the setting now", () => {
+    renderSettings({
+      initialDeepLink: { section: "connectors", setting: "mcp-servers" },
+    });
+    expectOpen("MCP servers");
+  });
+
+  it("asks Claude Code and Codex for their lists only on their own tab", () => {
+    const list = vi.fn(async () => ({ status: "refused" }));
+    renderSettings({
+      initialDeepLink: { section: "mcp-servers" },
+      providerToolingClient: { list } as never,
+    });
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("opens Appearance on the background's source for a link written when Background was a page", () => {
@@ -3169,6 +3201,19 @@ describe("SettingsView", () => {
       ),
     ).toBeInTheDocument();
     expect(onDeepLinkApplied).toHaveBeenCalledOnce();
+  });
+
+  it("says in the row that the pane layout was reset, and nothing when it was not", async () => {
+    const user = userEvent.setup();
+    const onResetLayout = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    renderSettings({ onResetLayout });
+    navigateTo("This computer");
+    const reset = screen.getByRole("button", { name: "Reset pane layout" });
+
+    await user.click(reset);
+    expect(screen.queryByText("Layout reset.")).not.toBeInTheDocument();
+    await user.click(reset);
+    expect(await screen.findByText("Layout reset.")).toBeVisible();
   });
 
   it("hides native-only controls in browser mode and shows them in native mode", () => {
@@ -3496,13 +3541,13 @@ describe("SettingsView", () => {
     navigateTo("Diagnostics");
     // The failure form opens in a dialog from the row's button.
     fireEvent.click(screen.getByRole("button", { name: "Export a failure report…" }));
-    const exportButton = screen.getByRole("button", { name: "Export diagnostics" });
+    const exportButton = screen.getByRole("button", { name: "Export report" });
     expect(exportButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {
       target: { value: "Provider timed out." },
     });
-    fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+    fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
       target: { value: "00000000-0000-4000-8000-000000000001" },
     });
     fireEvent.click(exportButton);
@@ -3664,7 +3709,7 @@ describe("SettingsView", () => {
     expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
-  it("mounts the Skills and MCP & Connectors settings views when an extension client is provided", async () => {
+  it("mounts the Skills, Connectors and MCP servers settings views when an extension client is provided", async () => {
     const onSettingsChange = vi.fn(async () => true);
     const pickSkillFolder = vi.fn(async () => "/tmp/selected-skills");
     const extensionClient = {
@@ -3714,8 +3759,11 @@ describe("SettingsView", () => {
       onSettingsChange,
       pickSkillFolder,
     });
-    navigateTo("MCP & Connectors");
-    expectOpen("MCP & Connectors");
+    navigateTo("Connectors");
+    expectOpen("Connectors");
+    navigateTo("MCP servers");
+    expectOpen("MCP servers");
+    expect(await screen.findByText("No MCP servers in Octant yet.")).toBeVisible();
     navigateTo("Skills");
     expectOpen("Skills");
     expect(await screen.findByText(/missing-skills: This folder does not exist yet/)).toBeVisible();
@@ -3784,7 +3832,8 @@ describe("SettingsView", () => {
     const captures = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
     const typing = userEvent.setup();
     await typing.clear(captures);
-    await typing.type(captures, "199");
+    await typing.type(captures, "199{Enter}");
+    await typing.click(await screen.findByRole("button", { name: "Delete older captures" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserCapturesPerThread: 199 });
   });
 

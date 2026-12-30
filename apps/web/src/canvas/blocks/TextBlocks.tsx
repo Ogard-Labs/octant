@@ -1,5 +1,6 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import { canvasResolvedProse } from "@octant/domain/canvas-document-policy";
+import { CANVAS_DOCUMENT_STARTER_TEXT } from "@octant/domain/canvas-quick-starts";
 import { createElement, useContext, useEffect, useRef, useState } from "react";
 import { lazyCanvasPart } from "../lazyCanvasPart";
 import { Markdown } from "../../markdown/Markdown";
@@ -188,6 +189,9 @@ export function TextBlocks({
     }
   }, [block.blockId, blockText]);
 
+  // A new document's line is a hint: the editor opens empty over it.
+  const unwritten = block.kind === "rich-text" && blockText === CANVAS_DOCUMENT_STARTER_TEXT;
+
   const startEditing = () => {
     lastCommittedTextRef.current = blockText;
     setDraft(blockText);
@@ -245,7 +249,8 @@ export function TextBlocks({
         const chartAfter = editRuntime.onInsertChartAfter;
         const pickImageAfter = editRuntime.onPickImageAfter;
         const editorProps: RichTextEditorProps = {
-          text: lastCommittedTextRef.current,
+          text: unwritten ? "" : lastCommittedTextRef.current,
+          ...(unwritten ? { placeholder: CANVAS_DOCUMENT_STARTER_TEXT } : {}),
           label: `Edit text block ${blockId}`,
           askBlockId: block.blockId,
           onChange: (next) => {
@@ -304,6 +309,8 @@ export function TextBlocks({
       return (
         <div
           className="canvas-block__rich-text"
+          data-unwritten={unwritten && editRuntime !== undefined ? "true" : undefined}
+          onClick={unwritten && editRuntime !== undefined ? startEditing : undefined}
           onDoubleClick={editRuntime === undefined ? undefined : startEditing}
         >
           {/* The transcript's prose recipe, so a Canvas made from a

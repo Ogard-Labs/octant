@@ -452,7 +452,7 @@ without reporting an empty account list as proof of revocation.
     refused); files and empty fields are left out. The address is by id, so a renamed item still answers. The default
     account is listed.
   - **Seeing and ending them.** The thread's info panel lists its active
-    secrets and Settings › Secret stores lists every thread's, each with its
+    secrets and Settings › Password manager lists every thread's, each with its
     source, its time left and Revoke, and what Octant remembers with Forget.
     A revoke ends the secret everywhere and deletes its file. Forgetting
     deletes a typed value from the credential store and changes nothing in
@@ -600,7 +600,7 @@ without reporting an empty account list as proof of revocation.
   each answering `probe` and `read`, so another tool (the Bitwarden CLI, a macOS
   Keychain item) is a new adapter and no change to the broker, the journal, or
   Settings.
-  - **Link.** Settings › Secret stores sends `link-store` to the host-only
+  - **Link.** Settings › Password manager sends `link-store` to the host-only
     `/api/secret-stores/commands` route (a local window or a paired device by
     maintainer decision, 2026-11-12; not built yet: today `/api/secret-stores` is
     a remote local-only prefix, so a paired device is refused). The broker's
@@ -785,7 +785,7 @@ without reporting an empty account list as proof of revocation.
     but previously installed callbacks may persist. Fixed-reader redaction and
     credential-free broker results are not an arbitrary-script password
     non-observation guarantee.
-  - **Named credential commands.** Settings › Secret stores saves a fixed
+  - **Named credential commands.** Settings › Password manager saves a fixed
     reference-only binding for one Code Project: canonical recipient executable
     and SHA-256 digest, bounded fixed arguments, relative Project directory,
     explicit account ID and 1–8 immutable vault/item/section/field environment
@@ -876,7 +876,7 @@ without reporting an empty account list as proof of revocation.
     and fresh approval; an old approval ID refuses. A new approval does not
     imply an earlier process or its effects stopped. The one-time HTTPS token
     card and AWS temporary-session path remain independent.
-  - **AWS command line.** Settings › Secret stores › AWS command line points
+  - **AWS command line.** Settings › Password manager › AWS command line points
     the AWS command line at the two items that hold the person's access key
     pair (`point-aws-cli-key`; the broker proves both resolve now, as for a
     provider key). The pointer lives beside the linked stores in
@@ -909,7 +909,7 @@ without reporting an empty account list as proof of revocation.
       for the person to set up and gives the same reach as the pair, never
       more. One hour so a long command does not lose its credentials midway;
       AWS's shortest, 15 minutes, would cut off a long sync.
-  - **Google Cloud command line.** Settings › Secret stores › Google Cloud
+  - **Google Cloud command line.** Settings › Password manager › Google Cloud
     command line accepts a linked 1Password item containing service-account
     JSON, the exact expected service-account email, and explicit Google OAuth
     scopes. Review and confirmation are separate from entering the reference;

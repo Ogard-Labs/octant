@@ -84,6 +84,18 @@ describe("quick add", () => {
     });
   });
 
+  it("takes a name written with its spaces whole", () => {
+    expect(parseQuickAdd("Ship @Payments API by Friday", choices)).toEqual({
+      title: "Ship by Friday",
+      tags: [],
+      projects: [api],
+    });
+    expect(withoutQuickAddWord("Ship @Payments API by Friday", { project: api }, choices)).toBe(
+      "Ship by Friday",
+    );
+    expect(parseQuickAdd("Ship @Payments soon", choices).title).toBe("Ship soon");
+  });
+
   it("removes one chip's word and leaves the rest of the text", () => {
     expect(withoutQuickAddWord("Fix #bug it @octantweb", { tag: "bug" }, choices)).toBe(
       "Fix it @octantweb",

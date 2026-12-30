@@ -1223,7 +1223,9 @@ offers Undo restore only for the thread's newest restore that ran, and only
 when that restore belongs to the thread's current checkout by the same rule.
 After a move to a replacement checkout, the page carries no `restoreUndo` until
 a restore runs there. The renderer offers Restore files to this point only on a
-message whose recorded checkout is the view's, and a declined approval leaves
+message whose recorded checkout is the view's. The menu's row reads **Restore files to this
+point…** over the line "The conversation stays as it is.", and asks once in a dialog,
+**Cancel** or **Restore files**, before anything is sent. A declined approval leaves
 the earlier Undo restore in place.
 
 For [Rewind](thread-lifecycle.md#rewind-and-fork-instead-of-edit), the host
@@ -1235,7 +1237,9 @@ tree) inside the Git queue. Before capture and again before writing, the
 host rechecks live Project access, thread authority, binding, checkout root
 and the journaled turn range. A missing or stale preview refuses the write.
 A client reading an older host without this selection offers conversation
-only. Ordinary **Restore files to this point** remains a full restore.
+only. Ordinary **Restore files to this point** remains a full restore, and asks
+first in the [shared confirm](../../DESIGN.md#octantconfirmdialog): what goes
+back, whose later edits it replaces, and that Undo restore follows.
 
 The default requires a path-specific file-change event from the running
 provider session, corroborated by the host's Git observation and a change

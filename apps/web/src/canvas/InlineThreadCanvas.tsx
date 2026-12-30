@@ -1,3 +1,4 @@
+import { CanvasRestoreQuestion } from "./CanvasRestoreQuestion";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -592,35 +593,8 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
             />
           </div>
         </div>
-        {restore.conflict !== undefined ? (
-          <div
-            className="canvas-ref__restore-bar"
-            data-testid="canvas-card-restore-conflict"
-            role="status"
-          >
-            <span>{restore.conflict.message}</span>
-            <span className="canvas-ref__restore-actions">
-              <OctantButton
-                disabled={restore.busy}
-                onClick={restore.conflict.onConfirm}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Restore anyway
-              </OctantButton>
-              <OctantButton
-                disabled={restore.busy}
-                onClick={restore.conflict.onCancel}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Cancel
-              </OctantButton>
-            </span>
-          </div>
-        ) : restore.notice !== undefined ? (
+        <CanvasRestoreQuestion busy={restore.busy} conflict={restore.conflict} />
+        {restore.conflict === undefined && restore.notice !== undefined ? (
           <p
             className="canvas-ref__restore-note"
             data-testid="canvas-card-restore-status"
@@ -765,35 +739,8 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
           )}
         </div>
       </header>
-      {restore.conflict !== undefined ? (
-        <div
-          className="canvas-ref__restore-bar"
-          data-testid="canvas-card-restore-conflict"
-          role="status"
-        >
-          <span>{restore.conflict.message}</span>
-          <span className="canvas-ref__restore-actions">
-            <OctantButton
-              disabled={restore.busy}
-              onClick={restore.conflict.onConfirm}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Restore anyway
-            </OctantButton>
-            <OctantButton
-              disabled={restore.busy}
-              onClick={restore.conflict.onCancel}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
-            </OctantButton>
-          </span>
-        </div>
-      ) : restore.notice !== undefined ? (
+      <CanvasRestoreQuestion busy={restore.busy} conflict={restore.conflict} />
+      {restore.conflict === undefined && restore.notice !== undefined ? (
         <p
           className="canvas-ref__restore-note"
           data-testid="canvas-card-restore-status"

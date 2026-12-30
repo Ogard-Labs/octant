@@ -12,6 +12,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  container: turn-subagents / inline-size;
 }
 
 .turn-subagents__row {
@@ -56,9 +57,29 @@
   padding-block: var(--oct-space-2);
 }
 
+.turn-subagents__text {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.turn-subagents__row[data-active="true"] .turn-subagents__text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.turn-subagents__row[data-active="true"] .turn-subagents__latest {
+  flex: none;
+  max-width: 100%;
+  font-size: var(--oct-text-xs);
+}
+
 .turn-subagents__row[data-active="true"] .turn-subagents__name {
   display: -webkit-box;
-  max-width: 70%;
+  max-width: 100%;
   color: var(--oct-fg);
   line-height: var(--oct-leading-body);
   overflow-wrap: anywhere;
@@ -104,4 +125,35 @@
   justify-content: center;
   width: 16px;
   height: 16px;
+}
+
+/* In a narrow pane a row that ended stacks too, or its name and line would be
+   cut to a letter each. The model goes last of what gives way; the row's name
+   for a screen reader keeps it. */
+@container turn-subagents (width < 360px) {
+  .turn-subagents__row {
+    padding-block: var(--oct-space-1);
+  }
+
+  .turn-subagents__text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .turn-subagents__name,
+  .turn-subagents__latest {
+    flex: none;
+    max-width: 100%;
+  }
+
+  .turn-subagents__latest {
+    font-size: var(--oct-text-xs);
+  }
+}
+
+@container turn-subagents (width < 260px) {
+  .turn-subagents__model {
+    display: none;
+  }
 }

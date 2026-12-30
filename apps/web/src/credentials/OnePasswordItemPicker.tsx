@@ -21,7 +21,7 @@ const PROBLEMS: Readonly<
   locked: "Unlock 1Password on this computer, then try again.",
   missing: "It is no longer there. Go back and pick another.",
   unavailable: "Octant could not list it. Try again, or type a reference.",
-  "not-linked": "Link 1Password in Settings › Secret stores first.",
+  "not-linked": "Link 1Password in Settings › Password manager first.",
   changed: "The link to 1Password changed. Try again.",
   failed: "Octant could not list it. Try again, or type a reference.",
 };

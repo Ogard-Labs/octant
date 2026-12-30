@@ -64,7 +64,7 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
       {
         label: "Skills & connectors",
         icon: Box,
-        parts: ["connectors", "skills", "integrations"],
+        parts: ["connectors", "mcp-servers", "skills", "integrations", "claude-codex"],
       },
       { label: "Browser & apps", icon: AppWindow, parts: ["browser", "computer-use"] },
       { label: "Permissions", icon: ShieldCheck, parts: ["permissions", "secret-stores"] },

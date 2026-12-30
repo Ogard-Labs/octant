@@ -681,6 +681,61 @@ describe("mapClaudeMessage", () => {
     expect(JSON.stringify(starts)).not.toMatch(/must-not-cross|\.ssh|someone/);
   });
 
+  it("says what a read or a search looked at on its row, never as a command and never a path outside the Project", () => {
+    const ctx = context();
+    const calls = [
+      ["Read", { file_path: "/repo/src/storage/jsonStore.ts" }, "src/storage/jsonStore.ts"],
+      ["Grep", { pattern: "ssh web1 api_key=must-not-cross", path: "src" }, "ssh web1 [redacted"],
+      ["Glob", { pattern: "**/*.test.ts" }, "**/*.test.ts"],
+      ["Read", { file_path: "/Users/someone/.ssh/config" }, "Outside the Project's folders"],
+      ["ListMcpResourcesTool", {}, "Tool completed."],
+    ] as const;
+    for (const [index, [toolName, input, expected]] of calls.entries()) {
+      const toolUseId = `sdk-look-${index}`;
+      const started = eventValues(
+        mapped(ctx, {
+          kind: "stream-event",
+          sessionId: claudeSessionId,
+          event: {
+            kind: "content-start",
+            index: 0,
+            content: { kind: "tool-use", toolUseId, toolName, input: {} },
+          },
+        }),
+      );
+      const whole = eventValues(
+        mapped(ctx, {
+          kind: "assistant",
+          sessionId: claudeSessionId,
+          messageId: `message-look-${index}`,
+          content: [{ kind: "tool-use", toolUseId, toolName, input }],
+          usage,
+        }),
+      );
+      const ended = eventValues(
+        mapped(ctx, {
+          kind: "tool-results",
+          sessionId: claudeSessionId,
+          results: [{ toolUseId, isError: false }],
+        }),
+      );
+      const events = [...started, ...whole, ...ended].filter(
+        (event) => event.kind !== "tool-call-content",
+      );
+      const texts = events.flatMap((event) =>
+        event.kind === "tool-progress"
+          ? [event.message]
+          : event.kind === "tool-success"
+            ? [event.summary]
+            : [],
+      );
+      expect(texts.length).toBeGreaterThan(0);
+      for (const text of texts) expect(text).toContain(expected);
+      expect(events.some((event) => "argument" in event)).toBe(false);
+      expect(JSON.stringify(events)).not.toMatch(/must-not-cross|someone/);
+    }
+  });
+
   it("maps tool start, bounded progress, and sanitized success/failure results", () => {
     const ctx = context();
     const started = mapped(ctx, {
@@ -1585,6 +1640,47 @@ describe("mapClaudeMessage", () => {
         (event) => event.kind === "tool-start" || event.kind === "tool-failure",
       ),
     ).toBe(false);
+  });
+
+  it("puts what Claude wrote since its last tool step on the card when it leaves Plan, and no plan for a reply of one line", () => {
+    const say = (ctx: ClaudeEventContext, text: string) =>
+      mapped(ctx, {
+        kind: "stream-event",
+        sessionId: claudeSessionId,
+        event: { kind: "text-delta", index: 0, text },
+      });
+    const search = (ctx: ClaudeEventContext) =>
+      mapped(ctx, {
+        kind: "assistant",
+        sessionId: claudeSessionId,
+        messageId: "message-search",
+        content: [
+          { kind: "tool-use", toolUseId: "sdk-grep-1", toolName: "Grep", input: { pattern: "x" } },
+        ],
+        usage,
+      });
+    const leave = (ctx: ClaudeEventContext) => {
+      const asked = mapClaudeToolRequest(
+        ctx,
+        toolRequest({ toolName: "ExitPlanMode", input: {}, toolUseId: "sdk-plan-2" }),
+      );
+      return asked.kind === "approval" ? asked.request.event : asked;
+    };
+    const written = context();
+    say(written, "I'll read the store first.\nThen I'll plan.");
+    search(written);
+    say(written, "1. Add the store.\n");
+    say(written, "2. Bring the notes over.");
+    expect(leave(written)).toMatchObject({
+      action: "Approve the plan",
+      description: "Start on this plan?",
+      levelChange: { kind: "exit-plan", plan: "1. Add the store.\n2. Bring the notes over." },
+    });
+
+    const oneLine = context();
+    say(oneLine, "The plan is ready.");
+    expect(leave(oneLine)).toMatchObject({ levelChange: { kind: "exit-plan" } });
+    expect(leave(oneLine)).not.toHaveProperty("levelChange.plan");
   });
 
   it("keeps the task panel in Claude's latest order when an item is renamed or inserted", () => {

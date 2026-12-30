@@ -104,7 +104,19 @@ function readTrigger(
     } as AutomationScheduledTrigger;
   }
 
+  // Every day at a clock time is every weekday at that time, held in the
+  // person's zone. As an interval it was a count of hours, so it moved by one
+  // when summer time began or ended.
   const everyMinutes = readIntervalMinutes(text);
+  if (everyMinutes === 1_440 && clock !== undefined) {
+    const weekdays: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 7];
+    return {
+      kind: "weekly-local",
+      weekdays,
+      localTime: `${pad(clock.hour)}:${pad(clock.minute)}`,
+      timeZone: context.timeZone,
+    } as AutomationScheduledTrigger;
+  }
   if (everyMinutes !== undefined) {
     // A daily interval is anchored at the requested time of day; a sub-daily
     // one is anchored now, because "every hour at 9:00" is not a thing.

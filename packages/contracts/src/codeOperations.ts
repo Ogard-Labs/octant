@@ -26,7 +26,7 @@ import {
   ThreadConnectorAppReceipt,
   ThreadPublishedPage,
 } from "./threadToolSteps";
-import { ThreadCallTiming } from "./threadToolStepList";
+import { ReplyBytes, ThreadCallTiming } from "./threadToolStepList";
 import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import { ThreadBoardFinishedMark } from "./finishedReceipt";
 import { PullRequestCheckItem } from "./threadBoardPullRequests";
@@ -2459,6 +2459,7 @@ export const CheckoutConversationStep = Schema.Union([
     connectorApp: Schema.optional(ThreadConnectorAppReceipt),
     /** Present only on a completed step whose bounds were trusted. */
     timing: Schema.optional(ThreadCallTiming),
+    replyBytes: Schema.optional(ReplyBytes),
   }),
   Schema.Struct({
     kind: Schema.Literal("reasoning"),
@@ -2468,6 +2469,7 @@ export const CheckoutConversationStep = Schema.Union([
     kind: Schema.Literal("review"),
     summary: CodeApprovalSummaryText,
     decision: ReviewDecision,
+    replyBytes: Schema.optional(ReplyBytes),
   }),
 ]);
 export type CheckoutConversationStep = typeof CheckoutConversationStep.Type;

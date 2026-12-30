@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsDeepLink, SettingsSectionId } from "@octant/contracts";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
-import { settingsQueryWords, type SettingsSearchResult } from "./registry";
+import { settingsQueryWords, type SettingsRowNeed, type SettingsSearchResult } from "./registry";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsEmptyRow, scopeLabel } from "./primitives";
 
@@ -11,6 +11,8 @@ export interface SettingsSearchResultsProps {
   readonly sectionLabels: Readonly<Partial<Record<SettingsSectionId, string>>>;
   readonly onSelect: (link: SettingsDeepLink) => void;
   readonly onEscape?: () => void;
+  /** A browser window, which draws none of what only the desktop app does. */
+  readonly inBrowser?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function SettingsSearchResults({
   sectionLabels,
   onSelect,
   onEscape,
+  inBrowser = false,
 }: SettingsSearchResultsProps) {
   // The scope (This app, This computer) heads its results once instead of
   // riding on every row. Each scope keeps the ranking's order inside it, and
@@ -142,6 +145,7 @@ export function SettingsSearchResults({
                         label={sectionLabels[result.sectionId] ?? result.sectionId}
                         words={queryWords}
                       />
+                      {needWords(result.needs, inBrowser)}
                     </span>
                   )}
                 </OctantListboxOption>
@@ -193,6 +197,13 @@ function scopeGroups(
     else group.results.push(result);
   }
   return groups;
+}
+
+/** What a result's row needs before its page draws it, said beside its page. */
+function needWords(need: SettingsRowNeed | undefined, inBrowser: boolean): string {
+  if (need === "linked-password-manager") return " · needs a linked password manager";
+  if (need === "desktop-app" && inBrowser) return " · needs the desktop app";
+  return "";
 }
 
 function optionId(index: number): string {

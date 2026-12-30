@@ -173,7 +173,7 @@ describe("CanvasSharePanel", () => {
     expect(onShare).not.toHaveBeenCalled();
 
     const markup = screen.getByTestId("canvas-share-consent-markup");
-    expect(markup.closest("label")).toHaveTextContent("shared exactly as written");
+    expect(markup.closest("label")).toHaveTextContent("copied exactly as written");
     fireEvent.click(markup);
     fireEvent.click(screen.getByTestId("canvas-share-submit"));
 
@@ -821,9 +821,9 @@ describe.each(HOSTS)("CanvasSharePanel on a $hostPlatform host", (host) => {
       </HostPlatformContext.Provider>,
     );
 
-    const description = screen.getByText(/^A share is a read-only snapshot/);
+    const description = screen.getByText(/^Keeps a read-only snapshot/);
     expect(description).toHaveTextContent(
-      `It stays on ${host.computer}: nothing is uploaded, and there is no link.`,
+      `on ${host.computer}. Nothing is uploaded, and there is no link.`,
     );
     expect(description.textContent).not.toMatch(host.elsewhere);
   });

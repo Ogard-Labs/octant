@@ -932,6 +932,30 @@ describe("boardRuntimeActivityFromWorks", () => {
     }
   });
 
+  it("shows a turn that stopped short as Paused with the reason, never as waiting for an answer", async () => {
+    for (const [state, reason] of [
+      ["waiting", "The agent could not go on. Open the thread to see why."],
+      ["failed", "The agent stopped on an error. Open the thread to see why."],
+    ] as const) {
+      const board = service({
+        threads: allThreads,
+        runtime: () => boardRuntimeActivityFromWorks([work("provider-turn", state, 1)]),
+      });
+      const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
+      expect(cardFor(view.cards, ids.ready)).toMatchObject({
+        statusReason: "interrupted",
+        blockingReason: reason,
+      });
+    }
+    // A real ask beside the stopped turn still waits on the person.
+    expect(
+      boardRuntimeActivityFromWorks([
+        work("delivery", "waiting", 1),
+        work("provider-turn", "failed", 2),
+      ]),
+    ).toMatchObject({ awaitingInput: true, blockingReason: "Waiting for a decision or answer." });
+  });
+
   it("ranks turns by when they started, not by when their records last moved", () => {
     const tie = "2026-07-22T09:00:00.000Z";
     // Two turns whose records were last written in the same millisecond. Their

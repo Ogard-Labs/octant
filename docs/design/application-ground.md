@@ -219,7 +219,9 @@ clear from the stage's top edge down to the foot of the last section and 24px pa
 columns at each side. Below it comes back over 240px. At the sides it comes back over 240px or
 16% of the window, whichever is more, and slowly from the title down, so the shape is as wide as
 the page at the top and has no corner. The sentence an empty Home says in its middle has a soft
-clearing of its own, the size of its words, so no line of a drawn scene runs through them.
+clearing of its own: only the words are quite clear, and the ground comes back slowly from
+their edge, so no line of a drawn scene runs through them and the clearing does not read as
+an oval laid in the middle.
 Where nothing is written the ground is at its own strength: no dimmed middle column, no
 clearing for a prompt and no fade at the foot, since none of them has anything to quiet
 there. The shape is cut out of the ground, not laid over it, so it is the

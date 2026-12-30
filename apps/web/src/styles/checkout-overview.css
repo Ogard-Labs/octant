@@ -413,8 +413,15 @@
   color: var(--oct-fg-2);
 }
 
+/* A thread's facts are words, so their labels are the interface's type at the
+   values' own size, on one line with them. */
 .code-project-thread__more .kv {
   margin-top: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+
+  > dt {
+    font: inherit;
+  }
 }
 
 .code-project-overview__sessions > p,

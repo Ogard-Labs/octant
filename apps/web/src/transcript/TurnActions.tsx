@@ -5,6 +5,7 @@ import type { PickerGroup } from "@octant/domain";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { resolvedModelName } from "../providers/providerModelLabel";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { useReadAloud } from "../voice/useReadAloud";
 import {
@@ -171,7 +172,8 @@ function AnsweredBy(props: {
 }) {
   const accounts = useHostProviderAccounts();
   const account = handoffAccountOf(props.groups, accounts, props.answeredBy.providerInstanceId);
-  const model = handoffModelNameOf(props.groups, props.answeredBy, account);
+  // The composer's own word for it: "Opus 5.6", not the entry it was picked by.
+  const model = resolvedModelName(handoffModelNameOf(props.groups, props.answeredBy, account));
   return (
     <span
       className="turn-actions__model"

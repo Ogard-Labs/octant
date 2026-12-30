@@ -330,7 +330,7 @@ describe("SyncSettingsSection", () => {
     );
   });
 
-  it("locks the store on a computer that belongs to a replica, but keeps the switch", async () => {
+  it("locks the store on a computer that belongs to a sync group, but keeps the switch", async () => {
     const user = userEvent.setup();
     const member = view({
       store: { kind: "s3", settings: savedBucket, credentials: "saved" },
@@ -343,7 +343,7 @@ describe("SyncSettingsSection", () => {
 
     expect(await screen.findByText(REPLICA_MEMBER_LOCK)).toBeVisible();
     expect(REPLICA_MEMBER_LOCK).toBe(
-      "This computer belongs to a replica in this store. Leave the replica below to choose another store.",
+      "This computer belongs to a sync group in this store. Leave it below to choose another store.",
     );
     expect(screen.getByRole("combobox", { name: "Store" })).toHaveAttribute("data-disabled");
     expect(screen.getByRole("textbox", { name: "Endpoint" })).toBeDisabled();

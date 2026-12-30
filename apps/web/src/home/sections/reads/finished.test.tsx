@@ -23,7 +23,7 @@ import {
   PINNED_GROUP_ID,
 } from "../../../shell/activityViewModel";
 import type { ThreadNavigationItem } from "../../../shell/navigationModel";
-import { sidebarFinishedThreads } from "../../../shell/runningNow";
+import { sidebarFailedThreads, sidebarFinishedThreads } from "../../../shell/runningNow";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { WorkingNowThread } from "../../workingNow";
 import { finishedOutcome } from "../../../threadBoard/finishedOutcome";
@@ -123,6 +123,33 @@ const texts = (section: HTMLElement) =>
   rows(section).map((row) => row.querySelector(".home-section__text")?.textContent);
 
 describe("Finished since you looked", () => {
+  it("puts a thread whose latest turn failed before them, by the sidebar's own rule", async () => {
+    const stopped = unopened(
+      codeBoardCard("02", "Stopped", { lastMeaningfulActivityAt: minutesAgo(90) }),
+      { latestTurnFailed: true },
+    );
+    const settled = unopened(codeBoardCard("03", "Put away"), {
+      latestTurnFailed: true,
+      shelf: "completed",
+    });
+    const listed = [stopped, settled];
+    const failed = sidebarFailedThreads(
+      listed,
+      listed.map(({ thread }) => thread),
+    );
+    renderSection(
+      "finished",
+      finished([codeBoardCard("01", "Done", { lastMeaningfulActivityAt: minutesAgo(5) })], {
+        finished: { failed },
+      }),
+    );
+    const section = await findSection(HEADING);
+    expect(texts(section)).toEqual(["StoppedOctant · Failed · 1h", "DoneOctant · 5m"]);
+    expect(rows(section)[0]?.querySelector("[role='img']")).toHaveAccessibleName("Failed");
+    // The heading names the finished ones, so its number is theirs.
+    expect(within(section).getByText("1")).toBeVisible();
+  });
+
   it("lists the threads latest first, each with its Project, what came out and its age", async () => {
     renderSection(
       "finished",

@@ -307,6 +307,52 @@ describe("WorkRequestRuntime", () => {
     });
   });
 
+  it("tells the turn what the person answered once the provider has it, and never for a secret", async () => {
+    const onQuestionAnswered = vi.fn();
+    const question = (requestId: string, secret: boolean) =>
+      ({
+        kind: "user-input-request",
+        instanceId: providerInstanceId,
+        sessionId,
+        correlationId: "10000000-0000-4000-8000-000000000099",
+        sequence: 1,
+        occurredAt: "2026-07-31T12:00:00.000Z",
+        requestId,
+        prompt: "Which format?",
+        options: [{ label: "PDF" }],
+        ...(secret ? { secret: true } : {}),
+      }) as never;
+    const runtime = new WorkRequestRuntime({
+      requests: {
+        record: vi.fn(() => ({ status: "ok", request: { requestId: "x" } })),
+        interruptSession: vi.fn(),
+      } as never,
+      uuid: () => "00000000-0000-4000-8000-000000000905",
+    });
+    await Effect.runPromise(
+      runtime.subscribe({
+        connection: {
+          subscribe: Effect.succeed(
+            Stream.fromIterable([question("input-1", false), question("input-2", true)]),
+          ),
+          answerApproval: () => Effect.void,
+          answerUserInput: () => Effect.void,
+          interrupt: () => Effect.void,
+        },
+        projectId,
+        threadId,
+        providerInstanceId,
+        sessionId,
+        onQuestionAnswered,
+      } as never),
+    );
+    await runtime.answerUserInput({ sessionId, requestId: "input-1", answer: "PDF" });
+    await runtime.answerUserInput({ sessionId, requestId: "input-2", answer: "hunter2" });
+    expect(onQuestionAnswered.mock.calls).toEqual([
+      [{ requestId: "input-1", text: "Which format?\tPDF" }],
+    ]);
+  });
+
   it.each([
     ["current-session", undefined, { scope: "once" }, undefined],
     ["current-session", true, { persistence: "current-session" }, "kept-for-session"],

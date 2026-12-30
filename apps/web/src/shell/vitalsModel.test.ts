@@ -36,6 +36,18 @@ describe("vitals history", () => {
     expect(history).toHaveLength(VITALS_HISTORY_LIMIT);
   });
 
+  it("lets samples older than five minutes go after a break in reading", () => {
+    const at = (minute: number) => ({
+      ...sample(0),
+      sampledAt: new Date(Date.UTC(2026, 10, 9, 12, minute)).toISOString() as never,
+    });
+    const before = appendVitalsSample(appendVitalsSample([], at(0)), at(3));
+    expect(appendVitalsSample(before, at(7)).map((entry) => entry.sampledAt)).toEqual([
+      at(3).sampledAt,
+      at(7).sampledAt,
+    ]);
+  });
+
   it("formats rates and bytes with decimal units", () => {
     expect(formatBytes(12_100_000_000)).toBe("12.1 GB");
     expect(formatBytes(172_400_000_000)).toBe("172 GB");

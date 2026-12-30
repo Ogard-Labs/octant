@@ -80,6 +80,7 @@ describe("WorkPromotionFlow", () => {
       />,
     );
 
+    await user.click(screen.getByRole("button", { name: /Continue in another Project/ }));
     expect(screen.getByText(/You can approve or dismiss the proposed thread/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Propose a linked thread" }));
     expect(propose).toHaveBeenCalled();
@@ -135,10 +136,11 @@ describe("WorkPromotionFlow", () => {
 
       expect(screen.queryByRole("button", { name: "Propose a linked thread" })).toBeNull();
       expect(propose).not.toHaveBeenCalled();
-      const proposal = screen.getByRole("region", { name: "Continue in another Project" });
+      fireEvent.click(screen.getByRole("button", { name: /Continue in another Project/ }));
+      const proposal = document.body;
       expect(within(proposal).getByRole("status")).toHaveTextContent(
         missing === "artifact"
-          ? "No artifact to hand over yetCreate a starter note below, then propose."
+          ? "No artifact to hand over yetAsk a thread in this Project to write one, then propose."
           : "No active destination ProjectAdd a destination Project from the sidebar, then propose.",
       );
       expect(

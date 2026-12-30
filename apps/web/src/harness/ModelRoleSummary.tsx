@@ -30,7 +30,10 @@ export function ModelRoleSummary(props: {
   return (
     <div className="model-role__summary">
       {candidates.length === 0 ? (
-        <span className="model-role__summary-model">{emptyRoleLabel(props.role.id)}</span>
+        <span className="model-role__summary-model">
+          {/* The empty Builder's own label is the picker's, an action; here it is a fact. */}
+          {props.role.id === "default" ? "No model chosen" : emptyRoleLabel(props.role.id)}
+        </span>
       ) : (
         <ol aria-label={`${props.role.label} models`} className="model-role__summary-models">
           {candidates.map((candidate, index) => (

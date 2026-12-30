@@ -29,20 +29,47 @@ export function isFinishedThread(thread: ThreadNavigationItem): boolean {
   );
 }
 
+/** A thread whose row in the sidebar says Failed: its latest turn did, and nothing came after it. */
+export function isFailedThread(thread: ThreadNavigationItem): boolean {
+  return (
+    thread.shelf === undefined &&
+    resolveSidebarThreadStatus(threadRowStatusInput(thread)) === "failed"
+  );
+}
+
+interface ListedRow {
+  readonly mode: ThreadRoute;
+  readonly thread: ThreadNavigationItem;
+}
+
 /**
  * The window's rows the sidebar counts as Finished, for Home, which lists the
  * same threads: a worker the sidebar leaves out is on neither.
  */
-export function sidebarFinishedThreads<
-  Row extends { readonly mode: ThreadRoute; readonly thread: ThreadNavigationItem },
->(
+export function sidebarFinishedThreads<Row extends ListedRow>(
   rows: ReadonlyArray<Row>,
   checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>,
+): ReadonlyArray<Row> {
+  return sidebarRows(rows, checkoutSidebarThreads, isFinishedThread);
+}
+
+/** The window's rows the sidebar says Failed on, by the same rule. */
+export function sidebarFailedThreads<Row extends ListedRow>(
+  rows: ReadonlyArray<Row>,
+  checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>,
+): ReadonlyArray<Row> {
+  return sidebarRows(rows, checkoutSidebarThreads, isFailedThread);
+}
+
+function sidebarRows<Row extends ListedRow>(
+  rows: ReadonlyArray<Row>,
+  checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>,
+  belongs: (thread: ThreadNavigationItem) => boolean,
 ): ReadonlyArray<Row> {
   const listed = new Set(checkoutSidebarThreads.map(({ threadId }) => threadId));
   return rows.filter(
     ({ mode, thread }) =>
-      isFinishedThread(thread) && (mode !== THREAD_ROUTE.checkout || listed.has(thread.threadId)),
+      belongs(thread) && (mode !== THREAD_ROUTE.checkout || listed.has(thread.threadId)),
   );
 }
 

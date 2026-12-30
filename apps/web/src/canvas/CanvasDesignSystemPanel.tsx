@@ -218,7 +218,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
   // What the Canvas wears now: the title's own line.
   const wearing =
     props.current === undefined
-      ? "This artifact wears no look: its blocks use the workspace colours."
+      ? "This artifact wears no look: its blocks use the workspace colors."
       : wornLook !== undefined || wornScheme !== undefined
         ? `This artifact wears ${props.current.name}, ${wornScheme ?? "light"}. Every block and brand design draws in it, wherever the artifact is shown.`
         : `This artifact follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colours.`;
@@ -226,11 +226,11 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
     props.current === undefined ? undefined : (
       <OctantButton
         disabled={pending}
-        onClick={() => void apply(null, "This artifact uses the workspace colours now.")}
+        onClick={() => void apply(null, "This artifact uses the workspace colors now.")}
         type="button"
         variant="ghost"
       >
-        Use the workspace colours
+        Use the workspace colors
       </OctantButton>
     );
   return (

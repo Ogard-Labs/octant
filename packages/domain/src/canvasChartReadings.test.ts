@@ -41,6 +41,18 @@ describe("chart value axis", () => {
     expect(axis.ticks).toEqual([1, 2, 5, 10, 20, 50, 100]);
   });
 
+  it("counts whole things on whole gridlines", () => {
+    const axis = canvasChartValueAxis({ values: [2, 8, 10], includeZero: true });
+    expect(axis.ticks).toEqual([0, 5, 10]);
+    expect(canvasChartValueAxis({ values: [1], includeZero: true }).ticks).toEqual([0, 1]);
+  });
+
+  it("stands readings that are all nothing on zero", () => {
+    const axis = canvasChartValueAxis({ values: [0, 0], includeZero: true });
+    expect(axis.min).toBe(0);
+    expect(axis.max).toBeGreaterThan(0);
+  });
+
   it("keeps zero in view on a linear axis bars measure from", () => {
     const axis = canvasChartValueAxis({ values: [12, 48], includeZero: true });
     expect(axis.min).toBe(0);

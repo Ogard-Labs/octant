@@ -5,6 +5,8 @@ import type { ProjectId } from "@octant/contracts/projects";
 export { shortFolderPath } from "../lib/homeRelativePath";
 import { isApplePlatform } from "../platform";
 import { ProjectMark } from "../projects/ProjectMark";
+import { searchProjects } from "../projects/projectSearch";
+import { START_WITHOUT_PROJECT } from "../projects/scratchProject";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -71,8 +73,8 @@ function optionId(index: number): string {
 
 /**
  * The current Project first, then No Project (when offered), then the rest in
- * the catalog's order, narrowed by what the person typed against the name and
- * the folder, ending with Add Project… when offered.
+ * the catalog's order, ending with Add Project… when offered. What the person
+ * types narrows them by name and folder and puts the best match first.
  */
 export function newThreadProjectRows(input: {
   readonly projects: ReadonlyArray<NewThreadProjectChoice>;
@@ -81,25 +83,27 @@ export function newThreadProjectRows(input: {
   readonly offersAddProject?: boolean;
   readonly query: string;
 }): ReadonlyArray<Row> {
-  const query = input.query.trim().toLowerCase();
-  const matches = (text: string) => query === "" || text.toLowerCase().includes(query);
   const isCurrent = (project: NewThreadProjectChoice) =>
     input.currentProjectId !== undefined && String(project.id) === String(input.currentProjectId);
-  const currentProjects = input.projects
-    .filter(isCurrent)
-    .filter((project) => matches(project.name) || matches(project.folder))
-    .map((project): Row => ({ kind: "project", project }));
-  const otherProjects = input.projects
-    .filter((project) => !isCurrent(project))
-    .filter((project) => matches(project.name) || matches(project.folder))
-    .map((project): Row => ({ kind: "project", project }));
-  const noProject: ReadonlyArray<Row> =
-    input.offersNoProject && matches(NO_PROJECT_LABEL) ? [{ kind: "no-project" }] : [];
+  const places: ReadonlyArray<Row> = [
+    ...input.projects.filter(isCurrent).map((project): Row => ({ kind: "project", project })),
+    ...(input.offersNoProject ? [{ kind: "no-project" } as const] : []),
+    ...input.projects
+      .filter((project) => !isCurrent(project))
+      .map((project): Row => ({ kind: "project", project })),
+  ];
   const addProject: ReadonlyArray<Row> =
-    input.offersAddProject === true && (query === "" || matches("add project"))
+    input.offersAddProject === true && "add project".includes(input.query.trim().toLowerCase())
       ? [{ kind: "add-project" }]
       : [];
-  return [...currentProjects, ...noProject, ...otherProjects, ...addProject];
+  return [
+    ...searchProjects(places, input.query, (row) =>
+      row.kind === "project"
+        ? { name: row.project.name, folder: row.project.folder }
+        : { name: NO_PROJECT_LABEL, folder: "" },
+    ),
+    ...addProject,
+  ];
 }
 
 /**
@@ -223,7 +227,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                 : "";
             const detail =
               row.kind === "no-project"
-                ? "Start without a Project"
+                ? START_WITHOUT_PROJECT
                 : row.kind === "add-project"
                   ? "Choose a folder or clone a repository"
                   : current

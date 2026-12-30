@@ -14,9 +14,15 @@ const WATCH_RETRY_MS = 5_000;
 export function useHeadlessPageWatch(
   client: PairedBrowserControlClient | undefined,
   threadId: string | undefined,
+  contextId: string | undefined,
   enabled: boolean,
 ): string | undefined {
-  const [frame, setFrame] = useState<string>();
+  // Kept with its page: a thread holds several, and the last picture of one
+  // must not be drawn as another's while its own watch opens.
+  const [frame, setFrame] = useState<{
+    readonly contextId: string | undefined;
+    readonly dataUrl: string;
+  }>();
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -33,10 +39,13 @@ export function useHeadlessPageWatch(
     void client
       .watch({
         threadId,
+        ...(contextId === undefined ? {} : { contextId }),
         signal: controller.signal,
         onEvent: (event) =>
           setFrame(
-            event.kind === "frame" ? `data:image/jpeg;base64,${event.jpegBase64}` : undefined,
+            event.kind === "frame"
+              ? { contextId, dataUrl: `data:image/jpeg;base64,${event.jpegBase64}` }
+              : undefined,
           ),
       })
       .catch(() => undefined)
@@ -49,6 +58,6 @@ export function useHeadlessPageWatch(
       controller.abort();
       if (retry !== undefined) clearTimeout(retry);
     };
-  }, [attempt, client, threadId, watching]);
-  return frame;
+  }, [attempt, client, contextId, threadId, watching]);
+  return frame !== undefined && frame.contextId === contextId ? frame.dataUrl : undefined;
 }

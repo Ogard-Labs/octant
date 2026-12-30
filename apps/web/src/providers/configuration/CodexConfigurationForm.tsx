@@ -38,12 +38,12 @@ export function CodexConfigurationForm(props: CodexConfigurationFormProps) {
       }}
     >
       <SettingRow
-        label="Codex binary path"
+        label="Codex program"
         scope="host"
         settingId={`provider-${props.instance.id}-binary-path`}
       >
         <OctantInput
-          aria-label={`Codex binary for ${props.instance.displayName}`}
+          aria-label={`Codex program for ${props.instance.displayName}`}
           className="settings-view__text-input"
           name="binaryPath"
           onChange={(event) => setBinaryPath(event.currentTarget.value)}

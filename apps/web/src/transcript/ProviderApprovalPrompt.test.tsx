@@ -152,7 +152,11 @@ describe("provider approval prompt", () => {
       />,
     );
     expect(screen.getByRole("group", { name: "Plan first" })).toBeTruthy();
-    expect(screen.getByText("This turn ends; the next one runs in Plan, read-only.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "If you switch, the agent stops here. From your next message it plans and changes nothing.",
+      ),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Switch to Plan" }));
     expect(onAnswer).toHaveBeenCalledWith("approved");
   });
@@ -196,7 +200,11 @@ describe("provider approval prompt", () => {
         />,
       );
       expect(screen.getByRole("button", { name: "Approve plan · Auto" })).toBeVisible();
-      expect(screen.getByText("This turn ends; the next one runs at Auto.")).toBeVisible();
+      expect(
+        screen.getByText(
+          "If you approve, the agent stops here. It can start on the plan from your next message, at Auto.",
+        ),
+      ).toBeVisible();
     }
   });
 

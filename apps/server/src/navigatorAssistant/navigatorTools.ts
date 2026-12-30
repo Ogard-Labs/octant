@@ -23,6 +23,7 @@ import {
   isNavigatorManagedSetting,
   navigatorManagedSettings,
 } from "@octant/domain";
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import { withToolFamilyHelp } from "../providers/appManagedToolSet";
 import type { NavigatorOpenTarget } from "./navigatorOpenRequests";
@@ -340,7 +341,7 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
         mode: project.mode,
         // Untitled, a thread is named by how its first message begins, as one
         // a person starts is.
-        title: named.length > 0 ? named : prompt.length <= 60 ? prompt : `${prompt.slice(0, 57)}…`,
+        title: named.length > 0 ? named : promptTitle(prompt),
         message: prompt,
       },
     };

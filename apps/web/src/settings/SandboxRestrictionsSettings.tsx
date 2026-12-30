@@ -658,7 +658,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     scope={rowScope}
                     label="Personal files and credentials"
                     description="With Strict on, the files listed under Protected files stay protected."
-                    more="Each provider still signs in its own way. A saved credential command still asks you to approve each run, and the account it uses, in Secret stores."
+                    more="Each provider still signs in its own way. A saved credential command still asks you to approve each run, and the account it uses, in Password manager."
                   >
                     <span className="oct-meta">
                       {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}

@@ -1620,9 +1620,9 @@ describe("Canvas create panel and card list", () => {
 
         render(<ThreadCanvases cards={[card]} client={client} />);
         await user.click(await screen.findByTestId("canvas-card-restore"));
-        expect(await screen.findByTestId("canvas-card-restore-conflict")).toHaveTextContent(
-          "overwrite manual edits",
-        );
+        expect(
+          await screen.findByRole("dialog", { name: "Go back to before this turn?" }),
+        ).toHaveTextContent("overwrite manual edits");
         expect(restoreVersion).toHaveBeenCalledWith(
           expect.objectContaining({
             targetVersionId: v1,
@@ -1630,7 +1630,7 @@ describe("Canvas create panel and card list", () => {
           }),
         );
 
-        await user.click(screen.getByRole("button", { name: "Restore anyway" }));
+        await user.click(screen.getByRole("button", { name: "Go back" }));
         expect(await screen.findByTestId("canvas-card-restore-status")).toHaveTextContent(
           "Restored v1.",
         );

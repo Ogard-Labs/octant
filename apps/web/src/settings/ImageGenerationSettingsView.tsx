@@ -195,14 +195,14 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
           <SettingsSection title="Used without asking">
             <div className="setgroup">
               <SettingRow
-                description="Agents make images with this profile when nothing asks you first."
-                more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
-                label="Image profile used without asking"
+                description="Agents make images with this provider when nothing asks you first."
+                more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
+                label="Image provider used without asking"
                 scope="host"
                 settingId="image-profile-full-access"
               >
                 <OctantSelectField
-                  aria-label="Image profile used without asking"
+                  aria-label="Image provider used without asking"
                   className="settings-view__select window-no-drag"
                   onValueChange={(value) => {
                     const { defaultProfileInstanceId: _previous, ...rest } = props.settings;
@@ -217,7 +217,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                     });
                   }}
                   options={[
-                    { id: "", label: "First ready profile" },
+                    { id: "", label: "First ready provider" },
                     ...readyProfiles.map((profile) => ({
                       id: String(profile.instanceId),
                       label: profile.displayName,

@@ -4,7 +4,6 @@ import {
   type CustomSnoozeDraft,
 } from "@octant/domain/custom-snooze-time";
 import { localInputFromUtcInstant } from "@octant/domain/local-date-time";
-import { snoozeClockOptions } from "@octant/domain/thread-completion-policy";
 import { useId, useRef, useState, type RefObject } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -13,8 +12,6 @@ import type { SnoozeRequest } from "./ThreadSnooze";
 import { ThreadSnoozeChecks } from "./ThreadSnoozeChecks";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
-import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
-import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import "../styles/thread-snooze.css";
 
@@ -150,6 +147,35 @@ function customTime(draft: CustomSnoozeDraft, now: number) {
       };
 }
 
+/**
+ * "Wakes Wednesday, in 15 hours (GMT+1)": what the two fields do not say. The
+ * browser draws the fields in the computer's own order and clock, which a page
+ * cannot read, so a date written out here could read another way than theirs.
+ */
+function wakeSummary(until: string, now: number): string {
+  const wake = new Date(until);
+  const part = (options: Intl.DateTimeFormatOptions, type: Intl.DateTimeFormatPartTypes) =>
+    new Intl.DateTimeFormat(interfaceLocale, options)
+      .formatToParts(wake)
+      .find((entry) => entry.type === type)?.value ?? "";
+  const minutes = Math.max(1, Math.round((wake.getTime() - now) / 60_000));
+  const hours = Math.round(minutes / 60);
+  const days = calendarDaysBetween(new Date(now), wake);
+  const [count, unit] =
+    minutes < 60
+      ? ([minutes, "minute"] as const)
+      : hours < 24 || days === 0
+        ? ([hours, "hour"] as const)
+        : ([days, "day"] as const);
+  const away = new Intl.RelativeTimeFormat("en").format(count, unit);
+  return `Wakes ${part({ weekday: "long" }, "weekday")}, ${away} (${part({ timeZoneName: "short" }, "timeZoneName")})`;
+}
+
+function calendarDaysBetween(from: Date, to: Date): number {
+  const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((day(to) - day(from)) / 86_400_000);
+}
+
 function CustomSnoozeTime(props: {
   readonly draft: CustomSnoozeDraft;
   readonly onChange: (draft: CustomSnoozeDraft) => void;
@@ -157,7 +183,6 @@ function CustomSnoozeTime(props: {
   readonly onSubmit: (until: string) => void;
 }) {
   const { date, time } = props.draft;
-  const hour12 = timestampFormatHour12(useTimestampFormat());
   const [now, setNow] = useState(Date.now);
   const submitRef = useRef<HTMLButtonElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
@@ -173,17 +198,7 @@ function CustomSnoozeTime(props: {
   }
   useSnoozeMinute((current) => refreshPreview(current.getTime()));
   const value = customTime(props.draft, now);
-  const summary =
-    value.until === undefined
-      ? value.error
-      : new Date(value.until).toLocaleString(interfaceLocale, {
-          weekday: "long",
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          ...snoozeClockOptions(hour12),
-          timeZoneName: "short",
-        });
+  const summary = value.until === undefined ? value.error : wakeSummary(value.until, now);
   return (
     <form
       noValidate

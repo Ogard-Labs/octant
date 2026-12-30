@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
@@ -1332,7 +1333,7 @@ describe("CheckoutTurnRunner", () => {
     ]);
   });
 
-  it("keeps the turn waiting when provider completion follows unresolved reconciliation", async () => {
+  it("fails the turn when the agent finishes with a file change nobody could confirm", async () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(
         Stream.fromIterable([
@@ -1359,7 +1360,7 @@ describe("CheckoutTurnRunner", () => {
     );
 
     expect(exit._tag).toBe("Failure");
-    expect(outcomes).toEqual(["waiting"]);
+    expect(outcomes).toEqual(["failed"]);
     expect(observed).not.toContainEqual(expect.objectContaining({ category: "completion" }));
   });
 
@@ -2957,8 +2958,8 @@ describe("CheckoutTurnRunner", () => {
     expect(connection.stop).toHaveBeenCalledWith(sessionId);
   });
 
-  it("records a provider stream that dies without a terminal event as waiting", async () => {
-    const outcomes: CheckoutTurnOutcome[] = [];
+  it("records a provider stream that dies without a terminal event as failed, with what to do next", async () => {
+    const outcomes: Array<readonly [CheckoutTurnOutcome, string | undefined]> = [];
     const connection = fakeConnection({
       subscribe: Effect.succeed(
         Stream.fromIterable([event({ kind: "text-delta", text: "partial" })]),
@@ -2970,18 +2971,43 @@ describe("CheckoutTurnRunner", () => {
         new CheckoutTurnRunner().run(
           input({
             provider: { acquire: () => Effect.succeed(connection) },
-            persistOutcome: (next) => Effect.sync(() => outcomes.push(next)),
+            persistOutcome: (next, failure) =>
+              Effect.sync(() => outcomes.push([next, failure?.message])),
           }),
         ),
       ),
     );
 
     expect(exit._tag).toBe("Failure");
-    expect(outcomes.at(-1)).toBe("waiting");
+    expect(outcomes).toEqual([["failed", agentStoppedEarly()]]);
     expect(connection.stop).toHaveBeenCalledWith(sessionId);
   });
 
-  it("downgrades provider completion to waiting when session cleanup cannot be confirmed", async () => {
+  it.each([["waiting", "failed"] as const, ["interrupted", "interrupted"] as const])(
+    "records a turn its runtime reports as %s as %s",
+    async (kind, recorded) => {
+      const outcomes: Array<readonly [CheckoutTurnOutcome, string | undefined]> = [];
+      const connection = fakeConnection({
+        subscribe: Effect.succeed(
+          Stream.fromIterable([event({ kind, message: "The runtime is gone." })]),
+        ),
+      });
+      await Effect.runPromiseExit(
+        Effect.scoped(
+          new CheckoutTurnRunner().run(
+            input({
+              provider: { acquire: () => Effect.succeed(connection) },
+              persistOutcome: (next, failure) =>
+                Effect.sync(() => outcomes.push([next, failure?.message])),
+            }),
+          ),
+        ),
+      );
+      expect(outcomes).toEqual([[recorded, "The runtime is gone."]]);
+    },
+  );
+
+  it("fails a finished turn when nobody could confirm its program closed", async () => {
     const outcomes: CheckoutTurnOutcome[] = [];
     const connection = fakeConnection({
       subscribe: Effect.succeed(Stream.fromIterable([event({ kind: "completed" })])),
@@ -3002,7 +3028,7 @@ describe("CheckoutTurnRunner", () => {
     );
 
     expect(exit._tag).toBe("Failure");
-    expect(outcomes).toEqual(["waiting"]);
+    expect(outcomes).toEqual(["failed"]);
     expect(connection.stop).toHaveBeenCalledWith(sessionId);
   });
 

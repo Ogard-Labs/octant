@@ -18,6 +18,7 @@ import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { useComposerArtifactCommands } from "./artifactCommands";
 import type { ComposerInputElement } from "./ComposerInput";
+import { scrollFadeRef } from "../ui/scrollFade";
 
 /** The provider's own slash commands a composer lists beside Octant's. */
 export interface ComposerProviderCommands {
@@ -230,7 +231,8 @@ export function ComposerSlashTypeahead(props: {
           {
             activeDescendantId: activeOptionId,
             "aria-label": "Commands you can run",
-            className: "folderless-composer__command-list",
+            className: "folderless-composer__command-list scroll-fade",
+            ref: scrollFadeRef,
             id: controller.listId,
           },
           ...controller.groups.map((group) =>

@@ -188,7 +188,19 @@ export function AppUpdateSettings(
           scope="app"
           settingId="app-updates"
         >
-          {fleetSources === undefined ? null : (
+          {null}
+        </SettingRow>
+        {servingClient === undefined ? null : <HostUpdateManagementPanel client={servingClient} />}
+        {pairedUpdates}
+        {/* A row of its own: on the row that says this window updates nothing,
+            the button read as updating this window after all. */}
+        {fleetSources === undefined ? null : (
+          <SettingRow
+            description="Looks at every connected computer and asks once before updating them."
+            label="All computers"
+            scope="app"
+            settingId="app-updates-all"
+          >
             <OctantButton
               onClick={() => setFleetOpen(true)}
               size="sm"
@@ -197,10 +209,8 @@ export function AppUpdateSettings(
             >
               Update all computers…
             </OctantButton>
-          )}
-        </SettingRow>
-        {servingClient === undefined ? null : <HostUpdateManagementPanel client={servingClient} />}
-        {pairedUpdates}
+          </SettingRow>
+        )}
         {fleetDialog}
       </>
     );

@@ -571,6 +571,7 @@ export function createBrowserAutomationRouteHandler(
           ? request.signal
           : AbortSignal.any([request.signal, routeContext.abortSignal]),
         () => admitted() && (remote === undefined || remote.current()),
+        watchCommand.contextId,
       );
       if (watched === undefined || watched.status === "refused") {
         return pairedControlJson({ status: "refused", reason: "page-not-here" }, 404, origin);

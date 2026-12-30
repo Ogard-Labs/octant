@@ -3,11 +3,12 @@ import "../styles/archive-view.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { Archive, Search } from "../ui/icons";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
+import { PageSection } from "../surface/PageSection";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { Age } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -32,6 +33,10 @@ export interface ArchiveViewProps extends ArchiveReaders {
    */
   readonly onRestoreThread?: (entry: ArchivedThreadEntry, onUndone: () => void) => Promise<boolean>;
   readonly projects: ReadonlyArray<ArchiveProject>;
+  /** The Projects the person archived, whose threads left the sidebar with them. */
+  readonly archivedProjects?: ReadonlyArray<ArchiveProject>;
+  /** Brings an archived Project back; the row leaves once the host accepted it. */
+  readonly onRestoreProject?: (projectId: string) => Promise<unknown>;
 }
 
 const ARCHIVE_OUTLINE_ROWS = ["first", "second", "third", "fourth"] as const;
@@ -51,6 +56,12 @@ function matchesSearch(
     entry.title.toLowerCase().includes(query) ||
     (projectNames.get(entry.projectId ?? "") ?? "").toLowerCase().includes(query)
   );
+}
+
+/** The threads, under a name of their own only where archived Projects stand above them. */
+function ThreadsPart(props: { readonly named: boolean; readonly children: ReactNode }) {
+  const list = <div className="archive-view__list">{props.children}</div>;
+  return props.named ? <PageSection label="Threads">{list}</PageSection> : list;
 }
 
 export function ArchiveView(props: ArchiveViewProps) {
@@ -103,10 +114,32 @@ export function ArchiveView(props: ArchiveViewProps) {
     [archive.rows, projectFilter, projectNames, restored, search],
   );
 
+  const query = search.trim().toLowerCase();
+  const archivedProjects = (props.archivedProjects ?? []).filter(
+    (project) =>
+      (projectFilter === ALL_PROJECTS || project.id === projectFilter) &&
+      project.name.toLowerCase().includes(query),
+  );
+  const onRestoreProject = props.onRestoreProject;
+  const restoreProject = (id: string) => {
+    const key = `project:${id}`;
+    setRestoring((current) => new Set(current).add(key));
+    void onRestoreProject?.(id)
+      .catch(() => undefined)
+      .then(() =>
+        setRestoring((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        }),
+      );
+  };
+
   const firstLoad = archive.loading;
   // Once a filter is chosen it stays, as the way out of its result.
   const narrowed = projectFilter !== ALL_PROJECTS || search.trim() !== "";
-  const nothingArchived = !firstLoad && !narrowed && entries.length === 0;
+  const nothingArchived =
+    !firstLoad && !narrowed && entries.length === 0 && archivedProjects.length === 0;
   const olderArchived = archive.older;
   // A read that failed is not an empty archive: the empty line says so
   // instead of "Nothing archived", and a partial list keeps its status line.
@@ -160,6 +193,34 @@ export function ArchiveView(props: ArchiveViewProps) {
         </div>
       )}
 
+      {firstLoad || archivedProjects.length === 0 ? null : (
+        <PageSection count={archivedProjects.length} label="Projects">
+          <ul aria-label="Archived Projects" className="page-list">
+            {archivedProjects.map((project) => (
+              <li key={project.id}>
+                <div className="page-row archive-view__project">
+                  <ProjectNamed name={project.name} projectId={project.id} />
+                  {onRestoreProject === undefined ? null : (
+                    <span className="page-row__actions">
+                      <OctantButton
+                        aria-label={`Restore ${project.name}`}
+                        disabled={restoring.has(`project:${project.id}`)}
+                        onClick={() => restoreProject(project.id)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Restore
+                      </OctantButton>
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </PageSection>
+      )}
+
       {firstLoad ? (
         // The rows in outline, where the list will be: a spinner in the middle
         // of the page was swapped for a row at the top when the read arrived.
@@ -168,7 +229,8 @@ export function ArchiveView(props: ArchiveViewProps) {
             <span aria-hidden="true" className="skeleton surface-loading__row" key={row} />
           ))}
         </div>
-      ) : entries.length === 0 ? (
+      ) : entries.length > 0 ||
+        (archivedProjects.length > 0 && !archiveUnreadable && showOlder === null) ? null : (
         <OctantEmpty
           layout="line"
           icon={<Archive size={24} />}
@@ -176,7 +238,7 @@ export function ArchiveView(props: ArchiveViewProps) {
             archiveUnreadable
               ? "Some of the archive could not be read for now."
               : !narrowed
-                ? "Threads you archive, or leave settled past the time set in Settings, stay here until you restore them."
+                ? "Projects and threads you archive, and threads left settled past the time set in Settings, stay here until you restore them."
                 : searching
                   ? olderArchived
                     ? "None of the archived threads shown so far match the search."
@@ -196,8 +258,9 @@ export function ArchiveView(props: ArchiveViewProps) {
           }
           {...(showOlder === null ? {} : { action: showOlder })}
         />
-      ) : (
-        <div className="archive-view__list">
+      )}
+      {firstLoad || entries.length === 0 ? null : (
+        <ThreadsPart named={archivedProjects.length > 0}>
           <ul aria-label="Archived threads" className="page-list">
             {entries.map((entry) => (
               <li key={rowKey(entry)}>
@@ -240,7 +303,7 @@ export function ArchiveView(props: ArchiveViewProps) {
               </li>
             ))}
           </ul>
-        </div>
+        </ThreadsPart>
       )}
 
       {!firstLoad && entries.length > 0 && showOlder !== null ? (

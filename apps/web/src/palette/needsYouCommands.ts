@@ -101,6 +101,7 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       id: `needs-you:thread:${key}`,
       title: first.threadTitle,
       group: "Needs you",
+      asks: requests.some(asksPermission) ? "approval" : "user-input",
       detail: [
         project,
         waitingOn(requests),
@@ -186,6 +187,14 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       commands.push(...workflow.commands(question, sources));
   }
   return commands;
+}
+
+function asksPermission(request: ThreadPendingRequest): boolean {
+  return (
+    request.kind === "approval" ||
+    request.kind === "lead-approval" ||
+    request.kind === "child-approval"
+  );
 }
 
 function waitingOn(requests: ReadonlyArray<ThreadPendingRequest>): string {

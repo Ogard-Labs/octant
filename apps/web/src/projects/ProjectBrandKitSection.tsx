@@ -24,9 +24,9 @@ const BRAND_KIT_FIELDS: ReadonlyArray<{
   readonly label: string;
   readonly placeholder: string;
 }> = [
-  { name: "color-primary", label: "Primary colour", placeholder: COLOR_HINT },
+  { name: "color-primary", label: "Primary color", placeholder: COLOR_HINT },
   { name: "color-on-primary", label: "Text on primary", placeholder: COLOR_HINT },
-  { name: "color-secondary", label: "Secondary colour", placeholder: COLOR_HINT },
+  { name: "color-secondary", label: "Secondary color", placeholder: COLOR_HINT },
   { name: "color-background", label: "Background", placeholder: COLOR_HINT },
   { name: "color-surface", label: "Surface", placeholder: COLOR_HINT },
   { name: "color-text", label: "Text", placeholder: COLOR_HINT },
@@ -106,7 +106,7 @@ export function ProjectBrandKitSection(props: ProjectBrandKitSectionProps) {
         <div>
           <h2 id={`brand-kit-${props.project.id}`}>Brand kit</h2>
           <p>
-            Set your colours and fonts once. Designs in this Project can use them with the brand
+            Set your colors and fonts once. Designs in this Project can use them with the brand
             theme. Fonts are the ones already on the computer; Octant downloads none.
             {props.project.type === THREAD_ROUTE.text
               ? null

@@ -33,7 +33,7 @@ export interface OctantPushNativeModule {
   readonly requestPermission: () => Promise<unknown>;
   /** The platform token as text, or nothing when the system gave none. */
   readonly devicePushToken: () => Promise<unknown>;
-  /** Removes a computer from the forgotten-host list when re-enabling push. */
+  /** Removes a computer from the forgotten-host list when re-enabling push or live status. */
   readonly allowHost?: (hostId: string) => Promise<unknown>;
   /** Answers `true` once delivered notifications, Live Activities, and widget rows are cleared and the host is forgotten. */
   readonly forgetHost: (hostId: string) => Promise<unknown>;
@@ -157,7 +157,12 @@ export function createNativeNotificationPermissionPort(
     async getDevicePushToken() {
       if (native === null || !available) return undefined;
       try {
-        return platformToken(await native.devicePushToken());
+        const token = platformToken(await native.devicePushToken());
+        // The person can block notifications while Firebase is answering.
+        if (options.platform === "android" && (await native.permissionStatus()) !== "granted") {
+          return undefined;
+        }
+        return token;
       } catch {
         return undefined;
       }
@@ -173,10 +178,8 @@ export function createNativeNotificationPermissionPort(
     },
     async allowHost(hostId) {
       if (native === null || native.allowHost === undefined) return;
-      try {
-        await native.allowHost(hostId);
-      } catch {
-        // Allowing a host is best-effort; registration itself stays authoritative.
+      if ((await native.allowHost(hostId)) !== true) {
+        throw new Error(t("The phone could not resume notifications for this computer."));
       }
     },
     // Not gated on `available`: a computer removed from a build whose push

@@ -161,10 +161,9 @@ describe.each(placements)("a converted tool placed %s", (placement) => {
     ]);
   });
 
-  it("keeps the Side Chat's own row for what it is about", () => {
+  it("names the Side Chat and what it is about, since its tab may be an icon alone", () => {
     hosted(placement, <OpeningSideChat />);
-    expect(screen.getByText("About Fix the build")).toBeInTheDocument();
-    expect(screen.queryByText(/Side Chat about/)).toBeNull();
+    expect(screen.getByText("Side Chat about Fix the build")).toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createThreadReadOutbox,
   type ThreadReadSendOutcome,
@@ -97,6 +97,47 @@ describe("thread read outbox", () => {
     outbox.moved("code", THREAD, 6);
     outbox.markedUnread("code", THREAD);
     expect(outbox.readSinceHostMark("code", THREAD)).toBe(false);
+  });
+
+  it("says when a Mark unread stops standing in for the host, so a read on a phone meanwhile shows", async () => {
+    vi.useFakeTimers();
+    try {
+      const outbox = createThreadReadOutbox({ send: async () => ({ kind: "recorded" }) });
+      const ended = vi.fn();
+      const stop = outbox.subscribe(ended);
+      outbox.setShared(true);
+      outbox.markedUnread("code", THREAD);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(ended).not.toHaveBeenCalled();
+      expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(false);
+      stop();
+      outbox.moved("code", THREAD, 5);
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not bring a Mark unread back when the thread was read while the mark was being sent", async () => {
+    let answer: (outcome: ThreadReadSendOutcome) => void = () => undefined;
+    const outbox = createThreadReadOutbox({
+      send: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    outbox.setShared(true);
+    outbox.markedUnread("code", THREAD);
+    await Promise.resolve();
+    outbox.moved("code", THREAD, 5);
+    answer({ kind: "recorded" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(outbox.pendingMarkedUnread("code", THREAD)).toBe(false);
+    outbox.setShared(false);
   });
 
   it("sends nothing to a host that has not shown read state", async () => {

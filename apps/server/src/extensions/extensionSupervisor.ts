@@ -198,6 +198,7 @@ export interface ExtensionRuntimeEvidence {
   readonly reason?:
     | "admission-blocked"
     | "startup-failed"
+    | "process-start-failed"
     | "startup-timeout"
     | "cancelled"
     | "drain-timeout"
@@ -251,6 +252,8 @@ interface RuntimeRecord {
   crashTimes: number[];
   generation: number;
   controller: AbortController | undefined;
+  /** Quarantined by a start that failed after the launch check let it through. */
+  failedStart?: boolean;
 }
 
 export class ExtensionSupervisor implements ExtensionSupervisorPort {
@@ -332,9 +335,13 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
     record.controller = controller;
     record.state = "starting";
     record.process = undefined;
+    record.failedStart = false;
     this.#runtimes.set(key, record);
     this.#emit(record, "starting");
 
+    // A refused launch and a program that did not start must never read alike:
+    // a person may try the second again, while the first stays held.
+    let launchAllowed = false;
     try {
       this.#assertStartActive(record, generation, controller.signal);
       const authorized = await withSignalAndTimeout(
@@ -350,6 +357,7 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
           "Extension runtime launch is not owned by the installed package.",
         );
       }
+      launchAllowed = true;
       const processPromise = Promise.resolve().then(() =>
         this.#process.start({
           extensionId: input.extensionId,
@@ -406,6 +414,10 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
           : error instanceof ExtensionSupervisorError && error.category === "interrupted"
             ? "stopped"
             : "quarantined";
+      record.failedStart =
+        record.state === "quarantined" &&
+        (launchAllowed ||
+          (error instanceof ExtensionSupervisorError && error.category === "waiting"));
       this.#emit(
         record,
         record.state,
@@ -415,7 +427,9 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
             ? "cancelled"
             : error instanceof ExtensionSupervisorError && error.category === "waiting"
               ? "startup-timeout"
-              : "startup-failed",
+              : launchAllowed
+                ? "process-start-failed"
+                : "startup-failed",
       );
       if (record.state === "stopped" && error instanceof ExtensionSupervisorError) throw error;
       if (error instanceof ExtensionSupervisorError && error.category === "interrupted") {
@@ -555,6 +569,25 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
       if (record.input.extensionId === extensionId) this.#runtimes.delete(key);
     }
     this.#blockedExtensions.delete(extensionId);
+  }
+
+  /**
+   * Lets an extension's components whose start failed be started again. One
+   * held for any other reason, or with a process left to stop, stays held, and
+   * the next start passes every launch check again.
+   */
+  forgetFailedStarts(extensionId: string): void {
+    for (const [key, record] of this.#runtimes) {
+      if (
+        record.input.extensionId === extensionId &&
+        record.state === "quarantined" &&
+        record.failedStart === true &&
+        record.process === undefined &&
+        record.acquisition === undefined &&
+        record.cleanup === undefined
+      )
+        this.#runtimes.delete(key);
+    }
   }
 
   async receipts(): Promise<ReadonlyArray<ExtensionSupervisorReceipt>> {

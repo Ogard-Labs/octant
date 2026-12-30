@@ -184,7 +184,7 @@ function AgentsAndSpending(props: {
             focusedSetting={props.focusedSetting}
             id={AGENTS_AT_ONCE_ID}
             label="Agents at once"
-            more="It can run fewer. Orchestration has its own limits for one thread and for Octant, and a busy computer holds new agents back while Automatic limits is on in This computer."
+            more="The numbers under Orchestration count too, and the lowest applies. A busy computer also holds new agents back while Automatic limits is on in This computer."
             startsAt={
               agents.kind === "ready" && agents.value !== DEFAULT_AGENTS_AT_ONCE
                 ? String(DEFAULT_AGENTS_AT_ONCE)

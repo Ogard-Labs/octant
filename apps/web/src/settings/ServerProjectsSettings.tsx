@@ -278,7 +278,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               )}
             </div>
             {view.projects.length === 0 ? (
-              <SettingsEmptyRow>No folders on a server are bound.</SettingsEmptyRow>
+              <SettingsEmptyRow>No Project uses a folder on a server yet.</SettingsEmptyRow>
             ) : (
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
@@ -496,7 +496,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
           <SettingsFold
             className="server-projects__bind"
             state={chosenServer === undefined ? "Register a server first" : undefined}
-            title="Bind a folder on a server"
+            title="Use a folder on a server as a Project"
           >
             <p className="shield-servers__note">
               Octant checks the folder on the server before it binds it.
@@ -505,7 +505,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               <SettingsEmptyRow>Register a server above first.</SettingsEmptyRow>
             ) : (
               <form
-                aria-label="Bind a folder on a server"
+                aria-label="Use a folder on a server as a Project"
                 className="shield-servers__form"
                 noValidate
                 onSubmit={submit}

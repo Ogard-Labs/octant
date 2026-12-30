@@ -1573,7 +1573,9 @@ with no tools, at most 24,000 bytes of branch diff, 16 KiB of template,
 100 paths, 64 events and 30 seconds. A provider that refuses background
 calls cannot draft. No draft runs on open, tab switch, refresh, push or update.
 
-The person compares the current description with an editable draft. Cancel
+The person compares the current description with an editable draft. **Replace
+description** and **Cancel** stand under the draft they act on, and neither is
+filled: Merge stays the page's one filled button. Cancel
 sends nothing. **Replace description** sends only the edited body through
 `edit`, guarded by the body hash held when drafting began, or the update
 timestamp if the hash was missing. It never sends a title. A stale refusal
@@ -1790,7 +1792,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   starts the host records `thread.external-content-ingested@1` on the thread
   (label `pull-request-auto-fix`), so the taint rules apply; when that mark is
   refused, no turn is sent.
-- **Babysit a pull request.** Choosing `/babysit` in a Code thread opens its
+- **Babysit a pull request.** Choosing `/babysit` ("Babysit a pull request…") in a Code thread opens its
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls

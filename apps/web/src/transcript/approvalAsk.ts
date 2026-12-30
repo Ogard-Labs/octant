@@ -39,13 +39,28 @@ export function approvalAsk(
   return { summary: `${text.slice(0, separator)} · ${shown}`, command: call };
 }
 
+/**
+ * Several questions asked at once, in words a person can answer: the first one
+ * whole, and how many follow. The host's own text for a set is its headers.
+ */
+export function questionnaireAsk(
+  questions: ReadonlyArray<{ readonly prompt: string }>,
+): string | undefined {
+  const first = questions[0];
+  if (first === undefined) return undefined;
+  const more = questions.length - 1;
+  return more === 0 ? first.prompt : `${first.prompt} (+${String(more)} more)`;
+}
+
 /** A waiting request on one line: a notification, a sidebar card or a list shows no whole call. */
 export function askLine(request: {
   readonly kind: string;
   readonly text: string;
   readonly answers?: ApprovalAnswerOffers | undefined;
+  readonly questionnaire?:
+    | { readonly questions: ReadonlyArray<{ readonly prompt: string }> }
+    | undefined;
 }): string {
-  return request.kind === "approval"
-    ? approvalAsk(request.text, request.answers).summary
-    : request.text;
+  if (request.kind === "approval") return approvalAsk(request.text, request.answers).summary;
+  return questionnaireAsk(request.questionnaire?.questions ?? []) ?? request.text;
 }

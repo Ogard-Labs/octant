@@ -11,6 +11,7 @@ import {
 } from "@octant/domain";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
+import { scrollFadeRef } from "../ui/scrollFade";
 import type { ComposerInlineChips, ComposerInputElement } from "../composer/ComposerInput";
 import { lazyOr } from "../lib/lazyOr";
 import type { ThreadMentionChipProps } from "./ThreadMentionInlineChip";
@@ -320,8 +321,9 @@ export function ThreadMentionTypeahead(props: {
               : "Threads, pull requests and issues you can mention"
           }
           as="ul"
-          className="thread-mention__list"
+          className="thread-mention__list scroll-fade"
           id={props.listId}
+          ref={scrollFadeRef}
         >
           {props.candidates.map((candidate, index) => (
             <li

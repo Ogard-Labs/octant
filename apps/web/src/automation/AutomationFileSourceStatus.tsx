@@ -5,6 +5,7 @@ import {
   type AutomationFileSourceSummary,
 } from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
+import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -32,6 +33,26 @@ const CLEAR_HISTORY_NOTES = {
   paused:
     "Clear only once this automation's runs and their cleanup are finished. Octant looks at the folder again when you resume the automation.",
 } as const;
+
+/** Why the folder starts nothing now and what to do about it. */
+function fileSourceExplanation(
+  reason: ReturnType<typeof routineFileSourceReason>,
+): string | undefined {
+  switch (reason) {
+    case "activity-history-limit":
+      return "Its activity history is full, so it cannot tell when its folder is quiet. Finish its threads and their cleanup, then clear the history below.";
+    case "source-limit":
+      return "The folder is too large to watch. Choose a smaller one or fewer file types: at most 4,096 entries, 256 matching files, 16 MiB a file and 64 MiB in all.";
+    case "source-changed":
+    case "authority-changed":
+      return "The folder or what the Project may use has changed. Edit and save this automation, then review its files.";
+    case "known-activity":
+    case "activity-unknown":
+      return "Work in the Project may still be writing files. Finish or stop it, then refresh.";
+    default:
+      return undefined;
+  }
+}
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -124,23 +145,98 @@ export function AutomationFileSourceStatus(props: {
         (outcome.kind === "automation-command-failed" && outcome.reason === "stale-version"),
     );
   }
+  const held = source?.phase === "held" || source?.phase === "needs-rearm";
+  const explained = fileSourceExplanation(reason);
   return (
-    <section aria-label="File input" className="automation-editor__field automation-file-source">
-      <h4>File input</h4>
-      <p role="status">
-        {automation.lifecycle === "archived" ? "Archived" : routineFileSourceLabel(source)} ·{" "}
-        {source?.remainingStarts ?? automation.trigger.automaticStartLimit} automatic starts
-        remaining
-      </p>
-      <p>
-        Input folder: <code>{automation.trigger.directory}</code>
-      </p>
-      {reason === "activity-history-limit" ? (
-        <p>
-          Its activity history is full, so it cannot tell when its input is quiet. Finish its
-          threads and their cleanup, then clear the history below.
-        </p>
-      ) : null}
+    <div className="automation-events">
+      {/* What is wrong and the one thing to do about it come first; what the
+          folder is and how it is watched follow as facts. */}
+      {explained === undefined && source?.coverageGap !== true && !canReview ? null : (
+        <OctantAlert
+          {...(canReview && source !== undefined
+            ? {
+                action: (
+                  <OctantButton
+                    ref={reviewRef}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setMessage(
+                        requiresRefresh
+                          ? "Refresh before choosing again. Your last review was not confirmed."
+                          : undefined,
+                      );
+                      setReview({ automation, source });
+                    }}
+                  >
+                    Review and turn on again
+                  </OctantButton>
+                ),
+              }
+            : {})}
+          tone="warning"
+        >
+          {[
+            explained ?? (canReview ? "Changed files wait for your review." : undefined),
+            source?.coverageGap === true
+              ? "Octant missed some changes. Only changed files that still exist can be recovered."
+              : undefined,
+          ]
+            .filter((sentence) => sentence !== undefined)
+            .join(" ")}
+        </OctantAlert>
+      )}
+      <PageSection
+        actions={
+          <OctantButton
+            aria-label="Refresh file input status"
+            onClick={props.refresh}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Refresh
+          </OctantButton>
+        }
+        label="File input"
+      >
+        <dl className="automation-detail__facts">
+          <div>
+            <dt>State</dt>
+            <dd role="status">
+              {automation.lifecycle === "archived" ? "Archived" : routineFileSourceLabel(source)}
+            </dd>
+          </div>
+          <div>
+            <dt>Folder</dt>
+            <dd>
+              <code>{automation.trigger.directory}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Runs</dt>
+            <dd>
+              {`Stops after ${String(automation.trigger.automaticStartLimit)} runs, with ${String(source?.remainingStarts ?? automation.trigger.automaticStartLimit)} left.`}
+            </dd>
+          </div>
+          <div>
+            <dt>Waits for you</dt>
+            <dd>
+              {held
+                ? "Files that changed while the automation or its Project was busy. Run now starts a separate thread, and they still wait."
+                : "Files that change while the automation or its Project is busy."}
+            </dd>
+          </div>
+          <div>
+            <dt>Never counted</dt>
+            <dd>
+              What is there at the first check, hidden files and folders, links, excluded folders
+              and protected files.
+            </dd>
+          </div>
+        </dl>
+      </PageSection>
       {source !== undefined && automation.lifecycle !== "archived" ? (
         <AutomationFileActivityWindow
           automation={automation}
@@ -148,57 +244,6 @@ export function AutomationFileSourceStatus(props: {
           execute={props.execute}
         />
       ) : null}
-      {reason === "source-limit" ? (
-        <p>
-          Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16
-          MiB per file and 64 MiB total can be observed.
-        </p>
-      ) : null}
-      {reason === "source-changed" || reason === "authority-changed" ? (
-        <p>
-          The input folder or its Project authority changed. Edit and save this setup before
-          reviewing current input.
-        </p>
-      ) : null}
-      {reason === "known-activity" || reason === "activity-unknown" ? (
-        <p>
-          Finish or stop the Project's work and its cleanup, then check this input again. A thread
-          may still be writing after its first answer.
-        </p>
-      ) : null}
-      {source?.coverageGap ? (
-        <p>Octant missed some changes. Only changed files that still exist can be recovered.</p>
-      ) : null}
-      <p>
-        The first check only notes what is there and starts nothing. Files that change while the
-        automation or its Project is busy are held for review.
-      </p>
-      <p>Hidden files and folders, links, excluded folders and protected files are ignored.</p>
-      {source?.phase === "held" ? (
-        <p>Run now starts a separate thread. The held files still wait for your review.</p>
-      ) : null}
-      <div className="automation-detail__actions">
-        <OctantButton type="button" variant="secondary" onClick={props.refresh}>
-          Check input status
-        </OctantButton>
-        {canReview && source !== undefined ? (
-          <OctantButton
-            ref={reviewRef}
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setMessage(
-                requiresRefresh
-                  ? "Refresh before choosing again. Your last review was not confirmed."
-                  : undefined,
-              );
-              setReview({ automation, source });
-            }}
-          >
-            Review and turn on again
-          </OctantButton>
-        ) : null}
-      </div>
       <OctantDialogPresence>
         {review !== undefined ? (
           <OctantDialog
@@ -230,14 +275,14 @@ export function AutomationFileSourceStatus(props: {
                   <dd>{review.automation.taskPrompt}</dd>
                 </div>
                 <div>
-                  <dt>Profile and authority</dt>
+                  <dt>Model and access</dt>
                   <dd>
                     {review.automation.executionProfile.modelId} ·{" "}
                     {automationAuthoritySummary(review.automation.authorityProfile)}
                   </dd>
                 </div>
                 <div>
-                  <dt>Access ceiling</dt>
+                  <dt>Most access</dt>
                   <dd>
                     {
                       AUTOMATION_RUN_LEVEL_OPTIONS.find(
@@ -332,7 +377,7 @@ export function AutomationFileSourceStatus(props: {
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>
-    </section>
+    </div>
   );
 }
 
@@ -352,6 +397,7 @@ function AutomationFileActivityWindow(props: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const inputId = useId();
+  const clearNoteId = useId();
   const requested = Number(draft);
   const raiseValid =
     Number.isInteger(requested) &&
@@ -383,49 +429,53 @@ function AutomationFileActivityWindow(props: {
       setMessage(outcome.message);
   }
   return (
-    <section aria-label="Activity history" className="automation-file-source__activity">
-      <h5>Activity history</h5>
-      <p>
-        {source.activityWindowRuns ?? 0} of {limit} runs held since the input was last quiet. A
-        change made while one of them may still be writing is held for review.
-      </p>
-      <div className="automation-editor__field">
-        <label htmlFor={inputId}>Runs to hold (up to {MAX_AUTOMATION_FILE_ACTIVITY_WINDOW})</label>
-        <OctantInput
-          className="input"
-          id={inputId}
-          type="number"
-          min={limit}
-          max={MAX_AUTOMATION_FILE_ACTIVITY_WINDOW}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-        />
+    <PageSection label="Activity history">
+      <div className="automation-file-activity">
+        <p>
+          {`Holds ${String(source.activityWindowRuns ?? 0)} of ${String(limit)} runs since the folder was last quiet. A file changed while one of them may still be writing is held.`}
+        </p>
+        <div className="automation-editor__field">
+          <label
+            htmlFor={inputId}
+          >{`Runs to hold, up to ${String(MAX_AUTOMATION_FILE_ACTIVITY_WINDOW)}`}</label>
+          <div className="automation-file-activity__change">
+            <OctantInput
+              id={inputId}
+              type="number"
+              min={limit}
+              max={MAX_AUTOMATION_FILE_ACTIVITY_WINDOW}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <OctantButton
+              type="button"
+              variant="outline"
+              disabled={busy || !raiseValid}
+              onClick={() =>
+                void change(
+                  { kind: "raise", activityWindowLimit: requested },
+                  "Activity history raised.",
+                )
+              }
+            >
+              Raise limit
+            </OctantButton>
+          </div>
+        </div>
+        <div className="automation-file-activity__clear">
+          <p id={clearNoteId}>{CLEAR_HISTORY_NOTES[routineFileSourceAfterClear(source)]}</p>
+          <OctantButton
+            aria-describedby={clearNoteId}
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void change({ kind: "clear" }, "Activity history cleared.")}
+          >
+            Clear history
+          </OctantButton>
+        </div>
+        {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
       </div>
-      <div className="automation-detail__actions">
-        <OctantButton
-          type="button"
-          variant="secondary"
-          disabled={busy || !raiseValid}
-          onClick={() =>
-            void change(
-              { kind: "raise", activityWindowLimit: requested },
-              "Activity history raised.",
-            )
-          }
-        >
-          Raise limit
-        </OctantButton>
-        <OctantButton
-          type="button"
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void change({ kind: "clear" }, "Activity history cleared.")}
-        >
-          Clear history
-        </OctantButton>
-      </div>
-      <p>{CLEAR_HISTORY_NOTES[routineFileSourceAfterClear(source)]}</p>
-      {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
-    </section>
+    </PageSection>
   );
 }

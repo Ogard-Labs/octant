@@ -9,6 +9,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
 import {
@@ -36,6 +37,10 @@ export interface BrowserHubSectionProps {
 /** Pair at the selected origin. An older group stays available for review and removal. */
 export function BrowserHubSection(props: BrowserHubSectionProps) {
   const addressId = useId();
+  const addressProblemId = useId();
+  // Said once the field is left or Enter is pressed: red while the address is
+  // still being typed would be wrong for every letter of a good one.
+  const [addressRead, setAddressRead] = useState(false);
   const pageOrigin = props.pageOrigin ?? globalThis.location.origin;
   const deviceKeyStore = useMemo(
     () => props.deviceKeyStore ?? createDefaultDeviceKeyStore(),
@@ -108,6 +113,7 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
 
   const origin = address.trim().replace(/\/$/, "");
   const pairingHost = isPrivateListenerOrigin(origin) ? new URL(origin).host : undefined;
+  const addressProblem = addressRead && address.trim() !== "" && pairingHost === undefined;
   const pairing = (
     <SettingsSection title="Pair another computer">
       <div className="setgroup">
@@ -127,16 +133,25 @@ export function BrowserHubSection(props: BrowserHubSectionProps) {
               autoComplete="off"
               placeholder="https://10.0.0.5:8443"
               value={address}
-              onChange={(event) => setAddress(event.target.value)}
+              aria-invalid={addressProblem ? true : undefined}
+              aria-describedby={addressProblem ? addressProblemId : undefined}
+              onChange={(event) => {
+                setAddress(event.target.value);
+                setAddressRead(false);
+              }}
+              onBlur={() => setAddressRead(true)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") setAddressRead(true);
+              }}
             />
             {pairingHost ? (
               <a href={`https://${pairingHost}`} target="_blank" rel="noopener noreferrer">
                 Open pairing page
               </a>
-            ) : address.trim() ? (
-              <span role="status">
+            ) : addressProblem ? (
+              <OctantFieldError id={addressProblemId}>
                 Use a private HTTPS address without a path, pairing link or code.
-              </span>
+              </OctantFieldError>
             ) : null}
           </div>
         </SettingRow>

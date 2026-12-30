@@ -42,4 +42,46 @@ describe("commands in a mixed thread list", () => {
     }
     expect(mergeThreadRowActions({ ...thread, mode: "chat", toolsOff: true }, list)).toEqual({});
   });
+
+  it("exposes Activity pin and non-lifecycle actions on real permanent Project conversations and none on read-only shortcuts", () => {
+    const full = {
+      onPinThread: vi.fn(),
+      onPinInPane: vi.fn(),
+      onMarkThreadRead: vi.fn(),
+      onMarkThreadUnread: vi.fn(),
+      onShareThread: vi.fn(),
+      onExportThread: vi.fn(),
+      onHandOffThread: vi.fn(),
+      onArchiveThread: vi.fn(),
+      onCompleteThread: vi.fn(),
+      onSnoozeThread: vi.fn(),
+      onSetCoordinator: vi.fn(),
+      onMoveToProject: vi.fn(),
+      onStartRenameThread: vi.fn(),
+    };
+    const shortcutActions = mergeThreadRowActions(
+      {
+        ...thread,
+        mode: "code",
+        projectConversation: true,
+        projectConversationShortcut: true,
+      },
+      { byMode: { chat: {}, work: {}, code: full }, onStartRenameThread: full.onStartRenameThread },
+    );
+    expect(shortcutActions).toEqual({});
+
+    const realConversationActions = mergeThreadRowActions(
+      { ...thread, mode: "code", projectConversation: true },
+      { byMode: { chat: {}, work: {}, code: full }, onStartRenameThread: full.onStartRenameThread },
+    );
+    expect(Object.keys(realConversationActions).sort()).toEqual([
+      "onExportThread",
+      "onHandOffThread",
+      "onMarkThreadRead",
+      "onMarkThreadUnread",
+      "onPinInPane",
+      "onPinThread",
+      "onShareThread",
+    ]);
+  });
 });

@@ -586,7 +586,7 @@ describe("FolderBoard waiting cards", () => {
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Delete: old-draft.md")).toBeVisible();
     expect(within(waiting).getByText("Waiting 4m")).toBeVisible();
-    fireEvent.click(within(waiting).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(waiting).getByRole("button", { name: "Allow once" }));
 
     await waitFor(() =>
       expect(clients.workRequestClient.execute).toHaveBeenCalledWith({
@@ -666,7 +666,7 @@ describe("FolderBoard waiting cards", () => {
     );
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
-    fireEvent.click(await within(waiting).findByRole("button", { name: "Approve" }));
+    fireEvent.click(await within(waiting).findByRole("button", { name: "Allow once" }));
 
     expect(await within(waiting).findByRole("status")).toHaveTextContent(
       "The answer was not delivered.",
@@ -692,7 +692,7 @@ describe("FolderBoard waiting cards", () => {
     });
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
-    fireEvent.click(await within(waiting).findByRole("button", { name: "Approve" }));
+    fireEvent.click(await within(waiting).findByRole("button", { name: "Allow once" }));
 
     expect(await screen.findByRole("region", { name: "Working (1)" })).toBeVisible();
     expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
@@ -741,7 +741,7 @@ describe("FolderBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(waiting.className).toContain("code-board__list-group");
-    expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(waiting).findByRole("button", { name: "Allow once" })).toBeVisible();
     expect(within(waiting).getByRole("button", { name: "Deny" })).toBeVisible();
   });
 
@@ -755,7 +755,7 @@ describe("FolderBoard waiting cards", () => {
     );
 
     const running = await screen.findByRole("region", { name: "Working (1)" });
-    expect(await within(running).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(running).findByRole("button", { name: "Allow once" })).toBeVisible();
     const paused = screen.getByRole("region", { name: "Paused (1)" });
     expect(within(paused).queryByRole("group")).toBeNull();
   });
@@ -776,7 +776,7 @@ describe("FolderBoard waiting cards", () => {
 
     await screen.findByRole("button", { name: "Fix the build" });
     await waitFor(() => expect(reader.list).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
   });
 
   it("looks exactly as it did when the window has no pending-request reader", async () => {
@@ -788,7 +788,7 @@ describe("FolderBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Approval: Delete old-draft.md")).toBeVisible();
-    expect(within(waiting).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(waiting).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(waiting).queryByRole("group")).toBeNull();
   });
 
@@ -800,7 +800,7 @@ describe("FolderBoard waiting cards", () => {
     renderBoard([waitingCard], boardPendingSource(pendingReader([approval])));
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
-    expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(waiting).findByRole("button", { name: "Allow once" })).toBeVisible();
     expect(within(waiting).queryByText("Approval: Delete old-draft.md")).toBeNull();
   });
 

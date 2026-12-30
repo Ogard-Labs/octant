@@ -130,7 +130,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
         variant="ghost"
       >
         Access details
-        <ChevronRight aria-hidden="true" size={12} />
+        <ChevronRight aria-hidden="true" size={16} />
       </OctantButton>
       {open ? (
         <section

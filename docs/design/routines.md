@@ -606,7 +606,23 @@ host that could miss the handoff evidence.
   Work turn cannot withhold them and a routine never runs above its snapshot.
   The catalog offers an approval-gated Work-compatible profile with that same
   filesystem, shell, and Git authority; it needs no additional Code-only
-  profile. A provider whose profile declares that its personal sign-in does
+  profile.
+  Every host also has one profile of its own for automations: fixed, never
+  journaled, listed after the saved ones, approval-gated for this session, and
+  naming no model, skill or tool. No page makes a profile, so without it a new
+  install could hold no automation. Nobody can edit it or take its id. A change
+  to what it allows is a new version, which blocks what was saved under the old
+  one until a person saves it again.
+  The form asks for none of this. A person chooses a **Project**, a **Model**
+  and an **Access** level, in the words a new thread uses, and the form picks
+  the profile behind them: an edited automation keeps its own while that still
+  allows the model, and otherwise the host's own is used. Both receipts come
+  from the one profile, the access level is the definition's own `runLevel`,
+  and the host checks all of it at save and again at every run. A new
+  automation starts on the model a new thread starts on, and an edited one
+  keeps showing its model, marked "not available now", when the computer cannot
+  offer it. The phone's form shows its profile rows only where there is more than
+  one to choose. A provider whose profile declares that its personal sign-in does
   not cover unattended runs (Google Antigravity) blocks at dispatch as
   `provider-capability-mismatch` with the profile's own sentence, before any
   thread exists, and every other turn the host starts as itself on it is refused;
@@ -736,7 +752,10 @@ host that could miss the handoff evidence.
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, weekly at a local time in an IANA zone, or each new event of
   an agent-settable source), and a missed-run
-  policy. A webhook routine may also take `webhookConditions` (up to 32),
+  policy. Everywhere a person sets a schedule, its zone starts as that of the
+  computer they sit at and is shown beside the time, and "every day at 9:00" is
+  weekly on all seven days in that zone: as an interval of 24 hours it moved by
+  an hour when summer time began or ended. A webhook routine may also take `webhookConditions` (up to 32),
   `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
   source would not bind create nothing, and the tool returns the refusal
@@ -890,7 +909,7 @@ host that could miss the handoff evidence.
   definition from the thread's live facts (Project version and binding, the
   Code thread's own available checkout, the thread's provider and model, and
   an approval-gated profile that allows that model, the thread's own when it
-  qualifies) and creates it through the ordinary create command as the
+  qualifies and the host's own when no saved one does) and creates it through the ordinary create command as the
   confirming principal, so every ceiling and revalidation above applies
   unchanged: filesystem and tools only, no network or subagents, Work without
   shell or Git, Code asking first, and session-only permission kept

@@ -63,6 +63,11 @@ export interface CodeBoardRuntimeActivity {
   readonly awaitingInput: boolean;
   readonly interrupted: boolean;
   readonly blockingReason?: string;
+  /**
+   * Why the latest turn stopped short with nothing asked of the person: it
+   * failed, or its provider would not go on. Its card is Paused with this.
+   */
+  readonly stoppedShort?: string;
   /** Unconfirmed pull request updates and merges only the person can settle. */
   readonly unconfirmedPullRequestSteps?: CodeBoardCard["unconfirmedPullRequestSteps"];
   /** The latest finished turn closed by asking the person to decide; absent means none. */
@@ -156,6 +161,13 @@ export function latestCheckoutTurnEnded(
   return latestProviderTurn(kept)?.work.state === "completed";
 }
 
+/** What a card says of a turn that ended on an error or could not go on. */
+export function turnStoppedShort(state: string): string | undefined {
+  if (state === "failed") return "The agent stopped on an error. Open the thread to see why.";
+  if (state === "waiting") return "The agent could not go on. Open the thread to see why.";
+  return undefined;
+}
+
 export function boardRuntimeActivityFromWorks(
   works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
   live: { readonly turnParkedOnPerson?: boolean } = {},
@@ -194,10 +206,23 @@ export function boardRuntimeActivityFromWorks(
   const awaitingInput = asking || unconfirmed;
   const interrupted = latestTurn !== undefined && latestTurn.work.state === "interrupted";
   const waiting = awaitingInput || interrupted;
+  // A question or an approval keeps its turn `running`, so a turn that reads
+  // `waiting` has ended: its provider refused to go on, or a limit stopped it.
+  const stoppedShort =
+    latestTurn === undefined ||
+    parked ||
+    contributing.some(
+      (entry) =>
+        entry !== latestTurn &&
+        (entry.work.state === "waiting" || entry.work.state === "ambiguous"),
+    )
+      ? undefined
+      : turnStoppedShort(latestTurn.work.state);
   return {
     executing,
     awaitingInput,
     interrupted,
+    ...(stoppedShort === undefined ? {} : { stoppedShort }),
     ...(personSettles.length === 0
       ? {}
       : { unconfirmedPullRequestSteps: personSettles.slice(0, 16) }),
@@ -480,12 +505,18 @@ function buildCard(
           ? "waiting"
           : deliverySatisfaction,
     executing: activity.executing,
-    awaitingInput: activity.awaitingInput,
-    interrupted: activity.interrupted,
+    awaitingInput: activity.awaitingInput && activity.stoppedShort === undefined,
+    // An old Done mark set after a failure stays: the person has seen it.
+    interrupted:
+      activity.interrupted ||
+      (activity.stoppedShort !== undefined && deliverySatisfaction !== "done"),
     decisionPending: activity.decisionPending === true,
     recovering: metadata.recovery.kind === "recovering",
   });
-  const blockingReason = activity.blockingReason ?? waitingReasonLabel(derivation.reason);
+  const blockingReason =
+    derivation.reason === "interrupted" && activity.stoppedShort !== undefined
+      ? activity.stoppedShort
+      : (activity.blockingReason ?? waitingReasonLabel(derivation.reason));
   return {
     ...threadListBoardCard(entry, metadata, pullRequestSnapshot),
     checkoutId: entry.thread.checkoutId,

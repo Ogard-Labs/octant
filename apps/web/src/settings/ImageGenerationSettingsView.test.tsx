@@ -171,7 +171,7 @@ describe("ImageGenerationSettingsView", () => {
 
     expect(screen.getByRole("article", { name: "OpenAI Image" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add image provider" }));
-    expect(screen.getByRole("form", { name: "Add OpenAI image profile" })).toBeVisible();
+    expect(screen.getByRole("form", { name: "Add OpenAI image provider" })).toBeVisible();
   });
 
   it("does not claim a custom HTTP provider is required when a dedicated image provider is ready", () => {

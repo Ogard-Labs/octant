@@ -279,8 +279,8 @@ export function studioBuildInCodePrompt(input: {
     `Build ${designLine(canvas)} in this Project's own stack.`,
     `Frames to build: ${frames.map((frameId) => frameName(canvas, frameId)).join(", ")}.`,
     input.lookName === undefined
-      ? "Take colours, type, and spacing from the design's own styles."
-      : `Take colours, type, and spacing from the look "${input.lookName}", mapped onto the Project's own theme.`,
+      ? "Take colors, type, and spacing from the design's own styles."
+      : `Take colors, type, and spacing from the look "${input.lookName}", mapped onto the Project's own theme.`,
     "Read the artifact with the octant_canvas tool and preview the frames first. Use the Project's existing components and conventions; the design's HTML is a picture of the result, not code to copy.",
   ].join("\n");
 }

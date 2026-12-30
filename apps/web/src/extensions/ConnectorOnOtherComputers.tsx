@@ -200,7 +200,7 @@ function ComputerRow(props: {
               onClick={() => setSigningIn(true)}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Finish sign-in
             </OctantButton>

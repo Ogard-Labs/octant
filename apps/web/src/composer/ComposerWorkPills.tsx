@@ -4,6 +4,7 @@ import {
   isActiveSubagentRow,
   subagentRunTime,
   subagentStartedAt,
+  subagentWaitsOnPerson,
 } from "../agents/subagentRows";
 import { ThreadSubagentsContext } from "../agents/threadSubagents";
 import { useNow } from "../agents/useNow";
@@ -134,19 +135,22 @@ function AgentsPill() {
     undefined,
   );
   if (!shown || first === undefined) return null;
+  // Only a wait that ends when the person acts is worth the shield; an agent
+  // that waits for room starts by itself, so it is said and nothing more.
+  const asking = working.filter(subagentWaitsOnPerson).length;
   const waiting = working.filter((row) => row.lifecycleStatus === "waiting").length;
   const title = working.length === 1 ? "1 agent" : `${String(working.length)} agents`;
   const time = subagentRunTime(first, now);
   return (
     <WorkPill
       detail={waiting > 0 ? `${String(waiting)} waiting` : time === "" ? undefined : `· ${time}`}
-      glyph={waiting > 0 ? <Shield aria-hidden="true" size={16} /> : <OctantSpinner />}
+      glyph={asking > 0 ? <Shield aria-hidden="true" size={16} /> : <OctantSpinner />}
       onOpenChange={setOpen}
       open={open}
       openLabel={`${title} working. Show ${working.length === 1 ? "it" : "them"}`}
       popoverTitle="Agents"
       title={title}
-      {...(waiting > 0 ? { tone: "warning" as const } : {})}
+      {...(asking > 0 ? { tone: "warning" as const } : {})}
     >
       <WorkingAgents />
     </WorkPill>

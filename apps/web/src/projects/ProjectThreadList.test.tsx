@@ -1342,6 +1342,22 @@ describe("ProjectThreadRows", () => {
     );
   });
 
+  it("says once in the info card what a thread waits on the person for", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[{ ...thread, activity: "attention", awaitingKind: "user-input" }]}
+      />,
+    );
+
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+    const live = (await findThreadDetails()).querySelector(
+      '.thread-row-info-card__fact[data-live="attention"]',
+    );
+    expect(live).toHaveTextContent(/^Needs you: input$/);
+  });
+
   it("names the thread's model in the info card as the composer names it, after its provider's glyph", async () => {
     const user = userEvent.setup();
     render(
@@ -2979,7 +2995,11 @@ describe("coordinators in a Project's thread list", () => {
       />,
     );
     expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(1);
-    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" })).toBeVisible();
+    const counts = screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" });
+    expect(counts).toBeVisible();
+    // Inside the row, beside its title. Drawn after the row they pushed its
+    // time and menu out of the column every other row's stand in.
+    expect(counts.closest("[data-thread-id]")).toHaveAttribute("data-thread-id", "coordinator");
     expect(
       screen.getByRole("button", { name: "Workers of Backlog are in its thread" }),
     ).toBeDisabled();

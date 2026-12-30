@@ -174,6 +174,12 @@
   --oct-type-section-head: var(--oct-text-2xs);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-type-meta: var(--oct-text-xs);
+  /* A form control's height and the Settings column its fields and menus
+     share. Both grow with the interface size from 28px and 180px at the
+     default: held still, a 32px number stood taller than its field and menus
+     cut their own value. */
+  --oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
+  --oct-control-column: max(180px, round(calc(167 * var(--oct-text-step)), 1px));
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
 
@@ -1373,7 +1379,8 @@ html {
   --oct-text-transcript-code: 15px;
 }
 
-.shell[data-thread-provider-icons="false"] .sidebar-navigation__thread-provider {
+.shell[data-thread-provider-icons="false"]
+  .sidebar-navigation__thread-provider:not([data-role-mark="true"]) {
   display: none;
 }
 
@@ -2630,6 +2637,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   position: relative;
   z-index: var(--oct-z-popup);
 }
+/* A notice about the computer waits out of sight while a dialog or a sheet is
+   open: over one, it covered the question the person was answering. */
+body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-for-dialog="true"] {
+  display: none;
+}
 /* The passing ⌘Q hint is the one message drawn at the window's true centre: it
    asks nothing and has no button, so it takes no press. */
 .quit-hint {
@@ -3596,6 +3608,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A fact's mark stands off its word, and the word alone gives way. */
+.issuerow .issuerow-meta > .fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+.issuerow .issuerow-meta .fact__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .issuerow .issuerow-right {
   display: flex;
@@ -5108,6 +5130,9 @@ html[data-octant-reduced-motion="true"]
   .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
     display: none;
   }
+  .composer-row:not([data-start]) .composer-model-picker__level-what {
+    display: none;
+  }
   .composer-row[data-start],
   .composer-row[data-start] > .composer-row__how {
     flex-wrap: wrap;
@@ -5525,7 +5550,8 @@ html[data-octant-reduced-motion="true"]
     /* Only an unobstructed prompt can take text beneath it. Empty pending
        request and reference slots stay mounted between the two. The 24px
        gap and 44px of the field: the text is gone before the strip, whose
-       words would otherwise be read over it. */
+       words would otherwise be read over it. Navigator's start page has no
+       messages: its composer keeps all of its height under the list. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       :is(
         .transcript-scroll,
@@ -5536,7 +5562,9 @@ html[data-octant-reduced-motion="true"]
           > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)
           + .composer-notices:empty
           + .thread-composer__surface
-      ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
+      ):not(
+        :has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)
+      ):not(.navigator-panel--start *) {
       --oct-composer-overlap: 68px;
       --oct-composer-fade:
         color-mix(in srgb, currentColor 40%, transparent) calc(100% - 44px), transparent;
@@ -6048,27 +6076,12 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   background: var(--oct-hairline);
   content: "";
 }
-/* A row that opens in place draws the arrow the other rows carry, and turns
-   it when its content is under it. */
-.thread-info__panel > details > summary {
-  list-style: none;
-}
-.thread-info__panel > details > summary::-webkit-details-marker {
-  display: none;
-}
-.thread-info__panel > details > summary::after {
-  flex: 0 0 auto;
-  width: 5px;
-  height: 5px;
-  margin-inline: auto var(--oct-space-1);
-  border-block-end: 1px solid var(--oct-muted);
-  border-inline-end: 1px solid var(--oct-muted);
-  transform: rotate(-45deg);
+/* A row that opens in place carries the arrow the other rows do, at the same
+   end, and turns it when its content is under it. */
+.thread-info__panel > details > summary > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--oct-muted);
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
-  content: "";
-}
-.thread-info__panel > details[open] > summary::after {
-  transform: rotate(45deg);
 }
 .thread-info__panel > details > :not(summary) {
   margin-inline: calc(var(--oct-space-2) + 1px);
@@ -7548,15 +7561,6 @@ html[data-octant-desktop-window="true"]
   margin: var(--oct-space-2) 0 0;
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
-}
-/* what it can reach. This is the part a user actually has to read, so it
-   is a list of named capabilities rather than a count. */
-.extcard-scopes {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
 }
 .extcard-right {
   grid-row: span 2;

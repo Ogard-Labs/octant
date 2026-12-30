@@ -25,6 +25,7 @@ import {
   DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   isBrowserFaviconDataUrl,
   type BrowserRecordingFrameRate,
+  type BrowserViewportSize,
 } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseBinding } from "@octant/contracts/persistent-browser-owner";
 import type { PairedBrowserHost } from "./pairedBrowserControl";
@@ -764,6 +765,8 @@ export class BrowserAutomationService {
     readonly actor?: EventActor | undefined;
     /** The page a restart took that this Open reopens; the route checked the reservation. */
     readonly reopensPageId?: string | undefined;
+    /** The size of the pane that will show a headless page; see the create command. */
+    readonly viewport?: BrowserViewportSize | undefined;
   }): Promise<BrowserAutomationSnapshot> {
     if (!this.#flowRunAllows(input.threadId, input.flowRun))
       return failedSnapshot(
@@ -946,6 +949,7 @@ export class BrowserAutomationService {
             input.policy,
             owned.abort.signal,
             { windowId: input.windowId, threadId: input.threadId },
+            { viewport: input.viewport },
           );
         }
         if (owned.abort.signal.aborted || owned.record.state !== "creating") {
@@ -4592,6 +4596,8 @@ export class BrowserAutomationService {
     canSee: (mode: ToolActionAuthority["mode"]) => boolean,
     signal: AbortSignal,
     current: () => boolean = () => true,
+    /** Narrows the watch to this one of the thread's pages. */
+    contextId?: BrowserContextId,
   ):
     | { readonly status: "watching"; readonly stream: ReadableStream<Uint8Array> }
     | { readonly status: "refused" } {
@@ -4608,6 +4614,7 @@ export class BrowserAutomationService {
     for (const owned of this.#contexts.values()) {
       if (
         String(owned.threadId) === String(threadId) &&
+        (contextId === undefined || String(owned.record.contextId) === String(contextId)) &&
         live(owned) &&
         canSee(owned.record.authority.mode)
       ) {

@@ -49,7 +49,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { folderTurnAuthorityFor } from "../folder/folderTurnAuthority";
 import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
 import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
 import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
@@ -387,15 +387,7 @@ export async function resendFolderStoppedTurn(
         ...(turn.extensionSelections === undefined
           ? {}
           : { extensionSelections: turn.extensionSelections }),
-        authority: {
-          hostId: LOCAL_HOST_ID,
-          projectId: thread.projectId,
-          bindingRevisionId: thread.bindingRevisionId,
-          workingDirectory: ".",
-          confinementPosture: "project-root-confined",
-          providerInstanceId: thread.providerInstanceId,
-          modelId: thread.modelId,
-        },
+        authority: folderTurnAuthorityFor(thread),
       },
       // A held turn's continuation is held under its level, which the
       // turn path clamps to the thread's level as it stands now.

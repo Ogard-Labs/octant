@@ -95,13 +95,12 @@ export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: stri
   );
 }
 
-// OCR reads the trigger's em dash as a hyphen at the 13px interface size
-// ("sharehtml.org - Ready" on the hosted runner), and can drop a space beside it
-// ("sharehtml.org —Ready").
-export function readyShareTrigger(
+// No place on the web is chosen until the person picks one, so the panel opens
+// with an empty choice. The other rows only say what cannot be used yet.
+export function emptyDestinationTrigger(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {
-  return rows.find((row) => /^sharehtml\.org ?[—-] ?Ready$/.test(row.text))?.text;
+  return rows.find((row) => /^Choose a destination$/i.test(row.text.trim()))?.text;
 }
 
 // Vision can merge the two slashes in the selected Settings field. Match a
@@ -795,15 +794,15 @@ const timer = setInterval(() => {
     const exportPanel = await observeUntil(
       "canvas-export",
       (snapshot) =>
-        hasText(snapshot, "Review export") && readyShareTrigger(snapshot.texts) !== undefined,
+        hasText(snapshot, "Review export") && emptyDestinationTrigger(snapshot.texts) !== undefined,
     );
-    // This is the selected trigger actually observed in the first export
-    // panel. Opening the picker grants nothing; only the exact owned
+    // This is the empty choice actually observed in the first export panel.
+    // Opening the picker grants nothing; only the exact owned
     // Public link card below is eligible for approval. The row is clicked by
     // the text actually observed.
-    const destinationTrigger = readyShareTrigger(exportPanel.texts);
+    const destinationTrigger = emptyDestinationTrigger(exportPanel.texts);
     if (destinationTrigger === undefined)
-      throw Error("The observed sharehtml.org destination trigger is absent.");
+      throw Error("The observed empty destination choice is absent.");
     await nativeInput("destination-trigger", "click", destinationTrigger);
     const destinationMenu = await observeUntil(
       "destination-menu",

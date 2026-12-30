@@ -27,12 +27,18 @@ interface ConnectorAccessStoreOptions {
   readonly readConnection: (
     target: ConnectorAccessTarget,
   ) => Promise<{ readonly binding?: string } | undefined>;
+  /**
+   * Whether an installed server without a connection of its own, such as one
+   * the person added by hand, may still carry the new-thread mark. Agent
+   * access and earlier connector data stay refused for it.
+   */
+  readonly offerable?: (target: ConnectorAccessTarget) => boolean;
   readonly providerDestinations?: () => ReadonlyArray<{
     readonly id: ProviderInstanceId;
     readonly label: string;
   }>;
   /**
-   * The person's mark to offer a connector in every new thread. It sits
+   * The person's mark to offer a server in every new thread. It sits
    * beside Agent access because the same people may change it, and it grants
    * nothing: Agent access still decides every call.
    */
@@ -114,7 +120,12 @@ export class ConnectorAccessStore {
     actor: EventActor,
     retire: (target: ConnectorAccessTarget) => Promise<void>,
   ): Promise<ConnectorAccessView> {
-    const connection = await this.#options.readConnection(request);
+    const found = await this.#options.readConnection(request);
+    const marksOnly =
+      found === undefined &&
+      (request.kind === "read" || request.kind === "set-new-thread-offer") &&
+      this.#options.offerable?.(request) === true;
+    const connection = marksOnly ? {} : found;
     if (connection === undefined)
       return { kind: "refused", message: "This catalog connection is unavailable." };
     const { binding } = connection;
@@ -123,9 +134,9 @@ export class ConnectorAccessStore {
     if (request.kind === "set-new-thread-offer") {
       const offers = this.#options.newThreadOffers;
       if (offers === undefined)
-        return { kind: "refused", message: "Offering a connector in new threads is unavailable." };
+        return { kind: "refused", message: "Offering a server in new threads is unavailable." };
       if (offers.set(request.extensionId, request.offered, actor) === "refused")
-        return { kind: "refused", message: "This connector cannot be offered in new threads." };
+        return { kind: "refused", message: "This server cannot be offered in new threads." };
       return this.#view(request, stored, binding);
     }
     if (request.revision !== this.#revision || request.binding !== binding)

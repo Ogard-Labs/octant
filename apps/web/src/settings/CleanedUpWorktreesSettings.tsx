@@ -3,7 +3,7 @@ import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { useCallback, useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingAnchor, SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 export interface CleanedUpWorktreesSettingsProps {
   /** Absent where the host cleans up no worktrees, such as a paired device. */
@@ -67,8 +67,12 @@ export function CleanedUpWorktreesSettings(props: CleanedUpWorktreesSettingsProp
   // A host with nothing cleaned up shows no section at all: most people never
   // turn cleanup on, and an empty list would only ask a question they never had.
   // A warning from a restore stays, though its row is gone, until dismissed.
+  // A link or a search result that names the list is answered all the same.
+  const linked = props.focusedSetting === "cleaned-up-worktrees";
   if (client === undefined) return null;
-  if (worktrees !== undefined && worktrees.length === 0 && problem === undefined) return null;
+  if (!linked && worktrees !== undefined && worktrees.length === 0 && problem === undefined) {
+    return null;
+  }
 
   return (
     <SettingsSection description={CLEANED_UP_WORKTREES_FACT} title="Cleaned-up worktrees">
@@ -78,6 +82,13 @@ export function CleanedUpWorktreesSettings(props: CleanedUpWorktreesSettingsProp
         </SettingsState>
       ) : (
         <>
+          {worktrees.length === 0 && linked ? (
+            <SettingAnchor focused settingId="cleaned-up-worktrees">
+              <div className="setgroup">
+                <SettingsState kind="empty">No worktree has been cleaned up.</SettingsState>
+              </div>
+            </SettingAnchor>
+          ) : null}
           {worktrees.length === 0 ? null : (
             <div className="setgroup">
               {worktrees.map((worktree, index) => (

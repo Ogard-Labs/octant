@@ -362,6 +362,32 @@ describe("useLaunchSession", () => {
     await waitFor(() => expect(result.current.status).toBe("failed"));
   });
 
+  it("opens the session from a link pasted into the tab that asks for one", async () => {
+    const fetchMock = mockFetch(jsonResponse({ windowId, capability }));
+    const storage = createMemoryStorage();
+    const onLaunchTokenRead = vi.fn(() => window.history.replaceState(null, "", "/"));
+    const { result } = renderHook(() =>
+      useLaunchSession({ serverUrl, fetch: fetchMock, storage, onLaunchTokenRead }),
+    );
+    await waitFor(() => expect(result.current.launchRequired).toBe(true));
+    const paste = () =>
+      act(() => {
+        window.history.replaceState(null, "", `/#launchToken=${launchToken}`);
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+    paste();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.capability).toBe(capability);
+    expect(window.location.hash).toBe("");
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    // A tab that has its session keeps it; the token still leaves the address bar.
+    paste();
+    expect(window.location.hash).toBe("");
+    expect(result.current.status).toBe("ready");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("asks for a fresh launch when a launch-token fragment is malformed", async () => {
     const fetchMock = mockFetch(jsonResponse({ windowId, capability }));
     const storage = createMemoryStorage();

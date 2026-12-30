@@ -187,6 +187,7 @@ export function ComputerPage(props: ComputerPageProps) {
             key={host.keyId}
             onRegistrationChange={focus.notifications?.retry}
             permission={mobileNotificationPort}
+            registry={registry}
             resolveDeviceId={props.resolveDeviceId}
             transport={ready}
           />

@@ -82,7 +82,7 @@ describe("saved child review", () => {
     expect(await screen.findByRole("table", { name: "Diff for src/parser.ts" })).toHaveTextContent(
       "captured child change",
     );
-    expect(screen.getByRole("heading", { name: "Generation 1 changes" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Attempt 1 changes" })).toBeVisible();
     expect(screen.getByText(/This captured comparison is partial/)).toBeVisible();
     expect(review).toHaveBeenCalledWith(packet.runId, 1);
     await user.click(screen.getByText("Attribution", { selector: "summary" }));
@@ -166,7 +166,7 @@ describe("saved child review", () => {
       });
     });
     const saved = screen.getByRole("region", { name: "Saved agent review" });
-    expect(within(saved).getByRole("heading", { name: "Generation 2 changes" })).toBeVisible();
+    expect(within(saved).getByRole("heading", { name: "Attempt 2 changes" })).toBeVisible();
     expect(saved).not.toHaveTextContent("obsolete content");
     expect(DockReviewTool).not.toHaveBeenCalled();
   });

@@ -675,7 +675,7 @@ function CartesianChart({
                   x={xAt(index)}
                   y={CARTESIAN_HEIGHT - 8}
                 >
-                  {shortLabel(String(point.x))}
+                  {shortLabel(String(point.x), labelRoom(xAt(index), slot * labelEvery, width))}
                 </text>
               ) : null,
             )}
@@ -1390,7 +1390,7 @@ function StackedChart({
                   x={xAt(index)}
                   y={CARTESIAN_HEIGHT - 8}
                 >
-                  {shortLabel(category.label)}
+                  {shortLabel(category.label, labelRoom(xAt(index), slot * labelEvery, width))}
                 </text>
               ) : null,
             )}
@@ -1878,8 +1878,14 @@ function stackOffsets(
   );
 }
 
-function shortLabel(label: string): string {
-  return label.length <= 8 ? label : `${label.slice(0, 7)}…`;
+/** The width a centred axis label has before it meets the next one or the chart's edge. */
+function labelRoom(x: number, step: number, width: number): number {
+  return Math.min(step - 8, 2 * Math.min(x, width - x));
+}
+
+function shortLabel(label: string, room: number): string {
+  const fits = Math.max(8, Math.floor(room / 7));
+  return label.length <= fits ? label : `${label.slice(0, fits - 1).trimEnd()}…`;
 }
 
 function formatShare(value: number, total: number): string {

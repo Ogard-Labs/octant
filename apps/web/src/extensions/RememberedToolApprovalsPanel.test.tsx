@@ -120,7 +120,9 @@ describe("RememberedToolApprovalsPanel", () => {
   it("says plainly that nothing is remembered yet", async () => {
     renderPanel(client({ grants: [] }));
 
-    expect(await screen.findByText(/No remembered tool approvals/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Choose “Always allow” or “Allow all tools of this server”/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
   });
 
@@ -133,7 +135,9 @@ describe("RememberedToolApprovalsPanel", () => {
       />,
     );
 
-    const fold = (await screen.findByText(/No remembered tool approvals/)).closest("details");
+    const fold = (
+      await screen.findByText(/Choose “Always allow” or “Allow all tools of this server”/)
+    ).closest("details");
     expect(fold).toHaveAttribute("data-setting-id", "tool-approvals");
     expect(fold).toHaveAttribute("open");
   });
@@ -179,7 +183,9 @@ describe("RememberedToolApprovalsPanel", () => {
     renderPanel(extensionClient);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("could not load");
-    expect(screen.queryByText(/No remembered tool approvals/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Choose “Always allow” or “Allow all tools of this server”/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows nothing to a client that is not a local window", () => {

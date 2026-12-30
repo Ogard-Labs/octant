@@ -37,6 +37,7 @@ import type {
   BrowserRecordingFrameRate,
   BrowserRecordingTruncation,
   BrowserThreadId,
+  BrowserViewportSize,
 } from "@octant/contracts/browser-automation";
 import type { WindowId } from "@octant/contracts/shell";
 import type { BrowserPickRead } from "@octant/host-runtime";
@@ -515,6 +516,7 @@ export interface BrowserRuntimePort {
     policy: BrowserContextPolicy,
     signal: AbortSignal,
     owner: { readonly windowId: WindowId; readonly threadId: BrowserThreadId },
+    opening?: { readonly viewport?: BrowserViewportSize | undefined },
   ) => Promise<BrowserPresentationKind | void>;
   readonly inspectTarget: (
     contextId: BrowserContextId,

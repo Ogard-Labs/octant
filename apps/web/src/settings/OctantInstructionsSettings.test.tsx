@@ -49,6 +49,17 @@ function containing(text: string): RegExp {
 }
 
 describe("Your instructions in Settings", () => {
+  it("heads each text with who reads it, so the coordinator one is not under every thread", async () => {
+    const { client } = fakeClient(view());
+    render(<OctantInstructionsSettings client={client} />);
+
+    const all = await screen.findByRole("region", { name: "For every thread" });
+    const coordinators = screen.getByRole("region", { name: "For coordinators" });
+    expect(all).toContainElement(screen.getByRole("textbox", { name: "Your instructions" }));
+    expect(all).not.toContainElement(screen.getByRole("textbox", { name: "Orchestration" }));
+    expect(coordinators).toContainElement(screen.getByRole("textbox", { name: "Orchestration" }));
+  });
+
   it("shows what the text is for, its count and limit, and saves the whole text against the version read", async () => {
     const user = userEvent.setup();
     const { client, change } = fakeClient(view());

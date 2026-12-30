@@ -13,6 +13,7 @@ import { NonEmptyTrimmedString } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
 import { ThreadHelperModel } from "./threadHelperModel";
 import { ThreadActivityFields, ThreadRestFields } from "./threadRest";
+import { FolderBoundRoute } from "./threadRoute";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { UsageResumeThreadState } from "./usageResume";
@@ -119,6 +120,13 @@ export const ThreadWorkspaceFields = {
    * the host at creation and never changed. No wire command can set it.
    */
   coordinatorThreadId: Schema.optional(ThreadId),
+  /**
+   * Mode of the owning coordinator when a worker is coordinated across modes
+   * (for example, a Work worker started by a Code coordinator). Absent means
+   * the worker's own mode; existing journals without this field replay
+   * unchanged. No wire command can set it.
+   */
+  coordinatorMode: Schema.optional(FolderBoundRoute),
   /**
    * Set when a person turned off **Wake for coordinator** on a worker;
    * absent, a worker wakes for its own coordinator's messages.

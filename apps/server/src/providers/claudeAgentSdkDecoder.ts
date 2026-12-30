@@ -105,6 +105,20 @@ export function runtimeErrorReason(error: unknown): string | undefined {
   return undefined;
 }
 
+const CHECK_FAILURE_REASON =
+  /^Claude [a-z -]+ failed: (the Claude runtime (?:exited with code \d{1,3}|binary was not found|could not be started)|Claude is (?:not signed in on this computer|rate limited)|the connection to Claude failed)\.$/;
+
+/**
+ * Why an account's check did not finish, for the account's own state. Only a
+ * reason `runtimeErrorReason` words is repeated; anything else says that much.
+ */
+export function claudeCheckFailureSentence(failure: ProviderFailure): string {
+  const reason = CHECK_FAILURE_REASON.exec(failure.message)?.[1];
+  return reason === undefined
+    ? "Claude Code did not answer the last check. Check it again, and open Claude Code in a terminal if it keeps failing."
+    : `The last check failed because ${reason}. Check it again.`;
+}
+
 export function sanitizeFailure(error: unknown, operation: string): ProviderFailure {
   if (error instanceof ClaudePortError) return error.failure;
   const reason = runtimeErrorReason(error);
@@ -760,14 +774,21 @@ function claudeStartsOwnServers(setup: ClaudeOpenQueryInput["nativeSetup"]): boo
 }
 
 /** Whether a server the session reports is one this session may hold. */
-function claudeOffersMcpServer(input: ClaudeOpenQueryInput, server: unknown): boolean {
+function claudeOffersMcpServer(
+  input: ClaudeOpenQueryInput,
+  server: unknown,
+  later: boolean,
+): boolean {
   if (typeof server !== "object" || server === null) return false;
   const record = server as Record<string, unknown>;
   if (record.name === "octant")
-    return input.managedToolServer === true && record.status === "connected";
+    return input.managedToolServer === true && (later || record.status === "connected");
   // The person's and the trusted Project's own servers; one that failed or
   // waits for sign-in simply offers no tools.
   if (typeof record.name !== "string") return false;
+  // One the person turned off for Octant is not started; a runtime that still
+  // runs it is refused rather than used.
+  if (input.ownServersOff?.includes(record.name) === true) return false;
   // A Plan session holds only the account's servers the person marked.
   return (
     claudeStartsOwnServers(input.nativeSetup) || (input.planMcpServers ?? []).includes(record.name)
@@ -789,18 +810,20 @@ function announcedTools(value: unknown): readonly string[] | undefined {
   );
 }
 
+/** Why a running session that reported more than it was granted was ended. */
+export const CLAUDE_SESSION_CHANGED_MESSAGE =
+  "Claude Code changed what this session can use or where it works, so Octant stopped it. Send a message to go on in a new session.";
+
 function decodeInitializedMessage(
   message: Record<string, unknown>,
   input: ClaudeOpenQueryInput,
-  acceptedModels: ReadonlySet<string> | undefined,
+  phase: ClaudeDecodePhase,
 ): ClaudeDecodedMessage {
   const mcpServers = Array.isArray(message.mcp_servers) ? message.mcp_servers : undefined;
   const tools = announcedTools(message.tools);
   const capabilities = message.capabilities === undefined ? [] : stringArray(message.capabilities);
-  const expectedPermissionMode = permissionMode(
-    input.executionPolicy,
-    input.autoApprove,
-    input.ownPermissions === true,
+  const reportedMode = heldPermissionModes(input, phase).find(
+    (mode) => mode === message.permissionMode,
   );
   if (
     mcpServers === undefined ||
@@ -827,16 +850,26 @@ function decodeInitializedMessage(
   // those widen what the session may touch, so they are tolerated instead of
   // being reported as an incompatible runtime.
   const modelAccepted =
-    message.model === input.model || acceptedModels?.has(message.model) === true;
+    message.model === input.model || phase.acceptedModels?.has(message.model) === true;
+  // The runtime sends the message again at the start of every turn it runs. A
+  // later one is held to the same authority, with two differences: the
+  // session's own folder may have moved since (a `cd`, a worktree), which the
+  // driver judges by the rule its gate uses, and Octant's tool server may have
+  // dropped, which only takes tools away.
+  const later = phase.kind === "active";
   if (
-    message.cwd !== input.projectRoot ||
+    (!later && message.cwd !== input.projectRoot) ||
     !modelAccepted ||
-    message.permissionMode !== expectedPermissionMode ||
-    (input.resumeSessionId !== undefined && message.session_id !== input.resumeSessionId) ||
-    !mcpServers.every((server) => claudeOffersMcpServer(input, server)) ||
+    reportedMode === undefined ||
+    (later
+      ? message.session_id !== phase.sessionId
+      : input.resumeSessionId !== undefined && message.session_id !== input.resumeSessionId) ||
+    !mcpServers.every((server) => claudeOffersMcpServer(input, server, later)) ||
     !tools.every((tool) => claudeOffersTool(input, tool))
   ) {
-    throw protocol("Claude initialized an unexpected runtime surface.");
+    throw protocol(
+      later ? CLAUDE_SESSION_CHANGED_MESSAGE : "Claude initialized an unexpected runtime surface.",
+    );
   }
   return {
     kind: "initialized",
@@ -844,7 +877,7 @@ function decodeInitializedMessage(
     projectRoot: message.cwd,
     model: message.model,
     requestedModel: input.model,
-    permissionMode: expectedPermissionMode,
+    permissionMode: reportedMode,
     tools,
     capabilities,
     runtimeVersion: message.claude_code_version,
@@ -997,20 +1030,27 @@ function decodeRateLimit(message: Record<string, unknown>): ClaudeDecodedMessage
   };
 }
 
+/** The permission modes the session may be in: its launch mode, or the one the host moved it to. */
+function heldPermissionModes(
+  input: ClaudeOpenQueryInput,
+  phase: ClaudeDecodePhase,
+): ReadonlyArray<ClaudePermissionMode> {
+  return phase.kind === "active" && phase.permissionModes !== undefined
+    ? phase.permissionModes
+    : [permissionMode(input.executionPolicy, input.autoApprove, input.ownPermissions === true)];
+}
+
 function decodeStatus(
   message: Record<string, unknown>,
   input: ClaudeOpenQueryInput,
+  phase: ClaudeDecodePhase,
 ): ClaudeDecodedMessage {
   const mode = message.permissionMode;
-  const expectedMode = permissionMode(
-    input.executionPolicy,
-    input.autoApprove,
-    input.ownPermissions === true,
-  );
+  const heldMode = heldPermissionModes(input, phase).find((held) => held === mode);
   // The one field of a status note that states authority: a mode other than
-  // the one the host launched the session at is never passed over, whatever
-  // else the note carries.
-  if (mode !== undefined && mode !== expectedMode) {
+  // the one the host put the session in is never passed over, whatever else
+  // the note carries.
+  if (mode !== undefined && heldMode === undefined) {
     throw surfaceRefused("Claude returned an unsupported runtime message.");
   }
   if (
@@ -1022,7 +1062,7 @@ function decodeStatus(
     kind: "status",
     sessionId: message.session_id,
     status: message.status,
-    ...(mode === undefined ? {} : { permissionMode: expectedMode }),
+    ...(heldMode === undefined ? {} : { permissionMode: heldMode }),
     ...(message.compact_result === "success" || message.compact_result === "failed"
       ? { compactResult: message.compact_result }
       : {}),
@@ -1110,7 +1150,13 @@ export type ClaudeDecodePhase =
       /** Model ids the runtime may report for the alias that was requested. */
       readonly acceptedModels?: ReadonlySet<string>;
     }
-  | { readonly kind: "active"; readonly sessionId: string };
+  | {
+      readonly kind: "active";
+      readonly sessionId: string;
+      readonly acceptedModels?: ReadonlySet<string>;
+      /** The modes the host has put the session in; the launch mode when absent. */
+      readonly permissionModes?: ReadonlyArray<ClaudePermissionMode>;
+    };
 
 const MAX_CHILD_TOOL_USES = 32;
 
@@ -1162,12 +1208,10 @@ export function decodeMessage(
   const message = object(value);
   if (message === undefined || typeof message.type !== "string") return { kind: "ignored" };
   // The initialized message is where the runtime states its surface, so it is
-  // never dropped: unreadable, or sent a second time, it ends the session.
+  // never dropped: unreadable, or stating more than the session was granted,
+  // it ends the session, at the launch and at every later turn.
   if (message.type === "system" && message.subtype === "init") {
-    if (phase.kind !== "initializing") {
-      throw protocol("Claude returned an unsupported runtime message.");
-    }
-    return decodeInitializedMessage(message, input, phase.acceptedModels);
+    return decodeInitializedMessage(message, input, phase);
   }
   try {
     return decodeRecognizedMessage(message, input, phase);
@@ -1197,7 +1241,7 @@ function decodeRecognizedMessage(
     // decoded as they would be later, and the port holds them until the
     // runtime has initialized.
     if (message.type === "system" && message.subtype === "status") {
-      return decodeStatus(message, input);
+      return decodeStatus(message, input, phase);
     }
     if (message.type === "rate_limit_event") return decodeRateLimit(message);
     // The session's state before it initializes says nothing about a turn,
@@ -1351,7 +1395,7 @@ function decodeRecognizedMessage(
     };
   }
   if (message.type === "system" && message.subtype === "status")
-    return decodeStatus(message, input);
+    return decodeStatus(message, input, phase);
   // Claude Code compacts its own session when the window nears its threshold
   // (or on `/compact`) and marks the cut with a boundary. It used to end the
   // turn as an unsupported message the moment a long turn compacted. The

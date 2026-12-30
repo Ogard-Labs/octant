@@ -291,7 +291,7 @@ describe("read-only guided setup checks", () => {
     render(<RemoteSetupChecks intent="control-host" readHostStatus={readHostStatus} />);
     expect(readHostStatus).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Run read-only checks" }));
-    expect(await screen.findByText(/this is not a remote reachability test/)).toBeVisible();
+    expect(await screen.findByText(/this check does not test that/)).toBeVisible();
     expect(readHostStatus).toHaveBeenCalledTimes(1);
   });
   it("shows unavailable checks honestly for older clients and an unavailable host", async () => {

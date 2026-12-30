@@ -9,6 +9,7 @@
 
 .subagent-thread__header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
   padding-block: var(--oct-space-4) var(--oct-space-3);
 }
@@ -23,12 +24,24 @@
   font-size: var(--oct-text-xs);
 }
 
+.subagent-thread__lineage > :first-child,
+.subagent-thread__state {
+  flex: none;
+  white-space: nowrap;
+}
+
 .subagent-thread__parent,
 .subagent-thread__parent-link {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A button lays its label out as a flex row, where a long title has no ellipsis. */
+.subagent-thread__lineage .subagent-thread__parent-link {
+  display: block;
+  flex: 0 1 auto;
 }
 
 .subagent-thread__parent {
@@ -56,6 +69,13 @@
 
 .subagent-thread__state {
   color: var(--oct-fg-2);
+}
+
+.subagent-thread__state + span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subagent-thread__transcript {

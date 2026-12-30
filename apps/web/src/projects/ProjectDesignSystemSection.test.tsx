@@ -98,7 +98,7 @@ describe("ProjectDesignSystemSection", () => {
     );
     expect(within(list).getByText("apps/site/DESIGN.md")).toBeInTheDocument();
 
-    const colours = await screen.findByRole("list", { name: "Colour" });
+    const colours = await screen.findByRole("list", { name: "Color" });
     expect(within(colours).getByText("#1a73e8")).toBeInTheDocument();
     const type = screen.getByRole("list", { name: "Typography" });
     expect(within(type).getByText("sans-serif")).toBeInTheDocument();

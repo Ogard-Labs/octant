@@ -80,7 +80,7 @@ export interface StudioFramePreset {
  */
 export const STUDIO_FRAME_PRESETS: ReadonlyArray<StudioFramePreset> = [
   { id: "desktop", label: "Desktop", width: 1440, height: 900, group: "devices" },
-  { id: "bento", label: "Bento", width: 1200, height: 900, group: "devices" },
+  { id: "bento", label: "4:3 screen", width: 1200, height: 900, group: "devices" },
   { id: "tablet", label: "Tablet", width: 820, height: 1180, group: "devices" },
   { id: "phone", label: "Phone", width: 390, height: 844, group: "devices" },
   { id: "slide", label: "Slide", width: 1920, height: 1080, group: "devices" },
@@ -113,6 +113,16 @@ export const STUDIO_RESPONSIVE_WIDTHS: ReadonlyArray<{
 
 export const STUDIO_DEFAULT_BOX_HTML =
   '<div style="width:240px;height:140px;border-radius:12px;background:var(--oct-surface, whitesmoke);border:1px solid var(--oct-border, silver);padding:16px;box-sizing:border-box"></div>';
+
+/** A box where the person drew it, standing over the frame's own layout. */
+export function studioDrawnBoxHtml(rect: {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}): string {
+  return `<div style="position:absolute;left:${String(rect.left)}px;top:${String(rect.top)}px;width:${String(rect.width)}px;height:${String(rect.height)}px;border-radius:12px;background:var(--oct-surface, whitesmoke);border:1px solid var(--oct-border, silver);padding:16px;box-sizing:border-box"></div>`;
+}
 
 export const STUDIO_DEFAULT_TEXT_HTML =
   '<p style="font-size:18px;font-weight:500;color:var(--oct-fg, currentColor);margin:0;line-height:1.4">New text</p>';

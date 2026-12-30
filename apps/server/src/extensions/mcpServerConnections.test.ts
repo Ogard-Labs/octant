@@ -4,7 +4,11 @@ import type {
   ExtensionSnapshot,
   McpServerSignInView,
 } from "@octant/contracts";
-import { listMcpServerConnections, transportOf } from "./mcpServerConnections";
+import {
+  listMcpServerConnections,
+  transportOf,
+  withoutServerSummaries,
+} from "./mcpServerConnections";
 import type { McpConnectionObservation } from "./agentPluginMcpSessionManager";
 
 const extensionId = "44000000-0000-4000-8000-000000000002";
@@ -69,13 +73,22 @@ async function list(input: {
   readonly slug?: string;
   readonly remoteUrl?: string;
   readonly addedInSettings?: boolean;
+  readonly failedStart?: ExtensionPackageState["failedStart"];
 }) {
   const signInStatus = vi.fn(
     async (_extensionId: string, componentId: string): Promise<McpServerSignInView> =>
       input.signIn?.[componentId] ?? { kind: "not-applicable" },
   );
   const listing = await listMcpServerConnections({
-    snapshot: () => snapshot(input.components, input.slug),
+    snapshot: () => {
+      const read = snapshot(input.components, input.slug);
+      return input.failedStart === undefined
+        ? read
+        : {
+            ...read,
+            packages: read.packages.map((entry) => ({ ...entry, failedStart: input.failedStart! })),
+          };
+    },
     observations: () => input.observations ?? [],
     signInStatus,
     addedInSettings: (sourceRef) =>
@@ -102,6 +115,23 @@ describe("the server connection listing", () => {
       }),
       expect.objectContaining({ serverName: "local", transport: "stdio", state: "ready" }),
     ]);
+  });
+
+  it("tells the host's own person what a server runs and the tools an open connection lists", async () => {
+    const { listing } = await list({
+      components: [server("remote"), server("local")],
+      observations: [
+        { extensionId, componentId: "local", state: "connected", tools: ["search", "read"] },
+      ],
+    });
+    expect(listing.servers).toMatchObject([
+      { summary: "https://mcp.example.com/mcp" },
+      { summary: "node server.js", tools: ["search", "read"] },
+    ]);
+    expect(listing.servers[0]).not.toHaveProperty("tools");
+    const told = withoutServerSummaries(listing).servers;
+    expect(told.map((entry) => "summary" in entry)).toEqual([false, false]);
+    expect(told[1]).toMatchObject({ serverName: "local", state: "connected" });
   });
 
   it("guides an older catalog Asana connection to the new setup without changing a hand-added server", async () => {
@@ -219,12 +249,47 @@ describe("the server connection listing", () => {
     });
     expect(listing.servers[0]).toMatchObject({
       state: "blocked",
-      reason: "The package is quarantined.",
+      reason: "Octant is holding it back after a problem. Remove it and add it again.",
     });
     expect(listing.servers[1]).toMatchObject({
       state: "ready",
       checkedAt: "2026-11-07T10:00:00.000Z",
     });
+  });
+
+  it("says a server that failed to start is not connecting, and keeps every other hold blocked", async () => {
+    const held = (reason: "broken" | "quarantined" | "untrusted") =>
+      server("local", { effectiveState: { kind: "blocked", reason } });
+    const only = async (reason: "broken" | "quarantined" | "untrusted", failed: boolean) =>
+      (
+        await list({
+          components: [held(reason)],
+          // What the closed connection said is for a log, not for a person.
+          ...(failed && reason === "broken"
+            ? {
+                observations: [
+                  {
+                    extensionId,
+                    componentId: "local",
+                    state: "failed" as const,
+                    reason: "MCP transport closed.",
+                    at: "2026-11-07T11:00:00.000Z",
+                  },
+                ],
+              }
+            : {}),
+          ...(failed ? { failedStart: "ended" as const } : {}),
+        })
+      ).listing.servers[0];
+    expect(await only("broken", true)).toMatchObject({
+      state: "failed",
+      reason: "It stopped by itself.",
+    });
+    expect(await only("broken", false)).toMatchObject({
+      state: "blocked",
+      reason: "It is broken. Remove it and add it again.",
+    });
+    expect(await only("untrusted", true)).toMatchObject({ state: "blocked" });
   });
 
   it("asks only for the stored sign-in status, once per server", async () => {
@@ -351,13 +416,13 @@ describe("the server connection listing", () => {
         remote: {
           kind: "refused",
           reason: "unavailable",
-          message: "Signing in needs the credential broker.",
+          message: "Signing in needs the Octant app open on this computer.",
         },
       },
     });
     expect(listing.servers[0]).toMatchObject({
       state: "blocked",
-      reason: "Signing in needs the credential broker.",
+      reason: "Signing in needs the Octant app open on this computer.",
     });
   });
 });

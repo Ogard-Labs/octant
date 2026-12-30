@@ -385,6 +385,10 @@ function installLanguageBridging(): void {
     monaco.typescript.javascriptDefaults,
   ]) {
     defaults.setModeConfiguration({ ...defaults.modeConfiguration, definitions: false });
+    // It cannot resolve an import or a type from another file either, so it
+    // marked correct code as wrong. Mistakes of syntax it can see; the rest
+    // is the language server's to report.
+    defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSuggestionDiagnostics: true });
   }
   monaco.languages.registerDefinitionProvider(BRIDGED_LANGUAGES, {
     provideDefinition: async (model, position, token) => {
@@ -698,6 +702,15 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
         lineHeight: next.lineHeight,
         fontLigatures: next.fontLigatures,
       });
+    },
+    setLineNumbers: (numbers) => {
+      // The models hold only the compared parts, so their own count starts at
+      // one in every file.
+      for (const [pane, lines] of [
+        [editor.getOriginalEditor(), numbers.original],
+        [editor.getModifiedEditor(), numbers.modified],
+      ] as const)
+        pane.updateOptions({ lineNumbers: (row) => String(lines[row - 1] ?? "") });
     },
     setValues: (values) => {
       const viewState = editor.saveViewState();

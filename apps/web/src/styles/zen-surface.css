@@ -152,6 +152,8 @@
   display: grid;
   height: auto;
   min-height: 0;
+  /* A button centres what it holds, which gave every row its own left edge. */
+  justify-content: start;
   justify-items: start;
   gap: 2px;
   padding: var(--oct-space-2) var(--oct-space-3);
@@ -169,18 +171,73 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Beside the space names: under them it lay over the first window's name. */
 .zen-surface__message {
   position: absolute;
-  top: 52px;
-  left: 16px;
-  max-width: min(420px, calc(100% - 32px));
+  top: 0;
+  left: calc(100% + var(--oct-space-3));
+  display: flex;
+  width: max-content;
+  max-width: max(200px, calc((var(--zen-surface-width, 100%) - 100%) / 2 - 112px));
+  align-items: center;
+  gap: var(--oct-space-2);
   z-index: 4;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+.zen-add__problem {
+  margin: 0;
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-xs);
+}
+
+.zen-reference {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--oct-space-3);
+}
+
+.zen-reference__url,
+.zen-reference__blocked {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.zen-reference__embed {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+}
+
+/* One thing to press, drawn as something to press. */
+.zen-reference__open {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  text-decoration: none;
+}
+
+.zen-reference__open:hover {
+  background: var(--oct-wash-hover);
+}
+
+.zen-threads__on-desk {
+  color: var(--oct-meta);
 }
 
 .zen-panel__timer-create {
@@ -499,6 +556,12 @@
     transform: none;
   }
 
+  .zen-surface__message {
+    top: calc(100% + var(--oct-space-1));
+    left: 0;
+    max-width: 100%;
+  }
+
   .zen-surface__sheet {
     right: 12px;
     left: 12px;
@@ -708,25 +771,13 @@
   box-shadow: none;
 }
 
+/* It wears the same title bar as every window on the desk. */
 .zen-research__header {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-soft);
-  cursor: grab;
   touch-action: none;
 }
 
 .zen-research__header:active {
   cursor: grabbing;
-}
-
-.zen-research__title {
-  flex: 1;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-muted);
 }
 
 .zen-research__rail {
@@ -1143,4 +1194,10 @@
 
 .zen-add .zen-add-targets {
   margin-top: 0;
+}
+
+/* The window's edge is drawn just inside it, where the page would paint over
+   it and leave it stopping under the title bar, so the page stands clear. */
+.zen-surface .zen-research:not(.zen-research--collapsed) {
+  padding: 1px;
 }

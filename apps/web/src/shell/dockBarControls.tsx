@@ -41,6 +41,12 @@ export interface DockBarMenu {
     readonly id: string;
     readonly label: string;
     readonly disabled?: boolean;
+    /** Every row of a menu of actions carries one, or none does. */
+    readonly icon?: ReactNode;
+    /** The danger ink, for an action that ends or discards something. */
+    readonly destructive?: boolean;
+    /** A line above this row, where the menu turns to another kind of action. */
+    readonly startsGroup?: boolean;
     /**
      * A row that holds a setting rather than starting an action. `radio` rows
      * that follow one another are one choice; `check` is a switch. Both read
@@ -379,7 +385,13 @@ export function useDockBarControls(
             item.pressed,
           ];
         case "menu":
-          return [item.id, item.label, item.items, item.active];
+          // A row's drawing is a rendered element, which cannot be written out.
+          return [
+            item.id,
+            item.label,
+            item.items.map(({ icon: _icon, ...row }) => row),
+            item.active,
+          ];
         case "choice":
           return [item.id, item.label, item.value, item.options, item.compact === true];
         case "text":

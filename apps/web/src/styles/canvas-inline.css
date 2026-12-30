@@ -63,13 +63,6 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   padding: 2px 8px 0;
-  opacity: 0.72;
-  transition: opacity var(--oct-motion-fast) ease;
-}
-
-.thread-canvas--visual:hover .thread-canvas__visual-footer,
-.thread-canvas__visual-footer:focus-within {
-  opacity: 1;
 }
 
 .thread-canvas__visual-title {
@@ -481,28 +474,10 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
   gap: var(--oct-space-1);
 }
 
-.canvas-ref__restore-bar,
 .canvas-ref__restore-note {
   margin: 0;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
-}
-
-.canvas-ref__restore-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-}
-
-.canvas-ref__restore-actions {
-  display: inline-flex;
-  gap: var(--oct-space-1);
 }
 
 /* Forced colours: the measured chart keeps its rules, labels and points in

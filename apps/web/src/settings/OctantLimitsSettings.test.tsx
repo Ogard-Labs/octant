@@ -207,7 +207,7 @@ describe("Octant's own limits in Settings", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingFrameRate: 60 });
   });
 
-  it("lifts the Browser recording size limit to 200 MiB", async () => {
+  it("lifts the Browser recording size limit to 200 MB", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     render(
@@ -218,11 +218,11 @@ describe("Octant's own limits in Settings", () => {
       />,
     );
     const limit = screen.getByRole("group", { name: "Browser recording, size limit" });
-    expect(within(limit).getByRole("button", { name: "50 MiB" })).toHaveAttribute(
+    expect(within(limit).getByRole("button", { name: "50 MB" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await user.click(within(limit).getByRole("button", { name: "200 MiB" }));
+    await user.click(within(limit).getByRole("button", { name: "200 MB" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingSizeLimitMegabytes: 200 });
   });
 

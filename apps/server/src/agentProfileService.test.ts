@@ -1,5 +1,6 @@
 import { decodeAgentProfileId, type AgentProfile, type AgentProfileScope } from "@octant/contracts";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
+import { HOST_AUTOMATION_PROFILE } from "@octant/domain/automation-profile";
 import { describe, expect, it, vi } from "vitest";
 import { ConcurrencyConflict } from "./persistence/journalErrors";
 import type { PersistenceService } from "./persistence/persistenceService";
@@ -14,11 +15,36 @@ const userScope: AgentProfileScope = {
 };
 
 describe("AgentProfileService", () => {
-  it("lists profiles from persistence", async () => {
+  it("lists the saved profiles and then the host's own for automations", async () => {
     const fixture = fixtureService({ profiles: [sampleProfile()] });
     const result = await fixture.service.list();
-    expect(result).toHaveLength(1);
-    expect(result[0]?.displayName).toBe("Code Reviewer");
+    expect(result.map((profile) => profile.displayName)).toEqual(["Code Reviewer", "Automations"]);
+  });
+
+  it("offers a new install one profile, which asks first and which nobody can change", async () => {
+    const fixture = fixtureService();
+    expect(await fixture.service.list()).toEqual([HOST_AUTOMATION_PROFILE]);
+    expect(await fixture.service.read(HOST_AUTOMATION_PROFILE.id)).toMatchObject({
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      modelConstraints: [],
+      version: 1,
+    });
+    await expect(
+      fixture.service.execute({
+        kind: "create-agent-profile",
+        profileId: HOST_AUTOMATION_PROFILE.id,
+        displayName: "Wider",
+        approvedSkillIds: [],
+        toolConstraints: [],
+        modelConstraints: [],
+        defaultExecutionPolicy: "full-access",
+        defaultPermissionPersistence: "current-session",
+        compatibleModes: ["code"],
+        scope: userScope,
+      }),
+    ).rejects.toThrow("Profile ID is already in use.");
+    expect(fixture.append).not.toHaveBeenCalled();
   });
 
   it("reads a single profile by id", async () => {

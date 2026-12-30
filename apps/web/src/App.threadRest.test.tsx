@@ -404,7 +404,12 @@ describe("thread rest from the sidebar", () => {
   });
 
   it("offers commands for the open Project worker when its sidebar row is hidden", async () => {
-    const codeApi = await projectConversationCodes();
+    const baseCodeApi = await projectConversationCodes();
+    const codeApi: CheckoutThreadClient = {
+      ...baseCodeApi,
+      bootstrap: async () => ({ ...(await baseCodeApi.bootstrap()), runtime: [] }),
+      navigation: async () => ({ ...(await baseCodeApi.navigation()), runtime: [] }),
+    };
     const user = userEvent.setup();
     render(shell(codeApi, providersWithToolModel()));
 

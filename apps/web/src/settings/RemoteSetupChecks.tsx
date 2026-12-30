@@ -144,8 +144,8 @@ export function RemoteSetupChecks(props: {
         setPhase(ready ? "connected" : "stopped");
         setHostMessage(
           ready
-            ? "This computer reports its private listener ready now. Pair a device through the existing controls to verify access from that device; this is not a remote reachability test."
-            : "This computer's listener is stopped or unavailable. Check its network and awake state, then use the listener controls below. Rechecking does not enable or restart it.",
+            ? "Remote access is on. Pair a device to check that it reaches this computer; this check does not test that."
+            : "Remote access on this computer is off or cannot be read. Check that the computer is awake and on its network, then turn remote access on below. Checking again does not turn it on.",
         );
       } else if (selected !== undefined && props.client?.check !== undefined) {
         const answer = await Promise.race([
@@ -195,7 +195,7 @@ export function RemoteSetupChecks(props: {
     ? props.readHostStatus === undefined
       ? [
           "These checks need the Octant desktop app on that computer.",
-          "Open Computers & devices in its Settings and check the listener there.",
+          "Open Computers & devices in its Settings and check Remote access there.",
         ]
       : undefined
     : props.client?.check === undefined

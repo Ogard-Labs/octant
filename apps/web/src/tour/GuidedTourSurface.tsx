@@ -53,7 +53,8 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * first two cards covered, and the composer, whose top row the Projects card
  * covered at 900 wide. A notice stands over the card, so the card keeps clear
  * of one: a failure that arrived during the tour covered the card's Close
- * button.
+ * button. The side panel's tools are what the last card speaks of, so it
+ * stands beside an open panel and not over their list.
  */
 const NOTICE = ".toast-stack .toast";
 const TEXT_TO_LEAVE_READABLE = [
@@ -62,6 +63,7 @@ const TEXT_TO_LEAVE_READABLE = [
   ".project-nav__empty",
   ".welcome__question",
   ".composer",
+  ".right-utility-dock__content:has(> .side-panel-empty)",
   NOTICE,
 ];
 

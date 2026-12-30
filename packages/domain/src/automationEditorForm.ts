@@ -1,5 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
+  AutomationAuthorityProfileReceipt,
+  AutomationExecutionProfileReceipt,
   AutomationMode,
   AutomationThreadDefinition,
   AutomationThreadDefinitionDraft,
@@ -11,9 +13,11 @@ import {
   type AutomationAuthorityProfileOption,
   type AutomationEditorCatalog,
   type AutomationExecutionProfileOption,
+  type AutomationModelOption,
   type AutomationProjectOption,
   type AutomationRunLevelChoice,
 } from "./automationCenterModel";
+import { isHostAutomationProfile } from "./automationProfile";
 
 /**
  * What an automation editor offers for the choices made so far. The computer's
@@ -109,6 +113,149 @@ export function automationAuthorityProfileChoices(
     options.some((option) => String(option.receipt.profileId) === String(current.receipt.profileId))
     ? options
     : [current, ...options];
+}
+
+type AutomationModelRef = Pick<AutomationModelOption, "providerInstanceId" | "modelId">;
+
+/** One model of one provider, as a form's menu tells its rows apart. */
+export function automationModelKey(model: AutomationModelRef): string {
+  return `${model.providerInstanceId}\n${model.modelId}`;
+}
+
+interface AutomationRunPlace {
+  readonly hostId: string;
+  readonly mode: AutomationMode;
+  readonly projectId: string;
+}
+
+function placeOf(definition: AutomationThreadDefinition): AutomationRunPlace {
+  return {
+    hostId: String(definition.hostId),
+    mode: definition.mode,
+    projectId: String(definition.projectId),
+  };
+}
+
+function samePlace(left: AutomationRunPlace, right: AutomationRunPlace): boolean {
+  return (
+    left.hostId === right.hostId && left.mode === right.mode && left.projectId === right.projectId
+  );
+}
+
+/**
+ * The profiles a run on this model is saved under. A person chooses a model
+ * and an access level; the profile is picked here and the host checks it. An
+ * edited automation keeps its own while that still fits, and a new one takes
+ * the host's own, which asks first and widens nothing.
+ */
+export function automationProfilesForModel(
+  catalog: Pick<AutomationEditorCatalog, "executionProfiles" | "authorityProfiles">,
+  initial: AutomationThreadDefinition | undefined,
+  chosen: AutomationRunPlace & { readonly model: AutomationModelRef },
+):
+  | {
+      readonly executionProfile: AutomationExecutionProfileReceipt;
+      readonly authorityProfile: AutomationAuthorityProfileReceipt;
+    }
+  | undefined {
+  const { hostId, mode, projectId, model } = chosen;
+  const authorities = catalog.authorityProfiles.filter((option) =>
+    automationAuthorityProfileEligible(option, mode),
+  );
+  const authorityOf = (profileId: string) =>
+    authorities.find((option) => String(option.receipt.profileId) === profileId)?.receipt;
+  const fitting = catalog.executionProfiles.filter(
+    (option) =>
+      automationExecutionProfileEligible(option, hostId, mode, projectId) &&
+      (option.modelConstraints === undefined || option.modelConstraints.includes(model.modelId)) &&
+      authorityOf(String(option.receipt.profileId)) !== undefined,
+  );
+  const own = fitting.find(
+    (option) => String(option.receipt.profileId) === String(initial?.executionProfile.profileId),
+  );
+  const picked =
+    own ??
+    fitting.find((option) => isHostAutomationProfile(String(option.receipt.profileId))) ??
+    fitting[0];
+  if (picked !== undefined) {
+    const authority =
+      (own === undefined || initial === undefined
+        ? undefined
+        : authorityOf(String(initial.authorityProfile.profileId))) ??
+      authorityOf(String(picked.receipt.profileId));
+    if (authority !== undefined) {
+      return {
+        executionProfile: {
+          ...picked.receipt,
+          providerInstanceId:
+            model.providerInstanceId as AutomationExecutionProfileReceipt["providerInstanceId"],
+          modelId: model.modelId as AutomationExecutionProfileReceipt["modelId"],
+        },
+        authorityProfile: authority,
+      };
+    }
+  }
+  // The computer lists no profile now. An automation that keeps its model
+  // keeps what it was saved under, and the host decides whether it still runs.
+  return initial !== undefined &&
+    samePlace(placeOf(initial), chosen) &&
+    automationModelKey(modelOf(initial)) === automationModelKey(model)
+    ? { executionProfile: initial.executionProfile, authorityProfile: initial.authorityProfile }
+    : undefined;
+}
+
+function modelOf(definition: AutomationThreadDefinition): AutomationModelRef {
+  return {
+    providerInstanceId: String(definition.executionProfile.providerInstanceId),
+    modelId: String(definition.executionProfile.modelId),
+  };
+}
+
+/**
+ * The models a run may take, and the one shown for what the person picked. An
+ * edited automation keeps showing the model it has when the computer cannot
+ * offer it now. A new one starts on the model a new thread starts on.
+ */
+export function automationModelChoices(
+  catalog: Pick<
+    AutomationEditorCatalog,
+    "models" | "defaultModels" | "executionProfiles" | "authorityProfiles"
+  >,
+  initial: AutomationThreadDefinition | undefined,
+  chosen: AutomationRunPlace & {
+    readonly onServer: boolean;
+    readonly picked: AutomationModelRef | undefined;
+  },
+): {
+  readonly options: ReadonlyArray<AutomationModelRef & { readonly label: string }>;
+  readonly shown: AutomationModelRef | undefined;
+} {
+  const listed = (catalog.models ?? []).filter(
+    (model) =>
+      model.mode === chosen.mode &&
+      model.onServer === chosen.onServer &&
+      (chosen.projectId === "" ||
+        automationProfilesForModel(catalog, initial, { ...chosen, model }) !== undefined),
+  );
+  const lists = (model: AutomationModelRef | undefined) =>
+    model !== undefined &&
+    listed.some((option) => automationModelKey(option) === automationModelKey(model));
+  const own =
+    initial !== undefined && samePlace(placeOf(initial), chosen) ? modelOf(initial) : undefined;
+  const options =
+    own === undefined || lists(own)
+      ? listed
+      : [{ ...own, label: `${own.modelId} · not available now` }, ...listed];
+  const usual = catalog.defaultModels?.[chosen.mode];
+  const candidates = [chosen.picked, own, usual, options[0]];
+  return {
+    options,
+    shown: candidates.find(
+      (model) =>
+        model !== undefined &&
+        options.some((option) => automationModelKey(option) === automationModelKey(model)),
+    ),
+  };
 }
 
 /**

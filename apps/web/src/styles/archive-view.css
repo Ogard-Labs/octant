@@ -8,6 +8,15 @@
   border-top: 1px solid var(--oct-hairline-strong);
 }
 
+.page-section .archive-view__list {
+  border-top: 0;
+}
+
+/* A Project's row names it and brings it back; it opens nothing while archived. */
+.archive-view__project {
+  justify-content: space-between;
+}
+
 /* Whole words here ("3 days ago"): an archive is read by when, not by order. */
 .archive-view__age {
   min-width: 96px;

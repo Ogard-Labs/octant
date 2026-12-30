@@ -373,6 +373,53 @@ describe("TranscriptWindow", () => {
     }
   });
 
+  it("holds a pressed fold in place under a following transcript, and follows again at the end", () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(
+        <TranscriptWindow
+          align="end"
+          itemKey={(item) => item.id}
+          items={rows(20)}
+          listLabel="Transcript"
+          renderItem={(item) => (
+            <details>
+              <summary>{item.label}</summary>
+            </details>
+          )}
+          restoreKey="fold"
+        />,
+      );
+      const scroll = scroller();
+      let height = 2_000;
+      Object.defineProperty(scroll, "scrollHeight", { configurable: true, get: () => height });
+      Object.defineProperty(scroll, "clientHeight", { configurable: true, get: () => 600 });
+      scroll.scrollTop = 1_400;
+      fireEvent.scroll(scroll);
+      const summary = [...view.container.querySelectorAll("summary")].at(-1)!;
+      fireEvent.click(summary);
+      height = 2_363;
+      act(() => vi.advanceTimersByTime(400));
+      expect(scroll.scrollTop).toBe(1_400);
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+      // Shut again, the end is back in view and the list follows it.
+      height = 2_000;
+      fireEvent.scroll(scroll);
+      expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers no Jump to latest where nothing can be scrolled", () => {
+    renderWindow(rows(2), { align: "end" });
+    const scroll = scroller();
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 600 });
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 600 });
+    fireEvent.wheel(scroll, { deltaY: -120 });
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull();
+  });
+
   it("offers Jump to latest once a following transcript is scrolled away from its end", async () => {
     renderWindow(rows(1000), { align: "end" });
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();

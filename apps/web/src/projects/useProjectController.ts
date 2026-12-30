@@ -1199,7 +1199,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     if ((project.color ?? null) === color) return true;
     return execute(
       { kind: "change-project-color", projectId, expectedVersion: project.version, color },
-      color === null ? "Project colour cleared." : "Project colour updated.",
+      color === null ? "Project color cleared." : "Project color updated.",
     );
   }
 

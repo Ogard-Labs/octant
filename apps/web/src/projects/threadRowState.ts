@@ -42,6 +42,22 @@ export function threadStatusCount(status: "attention" | "working", count: number
   return `${String(count)} ${count === 1 ? "needs" : "need"} you`;
 }
 
+/** What a Project's thread list holds: "10 threads · 3 need you · 6 finished". */
+export function threadListCount(count: {
+  readonly threads: number;
+  readonly needsYou: number;
+  readonly waiting: number;
+  readonly finished: number;
+}): string | undefined {
+  if (count.threads === 0) return undefined;
+  return [
+    `${String(count.threads)} ${count.threads === 1 ? "thread" : "threads"}`,
+    ...(count.needsYou > 0 ? [threadStatusCount("attention", count.needsYou)] : []),
+    ...(count.waiting > 0 ? [`${String(count.waiting)} waiting`] : []),
+    ...(count.finished > 0 ? [`${String(count.finished)} finished`] : []),
+  ].join(" · ");
+}
+
 export interface ThreadRowStateReading {
   readonly state?: SidebarThreadRowState;
   /** Every state the thread is in, for the row's one accessible name. */

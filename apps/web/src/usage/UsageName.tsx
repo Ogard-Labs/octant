@@ -5,6 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 
 const UsageNames = createContext<ReadonlyMap<string, string>>(new Map());
+const FilterableUsageNames = createContext<ReadonlyMap<string, string> | undefined>(undefined);
 
 /** Keep the query bound to the actual model when its label contains a price. */
 export function useUsageModelFilter(modelId: string = "") {
@@ -13,11 +14,25 @@ export function useUsageModelFilter(modelId: string = "") {
   return { value, readOnly: value !== modelId };
 }
 
+/** The names a filter may offer, keyed as UsageName reads them. */
+export function useFilterableUsageNames(): ReadonlyMap<string, string> {
+  const names = useContext(UsageNames);
+  return useContext(FilterableUsageNames) ?? names;
+}
+
 export function UsageNamesProvider(props: {
   readonly names: ReadonlyMap<string, string>;
+  /** The names whose usage this window may read; absent where it may read them all. */
+  readonly filterable?: ReadonlyMap<string, string>;
   readonly children: ReactNode;
 }) {
-  return <UsageNames.Provider value={props.names}>{props.children}</UsageNames.Provider>;
+  return (
+    <UsageNames.Provider value={props.names}>
+      <FilterableUsageNames.Provider value={props.filterable}>
+        {props.children}
+      </FilterableUsageNames.Provider>
+    </UsageNames.Provider>
+  );
 }
 
 const KIND_LABELS: Readonly<Record<string, string>> = {

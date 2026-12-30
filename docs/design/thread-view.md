@@ -15,8 +15,11 @@ head of a turn only when it changed, in the "Model switch" or "Context handoff"
 line that already stands there. A turn held on the person says what the card above the composer
 asks, **Input** or **Permission**, with that mark in the held tone, as its
 sidebar row and the title's chip do; Code's waiting line says the same. A turn
-the host parked itself waits on nothing the person can answer and says
-**Waiting**, or **Limited** when a usage limit holds it. While a turn runs and has a start time, the header holds no status;
+held by a usage limit says **Limited**. A turn whose agent went away, or whose
+provider would not go on with it, is over and says **Failed**, never Waiting:
+the line below says what happened, that files may be half changed where they
+may be, and how to go on ([When an agent goes
+away](thread-lifecycle.md#when-an-agent-goes-away)). While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away
@@ -39,6 +42,13 @@ carries the one spinner and the turn's elapsed time. The step still has a
 polite announcement. At Answers only, the live line carries it while the
 command is hidden. Once the command finishes, its recorded result and call
 duration stay in the disclosure and an ongoing turn returns to its live line.
+
+The thread's last turn, when it failed or was cut off, ends with **Edit and
+resend**: the message goes back to the composer, before anything already written
+there, and nothing is sent until the person sends it, since the turn may have done
+part of the work. Chat offers **Retry** instead, and a usage limit its own notice.
+The line over the transcript that says what a Code turn waits on stays away when
+it would only repeat the header's word.
 
 A finished turn's duration ("Worked for 1m 5s") is drawn once, in the reply's
 foot line, never in the header or the fold's summary. A line narrower than
@@ -563,9 +573,9 @@ binding):
   running tool, cannot say; the Tasks dock panel always shows the whole list. A turn whose subagents left no tool row is
   drawn the same way. A running turn shows
   no rows at all: its "Working · 12s · step" line already names the current
-  step. Every mode draws a turn's reply as one body beside its activity rows,
-  and a provider's interim narration is part of that body, so the whole body
-  is the reply. An inline thinking or tool part inside a body (an older
+  step. A provider's interim narration is part of the reply, so the whole of
+  what it wrote stays. Hidden steps open in their
+  [places in the reply](#turn-activity-rows), from the one line above it. An inline thinking or tool part inside a body (an older
   message format) stays as at Low: it has no line of its own to open it, so
   hiding it would lose it.
 - **Failures only**: "Tool calls show while they run; only failed and
@@ -606,8 +616,8 @@ the existing policy.
   fold behind one line." Thinking starts shut. During a turn, consecutive
   completed reads, searches and folder listings can share a disclosure. A
   running action, a failure or a row carrying a receipt, app or outside-content
-  tag ends that run. When the turn settles, each run of successful steps folds
-  in place. Opening a summary
+  tag ends that run. Each run of successful steps folds in place once the
+  reply goes on under it, and the last one when the turn settles. Opening a summary
   reveals the individual steps for inspection and copying in one level.
   Failed calls and waiting tasks start expanded and can be closed by hand.
   Unfinished steps, reviewer decisions and outside-content marks keep their
@@ -626,11 +636,28 @@ the existing policy.
 
 ### Turn activity rows
 
+**The calls stand where they happened** (maintainer decision, 2026-12-29).
+What was written before a call stands above it and what was written after it
+below: text, the calls that followed it, the next text, in the order they came.
+Calls with no text between them are one group. This is the same in Chat, Work
+and Code, while the turn runs and after a reload, and at every width. A group
+the reply has gone on from is already folded as it will be when the turn ends,
+so the end of a turn moves nothing; one the person opened stays open. A break
+falls only between whole lines and never inside a fenced block. Thinking, the
+"N steps hidden" line and the note that steps were cut stand once for the
+turn, above it all. A page a call published stands under its own group,
+a subagent's row under the group that started it, and an artifact the turn made
+under the group that made it, or above the last text when no call names it.
+Copy, search, Fork and Listen still take the reply as one. A step kept before
+its place was recorded stands above the reply, as all steps did. The phone app
+still gathers a turn's calls above its reply.
+
 A run of a turn's work is one card (maintainer decision, 2026-12-26), so a stretch of
 tool calls reads as one thing between two paragraphs. Every row in it leads with a
 16px icon for its kind in the meta ink, in one column so the names line up: Thinking a
 brain, a tool call the mark of what it did (command, file read, edit, search,
-web, connector or subagent) and a generic wrench for a kind the transcript cannot
+web, connector or subagent, and the layers an artifact wears everywhere for a call
+that made or changed one) and a generic wrench for a kind the transcript cannot
 read. That one mark is the spinner while the call runs, and a cross in the danger ink
 or a hollow circle when it failed or never finished, so a call that finishes
 swaps its mark and moves nothing and a finished one needs no check. The chevron
@@ -688,6 +715,15 @@ first line, redacted and with folders left out. What a command printed and what
 a connector answered are the call's output, never part of the row, so those say
 "Tool failed." OpenCode and Pi report a failure without words that can be told
 apart from output, and say the same.
+
+What the person answered to an agent's question stays in the turn once the card
+is gone: one line for each question where the agent asked it, under the calls that
+stand there, a question mark in the
+meta ink, the question, and the answer in the reading ink. It is no tool call,
+so it is outside the folded group and its count, and shows at every Reply detail
+level. The host keeps it as a step named "Your answer", which is how the phone
+draws it, with secret formats taken out; a question that asks for a secret
+leaves no line. Code and Work keep it for the questions a provider asks.
 
 A Code turn's folder snapshot shows only when it tells the person something:
 a snapshot that is missing after a turn that edited files, not ready, cut short,
@@ -844,8 +880,15 @@ above it, the last line read as touching the button);
 when a card or a held queue stands between the transcript and the composer,
 the button keeps to the transcript's foot above it. Floating inside the
 transcript, it sat on the text, and over a held queue it rose to mid-pane. It
+is not drawn while a list over the composer or Thread info covers its place. It
 returns to the end, resumes following, and goes away once the reader is back at
-the end.
+the end, or once the rows shrink until the end is in view. A thread that fits its
+frame, or that opens at its end, never shows it.
+
+A press that opens or closes something in the transcript (a fold of tool calls, a
+call, Thinking) leaves the pressed line where it is, also in a transcript that
+was following its end. The rows open below it, and the transcript follows again
+once the end is back in view.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
@@ -1388,7 +1431,8 @@ Raw identifiers and workspace paths belong in details.
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its state mark in the lead
 column every tool row has, the task's first line, its latest line (an observed child's own progress; for a
-managed run the step it is on while it works, "Bash · bun run test", then its
+managed run the step it is on while it works, "Bash · bun run test", what it waits
+for while it waits, then its
 result, or the host's recorded reason when it failed or was interrupted; its
 state where the host has none of these), the model and effort as
 the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
@@ -1402,7 +1446,8 @@ belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
 to the next turn's. The transcript rows and Environment's Running part read one
 shared summary for the pane (maintainer request, 2026-11-17). In both places
-an active task can wrap to two lines. Elapsed time stays at the trailing
+an active task can wrap to two lines, and in the transcript an active row's latest
+line stands under the task, where a long task cannot cut it. Elapsed time stays at the trailing
 edge and switches to days and whole hours at 24 hours.
 
 A managed run's step is the newest one still under way, else the one it took
@@ -1464,11 +1509,15 @@ row, managed or not, names its provider.
 A result steered into the parent's running turn shows as the same child-result
 line or card after that turn's reply, headed "Delivered into the running turn".
 
-Managed result previews identify their execution generation and recorded model.
-The result detail leads with the reported summary, files, checks and blockers;
-exact run, parent, provider and workspace attribution is available in a separate
-disclosure. Earlier generations keep their own attribution and evidence. Missing
-or truncated results stay explicit. Provider-reported files remain unverified;
+A result shows only what the run left: its summary where the reply above does not
+already say it, what stopped it, its files and its checks, each under a heading
+only when there is something under it. Exact run, parent, provider and workspace
+attribution and every reference sit in one Technical details disclosure. With
+more than one attempt, each is a line naming its number, its state and the model
+it ran on, and keeps its own attribution and evidence. A list or text that was
+cut short says so, and so do attempts no longer kept; what a run never recorded is
+left out. Provider-reported files are said to be the agent's word, not checked by
+Octant;
 recorded tool output is inspectable without claiming that tool completion means
 a check passed. A recorded Code generation offers Review changes and links its
 captured paths into the existing Review surface. The saved comparison identifies
@@ -1561,10 +1610,8 @@ the prompt directly in the current thread), and **Skip** (skipping that
 suggestion in the journal so it leaves every window and survives restart; an
 action that fails offline or without permission restores the card and says so,
 while a set a newer reply already replaced stays hidden without an error). The
-same open suggestions also stand among what runs
-in the thread's Environment panel, without a second border, so an
-offer the conversation has scrolled past stays in reach; it shows only while a
-suggestion is open. A thread started from a suggested task nests one step in
+cards above the composer are the one place that shows them: a second copy in the
+thread's Environment panel would offer each one twice on the same screen. A thread started from a suggested task nests one step in
 under the thread that suggested it in the sidebar, joined by a thin hairline
 elbow, even when it runs on its own worktree; the host remembers that link
 past later replies and restarts, and answers it to a window only for threads
@@ -1714,6 +1761,8 @@ before one that only holds it.
 **+** opens one menu in a fixed order, under quiet captions: **Add to message**
 (files, pictures, mentions, whatever the mode can attach), **Thread** (what
 changes the thread) and **Draft** (Save draft, Saved drafts, Copy prompt link).
+Each prompt link says what it carries in a line under its name, and a draft row
+that waits for words says "Write a message first." there.
 A caption with no row under it is not drawn.
 
 A Work thread's place is its working folder, with the full path in its tooltip.
@@ -1787,7 +1836,8 @@ undo takes either back. Bold (`**`), italic (`*`), strike-through (`~~`) and
 inline code (one backtick pair) are drawn styled with their markers hidden;
 a run's markers show, muted, while the caret or the selection touches it.
 `_` and `__` stay text, links stay plain, a backslash escapes the next
-character, and an unclosed marker is text. Headings (`#` to `######`), quotes
+character, and an unclosed marker is text. Headings (`#` to `######` and a space, so a lone `#`
+stays text while the thread list it opens is up), quotes
 (`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
 lists as lists. An 8px gap separates blocks such as a list, a quotation
 and a fenced sample. Consecutive list items and consecutive quoted lines
@@ -2287,8 +2337,9 @@ levels the model declares from least to most. The label sits above a full-width
 control. All levels stay on one line in one keyboard group, including seven
 choices at the default size. When the actual labels and font need more width
 than the strip has, a single menu row shows the current level and opens the
-same choices. **Default** leaves the level to the provider. The picker and the
-composer trigger both show that word. A chosen value shows at once without snapping back while it saves. When a model offers a
+same choices. **Default** leaves the level to the provider. The picker shows
+that word; the composer's button, which has no label before it, says **Default
+reasoning**, and **Default** alone in a thread whose composer is 600px or narrower. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
@@ -2459,7 +2510,7 @@ space, a breakdown folded behind a chevron each time the popover opens, the
 account's plan limits under the account's name, each a name, when it resets, what is
 left and a thin bar, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). The footer's rows (that action,
-**Compact session** and **Turn details**) are one group under one rule: 28px
+**Compact session…**, which asks before it does anything, and **Turn details**) are one group under one rule: 28px
 ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
@@ -2505,9 +2556,10 @@ entries. Categories are listed in one fixed order (the contract's category order
 for a planned thread, a fixed part order for a provider-run window) and the
 tones are chosen against that order, so neighbours differ clearly. A category
 that is the same thing in both kinds of window (conversation and messages, MCP
-and MCP tools, Octant tools and system tools, provider framing and system
-prompt, a profile's instructions and Octant instructions, workspace context and
-attachments, what nothing accounts for) shares one tone. Neighbour contrast is
+and MCP tools, Octant tools and system tools, a profile's instructions and Octant instructions, workspace context and
+attachments, what nothing accounts for) shares one tone. The system prompt is
+teal and not the yellow of provider framing, since MCP tools in the same bar
+are orange. Neighbour contrast is
 measured, not judged by eye: every tone holds at least 5.2:1 against the popover
 in light and dark, and every neighbouring pair stays clearly apart in OKLab.
 Adjacent lightness ratios stay under 2:1, because seven hues that each clear 5:1
@@ -2963,13 +3015,15 @@ pill counts the tasks and subagents.
 
 When a Work or Code thread's agent asks to plan first, the pending request
 is a Permission card in the stack above the composer, named **Plan first**:
-the agent's sentence, then "This turn ends; the next one runs in Plan,
-read-only.", with **Keep working** first and **Switch to Plan** last. When it
-asks to leave Plan, the card is named **Approve the plan**: the plan in the
-card's quiet monospace well under the sentence, keyboard-focusable and
-scrolling inside the card past 18rem so the answers stay in reach, then "This
-turn ends; the next one runs at" the level it returns to, with **Keep
-planning** first and **Approve plan ·** that level last. The rules are in
+the agent's sentence, then "If you switch, the agent stops here. From your next
+message it plans and changes nothing.", with **Keep working** first and **Switch to Plan** last. When it
+asks to leave Plan, the card is named **Approve the plan** and asks "Start on
+this plan?": the plan in the card's quiet monospace well under the sentence,
+keyboard-focusable and scrolling inside the card past 18rem so the answers stay
+in reach, then "If you approve, the agent stops here. It can start on the plan
+from your next message, at" the level it returns to, with **Keep planning**
+first and **Approve plan ·** that level last. The Inbox and other lists show
+the same question, never the runtime's tool name. The rules are in
 [Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 
 The phone shows the agent's sentence without the internal level-change
@@ -3419,6 +3473,10 @@ its journaled `tool-activity` events. Chat and Work record exactly the same
 step per tool call and nothing more: the provider's tool call id, the tool
 name, a state (`started`, `running`, `completed`, `failed`), and an optional
 progress or result message of at most 2048 bytes, redacted before it is kept.
+The step also carries its place, `replyBytes`: how many UTF-8 bytes of the
+reply were written when the call began, kept as the call goes on and absent when
+nothing was written. Code reads the same number off its journal's own order, so
+its older turns have it too.
 The step carries no tool input and no tool output, except the `published` page
 a call put outside this host (its `https` address and title, and the host's
 own snapshot of the file it sent; today only a Claude artifact), which Code's

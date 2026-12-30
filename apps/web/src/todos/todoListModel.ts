@@ -79,6 +79,31 @@ function projectFor(
   return starting.length === 1 ? starting[0]?.link : undefined;
 }
 
+/**
+ * The Project named at `words[at]`, and how many words its name takes. A name
+ * written with its spaces ("@Board papers") is taken whole, the longest first,
+ * so none of it is left in the title.
+ */
+function projectAt(
+  words: ReadonlyArray<string>,
+  at: number,
+  projects: ReadonlyArray<TodoProjectChoice>,
+): { readonly link: TodoProjectLink; readonly words: number } | undefined {
+  const first = /^@(.+)$/.exec(words[at] ?? "")?.[1];
+  if (first === undefined) return undefined;
+  const longest = Math.max(
+    1,
+    ...projects.map((choice) => choice.link.name.trim().split(/\s+/).length),
+  );
+  for (let count = Math.min(longest, words.length - at); count > 1; count -= 1) {
+    const written = compact([first, ...words.slice(at + 1, at + count)].join(""));
+    const named = projects.filter((choice) => compact(choice.link.name) === written);
+    if (named.length === 1 && named[0] !== undefined) return { link: named[0].link, words: count };
+  }
+  const link = projectFor(first, projects);
+  return link === undefined ? undefined : { link, words: 1 };
+}
+
 export function parseQuickAdd(
   text: string,
   projects: ReadonlyArray<TodoProjectChoice>,
@@ -86,17 +111,19 @@ export function parseQuickAdd(
   const tags: string[] = [];
   const links: TodoProjectLink[] = [];
   const kept: string[] = [];
-  for (const word of text.split(/\s+/)) {
-    if (word === "") continue;
+  const words = text.split(/\s+/).filter((word) => word !== "");
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at] ?? "";
     const tag = /^#(.+)$/.exec(word)?.[1];
     if (tag !== undefined && tag.length <= TODO_TAG_MAX_CHARACTERS && tags.length < TODO_MAX_TAGS) {
       if (!tags.includes(tag)) tags.push(tag);
       continue;
     }
-    const name = /^@(.+)$/.exec(word)?.[1];
-    const link = name === undefined ? undefined : projectFor(name, projects);
-    if (link !== undefined && links.length < TODO_MAX_PROJECTS) {
+    const named = projectAt(words, at, projects);
+    if (named !== undefined && links.length < TODO_MAX_PROJECTS) {
+      const { link } = named;
       if (!links.some((existing) => projectKey(existing) === projectKey(link))) links.push(link);
+      at += named.words - 1;
       continue;
     }
     kept.push(word);
@@ -104,20 +131,28 @@ export function parseQuickAdd(
   return { title: kept.join(" "), tags, projects: links };
 }
 
-/** Removes one `#tag` or `@project` word from quick add's text, as its chip's remove button does. */
+/** Removes one `#tag` or `@project` from quick add's text, as its chip's remove button does. */
 export function withoutQuickAddWord(
   text: string,
   remove: { readonly tag: string } | { readonly project: TodoProjectLink },
   projects: ReadonlyArray<TodoProjectChoice>,
 ): string {
-  return text
-    .split(/(\s+)/)
-    .filter((part) => {
-      if ("tag" in remove) return part !== `#${remove.tag}`;
-      const name = /^@(.+)$/.exec(part)?.[1];
-      const link = name === undefined ? undefined : projectFor(name, projects);
-      return link === undefined || projectKey(link) !== projectKey(remove.project);
-    })
+  // Words stand at even places and the spaces between them at odd ones.
+  const parts = text.split(/(\s+)/);
+  const words = parts.filter((_, place) => place % 2 === 0);
+  const removed = new Set<number>();
+  words.forEach((word, at) => {
+    if (removed.has(at)) return;
+    if ("tag" in remove) {
+      if (word === `#${remove.tag}`) removed.add(at);
+      return;
+    }
+    const named = projectAt(words, at, projects);
+    if (named === undefined || projectKey(named.link) !== projectKey(remove.project)) return;
+    for (let taken = 0; taken < named.words; taken += 1) removed.add(at + taken);
+  });
+  return parts
+    .filter((_, place) => place % 2 === 1 || !removed.has(place / 2))
     .join("")
     .replace(/\s{2,}/g, " ");
 }

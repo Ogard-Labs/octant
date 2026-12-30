@@ -142,12 +142,21 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
             onCheckedChange={() => void toggleEnabled()}
           />
         </SettingRow>
-        <HostValueRows
-          rows={[
-            { label: "Delivery", value: deliveryLabel },
-            { label: "Devices set up to receive them", value: status.registeredDestinationCount },
-          ]}
-        />
+        {/* With push set up and no phone registered, "Off" and "0" read as two
+            settings that could not be pressed; one line says what to do. */}
+        {status.providerDelivery === "available" && status.registeredDestinationCount === 0 ? (
+          <OctantAlert layout="row">
+            No phone gets them yet. Pair your phone, then turn on notifications for this computer in
+            the Octant app.
+          </OctantAlert>
+        ) : (
+          <HostValueRows
+            rows={[
+              { label: "Delivery", value: deliveryLabel },
+              { label: "Devices set up to receive them", value: status.registeredDestinationCount },
+            ]}
+          />
+        )}
         {status.providerDelivery === "unavailable" ? (
           <OctantAlert layout="row">
             Push notifications are not set up on this computer, so none are sent. Your choice is

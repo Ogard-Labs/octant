@@ -6,6 +6,7 @@ import {
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { folderTurnAuthorityFor } from "../folder/folderTurnAuthority";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
@@ -26,7 +27,8 @@ import {
   scriptedWorkflowToolOffered,
 } from "../scriptedWorkflows/scriptedWorkflowTools";
 import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
-import { turnScopeCurrent } from "../turnScope";
+import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
+import { turnScopeCurrent, turnScopeTools } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
@@ -357,6 +359,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<
     AgentRunsWiring,
+    | "agentRunOrchestration"
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
@@ -503,6 +506,8 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
       readonly fullAccess: () => boolean;
       readonly previewLead?: Pick<Thread, "providerInstanceId" | "modelId">;
       readonly allowed?: () => boolean;
+      /** Whether whoever started the turn is still here to read files for a page. */
+      readonly attended?: () => boolean;
     }) => AppManagedToolSet | undefined;
   };
 
@@ -552,6 +557,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     contextHarness,
     externalContentIngestionStore,
     externalLinkedWorktrees,
+    agentRunOrchestration,
     followUpCreation,
     restartContinuation,
     githubIssueContextService,
@@ -848,7 +854,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       const pendingRequest = projectId
         ? workRequestService.listPending(projectId, threadId).at(0)
         : undefined;
-      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(threadId);
+      const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(
+        threadId,
+        agentRunOrchestration.waitsOnItsOwn(),
+      );
       return boardRuntimeActivityFromTurnsAndSignals({
         turns: latestTurn === undefined ? [] : [latestTurn],
         pendingRequest: pendingRequest !== undefined,
@@ -1962,6 +1971,20 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               },
               port: canvasAgentToolPort,
             });
+        // A turn started in a window goes on when that window closes, as one
+        // left running from the command line does. Its visuals still show.
+        const visualScope = turnScopeTools(input.windowId, {
+          registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+          isPairedDeviceScope,
+          isRestrictedDeviceScope,
+        });
+        const visualWindow = () =>
+          isRoutineHostScope(input.windowId) ||
+          isPairedDeviceScope(input.windowId) ||
+          authorizeFolderThreadForWindow({
+            windowId: input.windowId,
+            threadId: String(input.thread.id),
+          });
         const htmlVisualTools = !browserSupported
           ? undefined
           : deps.htmlVisualToolsFor?.({
@@ -1982,17 +2005,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                 return (
                   active !== undefined &&
                   thread?.lifecycle === "active" &&
-                  (isRoutineHostScope(input.windowId)
-                    ? true
-                    : isPairedDeviceScope(input.windowId)
-                      ? !isRestrictedDeviceScope(input.windowId)
-                      : windowAuthorityStore.listWindowIds().includes(input.windowId) &&
-                        authorizeFolderThreadForWindow({
-                          windowId: input.windowId,
-                          threadId: String(input.thread.id),
-                        }))
+                  // An open window answers for the thread itself; a closed one no longer can.
+                  (visualScope() ? visualWindow() : visualScope(HTML_VISUAL_TOOL_NAME))
                 );
               },
+              attended: () => visualScope() && visualWindow(),
             });
         const pinnedRoot =
           input.projectRoot.length > 0
@@ -3340,15 +3357,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             threadId,
             turnId: randomUUID(),
             prompt: objective,
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: ".",
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
-            },
+            authority: folderTurnAuthorityFor(thread),
           };
         },
         uuid: randomUUID,

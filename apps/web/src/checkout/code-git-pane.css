@@ -270,3 +270,8 @@ button.code-git-pane__path {
   justify-content: flex-end;
   gap: var(--oct-space-2);
 }
+
+.code-git-pane__needs {
+  margin: 0;
+  text-align: end;
+}

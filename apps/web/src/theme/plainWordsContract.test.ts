@@ -270,6 +270,11 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^settings\/(fleetUpdateEngine|octantSettingsRegistry)\.ts:/, text: /\bservers?\b/i },
+    // The MCP servers page, by its name and in its own sentences.
+    {
+      where: /^(remote\/RemoteHostSettings|shell\/SettingsView)\.tsx:/,
+      text: /\bMCP servers?\b/,
+    },
     { where: /^settings\/useServerPicker\.ts:/, text: /^(?:Server|Unlisted server) …$/ },
     // User's local and development servers (Local servers panel, Running services, dev server preview).
     {

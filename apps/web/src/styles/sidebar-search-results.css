@@ -24,6 +24,20 @@
   white-space: nowrap;
 }
 
+/* The way back after the words, whole on a line of its own where a narrow
+   sidebar has no room beside them. */
+.sidebar-search-results__count:has(> button) {
+  white-space: normal;
+
+  > button {
+    height: auto;
+    padding: 0;
+    border: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
 .sidebar-search-results__heading {
   margin-top: var(--oct-space-2);
   font-weight: var(--oct-weight-medium);

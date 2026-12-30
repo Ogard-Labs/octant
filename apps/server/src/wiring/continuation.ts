@@ -1,3 +1,4 @@
+import { checkoutTurnParked } from "../messageQueue/threadMessageQueuePorts";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import {
@@ -130,6 +131,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<
     AgentRunsWiring,
+    | "agentResultHolds"
     | "agentRunOrchestration"
     | "capacityScheduler"
     | "externalContentIngestionStore"
@@ -489,6 +491,13 @@ export function wireContinuation(deps: ContinuationDependencies) {
               : undefined;
       return key === undefined ? undefined : String(key);
     };
+    // What holds a folder thread and ends by itself, so a host turn waits it out.
+    const folderThreadBusy = (threadId: ThreadId): boolean =>
+      folderTurnService.isTurnActive(threadId) ||
+      folderTurnService.isTurnStarting(threadId) ||
+      contextHarness.compactionRunning(
+        decodeContextSubjectRef({ aggregateType: "thread.folder", aggregateId: threadId }),
+      );
     // A finished subagent run owes its parent thread a journaled turn carrying
     // its result. The service watches committed appends and dispatches through
     // each mode's ordinary turn admission — the mark on that turn is what
@@ -542,6 +551,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             ).includes(THREAD_ROUTE.folder),
           readThread: (threadId) => folderThreadProjection.read(threadId),
+          busy: folderThreadBusy,
           startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
         }),
         [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
@@ -581,6 +591,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentResultDeliveryService.start();
+    deps.agentResultHolds.read = (run) => agentResultDeliveryService.heldDetail(run);
     // The turn as `wait` records it: a folder turn by its turn id, which its
     // steered records name by request id instead.
     const helperQuestionTurn = (run: AgentRun): string | undefined => {
@@ -766,6 +777,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                 persistence.readShellSettings()?.settings ?? defaultShellSettings(),
               ).includes(THREAD_ROUTE.folder),
             readThread: (threadId) => folderThreadProjection.read(threadId),
+            busy: folderThreadBusy,
             listTurns: (threadId) => folderTurnProjection.listForThread(threadId),
             startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
           }),
@@ -912,6 +924,9 @@ function startRestartContinuation(deps: ContinuationDependencies): {
   // Read and removed on every start, whether or not anything was cut off, so
   // a quit with nothing running holds nothing after a later crash.
   const quitByPerson = consumePersonQuit(deps.persistence.dataDirectory);
+  void settleStrandedCheckoutTurns(deps).catch((error: unknown) => {
+    console.error("[restart-continuation] A stranded turn could not be settled.", error);
+  });
   // Read before anything this start wakes can append a newer frame.
   const openWakes = deps.coordinatorWakes.open();
   if (
@@ -1414,6 +1429,7 @@ export type CheckoutThreadRestartContinuationDependencies = {
     | "readThreadWithCheckout"
     | "readCheckoutRuntimeWorks"
     | "readCheckoutSettings"
+    | "readWaitingCheckoutTurns"
     | "connection"
     | "scriptedWorkflowProjection"
   >;
@@ -1437,6 +1453,47 @@ export type CheckoutThreadRestartContinuationDependencies = {
   >;
   readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
 } & Parameters<typeof cutOffToolCallHold>[0];
+
+/**
+ * Settles the turns that already read `waiting` before the last host stopped,
+ * with nothing asked of anyone: the runtime they waited on is gone, so nothing
+ * can answer them, and each would hold its thread and its queue for good. A
+ * usage limit, a refused resume and an open ask are real waits and stay.
+ */
+export async function settleStrandedCheckoutTurns(
+  deps: Pick<CheckoutThreadRestartContinuationDependencies, "codeOperationRuntime"> & {
+    readonly persistence: Pick<
+      CheckoutThreadRestartContinuationDependencies["persistence"],
+      | "checkoutTurnsCutOffByRestart"
+      | "journal"
+      | "readThreadWithCheckout"
+      | "readWaitingCheckoutTurns"
+      | "scriptedWorkflowProjection"
+    >;
+  },
+): Promise<void> {
+  const { codeOperationRuntime, persistence } = deps;
+  const cutOff = new Set(
+    persistence.checkoutTurnsCutOffByRestart.map(({ operationId }) => operationId),
+  );
+  for (const { threadId, operationId } of persistence.readWaitingCheckoutTurns()) {
+    if (cutOff.has(operationId)) continue;
+    const thread = persistence.readThreadWithCheckout(threadId);
+    if (
+      thread === undefined ||
+      !checkoutTurnParked(persistence, thread, { id: operationId, state: "waiting" }) ||
+      scriptedWorkflowTurnOwner(
+        persistence.scriptedWorkflowProjection,
+        { mode: THREAD_ROUTE.checkout, operationId },
+        threadId,
+      ).status !== "not-owned"
+    )
+      continue;
+    await codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId, {
+      agentGone: true,
+    });
+  }
+}
 
 /** Continues the checkout turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
 export function continueCheckoutTurns(

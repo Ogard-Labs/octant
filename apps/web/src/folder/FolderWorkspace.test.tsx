@@ -35,6 +35,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
@@ -4961,6 +4962,62 @@ describe("FolderWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Resume now" })).not.toBeInTheDocument();
   });
 
+  describe("a turn that failed halfway", () => {
+    const renderFailed = (turn: { readonly delivery?: object } = {}) =>
+      render(
+        <FolderWorkspace
+          hostId={"local" as never}
+          initialThread={folderThread()}
+          threadClient={
+            {
+              bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
+              execute: vi.fn(),
+            } as unknown as FolderThreadClient
+          }
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({
+                threadId,
+                turns: [
+                  folderTurn({
+                    status: "failed",
+                    prompt: "Summarize the brief",
+                    transcript: [
+                      { role: "user", text: "Summarize the brief" },
+                      { role: "assistant", text: "Half a sentence", status: "interrupted" },
+                    ],
+                    failure: { category: "failed", message: "The agent stopped." },
+                    ...turn,
+                  } as never),
+                ],
+              })),
+            } as never
+          }
+        />,
+      );
+
+    it("offers Edit and resend under the reply, and keeps what is already typed", async () => {
+      const user = userEvent.setup();
+      renderFailed();
+      const reply = await screen.findByText("Half a sentence");
+      const resend = screen.getByRole("button", { name: "Edit and resend" });
+      expect(reply.compareDocumentPosition(resend)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const composer = screen.getByRole("textbox", { name: "Message" });
+      await user.type(composer, "with the dates");
+      await user.click(resend);
+      expect(composer).toHaveValue("Summarize the brief\n\nwith the dates");
+      expect(composer).toHaveFocus();
+    });
+
+    it("offers it on no turn the person did not write", async () => {
+      renderFailed({ delivery: { kind: "agent-result", runId: "run-1", generation: 1 } });
+      expect(await screen.findByText("Half a sentence")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Edit and resend" })).toBeNull();
+    });
+  });
+
   describe("a turn a workflow run may own", () => {
     const usageLimited = () =>
       folderTurn({
@@ -6836,5 +6893,32 @@ describe("FolderWorkspace quiet coordinator reveal and image results", () => {
     );
 
     expect(await screen.findAllByText("Turn finished with no visible reply")).toHaveLength(1);
+  });
+});
+
+describe("a Work thread's own menu", () => {
+  it("stands in the pane header's place, with the thread's hand-off and export", async () => {
+    const user = userEvent.setup();
+    const place = document.createElement("div");
+    document.body.append(place);
+    try {
+      render(
+        <ThreadHeaderActionsContext.Provider value={place}>
+          <FolderWorkspace
+            initialThread={folderThread()}
+            {...queuedFolderThreadClients("completed")}
+            serverUrl="http://127.0.0.1:4000"
+            threadId={threadId}
+            title="Draft brief"
+            windowCapability="capability"
+          />
+        </ThreadHeaderActionsContext.Provider>,
+      );
+      await user.click(within(place).getByRole("button", { name: "Thread actions" }));
+      expect(await screen.findByRole("menuitem", { name: "Hand off…" })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
+    } finally {
+      place.remove();
+    }
   });
 });

@@ -5,7 +5,11 @@ import type { GitHistoryClient } from "@octant/client-runtime/git-history-client
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
-import { parseUnifiedDiff, type ParsedDiffFile } from "../checkout/unifiedDiff";
+import {
+  diffModelLineNumbers,
+  parseUnifiedDiff,
+  type ParsedDiffFile,
+} from "../checkout/unifiedDiff";
 import { inferDiffLanguage } from "../checkout/inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "../checkout/diffDisplayMask";
 import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
@@ -78,6 +82,10 @@ export function CommitDetail(props: {
   );
   const selected = files[selectedIndex];
   const sides = useDiffSides(layout === "split" ? selected : undefined);
+  const lineNumbers = useMemo(
+    () => (selected === undefined ? undefined : diffModelLineNumbers(selected)),
+    [selected],
+  );
   return (
     <section className="git-history__detail" aria-label="Commit details">
       <div className="git-history__toolbar">
@@ -202,6 +210,7 @@ export function CommitDetail(props: {
                         modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${display.enabled ? selectedIndex : encodeURIComponent(selected.path)}`}
                         original={sides.original}
                         modified={sides.modified}
+                        {...(lineNumbers === undefined ? {} : { lineNumbers })}
                         renderSideBySide
                       />
                     </Suspense>
@@ -221,7 +230,7 @@ export function WhitespaceToggle(props: {
   readonly onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="check">
+    <label className="git-history__whitespace">
       <OctantCheckbox
         checked={props.value}
         onChange={(event) => props.onChange(event.target.checked)}

@@ -177,9 +177,16 @@ export function formatTick(value: number, step?: number): string {
   return trimNumber(value, step === undefined ? 2 : decimalsFor(step));
 }
 
+/** The fewest decimals that write the step exactly: 2.5 needs one, 0.25 two. */
 function decimalsFor(step: number): number {
   if (!(step > 0)) return 2;
-  return Math.min(8, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)));
+  let decimals = Math.min(8, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)));
+  while (decimals < 8) {
+    const scaled = step * 10 ** decimals;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-9 * Math.max(1, scaled)) break;
+    decimals += 1;
+  }
+  return decimals;
 }
 
 function trimNumber(value: number, decimals: number): string {

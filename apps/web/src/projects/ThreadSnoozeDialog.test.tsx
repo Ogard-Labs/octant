@@ -184,6 +184,26 @@ it("disables an expired custom time at the minute boundary without losing the dr
   expect(snooze).toHaveBeenCalledExactlyOnceWith(new Date(2026, 11, 15, 0, 1).toISOString());
 });
 
+it("says the weekday and how far off a custom time is, never the date a second way", () => {
+  openAt(new Date(2026, 11, 14, 18, 0));
+  fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+  const time = screen.getByLabelText("Time");
+  expect(screen.getByText(/^Wakes Tuesday, in 15 hours \(.+\)$/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-14" } });
+  fireEvent.change(time, { target: { value: "18:25" } });
+  expect(screen.getByText(/^Wakes Monday, in 25 minutes /)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-26" } });
+  expect(screen.getByText(/^Wakes Saturday, in 12 days /)).toBeVisible();
+});
+
+it("counts hours to a time later the same day, however many", () => {
+  openAt(new Date(2026, 11, 14, 0, 5));
+  fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-14" } });
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "23:50" } });
+  expect(screen.getByText(/^Wakes Monday, in 24 hours /)).toBeVisible();
+});
+
 it("checks the custom time when the window returns before another tick", () => {
   const snooze = openAt(new Date(2026, 11, 14, 23, 59));
   fireEvent.click(screen.getByRole("button", { name: "Custom…" }));

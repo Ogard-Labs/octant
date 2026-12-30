@@ -28,6 +28,37 @@ describe("RichTextEditor", () => {
     }
   });
 
+  it("hangs the bar under the text at the head of a page, clear of the title", () => {
+    const open = (textTop: number) => {
+      const rect = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function rectOf(this: HTMLElement) {
+          return new DOMRect(
+            0,
+            this.classList.contains("rich-text-editor") ? textTop : 80,
+            300,
+            20,
+          );
+        });
+      const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(68);
+      const { unmount } = render(
+        <div className="canvas-workspace-tab__document">
+          <RichTextEditor label="Edit text" onChange={vi.fn()} onDone={vi.fn()} text="Hello" />
+        </div>,
+      );
+      const under = screen
+        .getByRole("toolbar", { name: "Formatting" })
+        .parentElement?.hasAttribute("data-under");
+      unmount();
+      rect.mockRestore();
+      height.mockRestore();
+      return under;
+    };
+    // The first text under the title, then one further down the page.
+    expect(open(160)).toBe(true);
+    expect(open(420)).toBe(false);
+  });
+
   it("holds the less-used tools in More formatting under the bar, with the editor still open", async () => {
     const onEditSource = vi.fn();
     const { onChange, onDone } = setup("Plain line.", { onEditSource });

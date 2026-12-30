@@ -363,7 +363,7 @@ export function HostResourceSettings({
     {
       key: "memoryReservePercent",
       label: "Memory reserve",
-      description: "Keeps this share of available RAM free, at least 1 GiB.",
+      description: "Keeps this share of available RAM free, at least 1 GB.",
       more: "It applies while Automatic limits is on, where available RAM is measured. On a Mac this share of all memory is set aside, and new work waits while macOS says that memory is low.",
       min: 10,
       max: 50,
@@ -421,7 +421,7 @@ export function HostResourceSettings({
           description={
             paused
               ? "New work is paused, and Resume starts it again with Automatic limits on."
-              : "Starts less work while the computer is busy; off, your limits apply as set."
+              : "Starts less work while this computer is busy, instead of always using your limits."
           }
           scope="host"
           settingId="resource-limits"
@@ -590,11 +590,11 @@ export function HostResourceSettings({
                   ? "Current load readings are unavailable."
                   : [
                       `${String(snapshot.cores)} cores`,
-                      `${String(Math.round(snapshot.totalMemoryBytes / 2 ** 30))} GiB RAM`,
+                      `${String(Math.round(snapshot.totalMemoryBytes / 2 ** 30))} GB RAM`,
                       `${String(snapshot.cpuPercent)}% CPU`,
                       snapshot.availableMemoryBytes === undefined
                         ? `Memory pressure: ${snapshot.memoryPressure ?? "unknown"}`
-                        : `${String(Math.round(snapshot.availableMemoryBytes / 2 ** 30))} GiB available`,
+                        : `${String(Math.round(snapshot.availableMemoryBytes / 2 ** 30))} GB available`,
                     ].join(" · ")}
             </span>
           }

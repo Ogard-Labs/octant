@@ -37,7 +37,6 @@ export type CanvasExportAdmission =
     }
   | { readonly kind: "offered"; readonly offer: CanvasExportTargetOffer };
 
-const NOT_CONNECTED = "This destination is not connected.";
 const STANDING_REFUSAL = "This destination is not accepting exports.";
 const LATER_FORMAT = "This destination does not accept a format this host can render.";
 
@@ -90,7 +89,6 @@ export function admitCanvasExportContribution(
     message = isCanvasExportMessage(standing) ? standing : STANDING_REFUSAL;
   } else if (!facts.connected) {
     status = "not-connected";
-    message = NOT_CONNECTED;
   } else if (formats.length === 0) {
     status = "refused";
     message = LATER_FORMAT;

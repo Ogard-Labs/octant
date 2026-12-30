@@ -471,7 +471,7 @@ export function canvasLibraryLookFindings(
             message:
               unmeasured.length === 1
                 ? `${unmeasured.join("")} is not a hex colour the checks can measure`
-                : `${unmeasured.join(", ")} are not hex colours the checks can measure`,
+                : `${unmeasured.join(", ")} are not hex colors the checks can measure`,
           },
         ]),
     ...checkCanvasLook(brand, 4.5, designDeclaredFamilies(designSystem.fonts)),

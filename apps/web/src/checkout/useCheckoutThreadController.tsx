@@ -44,6 +44,7 @@ import {
   type CheckoutThreadClient,
 } from "@octant/client-runtime/checkout-thread-client";
 import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   CheckoutThreadBootstrap,
   CheckoutThreadNavigation,
@@ -332,6 +333,7 @@ export interface CheckoutThreadNavigationItem {
   /** Present on a coordinator thread (docs/design/coordinator-threads.md). */
   readonly coordinator?: true;
   readonly projectConversation?: true;
+  readonly projectConversationUsed?: boolean;
   readonly unreadProjectReports?: true;
   /**
    * The thread is its Project's designated planner, which reads as a
@@ -341,6 +343,8 @@ export interface CheckoutThreadNavigationItem {
   readonly planner?: true;
   /** The coordinator that started this worker; the host records it at creation. */
   readonly coordinatorThreadId?: ThreadId;
+  /** Mode of the owning coordinator; defaults to Code when same-mode. */
+  readonly coordinatorMode?: ThreadRoute;
   /** How the host chose a worker's model from the roles. */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
   /** The review flow a worker was started with, by name. */
@@ -3119,19 +3123,44 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [bootstrap],
   );
 
-  const navigation = useMemo(
-    (): ReadonlyArray<CheckoutThreadNavigationItem> =>
-      (bootstrap?.threads ?? [])
-        .filter((thread) => thread.lifecycle !== "archived")
+  const navigation = useMemo((): ReadonlyArray<CheckoutThreadNavigationItem> => {
+    const activeThreads = (bootstrap?.threads ?? []).filter(
+      (thread) => thread.lifecycle !== "archived",
+    );
+    const activeWorkerOwners = new Set(
+      activeThreads
+        .filter(
+          (thread) =>
+            thread.coordinatorThreadId !== undefined &&
+            (thread.coordinatorMode ?? THREAD_ROUTE.checkout) === THREAD_ROUTE.checkout,
+        )
+        .map((thread) => String(thread.coordinatorThreadId)),
+    );
+    return (
+      activeThreads
         .map((thread) => {
           const runtime = runtimeByThread.get(String(thread.id));
           // The designated planner reads as a coordinator whose starts need
           // approval; a worker never does (docs/design/coordinator-threads.md).
           const planner =
             thread.coordinatorThreadId === undefined && plannerThreadIds.has(String(thread.id));
+          const isProjectConversation =
+            bootstrap?.projectConversationIds?.includes(thread.id) === true;
           return {
-            ...(bootstrap?.projectConversationIds?.includes(thread.id) === true
-              ? { projectConversation: true as const }
+            ...(isProjectConversation
+              ? {
+                  projectConversation: true as const,
+                  // A read of the checkout moves the thread's sequence too, so
+                  // opening the conversation is not use; a turn is.
+                  projectConversationUsed:
+                    (reportSequences.get(thread.id) ?? 0) > 0 ||
+                    lastTurnByThread.has(String(thread.id)) ||
+                    runtime?.executing === true ||
+                    runtime?.awaitingKind !== undefined ||
+                    runtime?.coordinatorProgress !== undefined ||
+                    thread.pinned === true ||
+                    activeWorkerOwners.has(String(thread.id)),
+                }
               : {}),
             executionPolicy: thread.executionPolicy,
             ...(thread.autoApprove === true ? { autoApprove: true } : {}),
@@ -3214,7 +3243,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(planner ? { planner: true as const } : {}),
             ...(thread.coordinatorThreadId === undefined
               ? {}
-              : { coordinatorThreadId: thread.coordinatorThreadId }),
+              : {
+                  coordinatorThreadId: thread.coordinatorThreadId,
+                  coordinatorMode: thread.coordinatorMode ?? THREAD_ROUTE.checkout,
+                }),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),
@@ -3240,18 +3272,18 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         // Pinned threads lead, and the order inside each group is the host's.
         // Sorting the whole list by recency instead would move a pinned thread
         // the moment anything else ran, which is the opposite of pinning it.
-        .sort((left, right) => Number(right.pinned ?? false) - Number(left.pinned ?? false)),
-    [
-      reportSequences,
-      activityByThread,
-      bootstrap,
-      followUps,
-      lastTurnByThread,
-      plannerThreadIds,
-      readState,
-      runtimeByThread,
-    ],
-  );
+        .sort((left, right) => Number(right.pinned ?? false) - Number(left.pinned ?? false))
+    );
+  }, [
+    reportSequences,
+    activityByThread,
+    bootstrap,
+    followUps,
+    lastTurnByThread,
+    plannerThreadIds,
+    readState,
+    runtimeByThread,
+  ]);
 
   /**
    * Cleanup and restore of a managed worktree write no journal event and the
@@ -4524,10 +4556,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           // over the reply it got, so it does not come back to be sent again.
           const stopped = stoppedByPerson({ status, stopRequested, text: message });
           const unsaid = stopped ? withoutPersonStop(message) : message;
-          // The same sentence lands on this turn's assistant row below when
-          // the provider did not already leave a partial reply.
+          // The same sentence lands on this turn's assistant row below: as its
+          // text, or over the partial reply the provider left.
+          const overReply = !stopped && status !== "waiting" && unsaid !== "";
           setTurnError(unsaid === "" ? undefined : unsaid, {
-            inTranscript: assistantText.trim().length === 0,
+            inTranscript: overReply || assistantText.trim().length === 0,
             ...(category === undefined ? {} : { category }),
           });
           if (!stopped) restoreFailedPrompt();
@@ -4540,6 +4573,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
                     text: entry.text.trim().length > 0 ? entry.text : message,
                     status,
                     ...(stopped ? { stoppedByPerson: true as const } : {}),
+                    ...(overReply && entry.text.trim().length > 0
+                      ? { failureReason: message }
+                      : {}),
                   }
                 : entry,
             ),

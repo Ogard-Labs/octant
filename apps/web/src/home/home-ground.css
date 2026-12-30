@@ -62,16 +62,20 @@
 }
 
 /* The sentence an empty Home says in its middle has a clearing of its own, the
-   size of its words: a crest ran through its last line. */
+   size of its words: a crest ran through its last line. Only the words
+   themselves are quite clear, and the ground comes back slowly from their
+   edge, so it reads as the pattern calming down and not as a hole in it. */
 .app-backdrop[data-over="home-note"] {
   --oct-home-note: radial-gradient(
-    ellipse calc(var(--oct-home-note-w) * 2 + var(--oct-space-12) * 2)
-      calc(var(--oct-home-note-h) * 2 + var(--oct-space-12) * 2) at var(--oct-home-note-x)
+    ellipse calc(var(--oct-home-note-w) + var(--oct-space-12) * 2)
+      calc(var(--oct-home-note-h) + var(--oct-space-6) * 2) at var(--oct-home-note-x)
       var(--oct-home-note-y),
-    transparent 45%,
-    var(--oct-home-16) 59%,
-    var(--oct-home-50) 72%,
-    var(--oct-home-84) 86%,
+    transparent 50%,
+    var(--oct-home-3) 58%,
+    var(--oct-home-16) 66%,
+    var(--oct-home-50) 78%,
+    var(--oct-home-84) 89%,
+    var(--oct-home-97) 95%,
     currentColor 100%
   );
 }

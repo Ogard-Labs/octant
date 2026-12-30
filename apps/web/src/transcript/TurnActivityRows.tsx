@@ -6,7 +6,7 @@ import {
   type TurnSubagentWindow,
 } from "../agents/threadSubagents";
 import { isActiveAgentHierarchyStatus } from "../agents/buildAgentHierarchyModel";
-import { buildSubagentRows } from "../agents/subagentRows";
+import { buildSubagentRows, subagentStartedAt, type SubagentRow } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
 import type { ToolOutsideContentMark } from "@octant/contracts/shield";
 import { SHIELD_WATCHER_LABEL_WORDS } from "@octant/domain/shield-watcher-policy";
@@ -17,6 +17,7 @@ import {
   Check,
   ChevronRight,
   Circle,
+  CircleHelp,
   Clock,
   Search,
   Shield,
@@ -43,6 +44,7 @@ import {
   type Ref,
   type ToggleEvent,
 } from "react";
+import { ANSWERED_QUESTION_STEP, ANSWER_SEPARATOR } from "@octant/domain/answered-questions";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
@@ -57,6 +59,7 @@ import {
   toolDisplayName,
   toolKind,
   toolPreview,
+  type ToolKind,
 } from "@octant/domain/tool-kinds";
 import { reviewVerdictWords, toolCallStopped } from "@octant/domain/turn-outcome-words";
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
@@ -80,9 +83,26 @@ import {
   type TurnActivity,
   type TurnActivityRow,
 } from "./turnActivity";
+import { replySections, type ReplySection } from "@octant/domain/reply-sections";
+
+/** The reply a turn wrote around its steps, and how its mode draws a stretch of it. */
+export interface TurnReply {
+  readonly text: string;
+  readonly draw: (text: string, section: number) => ReactNode;
+}
 
 export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
+  /**
+   * The turn's reply, drawn between the steps where its words came. Absent
+   * draws the steps alone.
+   */
+  readonly reply?: TurnReply | undefined;
+  /**
+   * What the turn's artifact calls made, drawn under the last of them, before
+   * the words that follow. With no such call it stands above the last words.
+   */
+  readonly made?: ReactNode;
   readonly running: boolean;
   /**
    * What the card that holds the turn on the person asks. The turn's
@@ -483,10 +503,20 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const mask = useTranscriptDisplayMask();
   const markdown = useTranscriptDisplayMask("markdown");
   const inCoordinator = useContext(CoordinatorTranscriptContext);
-  const activity = mask
-    ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
-    : source;
+  const shown = mask ? source.rows.map((row) => displayRow(row, mask)) : source.rows;
+  // What the person answered is theirs, not a call the agent made, so it is
+  // drawn on its own and counted with nothing.
+  const answered = shown.filter(isAnsweredQuestion);
+  const activity =
+    answered.length > 0
+      ? { ...source, rows: shown.filter((row) => !isAnsweredQuestion(row)) }
+      : mask
+        ? { ...source, rows: shown }
+        : source;
   const { running } = props;
+  const { reply } = props;
+  const replyText = reply?.text ?? "";
+  const sections = useMemo(() => replySections(replyText, source.rows), [replyText, source.rows]);
   // The full read is a snapshot, so it is offered only once the turn has finished:
   // taken while the turn runs, it froze the steps and later tool calls never showed.
   const offerAllSteps =
@@ -502,11 +532,25 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   // A turn whose subagents left no tool row (a provider's own child seen only
   // through its observations) still lists them.
   const hides = disclosures.opening.hides;
-  if (!hasRows && !hasReasoning && !hasReasoningTiming && hides === "nothing") {
-    return props.subagents === undefined ? null : (
-      <div className="turn-activity__card">
-        <TurnSubagentRows rows={subagentRows} window={props.subagents} />
-      </div>
+  const words = (text: string, index: number) =>
+    reply === undefined || text.trim() === "" ? null : reply.draw(text, index);
+  if (
+    !hasRows &&
+    !hasReasoning &&
+    !hasReasoningTiming &&
+    answered.length === 0 &&
+    hides === "nothing"
+  ) {
+    return (
+      <>
+        {props.subagents === undefined ? null : (
+          <div className="turn-activity__card">
+            <TurnSubagentRows rows={subagentRows} window={props.subagents} />
+          </div>
+        )}
+        {props.made}
+        {words(reply?.text ?? "", 0)}
+      </>
     );
   }
 
@@ -526,27 +570,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const open = findOpen || stepsOpened || hiddenWhenClosed === 0;
     return {
       open,
-      rows: open ? activity.rows : closedRows,
       showThinking: open || !thinkingHides,
       subagents: !open && hides === "steps" ? ("kept" as const) : ("all" as const),
       hiddenWhenClosed,
       keptSubagents,
     };
   })();
-
-  // A published page is what the turn delivered, so it stays in view below the
-  // rows even when the settled toolchain folds away.
-  const routineRows = activity.rows.filter(
-    (row): row is RoutineToolRow => row.kind === "tool" && row.routine !== undefined,
-  );
-  const sentMessages = activity.rows.flatMap((row) =>
-    row.kind !== "tool" || row.sentMessages === undefined
-      ? []
-      : row.sentMessages.map((receipt, index) => ({ key: `${rowKey(row)}:${index}`, receipt })),
-  );
-  const publishedPages = activity.rows.filter(
-    (row): row is PublishedToolRow => row.kind === "tool" && row.published !== undefined,
-  );
 
   const { opening } = disclosures;
   const onToggle = (id: string) => (event: ToggleEvent<HTMLDetailsElement>) => {
@@ -687,118 +716,180 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     </div>
   ) : null;
 
+  // A message the quiet coordinator folds away: every receipt but a refused one.
   const foldRoutineReceipts = inCoordinator && quiet !== undefined && !quiet.open;
-  const visibleSentMessages = foldRoutineReceipts
-    ? sentMessages.filter((entry) => entry.receipt.state === "refused")
-    : sentMessages;
-  const hiddenSentMessageCount = sentMessages.length - visibleSentMessages.length;
+  const hiddenSentMessageCount = !foldRoutineReceipts
+    ? 0
+    : activity.rows
+        .flatMap((row) => (row.kind === "tool" ? (row.sentMessages ?? []) : []))
+        .filter((receipt) => receipt.state !== "refused").length;
 
-  // A published page or a created automation is what the turn delivered, and a
-  // message to another thread is what it said elsewhere, so each stays in view
-  // at every level (in a quiet coordinator, successful routine worker delivery
-  // receipts fold behind hidden steps while refused ones stay visible).
-  const deliverables = (
-    <>
-      {visibleSentMessages.length === 0 ? null : (
-        <SentMessageLines receipts={visibleSentMessages} />
-      )}
-      {routineRows.length === 0 ? null : (
-        <ul aria-label="Created automations" className="turn-activity__routines">
-          {routineRows.map((row) => (
-            <li key={rowKey(row)}>
-              <RoutineReceiptCard routine={row.routine} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {publishedPages.length === 0 ? null : (
-        <ul aria-label="Published pages" className="turn-activity__published">
-          {publishedPages.map((row) => (
-            <li className="turn-activity__published-page" key={rowKey(row)}>
-              <PublishedPageCard page={row.published} />
-              {row.published.snapshot === undefined ? null : (
-                <PublishedSnapshot
-                  snapshot={row.published.snapshot}
-                  title={row.published.title ?? "Published page"}
-                  {...withRuntime(props.publishedSnapshotRuntime?.(row.id))}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
+  // A published page or a created automation is what the turn delivered, a
+  // message to another thread is what it said elsewhere, and an answer is what
+  // the person said, so each stays in view under its call at every level, even when the settled toolchain folds away
+  // (in a quiet coordinator, successful routine worker delivery receipts fold
+  // behind hidden steps while refused ones stay visible).
+  const deliverablesOf = (rows: ReadonlyArray<TurnActivityRow>) => {
+    const sentMessages = rows
+      .flatMap((row) =>
+        row.kind !== "tool" || row.sentMessages === undefined
+          ? []
+          : row.sentMessages.map((receipt, index) => ({ key: `${rowKey(row)}:${index}`, receipt })),
+      )
+      .filter(({ receipt }) => !foldRoutineReceipts || receipt.state === "refused");
+    const routineRows = rows.filter(
+      (row): row is RoutineToolRow => row.kind === "tool" && row.routine !== undefined,
+    );
+    const publishedPages = rows.filter(
+      (row): row is PublishedToolRow => row.kind === "tool" && row.published !== undefined,
+    );
+    const answers = rows.filter(isAnsweredQuestion);
+    if (answers.length + sentMessages.length + routineRows.length + publishedPages.length === 0) {
+      return null;
+    }
+    return (
+      <>
+        <AnsweredQuestions rows={answers} />
+        {sentMessages.length === 0 ? null : <SentMessageLines receipts={sentMessages} />}
+        {routineRows.length === 0 ? null : (
+          <ul aria-label="Created automations" className="turn-activity__routines">
+            {routineRows.map((row) => (
+              <li key={rowKey(row)}>
+                <RoutineReceiptCard routine={row.routine} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {publishedPages.length === 0 ? null : (
+          <ul aria-label="Published pages" className="turn-activity__published">
+            {publishedPages.map((row) => (
+              <li className="turn-activity__published-page" key={rowKey(row)}>
+                <PublishedPageCard page={row.published} />
+                {row.published.snapshot === undefined ? null : (
+                  <PublishedSnapshot
+                    snapshot={row.published.snapshot}
+                    title={row.published.title ?? "Published page"}
+                    {...withRuntime(props.publishedSnapshotRuntime?.(row.id))}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  };
 
-  if (quiet !== undefined) {
-    const totalHiddenWhenClosed = quiet.hiddenWhenClosed + hiddenSentMessageCount;
+  const hiddenStepsLine = (() => {
+    if (quiet === undefined) return null;
+    const total = quiet.hiddenWhenClosed + hiddenSentMessageCount;
     // A running turn at Answers only says what it does in its Working line.
-    const offerHidden = !quiet.open && totalHiddenWhenClosed > 0 && !(hides === "steps" && running);
-    const offerHide = quiet.open && stepsOpened && !findOpen && totalHiddenWhenClosed > 0;
-    const showSubagents =
-      props.subagents !== undefined &&
-      (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.keptSubagents > 0);
-    const thinking = quiet.showThinking ? thinkingDisclosure : null;
+    const offerHidden = !quiet.open && total > 0 && !(hides === "steps" && running);
+    const offerHide = quiet.open && stepsOpened && !findOpen && total > 0;
+    return !offerHidden && !offerHide ? null : (
+      <OctantButton
+        aria-expanded={offerHide}
+        className="turn-activity__hidden-steps"
+        onClick={() => setStepsOpened(offerHidden)}
+        size="sm"
+        type="button"
+        variant="link"
+      >
+        {offerHide ? "Hide steps" : total === 1 ? "1 step hidden" : `${total} steps hidden`}
+      </OctantButton>
+    );
+  })();
+
+  const thinking = quiet === undefined || quiet.showThinking ? thinkingDisclosure : null;
+  const subagentsDrawn =
+    props.subagents !== undefined &&
+    (quiet === undefined || quiet.subagents === "all"
+      ? subagentRows.length > 0
+      : quiet.keptSubagents > 0);
+  const lastSectionWith = (kind: ToolKind) =>
+    sections.findLastIndex((section) =>
+      section.steps.some((row) => row.kind === "tool" && toolKind(row.toolName) === kind),
+    );
+  const firstStepsAt = Math.max(
+    sections.findIndex((section) => section.steps.length > 0),
+    0,
+  );
+  const listedSubagents =
+    quiet?.subagents === "kept" ? subagentRows.filter(keepsSubagent) : subagentRows;
+  const subagentsBySection = placeSubagents(listedSubagents, sections);
+  const artifactAt = lastSectionWith("artifact");
+  const madeAt = artifactAt === -1 ? sections.length - 1 : artifactAt;
+
+  const drawRows = (rows: ReadonlyArray<TurnActivityRow>, passed: boolean) => {
+    if (quiet !== undefined) {
+      return (
+        quiet.open || hides === "nothing"
+          ? rows
+          : quietActivityRows(rows, hides, settled && !running)
+      ).map((row) => renderDisclosure(row, true));
+    }
+    // Words after them say these steps are over, so they fold there and then
+    // rather than all at once under the reader when the turn ends.
+    return (settled && !running) || passed
+      ? settledActivityRuns(rows).map((item) =>
+          item.kind === "row"
+            ? renderDisclosure(item.row, true)
+            : renderFold(item.rows, `fold:${rowKey(item.first)}`),
+        )
+      : groupActivityRows(rows).map((item) =>
+          item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row, true),
+        );
+  };
+
+  const drawSteps = (section: ReplySection<TurnActivityRow>, index: number) => {
+    const rows = mask ? section.steps.map((row) => displayRow(row, mask)) : section.steps;
+    const drawn = drawRows(
+      rows.filter((row) => !isAnsweredQuestion(row)),
+      section.text.trim() !== "",
+    );
+    const line = index === 0 ? hiddenStepsLine : null;
+    const note =
+      index === firstStepsAt && activity.truncated === true && quiet?.open !== false ? (
+        <TruncatedNote
+          activity={activity}
+          allSteps={allSteps}
+          onShowAll={offerAllSteps}
+          showAllRef={showAllRef}
+        />
+      ) : null;
+    const thought = index === 0 ? thinking : null;
+    const subagents = subagentsDrawn ? subagentsBySection.get(index) : undefined;
+    const deliverables = deliverablesOf(rows);
     if (
-      !offerHidden &&
-      !offerHide &&
-      quiet.rows.length === 0 &&
-      thinking === null &&
-      !showSubagents &&
-      routineRows.length === 0 &&
-      visibleSentMessages.length === 0 &&
-      publishedPages.length === 0
+      drawn.length === 0 &&
+      line === null &&
+      note === null &&
+      thought === null &&
+      subagents === undefined &&
+      deliverables === null
     ) {
       return null;
     }
     return (
       <div
         className="turn-activity"
-        ref={stepsRef}
-        {...stepsTarget}
+        {...(index === firstStepsAt ? { ref: stepsRef, ...stepsTarget } : {})}
         {...(running ? { "data-live": "true" } : {})}
       >
-        {offerHidden || offerHide ? (
-          <OctantButton
-            aria-expanded={offerHide}
-            className="turn-activity__hidden-steps"
-            onClick={() => setStepsOpened(offerHidden)}
-            size="sm"
-            type="button"
-            variant="link"
-          >
-            {offerHide
-              ? "Hide steps"
-              : totalHiddenWhenClosed === 1
-                ? "1 step hidden"
-                : `${totalHiddenWhenClosed} steps hidden`}
-          </OctantButton>
-        ) : null}
-        {activity.truncated === true && quiet.open ? (
-          <TruncatedNote
-            activity={activity}
-            allSteps={allSteps}
-            onShowAll={offerAllSteps}
-            showAllRef={showAllRef}
-          />
-        ) : null}
+        {line}
+        {note}
         <div className="turn-activity__card">
-          {thinking}
-          {quiet.rows.map((row) => renderDisclosure(row, true))}
-          {showSubagents && props.subagents !== undefined ? (
-            <TurnSubagentRows
-              {...(quiet.subagents === "kept" ? { only: keepsSubagent } : {})}
-              rows={subagentRows}
-              window={props.subagents}
-            />
-          ) : null}
+          {thought}
+          {drawn}
+          {subagents === undefined || props.subagents === undefined ? null : (
+            <TurnSubagentRows rows={subagents} window={props.subagents} />
+          )}
         </div>
         {deliverables}
       </div>
     );
-  }
+  };
 
-  const runs = settled && !running ? settledActivityRuns(activity.rows) : undefined;
   function renderFold(rows: ReadonlyArray<TurnActivityRow>, id: string) {
     const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
     const files = activityFiles(rows);
@@ -810,7 +901,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
     const open = disclosures.isOpen(
       id,
-      opening.toolCalls || rows.some((row) => disclosures.isOpen(rowKey(row), false)),
+      // A run of reads opened while it ran keeps open as its calls fold.
+      opening.toolCalls ||
+        rows.some(
+          (row) =>
+            disclosures.isOpen(rowKey(row), false) || disclosures.isOpen(`group:${row.id}`, false),
+        ),
     );
     return (
       <details
@@ -868,37 +964,15 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   }
 
   return (
-    <div
-      className="turn-activity"
-      ref={stepsRef}
-      {...stepsTarget}
-      {...(running ? { "data-live": "true" } : {})}
-    >
-      {activity.truncated === true ? (
-        <TruncatedNote
-          activity={activity}
-          allSteps={allSteps}
-          onShowAll={offerAllSteps}
-          showAllRef={showAllRef}
-        />
-      ) : null}
-      <div className="turn-activity__card">
-        {thinkingDisclosure}
-        {runs === undefined
-          ? groupActivityRows(activity.rows).map((item) =>
-              item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row, true),
-            )
-          : runs.map((item) =>
-              item.kind === "row"
-                ? renderDisclosure(item.row, true)
-                : renderFold(item.rows, `fold:${rowKey(item.first)}`),
-            )}
-        {props.subagents === undefined ? null : (
-          <TurnSubagentRows rows={subagentRows} window={props.subagents} />
-        )}
-      </div>
-      {deliverables}
-    </div>
+    <>
+      {sections.map((section, index) => (
+        <Fragment key={index}>
+          {drawSteps(section, index)}
+          {index === madeAt ? props.made : null}
+          {words(section.text, index)}
+        </Fragment>
+      ))}
+    </>
   );
 });
 
@@ -940,6 +1014,36 @@ function ExploreGroup(props: {
       </summary>
       <div className="turn-activity__toolchain">{props.children}</div>
     </details>
+  );
+}
+
+function isAnsweredQuestion(row: TurnActivityRow): boolean {
+  return row.kind === "tool" && row.toolName === ANSWERED_QUESTION_STEP;
+}
+
+/**
+ * What the person answered in this turn, one line for each question. It stays
+ * in view at every level: the card that asked is gone, and this is all the
+ * thread keeps of it.
+ */
+function AnsweredQuestions(props: { readonly rows: ReadonlyArray<TurnActivityRow> }) {
+  if (props.rows.length === 0) return null;
+  return (
+    <ul aria-label="Your answers" className="turn-activity__answers">
+      {props.rows.flatMap((row) =>
+        (row.kind === "tool" ? (row.summary ?? "").split("\n") : []).map((line, index) => {
+          const [question, answer] = line.split(ANSWER_SEPARATOR);
+          return (
+            <li key={`${rowKey(row)}:${String(index)}`}>
+              <CircleHelp aria-hidden="true" size={16} />
+              <span>
+                {question} {answer === undefined ? null : <strong>{answer}</strong>}
+              </span>
+            </li>
+          );
+        }),
+      )}
+    </ul>
   );
 }
 
@@ -1277,6 +1381,47 @@ function subagentFailedOrActive(row: { readonly lifecycleStatus: string }): bool
 
 /** The disclosure id of a quiet level's "N steps hidden" line. */
 const HIDDEN_STEPS_DISCLOSURE = "quiet:hidden-steps";
+
+/** Whether a call may have started an agent: a runtime's own tool for it, or Octant's. */
+function startsAgents(row: { readonly toolName: string }): boolean {
+  return toolKind(row.toolName) === "agent" || /(?:^|__)octant_agents$/.test(row.toolName);
+}
+
+/**
+ * Which stretch of the reply each subagent stands in: the one holding the call
+ * that was running when it started, and otherwise the last call that could have
+ * started it. One nested under another stands with it.
+ */
+function placeSubagents(
+  subagents: ReadonlyArray<SubagentRow>,
+  sections: ReadonlyArray<ReplySection<TurnActivityRow>>,
+): ReadonlyMap<number, ReadonlyArray<SubagentRow>> {
+  const calls = sections.flatMap((section, index) =>
+    section.steps.flatMap((row) =>
+      row.kind === "tool" && startsAgents(row) ? [{ index, ran: row.ran }] : [],
+    ),
+  );
+  const placeOf = (row: SubagentRow): number => {
+    const parent = subagents.find((candidate) => candidate.id === row.parentId);
+    if (parent !== undefined && parent !== row) return placeOf(parent);
+    const started = Date.parse(subagentStartedAt(row));
+    const before = calls.filter(
+      ({ ran }) => ran !== undefined && Date.parse(ran.startedAt) <= started,
+    );
+    const place =
+      before.findLast(({ ran }) => ran !== undefined && started <= Date.parse(ran.endedAt)) ??
+      calls.findLast(({ ran }) => ran === undefined) ??
+      before.at(-1) ??
+      calls.at(-1);
+    return place?.index ?? 0;
+  };
+  const placed = new Map<number, SubagentRow[]>();
+  for (const row of subagents) {
+    const index = placeOf(row);
+    placed.set(index, [...(placed.get(index) ?? []), row]);
+  }
+  return placed;
+}
 
 /** The subagents a turn started, as its rows list them; none without a window. */
 function useTurnSubagentRows(window: TurnSubagentWindow | undefined) {

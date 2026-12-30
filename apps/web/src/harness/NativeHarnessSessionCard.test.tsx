@@ -109,7 +109,7 @@ describe("NativeHarnessSessionCard", () => {
     // The session's own token sums give way to the thread's one figure.
     expect(usage).not.toHaveTextContent("48K");
     expect(usage).not.toHaveTextContent("3.1K");
-    expect(usage).toHaveTextContent("cache 92%");
+    expect(usage).toHaveTextContent("92% from cache");
     expect(usage).toHaveTextContent("~41 tok/s");
     expect(usage).toHaveTextContent("0.9 s first token");
     expect(usage).toHaveTextContent("$8.27");
@@ -117,10 +117,30 @@ describe("NativeHarnessSessionCard", () => {
     rerender(card(true));
     expect(usage).not.toHaveTextContent("$");
     expect(document.body.innerHTML).not.toContain("54.32");
-    expect(usage).toHaveTextContent("cache 92%");
+    expect(usage).toHaveTextContent("92% from cache");
     rerender(card(false));
     expect(usage).toHaveTextContent("$8.27");
     expect(client.session).toHaveBeenCalledTimes(1);
+  });
+
+  it("says once, in plain words, that jobs ran on the thread's own model", async () => {
+    const base = view();
+    const inherited = {
+      kind: "inherited-parent",
+      job: "implementer",
+      candidate: base.session.lead,
+      decidedAt: "2026-09-05T12:05:00.000Z",
+      rejected: [],
+    };
+    const client = {
+      session: vi.fn(async () => ({ ...base, routes: [inherited, inherited] }) as never),
+      command: vi.fn(),
+      answerQuestion: vi.fn(),
+      decideApproval: vi.fn(),
+    };
+    render(<NativeHarnessSessionCard client={client} threadId={threadId} />);
+    expect(await screen.findAllByText(/this thread's model/)).toHaveLength(1);
+    expect(screen.getByText("Implementer: this thread's model · 2 times")).toBeVisible();
   });
 
   it("shows no usage row for a session whose provider reported nothing", async () => {

@@ -18,6 +18,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("background-host"),
           label: "Keep Octant running in the background",
           scope: "app",
+          needs: "desktop-app",
           keywords:
             "background service launch agent systemd login startup start at login open at login restart crash keep running",
         },
@@ -25,6 +26,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("open-at-login"),
           label: "Open Octant at login",
           scope: "app",
+          needs: "desktop-app",
           keywords: "open at login startup login item start window",
         },
         {
@@ -45,6 +47,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("quit-shortcut-second-press"),
           label: "Press ⌘Q twice to quit",
           scope: "app",
+          needs: "desktop-app",
           keywords:
             "quit quitting exit close shortcut command q cmd twice double press again guard",
         },
@@ -59,12 +62,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("app-update-automatic-checks"),
           label: "Automatic update checks",
           scope: "app",
+          needs: "desktop-app",
           keywords: "automatic checks update updates service daily contact",
         },
         {
           id: settingId("app-update-ring"),
           label: "Update channel",
           scope: "app",
+          needs: "desktop-app",
           keywords:
             "update channel release ring stable preview candidate nightly beta channel updates",
         },
@@ -72,6 +77,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("app-update-nightly"),
           label: "Octant Nightly",
           scope: "app",
+          needs: "desktop-app",
           keywords: "octant nightly install open remove second app builds preview updates",
         },
         {
@@ -141,6 +147,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("host-phone-notifications"),
           label: "Send to paired phones",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "phone notifications push paired phone mobile lock screen send through service octant connect self-host address own keys direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
         },
@@ -823,13 +830,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("image-profile-full-access"),
-          label: "Image profile used without asking",
+          label: "Image provider used without asking",
           scope: "host",
           keywords: "image generation profile default full access ask card without asking",
         },
         {
           id: settingId("video-profile-full-access"),
-          label: "Video profile used without asking",
+          label: "Video provider used without asking",
           scope: "host",
           keywords: "video clip generation profile default full access ask card without asking",
         },
@@ -1266,7 +1273,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("subagent-working-minutes"),
-          label: "Working minutes per agent attempt",
+          label: "Working time per agent attempt",
           scope: "app",
           keywords:
             "helper agents subagents working time minutes limit budget retry resume approval question waits",
@@ -1644,7 +1651,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.connectors,
       keywords:
-        "mcp connectors servers curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github discovered local tools claude codex offer in every new thread project pins package downloads",
+        "connectors curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github offer in every new thread package downloads",
       settings: [
         {
           id: settingId("connectors-catalog"),
@@ -1652,20 +1659,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "connectors catalog curated linear slack github google drive onedrive outlook paper oauth sign-in offer in every new thread marketplace",
-        },
-        {
-          id: settingId("mcp-servers"),
-          label: "MCP servers",
-          scope: "host",
-          keywords:
-            "mcp servers stdio streamable http sse add server connection health reconnect project pins trust enable",
-        },
-        {
-          id: settingId("discovered-mcp-servers"),
-          label: "Found on this computer",
-          scope: "host",
-          keywords:
-            "discovered mcp servers found on this computer claude code codex opencode cursor copilot gemini import copy",
         },
         {
           id: settingId("cloud-documents"),
@@ -1681,17 +1674,26 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "package downloads providers connectors npm github registry check install privacy off",
         },
+      ],
+    },
+    {
+      ...octantSettingsNavigation["mcp-servers"],
+      keywords:
+        "mcp servers list on off switch enable disable running connected add stdio hosted tools found on this computer claude code codex",
+      settings: [
         {
-          id: settingId("provider-tooling-account"),
-          label: "Claude and Codex account",
+          id: settingId("mcp-servers"),
+          label: "MCP servers",
           scope: "host",
-          keywords: "claude codex account add own folder run as itself",
+          keywords:
+            "mcp servers stdio streamable http sse add server connection health reconnect project pins trust enable disable turn on off switch",
         },
         {
-          id: settingId("provider-tooling-configured"),
-          label: "Tools already added to Claude and Codex",
+          id: settingId("discovered-mcp-servers"),
+          label: "Found on this computer",
           scope: "host",
-          keywords: "claude codex configured list remove",
+          keywords:
+            "discovered mcp servers found on this computer claude code codex opencode cursor copilot gemini import copy",
         },
       ],
     },
@@ -1826,6 +1828,25 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           contributedSection: "linear",
           keywords: "disconnect log out logout sign out remove credentials",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation["claude-codex"],
+      keywords:
+        "claude code codex plugins marketplaces own tools mcp add remove run as itself plan",
+      settings: [
+        {
+          id: settingId("provider-tooling-account"),
+          label: "Claude and Codex account",
+          scope: "host",
+          keywords: "claude codex account add own folder run as itself",
+        },
+        {
+          id: settingId("provider-tooling-configured"),
+          label: "Tools already added to Claude and Codex",
+          scope: "host",
+          keywords: "claude codex configured list remove",
         },
       ],
     },
@@ -2338,8 +2359,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       settings: [
         {
           id: settingId("secret-store-link"),
-          label: "Linked secret stores",
+          label: "Linked password manager",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "link unlink 1password op cli secret store vault locked not installed password manager",
         },
@@ -2347,24 +2369,28 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("secret-store-check"),
           label: "Check an item",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "check item reference op vault found locked missing test",
         },
         {
           id: settingId("thread-secrets-active"),
           label: "Active secrets",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "active thread secrets revoke token password agent time left end",
         },
         {
           id: settingId("thread-secrets-remembered"),
           label: "Remembered secrets",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "remembered thread secrets forget delete token saved keychain",
         },
         {
           id: settingId("secret-store-aws-cli"),
           label: "AWS command line",
           scope: "host",
+          needs: "linked-password-manager",
           keywords:
             "aws cli command line access key id secret access key session token sts short-lived cloud credentials shell",
         },
@@ -2372,18 +2398,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("secret-store-aws-cli-key-id"),
           label: "AWS access key ID item",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "aws access key id item reference op vault",
         },
         {
           id: settingId("secret-store-aws-cli-secret"),
           label: "AWS secret access key item",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "aws secret access key item reference op vault",
         },
         {
           id: settingId("secret-store-google-cli"),
           label: "Google Cloud command line",
           scope: "host",
+          needs: "linked-password-manager",
           keywords:
             "google gcloud cli command line current service account short-lived token expiry credentials shell read remove",
         },
@@ -2391,12 +2420,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("secret-store-google-cli-email"),
           label: "Google Cloud service account email",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "google gcloud service account email identity iam",
         },
         {
           id: settingId("secret-store-google-cli-reference"),
           label: "Google Cloud service-account JSON item",
           scope: "host",
+          needs: "linked-password-manager",
           keywords:
             "google gcloud service account json item reference linked secret store broker op vault private key",
         },
@@ -2404,12 +2435,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("secret-store-google-cli-scopes"),
           label: "Google Cloud OAuth scopes",
           scope: "host",
+          needs: "linked-password-manager",
           keywords: "google gcloud oauth scopes permissions access iam cloud platform readonly",
         },
         {
           id: settingId("credential-commands"),
           label: "Credential commands",
           scope: "host",
+          needs: "linked-password-manager",
           keywords:
             "credential commands new command binding 1password op fixed command code project recipient executable environment references approval",
         },
@@ -2492,6 +2525,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("computers-list"),
           label: "Your computers and devices",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "paired devices phones computers servers list connected computers reconnect revoke rename access level full approve steer read only forget sign out last seen",
         },
@@ -2499,6 +2533,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("remote-access-pause"),
           label: "Pause remote access",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "pause resume remote access paired devices agents refuse block stop lock out panic access level full approve steer read only",
         },
@@ -2529,6 +2564,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("remote-pairing"),
           label: "Pair a device",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "pair pairing link code ticket approve deny comparison browser phone request single use device",
         },
@@ -2536,6 +2572,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("remote-paired-device-lifetime"),
           label: "Keep devices paired for",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "pairing length lifetime expiry expire paired device registration days year never revoke",
         },
@@ -2543,12 +2580,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("paired-computers-code"),
           label: "Pair with another computer",
           scope: "host",
+          needs: "desktop-app",
           keywords: "pair pairing another computer code",
         },
         {
           id: settingId("paired-computers-find"),
           label: "Find computers on Tailscale",
           scope: "app",
+          needs: "desktop-app",
           keywords: "add discover search tailnet network another computer pair",
           partOf: settingId("paired-computers-code"),
         },
@@ -2556,6 +2595,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("desktop-local-environment"),
           label: "Local environment",
           scope: "app",
+          needs: "desktop-app",
           keywords: "local remote only paired computers desktop run agents",
         },
         {
@@ -2586,10 +2626,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("remote-listener"),
-          label: "Remote listener",
+          label: "Remote access",
           scope: "host",
           keywords:
-            "remote listener enable disable restart hostname port origin certificate tls https lan tailscale exposure",
+            "remote access listener turn on off enable disable restart hostname port origin certificate tls https lan tailscale exposure",
         },
         {
           id: settingId("connect-address"),
@@ -2601,6 +2641,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-name"),
           label: "Name of this computer",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect computer name rename list",
           partOf: settingId("connect-address"),
         },
@@ -2608,6 +2649,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-accept"),
           label: "Accept a new phone or computer",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect accept code new device phone computer waiting start over",
           partOf: settingId("connect-address"),
         },
@@ -2615,6 +2657,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-devices"),
           label: "Computers and devices on Octant Connect",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect computers devices list show in this app sign out take off",
           partOf: settingId("connect-address"),
         },
@@ -2622,6 +2665,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-reach"),
           label: "Reach this computer through Connect",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "octant connect relay away outside mobile data internet reach devices discovery only direct tailscale vpn",
           partOf: settingId("connect-address"),
@@ -2630,6 +2674,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-profile"),
           label: "Sync my profile",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect profile sync avatar picture name email color",
           partOf: settingId("connect-address"),
         },
@@ -2637,6 +2682,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-thread-settings"),
           label: "Sync thread settings",
           scope: "host",
+          needs: "desktop-app",
           keywords:
             "octant connect sync settings across computers choose groups settle rules archive timing compaction defaults stalled-turn limits stalled turns",
           partOf: settingId("connect-address"),
@@ -2645,6 +2691,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-share"),
           label: "Publish links beside Octant Connect",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect public links share service address canvas",
           partOf: settingId("connect-address"),
         },
@@ -2652,6 +2699,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-provider"),
           label: "Sign in with Google or another account",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect google openid provider account link unlink sign in",
           partOf: settingId("connect-address"),
         },
@@ -2659,6 +2707,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-passkey"),
           label: "Sign in with a passkey",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect passkey fingerprint face touch id sign in remove",
           partOf: settingId("connect-address"),
         },
@@ -2666,6 +2715,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-thread-settings-copy"),
           label: "Delete the thread settings copy",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect thread settings sync copy delete remove",
           partOf: settingId("connect-address"),
         },
@@ -2673,6 +2723,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-profile-copy"),
           label: "Delete the profile copy",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect profile copy delete remove picture name",
           partOf: settingId("connect-address"),
         },
@@ -2680,6 +2731,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-sign-out-everywhere"),
           label: "Sign out of Octant Connect everywhere",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect sign out everywhere every computer device lost phone stolen",
           partOf: settingId("connect-address"),
         },
@@ -2715,6 +2767,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-setup"),
           label: "Set up your own Octant Connect",
           scope: "host",
+          needs: "desktop-app",
           keywords: "octant connect self-hosted docker compose install host domain smtp mail",
           partOf: settingId("connect-address"),
         },
@@ -3084,6 +3137,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("data-folder"),
           label: "Data folder",
           scope: "app",
+          needs: "desktop-app",
           keywords:
             "data folder location move another disk external drive ssd storage space where octant keeps data path",
         },
@@ -3091,6 +3145,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("data-folder-previous"),
           label: "Previous data folder",
           scope: "app",
+          needs: "desktop-app",
           keywords: "previous old data folder trash free space after move",
         },
         {
@@ -3103,7 +3158,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("host-restore"),
           label: "Restore",
           scope: "host",
-          keywords: "restore from backup recovery snapshot replace live data stopped",
+          keywords: "restore from backup recovery snapshot replace live data stopped desktop app",
         },
         {
           id: settingId("host-export"),

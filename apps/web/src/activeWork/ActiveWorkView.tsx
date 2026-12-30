@@ -243,6 +243,8 @@ export function ActiveWorkRowItem(props: {
   readonly at?: string;
   /** Draws the group's mark on the row, for a list with no group headings. */
   readonly marked?: boolean;
+  /** What the thread asks, in its own words, where this window has read them. */
+  readonly asks?: string | undefined;
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
@@ -282,7 +284,7 @@ export function ActiveWorkRowItem(props: {
       {threadRowShortAge(at, props.now)}
     </time>
   );
-  const reason = threadBoardReasonBesideGroup(row.board.reason);
+  const reason = props.asks ?? threadBoardReasonBesideGroup(row.board.reason);
   if (props.marked !== true) return listRow();
   const body = (
     <>
@@ -331,7 +333,11 @@ export function ActiveWorkRowItem(props: {
           {row.title ?? "Agent"}
           {facts.length === 0 ? null : <span className="oct-meta">{facts.join(" · ")}</span>}
         </span>
-        {reason === undefined ? null : <span className="page-row__meta">{reason}</span>}
+        {reason === undefined ? null : (
+          <span className="page-row__meta" title={reason}>
+            <span>{reason}</span>
+          </span>
+        )}
         {row.projectName === undefined ? null : (
           <span className="page-row__meta page-row__meta--project">
             <ProjectNamed name={row.projectName} projectId={row.projectId} />

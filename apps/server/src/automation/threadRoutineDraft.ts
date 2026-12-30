@@ -155,7 +155,7 @@ export function buildThreadRoutineDraft(
   const profile = chooseProfile(deps.profiles(), mode, thread);
   if (profile === undefined) {
     return refused(
-      "No profile that asks before effects fits this thread's model. Create the automation in Automation Center instead.",
+      "No profile that asks before effects fits this thread's model. Create the automation on the Automations page instead.",
     );
   }
   const sessionOnly =

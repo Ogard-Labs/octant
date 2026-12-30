@@ -394,7 +394,7 @@
 :is(.model-role, .review-flow__new-role)
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled) {
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   border-color: var(--oct-hairline);
   background: var(--oct-fill-4);
 }

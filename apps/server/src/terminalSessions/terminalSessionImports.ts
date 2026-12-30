@@ -98,6 +98,7 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
   readonly #eligibleFolders:
     | ((projectFolder: string, projectId?: ProjectId) => Promise<ReadonlyArray<string>>)
     | undefined;
+  readonly #heldByOctant: ((provider: TerminalSessionProvider) => ReadonlySet<string>) | undefined;
   readonly #clock: () => string;
   readonly #uuid: () => string;
   readonly #actor: EventActor;
@@ -109,6 +110,8 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
       projectFolder: string,
       projectId?: ProjectId,
     ) => Promise<ReadonlyArray<string>>;
+    /** The sessions Octant's own threads run on, which the list leaves out. */
+    readonly heldByOctant?: (provider: TerminalSessionProvider) => ReadonlySet<string>;
     readonly clock: () => string;
     readonly uuid: () => string;
     readonly actor: EventActor;
@@ -116,6 +119,7 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
     this.#journal = options.journal;
     this.#roots = options.roots;
     this.#eligibleFolders = options.eligibleFolders;
+    this.#heldByOctant = options.heldByOctant;
     this.#clock = options.clock;
     this.#uuid = options.uuid;
     this.#actor = options.actor;
@@ -130,6 +134,7 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
       roots: this.#roots(),
       folder,
       ...(additionalFolders === undefined ? {} : { additionalFolders }),
+      ...(this.#heldByOctant === undefined ? {} : { heldByOctant: this.#heldByOctant }),
     });
     return listed.map((session) => ({
       provider: session.provider,

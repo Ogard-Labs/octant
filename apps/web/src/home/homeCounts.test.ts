@@ -25,6 +25,11 @@ describe("the line under Home's title", () => {
       2,
       "Two threads need you, one is working and three finished since you looked.",
     ],
+    [
+      { needYou: 0, working: 0, failed: 2, finished: 1 },
+      0,
+      "Two threads failed and one finished since you looked.",
+    ],
   ])("says %j in one sentence that leaves out a count of none", (counts, requests, sentence) => {
     expect(homeDetail(NOW, counts, requests)).toBe(sentence);
   });

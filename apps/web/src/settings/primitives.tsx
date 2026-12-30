@@ -1,3 +1,4 @@
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { ChevronRight, Info } from "../ui/icons";
 import {
@@ -21,7 +22,7 @@ import "./settings-skeleton.css";
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
   app: "This app",
   host: "This computer",
-  mode: "Thread scope",
+  mode: "Threads",
   project: "Project",
   thread: "Thread",
 };
@@ -276,7 +277,23 @@ export interface SettingRowProps {
    * that row's label, and reads in the secondary ink while it is `inactive`.
    */
   readonly dependent?: "active" | "inactive";
+  /**
+   * What is wrong with the value in this row, or why the change made here did
+   * not save: said under the control, never at the foot of the section. Give
+   * the field `aria-invalid` and `aria-describedby={settingRowProblemId(id)}`.
+   */
+  readonly problem?: ReactNode;
+  /**
+   * What the action in this row did, said under its button rather than at the
+   * foot of the section, where it would sit beside another row's control.
+   */
+  readonly result?: ReactNode;
   readonly children: ReactNode;
+}
+
+/** The id of the line that says what is wrong under a row's control. */
+export function settingRowProblemId(settingId: string): string {
+  return `${settingId}-problem`;
 }
 
 /**
@@ -308,6 +325,8 @@ export function SettingRow({
   defaultValue,
   atDefault = false,
   dependent,
+  problem,
+  result,
   children,
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -416,6 +435,16 @@ export function SettingRow({
           </span>
         )}
         {children}
+        {problem === undefined || problem === null ? null : (
+          <OctantFieldError className="setrow-problem" id={settingRowProblemId(settingId)}>
+            {problem}
+          </OctantFieldError>
+        )}
+        {result === undefined || result === null ? null : (
+          <p className="setrow-result" role="status">
+            {result}
+          </p>
+        )}
       </div>
     </div>
   );

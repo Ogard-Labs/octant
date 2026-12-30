@@ -84,6 +84,23 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* Said in words, a flows row keeps the role rows' columns over it. */
+.coordinator-model-routing__row--said {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  gap: var(--oct-space-2) var(--oct-space-4);
+  padding-block: var(--oct-space-3);
+}
+
+.coordinator-model-routing__row--said .model-role__source {
+  display: block;
+}
+
+@container model-roles (max-width: 520px) {
+  .coordinator-model-routing__row--said {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .coordinator-model-routing__row .oct-row-detail {
   display: block;
   margin: 0;

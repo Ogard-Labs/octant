@@ -176,6 +176,11 @@ describe("AgentRunProjection", () => {
       lifecycleStatus: "waiting",
     });
     expect(projection.childActivity(parent)).toEqual({ childActive: 1, childWaiting: 1 });
+    // A run the host starts by itself waits for nothing a person can give.
+    expect(projection.childActivity(parent, (waiting) => waiting.id === ids.runB)).toEqual({
+      childActive: 2,
+      childWaiting: 0,
+    });
     expect(projection.childActivity(ids.threadOther)).toEqual({ childActive: 0, childWaiting: 0 });
 
     for (const [version, fromStatus, toStatus, active] of [

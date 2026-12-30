@@ -241,6 +241,7 @@ export const PROJECT_CREATION = {
   folderCreated: "work-project-created",
   checkoutCreated: "code-project-created",
   checkoutAlreadyAdded: "code-project-already-added",
+  folderAlreadyAdded: "work-project-already-added",
 } as const;
 
 export const THREAD_PROTOCOL = {

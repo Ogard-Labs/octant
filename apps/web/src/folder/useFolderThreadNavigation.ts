@@ -76,88 +76,125 @@ export function buildFolderThreadNavigation(
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
   const coordinatorSet = new Set(coordinatorThreadIds.map(String));
   const projectConversationSet = new Set(projectConversationIds.map(String));
-  const titleByThread = new Map(
-    threads.map((thread) => [String(thread.id), thread.title] as const),
+  const activeThreads = threads.filter(
+    (thread) => thread.lifecycle !== "archived" && thread.lifecycle !== "deleted",
   );
-  return threads
-    .filter((thread) => thread.lifecycle !== "archived" && thread.lifecycle !== "deleted")
-    .map((thread) => {
-      const live = runtimeByThread.get(String(thread.id));
-      const coordinatorId =
-        thread.coordinatorThreadId === undefined ? undefined : String(thread.coordinatorThreadId);
-      const coordinatorTitle =
-        coordinatorId === undefined ? undefined : titleByThread.get(coordinatorId);
-      return {
-        // A held turn is still executing while its approval or question waits
-        // on the person, so attention outranks executing here.
-        ...(live?.awaitingInput === true
-          ? { activity: "attention" as const }
-          : live?.executing === true
-            ? { activity: "working" as const }
-            : {}),
-        threadId: String(thread.id),
-        title: thread.title,
-        ...(unreadAt === undefined || live?.lastSequence === undefined
-          ? {}
-          : {
-              unread: unreadAt(
-                String(thread.id),
-                readableActivitySequence({
-                  lastSequence: live.lastSequence,
-                  routineBackgroundOnly: live.routineBackgroundOnly,
-                  notableLastSequence: live.notableLastSequence,
-                }) ?? 0,
-              ),
-            }),
-        ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
-        ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
-        ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
-        ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
-        ...(live?.turnProgress === undefined ? {} : { turnProgress: live.turnProgress }),
-        ...(live?.limited === undefined ? {} : { limited: live.limited }),
-        ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
-        ...(live?.stoppedTurnId === undefined ? {} : { stopId: String(live.stoppedTurnId) }),
-        ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
-        ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
-          ? { runningSubagentCount: live.runningSubagentCount }
+  const titleByThread = new Map(
+    activeThreads.map(
+      (thread) =>
+        [
+          String(thread.id),
+          projectConversationSet.has(String(thread.id)) ? "Project conversation" : thread.title,
+        ] as const,
+    ),
+  );
+  const activeWorkerOwners = new Set(
+    activeThreads
+      .filter(
+        (thread) =>
+          thread.coordinatorThreadId !== undefined &&
+          (thread.coordinatorMode ?? THREAD_ROUTE.folder) === THREAD_ROUTE.folder,
+      )
+      .map((thread) => String(thread.coordinatorThreadId)),
+  );
+  return activeThreads.map((thread) => {
+    const live = runtimeByThread.get(String(thread.id));
+    const coordinatorId =
+      thread.coordinatorThreadId === undefined ? undefined : String(thread.coordinatorThreadId);
+    const coordinatorMode =
+      coordinatorId === undefined ? undefined : (thread.coordinatorMode ?? THREAD_ROUTE.folder);
+    const coordinatorTitle =
+      coordinatorId === undefined || coordinatorMode !== THREAD_ROUTE.folder
+        ? undefined
+        : titleByThread.get(coordinatorId);
+    const isProjectConversation =
+      coordinatorId === undefined && projectConversationSet.has(String(thread.id));
+    return {
+      // A held turn is still executing while its approval or question waits
+      // on the person, so attention outranks executing here.
+      ...(live?.awaitingInput === true
+        ? { activity: "attention" as const }
+        : live?.executing === true
+          ? { activity: "working" as const }
           : {}),
-        ...(live?.runningTerminalCount !== undefined && live.runningTerminalCount > 0
-          ? { runningTerminalCount: live.runningTerminalCount }
-          : {}),
-        ...(live?.coordinatorProgress === undefined
-          ? {}
-          : { coordinatorProgress: live.coordinatorProgress }),
-        projectId: String(thread.projectId),
-        providerInstanceId: String(thread.providerInstanceId),
-        modelId: String(thread.modelId),
-        createdAt: thread.createdAt,
-        // The row is ordered and aged by when the thread last moved, which a
-        // pin, a rename or a snooze leaves alone. A turn leaves the thread's
-        // record where it was, so the host lists its last turn apart.
-        updatedAt: threadActivityTime<string>({
-          updatedAt: thread.updatedAt,
-          quietUpdate: thread.quietUpdate,
-          lastTurnAt: live?.lastTurnAt,
-        }),
-        ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
-        ...(thread.completionConfirmed === true ? { workDone: true } : {}),
-        ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
-        ...(thread.pinned === true ? { pinned: true } : {}),
-        ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
-        ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
-        ...(thread.messageWake === true ? { messageWake: true } : {}),
-        ...(coordinatorId === undefined &&
-        (coordinatorSet.has(String(thread.id)) || projectConversationSet.has(String(thread.id)))
-          ? { coordinator: true }
-          : {}),
-        ...(coordinatorId === undefined && projectConversationSet.has(String(thread.id))
-          ? { projectConversation: true }
-          : {}),
-        ...(coordinatorId === undefined ? {} : { coordinatorThreadId: coordinatorId }),
-        ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
-        ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
-      };
-    });
+      threadId: String(thread.id),
+      title: thread.title,
+      ...(unreadAt === undefined || live?.lastSequence === undefined
+        ? {}
+        : {
+            unread: unreadAt(
+              String(thread.id),
+              readableActivitySequence({
+                lastSequence: live.lastSequence,
+                routineBackgroundOnly: live.routineBackgroundOnly,
+                notableLastSequence: live.notableLastSequence,
+              }) ?? 0,
+            ),
+          }),
+      ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
+      ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
+      ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
+      ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
+      ...(live?.turnProgress === undefined ? {} : { turnProgress: live.turnProgress }),
+      ...(live?.limited === undefined ? {} : { limited: live.limited }),
+      ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+      ...(live?.stoppedTurnId === undefined ? {} : { stopId: String(live.stoppedTurnId) }),
+      ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
+      ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
+        ? { runningSubagentCount: live.runningSubagentCount }
+        : {}),
+      ...(live?.runningTerminalCount !== undefined && live.runningTerminalCount > 0
+        ? { runningTerminalCount: live.runningTerminalCount }
+        : {}),
+      ...(live?.coordinatorProgress === undefined
+        ? {}
+        : { coordinatorProgress: live.coordinatorProgress }),
+      projectId: String(thread.projectId),
+      providerInstanceId: String(thread.providerInstanceId),
+      modelId: String(thread.modelId),
+      createdAt: thread.createdAt,
+      // The row is ordered and aged by when the thread last moved, which a
+      // pin, a rename or a snooze leaves alone. A turn leaves the thread's
+      // record where it was, so the host lists its last turn apart.
+      updatedAt: threadActivityTime<string>({
+        updatedAt: thread.updatedAt,
+        quietUpdate: thread.quietUpdate,
+        lastTurnAt: live?.lastTurnAt,
+      }),
+      ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.completionConfirmed === true ? { workDone: true } : {}),
+      ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
+      ...(thread.pinned === true ? { pinned: true } : {}),
+      ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+      ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
+      ...(thread.messageWake === true ? { messageWake: true } : {}),
+      ...(coordinatorId === undefined &&
+      (coordinatorSet.has(String(thread.id)) || projectConversationSet.has(String(thread.id)))
+        ? { coordinator: true }
+        : {}),
+      ...(isProjectConversation
+        ? {
+            projectConversation: true as const,
+            projectConversationUsed:
+              (live?.lastSequence ?? 0) > 0 ||
+              live?.lastTurnAt !== undefined ||
+              live?.executing === true ||
+              live?.awaitingInput === true ||
+              live?.coordinatorProgress !== undefined ||
+              thread.pinned === true ||
+              activeWorkerOwners.has(String(thread.id)),
+          }
+        : {}),
+      ...(coordinatorId === undefined
+        ? {}
+        : {
+            coordinatorThreadId: coordinatorId,
+            ...(coordinatorMode === undefined ? {} : { coordinatorMode }),
+          }),
+      ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
+      ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
+    };
+  });
 }
 
 export interface UseFolderThreadNavigationOptions {

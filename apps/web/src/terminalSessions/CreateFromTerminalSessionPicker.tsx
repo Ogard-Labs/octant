@@ -78,7 +78,8 @@ export function CreateFromTerminalSessionPicker(props: {
   return (
     <div className="create-from-issue">
       <p className="oct-menu-detail create-from__note" title={HANDOFF_NOTE}>
-        Sessions from Claude Code and Codex in this Project's folders, continued as a text handoff.
+        Claude Code and Codex sessions in this Project's folders. The thread starts from what was
+        said in one.
       </p>
       {listing.kind === "loading" ? <PopupSkeletonRows label="Looking for sessions…" /> : null}
       {listing.kind === "error" ? (
@@ -93,6 +94,10 @@ export function CreateFromTerminalSessionPicker(props: {
           <ul aria-label="Terminal sessions" className="create-from__list" id={listboxId}>
             {listing.sessions.map((session) => {
               const title = label(session.title);
+              const folder =
+                session.workingDirectory === undefined
+                  ? undefined
+                  : label(session.workingDirectory);
               const selected =
                 props.selected !== undefined &&
                 props.selected.provider === session.provider &&
@@ -104,7 +109,7 @@ export function CreateFromTerminalSessionPicker(props: {
                     className="octant-popover-option create-from__row"
                     disabled={props.disabled}
                     onClick={() => props.onSelect(session)}
-                    title={title}
+                    title={folder === undefined ? title : `${title}\n${folder}`}
                     type="button"
                     variant="bare"
                   >
@@ -116,9 +121,9 @@ export function CreateFromTerminalSessionPicker(props: {
                         <time dateTime={session.updatedAt}>
                           {relativeTimeLabel(session.updatedAt)}
                         </time>
-                        {session.workingDirectory === undefined
-                          ? ""
-                          : ` · ${label(session.workingDirectory)}`}
+                        {/* Every row's path starts the same way, so the row names the
+                            folder and the tooltip holds the whole path. */}
+                        {folder === undefined ? "" : ` · ${folder.split("/").at(-1) ?? folder}`}
                       </span>
                     </span>
                     {selected ? (

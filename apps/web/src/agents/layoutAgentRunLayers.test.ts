@@ -97,11 +97,32 @@ describe("layoutAgentRunLayers", () => {
     expect(boxOf(dock, "a").width).toBeGreaterThanOrEqual(AGENT_RUN_LAYER_MIN_CARD_WIDTH);
     expect(boxOf(dock, "c").x + boxOf(dock, "c").width).toBeLessThanOrEqual(dock.width);
 
-    // Too narrow for three readable cards: they stop shrinking and the row
-    // overflows, which the surface scrolls.
-    const cramped = layoutAgentRunLayers(three, { availableWidth: 280 });
+    // Too narrow for three readable cards that a fourth waits for: they stop
+    // shrinking and the row overflows, which the surface scrolls.
+    const cramped = layoutAgentRunLayers([...three, { id: "d", after: ["a", "b", "c"] }], {
+      availableWidth: 280,
+    });
     expect(boxOf(cramped, "a").width).toBe(AGENT_RUN_LAYER_MIN_CARD_WIDTH);
     expect(cramped.width).toBeGreaterThan(280);
+  });
+
+  it("wraps runs with no links between them, so none is cut by the edge", () => {
+    const layout = layoutAgentRunLayers(
+      [
+        { id: "a", after: [] },
+        { id: "b", after: [] },
+        { id: "c", after: [] },
+      ],
+      { availableWidth: 280 },
+    );
+
+    expect(layout.width).toBeLessThanOrEqual(280);
+    expect(boxOf(layout, "b").y).toBe(boxOf(layout, "a").y);
+    expect(boxOf(layout, "c").y).toBeGreaterThanOrEqual(
+      boxOf(layout, "a").y + boxOf(layout, "a").height,
+    );
+    expect(boxOf(layout, "c").x).toBe(boxOf(layout, "a").x);
+    expect(layout.height).toBeGreaterThanOrEqual(boxOf(layout, "c").y + boxOf(layout, "c").height);
   });
 
   it("ignores a wait on a run that is not listed, so a hidden run leaves no arrow or gap", () => {

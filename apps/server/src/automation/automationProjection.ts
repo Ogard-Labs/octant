@@ -49,6 +49,7 @@ import {
   isAutomationRunLifecycleActive,
   resolveNextAutomationOccurrence,
 } from "@octant/domain";
+import { automationRunIsActive } from "@octant/domain/automation-center-model";
 import { Schema } from "effect";
 import {
   automationFileSourceAfterLook,
@@ -143,6 +144,8 @@ export interface AutomationTotals {
   readonly enabled: number;
   readonly runs: number;
   readonly succeeded: number;
+  /** Runs no longer going, which is what the share that succeeded is of. */
+  readonly ended: number;
 }
 
 export interface AutomationSummaryPage {
@@ -705,6 +708,7 @@ export class AutomationProjection implements Projection {
     let enabled = 0;
     let runs = 0;
     let succeeded = 0;
+    let ended = 0;
     const includeThreadFinished = input.includeThreadFinished ?? true;
     for (const definition of this.#definitions.values()) {
       if (definition.targetPolicy === "workflow-run") continue;
@@ -724,9 +728,10 @@ export class AutomationProjection implements Projection {
         if (run.createdAt < input.since) continue;
         runs += 1;
         if (run.lifecycle === "completed") succeeded += 1;
+        if (!automationRunIsActive(run.lifecycle)) ended += 1;
       }
     }
-    return { automations, enabled, runs, succeeded };
+    return { automations, enabled, runs, succeeded, ended };
   }
 
   listRuns(input: ListAutomationRunsInput): AutomationRunPage {

@@ -117,7 +117,7 @@ describe("ZenResearchDock", () => {
     );
 
     const browser = screen.getByRole("complementary", { name: "Research browser" });
-    const header = screen.getByText("Research").closest("header");
+    const header = screen.getByText("Browser").closest("header");
     if (header === null) throw new Error("Research browser header was not rendered.");
 
     fireEvent.pointerDown(header, { clientX: 100, clientY: 100, pointerId: 1 });
@@ -232,7 +232,7 @@ describe("ZenResearchDock", () => {
         height: 608,
         toJSON: () => ({}),
       } as DOMRect);
-      const header = screen.getByText("Research").closest("header");
+      const header = screen.getByText("Browser").closest("header");
       const westResize = container.querySelector<HTMLElement>(".zen-research__resize--w");
       if (header === null || westResize === null) {
         throw new Error("Expected research browser header and west resize edge.");

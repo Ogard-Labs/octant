@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
-import { ExtensionSnapshot as ExtensionSnapshotSchema } from "@octant/contracts/extension-rpc";
+import {
+  decodeConnectorAccessRequest,
+  ExtensionSnapshot as ExtensionSnapshotSchema,
+} from "@octant/contracts/extension-rpc";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
@@ -179,6 +182,57 @@ describe("bounded authenticated extension routes", () => {
     // The device that cannot change the mark still reads it.
     const snapshot = await handler(pairedDeviceRequest("/api/extensions/snapshot", undefined));
     await expect(snapshot?.json()).resolves.toMatchObject({ newThreadOffers: [extensionId] });
+  });
+
+  it("marks a server added by hand for every new thread and gives it nothing else", async () => {
+    const marked = new Set<string>();
+    const append = vi.fn();
+    const access = new ConnectorAccessStore({
+      journal: { append, replayAggregateType: () => [] },
+      uuid: () => "44000000-0000-4000-8000-000000000009",
+      now: () => decodeUtcTimestamp("2026-07-28T12:00:00.000Z"),
+      readConnection: async () => undefined,
+      offerable: (target) => target.componentId === "mcp-notes",
+      providerDestinations: () => [{ id: "provider" as never, label: "Provider" }],
+      newThreadOffers: {
+        offered: (id) => marked.has(id),
+        set: (id) => {
+          marked.add(id);
+          return "recorded";
+        },
+      },
+    });
+    const run = (value: Record<string, unknown>) =>
+      access.execute(
+        decodeConnectorAccessRequest({ extensionId, componentId: "mcp-notes", ...value }),
+        localUser as never,
+        async () => undefined,
+      );
+    await expect(run({ kind: "read" })).resolves.toEqual({
+      kind: "access",
+      revision: 0,
+      needsConfirmation: false,
+      offeredInNewThreads: false,
+    });
+    await expect(run({ kind: "set-new-thread-offer", offered: true })).resolves.toMatchObject({
+      offeredInNewThreads: true,
+    });
+    for (const refused of [
+      { kind: "set", revision: 0, mode: "allow" },
+      { kind: "set", revision: 0, mode: "off" },
+      {
+        kind: "set-provider-destination",
+        revision: 0,
+        mode: "allow",
+        binding: `sha256:${"a".repeat(64)}`,
+        providerInstanceId: "44000000-0000-4000-8000-000000000010",
+      },
+      { kind: "set-new-thread-offer", componentId: "mcp-other", offered: true },
+      { kind: "read", componentId: "mcp-other" },
+    ])
+      await expect(run(refused)).resolves.toMatchObject({ kind: "refused" });
+    expect(append).not.toHaveBeenCalled();
+    expect(await access.modeFor({ extensionId, componentId: "mcp-notes" })).toBeUndefined();
   });
 
   it("resolves a native skill-purpose receipt only for its local window, without installing or enabling", async () => {
@@ -1914,8 +1968,9 @@ describe("server connection status in Settings", () => {
   const target = { extensionId, componentId: "mcp-docs" };
 
   it("lists connections for a local window and a paired device, and lets only the window reconnect", async () => {
+    const row = { extensionId, componentId: "mcp-docs", serverName: "Docs", state: "ready" };
     const connections = {
-      list: vi.fn(async () => ({ servers: [] })),
+      list: vi.fn(async () => ({ servers: [{ ...row, summary: "node docs.js" }] as never })),
       reconnect: vi.fn(async () => ({ kind: "reconnecting" as const })),
     };
     const handler = createExtensionRouteHandler({
@@ -1926,10 +1981,13 @@ describe("server connection status in Settings", () => {
     });
     const listed = await handler(request("/api/extensions/connections", { kind: "list" }));
     expect(listed?.status).toBe(200);
-    expect(await listed?.json()).toEqual({ servers: [] });
-    expect(
-      (await handler(pairedDeviceRequest("/api/extensions/connections", { kind: "list" })))?.status,
-    ).toBe(200);
+    expect(await listed?.json()).toEqual({ servers: [{ ...row, summary: "node docs.js" }] });
+    // Another person's device sees how a server is, not what this host runs.
+    const paired = await handler(
+      pairedDeviceRequest("/api/extensions/connections", { kind: "list" }),
+    );
+    expect(paired?.status).toBe(200);
+    expect(await paired?.json()).toEqual({ servers: [row] });
     expect(connections.list).toHaveBeenCalledTimes(2);
 
     const remote = await handler(
@@ -1951,7 +2009,17 @@ describe("server connection status in Settings", () => {
     );
     expect(local?.status).toBe(200);
     expect(await local?.json()).toEqual({ kind: "reconnecting" });
-    expect(connections.reconnect).toHaveBeenCalledWith(extensionId, "mcp-docs");
+    expect(connections.reconnect).toHaveBeenCalledWith(extensionId, "mcp-docs", localUser);
+    // The host's own person may try a server again from their paired device, recorded as it.
+    const own = await handler(
+      pairedDeviceRequest(
+        "/api/extensions/connections",
+        { kind: "reconnect", ...target },
+        "host-person",
+      ),
+    );
+    expect(own?.status).toBe(200);
+    expect(connections.reconnect).toHaveBeenLastCalledWith(extensionId, "mcp-docs", pairedDevice);
   });
 
   it("tells only a window or a person-paired device which server a thread needs signed in", async () => {

@@ -232,18 +232,21 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                 name={device.deviceLabel}
               >
                 {device.accessLevel === undefined || device.state !== "active" ? null : (
-                  <OctantSelectField
-                    aria-label={`Access for ${device.deviceLabel}`}
-                    disabled={busy}
-                    onValueChange={(next) => {
-                      if (isDeviceAccessLevel(next)) {
-                        void change(() => client.setDeviceAccessLevel(device.deviceId, next));
-                      }
-                    }}
-                    options={ACCESS_LEVEL_OPTIONS}
-                    triggerClassName="device-row__level"
-                    value={device.accessLevel}
-                  />
+                  <span className="device-row__field">
+                    <span aria-hidden="true">Access</span>
+                    <OctantSelectField
+                      aria-label={`Access for ${device.deviceLabel}`}
+                      disabled={busy}
+                      onValueChange={(next) => {
+                        if (isDeviceAccessLevel(next)) {
+                          void change(() => client.setDeviceAccessLevel(device.deviceId, next));
+                        }
+                      }}
+                      options={ACCESS_LEVEL_OPTIONS}
+                      triggerClassName="device-row__level"
+                      value={device.accessLevel}
+                    />
+                  </span>
                 )}
                 <OctantButton
                   aria-label={`Rename ${device.deviceLabel}`}
@@ -310,21 +313,13 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           </OctantButton>
         </DeviceRow>
       </DeviceRows>
-      {/* What acts on every device at once is the last group. */}
+      {/* What acts on every device at once is the last group, a row each: side
+          by side under one sentence, the three read as one choice. */}
       <DeviceRows label="Every device">
         <DeviceRow
-          detail={`Sign out affects ${otherDevices.toLowerCase()} and keeps this browser paired. Revoke all and Pause include this browser. Only the computer can resume access.`}
-          name="Every device"
+          detail="Other devices lose access and must pair again. This browser stays paired."
+          name="Sign out other devices"
         >
-          <OctantButton
-            disabled={busy || devices.length === 0}
-            onClick={() => setConfirmingRevokeAll(true)}
-            size="sm"
-            type="button"
-            variant="destructive"
-          >
-            Revoke all…
-          </OctantButton>
           <OctantButton
             disabled={busy || devices.length === 0 || otherCount === 0}
             onClick={() => setConfirmingSignOut(true)}
@@ -334,7 +329,12 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           >
             Sign out all other devices…
           </OctantButton>
-          {/* Pausing refuses this browser too, and only the computer itself resumes it. */}
+        </DeviceRow>
+        {/* Pausing refuses this browser too, and only the computer itself resumes it. */}
+        <DeviceRow
+          detail="No device can connect, this browser included, until the computer resumes it."
+          name="Pause remote access"
+        >
           <OctantButton
             disabled={busy}
             onClick={() => setConfirmingPause(true)}
@@ -343,6 +343,20 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             variant="secondary"
           >
             Pause remote access…
+          </OctantButton>
+        </DeviceRow>
+        <DeviceRow
+          detail="Every device, this browser included, loses access and must pair again."
+          name="Revoke every device"
+        >
+          <OctantButton
+            disabled={busy || devices.length === 0}
+            onClick={() => setConfirmingRevokeAll(true)}
+            size="sm"
+            type="button"
+            variant="destructive"
+          >
+            Revoke all…
           </OctantButton>
         </DeviceRow>
       </DeviceRows>

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search } from "../ui/icons";
 import { describeChord } from "@octant/domain";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { isApplePlatform } from "../platform";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -13,12 +15,19 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
+import { scrollFadeRef } from "../ui/scrollFade";
 import { commandIcon } from "./commandIcon";
 import { keybindingActionForCommand } from "./commandKeybinding";
 import { useNeedsYou, useOctantCommands, usePaletteThreads } from "./CommandRegistry";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands } from "./needsYouCommands";
-import { messageSearchRow, openingCommands, searchableCommands } from "./paletteRows";
+import {
+  MESSAGE_SEARCH_ID,
+  messageSearchRow,
+  openingCommands,
+  searchableCommands,
+  withoutWaitingThreads,
+} from "./paletteRows";
 
 const RESULTS_ID = "command-palette-results";
 /** What the field finds, said by its placeholder and to assistive technology. */
@@ -96,7 +105,13 @@ export function CommandPaletteDialog(props: {
         ? openingCommands(waitingCommands, commands, opened.threads, opened.at)
         : [
             ...filterOctantCommands(
-              [...waitingCommands, ...searchableCommands(commands, opened.threads, opened.at)],
+              [
+                ...waitingCommands,
+                ...withoutWaitingThreads(
+                  searchableCommands(commands, opened.threads, opened.at),
+                  waitingCommands,
+                ),
+              ],
               query,
             ),
             ...messageSearchRow(commands, query),
@@ -129,6 +144,8 @@ export function CommandPaletteDialog(props: {
     inputRef.current?.focus();
   }
 
+  // The one row left offers to look in the messages: nothing itself matched.
+  const onlyMessages = results.length === 1 && results[0]?.id === MESSAGE_SEARCH_ID;
   const previousListRef = useRef({ query, results });
   const lastPointerPositionRef = useRef<
     { readonly x: number; readonly y: number; readonly target: EventTarget } | undefined
@@ -138,21 +155,25 @@ export function CommandPaletteDialog(props: {
       ? query.trim() === ""
         ? ""
         : NO_MATCH
-      : `${String(results.length)} ${query.trim() === "" ? "" : "matching "}${
-          results.length === 1 ? "result" : "results"
-        }.`;
+      : onlyMessages
+        ? `${NO_MATCH} ${results[0]?.title ?? ""}.`
+        : `${String(results.length)} ${query.trim() === "" ? "" : "matching "}${
+            results.length === 1 ? "result" : "results"
+          }.`;
 
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
   resetActiveIndexRef.current = listbox.setActiveIndex;
-  // Preserve the user's highlighted command when async Needs you items prepend
-  // above it after the palette has already opened. A new search starts over on
-  // its best match, one typed before the field had the keyboard included.
+  // Preserve the command the person moved to when async Needs you items prepend
+  // above it after the palette has already opened. One still on the first row
+  // stays on the first row, so Enter runs what stands at the top. A new search
+  // starts over on its best match, one typed before the field had the keyboard
+  // included.
   useEffect(() => {
     const previous = previousListRef.current;
     previousListRef.current = { query, results };
     if (previous.results !== results && previous.query === query) {
       const previousId = activeCommandIdRef.current;
-      if (previousId !== undefined) {
+      if (previousId !== undefined && previousId !== previous.results[0]?.id) {
         const movedIndex = indexOfCommand.get(previousId);
         if (movedIndex !== undefined && movedIndex !== active) {
           resetActiveIndexRef.current(movedIndex);
@@ -204,8 +225,9 @@ export function CommandPaletteDialog(props: {
         {statusMessage}
       </p>
       {/* The one line a search with no match draws, where the rows were;
-              outside the list, which holds options only. */}
-      {results.length === 0 ? (
+              outside the list, which holds options only. The offer to search
+              the messages stands under it. */}
+      {results.length === 0 || onlyMessages ? (
         <p className="command-palette__empty">
           {query.trim() === "" ? (
             "Type to search."
@@ -218,12 +240,14 @@ export function CommandPaletteDialog(props: {
             </>
           )}
         </p>
-      ) : (
+      ) : null}
+      {results.length === 0 ? null : (
         <OctantListbox
           activeDescendantId={active >= 0 ? optionId(active) : undefined}
           aria-label="Command results"
-          className="command-palette__results"
+          className="command-palette__results scroll-fade"
           id={RESULTS_ID}
+          ref={scrollFadeRef}
         >
           {groups.map((group) => (
             <div
@@ -271,13 +295,19 @@ export function CommandPaletteDialog(props: {
                     }}
                     selected={index === active}
                   >
-                    <span aria-hidden="true" className="command-palette__result-icon">
+                    <span
+                      aria-hidden="true"
+                      className="command-palette__result-icon"
+                      data-tone={command.asks === undefined ? undefined : "held"}
+                    >
                       {command.mark !== undefined ? (
                         <ProjectMark
                           name={command.mark.name}
                           projectId={command.mark.projectId}
                           size={16}
                         />
+                      ) : command.asks !== undefined ? (
+                        <StatusGlyph glyph={ASK_PRESENTATION[command.asks].glyph} size={16} />
                       ) : Icon === undefined ? null : (
                         <Icon size={16} />
                       )}

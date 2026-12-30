@@ -132,7 +132,9 @@ export function canvasChartValueAxis(input: {
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return linearAxis(0, 1, input.includeZero, input.target ?? 4);
   }
-  return linearAxis(min, max, input.includeZero, input.target ?? 4);
+  // Counts are read on whole gridlines: no half a turn or two and a half files.
+  const whole = input.values.every((value) => !Number.isFinite(value) || Number.isInteger(value));
+  return linearAxis(min, max, input.includeZero, input.target ?? 4, whole);
 }
 
 function linearAxis(
@@ -140,6 +142,7 @@ function linearAxis(
   high: number,
   includeZero: boolean,
   target: number,
+  whole = false,
 ): CanvasChartValueAxis {
   let min = includeZero ? Math.min(0, low) : low;
   let max = includeZero ? Math.max(0, high) : high;
@@ -148,14 +151,17 @@ function linearAxis(
   const scale = Math.max(Math.abs(min), Math.abs(max));
   if (max - min <= Math.max(Number.EPSILON, scale * 1e-9)) {
     const pad = scale <= Number.EPSILON ? 1 : scale * 0.1;
-    min -= pad;
+    // Readings that are all nothing stand on zero: there is no less than none.
+    min -= scale <= Number.EPSILON ? 0 : pad;
     max += pad;
   }
   const rough = (max - min) / Math.max(1, target);
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const step =
-    [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((value) => value >= rough) ??
-    10 * magnitude;
+    [1, 2, 2.5, 5, 10]
+      .map((factor) => factor * magnitude)
+      .find((value) => value >= rough && (!whole || Number.isInteger(value))) ??
+    Math.max(whole ? 1 : 0, 10 * magnitude);
   if (!Number.isFinite(step) || step <= 0) return UNIT_AXIS;
   const start = Math.floor(min / step) * step;
   const end = Math.ceil(max / step) * step;

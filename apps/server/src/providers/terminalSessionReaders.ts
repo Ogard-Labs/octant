@@ -71,17 +71,28 @@ const DATE_PART = /^\d{2,4}$/;
  * person, and would read to the model as instructions it never got.
  */
 const TOOL_WRAPPED = /^\s*<[a-z][a-z0-9_-]*>/i;
+/** The blocks Octant puts before a prompt it sends; only a session it ran holds one. */
+const OCTANT_CONTEXT = /^\s*<octant-context[\s>]/i;
+/** The client name Octant's own Codex connections record in the session's file. */
+const OCTANT_ORIGINATOR = "Octant";
 const INJECTED_INSTRUCTIONS = /^\s*# AGENTS\.md instructions/;
 
-/** Lists the folder's sessions from both tools, newest first. */
+/**
+ * Lists the folder's sessions from both tools, newest first. Octant runs the
+ * same tools on the same homes, so the sessions it ran itself are left out:
+ * those `heldByOctant` names, and those whose file says Octant started them.
+ */
 export async function listTerminalSessions(input: {
   readonly roots: TerminalSessionRoots;
   readonly folder: string;
   readonly additionalFolders?: ReadonlyArray<string>;
+  readonly heldByOctant?: (provider: TerminalSessionProvider) => ReadonlySet<string>;
 }): Promise<ReadonlyArray<TerminalSessionListing>> {
+  const folders = [input.folder, ...(input.additionalFolders ?? [])];
+  const held = (provider: TerminalSessionProvider) => input.heldByOctant?.(provider) ?? new Set();
   const [claude, codex] = await Promise.all([
-    listClaudeSessions(input.roots, [input.folder, ...(input.additionalFolders ?? [])]),
-    listCodexSessions(input.roots, [input.folder, ...(input.additionalFolders ?? [])]),
+    listClaudeSessions(input.roots, folders, held("claude")),
+    listCodexSessions(input.roots, folders, held("codex")),
   ]);
   return [...claude, ...codex]
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -154,8 +165,11 @@ export function claudeFolderName(folder: string): string {
 async function listClaudeSessions(
   roots: TerminalSessionRoots,
   folders: ReadonlyArray<string>,
+  held: ReadonlySet<string>,
 ): Promise<ReadonlyArray<TerminalSessionListing>> {
-  const files = await newestFiles(await claudeSessionFiles(roots, folders));
+  const files = await newestFiles(
+    (await claudeSessionFiles(roots, folders)).filter((file) => !held.has(file.sessionId)),
+  );
   const listed: TerminalSessionListing[] = [];
   for (const file of files) {
     if (listed.length >= MAX_TERMINAL_SESSIONS_LISTED) break;
@@ -204,8 +218,11 @@ async function claudeSessionFiles(
 async function listCodexSessions(
   roots: TerminalSessionRoots,
   folders: ReadonlyArray<string>,
+  held: ReadonlySet<string>,
 ): Promise<ReadonlyArray<TerminalSessionListing>> {
-  const files = await newestFiles(await codexSessionFiles(roots.codexSessions));
+  const files = await newestFiles(
+    (await codexSessionFiles(roots.codexSessions)).filter((file) => !held.has(file.sessionId)),
+  );
   const names = await codexSessionNames(roots.codexSessionIndex);
   const listed: TerminalSessionListing[] = [];
   for (const file of files) {
@@ -229,6 +246,7 @@ async function summarize(
     return undefined;
   }
   const parsed = provider === "claude" ? parseClaude(read, false) : parseCodex(read, false);
+  if (parsed.octant) return undefined;
   if (parsed.cwd === undefined || !(await withinFolders(parsed.cwd, folders))) return undefined;
   const title = indexedTitle ?? parsed.title;
   // A session with nothing the person asked (a tool that opened and closed)
@@ -372,12 +390,15 @@ interface ParsedSession {
   readonly cwd: string | undefined;
   readonly title: string | undefined;
   readonly entries: ReadonlyArray<ImportedTerminalEntry>;
+  /** The file says Octant ran the session. */
+  readonly octant: boolean;
 }
 
 function parseClaude(read: FileSlices, withEntries: boolean): ParsedSession {
   let cwd: string | undefined;
   let firstPrompt: string | undefined;
   let named: string | undefined;
+  let octant = false;
   const entries: ImportedTerminalEntry[] = [];
   const visit = (record: Record<string, unknown>, collect: boolean): void => {
     const type = record.type;
@@ -389,7 +410,9 @@ function parseClaude(read: FileSlices, withEntries: boolean): ParsedSession {
       return;
     const message = record.message;
     if (!isRecord(message)) return;
-    const text = claudeText(message.content);
+    const parts = claudeParts(message.content);
+    if (type === "user") octant ||= parts.some((part) => OCTANT_CONTEXT.test(part));
+    const text = spokenText(parts);
     if (text === undefined) return;
     if (type === "user") firstPrompt ??= text;
     if (collect) entries.push({ role: type, text });
@@ -400,31 +423,32 @@ function parseClaude(read: FileSlices, withEntries: boolean): ParsedSession {
     cwd,
     title: named === undefined || cleanText(named) === "" ? firstPrompt : cleanText(named),
     entries: mergeTurns(entries),
+    octant,
   };
 }
 
 /** The person's or the model's words; tool calls, results and thinking are left out. */
-function claudeText(content: unknown): string | undefined {
-  const parts =
-    typeof content === "string"
-      ? [content]
-      : Array.isArray(content)
-        ? content
-            .filter(isRecord)
-            .filter((block) => block.type === "text")
-            .map((block) => (typeof block.text === "string" ? block.text : ""))
-        : [];
-  return spokenText(parts);
+function claudeParts(content: unknown): ReadonlyArray<string> {
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
+  return content
+    .filter(isRecord)
+    .filter((block) => block.type === "text")
+    .map((block) => (typeof block.text === "string" ? block.text : ""));
 }
 
 function parseCodex(read: FileSlices, withEntries: boolean): ParsedSession {
   let cwd: string | undefined;
   let firstPrompt: string | undefined;
+  let octant = false;
   const entries: ImportedTerminalEntry[] = [];
   const visit = (record: Record<string, unknown>, collect: boolean): void => {
     const payload = record.payload;
     if (!isRecord(payload)) return;
-    if (record.type === "session_meta") cwd ??= stringField(payload, "cwd");
+    if (record.type === "session_meta") {
+      cwd ??= stringField(payload, "cwd");
+      octant ||= payload.originator === OCTANT_ORIGINATOR;
+    }
     if (record.type !== "response_item" || payload.type !== "message") return;
     const role = payload.role;
     if (role !== "user" && role !== "assistant") return;
@@ -443,12 +467,15 @@ function parseCodex(read: FileSlices, withEntries: boolean): ParsedSession {
   };
   for (const record of records(read.head)) visit(record, withEntries);
   for (const record of records(read.tail)) visit(record, withEntries);
-  return { cwd, title: firstPrompt, entries: mergeTurns(entries) };
+  return { cwd, title: firstPrompt, entries: mergeTurns(entries), octant };
 }
 
 function spokenText(parts: ReadonlyArray<string>): string | undefined {
   const spoken = parts
-    .filter((part) => !TOOL_WRAPPED.test(part) && !INJECTED_INSTRUCTIONS.test(part))
+    .filter(
+      (part) =>
+        !TOOL_WRAPPED.test(part) && !OCTANT_CONTEXT.test(part) && !INJECTED_INSTRUCTIONS.test(part),
+    )
     .map(cleanText)
     .filter((part) => part !== "");
   return spoken.length === 0 ? undefined : spoken.join("\n\n");

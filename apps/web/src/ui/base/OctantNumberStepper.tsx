@@ -7,6 +7,11 @@ import { fieldPaint } from "../shadcn/field-paint";
 
 export interface OctantNumberStepperProps {
   /**
+   * Reports a typed number only when the field is left or Enter is pressed,
+   * for a number whose lower values cannot be taken back.
+   */
+  readonly commitOnly?: boolean;
+  /**
    * Draws a plain right-aligned number field in the shared field paint, with
    * the unit as text after it and no buttons: the arrow keys step it. Settings rows use it, because a minus and
    * a plus beside a number made every numeric row louder than its label.
@@ -120,6 +125,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
             setClampedTo(undefined);
             const next = Number(nextDraft);
             if (
+              props.commitOnly !== true &&
               nextDraft !== "" &&
               Number.isFinite(next) &&
               next >= props.min &&

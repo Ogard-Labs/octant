@@ -384,8 +384,8 @@ function LevelChangePrompt(props: {
       context={planView ?? undefined}
       detail={
         entering
-          ? "This turn ends; the next one runs in Plan, read-only."
-          : `This turn ends; the next one runs at ${level}.`
+          ? "If you switch, the agent stops here. From your next message it plans and changes nothing."
+          : `If you approve, the agent stops here. It can start on the plan from your next message, at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
       kind="permission"

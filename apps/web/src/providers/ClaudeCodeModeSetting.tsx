@@ -25,7 +25,7 @@ export const CLAUDE_CODE_MODE_WARNING =
   "Code Mode is experimental and may change or fall back to ordinary tools in any Claude Code release. Generated JavaScript runs in Claude’s own process outside the command sandbox, and resuming a Code Mode session with Code Mode off may fall back permanently to ordinary tools or require Code Mode to stay on in older releases.";
 
 const ENABLES =
-  "Lets threads with folder access outside Plan and Strict run Claude Code’s experimental Code Mode.";
+  "Uses Claude Code’s experimental Code Mode in folder threads, not in Plan or Strict.";
 
 /**
  * The person's setting that opts one Claude Code account into experimental

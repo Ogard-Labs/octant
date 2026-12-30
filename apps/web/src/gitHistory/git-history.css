@@ -29,6 +29,18 @@
   flex-shrink: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
+/* The one option of a comparison, on the same left edge as the text under it. */
+.git-history__whitespace {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  align-self: flex-start;
+  flex-shrink: 0;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
 .git-history__search-field {
   position: relative;
   display: flex;
@@ -171,8 +183,7 @@
 .git-history__commit:active {
   background: var(--oct-wash-pressed);
 }
-.git-history__commit-subject,
-.git-history__meta {
+.git-history__commit-subject {
   display: block;
   max-width: 100%;
   min-width: 0;
@@ -186,21 +197,46 @@
   font-weight: var(--oct-weight-regular);
   line-height: 18px;
 }
+/* One line in which long refs give way first: who made a commit, when and
+   its number stay readable. */
 .git-history__meta {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: 16px;
 }
+.git-history__meta > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .git-history__meta > * + *::before {
   content: " · ";
+  white-space: pre;
+}
+.git-history__meta > :is(.git-history__date, .git-history__sha) {
+  flex: none;
+}
+.git-history__meta > .git-history__author {
+  min-width: 6ch;
+  flex: 0 1 auto;
 }
 .git-history__ref {
+  min-width: 4ch;
+  flex: 0 100 auto;
   color: var(--oct-fg-2);
   font-weight: var(--oct-weight-medium);
 }
 .git-history__sha {
   font-family: var(--oct-font-mono);
+}
+/* The dot between two items is spaced as the others are, not as code is. */
+.git-history__meta > .git-history__sha::before {
+  font-family: var(--oct-font-body);
 }
 .git-history__more {
   padding: var(--oct-space-2) 12px;
@@ -278,6 +314,10 @@
   .git-history__author,
   .git-history__sha {
     display: none;
+  }
+  /* With the author gone and no refs, the date starts the line. */
+  .git-history__author:first-child + .git-history__date::before {
+    content: none;
   }
 }
 

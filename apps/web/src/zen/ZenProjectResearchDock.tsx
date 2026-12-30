@@ -11,7 +11,7 @@ import type {
   ProjectBrowserView,
 } from "@octant/contracts/project-browser";
 import type { ZenProjectResearchDock as ZenProjectResearchDockBinding } from "@octant/contracts/zen";
-import { ArrowLeft, ArrowRight, ChevronRight, RotateCw, ShieldCheck, X } from "../ui/icons";
+import { ArrowLeft, ArrowRight, ChevronRight, Globe, RotateCw, ShieldCheck, X } from "../ui/icons";
 import { useCallback, useEffect, useState } from "react";
 import { normalizeBrowserUrl } from "../browser/browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "../browser/rendererOverlaySelector";
@@ -327,8 +327,9 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
       className="zen-research"
       style={{ width: props.dock.width }}
     >
-      <header className="zen-research__header">
-        <span className="zen-research__title">Browser · this Project</span>
+      <header className="zen-research__header zen-el-head">
+        <Globe aria-hidden="true" className="zen-el-icon" size={16} />
+        <span className="zen-el-title">Browser · this Project</span>
         <OctantButton
           size="icon"
           aria-label="Collapse Project browser"

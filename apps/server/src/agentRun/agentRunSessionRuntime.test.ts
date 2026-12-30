@@ -2508,6 +2508,35 @@ describe("createAgentRunSessionRuntime", () => {
     );
     expect(provider.acquired).toEqual([]);
   });
+
+  it("waits and reads the provider again when the host has no reading of it", async () => {
+    const provider = fakeProvider();
+    const probe = vi.fn(() => Effect.never);
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        appManagedTools: () => ({
+          definitions: [
+            {
+              name: "octant_canvas",
+              description: "Author an artifact in this run's workspace.",
+              inputSchema: { type: "object" },
+            },
+          ],
+          execute: async () => ({ result: { ok: true } }),
+        }),
+        appManagedToolTransport: () => "unavailable",
+        resolveDriver: () => ({ ...provider.driver, probe }),
+      }),
+    );
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect(() => runtime.start(agentRun())).toThrowError(
+        expect.objectContaining({ reason: "provider-unavailable", waitsForCapacity: true }),
+      );
+    }
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(provider.acquired).toEqual([]);
+  });
 });
 
 describe("managed child interaction continuity", () => {

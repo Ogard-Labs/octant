@@ -32,6 +32,13 @@
   white-space: nowrap;
 }
 
+/* A page that opens with its own title says the name right under the side
+   panel's bar, so the bar keeps to the version and the tools, on one row. */
+.dock-canvas-tool:has(.canvas-view__header > h1) > * .canvas-bar[role="group"] > .canvas-bar__name,
+.dock-canvas-tool:has(.canvas-view__header > h1) > .canvas-bar > .canvas-bar__name {
+  display: none;
+}
+
 .canvas-bar__middle {
   display: inline-flex;
   align-items: center;

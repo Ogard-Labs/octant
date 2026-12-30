@@ -44,7 +44,7 @@ tool results are untouched.
 
 A refused resume is the other fact that parks a Code turn as `waiting`: the
 provider's `stale-resume` failure journals as Code's own `stale` failure
-category, and the transcript's recovery — the waiting status row offering a
+category, and the transcript's recovery — the failed status row offering a
 new thread in the Project, the composer left ready to send — keys on that
 stated category, never on the absence of a request or a limit, which a
 different parked wait could also satisfy.

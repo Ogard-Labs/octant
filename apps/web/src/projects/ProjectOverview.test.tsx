@@ -1537,9 +1537,7 @@ describe("ProjectOverview threads and recent activity", () => {
       />,
     );
 
-    expect(
-      screen.queryByRole("heading", { name: "Threads and recent activity" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Threads" })).not.toBeInTheDocument();
     expect(screen.queryByText("No threads in this Project yet.")).not.toBeInTheDocument();
   });
 

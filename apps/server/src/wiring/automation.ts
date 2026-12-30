@@ -17,6 +17,10 @@ import {
   workflowTriggerOrigin,
 } from "../scriptedWorkflows/scriptedWorkflowTriggerStart";
 import { defaultThreadFinishWaitExpiry } from "@octant/domain";
+import {
+  readAutomationProfile,
+  withHostAutomationProfile,
+} from "@octant/domain/automation-profile";
 import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import {
   AutomationBindingReceipt,
@@ -1173,7 +1177,10 @@ export function wireAutomation(deps: AutomationDependencies) {
       return models?.some((model) => model.id === modelId) ?? true;
     },
     readExecutionProfileVersion: (profileId) => {
-      const profile = persistence.readAgentProfile(profileId as never);
+      const profile = readAutomationProfile(
+        (id) => persistence.readAgentProfile(id),
+        profileId as never,
+      );
       if (profile === undefined) return undefined;
       return {
         version: profile.version,
@@ -2518,7 +2525,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             String(checkout.repositoryId) === repositoryId
           );
         },
-        profiles: () => persistence.readAgentProfiles(),
+        profiles: () => withHostAutomationProfile(persistence.readAgentProfiles()),
         uuid: randomUUID,
         clock: () => new Date().toISOString(),
       },

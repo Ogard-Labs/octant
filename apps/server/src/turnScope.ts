@@ -25,6 +25,23 @@ export function turnScopeCurrent(scopeId: WindowId, facts: TurnScopeFacts): bool
 }
 
 /**
+ * Whether a turn's scope lets it use a platform tool now, asked for each call.
+ * A turn a local window started goes on when that window closes, as one started
+ * from the command line and left running does at once. It then runs as the
+ * host's own turns do, with their two tools and no others. A paired device is
+ * never that window, so a revoked one keeps nothing.
+ */
+export function turnScopeTools(
+  scopeId: WindowId,
+  facts: TurnScopeFacts,
+): (toolName?: string) => boolean {
+  const startedInWindow = facts.registeredWindowIds().some((id) => String(id) === String(scopeId));
+  return (toolName) =>
+    turnScopeCurrent(scopeId, facts) ||
+    (startedInWindow && toolName !== undefined && HOST_SCOPE_PLATFORM_TOOLS.has(toolName));
+}
+
+/**
  * The platform tools a turn the host runs as itself is offered: its structured
  * output, and inline HTML in its own thread (which folder turns under that scope
  * already get). The others change the host's Projects, settings, theme,

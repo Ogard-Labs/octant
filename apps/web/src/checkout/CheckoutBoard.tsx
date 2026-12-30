@@ -69,7 +69,7 @@ import {
   type BoardPendingRequestSource,
 } from "../threadBoard/useBoardPendingRequests";
 import {
-  activityLabel,
+  activityFact,
   defaultBoardStorage,
   firstOrEmpty,
   lastUsefulView,
@@ -1015,8 +1015,12 @@ function cardMeta(
   };
 }
 
-/** Where a thread's checkout is, in the words the host's board uses. */
-function checkoutFactText(kind: CodeBoardCard["checkoutKind"]): string {
+/**
+ * Where a thread's checkout is, when that is somewhere other than the Project's
+ * own folder. The ordinary checkout says nothing: on every row it told no row
+ * from another.
+ */
+function checkoutFactText(kind: CodeBoardCard["checkoutKind"]): string | undefined {
   switch (kind) {
     case "managed-worktree":
       return "Managed worktree";
@@ -1025,7 +1029,7 @@ function checkoutFactText(kind: CodeBoardCard["checkoutKind"]): string {
       return "Remote folder";
     case "existing-worktree":
     case "plain-folder":
-      return "Current checkout";
+      return undefined;
   }
 }
 
@@ -1045,10 +1049,8 @@ function cardFacts(
       icon: <ProjectMark name={projectName} projectId={String(card.projectId)} />,
     });
   }
-  facts.push({
-    key: "checkout",
-    text: checkoutFactText(card.checkoutKind),
-  });
+  const checkout = checkoutFactText(card.checkoutKind);
+  if (checkout !== undefined) facts.push({ key: "checkout", text: checkout });
   if (card.worktree.kind === "available" && card.worktree.head.kind === "branch") {
     facts.push({
       key: "branch",
@@ -1142,13 +1144,14 @@ function cardFacts(
     facts.push({ key: "recovery", text: "Recovering" });
   }
   if (
-    card.githubFreshness === "stale" ||
+    (card.githubFreshness === "stale" &&
+      (hasPullRequestSummaries || card.linkedPullRequest.kind === "linked")) ||
     (card.changedFiles.kind === "observed" && card.changedFiles.freshness === "stale") ||
     card.worktree.kind === "unavailable"
   ) {
     facts.push({ key: "stale", text: "Details may be out of date" });
   }
-  if (at !== undefined) facts.push({ key: "activity", text: activityLabel(at) });
+  if (at !== undefined) facts.push({ key: "activity", ...activityFact(at) });
   return facts;
 }
 

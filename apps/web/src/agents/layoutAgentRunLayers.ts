@@ -2,13 +2,13 @@
  * Sizes for the dock's graph. The dock is a narrow column and an agent
  * commonly hands off three or four pieces at once, so a card gives up width to
  * keep a row on screen, down to the least that still reads as a task and a
- * state. Past that the row scrolls sideways rather than cutting a task to a
- * word.
+ * state. Past that, runs with no links between them wrap onto more rows, and a
+ * linked row scrolls sideways rather than cutting a task to a word.
  */
 export const AGENT_RUN_LAYER_CARD_WIDTH = 172;
 export const AGENT_RUN_LAYER_MIN_CARD_WIDTH = 116;
-/** A two-line task, the model, the effort and role, and the state, without clipping. */
-export const AGENT_RUN_LAYER_CARD_HEIGHT = 128;
+/** A task of three lines, a model and a state of two, and the effort and role, without clipping. */
+export const AGENT_RUN_LAYER_CARD_HEIGHT = 176;
 export const AGENT_RUN_LAYER_HORIZONTAL_GAP = 12;
 export const AGENT_RUN_LAYER_VERTICAL_GAP = 36;
 /** Room for a selected card's outline, which would otherwise be clipped. */
@@ -92,11 +92,18 @@ export function layoutAgentRunLayers(
   };
   for (const node of nodes) resolveLayer(node.id);
 
-  const rows: string[][] = [];
+  const layers: string[][] = [];
   for (const node of nodes) {
     const layer = layerOf.get(node.id) ?? 0;
-    (rows[layer] ??= []).push(node.id);
+    (layers[layer] ??= []).push(node.id);
   }
+  // Only without links: a line from a wrapped row would pass behind the cards
+  // under it and seem to end there.
+  const linked = nodes.some((node) => (links.get(node.id)?.length ?? 0) > 0);
+  const perRow = linked ? undefined : cardsThatFit(options.availableWidth);
+  const wrapped = perRow !== undefined && nodes.length > perRow;
+  const rows = wrapped ? inRowsOf(nodes, perRow) : layers;
+  const rowGap = wrapped ? AGENT_RUN_LAYER_HORIZONTAL_GAP : AGENT_RUN_LAYER_VERTICAL_GAP;
 
   const mostInARow = Math.max(...rows.map((row) => row?.length ?? 0));
   const cardWidth = cardWidthFor(mostInARow, options.availableWidth);
@@ -107,9 +114,9 @@ export function layoutAgentRunLayers(
   for (const [layer, row] of rows.entries()) {
     if (row === undefined) continue;
     const ordered = layer === 0 ? row : sortUnderWhatItFollows(row, links, placed);
-    const left = AGENT_RUN_LAYER_MARGIN + Math.round((widest - rowWidth(ordered.length)) / 2);
-    const y =
-      AGENT_RUN_LAYER_MARGIN + layer * (AGENT_RUN_LAYER_CARD_HEIGHT + AGENT_RUN_LAYER_VERTICAL_GAP);
+    const left =
+      AGENT_RUN_LAYER_MARGIN + (wrapped ? 0 : Math.round((widest - rowWidth(ordered.length)) / 2));
+    const y = AGENT_RUN_LAYER_MARGIN + layer * (AGENT_RUN_LAYER_CARD_HEIGHT + rowGap);
     for (const [index, id] of ordered.entries()) {
       placed.set(id, {
         id,
@@ -148,7 +155,7 @@ export function layoutAgentRunLayers(
     width: widest + AGENT_RUN_LAYER_MARGIN * 2,
     height:
       rows.length * AGENT_RUN_LAYER_CARD_HEIGHT +
-      (rows.length - 1) * AGENT_RUN_LAYER_VERTICAL_GAP +
+      (rows.length - 1) * rowGap +
       AGENT_RUN_LAYER_MARGIN * 2,
     boxes,
     edges,
@@ -173,6 +180,22 @@ function linksInto(
     result.push({ from: starter, kind: "started" });
   }
   return result;
+}
+
+/** How many cards of the least width one row holds; undefined before the first measurement. */
+function cardsThatFit(availableWidth: number | undefined): number | undefined {
+  if (availableWidth === undefined) return undefined;
+  const room = availableWidth - AGENT_RUN_LAYER_MARGIN * 2 + AGENT_RUN_LAYER_HORIZONTAL_GAP;
+  const card = AGENT_RUN_LAYER_MIN_CARD_WIDTH + AGENT_RUN_LAYER_HORIZONTAL_GAP;
+  return Math.max(1, Math.floor(room / card));
+}
+
+function inRowsOf(nodes: ReadonlyArray<AgentRunLayerNode>, perRow: number): string[][] {
+  const rows: string[][] = [];
+  for (let start = 0; start < nodes.length; start += perRow) {
+    rows.push(nodes.slice(start, start + perRow).map((node) => node.id));
+  }
+  return rows;
 }
 
 function cardWidthFor(mostInARow: number, availableWidth: number | undefined): number {
