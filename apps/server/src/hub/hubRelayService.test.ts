@@ -71,8 +71,11 @@ function connect(
 ): Promise<{ readonly closeCode: number | undefined; readonly socket: WebSocket }> {
   return new Promise((resolve) => {
     const socket = new WebSocket(url);
+    let answered = false;
     socket.addEventListener("message", (event: MessageEvent) => {
-      if (typeof event.data !== "string") return;
+      // Only the first text is the challenge; the relay says when it opened after it.
+      if (answered || typeof event.data !== "string") return;
+      answered = true;
       const challenge = JSON.parse(event.data) as { challenge: string; hubMemberId: string };
       socket.send(
         JSON.stringify({
