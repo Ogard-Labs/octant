@@ -45,7 +45,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   "code-project": "Project",
   host: "Computer",
   thread: "Thread",
-  "chat-turn": "Turn outside a Project",
+  "chat-turn": "Turn without a folder",
   "work-turn": "Turn in a folder",
   "code-turn": "Turn in a Project",
   "code-provider-turn": "Turn by a provider's agent",

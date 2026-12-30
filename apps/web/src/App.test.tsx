@@ -5139,7 +5139,7 @@ describe("App", () => {
     await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
     expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
     expect(popover).toHaveTextContent("Free space79680%");
-    expect(popover).toHaveTextContent(/Tools2 loaded · 6 deferred/);
+    expect(popover).toHaveTextContent(/Tools2 loaded · 6 when needed/);
     expect(inspect.mock.calls.length).toBe(inspectCalls);
     // The focused thread's compaction state is read from the host for its subject.
     expect(readCompaction).toHaveBeenCalledWith(

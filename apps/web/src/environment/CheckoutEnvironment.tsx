@@ -833,6 +833,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
                         : readyObservation.changedFileCount
                     }
                     menu={gitMenuButton}
+                    uncommitted={readyObservation.changes === "dirty"}
                     onCommitOrPush={
                       offersCommitOrPush || commitsAhead !== undefined ? props.onOpenGit : undefined
                     }
@@ -1155,6 +1156,8 @@ function BranchRow(props: {
   readonly commitsAhead: number | undefined;
   /** Files not committed yet: they come before any push, so the row says them first. */
   readonly filesToCommit: number | undefined;
+  /** True with changes to commit, also where their count stands in the Changes row. */
+  readonly uncommitted: boolean;
   readonly menu: ReactNode;
   readonly onCommitOrPush: (() => void) | undefined;
 }) {
@@ -1188,7 +1191,7 @@ function BranchRow(props: {
                 type="button"
                 variant="outline"
               >
-                {filesToCommit === undefined || filesToCommit === 0 ? "Push" : "Commit"}
+                {props.uncommitted ? "Commit" : "Push"}
               </OctantButton>
             </OctantTooltip>
           )}

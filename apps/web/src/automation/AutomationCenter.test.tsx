@@ -929,6 +929,37 @@ describe("AutomationCenter creation and editing", () => {
       ),
     );
   });
+
+  it("saves against the version Edit opened, so a change made elsewhere meanwhile is not overwritten", async () => {
+    let version = definition.version;
+    const get = vi.fn(async () => ({
+      kind: "automation-detail" as const,
+      automation: { ...definition, version },
+      runs: [automationRunFixture(definition, { lifecycle: "running" })],
+    }));
+    const client = fakeClient({ get });
+    renderCenter({ client });
+    const rows = await screen.findByRole("list", { name: "Automations" });
+    await userEvent.click(within(rows).getByRole("button", { name: "Weekly summary" }));
+    const detail = await screen.findByRole("region", { name: "Automation details" });
+    await userEvent.click(within(detail).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("form", { name: "Edit automation" });
+
+    version = (definition.version + 1) as typeof version;
+    const read = get.mock.calls.length;
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(read), { timeout: 5_000 });
+    await userEvent.click(within(form).getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(client.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "update-automation",
+          expectedVersion: definition.version,
+        }),
+      ),
+    );
+  });
 });
 
 describe("AutomationCenter narrow layout, keyboard, and focus", () => {

@@ -153,6 +153,8 @@ describe("SpreadsheetBlock", () => {
       ["1 320", 1320],
       ["-1,320,000.5", -1320000.5],
       ["1,32", "1,32"],
+      ["0,125", "0,125"],
+      ["-0,250", "-0,250"],
     ] as const) {
       const view = render(<SpreadsheetBlock block={makeBlock()} editRuntime={{ onUpdateBlock }} />);
       await user.click(view.container.querySelector('[data-cell="B1"]') as HTMLElement);

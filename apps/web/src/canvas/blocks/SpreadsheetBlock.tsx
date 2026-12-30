@@ -132,7 +132,8 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
     if (Number.isFinite(num)) return num;
   }
   // Thousands set apart, by a space or as the grid itself draws them (1,320).
-  if (/^-?\d{1,3}(?:([\s,])\d{3})(?:\1\d{3})*(?:\.\d+)?$/u.test(trimmed)) {
+  // No thousands start with a zero: 0,125 is a decimal and stays as written.
+  if (/^-?[1-9]\d{0,2}(?:([\s,])\d{3})(?:\1\d{3})*(?:\.\d+)?$/u.test(trimmed)) {
     return Number(trimmed.replace(/[\s,]/gu, ""));
   }
   return raw;

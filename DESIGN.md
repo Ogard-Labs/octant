@@ -2036,7 +2036,9 @@ float follows [Translucency](#translucency).
   for suggestions, `OctantIconButton` (28px, a 16px glyph) for a panel or
   header control and for a row action; a control inside a field keeps the 24px
   `icon-sm`. A dialog or sheet's dismiss or cancel is `outline`,
-  never `ghost`, beside its solid primary. An action is never bare text: a
+  never `ghost`, beside its solid primary. Reviewing outside content is the one
+  exception: **Keep asking** is solid and **Clear mark** outline, so the way that
+  keeps a check is the way out. An action is never bare text: a
   textual action is a `link` or `ghost` button with the focus edge and at least
   a 24px target. **Don't** repaint a button from a feature
   stylesheet, give a resting button a shadow or gradient, or draw a pill

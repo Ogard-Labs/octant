@@ -700,6 +700,32 @@ describe("CheckoutEnvironment", () => {
     expect(await screen.findByText("2 to push")).toBeVisible();
   });
 
+  it.each([
+    ["Commit", "dirty", undefined],
+    ["Push", "clean", 2],
+  ] as const)(
+    "offers %s for a %s checkout with no base branch to compare with",
+    async (word, changes, commitsAhead) => {
+      render(
+        <CheckoutEnvironment
+          environmentOpen
+          onOpenGit={vi.fn()}
+          project={codeProject()}
+          projectClient={projectClient({
+            ...readyObservation(),
+            changes,
+            ...(commitsAhead === undefined ? {} : { commitsAhead }),
+          })}
+          tab={codeTab()}
+        >
+          <div />
+        </CheckoutEnvironment>,
+      );
+      await openEnvironment();
+      expect(await screen.findByRole("button", { name: "Commit or push" })).toHaveTextContent(word);
+    },
+  );
+
   it("shows the command directory even without edit permission and copies each checkout location separately", async () => {
     const user = userEvent.setup();
     const observation = {
