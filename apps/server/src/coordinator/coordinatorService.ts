@@ -452,7 +452,10 @@ export interface CoordinatorServicePorts {
    */
   readonly observePullRequest?: (
     target: {
-      /** The coordinator's Project: its repository's host names the forge. */
+      /**
+       * The Project of the worker the pull request belongs to, else the
+       * coordinator's: its repository's host names the forge.
+       */
       readonly projectId: ThreadWithCheckout["projectId"];
       readonly repositoryOwner: string;
       readonly repositoryName: string;
@@ -507,6 +510,13 @@ function isOwnWorker(
 ): thread is ThreadWithCheckout {
   return thread !== undefined && workerBelongsToCoordinator(thread, coordinator);
 }
+
+/** Why an item of a done-when condition cannot count from where its thread is. */
+const DONE_WHEN_PLACE_REASON = {
+  missing: "Thread is no longer in this Project.",
+  outside: "In a Project outside the current scope, so it does not count.",
+  closed: "In a Project that is closed to this coordinator, so it does not count.",
+} as const;
 
 /** Clamps and trims a string safely to a contract `BoundedText(maxLength)` limit. */
 function clampBoundedText(text: string, maxLength: number): string {
@@ -3532,14 +3542,16 @@ export class CoordinatorService {
     }
     const pullRequests = new Map<string, CoordinatorDoneWhenPullRequestFact>();
     for (const [key, target] of prRequests) {
-      const workerPrBefore = this.#matchingWorkerPullRequest(coordinator, target);
+      const before = this.#matchingWorkerPullRequest(coordinator, target);
+      if (before?.blocked !== undefined) continue;
+      const workerPrBefore = before?.pullRequest;
       const fact: CoordinatorDoneWhenPullRequestFact =
         this.#ports.observePullRequest === undefined
           ? { status: "unavailable" }
           : await this.#ports
               .observePullRequest(
                 {
-                  projectId: coordinator.projectId,
+                  projectId: before?.worker.projectId ?? coordinator.projectId,
                   repositoryOwner: target.repositoryOwner,
                   repositoryName: target.repositoryName,
                   number: target.number,
@@ -3549,7 +3561,7 @@ export class CoordinatorService {
               .catch(() => ({ status: "unavailable" as const }));
       // Re-read the worker's live PR revision and check state AFTER awaiting the
       // forge response and BEFORE recording observations or Done when satisfaction.
-      const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target);
+      const matchingWorkerPr = this.#matchingWorkerPullRequest(coordinator, target)?.pullRequest;
       const observedAt = this.#ports.now();
       if (fact.status === "observed") {
         // The forge answer stands. The saved pull request row counts every
@@ -3617,13 +3629,21 @@ export class CoordinatorService {
         });
       }
     }
+    // The scope and the Projects can change while the forge answers, so where
+    // each item stands is read last, for all of them at once.
+    const current = this.#ports.readThread(String(coordinator.id)) ?? coordinator;
+    for (const [key, target] of prRequests) {
+      const blocked = this.#matchingWorkerPullRequest(current, target)?.blocked;
+      if (blocked !== undefined) pullRequests.set(key, { status: "unavailable", place: blocked });
+    }
     const threadFacts = new Map<string, CoordinatorDoneWhenThreadFact>();
     for (const item of condition.items) {
       if (item.kind !== "thread-done") continue;
       const id = String(item.threadId);
       const target = this.#ports.readThread(id);
-      if (target === undefined || String(target.projectId) !== String(coordinator.projectId)) {
-        threadFacts.set(id, "missing");
+      const place = target === undefined ? "missing" : this.#doneWhenPlace(current, target);
+      if (target === undefined || place !== undefined) {
+        threadFacts.set(id, place ?? "missing");
       } else if (target.lifecycle === "archived") {
         threadFacts.set(id, "archived");
       } else if (this.#readsAsCoordinator(target)) {
@@ -5720,6 +5740,22 @@ export class CoordinatorService {
       : redactCoordinatorGraphForViewer(snapshot, canViewProject, hiddenWorkerIds);
   }
 
+  /**
+   * Why a thread cannot count toward a done-when condition from where it is:
+   * nothing at home, and in another Project only the coordinator's own worker
+   * counts, while a person keeps that Project in scope and it is open.
+   */
+  #doneWhenPlace(
+    coordinator: ThreadWithCheckout,
+    thread: ThreadWithCheckout,
+  ): "missing" | "outside" | "closed" | undefined {
+    if (String(thread.projectId) === String(coordinator.projectId)) return undefined;
+    if (!isOwnWorker(thread, coordinator)) return "missing";
+    if (!coordinatorScopeProjects(coordinator).includes(String(thread.projectId))) return "outside";
+    return this.#workerInReach(coordinator, thread) ? undefined : "closed";
+  }
+
+  /** The own worker a pull request belongs to; one that can count comes before one that cannot. */
   #matchingWorkerPullRequest(
     coordinator: ThreadWithCheckout,
     target: {
@@ -5729,6 +5765,13 @@ export class CoordinatorService {
     },
   ) {
     if (this.#ports.workerPullRequestHead === undefined) return undefined;
+    let shut:
+      | {
+          readonly worker: ThreadWithCheckout;
+          readonly pullRequest: undefined;
+          readonly blocked: "outside" | "closed";
+        }
+      | undefined;
     for (const thread of this.#ports.readThreads()) {
       if (!isOwnWorker(thread, coordinator)) continue;
       const pr = this.#ports.workerPullRequestHead(String(thread.id));
@@ -5738,10 +5781,14 @@ export class CoordinatorService {
         pr.repositoryName.toLowerCase() === target.repositoryName.toLowerCase() &&
         pr.number === target.number
       ) {
-        return pr;
+        const place = this.#doneWhenPlace(coordinator, thread);
+        if (place === undefined) return { worker: thread, pullRequest: pr, blocked: undefined };
+        if (place !== "missing") {
+          shut ??= { worker: thread, pullRequest: undefined, blocked: place };
+        }
       }
     }
-    return undefined;
+    return shut;
   }
 
   #doneWhenEvidenceFor(
@@ -5764,20 +5811,20 @@ export class CoordinatorService {
       if (item.kind === "thread-done") {
         const targetId = String(item.threadId);
         const found = this.#ports.readThread(targetId);
-        // A condition reads a thread inside the coordinator's Project only. A
-        // thread moved elsewhere counts as gone: its title and its pending
-        // request belong to that other Project and are not shown here.
-        const movedAway =
-          found !== undefined && String(found.projectId) !== String(coordinator.projectId);
-        const worker = movedAway ? undefined : found;
+        // A condition reads a thread in the coordinator's Project, and its own
+        // workers in the other Projects in scope. A thread anywhere else, or
+        // in a Project closed to the coordinator, never counts: its title and
+        // its pending request belong to that Project and are not shown here.
+        const place = found === undefined ? undefined : this.#doneWhenPlace(coordinator, found);
+        const worker = place === undefined ? found : undefined;
         const settled =
           worker !== undefined &&
           (worker.completedAt !== undefined || worker.markedDoneAt !== undefined);
         const pending =
           worker === undefined ? undefined : this.#ports.workerPendingRequests?.(targetId)?.[0];
         const statusReason = clampBoundedText(
-          movedAway
-            ? "Thread is no longer in this Project."
+          place !== undefined
+            ? DONE_WHEN_PLACE_REASON[place]
             : worker === undefined
               ? "Thread was not found."
               : worker.lifecycle === "archived" && !settled
@@ -5795,7 +5842,9 @@ export class CoordinatorService {
           label: clampBoundedText(worker?.title ?? `Thread ${targetId}`, 256),
           met: settled,
           statusReason,
-          ...(worker === undefined ? {} : { workerThreadId: worker.id }),
+          ...(worker === undefined && (found === undefined || place === "missing")
+            ? {}
+            : { workerThreadId: decodeThreadId(targetId) }),
           ...(pending === undefined
             ? {}
             : { pendingRequestKey: clampBoundedText(pending.requestKey, 256) }),
@@ -5839,6 +5888,26 @@ export class CoordinatorService {
               ? "Pull request was merged when this condition was met."
               : "Required checks passed when this condition was met.",
           ...(matchingWorker === undefined ? {} : { workerThreadId: matchingWorker.id }),
+          repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
+          repositoryName: clampBoundedText(item.repositoryName, 128),
+          pullRequestNumber: item.number,
+        });
+        continue;
+      }
+      const blocked = this.#matchingWorkerPullRequest(coordinator, item);
+      if (!recordedMet && blocked?.blocked !== undefined) {
+        results.push({
+          itemKey,
+          kind: item.kind,
+          label: clampBoundedText(
+            item.kind === "pull-request-merged"
+              ? `Pull request ${prLabel} merged`
+              : `Required checks on ${prLabel}`,
+            256,
+          ),
+          met: false,
+          statusReason: DONE_WHEN_PLACE_REASON[blocked.blocked],
+          workerThreadId: blocked.worker.id,
           repositoryOwner: clampBoundedText(item.repositoryOwner, 128),
           repositoryName: clampBoundedText(item.repositoryName, 128),
           pullRequestNumber: item.number,
@@ -6531,8 +6600,17 @@ export class CoordinatorService {
     ) {
       return;
     }
+    // The review runs beside the work it reads, under that Project's settings.
+    // A worker the person took out of scope gets none, and one whose Project
+    // is closed waits for it to open.
+    const place = this.#doneWhenPlace(coordinator, worker);
+    if (place === "closed") return;
+    if (place !== undefined) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
     const settings = this.#ports.readSettings();
-    const projectId = String(coordinator.projectId);
+    const projectId = String(worker.projectId);
     if (
       !coordinatorAutoReviewFor({
         settings: settings?.coordinatorAutoReview,
@@ -6544,11 +6622,8 @@ export class CoordinatorService {
       return;
     }
     if (
-      coordinatorStartingFor({
-        settings: settings?.coordinatorStarting,
-        overrides: settings?.coordinatorStartingByProject,
-        projectId,
-      }) !== "start-without-asking"
+      this.#startingFor(settings, [coordinator.projectId, worker.projectId]) !==
+      "start-without-asking"
     ) {
       this.#pendingAutoReviewWorkers.delete(workerId);
       return;
@@ -6570,8 +6645,8 @@ export class CoordinatorService {
     }
     // Require an eligible cross-provider Reviewer model rather than falling
     // back to the coordinator's own provider when roles are unconfigured.
-    const project = this.#ports.readProject(coordinator.projectId);
-    const roles = this.#rolesFor(coordinator);
+    const project = this.#ports.readProject(worker.projectId);
+    const roles = this.#rolesFor(coordinator, worker.projectId);
     if (project === undefined || roles === undefined || !workerRolesConfigured(roles)) {
       this.#pendingAutoReviewWorkers.delete(workerId);
       return;
@@ -6621,6 +6696,7 @@ export class CoordinatorService {
         task: "review",
         size: "normal",
         reviews: reference,
+        ...(projectId === String(coordinator.projectId) ? {} : { projectId }),
       },
       profileAllowsStart: true,
     });

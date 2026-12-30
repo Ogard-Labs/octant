@@ -739,6 +739,10 @@ on). The person's fallback list is their consent (maintainer decision,
   first** stands beside the choice in both places and opens Model roles
   (2026-12-28). A Project with a Builder of its own starts the review with that
   one, so its overview leaves the link out. When
+  the reviewed worker is in another Project, the review runs in that Project
+  under its choice, its model roles and its actions, and it starts only when
+  both Projects start workers without asking. It waits while that Project is
+  closed, and a Project out of scope gets none. When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).
@@ -1018,11 +1022,20 @@ workers itself.
 - **Closed set of conditions.** One coordinator holds at most 16 unique items,
   each from a closed set: a pull request merged (`pull-request-merged`), a pull
   request's required checks green (`pull-request-checks-green`), or an active
-  non-coordinator Code thread in the coordinator's own Project settled or
-  carrying a legacy manual mark (`thread-done`). A turn result or Git state
+  non-coordinator Code thread settled or
+  carrying a legacy manual mark (`thread-done`). That thread stands in the
+  coordinator's own Project, or is the coordinator's own worker in a Project
+  in [its scope](#projects-and-folders). A turn result or Git state
   cannot satisfy this condition. Unknown kinds, duplicate
-  items, empty lists, self-references, and threads from other Projects are
-  refused.
+  items, empty lists, self-references, and any other thread in another Project
+  are refused.
+- **Work in other Projects.** A worker in a closed Project, or in one the person
+  took out of scope, never counts as done, and neither does its pull request.
+  The item stays unmet and says which of the two it is, without the worker's
+  title or pending request. The hard line is that nothing leaves unless the
+  person sent it or chose where it goes, so this holds with Strict off. The host
+  reads a pull request through the Project of the worker it belongs to, and
+  through the home Project when no worker of the coordinator has it.
 - **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is
   refused with "A done-when condition cannot wait on a GitLab merge request
   yet." and journals nothing. A thread can link a GitLab merge request,

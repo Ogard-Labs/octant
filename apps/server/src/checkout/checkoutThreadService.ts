@@ -63,6 +63,8 @@ import {
   COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
   coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
+  coordinatorScopeProjects,
+  workerBelongsToCoordinator,
   deriveCoordinatorProgress,
   isSilentCoordinatorTurnCompletion,
   type CoordinatorProgressThreadFacts,
@@ -8526,10 +8528,16 @@ export class CheckoutThreadService {
           if (target === undefined) {
             throw this.#failure("invalid", "A thread named in done-when was not found.");
           }
-          if (String(target.projectId) !== String(current.projectId)) {
+          if (
+            String(target.projectId) !== String(current.projectId) &&
+            !(
+              workerBelongsToCoordinator(target, current) &&
+              coordinatorScopeProjects(current).includes(String(target.projectId))
+            )
+          ) {
             throw this.#failure(
               "unauthorized",
-              "A coordinator's done-when condition may only name threads in its own Project.",
+              "A coordinator's done-when condition may only name threads in its own Project and its own workers in the Projects in its scope.",
             );
           }
           if (

@@ -35,6 +35,7 @@ import {
   decodeForgeKind,
   decodeForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
+import type { CoordinatorDoneWhenPullRequestFact } from "@octant/domain";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
 import { asciiLowerCase, normalizeForgeHost } from "@octant/domain/forge-remote-identity";
 import type {
@@ -893,7 +894,7 @@ export function createForgeRouter(options: {
         (ports) => ports.switches.observe(request, signal, reads),
       ),
     observePullRequestCondition: (request, conditionOptions, signal) =>
-      call(request, signal, "watch", UNAVAILABLE, (ports) =>
+      call<CoordinatorDoneWhenPullRequestFact>(request, signal, "watch", UNAVAILABLE, (ports) =>
         ports.switches.observePullRequestCondition(request, conditionOptions, signal),
       ),
     readPullRequestMerge: (request, signal) =>

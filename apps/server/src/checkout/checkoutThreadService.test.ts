@@ -7265,6 +7265,34 @@ describe("CheckoutThreadService commands", () => {
       expect(last(fixture).coordinatorScope).toEqual(scope);
     });
 
+    it("lets Done when name its own worker in a Project in scope, and no other thread there", async () => {
+      const other = "20000000-0000-4000-8000-0000000000e1";
+      const set = async (fields: Record<string, unknown>, coordinator = scoped()) => {
+        const fixture = serviceFixture({
+          threads: [
+            coordinator,
+            { ...thread(), id: other as never, projectId: scope.projects[0]!.projectId, ...fields },
+          ] as never,
+        });
+        await fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
+          threadId: ids.thread,
+          expectedVersion: 1,
+          doneWhen: { items: [{ kind: "thread-done", threadId: other }] },
+        } as never);
+        return last(fixture).coordinatorDoneWhen;
+      };
+      const own = { coordinatorThreadId: ids.thread };
+      expect(await set(own)).toMatchObject({ items: [{ threadId: other }] });
+      const refused = { failure: { category: "unauthorized" } };
+      await expect(set({})).rejects.toMatchObject(refused);
+      const { projectId, entryId } = scope.projects[0]!;
+      const removed = [{ projectId, entryId, removedAt: "2026-12-30T12:00:00.000Z" }];
+      await expect(
+        set(own, { ...scoped(), coordinatorScope: { projects: [], removed } as never }),
+      ).rejects.toMatchObject(refused);
+    });
+
     it("drops it with the role at Stop coordinating", async () => {
       const fixture = serviceFixture({ threads: [scoped()] });
       await fixture.service.execute(ids.window, {
