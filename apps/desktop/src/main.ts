@@ -17,7 +17,8 @@ import {
   noticeInWindowOrNative,
 } from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
-import { showHostRecovery } from "./hostRecoveryWindow";
+import { createBackupRestoreControl } from "./backupRestore";
+import { runHostMaintenance, showHostRecovery } from "./hostRecoveryWindow";
 import {
   attachWindowsDesktopHost,
   resolveWindowsDesktopHost,
@@ -1556,7 +1557,60 @@ const dataFolderControl =
         requestRelaunch: () => settingsRelaunch.request(),
       })
     : undefined;
-let nightlyImportStartsRelease: (() => void) | undefined;
+let heldHostStarts: (() => void) | undefined;
+// Offline maintenance runs with this app's own host stopped: it is stopped
+// through the menu's path, held stopped, and started again when the run ends.
+async function holdHostForMaintenance(): Promise<void> {
+  // Already stopped (tray, crash) is the wanted state; starts stay held
+  // until the maintenance is over.
+  keepAwakeController?.hostStopped();
+  heldHostStarts = await hostLifecycle.holdStartsStopped();
+  updateHostTray();
+}
+async function startHostAfterMaintenance(): Promise<void> {
+  heldHostStarts?.();
+  heldHostStarts = undefined;
+  await startHostFromMenu();
+}
+function desktopMaintenanceProcess() {
+  return {
+    packaged: app.isPackaged,
+    root: resolveDesktopHostRoot({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      appRoot: repositoryRoot(),
+    }),
+    execPath: resolveDesktopNodeRuntime({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      execPath: process.execPath,
+    }),
+    env: {
+      ...process.env,
+      OCTANT_DATA_DIR: desktopDataDirectory,
+      ...desktopHostStartup.hostEnvironment,
+    },
+  };
+}
+// The native Windows host keeps its store in an owned profile the offline
+// maintenance command does not open, and a client owns no host to stop.
+const backupRestoreControl =
+  desktopMayStartHost && desktopWindowsHost === undefined
+    ? createBackupRestoreControl({
+        snapshot: () => hostLifecycle.snapshot(),
+        workInFlight: () =>
+          workInFlight({ refreshActivity: refreshHostActivity, snapshot: hostLifecycle.snapshot }),
+        stopHost: holdHostForMaintenance,
+        startHost: startHostAfterMaintenance,
+        restore: () => runHostMaintenance({ ...desktopMaintenanceProcess(), action: "restore" }),
+        reloadWindows: () => {
+          for (const window of BrowserWindow.getAllWindows())
+            if (!window.isDestroyed()) window.webContents.reloadIgnoringCache();
+        },
+      })
+    : undefined;
 let nightlyImportStorageRead = false;
 const nightlyWindowStorage = desktopWindowStorageDirectory(
   applicationIdentity,
@@ -1578,18 +1632,8 @@ const nightlyOctantImportControl =
         ),
         env: process.env,
         now: () => new Date(),
-        stopHost: async () => {
-          // Already stopped (tray, crash) is the wanted state; starts stay held
-          // until the import is over.
-          keepAwakeController?.hostStopped();
-          nightlyImportStartsRelease = await hostLifecycle.holdStartsStopped();
-          updateHostTray();
-        },
-        startHost: async () => {
-          nightlyImportStartsRelease?.();
-          nightlyImportStartsRelease = undefined;
-          await startHostFromMenu();
-        },
+        stopHost: holdHostForMaintenance,
+        startHost: startHostAfterMaintenance,
         reloadOtherWindows: (requester) => {
           for (const window of BrowserWindow.getAllWindows())
             if (!window.isDestroyed() && window.webContents.id !== requester)
@@ -1597,29 +1641,7 @@ const nightlyOctantImportControl =
         },
         runMaintenance: (args) =>
           runMaintenanceProcess(
-            maintenanceCommandSpawnSpec(
-              {
-                packaged: app.isPackaged,
-                root: resolveDesktopHostRoot({
-                  packaged: app.isPackaged,
-                  platform: process.platform,
-                  resourcesPath: process.resourcesPath,
-                  appRoot: repositoryRoot(),
-                }),
-                execPath: resolveDesktopNodeRuntime({
-                  packaged: app.isPackaged,
-                  platform: process.platform,
-                  resourcesPath: process.resourcesPath,
-                  execPath: process.execPath,
-                }),
-                env: {
-                  ...process.env,
-                  OCTANT_DATA_DIR: desktopDataDirectory,
-                  ...desktopHostStartup.hostEnvironment,
-                },
-              },
-              args,
-            ),
+            maintenanceCommandSpawnSpec(desktopMaintenanceProcess(), args),
             // A large history takes minutes; a stuck run must not hold Nightly's host stopped.
             30 * 60_000,
           ),
@@ -5338,6 +5360,18 @@ function installIpcHandlers(): void {
     if (process.platform !== "darwin") return;
     shell.showItemInFolder(desktopDataDirectory);
   });
+  // Neither request names a backup: the maintenance command picks the newest.
+  ipcMain.handle(IPC_CHANNELS.backupRestoreState, (event, ...rest: ReadonlyArray<unknown>) => {
+    ownedTopLevelWindowContext(event);
+    if (rest.length !== 0) throw new Error("Octant rejected a Restore request.");
+    return backupRestoreControl?.state() ?? { status: "unsupported" };
+  });
+  ipcMain.handle(IPC_CHANNELS.backupRestore, (event, ...rest: ReadonlyArray<unknown>) => {
+    ownedTopLevelWindowContext(event);
+    if (rest.length !== 0 || backupRestoreControl === undefined)
+      throw new Error("Octant rejected a Restore request.");
+    return backupRestoreControl.restore();
+  });
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
     return keepAwakeController?.status() ?? { state: "idle", reason: "no-work" };
@@ -6981,24 +7015,7 @@ async function handleFatalStartup(error: unknown): Promise<void> {
     const choice = await showHostRecovery({
       refusal,
       commandName: applicationIdentity.commandName,
-      packaged: app.isPackaged,
-      root: resolveDesktopHostRoot({
-        packaged: app.isPackaged,
-        platform: process.platform,
-        resourcesPath: process.resourcesPath,
-        appRoot: repositoryRoot(),
-      }),
-      execPath: resolveDesktopNodeRuntime({
-        packaged: app.isPackaged,
-        platform: process.platform,
-        resourcesPath: process.resourcesPath,
-        execPath: process.execPath,
-      }),
-      env: {
-        ...process.env,
-        OCTANT_DATA_DIR: desktopDataDirectory,
-        ...desktopHostStartup.hostEnvironment,
-      },
+      ...desktopMaintenanceProcess(),
       supportBundle: {
         defaultDirectory: app.getPath("downloads"),
         build: (now) =>

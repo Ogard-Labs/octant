@@ -30,6 +30,7 @@ import {
   decodeDataFolderMoveStart,
   decodeDataFolderState,
 } from "./dataFolderBridge";
+import { decodeBackupRestoreOutcome, decodeBackupRestoreState } from "./backupRestoreBridge";
 import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 import {
   validateExtensionPopupRequest,
@@ -129,6 +130,8 @@ import type {
   SidebarMaterialPreference,
   SidebarVibrancyMode,
   DataFolderChoice,
+  BackupRestoreOutcome,
+  BackupRestoreState,
   DataFolderMoveStart,
   DataFolderState,
 } from "@octant/contracts/desktop-bridge";
@@ -431,6 +434,10 @@ export interface OctantHostBridge {
   readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
   /** Moves the folder the last move copied from to the Trash. */
   readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
+  /** Whether Settings can put a backup back here, and what the stop would cut off. */
+  readonly readBackupRestore?: () => Promise<BackupRestoreState>;
+  /** Stops the host, puts the newest backup back and starts the host again. */
+  readonly restoreBackup?: () => Promise<BackupRestoreOutcome>;
   /**
    * Shows the data folder in Finder. macOS only: the app names no file
    * manager on Linux. It takes no folder; the main process shows its own.
@@ -1463,6 +1470,18 @@ export function createHostBridge(
                 },
               }
             : {}),
+        }),
+    // Present in every window of an app that runs its own host, Nightly on its
+    // own data included; never on a client of another host.
+    ...(localUpdatePreferences ||
+    nightlyClient ||
+    (applicationIdentity !== undefined && applicationIdentity.data !== "test-data")
+      ? {}
+      : {
+          readBackupRestore: async () =>
+            decodeBackupRestoreState(await ipc.invoke(IPC_CHANNELS.backupRestoreState)),
+          restoreBackup: async () =>
+            decodeBackupRestoreOutcome(await ipc.invoke(IPC_CHANNELS.backupRestore)),
         }),
     // The background service and login item belong to Octant itself, never to
     // a Nightly client of it.

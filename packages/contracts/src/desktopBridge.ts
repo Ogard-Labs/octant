@@ -161,6 +161,30 @@ export type DataFolderMoveStart =
   | { readonly kind: "refused"; readonly reason: DataFolderRefusal };
 
 /**
+ * Whether this window's computer can put a backup back from Settings.
+ * `managed` when the background service or another app runs the host, which
+ * this app may not stop; `unsupported` where the desktop owns no such host.
+ */
+export type BackupRestoreState =
+  | { readonly status: "unsupported" }
+  | { readonly status: "managed" }
+  | {
+      readonly status: "available";
+      /** Agents the stop would cut off, and whether that count could be confirmed. */
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    };
+
+/** `start-host-unchanged`: the backup was not put back, and the host did not start again. */
+export type BackupRestoreFailure = "stop-host" | "start-host" | "start-host-unchanged";
+
+/** What a restore did. A refusal changed nothing; its message is the store's own. */
+export type BackupRestoreOutcome =
+  | { readonly kind: "restored" }
+  | { readonly kind: "refused"; readonly message: string }
+  | { readonly kind: "failed"; readonly stage: BackupRestoreFailure };
+
+/**
  * Live status of the desktop app's prevent-app-suspension assertion; the same
  * shape as the host's own hold. Active summaries are built strictly from work
  * counts — never thread titles.

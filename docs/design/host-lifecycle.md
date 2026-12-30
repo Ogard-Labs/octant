@@ -533,6 +533,21 @@ marks every other section not available, and writes it owner-only to the place
 the person picks in the native save dialog. Nothing is journaled for that save,
 because the journal is what may have refused to open; nothing is sent.
 
+<a id="putting-a-backup-back-from-settings"></a>
+**Putting a backup back from Settings.** Settings › Data & storage › **Restore**
+offers the same repair while Octant works. The window only asks, and names no
+backup: the desktop main process stops the host it runs, holds every start,
+runs the recovery screen's offline `restore --confirm`, starts the host again
+whatever that answered, and reloads every window once the backup is back, since
+all of them show the store that was replaced. A refusal changed nothing, and its
+message is shown in the row. It is offered only where the desktop app owns the
+host: never on a client of another host, in a browser, on native Windows (whose
+store the maintenance command does not open), or while the background service
+runs the host, which this app may not stop. Every restore, from here, the
+recovery screen or the command line, puts back the newest finished backup,
+whichever name it was given: the one the status and Settings speak of. The
+backup taken before a migration is not one of them.
+
 **Local crash records.** When the desktop-managed host exits without being
 asked to (the supervisor's unexpected exit, or an exit before it was ready),
 the desktop writes one owner-only JSON file to `crash-records/` in the host's
