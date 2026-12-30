@@ -1115,6 +1115,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // coordinator.
   const coordinatorWorkersHolder: {
     read?: NonNullable<AgentRunRouteDependencies["coordinatorWorkers"]>;
+    /** Whether a window that holds the coordinator may read facts about this worker of its. */
+    readableBy?: (
+      coordinatorThreadId: string,
+      workerThreadId: string,
+      windowId: WindowId,
+    ) => boolean;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
     /**
@@ -2436,6 +2442,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     resultHeldBecause: (run) => agentResultHolds.read?.(run),
     coordinatorWorkers: (coordinatorThreadId) =>
       coordinatorWorkersHolder.read?.(coordinatorThreadId),
+    coordinatorWorkerReadable: ({ coordinatorThreadId, workerThreadId, windowId }) =>
+      coordinatorWorkersHolder.readableBy?.(
+        coordinatorThreadId,
+        workerThreadId,
+        decodeWindowId(windowId),
+      ) === true,
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
       resolveAgentRunCenterContext({
         persistence,

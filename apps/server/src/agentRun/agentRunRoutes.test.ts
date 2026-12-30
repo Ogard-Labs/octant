@@ -196,6 +196,7 @@ function createHandler(
     readonly snapshotCanvas?: AgentRunRouteDependencies["snapshotCanvas"];
     readonly resolveCenterContext?: AgentRunRouteDependencies["resolveCenterContext"];
     readonly coordinatorWorkers?: AgentRunRouteDependencies["coordinatorWorkers"];
+    readonly coordinatorWorkerReadable?: AgentRunRouteDependencies["coordinatorWorkerReadable"];
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
     readonly drainRefusal?: () => string | undefined;
@@ -415,6 +416,9 @@ function createHandler(
     ...(options.coordinatorWorkers === undefined
       ? {}
       : { coordinatorWorkers: options.coordinatorWorkers }),
+    ...(options.coordinatorWorkerReadable === undefined
+      ? {}
+      : { coordinatorWorkerReadable: options.coordinatorWorkerReadable }),
     now: () => 0,
   });
   /**
@@ -1437,6 +1441,29 @@ describe("agentRunRoutes", () => {
         expect(run).not.toHaveProperty("requestId");
       }
       expect(readReplies).not.toHaveBeenCalled();
+    });
+
+    it("leaves out a worker in a Project the window may not read, without reading its runs", async () => {
+      const coordinatorWorkerReadable = vi.fn(() => false);
+      const { handler, persistence, token } = createHandler({
+        coordinatorWorkers: () => ({ workers: [ids.thread] as never, truncated: false }),
+        coordinatorWorkerReadable,
+      });
+      workerWithRuns(persistence);
+      const readRuns = vi.spyOn(persistence, "parentRunFacts");
+
+      const response = await handler(
+        new Request(graphUrl, { headers: { "x-octant-window-capability": token } }),
+      );
+
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toMatchObject({ workers: [] });
+      expect(coordinatorWorkerReadable).toHaveBeenCalledWith({
+        coordinatorThreadId: coordinator,
+        workerThreadId: String(ids.thread),
+        windowId: String(windowId),
+      });
+      expect(readRuns).not.toHaveBeenCalled();
     });
 
     it("refuses a window that does not hold the coordinator before asking who its workers are", async () => {

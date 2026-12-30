@@ -242,6 +242,15 @@ home Project alone, as every coordinator did before scopes existed.
   says only how many workers it cannot show, no change there wakes it, and what
   changed meanwhile is told in the first turn after the Project opens. The
   workers go on. The home Project is never closed to its own coordinator.
+- **Who reads its workers.** The host's person may read facts about the
+  coordinator's own workers and queued starts in any active Project on this
+  computer from the coordinator's window, also where that window does not show
+  the Project. A device that already reaches those Projects reads them too. The
+  recorded scope is what widens the read, and it covers nothing else in the
+  Project. It is a read only. Answering a worker's request or approving a
+  replacement model for it needs a window that shows its Project, so the panel
+  offers to open the worker. An agent turn gains nothing. Archiving the Project
+  hides the worker's details and its graph at the next read.
 - **Folders.** An extra folder approved in the home Project or in a Project in
   scope can be chosen as a place where workers may begin. The worker still gets
   its own worktree. The folder is its working folder and is shared, as it is for

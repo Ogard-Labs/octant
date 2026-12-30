@@ -107,6 +107,7 @@ export interface AcrossProjectsHarness {
 }
 
 export function acrossProjects(
+  /** `null` is a coordinator with no scope. */
   scope: unknown = AWAY_SCOPE,
   extra: Partial<CoordinatorServicePorts> = {},
 ): AcrossProjectsHarness {
@@ -121,7 +122,7 @@ export function acrossProjects(
       checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
-        ...(scope === undefined ? {} : { coordinatorScope: scope }),
+        ...(scope === null ? {} : { coordinatorScope: scope }),
       }),
     ],
     [HOME_WORKER, checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR })],

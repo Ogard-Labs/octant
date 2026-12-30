@@ -1338,6 +1338,45 @@ export class CoordinatorService {
     };
   }
 
+  /**
+   * Whether a person who reads this coordinator may read facts about this
+   * worker where their window does not show its Project. The scope the person
+   * recorded stands in for that, for this coordinator's own workers and for
+   * nothing else in their Projects. It is a read: an answer or any other act
+   * still needs the window to reach the Project.
+   */
+  scopeCoversWorker(coordinatorThreadId: string, workerThreadId: string): boolean {
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    return (
+      coordinator !== undefined &&
+      this.#readsAsCoordinator(coordinator) &&
+      isOwnWorker(this.#ports.readThread(workerThreadId), coordinator)
+    );
+  }
+
+  /** Every Project this coordinator's own work may stand in: home first, then its scope. */
+  #workProjects(coordinator: ThreadWithCheckout): ReadonlyArray<ProjectId> {
+    const { projects = [], removed = [] } = coordinator.coordinatorScope ?? {};
+    return [
+      ...new Map(
+        [coordinator.projectId, ...[...projects, ...removed].map((entry) => entry.projectId)].map(
+          (id) => [String(id), id],
+        ),
+      ).values(),
+    ];
+  }
+
+  /** The proposals this coordinator made, wherever their work was to go. */
+  #ownProposals(coordinator: ThreadWithCheckout) {
+    return this.#workProjects(coordinator).flatMap((projectId) =>
+      (this.#ports.readProposals?.(projectId) ?? []).filter(
+        ({ proposal }) =>
+          proposal.fromCoordinator === true &&
+          String(proposal.plannerThreadId) === String(coordinator.id),
+      ),
+    );
+  }
+
   // Count and create together for this coordinator. A simultaneous second start
   // sees the first worker, including when both calls replay one assignment.
   readonly #startsInFlight = new Map<string, Promise<ToolAnswer>>();
@@ -2503,6 +2542,12 @@ export class CoordinatorService {
       coordinator,
       this.#openWorkers(coordinator).map((worker) => String(worker.projectId)),
     );
+  }
+
+  /** Names the Project whose provider rule stops a model in an assignment that spans Projects. */
+  #providerRuleMessage(projectId: string): string {
+    const name = this.#ports.readProject(projectId as ProjectId)?.name ?? "a Project in its scope";
+    return `The provider rule of ${name} does not allow this model. Every model of a coordinator that spans Projects must be allowed in all of them.`;
   }
 
   #projectAdmits(projectId: string, model: CoordinatorScopeModel): boolean {
@@ -4133,6 +4178,26 @@ export class CoordinatorService {
         },
       };
     }
+    const refusing = coordinatorModelRefusal({
+      projectIds: this.#ruleProjects(coordinator),
+      models: [
+        {
+          providerInstanceId: String(review.proposedProviderInstanceId),
+          modelId: String(review.proposedModelId),
+        },
+      ],
+      admits: (projectId, model) => this.#projectAdmits(projectId, model),
+    });
+    if (refusing !== undefined) {
+      return {
+        ok: false,
+        outcome: {
+          status: "refused",
+          reason: "fallback-not-eligible",
+          message: this.#providerRuleMessage(refusing.projectId),
+        },
+      };
+    }
     // Re-run live role selection eligibility: refuse if roles were cleared or
     // the proposed replacement model was removed from its live role slot.
     const liveRoles = this.#rolesFor(worker);
@@ -4242,6 +4307,8 @@ export class CoordinatorService {
     command: CoordinatorFallbackCommand,
     /** The person deciding, as the route resolved them. Journaled on the move. */
     actor?: EventActor,
+    /** Whether the person's window reaches a Project to act in it, not only to read. */
+    canAct: (projectId: ProjectId) => boolean = () => true,
   ): Promise<CoordinatorFallbackOutcome> {
     this.#expireStaleFallbackReviews();
     const review = this.#fallbackReviews.get(command.fallbackId);
@@ -4250,6 +4317,16 @@ export class CoordinatorService {
         status: "refused",
         reason: "fallback-not-found",
         message: "The fallback review was not found.",
+      };
+    }
+    // The person may read this worker from its coordinator's window. Deciding
+    // for it is an act in its Project, which the scope does not widen.
+    const place = this.#ports.readThread(String(review.workerThreadId))?.projectId;
+    if (!canAct(place ?? review.projectId)) {
+      return {
+        status: "refused",
+        reason: "fallback-not-eligible",
+        message: "Open the worker to decide this. This window does not show its Project.",
       };
     }
     if (this.#fallbackInFlight.has(review.fallbackId)) {
@@ -4770,6 +4847,11 @@ export class CoordinatorService {
     coordinatorThreadId: string,
     options?: {
       readonly canViewProject?: (projectId: ProjectId) => boolean;
+      /**
+       * Whether the viewer is the host's person and the Project is active. It
+       * widens the read only to Projects in this coordinator's own scope.
+       */
+      readonly personReads?: (projectId: ProjectId) => boolean;
     },
   ): CoordinatorWorkspaceGraphSnapshot | undefined {
     const coordinator = this.#ports.readThread(coordinatorThreadId);
@@ -4796,11 +4878,15 @@ export class CoordinatorService {
     for (const worker of allOwnWorkers) {
       for (const depId of worker.coordinatorAfter ?? []) referencedArchivedIds.add(String(depId));
     }
-    const proposalEntries = (this.#ports.readProposals?.(coordinator.projectId) ?? []).filter(
-      (entry) =>
-        entry.proposal.fromCoordinator === true &&
-        String(entry.proposal.plannerThreadId) === coordinatorThreadId,
-    );
+    const proposalEntries = this.#ownProposals(coordinator);
+    // The work of a coordinator stands in several Projects. Each piece is
+    // described by the Project it goes to, never by the coordinator's own.
+    const placeOf = (projectId: ProjectId | string) =>
+      this.#ports.readProject(projectId as ProjectId) ?? project;
+    const branchBaseOf = (projectId: ProjectId | string) =>
+      String(projectId) === String(coordinator.projectId)
+        ? optionalBoundedText(coordinator.deliveryTarget.proposedBaseBranch, 256)
+        : undefined;
     for (const entry of proposalEntries) {
       for (const depId of entry.proposal.workerOptions?.after ?? [])
         referencedArchivedIds.add(depId);
@@ -4860,7 +4946,7 @@ export class CoordinatorService {
               kind: rawPendingRequest.kind,
               summary: clampBoundedText(rawPendingRequest.summary, 400),
             };
-      const fact = this.#ports.candidateFacts?.(project, worker);
+      const fact = this.#ports.candidateFacts?.(placeOf(worker.projectId), worker);
       const settled = worker.completedAt !== undefined || worker.markedDoneAt !== undefined;
       const failed = outcome.latestTurnFailed === true;
       const prOpen =
@@ -4967,7 +5053,10 @@ export class CoordinatorService {
         (item.call.modelId === undefined ? undefined : (item.call.modelId as ProviderModelId));
       const fact =
         providerId !== undefined && modelId !== undefined
-          ? this.#ports.candidateFacts?.(project, { providerInstanceId: providerId, modelId })
+          ? this.#ports.candidateFacts?.(placeOf(item.projectId), {
+              providerInstanceId: providerId,
+              modelId,
+            })
           : undefined;
       const selectionReason = optionalBoundedText(
         item.approvedChoice?.why ?? item.approvedChoice?.reason ?? item.call.why,
@@ -4986,7 +5075,7 @@ export class CoordinatorService {
         declined ? "Declined before it started." : item.reason,
         400,
       );
-      const branchBase = optionalBoundedText(coordinator.deliveryTarget.proposedBaseBranch, 256);
+      const branchBase = branchBaseOf(item.projectId);
       const providerName = optionalBoundedText(fact?.providerName, 160);
       const modelName = optionalBoundedText(item.approvedModelName ?? fact?.label, 256);
       return {
@@ -5014,8 +5103,8 @@ export class CoordinatorService {
                 ),
               }
             : {}),
-        projectId: coordinator.projectId,
-        projectName: clampBoundedText(project.name, 160),
+        projectId: placeOf(item.projectId).id,
+        projectName: clampBoundedText(placeOf(item.projectId).name, 160),
         ...(branchBase === undefined ? {} : { branchBase }),
         ...(providerId === undefined ? {} : { providerInstanceId: providerId }),
         ...(providerName === undefined ? {} : { providerName }),
@@ -5034,7 +5123,7 @@ export class CoordinatorService {
       const options = proposal.workerOptions;
       const fact =
         options?.providerInstanceId !== undefined && options.modelId !== undefined
-          ? this.#ports.candidateFacts?.(project, {
+          ? this.#ports.candidateFacts?.(placeOf(proposal.projectId), {
               providerInstanceId: options.providerInstanceId,
               modelId: options.modelId,
             })
@@ -5045,10 +5134,8 @@ export class CoordinatorService {
       );
       const summary = optionalBoundedText(proposal.intent, 4_000);
       const folder = optionalBoundedText(options?.destinationFolder, 512);
-      const branchBase = optionalBoundedText(
-        options?.branchBase ?? coordinator.deliveryTarget.proposedBaseBranch,
-        256,
-      );
+      const branchBase =
+        optionalBoundedText(options?.branchBase, 256) ?? branchBaseOf(proposal.projectId);
       const providerName = optionalBoundedText(fact?.providerName, 160);
       const modelName = optionalBoundedText(options?.modelName ?? fact?.label, 256);
       return {
@@ -5061,7 +5148,7 @@ export class CoordinatorService {
         ...(proposal.status === "confirmed" ? { createdThreadId: proposal.createdThreadId } : {}),
         ...(proposal.status === "queued" ? { stagedStartId: proposal.stagedStartId } : {}),
         projectId: proposal.projectId,
-        projectName: clampBoundedText(project.name, 160),
+        projectName: clampBoundedText(placeOf(proposal.projectId).name, 160),
         ...(folder === undefined ? {} : { folder }),
         ...(branchBase === undefined ? {} : { branchBase }),
         ...(options?.providerInstanceId === undefined
@@ -5092,7 +5179,16 @@ export class CoordinatorService {
     // A worker moved to a Project this viewer cannot reach is hidden as a
     // whole: its node, its automatic start record, the conditions that name
     // it, and its share of earlier spend.
-    const canViewProject = options?.canViewProject;
+    const viewer = options?.canViewProject;
+    const ownPlaces = new Set(this.#workProjects(coordinator).map(String));
+    const canViewProject =
+      viewer === undefined
+        ? undefined
+        : (projectId: ProjectId) =>
+            viewer(projectId) ||
+            (viewer(coordinator.projectId) &&
+              ownPlaces.has(String(projectId)) &&
+              options?.personReads?.(projectId) === true);
     const hiddenWorkerIds = new Set<string>(
       canViewProject === undefined
         ? []
@@ -6247,13 +6343,7 @@ export class CoordinatorService {
       }
     }
     if (options?.allowPendingProposals === true) {
-      for (const { proposal } of this.#ports.readProposals?.(caller.projectId) ?? []) {
-        if (
-          proposal.fromCoordinator !== true ||
-          String(proposal.plannerThreadId) !== String(caller.id)
-        ) {
-          continue;
-        }
+      for (const { proposal } of this.#ownProposals(caller)) {
         const proposalKey = String(proposal.id);
         if (proposal.status === "pending" || proposal.status === "queued") {
           if (!ownWorkers.has(proposalKey)) {

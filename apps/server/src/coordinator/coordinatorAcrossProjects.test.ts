@@ -5,6 +5,7 @@ import {
   AWAY_REMOVED,
   AWAY_SCOPE,
   AWAY_WORKER,
+  checkoutThread,
   codeProject,
   COORDINATOR,
   HOME,
@@ -44,11 +45,7 @@ describe("a coordinator's workers across Projects", () => {
   });
 
   it("leaves out a worker in another Project when the coordinator has no scope", () => {
-    const h = harness();
-    h.threads.set(COORDINATOR, {
-      ...h.threads.get(COORDINATOR)!,
-      coordinatorScope: undefined,
-    } as never);
+    const h = harness(null);
     expect(h.service.contextFor(COORDINATOR)).not.toContain(AWAY_WORKER);
     expect(h.service.isWorkerOfCoordinator(AWAY_WORKER)).toBe(false);
   });
@@ -102,5 +99,45 @@ describe("a coordinator's workers across Projects", () => {
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(1);
     expect(h.service.contextFor(COORDINATOR)).toContain(`${AWAY_WORKER}@${AWAY} became idle`);
+  });
+});
+
+describe("who may read a coordinator's workers across Projects", () => {
+  const read = (h: AcrossProjectsHarness, personReads?: (projectId: unknown) => boolean) => {
+    const graph = h.service.workspaceGraphSnapshot(COORDINATOR, {
+      canViewProject: (projectId) => String(projectId) === HOME,
+      ...(personReads === undefined ? {} : { personReads }),
+    });
+    return graph?.nodes.find((node) => node.assignmentId === AWAY_WORKER);
+  };
+
+  it("shows a worker in scope to the person, and hides it from any other viewer", () => {
+    const h = harness();
+    expect(read(h)).toMatchObject({ restricted: true, title: "Restricted assignment" });
+    const shown = read(h, () => true);
+    expect(shown?.restricted).toBeUndefined();
+    expect(shown?.destination).toMatchObject({ projectId: AWAY, projectName: "Project 2" });
+  });
+
+  it("hides it again once its Project is not active, or the worker is outside the scope", () => {
+    expect(read(harness(), () => false)).toMatchObject({ restricted: true });
+    expect(read(harness(null), () => true)).toMatchObject({ restricted: true });
+  });
+
+  it("widens nothing for a viewer that does not hold the coordinator's own Project", () => {
+    const graph = harness().service.workspaceGraphSnapshot(COORDINATOR, {
+      canViewProject: () => false,
+      personReads: () => true,
+    });
+    expect(graph?.nodes.find((node) => node.assignmentId === AWAY_WORKER)).toMatchObject({
+      restricted: true,
+    });
+  });
+
+  it("covers only the coordinator's own workers", () => {
+    const h = harness();
+    expect(h.service.scopeCoversWorker(COORDINATOR, AWAY_WORKER)).toBe(true);
+    h.threads.set(AWAY_WORKER, checkoutThread(AWAY_WORKER, { projectId: AWAY }));
+    expect(h.service.scopeCoversWorker(COORDINATOR, AWAY_WORKER)).toBe(false);
   });
 });

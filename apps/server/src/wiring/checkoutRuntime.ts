@@ -4859,7 +4859,21 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
+    // One of this host's live windows is its person. A paired device already
+    // reaches every active Project, or none, so it gains nothing here.
+    const personReadsScopedWorker = (windowId: WindowId, projectId: ProjectId): boolean =>
+      deps.windowAuthorityStore.listWindowIds().includes(windowId) &&
+      codeProjectAccess.hasActiveCheckoutProject(projectId);
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
+    coordinatorWorkersHolder.readableBy = (coordinatorThreadId, workerThreadId, windowId) => {
+      const worker = persistence.readThreadWithCheckout(decodeThreadId(workerThreadId));
+      return (
+        worker !== undefined &&
+        coordinatorService.scopeCoversWorker(coordinatorThreadId, workerThreadId) &&
+        (canAccessCheckoutProject(windowId, worker.projectId) ||
+          personReadsScopedWorker(windowId, worker.projectId))
+      );
+    };
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);
     coordinatorWorkersHolder.modelRolesInForce = (threadId) =>
@@ -5627,6 +5641,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }
         return coordinatorService.workspaceGraphSnapshot(String(coordinatorThreadId), {
           canViewProject: (projectId) => canAccessCheckoutProject(windowId, projectId),
+          personReads: (projectId) => personReadsScopedWorker(windowId, projectId),
         });
       },
       executeCoordinatorFallback: async (windowId, command, actor) => {
@@ -5642,6 +5657,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           String(command.coordinatorThreadId),
           command,
           actor,
+          (projectId) => canAccessCheckoutProject(windowId, projectId),
         );
       },
       queryProjectPullRequests: async (windowId, query) =>

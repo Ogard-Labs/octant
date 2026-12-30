@@ -166,6 +166,16 @@ export interface AgentRunRouteDependencies {
       }
     | undefined;
   /**
+   * Whether the window may read this worker of the coordinator it holds. A
+   * worker can stand in another Project than its coordinator, so holding the
+   * coordinator does not answer it.
+   */
+  readonly coordinatorWorkerReadable?: (input: {
+    readonly coordinatorThreadId: string;
+    readonly workerThreadId: string;
+    readonly windowId: string;
+  }) => boolean;
+  /**
    * Resolves display facts for one center row after authorization. Parent
    * titles come from this host's thread stores; child thread ids are derived
    * for Code children without inventing filesystem paths.
@@ -382,6 +392,15 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       const graph: AgentRunCoordinatorGraph = {
         coordinatorThreadId: decodeThreadId(String(coordinatorThreadId)),
         workers: roster.workers.flatMap((threadId) => {
+          if (
+            dependencies.coordinatorWorkerReadable?.({
+              coordinatorThreadId: String(coordinatorThreadId),
+              workerThreadId: String(threadId),
+              windowId: authenticatedWindowId,
+            }) === false
+          ) {
+            return [];
+          }
           const runs = dependencies.persistence
             .parentRunFacts(decodeAgentRunParentThreadId(String(threadId)))
             .toSorted((left, right) =>
