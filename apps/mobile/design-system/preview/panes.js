@@ -1,7 +1,7 @@
-/* Panes: one or two independent navigation stacks inside the device frame.
-   A compact window shows the selected pane; a wide window shows one surface in
-   full or two side by side. Folding only changes what is visible. The other
-   pane keeps its screens, scroll position, draft and attachments. */
+/* The window: a list, the page opened from it, a thread's side panes, and the
+   controls. A wide window shows them side by side, a narrow one the opened page
+   or its list. Folding only changes what is on screen: every list and page
+   keeps its place, draft and attachments. */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -11,6 +11,7 @@ const esc = (s) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
 const phone = $(".phone");
 const viewport = $("#viewport");
@@ -18,132 +19,173 @@ const tabbarEl = $("#tabbar");
 
 viewport.innerHTML = `
   <div class="shell">
-    <aside class="ipad-side" id="ipad-side"></aside>
-    <div class="panes">
-      <div class="pane" data-pane-id="0"></div>
-      <div class="pane" data-pane-id="1"></div>
-    </div>
-    <aside class="ipad-inspector" id="ipad-inspector"></aside>
+    <section class="list-col" id="list-col"></section>
+    <section class="stage-col" id="stage-col"></section>
+    <button class="scrim" data-toggle-list aria-label="Hide sidebar"></button>
+    <aside class="insp-col" id="insp-col" aria-label="Views and panes"></aside>
+    <nav class="controls" id="controls" aria-label="Places"></nav>
   </div>
   <div class="device-layer" id="device-layer"></div>`;
 
-const panes = $$(".pane", viewport).map((el, id) => ({ id, el, stack: [], linked: false }));
+const listCol = $("#list-col");
+const stageCol = $("#stage-col");
 
-/* order: which pane sits on the left. split: two panes are wanted when the
-   window is wide. full: the person chose Full screen, so rows stop opening
-   beside their list. A linked pane was opened from the list in the other one
-   and closes on Back. */
-const layout = { order: [0, 1], split: false, full: false, focus: 0 };
+/* ---------- frames ---------- */
 
-let activeTab = "home";
-let beforeMode = localStorage.getItem("octant-mock-before") === "1";
-let deviceRoute = null;
-let sideHidden = false;
-
-const TABS = [
-  { key: "home", label: "Home", icon: "house" },
-  { key: "bots", label: "Bots", icon: "bot" },
-  { key: "threads", label: "Threads", icon: "message-square" },
-  { key: "prs", label: "Pull requests", icon: "git-pull-request" },
-  { key: "inbox", label: "Inbox", icon: "inbox" },
-];
-const TAB_KEYS = TABS.map((t) => t.key);
-const CONVERSATION_KINDS = new Set(["thread", "bot", "pr"]);
-
-function visibleTabs() {
-  return beforeMode ? TABS.filter((t) => ["home", "threads", "inbox"].includes(t.key)) : TABS;
-}
-
-/* ---------- window shape ---------- */
-
-const POSTURES = {
-  duo: [
-    ["folded", "Folded"],
-    ["unfolded", "Unfolded"],
-  ],
-  androidfold: [
-    ["single", "Single screen"],
-    ["unfolded", "Unfolded"],
-    ["spanned", "Spanned (dual screen)"],
-  ],
+/* Label, width, height, and the safe area at the top, right and bottom, in
+   points. Each stands for a kind of window, not for one device. */
+const FRAMES = {
+  phone: { upright: ["Upright", 402, 874, [62, 0, 34]] },
+  ipad: {
+    landscape: ["Landscape", 1210, 834, [24, 0, 20]],
+    portrait: ["Portrait", 834, 1210, [24, 0, 20]],
+  },
+  android: { upright: ["Upright", 412, 915, [24, 0, 24]] },
+  duo: {
+    folded: ["Folded", 466, 669, [0, 84, 21]],
+    unfolded: ["Unfolded", 951, 669, [0, 84, 21]],
+    upright: ["Unfolded, upright", 669, 951, [82, 0, 34]],
+  },
+  androidfold: {
+    folded: ["Folded", 412, 915, [36, 0, 24]],
+    unfolded: ["Unfolded", 852, 883, [36, 0, 24]],
+  },
 };
-let posture = localStorage.getItem("octant-mock-posture") || "folded";
+const orOwn = (table, key, fallback) => (Object.hasOwn(table, key ?? "") ? key : fallback);
 
+let deviceMode = orOwn(FRAMES, localStorage.getItem("octant-mock-device"), "phone");
+let posture = localStorage.getItem("octant-mock-posture");
+const postures = () => FRAMES[deviceMode];
+const settlePosture = () => {
+  posture = orOwn(postures(), posture, Object.keys(postures())[0]);
+};
+settlePosture();
 const isAndroid = () => deviceMode === "android" || deviceMode === "androidfold";
-const isSpanned = () => deviceMode === "androidfold" && posture === "spanned";
-function isWide() {
-  return (
-    deviceMode === "ipad" ||
-    isSpanned() ||
-    (["duo", "androidfold"].includes(deviceMode) && posture === "unfolded")
-  );
-}
 
-/* ---------- routes ---------- */
+/* ---------- places and pages ---------- */
+
+const PLACES = [
+  { key: "threads", label: "Threads", icon: "messages-square" },
+  { key: "inbox", label: "Inbox", icon: "inbox" },
+  { key: "prs", label: "Pull requests", icon: "git-pull-request" },
+  { key: "bots", label: "Bots", icon: "bot" },
+];
+let botsOn = localStorage.getItem("octant-mock-bots") === "1";
+const visiblePlaces = () => PLACES.filter((p) => p.key !== "bots" || botsOn);
+
+/* Each place keeps one list. Threads and Inbox share a desk, so the open thread
+   stays when the list beside it changes. Settings lies over any of them. */
+let place = "threads";
+const lists = {};
+const desks = { threads: [], prs: [], bots: [], over: [] };
+const deskOf = (key) => desks[key === "inbox" ? "threads" : key];
+const OVER = new Set(["settings", "computer", "pair"]);
+const CONVERSATIONS = new Set(["thread", "pr", "bot"]);
+const HOME_OF = new Map([
+  ["thread", "threads"],
+  ["pr", "prs"],
+  ["bot", "bots"],
+]);
+
+/* What the stage shows in a wide window while nothing is open on it. */
+const GROUND_OF = { threads: "overview", inbox: "overview", prs: "no-pr", bots: "no-bot" };
+const grounds = {};
+
+let deviceRoute = null;
+let listHidden = false;
+let drawerOpen = false;
+let sidePanes = false;
+let listWidth = null;
 
 const DEVICE_PAGES = new Set(["lock", "homescreen", "android-notification"]);
 
 function parseRoute(hash) {
-  const h = (hash || "").replace(/^#\/?/, "");
-  if (!h) return { name: "home", arg: null, route: "home" };
+  const h = (hash || "").replace(/^#\/?/, "") || "threads";
   const [name, arg] = h.split("/");
   return { name, arg, route: arg ? `${name}/${arg}` : name };
 }
-const isTab = (r) => TAB_KEYS.includes(parseRoute(r).name);
+const isPlace = (r) => PLACES.some((p) => p.key === parseRoute(r).name);
 const isDevicePage = (r) => DEVICE_PAGES.has(parseRoute(r).name);
-const isConversation = (r) => CONVERSATION_KINDS.has(parseRoute(r).name);
 
-function routeTitle(r) {
-  const { name, arg } = parseRoute(r);
-  if (name === "thread") return threadById(arg).title;
-  if (name === "bot") return (BOTS.find((b) => b.id === arg) || BOTS[1]).name;
-  if (name === "pr") return `Pull request #${arg}`;
-  if (name === "computer") return (COMPUTERS[arg] || COMPUTERS.studio).name;
-  if (name === "list") return (COUNTS[arg] || COUNTS.needs).label;
-  if (name === "pair") return "Pair a computer";
-  if (name === "settings") return "Settings";
-  return (TABS.find((t) => t.key === name) || TABS[0]).label;
-}
-
-/* ---------- pane lookup ---------- */
-
-const topOf = (p) => p.stack[p.stack.length - 1];
-const otherPane = (p) => panes[1 - p.id];
-const focusedPane = () => panes[layout.focus];
-const topScreen = () => topOf(focusedPane());
-const isOpen = (p) => p.stack.length > 0;
-const isSplit = () => isWide() && layout.split && panes.every(isOpen);
-const paneOf = (el) => {
-  const host = el && el.closest(".pane");
-  return host ? panes[+host.dataset.paneId] : focusedPane();
-};
-/* the pane the bottom bar sits on and switches */
-const barPane = () => (isSplit() ? panes[layout.order[0]] : focusedPane());
-const allScreens = () => panes.flatMap((p) => p.stack);
+/* Every page over the list, the one on top last. */
+const stackNow = () => [...deskOf(place), ...desks.over];
+const topPage = () => stackNow().at(-1);
+const kindOf = (s) => (s ? parseRoute(s.route).name : null);
+const allPages = () => Object.values(desks).flat();
+const allScreens = () => [...Object.values(lists), ...Object.values(grounds), ...allPages()];
 const screenOf = (el) => {
   const node = el.closest(".screen");
   return allScreens().find((s) => s.el === node);
 };
 
+/* ---------- window shape ---------- */
+
+/* The app's own column rules (src/navigation/columns.ts), for this frame. */
+let win = {};
+function measure() {
+  const [, w, h, [top, right, bottom]] = postures()[posture];
+  const wide = w >= 640;
+  const inStrip = top === 0 && right >= 72;
+  const inspecting = wide && w >= 980 && sidePanes && kindOf(topPage()) === "thread";
+  const inspector = inspecting ? Math.round(clamp(w * 0.3, 300, 380)) : 0;
+  const controls = inStrip ? right : 72 - (inspecting ? 0 : 8) + right;
+  const room = w - controls - inspector;
+  const overlays = wide && room < 660;
+  const most = Math.min(480, room - (overlays ? 48 : 360));
+  const wanted = listWidth ?? Math.min(clamp(w * 0.32, 300, 380), overlays ? w : room * 0.4);
+  return {
+    w,
+    h,
+    top,
+    right,
+    bottom,
+    wide,
+    inStrip,
+    inspector,
+    controls,
+    overlays,
+    most,
+    list: Math.min(most, Math.max(300, Math.round(wanted))),
+    head: wide && !isAndroid() ? Math.max(top, 16) : top,
+    foot: Math.max(bottom + 8, 16),
+  };
+}
+const inspectorFits = () => win.wide && win.w >= 980;
+
+/* The frame shrinks to stand beside the panel in a small browser window. */
+let zoom = 1;
+function fitFrame() {
+  const whole = win.w + 22;
+  const beside = window.innerWidth - 340;
+  zoom = whole <= beside ? 1 : beside >= 700 ? beside / whole : (window.innerWidth - 48) / whole;
+  zoom = Math.min(1, zoom);
+  phone.style.zoom = zoom;
+}
+/* A point in the browser window as a point in the frame. */
+function inFrame(x, y) {
+  const r = phone.getBoundingClientRect();
+  return [(x - r.left) / zoom, (y - r.top) / zoom];
+}
+
 /* ---------- scroll position ---------- */
 
-/* Text reflows when a pane changes width, so the place is kept as the first
-   visible item and how far into it the person had read, not as pixels. */
+/* Text reflows when a column changes width, so the place is kept as the first
+   visible item and how far into it the person had read, not as pixels. It holds
+   until they scroll: a tall window may show the whole page, and the next one
+   still opens where they were. */
 const ANCHORS =
-  ".transcript > *, .md > *, .trow, .nrow, .notif-row, .prrow, .comp-row, .set-row, .section-label, .tiles, .prbody > *, .filecard, .set-head";
+  ".transcript > *, .md > *, .trow, .notif-row, .prrow, .ghead, .shelf, .tiles, .set-row, .set-head, .prbody > *, .filecard";
 
 function readPlace(s) {
   const sc = s.el.querySelector(":scope > .scroll");
   if (!sc || !sc.clientHeight) return;
+  if (s.place && s.restoredTo === sc.scrollTop) return;
   if (sc.scrollTop < 1) {
     s.place = { start: true };
     return;
   }
-  const name = parseRoute(s.route).name;
-  if (
-    (name === "thread" || name === "bot") &&
-    sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4
-  ) {
+  const atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4;
+  if (atEnd && ["thread", "bot"].includes(kindOf(s))) {
     s.place = { end: true };
     return;
   }
@@ -161,30 +203,26 @@ function readPlace(s) {
 function restorePlace(s) {
   const sc = s.el.querySelector(":scope > .scroll");
   if (!sc || !sc.clientHeight || !s.place) return;
-  if (s.place.start) {
-    sc.scrollTop = 0;
-    return;
+  const { start, end, el, gap, read } = s.place;
+  if (start) sc.scrollTop = 0;
+  else if (end) sc.scrollTop = sc.scrollHeight;
+  else if (el.isConnected) {
+    const r = el.getBoundingClientRect();
+    const top = sc.getBoundingClientRect().top;
+    sc.scrollTop += (r.top - top - (gap - read * r.height)) / zoom;
   }
-  if (s.place.end) {
-    sc.scrollTop = sc.scrollHeight;
-    return;
-  }
-  if (!s.place.el.isConnected) return;
-  const r = s.place.el.getBoundingClientRect();
-  const top = sc.getBoundingClientRect().top;
-  sc.scrollTop += r.top - top - (s.place.gap - s.place.read * r.height);
+  s.restoredTo = sc.scrollTop;
 }
 
-/* Change the layout and leave every pane where the person was reading. */
-function relayout(change) {
+/* Change the layout and leave every list and page where the person was. */
+function relayout(change = () => {}) {
   allScreens().forEach(readPlace);
   const active = document.activeElement;
-  const caret =
-    active && active.matches && active.matches(".composer input")
-      ? [active.selectionStart, active.selectionEnd]
-      : null;
+  const caret = active?.matches?.(".composer input")
+    ? [active.selectionStart, active.selectionEnd]
+    : null;
   change();
-  layoutPanes();
+  layoutWindow();
   if (caret && active.isConnected && active !== document.activeElement) {
     active.focus({ preventScroll: true });
     active.setSelectionRange(...caret);
@@ -194,174 +232,160 @@ function relayout(change) {
 
 /* ---------- layout ---------- */
 
-function layoutPanes() {
-  const wide = isWide();
-  const split = isSplit();
-  const spanned = isSpanned();
-  const bar = barPane();
-  const listBeside =
-    split && isTab(topOf(panes[layout.order[0]]).route) && panes[layout.order[1]].linked;
-  const inspecting =
-    deviceMode === "ipad" && ipadInspector && parseRoute(topScreen()?.route).name === "thread";
-  const side = deviceMode === "ipad" && !sideHidden && !(inspecting && split);
-
-  phone.classList.toggle("wide", wide);
-  phone.classList.toggle("split", split);
-  phone.classList.toggle("spanned", spanned);
-  phone.classList.toggle("spanfull", spanned && !split);
-  phone.classList.toggle("android", isAndroid());
-  phone.classList.toggle("has-side", side);
-  phone.classList.toggle("has-insp", inspecting);
-  phone.classList.toggle("can-split", wide || panes.every(isOpen));
-  phone.classList.toggle("on-device-page", !!deviceRoute);
-
-  panes.forEach((p) => {
-    const visible = split || p === focusedPane();
-    const other = otherPane(p);
-    p.el.hidden = !visible;
-    p.el.inert = !visible;
-    p.el.style.order = layout.order.indexOf(p.id);
-    p.el.classList.toggle("focused", p === focusedPane());
-    p.el.classList.toggle("has-bar", p === bar && !side);
-    p.el.classList.toggle("listcol", listBeside && p === bar);
-    p.el.classList.toggle(
-      "no-back",
-      p.stack.length <= 1 && !(isOpen(other) && (p.linked || !split)),
-    );
-    p.stack.forEach((s, i) => {
-      const depth = p.stack.length - 1 - i;
-      s.el.style.display = depth > 1 ? "none" : "";
-      s.el.inert = depth > 0;
-      s.el.classList.toggle("under", depth > 0);
-    });
-    const b = $$(".split-btn", p.el);
-    b.forEach((x) =>
-      x.setAttribute(
-        "aria-label",
-        split && p === focusedPane() ? "Split view, selected pane" : "Split view",
-      ),
-    );
-  });
-
-  $$(".pane-active", viewport).forEach((e) => e.classList.remove("pane-active"));
-  if (split) {
-    panes.forEach((p) => {
-      const { arg } = parseRoute(topOf(p).route);
-      if (!isConversation(topOf(p).route) || !arg) return;
-      const row = otherPane(p).el.querySelector(
-        `.rowwrap[data-tid="${arg}"], [data-bot="${arg}"], [data-pr="${arg}"]`,
-      );
-      if (row) row.classList.add("pane-active");
-    });
-  }
-  renderSidebar(side);
-  renderInspector(inspecting);
-  renderTabbar(side);
-  placeBar();
-  updateSafeArea();
+function keepList(key) {
+  if (lists[key]) return;
+  lists[key] = { route: key, el: buildScreen(key) };
+  listCol.appendChild(lists[key].el);
+}
+function keepGround(name) {
+  if (grounds[name]) return;
+  grounds[name] = { route: name, el: buildScreen(name) };
+  stageCol.prepend(grounds[name].el);
 }
 
-/* the bottom bar and the on-screen keyboard take the pane's own left and width */
-function placeBar() {
-  const frame = phone.getBoundingClientRect();
-  const s = frame.width / phone.offsetWidth || 1;
-  const r = barPane().el.getBoundingClientRect();
-  const left = (r.left - frame.left) / s - 1;
-  const width = r.width / s;
-  const half = phone.classList.contains("spanfull") ? width / 2 - 8 : width;
-  tabbarEl.style.setProperty("--bar-x", `${left}px`);
-  tabbarEl.style.setProperty("--bar-w", `${half}px`);
+/* A page that leads back somewhere says so. In a wide window the list beside a
+   thread is the way back, so its header holds the sidebar's button instead. */
+function hasBack(s, at) {
+  const kind = kindOf(s);
+  if (!win.wide) return s.route !== "settings";
+  return (
+    desks.over.includes(s) || kind === "list" || (at > 0 && !["new", "overview"].includes(kind))
+  );
 }
 
-function renderTabbar(side) {
-  if (deviceRoute || side) {
-    tabbarEl.classList.add("hidden");
-    tabbarEl.innerHTML = "";
-    return;
+function layoutWindow() {
+  win = measure();
+  const stack = stackNow();
+  const page = stack.at(-1);
+  const kind = kindOf(page);
+  if (!win.overlays) drawerOpen = false;
+  const listShown = !win.wide ? !page : win.overlays ? drawerOpen : !listHidden;
+  const barShown = !win.wide && !deviceRoute && !CONVERSATIONS.has(kind) && kind !== "new";
+
+  const states = {
+    wide: win.wide,
+    narrow: !win.wide,
+    strip: win.inStrip,
+    android: isAndroid(),
+    overlays: win.overlays,
+    "list-shown": listShown,
+    "has-insp": win.inspector > 0,
+    "has-bar": barShown,
+    "on-device-page": !!deviceRoute,
+  };
+  for (const [name, on] of Object.entries(states)) phone.classList.toggle(name, on);
+  for (const name of ["w", "h", "top", "right", "bottom", "head", "foot", "list", "inspector"])
+    phone.style.setProperty(`--${name}`, `${win[name]}px`);
+  phone.style.setProperty("--controls", `${win.wide ? win.controls : 0}px`);
+  fitFrame();
+
+  keepList(place);
+  for (const s of Object.values(lists)) {
+    s.el.hidden = s.route !== place;
+    s.el.classList.toggle("under", !win.wide && stack.length > 0);
   }
-  tabbarEl.classList.remove("hidden");
-  const tabs = visibleTabs();
-  const top = topOf(barPane());
-  const current = top ? top.tab : activeTab;
-  const key = tabs.some((t) => t.key === current)
-    ? current
-    : tabs.some((t) => t.key === activeTab)
-      ? activeTab
-      : tabs[0].key;
-  const android = isAndroid();
-  const buttons = tabs
-    .map(
-      (t) => `
-    <button class="${android ? "anav" : "tabbtn"} ${t.key === key ? "active" : ""}" data-tab="${t.key}"
-      aria-label="${t.label}" title="${t.label}" ${t.key === key ? 'aria-current="page"' : ""}>${I(t.icon, android ? "s22" : "")}</button>`,
-    )
+  listCol.inert = !listShown;
+
+  const ground = win.wide && !page ? GROUND_OF[place] : null;
+  if (ground) keepGround(ground);
+  for (const s of Object.values(grounds)) s.el.hidden = s.route !== ground;
+
+  for (const s of allPages()) {
+    const at = stack.indexOf(s);
+    const depth = at < 0 ? Infinity : stack.length - 1 - at;
+    s.el.hidden = depth > (win.wide ? 0 : 1);
+    s.el.inert = depth > 0;
+    s.el.classList.toggle("under", depth === 1);
+    s.el.classList.toggle("has-back", hasBack(s, at));
+  }
+  stageCol.inert = win.wide ? drawerOpen : !page;
+
+  for (const b of $$("[data-toggle-list]", stageCol))
+    b.setAttribute("aria-label", listShown ? "Hide sidebar" : "Show sidebar");
+  markOpenRow();
+  markStrips();
+  renderControls();
+  renderInspector();
+  renderTabbar(barShown);
+}
+
+/* Redraw a strip of buttons only when it changed, and leave the keyboard on the
+   button it was on. */
+function draw(el, html) {
+  if (el.drawn === html) return;
+  const at = $$("button", el).indexOf(document.activeElement);
+  el.innerHTML = html;
+  el.drawn = html;
+  if (at >= 0) $$("button", el)[at]?.focus({ preventScroll: true });
+}
+
+/* The row whose page is open beside the list. */
+function markOpenRow() {
+  const open = win.wide && deskOf(place).findLast((s) => CONVERSATIONS.has(kindOf(s)));
+  for (const row of $$("[data-row]", listCol))
+    row.classList.toggle("selected", !!open && row.dataset.row === open.route);
+}
+
+/* A strip of words fades at its edge while more of them lie past it. */
+function markStrips() {
+  for (const strip of $$(".strip", viewport))
+    strip.classList.toggle("more", strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 4);
+}
+
+function placeButtonsHTML() {
+  const current = kindOf(desks.over[0]) === "settings" ? "settings" : place;
+  const waiting = threadsIn("needs").length;
+  return [...visiblePlaces(), { key: "settings", label: "Settings", icon: "settings" }]
+    .map(({ key, label, icon }) => {
+      const badge = key === "inbox" && waiting > 0;
+      return `<button class="placebtn" data-tab="${key}" title="${label}"
+        aria-label="${badge ? `${label}, ${waiting} waiting` : label}"
+        ${key === current ? 'aria-current="page"' : ""}>${I(icon, "s22")}${badge ? `<span class="badge">${waiting}</span>` : ""}</button>`;
+    })
     .join("");
-  const inConversation = top && isConversation(top.route);
-  tabbarEl.innerHTML = android
-    ? `<nav class="android-nav" aria-label="Places">${buttons}</nav>
-       ${inConversation ? "" : `<button class="android-fab" data-new aria-label="New">${I("square-pen", "s22")}</button>`}`
-    : `<nav class="capsule" aria-label="Places">${buttons}</nav>
-       <button class="newbtn" data-new aria-label="New" title="New">${I("square-pen")}</button>`;
 }
 
-function renderSidebar(side) {
-  const el = $("#ipad-side");
-  el.hidden = !side;
-  if (!side) {
-    el.innerHTML = "";
-    return;
-  }
-  const base = barPane().stack[0];
-  const place = base ? parseRoute(base.route).name : "home";
-  const pinned = beforeMode ? [] : BOTS;
-  el.innerHTML = `
-    <div class="ipad-brand"><img src="../../assets/icon.png" alt=""><span>Octant</span>
-      <button class="ipad-compose" data-new aria-label="New">${I("square-pen", "s16")}</button>
+function renderControls() {
+  const el = $("#controls");
+  el.hidden = !win.wide;
+  if (!win.wide) return;
+  const panes = inspectorFits() && kindOf(topPage()) === "thread";
+  draw(
+    el,
+    `
+    <div class="ctl-top">
+      <button class="round" data-new aria-label="New thread" title="New thread">${I("square-pen", "s21")}</button>
+      <button class="round" data-menu="more" aria-haspopup="menu" aria-label="More" title="More">${I("more-horizontal", "s21")}</button>
+      ${panes ? `<button class="round" data-side-panes aria-pressed="${sidePanes}" aria-label="Views and panes" title="Views and panes">${I("layout-grid", "s21")}</button>` : ""}
     </div>
-    <div class="ipad-sec">Places</div>
-    ${visibleTabs()
-      .map(
-        (t) =>
-          `<button class="ipad-place ${t.key === place ? "active" : ""}" data-tab="${t.key}">${I(t.icon, "s17")}<span>${t.label}</span></button>`,
-      )
-      .join("")}
-    ${pinned.length ? `<div class="ipad-sec">Pinned bots</div>${pinned.map((b) => `<button class="ipad-bot" data-side-open="bot/${b.id}">${botAvatarHTML(b, 26)}<span class="ib-name">${esc(b.name)}</span></button>`).join("")}` : ""}
-    <div class="ipad-spacer"></div>
-    <button class="ipad-place" data-side-push="settings">${I("settings", "s17")}<span>Settings</span></button>`;
+    <div class="capsule">${placeButtonsHTML()}</div>`,
+  );
 }
 
-function renderInspector(on) {
-  const el = $("#ipad-inspector");
-  el.hidden = !on;
-  el.innerHTML = on
-    ? `<div class="insp-head">Panes</div><div class="insp-body panes-host">${inspectorHTML()}</div>`
-    : "";
+function renderTabbar(shown) {
+  tabbarEl.hidden = !shown;
+  if (!shown) return;
+  draw(
+    tabbarEl,
+    `
+    <nav class="capsule" aria-label="Places">${placeButtonsHTML()}</nav>
+    <button class="round" data-new aria-label="New thread" title="New thread">${I("square-pen", "s22")}</button>`,
+  );
 }
 
-/* ---------- hinge ---------- */
-
-/* Sheets, menus, alerts and toasts stay on the display the person last
-   touched, so nothing they can press straddles the hinge. */
-let lastTouchX = null;
-function updateSafeArea() {
-  let l = 0,
-    r = 0;
-  if (isSpanned()) {
-    const w = phone.clientWidth;
-    const pane = focusedPane();
-    const right =
-      lastTouchX !== null
-        ? lastTouchX > w / 2
-        : isSplit()
-          ? layout.order.indexOf(pane.id) === 1
-          : isConversation(topOf(pane)?.route);
-    if (right) l = w / 2 + 8;
-    else r = w / 2 + 8;
-  }
-  phone.style.setProperty("--safe-l", `${l}px`);
-  phone.style.setProperty("--safe-r", `${r}px`);
-  phone.style.setProperty("--safe-w", `${phone.clientWidth - l - r}px`);
-  return { left: l, right: phone.clientWidth - r };
+function renderInspector() {
+  const el = $("#insp-col");
+  el.hidden = !win.inspector;
+  const { route } = win.inspector ? topPage() : {};
+  if (el.of === route) return;
+  el.of = route;
+  el.innerHTML = !route
+    ? ""
+    : `
+    <header class="insp-head"><h2>Views and panes</h2>
+      <button class="round small" data-side-panes aria-label="Close views and panes">${I("x", "s16")}</button>
+    </header>
+    <div class="insp-body panes-host">${inspectorHTML()}</div>`;
 }
 
 /* ---------- on-screen keyboard ---------- */
@@ -375,479 +399,245 @@ $("#keyboard").innerHTML =
   ).join("") + `<div class="kb-row"><span class="key wide-key">space</span></div>`;
 
 function syncKeyboard() {
-  const field = document.activeElement;
-  const show = keyboardOn && !!field && !!field.matches && field.matches(".pane .composer input");
-  const pane = show ? paneOf(field) : null;
-  if (
-    phone.classList.contains("kb-open") === show &&
-    (!pane || pane.el.classList.contains("kb-target"))
-  )
-    return;
-  if (show) lastTouchX = field.getBoundingClientRect().left - phone.getBoundingClientRect().left;
-  relayout(() => {
-    phone.classList.toggle("kb-open", show);
-    panes.forEach((p) => p.el.classList.toggle("kb-target", p === pane));
-  });
+  const show = keyboardOn && !!document.activeElement?.matches?.(".composer input");
+  if (phone.classList.contains("kb-open") === show) return;
+  relayout(() => phone.classList.toggle("kb-open", show));
 }
+
+/* ---------- history ---------- */
+
+/* The browser's Back works as the system Back. Each entry keeps what was open,
+   and what the entry below it had open, so an in-app Back that leads there
+   steps onto it instead of leaving a second copy for the browser to pass. */
+const snapshot = () => ({
+  place,
+  device: deviceRoute,
+  desks: Object.fromEntries(
+    Object.entries(desks).map(([key, desk]) => [key, desk.map((s) => s.route)]),
+  ),
+});
+const sameState = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const address = () => `#/${deviceRoute ?? topPage()?.route ?? place}`;
+let lastState = null;
+
+function writeState(at, below, method) {
+  history[method]({ at, below }, "", address());
+  lastState = at;
+}
+/* After a step forward. */
+function record() {
+  const now = snapshot();
+  if (!sameState(lastState, now)) writeState(now, lastState, "pushState");
+}
+/* After a step back. */
+function stepBack() {
+  const now = snapshot();
+  const below = history.state?.below ?? null;
+  if (below && sameState(below, now)) {
+    lastState = now;
+    history.back();
+  } else writeState(now, below, "replaceState");
+}
+
+function restoreState(at) {
+  lastState = at;
+  if (sameState(at, snapshot())) return;
+  relayout(() => {
+    place = at.place;
+    deviceRoute = at.device;
+    for (const [key, desk] of Object.entries(desks)) {
+      const wanted = at.desks[key];
+      const kept = desk.findIndex((s, i) => s.route !== wanted[i]);
+      if (kept >= 0) dropPages(desk, kept);
+      for (const r of wanted.slice(desk.length)) addPage(desk, r);
+    }
+  });
+  drawDevicePage();
+}
+window.addEventListener("popstate", (e) => {
+  if (e.state?.at) restoreState(e.state.at);
+});
+/* A link in the panel, or an address typed by hand. */
+window.addEventListener("hashchange", () => {
+  if (history.state?.at) return;
+  const below = lastState;
+  openAddress(location.hash);
+  writeState(snapshot(), below, "replaceState");
+});
 
 /* ---------- navigation ---------- */
 
-function syncHash() {
-  const r = deviceRoute || topScreen()?.route;
-  if (r && parseRoute(location.hash).route !== r) history.replaceState(history.state, "", "#/" + r);
+function addPage(desk, route) {
+  const s = { route, el: buildScreen(route) };
+  stageCol.appendChild(s.el);
+  desk.push(s);
+  watchDock(s);
+  restoreDraft(s);
+  return s;
 }
 
-/* The browser's Back works as the system Back. Each entry remembers the route
-   of the one below it, so an in-app Back to that route can step back onto it
-   instead of rewriting this entry into a duplicate the browser's Back would
-   then have to pass through twice. */
-function recordHash(r) {
-  const prev = parseRoute(location.hash).route;
-  if (prev !== r) history.pushState({ prev }, "", "#/" + r);
-}
-
-function focusPane(p) {
-  if (layout.focus === p.id) return;
-  relayout(() => {
-    layout.focus = p.id;
-  });
-  syncHash();
-}
-
-function pushScreen(p, route, { instant = false } = {}) {
-  const el = buildScreen(route);
-  const prev = topOf(p);
-  const animate = !instant && !!prev;
-  if (animate) el.classList.add("enter-right");
-  p.el.appendChild(el);
-  const entry = { route, el, tab: isTab(route) ? route : prev ? prev.tab : activeTab };
-  p.stack.push(entry);
-  if (isTab(route)) activeTab = route;
-  decorateScreen(entry);
-  relayout(() => {});
-  if (animate) {
-    void el.offsetWidth;
-    el.classList.remove("enter-right");
-  }
-  const { name, arg } = parseRoute(route);
-  if (name === "thread" || name === "bot") {
-    const sc = el.querySelector(".scroll");
-    sc.scrollTop = sc.scrollHeight;
-  }
-  if (name === "thread") markRead(threadById(arg));
-}
-
-function clearPane(p) {
-  p.stack.forEach((s) => {
-    s.observer?.disconnect();
-    s.el.remove();
-  });
-  p.stack = [];
-  p.linked = false;
-}
-
-function popTo(p, index) {
-  const leaving = p.stack.splice(index + 1);
-  leaving.forEach((s) => {
+/* Close a desk's pages from one on up. In a narrow window they slide away. */
+function dropPages(desk, from = 0) {
+  for (const s of desk.splice(from)) {
     s.observer?.disconnect();
     s.el.inert = true;
-    s.el.classList.add("leaving-right");
-    void s.el.offsetWidth;
-    s.el.classList.add("out");
-    setTimeout(() => s.el.remove(), 280);
-  });
-  relayout(() => {});
-}
-
-/* a pane shown on its own always has a place to go back to */
-function ensureRoot(p) {
-  if (!isOpen(p) || isTab(p.stack[0].route) || isOpen(otherPane(p))) return;
-  const root = visibleTabs().some((t) => t.key === activeTab) ? activeTab : "home";
-  const entry = { route: root, el: buildScreen(root), tab: root };
-  p.el.prepend(entry.el);
-  p.stack.unshift(entry);
-  p.stack.forEach((s) => {
-    s.tab = root;
-  });
-  decorateScreen(entry);
-}
-
-/* Show a route in a pane: a place resets the pane, anything else is pushed. */
-function openIn(p, route, opts = {}) {
-  layout.focus = p.id;
-  const at = p.stack.findIndex((s) => s.route === route);
-  if (at >= 0) {
-    if (at === p.stack.length - 1) layoutPanes();
-    else popTo(p, at);
-  } else if (isTab(route)) {
-    clearPane(p);
-    pushScreen(p, route, { instant: true });
-  } else {
-    // the same conversation already on screen: select it instead of opening it twice
-    const other = otherPane(p);
-    if (isSplit() && isConversation(route) && topOf(other).route === route) {
-      layout.focus = other.id;
-      layoutPanes();
-    } else {
-      if (!isOpen(p) && !opts.bare) pushScreen(p, "home", { instant: true });
-      pushScreen(p, route, opts);
+    if (win.wide || s.el.hidden) {
+      s.el.remove();
+      continue;
     }
+    s.el.classList.add("leaving");
+    setTimeout(() => s.el.remove(), 280);
   }
-  syncHash();
 }
 
-/* Put a route in the other pane and show both. keep adds to what that pane
-   already shows instead of replacing it. */
-function openBeside(p, route, { linked = false, keep = false } = {}) {
-  const other = otherPane(p);
+function showPage(desk, route) {
+  const s = addPage(desk, route);
+  if (!win.wide) {
+    s.el.classList.add("entering");
+    void s.el.offsetWidth;
+    s.el.classList.remove("entering");
+  }
+  layoutWindow();
+  if (["thread", "bot"].includes(kindOf(s))) {
+    const sc = $(".scroll", s.el);
+    sc.scrollTop = sc.scrollHeight;
+  }
+  if (kindOf(s) === "thread") markRead(threadById(parseRoute(route).arg));
+}
+
+/* Open a page. From a list it takes the stage, from another page it lies over
+   that one, and an address on its own first shows the list it belongs to. */
+function openPage(route, from = null) {
+  const { name } = parseRoute(route);
+  hideDevicePage();
+  if (win.wide && name === "overview") {
+    relayout(() => {
+      dropPages(desks.over);
+      dropPages(deskOf(place));
+      drawerOpen = false;
+    });
+    return;
+  }
+  const onPage = !!from?.closest("#stage-col") && stackNow().length > 0;
+  relayout(() => {
+    drawerOpen = false;
+    if (!OVER.has(name)) dropPages(desks.over);
+    const home = HOME_OF.get(name);
+    if (!onPage && home && deskOf(place) !== desks[home]) place = home;
+  });
+  const desk = OVER.has(name) ? desks.over : deskOf(place);
+  const at = desk.findIndex((s) => s.route === route);
+  if (at >= 0) {
+    relayout(() => dropPages(desk, at + 1));
+    return;
+  }
+  if (!onPage && !OVER.has(name) && name !== "new" && win.wide) dropPages(desk);
   allScreens().forEach(readPlace);
-  if (!isSplit()) layout.order = [p.id, other.id];
-  if (layout.full) sideHidden = false;
-  layout.split = true;
-  layout.full = false;
-  if (!keep) {
-    clearPane(other);
-    other.linked = linked;
-  }
-  openIn(other, route, { instant: !isOpen(other), bare: true });
-  allScreens().forEach(restorePlace);
+  showPage(desk, route);
+  allScreens()
+    .filter((s) => s !== topPage())
+    .forEach(restorePlace);
 }
 
-/* A row opens beside its list in a wide window. It stays in the same pane when
-   the window is compact, when the person chose Full screen, and when they put
-   something else beside the list themselves. */
-const isList = (r) => isTab(r) || parseRoute(r).name === "list";
-function openFrom(p, route) {
-  const beside =
-    isWide() &&
-    !layout.full &&
-    !p.linked &&
-    isConversation(route) &&
-    isList(topOf(p).route) &&
-    (!isSplit() || otherPane(p).linked);
-  if (beside) openBeside(p, route, { linked: true });
-  else openIn(p, route);
+function openPlace(key) {
+  hideDevicePage();
+  if (key === "settings") {
+    relayout(() => {
+      drawerOpen = false;
+      if (desks.over[0]?.route === "settings") dropPages(desks.over, 1);
+      else dropPages(desks.over);
+    });
+    if (!desks.over.length) showPage(desks.over, "settings");
+    return;
+  }
+  relayout(() => {
+    const again = key === place && !desks.over.length;
+    dropPages(desks.over);
+    place = key;
+    if (win.wide) {
+      if (win.overlays) drawerOpen = !(again && drawerOpen);
+      else listHidden = false;
+    } else if (again || !CONVERSATIONS.has(kindOf(deskOf(key).at(-1)))) dropPages(deskOf(key));
+  });
 }
 
 function openRow(route, from) {
-  recordHash(route);
-  openFrom(paneOf(from), route);
+  openPage(route, from);
+  record();
 }
 
-/* A Home count is followed up beside Home, so Home stays in view. */
-function openCount(route, from) {
-  const p = paneOf(from);
-  const other = otherPane(p);
-  recordHash(route);
-  if (!isWide() || layout.full || p.linked) {
-    openIn(p, route);
-    return;
-  }
-  const own = isSplit() && !other.linked;
-  openBeside(p, route, { linked: !own, keep: own });
+function openAddress(hash) {
+  const { name, route } = parseRoute(hash);
+  if (isDevicePage(route)) showDevicePage(route);
+  else if (isPlace(route)) openPlace(name === "bots" && !botsOn ? "threads" : name);
+  else openPage(SCREEN_BUILDERS.has(name) ? route : "overview");
 }
-
-/* A pinned bot in the sidebar opens like a row in the list beside it. */
-function openSide(route) {
-  openFrom(barPane(), route);
-}
-
-function openPlace(tab) {
-  let p = barPane();
-  if (p.linked && !isSplit() && isOpen(otherPane(p))) {
-    closePane(p);
-    p = focusedPane();
-  }
-  openIn(p, tab);
-}
-
 function go(hash) {
-  const r = parseRoute(hash).route;
-  recordHash(r);
-  if (isDevicePage(r)) {
-    showDevicePage(r);
-    return;
-  }
-  hideDevicePage();
-  openFrom(focusedPane(), r);
+  openAddress(hash);
+  record();
 }
 
-function goBack(p = focusedPane()) {
-  const below = history.state?.prev;
-  layout.focus = p.id;
-  const other = otherPane(p);
-  if (p.stack.length > 1) popTo(p, p.stack.length - 2);
-  // goBack settles the address itself below, so the thread's own entry stays
-  // whole for the browser's Forward.
-  else if (isOpen(other) && p.linked) closePane(p, { sync: false });
-  else if (isOpen(other))
-    relayout(() => {
-      layout.focus = other.id;
-    });
-  if (below !== undefined && below === (deviceRoute || topScreen()?.route)) history.back();
-  else syncHash();
+function goBack() {
+  const desk = desks.over.length ? desks.over : deskOf(place);
+  if (!desk.length) return;
+  relayout(() => dropPages(desk, desk.length - 1));
+  stepBack();
 }
 
-function closePane(p, { sync = true } = {}) {
-  const other = otherPane(p);
-  if (!isOpen(other)) return;
+/* The list's own button: it slides over the page where both do not fit. */
+function toggleList() {
   relayout(() => {
-    clearPane(p);
-    layout.split = false;
-    layout.focus = other.id;
-    other.linked = false;
-    ensureRoot(other);
-  });
-  if (sync) syncHash();
-}
-
-function fullScreen(p) {
-  relayout(() => {
-    layout.split = false;
-    layout.full = true;
-    layout.focus = p.id;
-    sideHidden = true;
-  });
-  syncHash();
-}
-
-function showBoth() {
-  relayout(() => {
-    layout.split = true;
-    layout.full = false;
+    if (win.overlays) drawerOpen = !drawerOpen;
+    else listHidden = !listHidden;
   });
 }
 
-function swapPanes() {
+function setFrame(change) {
   relayout(() => {
-    layout.order.reverse();
-  });
-}
-
-/* Opening out with a list and what it led to: show them side by side. */
-function adaptOnUnfold() {
-  const p = focusedPane();
-  const other = otherPane(p);
-  if (!isWide() || layout.full || p.linked || p.stack.length < 2) return;
-  if (!isTab(p.stack[0].route) || !isConversation(topOf(p).route)) return;
-  // a pane that is already open keeps its own stack; only an empty one takes
-  // what the list led to
-  if (isOpen(other)) return;
-  clearPane(other);
-  other.stack = p.stack.splice(1);
-  other.stack.forEach((s) => other.el.appendChild(s.el));
-  other.linked = true;
-  layout.order = [p.id, other.id];
-  layout.split = true;
-  layout.focus = other.id;
-}
-
-function setPosture(next) {
-  relayout(() => {
-    posture = next;
-    localStorage.setItem("octant-mock-posture", next);
-    phone.dataset.posture = next;
-    lastTouchX = null;
-    adaptOnUnfold();
+    change();
+    settlePosture();
+    listWidth = null;
+    localStorage.setItem("octant-mock-device", deviceMode);
+    localStorage.setItem("octant-mock-posture", posture);
+    phone.dataset.device = deviceMode;
+    phone.dataset.posture = posture;
   });
   syncDeviceUI();
-  syncHash();
 }
-
-function setDeviceMode(mode) {
-  relayout(() => {
-    deviceMode = mode;
-    localStorage.setItem("octant-mock-device", mode);
-    if (POSTURES[mode] && !POSTURES[mode].some(([k]) => k === posture))
-      posture = POSTURES[mode][0][0];
-    phone.dataset.device = mode;
-    phone.dataset.posture = POSTURES[mode] ? posture : "";
-    lastTouchX = null;
-    adaptOnUnfold();
-  });
-  syncDeviceUI();
-  syncHash();
-}
+const setDeviceMode = (mode) => setFrame(() => (deviceMode = mode));
+const setPosture = (next) => setFrame(() => (posture = next));
 
 /* ---------- device pages (Lock Screen, Home Screen, notification) ---------- */
 
-function showDevicePage(r) {
-  deviceRoute = r;
-  $("#device-layer").replaceChildren(buildScreen(r));
-  layoutPanes();
+function drawDevicePage() {
+  $("#device-layer").replaceChildren(...(deviceRoute ? [buildScreen(deviceRoute)] : []));
+}
+function showDevicePage(route) {
+  deviceRoute = route;
+  drawDevicePage();
+  layoutWindow();
 }
 function hideDevicePage() {
   if (!deviceRoute) return;
   deviceRoute = null;
-  $("#device-layer").replaceChildren();
-  layoutPanes();
+  drawDevicePage();
+  layoutWindow();
 }
 
-function route() {
-  const r = parseRoute(location.hash).route;
-  if (isDevicePage(r)) {
-    showDevicePage(r);
-    return;
-  }
-  hideDevicePage();
-  const p = focusedPane();
-  const other = otherPane(p);
-  // the system Back out of a linked pane closes it, rather than showing the
-  // list it came from a second time
-  if (p.linked && isOpen(other) && !p.stack.some((s) => s.route === r)) {
-    if (topOf(other).route === r) {
-      closePane(p);
-      return;
-    }
-    if (isTab(r)) {
-      closePane(p);
-      openIn(other, r);
-      return;
-    }
-  }
-  openFrom(p, r);
-}
-window.addEventListener("hashchange", route);
+/* ---------- the message box ---------- */
 
-/* ---------- every in-app screen gets the split control ---------- */
-
-function decorateScreen(s) {
-  const el = s.el;
-  const scroll = el.querySelector(":scope > .scroll");
-  if (scroll) {
-    const inner = document.createElement("div");
-    inner.className = "scroll-in";
-    inner.append(...scroll.childNodes);
-    scroll.appendChild(inner);
-  }
-  const btn = document.createElement("button");
-  btn.className = "navbtn split-btn";
-  btn.dataset.menu = "split";
-  btn.setAttribute("aria-haspopup", "menu");
-  btn.innerHTML = I("columns-2", "s18");
-  const navbar = el.querySelector(".navbar");
-  if (navbar) navbar.appendChild(btn);
-  else {
-    const head = el.querySelector(".home-head, .large-head");
-    let actions = head.querySelector(".head-actions");
-    if (!actions) {
-      actions = document.createElement("div");
-      actions.className = "head-actions";
-      head.appendChild(actions);
-    }
-    actions.appendChild(btn);
-  }
-  if (el.classList.contains("dock")) {
-    const side = document.createElement("div");
-    side.className = "span-side";
-    side.innerHTML = spanSideHTML(s.route);
-    el.appendChild(side);
-    const docked = el.querySelector(".composer, .praction");
-    s.observer = new ResizeObserver(() => {
-      if (!docked.offsetHeight) return;
-      const sc = el.querySelector(".scroll");
-      const atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4;
-      el.style.setProperty("--dock-h", `${docked.offsetHeight}px`);
-      if (atEnd && parseRoute(s.route).name !== "pr") sc.scrollTop = sc.scrollHeight;
-    });
-    el.style.setProperty("--dock-h", `${docked.offsetHeight}px`);
-    s.observer.observe(docked);
-  }
-  wireAndroidAppbar(s);
-  restoreDraft(s);
-}
-
-/* On a dual screen a conversation keeps its text and controls on one display;
-   the other shows what it is about. */
-function spanSideHTML(r) {
-  const { name, arg } = parseRoute(r);
-  if (name === "thread") return `<div class="panes-host">${inspectorHTML()}</div>`;
-  if (name === "pr") {
-    const p = PR2864;
-    return `<div class="side-title">${esc(p.title)}</div><div class="side-sub mono">${esc(p.branch)} → ${esc(p.base)}</div>
-      ${p.files.map((f) => `<div class="side-file"><span class="mono">${esc(f.path)}</span><span><span class="add">+${f.add}</span> <span class="del">−${f.del}</span></span></div>`).join("")}`;
-  }
-  const b = BOTS.find((x) => x.id === arg) || BOTS[1];
-  return `<div class="side-title">${esc(b.name)}</div><div class="side-sub">${esc(b.role)}</div>`;
-}
-
-/* ---------- Android top app bar on place screens ---------- */
-
-function wireAndroidAppbar(s) {
-  const head = s.el.querySelector(".large-head, .home-head");
-  const sc = s.el.querySelector(":scope > .scroll");
-  if (!head || !sc) return;
-  const bar = document.createElement("div");
-  bar.className = "android-appbar";
-  bar.textContent = routeTitle(s.route);
-  s.el.prepend(bar);
-  sc.addEventListener("scroll", () => s.el.classList.toggle("abar-on", sc.scrollTop > 64), {
-    passive: true,
+/* The conversation ends above the message box, however tall it grows, and a
+   person at its end stays there. */
+function watchDock(s) {
+  const dock = s.el.querySelector(".composer");
+  if (!dock) return;
+  const reserve = () => s.el.style.setProperty("--dock-h", `${dock.offsetHeight}px`);
+  s.observer = new ResizeObserver(() => {
+    if (!dock.offsetHeight) return;
+    readPlace(s);
+    reserve();
+    restorePlace(s);
   });
-}
-
-/* ---------- split control menu ---------- */
-
-function splitMenu(anchor) {
-  const p = paneOf(anchor);
-  const other = otherPane(p);
-  const places = (act) => [
-    ...visibleTabs().map((t) => ({ label: t.label, icon: t.icon, run: () => act(t.key) })),
-    { label: "Settings", icon: "settings", run: () => act("settings") },
-  ];
-  if (!isWide()) {
-    return [
-      {
-        label: `Switch to ${routeTitle(topOf(other).route)}`,
-        icon: "columns-2",
-        run: () => {
-          relayout(() => {
-            layout.focus = other.id;
-          });
-          syncHash();
-        },
-      },
-      { label: `Close ${routeTitle(topOf(other).route)}`, icon: "x", run: () => closePane(other) },
-    ];
-  }
-  const sidebar =
-    deviceMode === "ipad"
-      ? [
-          {
-            label: sideHidden ? "Show sidebar" : "Hide sidebar",
-            icon: "panel-right",
-            run: () =>
-              relayout(() => {
-                sideHidden = !sideHidden;
-              }),
-          },
-        ]
-      : [];
-  if (isSplit()) {
-    return [
-      { label: "Full screen", icon: "square", run: () => fullScreen(p) },
-      { label: "Swap sides", icon: "arrow-up-down", run: swapPanes },
-      { label: "Close this pane", icon: "x", run: () => closePane(p) },
-      ...sidebar,
-      { head: "Show in this pane" },
-      ...places((r) => {
-        p.linked = false;
-        openIn(p, r);
-      }),
-    ];
-  }
-  return [
-    ...(isOpen(other)
-      ? [
-          {
-            label: `Split with ${routeTitle(topOf(other).route)}`,
-            icon: "columns-2",
-            run: showBoth,
-          },
-        ]
-      : []),
-    ...sidebar,
-    { head: "Open beside" },
-    ...places((r) => openBeside(p, r)).filter((i) => i.label !== routeTitle(topOf(p).route)),
-  ];
+  reserve();
+  s.observer.observe(dock);
 }
