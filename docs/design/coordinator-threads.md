@@ -167,7 +167,7 @@ make changes itself.
 - **Its context is built for a long life.** Every coordinator turn carries a
   host-written roster of its workers. Each local row names the worker's
   reference, state, outcome facts and update time. Only workers of this
-  coordinator in its Project qualify. The host shows at most 32 rows with
+  coordinator in its Project or [its scope](#projects-and-folders) qualify. The host shows at most 32 rows with
   the most recently changed first and states when it truncates the list.
   The roster names no titles, since a title is text an
   agent wrote, so it does not mark the coordinator. The host writes it again at
@@ -233,6 +233,15 @@ home Project alone, as every coordinator did before scopes existed.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
   in the home Project, in a Project in scope, and in a Project removed while the
   worker was there. A worker moved to any other Project does not.
+- **A closed Project.** Another Project is closed to the coordinator while it is
+  archived, while its person keeps agents in other Projects out, and while the
+  provider rule of any Project in the assignment refuses the model of the
+  coordinator or of the worker there. The hard line is that nothing leaves
+  unless the person sent it or chose where it goes, so this holds with Strict
+  off. A closed Project shows no worker facts to the coordinator. The roster
+  says only how many workers it cannot show, no change there wakes it, and what
+  changed meanwhile is told in the first turn after the Project opens. The
+  workers go on. The home Project is never closed to its own coordinator.
 - **Folders.** An extra folder approved in the home Project or in a Project in
   scope can be chosen as a place where workers may begin. The worker still gets
   its own worktree. The folder is its working folder and is shared, as it is for

@@ -4334,6 +4334,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }
       },
       readProject: (projectId) => persistence.readProject(projectId),
+      isModelAllowed: (project, model) =>
+        project.type !== THREAD_ROUTE.text &&
+        deps.isProjectPolicyTargetAllowed(project, model.providerInstanceId, model.modelId),
       readSettings: () => persistence.readCheckoutSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),
       isDesignatedPlanner: (threadId) =>

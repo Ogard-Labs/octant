@@ -60,8 +60,12 @@ import {
   coordinatorDoneWhenKey,
   coordinatorDoneWhenPullRequestKey,
   coordinatorDoneWhenWakePrompt,
+  coordinatorModelRefusal,
   coordinatorNoticeFor,
+  coordinatorProjectClosed,
+  coordinatorRuleProjects,
   coordinatorStartingFor,
+  crossProjectThreadsOpen,
   decideCoordinatorStart,
   decideMessageWake,
   describeWorkerCandidateRejection,
@@ -85,6 +89,7 @@ import {
   WORKER_ROLE_CALL_NAMES,
   WORKER_ROLE_NAMES,
   WORKER_ROLE_ORDER,
+  workerBelongsToCoordinator,
   workerChangeWouldWake,
   workerClockTime,
   workerEscalationAsksFirst,
@@ -97,6 +102,8 @@ import {
   type CoordinatorDoneWhenScheduleState,
   type CoordinatorDoneWhenThreadFact,
   type CoordinatorEvidenceFacts,
+  type CoordinatorScopeModel,
+  type CoordinatorScopeProjectFacts,
   type MessageWakeDefaults,
   type CoordinatorAfterEnded,
   type CoordinatorAfterWorkerFact,
@@ -121,6 +128,7 @@ import {
 } from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender, workerWake } from "../messageSender/messageSender";
+import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
@@ -231,6 +239,12 @@ export interface CoordinatorServicePorts {
     worker: ThreadWithCheckout,
   ) => Promise<number | undefined> | number | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
+  /**
+   * Whether a Project's provider rule admits a model. Read only for a
+   * coordinator that spans Projects; absent, it admits none, so nothing
+   * crosses Projects on a host that cannot tell.
+   */
+  readonly isModelAllowed?: (project: Project, model: WorkerModelRef) => boolean;
   readonly readSettings: () => CheckoutSettings | undefined;
   /**
    * Whether a thread is its Project's designated planner, as the designation
@@ -465,13 +479,15 @@ interface OwedWorkerWake {
   readonly linked?: LinkedWorkerChange;
 }
 
-function isLocalWorker(
+/**
+ * Whether a thread is this coordinator's worker, wherever the person lets the
+ * coordinator work. Every reader asks here, so none keeps a rule of its own.
+ */
+function isOwnWorker(
   thread: ThreadWithCheckout | undefined,
   coordinator: ThreadWithCheckout,
 ): thread is ThreadWithCheckout {
-  return (
-    thread?.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
-  );
+  return thread !== undefined && workerBelongsToCoordinator(thread, coordinator);
 }
 
 /** Clamps and trims a string safely to a contract `BoundedText(maxLength)` limit. */
@@ -801,7 +817,7 @@ export class CoordinatorService {
       coordinator !== undefined &&
       !this.#isCoordinatorDone(coordinator) &&
       this.#readsAsCoordinator(coordinator) &&
-      isLocalWorker(worker, coordinator)
+      isOwnWorker(worker, coordinator)
     );
   }
 
@@ -840,7 +856,7 @@ export class CoordinatorService {
       coordinator === undefined ||
       this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
-      !isLocalWorker(worker, coordinator)
+      !isOwnWorker(worker, coordinator)
     ) {
       return refusedAnswer(
         "unauthorized",
@@ -883,7 +899,7 @@ export class CoordinatorService {
       escalations?.raise(workerId, {
         escalationId,
         coordinatorThreadId: coordinatorId,
-        projectId: String(coordinator.projectId),
+        projectId: String(worker.projectId),
         kind: call.kind,
         ...words,
         asks,
@@ -1382,12 +1398,12 @@ export class CoordinatorService {
         ?.replay(input.callerThreadId, input.assignmentId);
       if (linked !== undefined) return linked;
       const existing = this.#ports.readThread(input.assignmentId);
-      if (existing?.coordinatorThreadId === caller.id && existing.projectId === caller.projectId) {
+      if (isOwnWorker(existing, caller)) {
         return {
           result: {
             status: "started",
             title: existing.title,
-            reference: `${existing.id}@${caller.projectId}`,
+            reference: `${existing.id}@${existing.projectId}`,
             firstTurn:
               this.#ports.threadActivity(input.assignmentId).latestTurn === undefined
                 ? "not-started"
@@ -1437,7 +1453,7 @@ export class CoordinatorService {
           const dependency = this.#ports.readThread(id);
           return (
             dependency === undefined ||
-            !isLocalWorker(dependency, caller) ||
+            !isOwnWorker(dependency, caller) ||
             (dependency.completedAt === undefined && dependency.lifecycle !== "archived")
           );
         });
@@ -2446,9 +2462,59 @@ export class CoordinatorService {
   #ownWorker(coordinator: ThreadWithCheckout, reference: string): ThreadWithCheckout | undefined {
     const threadId = reference.split("@")[0] ?? reference;
     const worker = this.#ports.readThread(threadId);
-    return worker !== undefined && String(worker.coordinatorThreadId) === String(coordinator.id)
-      ? worker
-      : undefined;
+    return isOwnWorker(worker, coordinator) ? worker : undefined;
+  }
+
+  /** What the host reads now of a Project a coordinator works in from another one. */
+  #scopeProjectFacts(projectId: ProjectId): CoordinatorScopeProjectFacts | undefined {
+    const project = this.#ports.readProject(projectId);
+    if (project?.type !== THREAD_ROUTE.checkout) return undefined;
+    return {
+      projectId: String(projectId),
+      available: project.lifecycle === "active" && project.origin !== "scratch",
+      openToOtherProjects: crossProjectThreadsOpen(project),
+      approvedFolderIds: approvedWorkingFolderChoices(project).map((folder) => String(folder.id)),
+    };
+  }
+
+  /**
+   * Whether a coordinator may hear of this worker of its now. In the home
+   * Project it always may. Another Project must be open to it, and every
+   * Project in the assignment must admit both their models.
+   */
+  #workerInReach(coordinator: ThreadWithCheckout, worker: ThreadWithCheckout): boolean {
+    if (String(worker.projectId) === String(coordinator.projectId)) return true;
+    if (coordinatorProjectClosed(this.#scopeProjectFacts(worker.projectId)) !== undefined) {
+      return false;
+    }
+    return (
+      coordinatorModelRefusal({
+        projectIds: this.#ruleProjects(coordinator),
+        models: [coordinator, worker].map(modelOf),
+        admits: (projectId, model) => this.#projectAdmits(projectId, model),
+      }) === undefined
+    );
+  }
+
+  /** The Projects whose provider rule holds for the whole assignment; none for one Project. */
+  #ruleProjects(coordinator: ThreadWithCheckout): ReadonlyArray<string> {
+    if (coordinator.coordinatorScope === undefined) return [];
+    return coordinatorRuleProjects(
+      coordinator,
+      this.#openWorkers(coordinator).map((worker) => String(worker.projectId)),
+    );
+  }
+
+  #projectAdmits(projectId: string, model: CoordinatorScopeModel): boolean {
+    const project = this.#ports.readProject(projectId as ProjectId);
+    // A deleted Project has no rule left and nothing of its own to protect.
+    return (
+      project === undefined ||
+      this.#ports.isModelAllowed?.(project, {
+        providerInstanceId: model.providerInstanceId as ProviderInstanceId,
+        modelId: model.modelId as ProviderModelId,
+      }) === true
+    );
   }
 
   /**
@@ -2542,7 +2608,9 @@ export class CoordinatorService {
     const coordinator = this.#ports.readThread(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
     const isProjectConv = this.#ports.isProjectConversation?.(coordinator) === true;
-    const workers = this.#rosterOf(coordinator);
+    const roster = this.#rosterOf(coordinator);
+    const workers = roster.filter((worker) => this.#workerInReach(coordinator, worker));
+    const outOfReach = roster.length - workers.length;
     const listedWorkers = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS);
     const otherProjectThreads = isProjectConv ? this.#otherProjectWork(coordinator) : [];
     const evidenceTargets: ThreadWithCheckout[] = [...listedWorkers, ...otherProjectThreads];
@@ -2565,22 +2633,36 @@ export class CoordinatorService {
       : [];
     const linkedWorkers = this.#ports.linkedWorkers?.();
     const linked = linkedWorkers?.roster(threadId) ?? [];
-    const notices = this.#notices.get(threadId);
+    const notices = [...(this.#notices.get(threadId) ?? [])];
+    const owed = this.#owedWakes.owedTo(threadId);
     this.#notices.delete(threadId);
     this.#owedWakes.settle(threadId);
     // The worker may have moved while the coordinator was busy.
-    const changes = [...(notices?.values() ?? [])]
-      .filter((notice) => isLocalWorker(this.#ports.readThread(notice.workerThreadId), coordinator))
-      .map((notice) => {
+    const waiting = notices.flatMap(([key, notice]) => {
+      const worker = this.#ports.readThread(notice.workerThreadId);
+      return isOwnWorker(worker, coordinator) ? [{ key, notice, worker }] : [];
+    });
+    // What happened in a Project that is closed now is told once it opens again.
+    const withheld = waiting.filter(({ worker }) => !this.#workerInReach(coordinator, worker));
+    if (withheld.length > 0) {
+      this.#notices.set(threadId, new Map(withheld.map(({ key, notice }) => [key, notice])));
+      const closed = new Set(withheld.map(({ worker }) => String(worker.id)));
+      for (const wake of owed)
+        if (closed.has(wake.worker)) this.#owedWakes.owe(threadId, wake.worker, wake);
+    }
+    const changes = waiting
+      .filter((entry) => !withheld.includes(entry))
+      .map(({ notice, worker }) => {
+        const reference = `${notice.workerThreadId}@${String(worker.projectId)}`;
         const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(notice.workerThreadId));
         if (notice.state === "continued-on-fallback") {
-          return `- ${notice.workerThreadId}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`;
+          return `- ${reference} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`;
         }
         if (notice.state === "escalated") {
           const reason = notice.escalationKind === undefined ? "" : ` (${notice.escalationKind})`;
-          return `- ${notice.workerThreadId}@${String(coordinator.projectId)} escalated${reason}${evidence} at ${notice.at}`;
+          return `- ${reference} escalated${reason}${evidence} at ${notice.at}`;
         }
-        return `- ${notice.workerThreadId}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)}${evidence} at ${notice.at}`;
+        return `- ${reference} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)}${evidence} at ${notice.at}`;
       });
     const staged = this.#openStagedFor(threadId);
     const stagedRows =
@@ -2631,10 +2713,17 @@ export class CoordinatorService {
         : []),
       workers.length === 0
         ? linked.length === 0
-          ? "You have no workers yet."
+          ? outOfReach === 0
+            ? "You have no workers yet."
+            : "You have no workers you can reach."
           : "You have no local workers."
         : `Your workers (reference: state)${workers.length > rows.length ? `, newest ${String(rows.length)} of ${String(workers.length)}` : ""}:`,
       ...rows,
+      ...(outOfReach === 0
+        ? []
+        : [
+            `${String(outOfReach)} of your workers ${outOfReach === 1 ? "is" : "are"} in a Project that is closed to you now. Octant shows nothing of ${outOfReach === 1 ? "it" : "them"} until it opens again.`,
+          ]),
       ...linked,
       ...stagedRows,
       ...otherProjectRows,
@@ -2819,7 +2908,10 @@ export class CoordinatorService {
       const coordinatorId = String(coordinator.id);
       const changes: PendingNotice[] = [];
       for (const worker of threads) {
-        if (!isLocalWorker(worker, coordinator)) continue;
+        if (!isOwnWorker(worker, coordinator)) continue;
+        // Its state is not read while its Project is closed, so what changed
+        // meanwhile is news in the first sweep after it opens.
+        if (!this.#workerInReach(coordinator, worker)) continue;
         const key = String(worker.id);
         const { state: next, turnId, outcome } = this.#workerActivity(worker);
         if (next === undefined) continue;
@@ -2874,7 +2966,7 @@ export class CoordinatorService {
         if (
           (change.state === "idle" || change.state === "done") &&
           !this.#autoReviewedWorkers.has(workerThreadId) &&
-          isLocalWorker(this.#ports.readThread(workerThreadId), current)
+          isOwnWorker(this.#ports.readThread(workerThreadId), current)
         ) {
           this.#pendingAutoReviewWorkers.add(workerThreadId);
         }
@@ -2885,6 +2977,8 @@ export class CoordinatorService {
       for (const candidate of owed) {
         if (!this.#stillNews(candidate, current))
           this.#owedWakes.forget(coordinatorId, candidate.worker);
+        else if (candidate.notice !== undefined && !this.#noticeInReach(candidate.worker, current))
+          continue;
         else if (wake === undefined || candidate.hop < wake.hop) wake = candidate;
       }
       if (wake !== undefined) await this.#wakeForWorker(coordinatorId, wake);
@@ -5045,7 +5139,7 @@ export class CoordinatorService {
   ) {
     if (this.#ports.workerPullRequestHead === undefined) return undefined;
     for (const thread of this.#ports.readThreads()) {
-      if (!isLocalWorker(thread, coordinator)) continue;
+      if (!isOwnWorker(thread, coordinator)) continue;
       const pr = this.#ports.workerPullRequestHead(String(thread.id));
       if (
         pr !== undefined &&
@@ -5462,9 +5556,14 @@ export class CoordinatorService {
     if (notice === undefined) return true;
     const thread = this.#ports.readThread(worker);
     return (
-      isLocalWorker(thread, coordinator) &&
+      isOwnWorker(thread, coordinator) &&
       (notice.state === "continued-on-fallback" || this.#workerActivity(thread).state !== "working")
     );
+  }
+
+  #noticeInReach(workerId: string, coordinator: ThreadWithCheckout): boolean {
+    const worker = this.#ports.readThread(workerId);
+    return isOwnWorker(worker, coordinator) && this.#workerInReach(coordinator, worker);
   }
 
   /** Wakes a coordinator for a worker's change; one that cannot be woken now is still owed the wake. */
@@ -5508,7 +5607,7 @@ export class CoordinatorService {
       cause.kind === "notice" &&
       cause.notice !== undefined &&
       (!this.#readsAsCoordinator(recipient) ||
-        !isLocalWorker(this.#ports.readThread(cause.notice.workerThreadId), recipient))
+        !this.#noticeInReach(cause.notice.workerThreadId, recipient))
     )
       return;
     const now = this.#ports.now();
@@ -5649,7 +5748,7 @@ export class CoordinatorService {
       (wake.notice !== undefined &&
         (wake.notice.workerThreadId !== wake.senderThreadId ||
           !this.#readsAsCoordinator(recipient) ||
-          !isLocalWorker(this.#ports.readThread(wake.notice.workerThreadId), recipient))) ||
+          !this.#noticeInReach(wake.notice.workerThreadId, recipient))) ||
       (wake.cause === "done-when" &&
         (recipient.coordinator !== true || recipient.coordinatorDoneWhen === undefined))
     ) {
@@ -5789,7 +5888,7 @@ export class CoordinatorService {
         coordinator === undefined ||
         this.#isCoordinatorDone(coordinator) ||
         !this.#readsAsCoordinator(coordinator) ||
-        !isLocalWorker(worker, coordinator)
+        !isOwnWorker(worker, coordinator)
       ) {
         this.#pendingAutoReviewWorkers.delete(workerId);
         continue;
@@ -6083,7 +6182,7 @@ export class CoordinatorService {
       ...(title === undefined ? {} : { title }),
     });
     for (const thread of this.#ports.readThreads()) {
-      if (!isLocalWorker(thread, caller)) continue;
+      if (!isOwnWorker(thread, caller)) continue;
       ownWorkers.set(String(thread.id), {
         id: String(thread.id),
         lifecycle: thread.lifecycle,
@@ -6117,7 +6216,7 @@ export class CoordinatorService {
         staged.workerThreadId !== undefined
       ) {
         const worker = this.#ports.readThread(staged.workerThreadId);
-        if (worker !== undefined && isLocalWorker(worker, caller)) {
+        if (worker !== undefined && isOwnWorker(worker, caller)) {
           const fact = {
             id: String(worker.id),
             lifecycle: worker.lifecycle,
@@ -6166,7 +6265,7 @@ export class CoordinatorService {
           }
         } else if (proposal.status === "confirmed") {
           const worker = this.#ports.readThread(String(proposal.createdThreadId));
-          if (worker !== undefined && isLocalWorker(worker, caller)) {
+          if (worker !== undefined && isOwnWorker(worker, caller)) {
             ownWorkers.set(proposalKey, {
               id: String(worker.id),
               lifecycle: worker.lifecycle,
@@ -6481,7 +6580,7 @@ export class CoordinatorService {
   #rosterOf(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
     return this.#ports
       .readThreads()
-      .filter((thread) => isLocalWorker(thread, coordinator) && thread.lifecycle !== "archived")
+      .filter((thread) => isOwnWorker(thread, coordinator) && thread.lifecycle !== "archived")
       .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
 
@@ -6623,6 +6722,10 @@ export class CoordinatorService {
       ).length;
     return Math.max(created, this.#ports.counts.startsSince(String(coordinator.id), now - HOUR_MS));
   }
+}
+
+function modelOf(thread: ThreadWithCheckout): CoordinatorScopeModel {
+  return { providerInstanceId: String(thread.providerInstanceId), modelId: String(thread.modelId) };
 }
 
 function candidateKey(candidate: WorkerModelRef): string {

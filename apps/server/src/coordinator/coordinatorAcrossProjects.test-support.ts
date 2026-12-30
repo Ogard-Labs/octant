@@ -1,0 +1,208 @@
+import {
+  decodeThreadWithCheckout,
+  decodeWindowId,
+  type CheckoutSettings,
+  type CheckoutThreadCommand,
+  type Project,
+  type ThreadWithCheckout,
+  type WindowId,
+} from "@octant/contracts";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MIGRATIONS } from "../persistence/migrations";
+import { openSqlite } from "../persistence/sqlitePort";
+import { createCoordinatorCountStore } from "./coordinatorCountStore";
+import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
+import type { CoordinatorTurn } from "./workerOutcome";
+
+/** A coordinator whose home is one Project and whose scope may name two others. */
+export const HOME = "40000000-0000-4000-8000-000000000001";
+export const AWAY = "40000000-0000-4000-8000-000000000002";
+export const ELSEWHERE = "40000000-0000-4000-8000-000000000003";
+export const COORDINATOR = "20000000-0000-4000-8000-000000000001";
+export const HOME_WORKER = "20000000-0000-4000-8000-000000000002";
+export const AWAY_WORKER = "20000000-0000-4000-8000-000000000003";
+export const PROVIDER = "60000000-0000-4000-8000-000000000001";
+export const NOW = "2026-12-30T12:00:00.000Z";
+export const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+
+export const scopeEntry = (projectId: string, entry = projectId) => ({
+  projectId,
+  entryId: entry.replace(/^4/, "9"),
+  addedAt: NOW,
+});
+export const AWAY_SCOPE = { projects: [scopeEntry(AWAY)] };
+export const AWAY_REMOVED = {
+  projects: [],
+  removed: [{ projectId: AWAY, entryId: scopeEntry(AWAY).entryId, removedAt: NOW }],
+};
+
+export function checkoutThread(
+  id: string,
+  overrides: Record<string, unknown> = {},
+): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
+    id,
+    projectId: HOME,
+    bindingRevisionId: "70000000-0000-4000-8000-000000000001",
+    repositoryId: `repo_${"a".repeat(64)}`,
+    checkoutId: "30000000-0000-4000-8000-000000000001",
+    title: "Thread",
+    lifecycle: "active",
+    providerInstanceId: PROVIDER,
+    modelId: "model-a",
+    executionPolicy: "auto-accept-edits",
+    permissionPersistence: "current-session",
+    deliveryTarget: {
+      branchIntent: `feature/${id.slice(-4)}`,
+      remoteName: "origin",
+      proposedBaseRepository: "octant/octant",
+      proposedBaseBranch: "main",
+      outcomeKind: "local-implementation",
+      confirmedAt: NOW,
+    },
+    version: 1,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  });
+}
+
+export function codeProject(id: string, overrides: Record<string, unknown> = {}): Project {
+  const revision = {
+    revisionId: `7${id.slice(1)}`,
+    canonicalRoot: `/repos/${id.slice(-1)}`,
+  };
+  return {
+    id,
+    name: `Project ${id.slice(-1)}`,
+    type: "code",
+    lifecycle: "active",
+    binding: revision,
+    bindingHistory: [revision],
+    ...overrides,
+  } as unknown as Project;
+}
+
+export interface AcrossProjectsHarness {
+  readonly service: CoordinatorService;
+  readonly ports: CoordinatorServicePorts;
+  readonly threads: Map<string, ThreadWithCheckout>;
+  readonly projects: Map<string, Project>;
+  readonly states: Map<string, "working" | "waiting-for-person" | "idle">;
+  readonly turns: Map<string, CoordinatorTurn>;
+  /** `projectId provider:model` pairs a Project's provider rule refuses. */
+  readonly refusedModels: Set<string>;
+  readonly executed: Array<{
+    readonly windowId: WindowId;
+    readonly command: CheckoutThreadCommand;
+    readonly context: Record<string, unknown>;
+  }>;
+  readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
+  settings: CheckoutSettings | undefined;
+  clock: number;
+  readonly close: () => void;
+}
+
+export function acrossProjects(
+  scope: unknown = AWAY_SCOPE,
+  extra: Partial<CoordinatorServicePorts> = {},
+): AcrossProjectsHarness {
+  const directory = mkdtempSync(join(tmpdir(), "octant-across-projects-"));
+  const connection = openSqlite(join(directory, "octant.sqlite"));
+  const migration = MIGRATIONS.find((entry) => entry.name === "create_coordinator_count_store");
+  if (migration === undefined) throw new Error("The coordinator count migration is missing.");
+  connection.exec(migration.sql);
+  const threads = new Map<string, ThreadWithCheckout>([
+    [
+      COORDINATOR,
+      checkoutThread(COORDINATOR, {
+        coordinator: true,
+        messageWake: true,
+        ...(scope === undefined ? {} : { coordinatorScope: scope }),
+      }),
+    ],
+    [HOME_WORKER, checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR })],
+    [
+      AWAY_WORKER,
+      checkoutThread(AWAY_WORKER, { coordinatorThreadId: COORDINATOR, projectId: AWAY }),
+    ],
+  ]);
+  const projects = new Map([HOME, AWAY, ELSEWHERE].map((id) => [id, codeProject(id)] as const));
+  const states: AcrossProjectsHarness["states"] = new Map();
+  const turns = new Map<string, CoordinatorTurn>();
+  const refusedModels = new Set<string>();
+  const executed: AcrossProjectsHarness["executed"] = [];
+  const hostTurns: AcrossProjectsHarness["hostTurns"] = [];
+  const self: { settings: CheckoutSettings | undefined; clock: number } = {
+    settings: undefined,
+    clock: Date.parse(NOW),
+  };
+  let ids = 0;
+  const ports: CoordinatorServicePorts = {
+    readThread: (id) => threads.get(id),
+    readThreads: () => [...threads.values()],
+    readProject: (id) => projects.get(String(id)),
+    isModelAllowed: (project, model) =>
+      !refusedModels.has(
+        `${String(project.id)} ${String(model.providerInstanceId)}:${String(model.modelId)}`,
+      ),
+    readSettings: () => self.settings,
+    isDesignatedPlanner: () => false,
+    isMarked: () => false,
+    isStrict: () => false,
+    threadActivity: (id) => ({ state: states.get(id) ?? "idle", latestTurn: turns.get(id) }),
+    providerKnown: () => true,
+    executeCode: async (callerWindow, command, context) => {
+      executed.push({ windowId: callerWindow, command, context });
+      if (command.kind === "prepare-code-project-checkout") {
+        const project = projects.get(String(command.projectId)) as unknown as {
+          readonly bindingHistory: ReadonlyArray<{ readonly revisionId: string }>;
+        };
+        return {
+          kind: "checkout-prepared",
+          bindingRevisionId: project.bindingHistory[0]?.revisionId,
+        } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+        threads.set(
+          String(command.threadId),
+          checkoutThread(String(command.threadId), {
+            projectId: command.projectId,
+            coordinatorThreadId: context.coordinatorThreadId,
+            executionPolicy: command.executionPolicy,
+            deliveryTarget: command.deliveryTarget,
+          }),
+        );
+        return { kind: "managed-thread-created" } as never;
+      }
+      return { kind: "worktree-branch-names-listed", names: [] } as never;
+    },
+    startHostTurn: async (threadId, prompt) => {
+      hostTurns.push({ threadId: String(threadId), prompt });
+      return { status: "started", operationId: `turn-${String(hostTurns.length)}` };
+    },
+    propose: () => ({ status: "refused", message: "No planner in this test." }),
+    counts: createCoordinatorCountStore(connection),
+    uuid: () => `50000000-0000-4000-8000-${String((ids += 1)).padStart(12, "0")}`,
+    now: () => self.clock,
+    ...extra,
+  };
+  return Object.assign(self, {
+    service: new CoordinatorService(ports),
+    ports,
+    threads,
+    projects,
+    states,
+    turns,
+    refusedModels,
+    executed,
+    hostTurns,
+    close: () => {
+      connection.close();
+      rmSync(directory, { force: true, recursive: true });
+    },
+  });
+}
