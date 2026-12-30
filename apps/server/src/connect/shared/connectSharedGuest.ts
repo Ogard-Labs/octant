@@ -414,6 +414,33 @@ export class SharedGuest {
       let nextDraft = guest.draft;
       let nextLastSent = guest.lastSent;
       let nextFloor = guest.floor;
+      if (nextLastSent !== undefined) {
+        const droppedFromFifty =
+          !isOver && !book.versions.some((version) => version.entry === nextLastSent?.entry);
+        if (isOver || droppedFromFifty) {
+          const sentAtMs = Date.parse(nextLastSent.at);
+          const supersededByNewer =
+            nextDraft !== undefined ||
+            [...store.works.values()].some(
+              (work) =>
+                work.share === share &&
+                work.kind === "unsent" &&
+                Date.parse(work.writtenAt) >= sentAtMs,
+            );
+          this.#saveWork({
+            share,
+            kind: "sent",
+            from,
+            writtenAt: nextLastSent.at,
+            keptAt: atIso,
+            artifact: nextLastSent.artifact,
+            shows: nextLastSent.shows,
+            sentPlace: nextLastSent.place,
+            ...(supersededByNewer ? { superseded: true as const } : {}),
+          });
+          nextLastSent = undefined;
+        }
+      }
       if (nextDraft !== undefined && (isOver || lostEdit)) {
         const retiredSequence = nextDraft.sequence;
         // Record `draftSequence` only when no book version already collides with the retired draft's
@@ -447,23 +474,6 @@ export class SharedGuest {
           sequence: floorSequence,
         };
         nextDraft = undefined;
-      }
-      if (nextLastSent !== undefined) {
-        const droppedFromFifty =
-          !isOver && !book.versions.some((version) => version.entry === nextLastSent?.entry);
-        if (isOver || droppedFromFifty) {
-          this.#saveWork({
-            share,
-            kind: "sent",
-            from,
-            writtenAt: nextLastSent.at,
-            keptAt: atIso,
-            artifact: nextLastSent.artifact,
-            shows: nextLastSent.shows,
-            sentPlace: nextLastSent.place,
-          });
-          nextLastSent = undefined;
-        }
       }
       if (
         nextDraft !== guest.draft ||
@@ -1786,6 +1796,7 @@ export class SharedGuest {
     let beforeArtifact: ConnectSharedArtifact | undefined;
     let baseArtifact: ConnectSharedArtifact | undefined;
     let baseSequence = 1;
+    let hasReadableBookVersion = false;
     const availableShows = new Map<string, SharedKeptShown>();
     let from:
       | { readonly name?: string | undefined; readonly address?: string | undefined }
@@ -1808,6 +1819,7 @@ export class SharedGuest {
       const versions = (kept.end?.before ?? kept.book).versions;
       const standing = computer.standing(kept).standing;
       if (standing.kind === "stands") {
+        hasReadableBookVersion = true;
         beforeArtifact = standing.text.artifact;
         baseSequence = this.#sequenceOf(kept, standing.text.at);
         for (const shown of keptShowsFrom(kept.book, standing.text.shows.values())) {
@@ -1853,6 +1865,7 @@ export class SharedGuest {
         const exactRead =
           exactVersion === undefined ? undefined : computer.version(kept, exactVersion);
         if (exactVersion !== undefined && exactRead?.kind === "good") {
+          hasReadableBookVersion = true;
           beforeArtifact = exactRead.text.artifact;
           baseArtifact = exactRead.text.artifact;
           baseSequence = expectedSequence;
@@ -1890,10 +1903,11 @@ export class SharedGuest {
         for (const shown of sourceWork.shows) availableShows.set(shown.name, shown);
       }
     }
-    let sweptFallback = false;
+    // Establish swept-media fallback eligibility solely from whether the live share's own book
+    // version could still be read, independent of unrelated historical Kept work or stale drafts.
+    const sweptFallback = !hasReadableBookVersion;
     if (beforeArtifact === undefined && carriedOldDraft !== undefined) {
       beforeArtifact = carriedOldDraft.artifact;
-      sweptFallback = true;
     }
     if (beforeArtifact === undefined && kept !== undefined && kept.isMet === true) {
       // Signed close / end already swept this share's encrypted versions and keys; preserve the
@@ -1907,7 +1921,6 @@ export class SharedGuest {
         title: fallbackTitle,
         blocks: [],
       });
-      sweptFallback = true;
     }
     if (beforeArtifact === undefined) {
       return denied("unavailable", "This shared artifact could not be read.");
@@ -1968,6 +1981,47 @@ export class SharedGuest {
     ) {
       const { draft: _dropCarried, ...restNextGuest } = nextKept.guest;
       computer.setGuest(nextShareId, compactGuestKept(restNextGuest));
+    }
+
+    // Retire any active draft or lastSent still sitting on `kept.guest` (for example while the
+    // share is held) before superseding older kept works so neither Begin anew nor later close
+    // reconciliation can republish the withdrawn draft or supersede this newer preserved buffer.
+    if (kept !== undefined && kept.guest !== undefined) {
+      const { draft: activeDraft, lastSent: activeLastSent, ...restGuest } = kept.guest;
+      if (activeDraft !== undefined || activeLastSent !== undefined) {
+        let nextFloor = restGuest.floor;
+        if (activeDraft !== undefined) {
+          const latest = kept.book.versions.at(-1);
+          const latestSequence = latest === undefined ? 0 : this.#sequenceOf(kept, latest);
+          const floorSequence =
+            Math.max(latestSequence, nextFloor?.sequence ?? 0, activeDraft.sequence) + 1;
+          nextFloor = {
+            entry: latest?.entry ?? "",
+            place: latest?.place ?? 0,
+            sequence: floorSequence,
+          };
+        }
+        if (activeLastSent !== undefined) {
+          this.#saveWork({
+            share,
+            kind: "sent",
+            ...(from === undefined ? {} : { from }),
+            writtenAt: activeLastSent.at,
+            keptAt: nowIso,
+            artifact: activeLastSent.artifact,
+            shows: activeLastSent.shows,
+            sentPlace: activeLastSent.place,
+            superseded: true,
+          });
+        }
+        computer.setGuest(
+          share,
+          compactGuestKept({
+            ...restGuest,
+            ...(nextFloor === undefined ? {} : { floor: nextFloor }),
+          }),
+        );
+      }
     }
 
     // Permanently supersede older kept works for this share so discarding this newer buffer
@@ -2572,14 +2626,16 @@ export class SharedGuest {
     readonly base?: ConnectSharedArtifact;
     readonly draftSequence?: number;
     readonly sentPlace?: number;
+    readonly superseded?: true;
   }): string {
     const { store } = this.#options;
-    // Deduplicate if the exact same share/kind/writtenAt/content was already saved.
+    // Deduplicate if the exact same share/kind/writtenAt/content/supersession was already saved.
     for (const existing of store.works.values()) {
       if (
         existing.share === input.share &&
         existing.kind === input.kind &&
         existing.writtenAt === input.writtenAt &&
+        (existing.superseded === true) === (input.superseded === true) &&
         sameConnectShared(existing.artifact, input.artifact)
       ) {
         return existing.workId;
@@ -2601,6 +2657,7 @@ export class SharedGuest {
       ...(input.base === undefined ? {} : { base: input.base }),
       ...(input.draftSequence === undefined ? {} : { draftSequence: input.draftSequence }),
       ...(input.sentPlace === undefined ? {} : { sentPlace: input.sentPlace }),
+      ...(input.superseded === undefined ? {} : { superseded: input.superseded }),
     });
     return workId;
   }

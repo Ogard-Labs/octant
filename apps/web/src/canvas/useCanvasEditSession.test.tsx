@@ -840,4 +840,79 @@ describe("useCanvasEditSession", () => {
     rerender({ value: "Someone else's", sequence: 3 });
     expect(result.current.canUndo).toBe(false);
   });
+
+  it("drains follow-up edits made during an in-flight save when flush({ drain: true }) is awaited", async () => {
+    let resolveFirst: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+    let resolveSecond:
+      | ((
+          value: { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string },
+        ) => void)
+      | undefined;
+    const onCommit = vi.fn((draft: string, expectedSequence: number) => {
+      if (draft === "First" && expectedSequence === 1) {
+        return new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      if (draft === "Second" && expectedSequence === 2) {
+        return new Promise<
+          { kind: "accepted"; nextSequence: number } | { kind: "denied"; message: string }
+        >((resolve) => {
+          resolveSecond = resolve;
+        });
+      }
+      return Promise.resolve({ kind: "accepted" as const, nextSequence: expectedSequence + 1 });
+    });
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "Start",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("First");
+    });
+    let drainPromise: Promise<boolean> | undefined;
+    act(() => {
+      drainPromise = result.current.flush({ drain: true });
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    // Edit again while the first save is still in flight.
+    act(() => {
+      result.current.edit("Second");
+    });
+
+    // Accept the first save: drainPromise MUST wait for "Second" rather than resolving true early!
+    let settled = false;
+    let drainResult: boolean | undefined;
+    void drainPromise?.then((ok) => {
+      settled = true;
+      drainResult = ok;
+    });
+
+    await act(async () => {
+      resolveFirst?.({ kind: "accepted", nextSequence: 2 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(settled).toBe(false);
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenLastCalledWith("Second", 2);
+
+    // Reject the second save: drainPromise must resolve false and keep the edit dirty with error.
+    await act(async () => {
+      resolveSecond?.({ kind: "denied", message: "Second save failed." });
+      await drainPromise;
+    });
+    expect(settled).toBe(true);
+    expect(drainResult).toBe(false);
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.errorMessage).toBe("Second save failed.");
+  });
 });

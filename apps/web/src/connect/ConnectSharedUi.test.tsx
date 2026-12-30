@@ -1952,4 +1952,145 @@ describe("Connect shared artifacts UI", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(edits.filter((e) => e.edit.kind === "document").length).toBeGreaterThanOrEqual(2);
   });
+
+  it("keeps the editor open and reports an error when Back is clicked and a second edit made during saving fails", async () => {
+    const onClose = vi.fn();
+    let resolveFirstSave:
+      | ((value: {
+          readonly kind: "accepted";
+          readonly canvasId: typeof CANVAS_ID;
+          readonly versionId: typeof VERSION_2;
+          readonly sequence: number;
+        }) => void)
+      | undefined;
+    let resolveSecondSave:
+      | ((value: {
+          readonly kind: "denied";
+          readonly denialCode: "unavailable";
+          readonly message: string;
+        }) => void)
+      | undefined;
+    let saveCall = 0;
+
+    const currentStatus = emptyStatus({
+      name: "Ben",
+      card: BEN_CARD,
+      others: [
+        {
+          share: SHARE_ID,
+          title: "In-Flight Back Plan",
+          from: { name: "Anna", address: "anna@example.org" },
+          may: "edit",
+          changedAt: NOW_ISO,
+          standing: { kind: "in-step" },
+        },
+      ],
+    });
+
+    const hub: HubAdministrationBridge = {
+      hubAdministrationRequest: vi.fn(async (kind: string) => {
+        if (kind === "connect-shares") return { status: 200, body: currentStatus };
+        if (kind === "connect-shares-page-get") {
+          return {
+            status: 200,
+            body: {
+              outcome: {
+                kind: "ready",
+                version: sampleVersion("In-Flight Back Plan", "- [ ] Mid-save item"),
+              },
+              meta: {
+                title: "In-Flight Back Plan",
+                share: SHARE_ID,
+                may: "edit",
+                standing: { kind: "in-step" },
+                from: { name: "Anna", address: "anna@example.org" },
+                passedOver: [],
+              },
+            },
+          };
+        }
+        if (kind === "connect-shares-page-edit") {
+          saveCall += 1;
+          if (saveCall === 1) {
+            const result = await new Promise<{
+              readonly kind: "accepted";
+              readonly canvasId: typeof CANVAS_ID;
+              readonly versionId: typeof VERSION_2;
+              readonly sequence: number;
+            }>((resolve) => {
+              resolveFirstSave = resolve;
+            });
+            return { status: 200, body: { result, shares: currentStatus } };
+          }
+          if (saveCall === 2) {
+            const result = await new Promise<{
+              readonly kind: "denied";
+              readonly denialCode: "unavailable";
+              readonly message: string;
+            }>((resolve) => {
+              resolveSecondSave = resolve;
+            });
+            return { status: 200, body: { result, shares: currentStatus } };
+          }
+          return {
+            status: 200,
+            body: {
+              result: {
+                kind: "accepted",
+                canvasId: CANVAS_ID,
+                versionId: VERSION_2,
+                sequence: 4,
+              },
+              shares: currentStatus,
+            },
+          };
+        }
+        return { status: 404, body: {} };
+      }),
+    } as never;
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={onClose}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    // 1. Check the checkbox and click Back to start the first (delayed) save.
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(saveCall).toBe(1));
+
+    // 2. While save #1 is still in flight, toggle the checkbox again.
+    fireEvent.click(checkbox);
+
+    // 3. Accept save #1 -> Back must NOT close yet; it must flush save #2.
+    resolveFirstSave?.({
+      kind: "accepted",
+      canvasId: CANVAS_ID,
+      versionId: VERSION_2,
+      sequence: 3,
+    });
+    await waitFor(() => expect(saveCall).toBe(2));
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 4. Reject save #2 -> editor stays open and displays an error instead of silently closing!
+    resolveSecondSave?.({
+      kind: "denied",
+      denialCode: "unavailable",
+      message: "Second save failed.",
+    });
+    expect(
+      await screen.findByText("Could not save your latest edits before closing."),
+    ).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 5. Clicking Back again once saves succeed flushes the second edit and closes cleanly.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(saveCall).toBe(3);
+  });
 });

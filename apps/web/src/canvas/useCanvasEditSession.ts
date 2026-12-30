@@ -36,10 +36,18 @@ export interface CanvasEditSession<T> {
   readonly edit: (next: T | ((previous: T) => T), coalesceKey?: string) => void;
   readonly undo: () => void;
   readonly redo: () => void;
+  /** Current synchronous local draft (never stale across async boundaries). */
+  readonly getDraft: () => T;
   /** Pinned base sequence of the current local buffer (never advances while dirty). */
   readonly getBaseSequence: () => number;
-  /** Commit pending changes immediately (e.g. Cmd+S, blur, or before an agent turn). */
-  readonly flush: () => Promise<boolean>;
+  /** Whether unsaved edits or an in-flight commit remain pending right now. */
+  readonly hasPendingWork: () => boolean;
+  /**
+   * Commit pending changes immediately (e.g. Cmd+S, blur, or before leaving).
+   * Pass `{ drain: true }` to keep flushing follow-up edits made during an in-flight save
+   * until the buffer is clean or a commit fails.
+   */
+  readonly flush: (options?: { readonly drain?: boolean }) => Promise<boolean>;
   /**
    * The host wrote this sequence for the person's own click (a proposed deck).
    * When it arrives, what stood before stays one Undo away, as with an edit.
@@ -201,7 +209,14 @@ export function useCanvasEditSession<T>(
     ownStepSequenceRef.current = sequence;
   }, []);
 
+  const getDraft = useCallback(() => draftRef.current, []);
+
   const getBaseSequence = useCallback(() => sequenceRef.current, []);
+
+  const hasPendingWork = useCallback(
+    () => dirtyRef.current || inFlightFlushRef.current !== null || savingRef.current,
+    [],
+  );
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== undefined) {
@@ -210,99 +225,111 @@ export function useCanvasEditSession<T>(
     }
   }, []);
 
-  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+  const flushRef = useRef<(flushOptions?: { readonly drain?: boolean }) => Promise<boolean>>(
+    async () => true,
+  );
 
-  const flush = useCallback(async (): Promise<boolean> => {
-    clearTimer();
-    if (inFlightFlushRef.current !== null) {
-      pendingFlushRef.current = true;
-      const prior = await inFlightFlushRef.current;
-      if (!prior) return false;
+  const flush = useCallback(
+    async (flushOptions?: { readonly drain?: boolean }): Promise<boolean> => {
+      const drain = flushOptions?.drain === true;
+      clearTimer();
       if (inFlightFlushRef.current !== null) {
-        return flushRef.current();
+        pendingFlushRef.current = true;
+        const prior = await inFlightFlushRef.current;
+        if (!prior) return false;
+        if (inFlightFlushRef.current !== null) {
+          return flushRef.current(flushOptions);
+        }
+        if (!dirtyRef.current || !editableRef.current) return !dirtyRef.current;
+        return flushRef.current(flushOptions);
       }
       if (!dirtyRef.current || !editableRef.current) return !dirtyRef.current;
-      return flushRef.current();
-    }
-    if (!dirtyRef.current || !editableRef.current) return !dirtyRef.current;
-    const run = (async (): Promise<boolean> => {
-      setSaving(true);
-      savingRef.current = true;
-      pendingFlushRef.current = false;
-      setErrorMessage(undefined);
-      const snapshotToCommit = draftRef.current;
-      const externalBeforeCommit = pendingExternalRevisionRef.current;
-      inFlightCommitRef.current = true;
-      let shouldFollowUp = false;
-      try {
-        const outcome = await onCommitRef.current(snapshotToCommit, sequenceRef.current);
-        if (outcome.kind === "accepted") {
-          sequenceRef.current = outcome.nextSequence;
-          lastLocalCommitSequenceRef.current = outcome.nextSequence;
-          committedBaseRef.current = snapshotToCommit;
-          if (
-            pendingExternalRevisionRef.current === externalBeforeCommit ||
-            (pendingExternalRevisionRef.current !== undefined &&
-              pendingExternalRevisionRef.current.sequence <= outcome.nextSequence)
-          ) {
-            pendingExternalRevisionRef.current = undefined;
-          }
-          setStaleConflict(undefined);
-          // Only clear dirty if no newer edit landed while the commit was in flight.
-          if (Object.is(draftRef.current, snapshotToCommit)) {
-            clearTimer();
-            pendingFlushRef.current = false;
-            const pendingExternal = pendingExternalRevisionRef.current;
-            if (pendingExternal !== undefined) {
-              sequenceRef.current = pendingExternal.sequence;
-              committedBaseRef.current = pendingExternal.value;
-              lastLocalCommitSequenceRef.current = undefined;
+      const run = (async (): Promise<boolean> => {
+        setSaving(true);
+        savingRef.current = true;
+        pendingFlushRef.current = false;
+        setErrorMessage(undefined);
+        const snapshotToCommit = draftRef.current;
+        const externalBeforeCommit = pendingExternalRevisionRef.current;
+        inFlightCommitRef.current = true;
+        let shouldFollowUp = false;
+        try {
+          const outcome = await onCommitRef.current(snapshotToCommit, sequenceRef.current);
+          if (outcome.kind === "accepted") {
+            sequenceRef.current = outcome.nextSequence;
+            lastLocalCommitSequenceRef.current = outcome.nextSequence;
+            committedBaseRef.current = snapshotToCommit;
+            if (
+              pendingExternalRevisionRef.current === externalBeforeCommit ||
+              (pendingExternalRevisionRef.current !== undefined &&
+                pendingExternalRevisionRef.current.sequence <= outcome.nextSequence)
+            ) {
               pendingExternalRevisionRef.current = undefined;
-              draftRef.current = pendingExternal.value;
-              undoStackRef.current = [];
-              redoStackRef.current = [];
-              setDraft(pendingExternal.value);
-              setUndoStack([]);
-              setRedoStack([]);
             }
-            setDirty(false);
-            dirtyRef.current = false;
-          } else {
-            setDirty(true);
-            dirtyRef.current = true;
-            shouldFollowUp = true;
+            setStaleConflict(undefined);
+            // Only clear dirty if no newer edit landed while the commit was in flight.
+            if (Object.is(draftRef.current, snapshotToCommit)) {
+              clearTimer();
+              pendingFlushRef.current = false;
+              const pendingExternal = pendingExternalRevisionRef.current;
+              if (pendingExternal !== undefined) {
+                sequenceRef.current = pendingExternal.sequence;
+                committedBaseRef.current = pendingExternal.value;
+                lastLocalCommitSequenceRef.current = undefined;
+                pendingExternalRevisionRef.current = undefined;
+                draftRef.current = pendingExternal.value;
+                undoStackRef.current = [];
+                redoStackRef.current = [];
+                setDraft(pendingExternal.value);
+                setUndoStack([]);
+                setRedoStack([]);
+              }
+              setDirty(false);
+              dirtyRef.current = false;
+            } else {
+              setDirty(true);
+              dirtyRef.current = true;
+              shouldFollowUp = true;
+            }
+            return true;
           }
-          return true;
-        }
-        if (outcome.kind === "stale") {
-          setStaleConflict(outcome.message);
+          if (outcome.kind === "stale") {
+            setStaleConflict(outcome.message);
+            return false;
+          }
+          setErrorMessage(outcome.message);
           return false;
-        }
-        setErrorMessage(outcome.message);
-        return false;
-      } catch {
-        setErrorMessage("Could not save changes to this artifact.");
-        return false;
-      } finally {
-        setSaving(false);
-        savingRef.current = false;
-        inFlightCommitRef.current = false;
-        inFlightFlushRef.current = null;
-        if (shouldFollowUp && dirtyRef.current && editableRef.current) {
-          if (pendingFlushRef.current) {
-            pendingFlushRef.current = false;
-            void flushRef.current();
-          } else if (timerRef.current === undefined && settleMs > 0) {
-            timerRef.current = setTimeout(() => {
+        } catch {
+          setErrorMessage("Could not save changes to this artifact.");
+          return false;
+        } finally {
+          setSaving(false);
+          savingRef.current = false;
+          inFlightCommitRef.current = false;
+          inFlightFlushRef.current = null;
+          if (shouldFollowUp && dirtyRef.current && editableRef.current) {
+            if (pendingFlushRef.current) {
+              pendingFlushRef.current = false;
               void flushRef.current();
-            }, settleMs);
+            } else if (!drain && timerRef.current === undefined && settleMs > 0) {
+              timerRef.current = setTimeout(() => {
+                void flushRef.current();
+              }, settleMs);
+            }
           }
         }
+      })();
+      inFlightFlushRef.current = run;
+      const ok = await run;
+      if (!ok) return false;
+      if (drain && (inFlightFlushRef.current !== null || dirtyRef.current)) {
+        if (!editableRef.current) return !dirtyRef.current;
+        return flushRef.current(flushOptions);
       }
-    })();
-    inFlightFlushRef.current = run;
-    return run;
-  }, [clearTimer, settleMs]);
+      return true;
+    },
+    [clearTimer, settleMs],
+  );
   flushRef.current = flush;
 
   const scheduleSettle = useCallback(() => {
@@ -503,7 +530,9 @@ export function useCanvasEditSession<T>(
     edit,
     undo,
     redo,
+    getDraft,
     getBaseSequence,
+    hasPendingWork,
     flush,
     takeOwnStep,
     discard,

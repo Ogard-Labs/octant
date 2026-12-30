@@ -307,6 +307,10 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     standingAllowsEdit &&
     shares !== undefined &&
     props.target.kind === "share";
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
 
   const commitDocument = useCallback(
     async (draft: CanvasDefinition | undefined, expectedSequence: number) => {
@@ -677,8 +681,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const share = props.target.share;
     return {
       onRevise: async (blockId, positions) => {
-        if (editSession.dirty || editSession.saving) {
-          const saved = await editSession.flush();
+        if (editSession.hasPendingWork()) {
+          const saved = await editSession.flush({ drain: true });
           if (!saved) {
             return {
               kind: "denied",
@@ -738,8 +742,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const share = props.target.share;
     return {
       onSetStatus: async (blockId, taskId, status) => {
-        if (editSession.dirty || editSession.saving) {
-          const saved = await editSession.flush();
+        if (editSession.hasPendingWork()) {
+          const saved = await editSession.flush({ drain: true });
           if (!saved) {
             return {
               kind: "denied",
@@ -789,26 +793,34 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   ]);
 
   const flushPendingEdits = async (failureMessage: string): Promise<boolean> => {
-    if (preserveInFlightRef.current !== null) {
-      const preserved = await preserveInFlightRef.current;
-      if (preserved.ok) return true;
-      setActionError(failureMessage);
-      return false;
+    for (;;) {
+      if (preserveInFlightRef.current !== null) {
+        const preserved = await preserveInFlightRef.current;
+        if (!preserved.ok) {
+          setActionError(failureMessage);
+          return false;
+        }
+        continue;
+      }
+      if (!isCurrentVersion || !editSession.hasPendingWork()) return true;
+      if (!canEditRef.current) {
+        const currentDraft = editSession.getDraft();
+        if (currentDraft === undefined) return true;
+        const preserved = await preserveDirtyDraft(currentDraft);
+        if (!preserved.ok) {
+          setActionError(failureMessage);
+          return false;
+        }
+        continue;
+      }
+      const saved = await editSession.flush({ drain: true });
+      if (!saved) {
+        if (preserveInFlightRef.current !== null) continue;
+        setActionError(failureMessage);
+        return false;
+      }
+      if (!editSession.hasPendingWork() && preserveInFlightRef.current === null) return true;
     }
-    if (!isCurrentVersion || (!editSession.dirty && !editSession.saving)) return true;
-    if (!canEdit) {
-      if (editSession.draft === undefined) return true;
-      const preserved = await preserveDirtyDraft(editSession.draft);
-      if (preserved.ok) return true;
-      setActionError(failureMessage);
-      return false;
-    }
-    const saved = await editSession.flush();
-    if (!saved) {
-      setActionError(failureMessage);
-      return false;
-    }
-    return true;
   };
 
   const selectVersion = async (nextVersionId: CanvasVersionId | undefined) => {
@@ -1032,9 +1044,21 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       ];
 
   const handleBack = async () => {
-    const ok = await flushPendingEdits("Could not save your latest edits before closing.");
-    if (!ok) return;
-    props.onClose();
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    let closed = false;
+    try {
+      const ok = await flushPendingEdits("Could not save your latest edits before closing.");
+      if (!ok) return;
+      closed = true;
+      props.onClose();
+    } finally {
+      if (!closed) {
+        closingRef.current = false;
+        setClosing(false);
+      }
+    }
   };
 
   return (
@@ -1046,7 +1070,13 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       }}
     >
       <header className="shared-artifact-page__bar">
-        <OctantButton onClick={() => void handleBack()} size="sm" type="button" variant="ghost">
+        <OctantButton
+          disabled={closing}
+          onClick={() => void handleBack()}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
           <ArrowLeft aria-hidden="true" size={16} />
           Back
         </OctantButton>

@@ -3367,4 +3367,216 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
     expect(ben.status.work?.some((w) => w.workId === olderWork!.workId)).toBe(true);
   }, 25_000);
+
+  it("retires an active draft when preserving a replacement while held across direct Begin anew and delayed readmission", async () => {
+    const setupHeldWithActiveDraft = async () => {
+      const env = await shareBetweenHosts("edit");
+      const { anna, ben, share } = env;
+      await anna.passes(70_000);
+      await ben.passes(70_000);
+
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      const cid = String(got.outcome.version.canvasId);
+
+      // Ben writes private text into the active draft (not yet sent).
+      const draftEdit = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, got.outcome.version.sequence, [paragraph("t1", "Private text")]),
+      );
+      if (draftEdit.result.kind !== "accepted" || !("sequence" in draftEdit.result)) {
+        throw new Error("expected accepted draft");
+      }
+
+      // Share enters held state while the older active draft is still sitting on `kept.guest.draft`.
+      ben.instead.state = async () => {
+        const reply = await ben.service.state();
+        if (reply.status !== "ok") return reply;
+        return {
+          status: "ok",
+          value: {
+            ...reply.value,
+            shares: reply.value.shares.map((head) =>
+              head.share === share ? { ...head, held: true as const } : head,
+            ),
+          },
+        };
+      };
+      await ben.looks();
+
+      // Ben preserves a newer correction removing the private text while held.
+      const preserved = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(cid, draftEdit.result.sequence, [paragraph("t1", "Clean text")]).command,
+      });
+      expect(preserved.result.kind).toBe("accepted");
+      expect(preserved.workId).toBeDefined();
+      delete ben.instead.state;
+      return { ...env, correctionWorkId: preserved.workId! };
+    };
+
+    const reinviteBen = async (anna: SharingHost, ben: SharingHost, canvasId: string) => {
+      const invite = await anna.does({
+        kind: "share",
+        canvasId: canvasId as never,
+        may: "edit",
+        name: "Anna",
+      });
+      await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+      await anna.looks();
+      const ask = anna.status.asks[0];
+      if (ask === undefined) throw new Error("expected Ben's ask");
+      await anna.does({
+        kind: "let-in",
+        invitation: ask.invitation,
+        answer: ask.answer,
+        may: "edit",
+        hasCompared: false,
+      });
+    };
+
+    // Case 1: Preserve while held -> discard correction -> direct Begin anew -> "Private text" must NOT publish.
+    {
+      const { anna, ben, canvasId, share, correctionWorkId } = await setupHeldWithActiveDraft();
+      await ben.does({ kind: "discard-work", workId: correctionWorkId });
+      const { list } = await anna.does({ kind: "list", share });
+      const reviewed = [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+      await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+      await ben.looks();
+      await ben.passes(70_000);
+      await ben.looks();
+      await anna.looks();
+      expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+    }
+
+    const beginAnewWithoutBen = async (
+      anna: SharingHost,
+      share: Awaited<ReturnType<typeof shareBetweenHosts>>["share"],
+    ) => {
+      anna.instead.add = async (request) => {
+        if (
+          request.share !== share &&
+          request.entries.some(
+            (entry) =>
+              (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+          )
+        ) {
+          return { status: "not-taken", why: "no-card" };
+        }
+        return await anna.service.add(request);
+      };
+      const { list } = await anna.does({ kind: "list", share });
+      const reviewed = [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+      await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+      delete anna.instead.add;
+    };
+
+    // Case 2: Preserve while held -> Begin anew without Ben (predecessor closes) -> Ben rejoins successor by invitation.
+    // The newer "Clean text" correction must NOT be superseded by the retired older draft!
+    {
+      const { anna, ben, canvasId, share } = await setupHeldWithActiveDraft();
+      await beginAnewWithoutBen(anna, share);
+      await ben.looks();
+      await reinviteBen(anna, ben, canvasId);
+      await ben.looks();
+      await ben.passes(70_000);
+      await ben.looks();
+      await anna.looks();
+      expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Clean text" });
+    }
+
+    // Case 3: Preserve while held -> discard correction -> Begin anew without Ben -> Ben rejoins by invitation -> nothing published.
+    {
+      const { anna, ben, canvasId, share, correctionWorkId } = await setupHeldWithActiveDraft();
+      await ben.does({ kind: "discard-work", workId: correctionWorkId });
+      await beginAnewWithoutBen(anna, share);
+      await ben.looks();
+      await reinviteBen(anna, ben, canvasId);
+      await ben.looks();
+      await ben.passes(70_000);
+      await ben.looks();
+      await anna.looks();
+      expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+    }
+  }, 30_000);
+
+  it("preserves unsaved edits referencing an owner-added picture after signed close even when unrelated earlier Kept work exists", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // 1. Create an unrelated earlier Kept work (before any picture existed on the share).
+    const initial = await ben.shares.pageGet({ kind: "share", share });
+    if (initial.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(initial.outcome.version.canvasId);
+    await ben.shares.pageEdit(
+      share,
+      docEdit(cid, initial.outcome.version.sequence, [paragraph("t1", "Earlier retired draft")]),
+    );
+    const { list } = await anna.does({ kind: "list", share });
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+    expect(ben.status.work?.some((w) => w.share === share && w.kind === "unsent")).toBe(true);
+
+    // 2. Anna restores edit right and adds a picture to the artifact.
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "edit" });
+    const png = picture(3_000);
+    const pic = madePicture(anna.has, png);
+    await anna.has.write("Lighthouse", { canvasId, shows: [pic.block] });
+    await anna.passes(70_000);
+    await anna.looks();
+    await ben.looks();
+
+    const withPicture = await ben.shares.pageGet({ kind: "share", share });
+    if (withPicture.outcome.kind !== "ready") throw new Error("expected ready with picture");
+    const imageBlock = withPicture.outcome.version.definition.blocks.find(
+      (b) => b.kind === "image",
+    );
+    expect(imageBlock).toBeDefined();
+
+    // 3. Anna stops sharing (signed close sweeps keys and versions) before Ben saves a caption edit.
+    await anna.does({ kind: "stop", share });
+    await ben.looks();
+    expect(ben.status.others).toEqual([]);
+
+    // 4. Ben preserves his dirty buffer containing Anna's picture + updated caption -> MUST succeed.
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(cid, withPicture.outcome.version.sequence, [
+        paragraph("t1", "Caption for Anna's picture"),
+        imageBlock!,
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+    expect(preserved.workId).toBeDefined();
+    const keptPage = await ben.shares.pageGet({ kind: "work", workId: preserved.workId! });
+    if (keptPage.outcome.kind !== "ready") throw new Error("expected kept work ready");
+    expect(texts(keptPage.outcome.version.definition)).toEqual({
+      t1: "Caption for Anna's picture",
+    });
+  }, 25_000);
 });
