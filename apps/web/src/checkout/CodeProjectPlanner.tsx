@@ -305,31 +305,12 @@ export function CodeProjectPlannerSection({
                         disabled ||
                         blocked !== undefined ||
                         attempt.status !== "none" ||
-                        (destination.away
-                          ? coordinator === undefined
-                          : props.onCreateThread === undefined) ||
+                        (!destination.away && props.onCreateThread === undefined) ||
                         client.executePlannerProposal === undefined
                       }
-                      onClick={() => {
-                        if (!destination.away) {
-                          setReview(entry);
-                          return;
-                        }
-                        void mutate(
-                          async () =>
-                            (
-                              await approveAsProposed({
-                                client,
-                                coordinator,
-                                entries: [entry],
-                                branchPrefix:
-                                  props.controller.bootstrap?.settings.worktrees?.branchPrefix,
-                              })
-                            ).answer,
-                        );
-                      }}
+                      onClick={() => setReview(entry)}
                     >
-                      {destination.away ? "Approve" : "Review and approve"}
+                      Review and approve
                     </OctantButton>
                   )}
                   {coordinator !== undefined &&
@@ -386,6 +367,21 @@ export function CodeProjectPlannerSection({
           <PlannerProposalReviewDialog
             {...props}
             heading="Review the coordinator's proposal"
+            onApproveAsProposed={(entry) =>
+              void mutate(
+                async () =>
+                  (
+                    await approveAsProposed({
+                      client,
+                      coordinator: props.controller.bootstrap?.threads.find(
+                        ({ id }) => String(id) === String(entry.proposal.plannerThreadId),
+                      ),
+                      entries: [entry],
+                      branchPrefix: props.controller.bootstrap?.settings.worktrees?.branchPrefix,
+                    })
+                  ).answer,
+              )
+            }
             onClose={() => setReview(undefined)}
             planner={plannerState}
             review={review}

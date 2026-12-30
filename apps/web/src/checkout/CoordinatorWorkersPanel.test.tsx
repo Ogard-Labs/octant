@@ -759,6 +759,32 @@ describe("branch combination preview from Workers panel", () => {
     expect(executeOperation.mock.calls[1]?.[0]).not.toHaveProperty("typedByPerson");
   });
 
+  it("names the Project of a worker elsewhere, and combines branches of the home Project alone", () => {
+    const panelWith = (rows: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c-elsewhere"
+        coordinatorTitle="Release 2.0"
+        now={NOW}
+        onPreviewBranches={vi.fn()}
+        source={{ rows, homeProjectId: "home", onOpenWorker: vi.fn() }}
+      />
+    );
+    const home = row("w-home", "in-review");
+    const { rerender } = render(
+      panelWith([home, row("w-away", "in-review", { projectName: "Website" })]),
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
+    expect(within(panel).getByRole("button", { name: /Worker w-away/ })).toHaveTextContent(
+      "Works in Website",
+    );
+    expect(within(panel).getByRole("button", { name: /Worker w-home/ })).not.toHaveTextContent(
+      "Works in",
+    );
+    expect(within(panel).queryByRole("button", { name: "Preview branches" })).toBeNull();
+    rerender(panelWith([home, row("w-second", "in-review")]));
+    expect(within(panel).getByRole("button", { name: "Preview branches" })).toBeVisible();
+  });
+
   it("shows flat inline waiting reasons on worker list rows and omits the List/Graph toggle when graphContext is absent", () => {
     render(
       <CoordinatorWorkersPanel

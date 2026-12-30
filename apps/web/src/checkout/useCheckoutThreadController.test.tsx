@@ -7809,6 +7809,19 @@ describe("useCheckoutThreadController moveThread choices", () => {
     ]);
   });
 
+  it("marks the threads that stopped coordinating and left proposals", async () => {
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [thread(1)],
+        leftProposalThreadIds: [thread(1).id],
+      })),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation.map((row) => row.leftProposals)).toEqual([true]);
+  });
+
   it("preserves explicit cross-mode coordinatorMode and defaults same-mode Code workers to code", async () => {
     const ownerId = decodeThreadId("00000000-0000-4000-8000-000000000901");
     const crossModeWorkerId = decodeThreadId("00000000-0000-4000-8000-000000000902");

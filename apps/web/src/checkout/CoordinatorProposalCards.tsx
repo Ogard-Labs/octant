@@ -1,14 +1,13 @@
 import type { CodePlannerWorkProposal, ThreadId } from "@octant/contracts";
 import {
   coordinatorProposalApprovalBlock,
-  coordinatorProposalLevel,
   coordinatorProposalResumable,
   declineCoordinatorProposalBatch,
   resumeCoordinatorProposal,
   type CoordinatorProposalEntry,
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
-import { accessLevelName, WORKER_ROLE_NAMES } from "@octant/domain";
+import { WORKER_ROLE_NAMES } from "@octant/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -38,7 +37,7 @@ import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
  * overview lists: Review and approve opens the same creation review, and both
  * decisions go through the versioned planner proposal routes, so a proposal
  * decided in another window or in the overview reads as decided here. Work for
- * another Project is approved on its card as proposed, since the review would
+ * another Project is reviewed as proposed, since the creation review would
  * prepare the checkout of a Project this thread is not in. A thread that
  * stopped coordinating keeps the cards it left, to decline.
  */
@@ -420,29 +419,27 @@ export function CoordinatorProposalCards(
                     disabled ||
                     blocked !== undefined ||
                     attempt.status !== "none" ||
-                    (destination.away
-                      ? coordinatorThread === undefined
-                      : props.onCreateThread === undefined) ||
+                    (!destination.away && props.onCreateThread === undefined) ||
                     client.executePlannerProposal === undefined
                   }
                   onClick={() => {
-                    if (destination.away) {
-                      approve([entry]);
-                      return;
-                    }
                     press();
                     setReview(entry);
                   }}
                   tone="proceed"
                 >
-                  {destination.away ? "Approve" : "Review and approve"}
+                  Review and approve
                 </AskAnswer>
               </>
             }
             context={
               <>
                 {destination.away ? (
-                  <p className="oct-row-detail">{awayLine(entry, destination.name)}</p>
+                  <p className="oct-row-detail">
+                    {[`Works in ${destination.name}`, ...awayPlaceFacts(entry.proposal)].join(
+                      " · ",
+                    )}
+                  </p>
                 ) : null}
                 {line === undefined ? null : <p className="oct-row-detail">{line}</p>}
                 <AskWell label="What the worker would do" text={entry.proposal.intent} />
@@ -481,6 +478,7 @@ export function CoordinatorProposalCards(
           <PlannerProposalReviewDialog
             {...props}
             heading="Review the proposed worker"
+            onApproveAsProposed={(entry) => approve([entry])}
             onClose={() => setReview(undefined)}
             planner={planner}
             review={review}
@@ -489,18 +487,6 @@ export function CoordinatorProposalCards(
       </OctantDialogPresence>
     </>
   );
-}
-
-/**
- * Everything approving on the card would do elsewhere: the place, the branch
- * and the access, since no review follows.
- */
-function awayLine(entry: CoordinatorProposalEntry, projectName: string): string {
-  return [
-    `Works in ${projectName}`,
-    ...awayPlaceFacts(entry.proposal),
-    accessLevelName(coordinatorProposalLevel(entry)),
-  ].join(" · ");
 }
 
 /** The message field of the composer the stack of cards stands above. */

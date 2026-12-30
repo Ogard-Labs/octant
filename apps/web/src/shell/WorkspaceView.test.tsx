@@ -2245,6 +2245,66 @@ describe("WorkspaceView coordinator composer", () => {
     expect(panel).toHaveTextContent("Fix the parser");
   });
 
+  it("keeps the proposals of a thread that stopped coordinating above its composer", async () => {
+    const base = propsFor(codeTab("thread", "Release coordinator"));
+    const readPlanner = vi.fn(async () => ({
+      designation: { kind: "none", projectId: ids.project, updatedAt: "2026-11-02T00:00:00.000Z" },
+      designationVersion: 0,
+      proposals: [
+        {
+          proposal: {
+            id: "90000000-0000-4000-8000-000000000011",
+            projectId: ids.project,
+            plannerThreadId: codeIds.thread,
+            fromCoordinator: true,
+            title: "Left behind",
+            intent: "Inspect the parser.",
+            status: "pending",
+            proposedAt: "2026-11-02T00:00:00.000Z",
+          },
+          proposalVersion: 1,
+          approvalBlocked: "The thread that proposed this is no longer a coordinator.",
+        },
+      ],
+    }));
+    const controller = (leftProposals: boolean) =>
+      ({
+        ...(base.checkoutThreadController as object),
+        status: "ready",
+        client: { ...checkoutThreadClient(), readPlanner },
+        navigation: [
+          {
+            threadId: codeIds.thread,
+            projectId: ids.project,
+            title: "Hub",
+            ...(leftProposals ? { leftProposals: true } : {}),
+          },
+        ],
+      }) as never;
+    const publish = (leftProposals: boolean) =>
+      (
+        base.checkoutThreadControllers as ReturnType<typeof createCheckoutThreadControllers>
+      ).publish(codeIds.thread as never, controller(leftProposals));
+    publish(false);
+    render(
+      <WorkspaceView
+        {...base}
+        projects={[codeProject("active")]}
+        checkoutThreadController={controller(false)}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    expect(readPlanner).not.toHaveBeenCalled();
+    act(() => publish(true));
+    const card = await screen.findByRole(
+      "group",
+      { name: "Proposed worker: Left behind" },
+      { timeout: 4_000 },
+    );
+    expect(card).toHaveTextContent("no longer a coordinator. It can't be approved now");
+    expect(within(card).getByRole("button", { name: "Review and approve" })).toBeDisabled();
+  });
+
   // Two workers of one coordinator, the first two tasks into a list of five.
   const PARSER = "40000000-0000-4000-8000-0000000000ab";
   const DOCS = "40000000-0000-4000-8000-0000000000ac";

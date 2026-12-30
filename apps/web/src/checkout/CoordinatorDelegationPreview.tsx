@@ -956,9 +956,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                                 options={accessOptions}
                                 value={item.effectiveAccessValue}
                               />
-                              {/* The review prepares this Project's own checkout, so work
-                                  for another one is decided on its card. */}
-                              {props.onReviewSingle === undefined || destination.away ? null : (
+                              {props.onReviewSingle === undefined ? null : (
                                 <OctantButton
                                   disabled={props.disabled || attempt.status !== "none"}
                                   onClick={() => props.onReviewSingle?.(entry)}
