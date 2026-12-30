@@ -251,6 +251,7 @@ function score(text: Box, layers: ReadonlyArray<Box>, page: Rgba): number {
 }
 
 const styles = read("styles.css");
+const picker = read("providers/composer-model-picker.css");
 const bridge = read("styles/octant-bridge.css");
 const shadcn = read("styles/shadcn-theme.css");
 const components = read("styles/components.css");
@@ -429,7 +430,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
 
   it("draws the picker's sticky headings solid in the picker's own colour, so no row shows through one", () => {
     const menu = float(scheme);
-    const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
+    const heading = menu.child(declarations(picker, ".composer-model-picker__catalog-heading"));
     expect(toHex(heading.fill())).toBe(toHex(menu.fill()));
     expect(heading.fill().a).toBe(1);
   });
@@ -480,9 +481,9 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
 
   it("keeps a pointed-at model row's meta line readable", () => {
     const menu = float(scheme);
-    for (const state of [":hover", ":focus-within"]) {
-      const row = menu.child(declarations(styles, `.composer-model-picker__row${state}`));
-      const detail = row.child(metaRun(styles, ".composer-model-picker__model-detail"));
+    for (const state of [":hover", ":focus-within", '[data-selected="true"]']) {
+      const row = menu.child(declarations(picker, `.composer-model-picker__row${state}`));
+      const detail = row.child(metaRun(picker, ".composer-model-picker__model-detail"));
       const hint = row.child(declarations(octant, ".octant-kbd"));
       expect(score(detail, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
       expect(score(hint, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
@@ -491,13 +492,12 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
 
   it("keeps a model setting's value readable on its row at rest and lit", () => {
     const menu = float(scheme);
-    const footer = menu.child(declarations(styles, ".composer-model-picker__settings"));
-    const rest = footer.child(declarations(styles, ".composer-model-picker__setting-row"));
-    const value = metaRun(styles, ".composer-model-picker__setting-value");
-    expect(score(rest.child(value), [footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const rest = menu.child(declarations(picker, ".composer-model-picker__setting-row"));
+    const value = metaRun(picker, ".composer-model-picker__setting-value");
+    expect(score(rest.child(value), [menu], page())).toBeGreaterThanOrEqual(TEXT);
     for (const state of [":hover:not(:disabled)", '[aria-expanded="true"]']) {
-      const lit = rest.child(declarations(styles, `.composer-model-picker__setting-row${state}`));
-      expect(score(lit.child(value), [lit, footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+      const lit = rest.child(declarations(picker, `.composer-model-picker__setting-row${state}`));
+      expect(score(lit.child(value), [lit, menu], page())).toBeGreaterThanOrEqual(TEXT);
     }
   });
 

@@ -259,10 +259,10 @@
      radius stands in by 4px, so the two corners are concentric. A part inside a
      control takes the small radius less the padding between them, never below
      2px. */
-  --oct-radius-sm: 8px;
+  --oct-radius-sm: 9px;
   --oct-radius-md: 12px;
-  --oct-radius-lg: 16px;
-  /* A dialog, a sheet and the prompt: one step above a menu's 16px. */
+  --oct-radius-lg: 18px;
+  /* A dialog, a sheet and the prompt: one step above a menu's 18px. */
   --oct-radius-xl: 20px;
   /* The soft shadow a floating object casts, as the side panel's sheet and
      Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
@@ -274,7 +274,7 @@
   --oct-border-faint: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
-  --oct-radius-inset: 8px;
+  --oct-radius-inset: 9px;
   /* Only what is inherently round: a switch, an avatar, a dot, a count, a
      meter, a slider thumb. A control never takes it. */
   --oct-radius-pill: 9999px;
@@ -5117,17 +5117,11 @@ html[data-octant-reduced-motion="true"]
   min-width: 0;
   max-width: 220px;
 }
-.composer-row .composer-model-picker__level {
-  flex: none;
-}
 /* Where the strip is short of room its marks are glyphs: each keeps its name
    for assistive technology and on hover. A start screen's line keeps its words
    and is two lines instead: where the thread will run, then how. */
 @container composer-under (max-width: 600px) {
   .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
-    display: none;
-  }
-  .composer-row:not([data-start]) .composer-model-picker__level-what {
     display: none;
   }
   .composer-row[data-start],
@@ -5146,14 +5140,14 @@ html[data-octant-reduced-motion="true"]
   }
 }
 /* A phone's width. A thread's strip stays one line, and the level is in the
-   model's menu. Half a branch beside half a model told neither, so the place
+   model's menu alone. Half a branch beside half a model told neither, so the place
    gives way as a whole before the model loses a letter: with less room than its
    words need, its name wraps under this one line, which cuts it off, and the
    glyph stays where it was. What stands at the left joins the strip itself, so
    one line shares out the room: first the place, then the marks' own margins,
    then the model. */
 @container composer-under (max-width: 440px) {
-  .composer-row:not([data-start]) .composer-model-picker__level {
+  .composer-row:not([data-start]) .composer-model-picker__trigger-level {
     display: none;
   }
   .composer-row:not([data-start]) .composer-model-picker__trigger {

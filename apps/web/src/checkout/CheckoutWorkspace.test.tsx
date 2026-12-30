@@ -4749,7 +4749,7 @@ describe("CheckoutWorkspace", () => {
           ...firstSection,
           models: [
             ...firstSection.models,
-            { model: { id: "model-three", displayName: "Model Three" } },
+            { model: { id: "model-three", displayName: "Model Three", options: [] } },
           ],
         },
       ],
@@ -7244,6 +7244,7 @@ function providerGroup(): PickerGroup {
             model: {
               id: modelId,
               displayName: "Model One",
+              options: [],
             },
           },
         ],
@@ -7270,6 +7271,7 @@ function alternateProviderGroup(): PickerGroup {
             model: {
               id: alternateModelId,
               displayName: "Model Two",
+              options: [],
             },
           },
         ],

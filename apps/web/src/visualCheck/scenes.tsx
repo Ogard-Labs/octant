@@ -854,7 +854,7 @@ function CatalogModelPicker(props: { readonly count: number }) {
 
 /**
  * The picker on a thread a person started while Settings lets a thread choose
- * its agents' model: the Agents row stands above the model's own settings and
+ * its agents' model: the Agents row stands under the model's own settings and
  * names the one model this thread's agents run on, with its reasoning level.
  * The check opens the row's menu.
  */
@@ -894,9 +894,8 @@ function AgentsModelPicker() {
 
 /**
  * The picker on a thread's composer over three Claude accounts' plan readings
- * and Codex, which reports none, so each standing draws its ring round a logo.
- * Seven models open the full frame, so the rail shows every account; the one
- * with room is chosen.
+ * and Codex, which reports none, so the names running out say what is left.
+ * The account with room is chosen, and its window stands under its models.
  */
 function UsageModelPicker() {
   const groups = modelPickerCatalog(7, PICKER_USAGE_ACCOUNTS);

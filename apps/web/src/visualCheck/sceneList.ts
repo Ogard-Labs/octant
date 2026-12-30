@@ -151,15 +151,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "thread-model-picker-three" },
   { id: "thread-model-picker-seven" },
   // The picker over three Claude accounts' plan readings and Codex, which
-  // reports none: a ring of each standing round a logo, the account's bar
-  // under it, and the tooltip of the account near its limit.
+  // reports none: what is left beside the names that are running out, the open
+  // account's window under its models, and the tooltip of the one near its limit.
   {
     id: "thread-model-picker-usage",
-    waitFor: ".rail-usage-ring[data-fit='logo']",
+    waitFor: ".composer-model-picker__rail-low",
     hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
   },
   // The picker of a thread a person started with Choose agent models per
-  // thread on: the Agents row above the model's own settings, its menu open.
+  // thread on: the Agents row under the model's own settings, its menu open.
   {
     id: "thread-model-picker-agents",
     narrow: true,

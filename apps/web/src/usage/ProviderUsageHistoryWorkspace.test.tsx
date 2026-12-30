@@ -1363,7 +1363,7 @@ describe("Provider usage history chart layout", () => {
     for (const [index, one] of looks.entries()) {
       for (const mode of ["light", "dark"] as const) {
         const page = getDefaultToken("workspace", mode);
-        const drawn = mixHex(page, getDefaultToken("text-primary", mode), one.step / 100);
+        const drawn = mixHex(page, getDefaultToken("text-strong", mode), one.step / 100);
         expect(contrastRatio(drawn, page), `${one.series} in ${mode}`).toBeGreaterThanOrEqual(3);
       }
       for (const two of looks.slice(index + 1)) {

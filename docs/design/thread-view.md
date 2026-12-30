@@ -26,7 +26,7 @@ Wishes about the look, beyond those in [DESIGN.md: Decided](../../DESIGN.md#deci
 - A thread or an agent named in a prompt is a chip in the sentence (2026-11-23, 2026-11-25).
 - When the empty message box offers a message, it says that it is an offer and which key takes it (2026-12-20).
 - Word that the next message starts a new session is not a warning card (2026-12-07).
-- The model picker shows how much of each account's plan is left (2026-12-17). The reasoning level has a button of its own beside the model, and the model for a thread's agents is chosen in the same picker (2026-12-23).
+- The model picker shows how much of each account's plan is left (2026-12-17), and the model for a thread's agents is chosen in it (2026-12-23). It is roomy: the providers by name at the left, their models beside them, then the model's settings. The message box has one button for the model and its level (2026-12-30).
 - **Access** is the one name for what an agent may do without asking (2026-12-23).
 
 ## Turn header
@@ -1965,23 +1965,26 @@ On the [phone](mobile-maturity.md), the accounts and the models share a
 native sheet. Work and Code use an explicit Apply for a supported
 change inside a thread. Access remains a separate control.
 
-On desktop, the picker is one popup with the accounts (Favorites and Recent, then each provider), a search,
-the models of the open account, and the chosen model's settings. Each account's name and tooltip name it, so two accounts of one provider
-differ by name, and an account's chosen colour is an identity mark and never a state. An account with a plan reading shows
-how much is left of the window
-that stops work first, and says when that is spent.
-An account that reports no window (an API key) shows none, because an empty
-mark would claim a limit nobody reported. The tooltip adds a line per window
+On desktop, the picker is one popup in three columns with a hairline between them.
+At the left, Favorites and Recent, then each provider by its logo and name, and **Add provider** at the foot.
+In the middle, a search and the models of the open account.
+At the right, the chosen model's settings. In a message box the popup is as wide as the box and stands over it,
+and elsewhere it stands beside its button. Where the popup is narrow, the providers fold to their logos first, and
+then the settings move under the models. Each account's name tells it apart, so two accounts of one provider
+differ by name, and an account's chosen colour is an identity mark and never a state. An account whose plan is
+running out says so beside its name, in the colour of what waits: how much is left of the window
+that stops work first, or that it is spent. An account with room says nothing there.
+The open account's window stands under its models. An account that reports no window (an API key) shows none, because an empty
+line would claim a limit nobody reported. The tooltip adds a line per window
 as the start screen says it, and
-the item is described by those lines too, so the share left is never a drawing
-alone. A provider that is not ready says its state
+the item is described by those lines too. A provider that is not ready says its state
 in words in both, never by a mark alone ("Checking", "Not signed in", "Unavailable",
 "Incompatible", "Degraded", "Usage limit reached", "Near usage limit", "Not
 available in this thread"; a state and a usage limit that hold together are
 both said). While it cannot run a turn now (not ready,
 at its usage limit, or not available in this thread) it is never hidden and
-never shown as ready. The tooltip adds the host's own sentence when it has one,
-and the item is described by that sentence too. Octant's item names the first
+never shown as ready. The host's own sentence, when it has one, stands over that account's models, is added to
+the tooltip, and describes the item. Octant's item names the first
 of its endpoints that is not ready with that endpoint's state. Where a provider fronts several catalogs, they
 can be chosen above the list. The picker of a thread whose model
 can no longer change (a completed Work thread, which passes `locked`) still names the model in readable ink
@@ -1989,49 +1992,47 @@ and does not look pressable; a
 picker disabled for any other reason, such as a running turn or no ready
 provider, has the ordinary disabled look.
 
-Lists that mix accounts (search, Favorites, Recent, Octant Harness) name the account with each model. A model can be marked as a favorite from its row, by keyboard too. The first nine choosable rows show "⌘1" to "⌘9", and
-while the picker is open that chord chooses the row; nothing is bound while it
+Lists that mix accounts (search, Favorites, Recent, Octant Harness) name the account with each model. A model can be marked as a favorite from its row, by keyboard too. While the picker is open, "⌘1" to "⌘9" choose the
+first nine choosable rows, and the rows show those keys while ⌘ is held; nothing is bound while it
 is closed. While it is open, **Show the next provider** and **Show the previous
 provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
 rail to the next or previous provider, Octant included and Favorites and Recent
 left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
 picker from anywhere in the window, and `Mod+Shift+E` opens it with the
-keyboard on the selected reasoning level or its menu (on the list when the model declares no levels;
+keyboard on the selected reasoning level (on the list when the model declares no levels;
 [Reserved keybindings](workspace-presentation.md#reserved-keybindings)). **Raise the effort
 level** and **Lower the effort level** change the effort by one level without
 opening the picker, through the command a pick sends, and do nothing at either
 end or for a model without levels; they ship with no chord. Typing a letter
-anywhere in the picker goes to the search field, the arrows walk the accounts and
-the rows (Up from the first row returns to the search field), and Enter
-chooses. **Today:** a long list first shows five models, extending through the chosen
+anywhere in the picker goes to the search field, the up and down arrows walk a column
+(Up from the first model returns to the search field), the left and right arrows go to what is chosen in the column
+beside it, and Enter
+chooses. A long list first shows two dozen models, extending through the chosen
 model if necessary, and an action that says how many remain shows more. It focuses the first new model and scrolls only
 as far as necessary to expose it. Searching shows every match, and a search with text, or with
 no match, offers **Clear search**.
 
-The popup stays inside the window, and its lists scroll on their own. Searching and browsing providers keep the same
-frame. A long runtime note scrolls and leaves the model
+The popup stays inside the window, and its columns scroll on their own. Searching and browsing providers keep the same
+frame, and the settings keep their column when the chosen model has none. A long runtime note scrolls and leaves the model
 reachable. An outside press dismisses the picker
 and returns focus to its trigger. It cannot also activate a control behind it,
 even when part of a pending request remains visible. On opening or changing models, a
-chosen row outside the list's visible part scrolls into view.
+chosen row outside the list's visible part scrolls into view. The chosen model is marked by its row's fill and a check.
 
-The settings hold a row per setting the model has. A model with no
-settings has none, unless the thread offers the [Agents row](#agents-row);
-a setting the model lacks has no row and
-no sentence in its place. Reasoning is named by
+The settings hold a row per setting the model has, and the [Agents row](#agents-row) under them where the thread offers it.
+A setting the model lacks has no row and no sentence in its place; a column with no settings at all says so in one line.
+Reasoning is named by
 the provider ("Reasoning", "Effort", "Thinking") and lists **Default** and then the
-levels the model declares from least to most, in one keyboard group. **Default** leaves the level to the provider. A chosen value shows at once without snapping back while it saves. When a model offers a
+levels the model declares from least to most, one under the other, in one keyboard group. **Default** leaves the level to the provider. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch
 (**Priority speed** or **Fast mode**); any other
-set of tiers is a menu like the rest. In the composer the model's button
-says its name, and the level has a button of its own, named "Reasoning:
-<level>", which opens the picker with the keyboard on the level and takes the
-keyboard back when it closes. A provider's default entry shows there as the
-model it resolves to, "Opus 5.5" for "Default (Opus 5.5)"; the list keeps the entry's full name. A model with no
-reasoning levels has no such button. A picker that cannot set options
-(Settings, a role's model) names a level on its one button only when someone chose it.
+set of tiers is a menu like the rest. In the composer one button opens the picker: the
+provider's logo, the model's name, and the level after it when someone chose one. The button is described by the account,
+the model and the level in words. A provider's default entry shows there as the
+model it resolves to, "Opus 5.5" for "Default (Opus 5.5)"; the list keeps the entry's full name, and so does a picker that cannot set options
+(Settings, a role's model).
 Choosing a model keeps the menu open, since the
-reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
+reasoning level beside it is often the next choice. Explicit model and reasoning choices are remembered
 locally for new threads; model settings are keyed by provider/model and restored only
 while supported. Existing thread selections remain authoritative. The same picker
 shows every declared model setting in Chat, Work, and Code. Paired model families
@@ -2063,16 +2064,16 @@ turns the picker's list into the list of the agents' model, which says so and ha
 the check marks the agents' model and never the thread's, and the settings
 hold only that model's reasoning level, **Default** and then the levels the model declares (none for a model without
 levels). Choosing a model there saves it, keeps the level when the same model is
-chosen again, returns to the settings and puts focus on the Agents row. The row
+chosen again, and stays in that list, since its level stands beside it. The row
 then names the model and its level (the model's id
-when the list no longer holds it). Back and Escape return the same
-way and save nothing. A second Escape closes the picker, and a picker closed
+when the list no longer holds it). Back and Escape return to the settings with focus on the Agents row
+and save nothing more. A second Escape closes the picker, and a picker closed
 while in that list opens on its settings again. Every step works by keyboard:
 Enter on the row opens its menu, the arrows and Enter choose, and focus lands in
 the search field when the list opens. Shift-select belongs to the thread's own
 model and is absent from that list.
 
-The composer's model and reasoning buttons keep naming the thread's own model
+The composer's button keeps naming the thread's own model
 and level. The row is never shown on a coordinator or a worker, whose agents follow
 model roles, on a thread in a Project on another computer, or while the switch
 is off. A start screen's picker offers it as an open thread's does

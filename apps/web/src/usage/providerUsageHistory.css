@@ -171,7 +171,7 @@
 /* Without hue a part is one of three steps of the ink, solid or hatched: six
    looks for six parts, so any two that meet differ in the step or the hatch. */
 .provider-history {
-  --usage-ink: var(--oct-fg);
+  --usage-ink: var(--oct-fg-strong);
   --usage-ink-ground: var(--octant-workspace-base);
 }
 .provider-history [data-series="codex"],

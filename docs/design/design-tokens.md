@@ -216,10 +216,10 @@ window's stage, `--oct-window-row-h` (44px, that and the 2px above it,
 `--oct-control-height` and `-sm` (44 and 34px) are the touch sizes, not the
 desktop default.
 
-**Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (8px) is a control,
+**Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (9px) is a control,
 a row or a chip. `--oct-radius-md` (12px) is a container: a group, a well, a
-message. `--oct-radius-lg` (16px) is what floats, the message box and a card.
-`--oct-radius-xl` (20px) is a dialog. `--oct-radius-inset` (8px) is an object
+message. `--oct-radius-lg` (18px) is what floats, the message box and a card.
+`--oct-radius-xl` (20px) is a dialog. `--oct-radius-inset` (9px) is an object
 resting inside a container. `--oct-radius-pill` is only for what is inherently
 round, never a control. A part inside a control takes the control radius less the
 padding between them, never below 2px. A radius is a token, `0`, `50%`, or the 1
