@@ -12552,7 +12552,8 @@ describe("completing and snoozing a checkout thread", () => {
     const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
     const held = serviceFixture({
       putAwayWhenDone: () => true,
-      queuedCoordinatorStarts: (threadId) => threadId === String(ids.thread),
+      queuedCoordinatorStarts: (threadId) =>
+        threadId === String(ids.thread) ? "approved" : undefined,
     });
     // Settling would cancel the queue, and nobody declined that work.
     expect(
@@ -12569,18 +12570,46 @@ describe("completing and snoozing a checkout thread", () => {
     });
     expect(held.persistence.journal.append).not.toHaveBeenCalled();
 
-    // An agent's settle would cancel the same queue, so it is refused too.
-    await expect(
-      held.service.execute(
-        ids.window,
-        { kind: THREAD_COMMAND.checkout.complete, threadId: ids.thread, expectedVersion: 1 },
-        undefined,
-        { settledBy: "agent" },
-      ),
-    ).rejects.toMatchObject({
+    // An agent that asked nobody would cancel the same queue by settling or
+    // by archiving, so both are refused.
+    const settle = {
+      kind: THREAD_COMMAND.checkout.complete,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    const archive = {
+      kind: THREAD_COMMAND.checkout.changeLifecycle,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      lifecycle: "archived",
+    } as const;
+    const refused = {
       failure: { message: expect.stringContaining("approved work waiting to start") },
-    });
+    };
+    await expect(
+      held.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      held.service.execute(ids.window, archive, undefined, { agentUnasked: true }),
+    ).rejects.toMatchObject(refused);
     expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+    // Starts the thread queued by itself are its own to drop.
+    const own = serviceFixture({ queuedCoordinatorStarts: () => "own" });
+    await expect(
+      own.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
+    // Under Strict a person approved the agent's settle, so it is theirs.
+    const asked = serviceFixture({ queuedCoordinatorStarts: () => "approved" });
+    await expect(
+      asked.service.execute(ids.window, settle, undefined, { settledBy: "agent" }),
+    ).resolves.toMatchObject({ kind: "thread-updated" });
 
     const marked = await held.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.markDone,

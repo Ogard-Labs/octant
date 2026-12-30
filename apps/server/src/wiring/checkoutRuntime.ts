@@ -1805,7 +1805,14 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   targetWindowId,
                   command,
                   undefined,
-                  context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
+                  context === undefined
+                    ? undefined
+                    : {
+                        ...(context.settledBy === undefined
+                          ? {}
+                          : { settledBy: context.settledBy }),
+                        ...(context.agentUnasked === true ? { agentUnasked: true as const } : {}),
+                      },
                 ),
               executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCheckoutThreadService.executeOperation;
@@ -3813,7 +3820,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         (threadIds) =>
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
-        (threadId) => coordinatorStagedStarts.openFor(threadId).length > 0,
+        (threadId) => {
+          const open = coordinatorStagedStarts.openFor(threadId);
+          if (open.length === 0) return undefined;
+          return open.some((start) => start.approvedFromProposal === true) ? "approved" : "own";
+        },
       );
     builtCheckoutThreadService =
       checkoutThreadService instanceof CheckoutThreadService ? checkoutThreadService : undefined;

@@ -584,7 +584,9 @@ on). The person's fallback list is their consent (maintainer decision,
   for a prerequisite that can no longer settle: a worker thread that was
   deleted or moved to another Project, a proposal a person declined, or a
   queued start that ended without a worker. The reason names which one and
-  what happened to it. Deleting a thread keeps no record that it had settled,
+  what happened to it. A queued start that made its worker and then stopped
+  because the first turn did not begin is not one of these. Its worker exists
+  and a person can retry it, so work queued after it waits for that worker. Deleting a thread keeps no record that it had settled,
   so the host does not count a deleted prerequisite as done. Marking the
   coordinator Done cancels its queue. The host therefore never settles a
   thread by itself while that thread has a queued start, whether for
@@ -592,8 +594,11 @@ on). The person's fallback list is their consent (maintainer decision,
   Project conversation that proposes work, which is not a marked coordinator
   and so is within reach of those rules. The hard line is that approved work
   is dropped only by a person's act. A person's Mark done still cancels it.
-  An agent's settle of such a thread is refused for the same reason, with
-  Strict on or off.
+  Archiving a thread cancels its queue as settling does. An agent's settle or
+  archive of a thread with approved work queued is therefore refused when no
+  person was asked about it. Under Strict the person approves that very
+  action first, so it goes through as theirs. Starts a thread queued by
+  itself, which no person approved, are its own to drop either way.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
@@ -1328,8 +1333,11 @@ first-turn replacement model requires consent.
   hold one another up. Approving is refused once running and queued workers
   together reach the limit. Any other refusal blocks the assignment with its
   reason, and the person can decline it. A direct approval of a worker whose
-  earlier work has no worker yet answers that the work is not done, and one
-  whose earlier work was declined names it.
+  earlier work is a proposal with no worker yet answers that the work is not
+  done, and one whose earlier proposal was declined names it. A direct
+  approval looks up threads and proposals only, so earlier work named by its
+  place in the queue still reads there as a name it does not know. Queueing
+  the approval instead resolves every name.
 - **Automatic-start read-only record.** Under Start without asking, recorded
   routing decisions and actual destinations appear in an expandable read-only
   **Delegation record** without pausing work, adding prompts, or permitting
@@ -1356,9 +1364,12 @@ first-turn replacement model requires consent.
   the host puts the worker back on the model it failed on. It does so only
   for an untouched worker, one still on the offered model with the failed turn
   as its latest. Anything else means a person or a turn has taken the worker
-  on. It is theirs, it stays where they are using it, and no offer is made or
-  kept open for it. A graph read ends an expired offer and moves nothing, and
-  the next sweep moves the worker. When the host moves a worker by itself and
+  on. It is theirs, it stays where they are using it, and no new offer is
+  made for it. An offer made before then stays listed until its fifteen
+  minutes are up, and approving it is refused. A change a person makes while
+  the host is moving the worker back counts the same way, and the host
+  reports no error for it. A graph read ends an expired offer and moves
+  nothing, and the next sweep moves the worker. When the host moves a worker by itself and
   then starts no turn, it puts the worker back at once. If a setting has begun
   to ask first, the offer is made with the worker back where it failed. If the
   start was refused, the start becomes an offer a person can approve to retry,
@@ -1369,7 +1380,7 @@ first-turn replacement model requires consent.
   holds only for the exact reverse of the worker's last recorded model
   change, and the Project's provider policy is still checked. If the change
   back is refused all the same, the review says the worker is still on the
-  replacement and the host reports the error. Offers live in memory, so the
+  replacement and the host reports the error once. Offers live in memory, so the
   one case a restart can leave moved is a replacement a person approved whose
   start was refused, and that person agreed to the model.
   A move a person approved is journaled as that person's, and the host's own

@@ -3451,15 +3451,13 @@ export class CoordinatorService {
     readonly offeredChoice: CoordinatorWorkerChoice;
   }): Promise<WorkerReturnOutcome> {
     const move = this.#ports.moveWorkerToModel;
+    const untouched = (thread: ThreadWithCheckout | undefined): thread is ThreadWithCheckout =>
+      thread !== undefined &&
+      String(thread.providerInstanceId) === String(input.offered.providerInstanceId) &&
+      String(thread.modelId) === String(input.offered.modelId) &&
+      this.#ports.threadActivity(input.workerThreadId).latestTurn?.id === input.failedOperationId;
     const worker = this.#ports.readThread(input.workerThreadId);
-    if (
-      worker === undefined ||
-      String(worker.providerInstanceId) !== String(input.offered.providerInstanceId) ||
-      String(worker.modelId) !== String(input.offered.modelId) ||
-      this.#ports.threadActivity(input.workerThreadId).latestTurn?.id !== input.failedOperationId
-    ) {
-      return "taken";
-    }
+    if (!untouched(worker)) return "taken";
     if (move === undefined) return "refused";
     const moved = await move(
       worker,
@@ -3471,18 +3469,21 @@ export class CoordinatorService {
       input.movedFrom.choice ?? input.offeredChoice,
       undefined,
       { modelOptionValues: input.movedFrom.modelOptionValues },
-    ).catch((error: unknown) => {
-      this.#ports.onError?.("A worker could not return to its model.", error);
-      return "refused" as const;
-    });
-    if (moved !== "moved") {
-      this.#ports.onError?.(
-        "A worker could not return to its model.",
-        new Error(`Worker ${input.workerThreadId} stays on ${String(input.offered.modelId)}.`),
-      );
-      return "refused";
-    }
-    return "returned";
+    ).then(
+      (outcome) => ({ outcome }),
+      (error: unknown) => ({ outcome: "refused" as const, error }),
+    );
+    if (moved.outcome === "moved") return "returned";
+    // Someone changed the worker while the host was moving it, which is why
+    // the move was stale. It is theirs now, and nothing failed.
+    if (!untouched(this.#ports.readThread(input.workerThreadId))) return "taken";
+    this.#ports.onError?.(
+      "A worker could not return to its model.",
+      "error" in moved
+        ? moved.error
+        : new Error(`Worker ${input.workerThreadId} stays on ${String(input.offered.modelId)}.`),
+    );
+    return "refused";
   }
 
   #returnReviewedWorker(
@@ -6082,7 +6083,13 @@ export class CoordinatorService {
             });
           }
         }
-      } else if (staged.status === "dispatched" && staged.workerThreadId !== undefined) {
+      } else if (
+        // A start blocked because its worker's first turn did not begin still
+        // made that worker. A person can retry it, so work queued after it
+        // follows the worker, whichever of the start's names it used.
+        (staged.status === "dispatched" || staged.status === "blocked") &&
+        staged.workerThreadId !== undefined
+      ) {
         const worker = this.#ports.readThread(staged.workerThreadId);
         if (worker !== undefined && isLocalWorker(worker, caller)) {
           const fact = {

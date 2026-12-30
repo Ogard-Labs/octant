@@ -1582,6 +1582,60 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(harness.service.cancelQueuedProposalStart(harness.proposal).status).toBe("refused");
   });
 
+  it("keeps later work waiting for a worker that was made though its first turn did not start", async () => {
+    const laterId = "50000000-0000-4000-8000-000000000083";
+    const laterStartId = "90000000-0000-4000-8000-000000000083";
+    let later: ReturnType<typeof decodeCodePlannerWorkProposal> | undefined;
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated" },
+      workerOptions: { executionPolicy: "approval-gated" },
+      ports: {
+        startHostTurn: async () => ({ status: "refused", message: "Turns are unavailable." }),
+        readAssignmentProposal: (id: string) =>
+          id === laterId ? later : id === harness.proposalId ? harness.proposal : undefined,
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.settleBuild();
+    await harness.service.sweep();
+    expect(harness.settled()?.status).toBe("blocked");
+    const madeWorkerId = String(harness.createdCommands[0]?.threadId);
+
+    // Later work names the first start by its place in the queue.
+    later = decodeCodePlannerWorkProposal({
+      ...harness.proposal,
+      id: laterId,
+      title: "Announce the release",
+      stagedStartId: laterStartId,
+      waitingFor: [harness.stagedStartId],
+      workerOptions: { ...harness.proposal.workerOptions, after: [harness.stagedStartId] },
+    });
+    expect(
+      harness.service.queueApprovedProposalStart({
+        proposal: later,
+        windowId: WINDOW_ID,
+        after: [harness.stagedStartId],
+        stagedStartId: laterStartId,
+      }).status,
+    ).toBe("queued");
+    await harness.service.sweep();
+
+    // The first worker exists and a person can retry it, so the later work
+    // waits. It is not stopped as if nothing had started.
+    expect(
+      harness.stagedStarts.openFor(String(COORD_ID)).map((entry) => entry.stagedStartId),
+    ).toEqual([laterStartId]);
+    expect(harness.createdCommands).toHaveLength(1);
+
+    // A person retried the first worker and it finished.
+    const made = harness.threads.get(madeWorkerId);
+    if (made === undefined) throw new Error("expected the made worker");
+    harness.threads.set(madeWorkerId, { ...made, completedAt: NOW });
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(2);
+    expect(harness.createdCommands[1]?.title).toBe("Announce the release");
+  });
+
   it("refuses to take a start out of the queue once its worker exists", () => {
     const harness = makeQueuedProposalHarness({
       coordinator: { executionPolicy: "approval-gated" },
@@ -1896,7 +1950,8 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
       readonly back?: unknown;
     }> = [];
     const errors: string[] = [];
-    let refuseReturn = false;
+    let refuseReturn: "refuse" | "throw" | undefined;
+    let onReturnAsked: (() => void) | undefined;
     let onTurnAsked: (() => void) | undefined;
     let firstTurnFailed = false;
     let workerTurn: Record<string, unknown> | undefined;
@@ -1992,7 +2047,11 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
           approvedBy,
           ...(back === undefined ? {} : { back }),
         });
-        if (back !== undefined && refuseReturn) return "refused";
+        if (back !== undefined) onReturnAsked?.();
+        if (back !== undefined && refuseReturn === "throw") {
+          throw new Error("The thread changed.");
+        }
+        if (back !== undefined && refuseReturn === "refuse") return "refused";
         threads.set(String(worker.id), {
           ...worker,
           providerInstanceId:
@@ -2029,8 +2088,19 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
         refuseTurns = message;
       },
       /** Makes the host's own model change back to the failed model fail. */
-      refuseReturn: () => {
-        refuseReturn = true;
+      refuseReturn: (how: "refuse" | "throw" = "refuse") => {
+        refuseReturn = how;
+      },
+      /** Runs when the host asks to move the worker back, before it is answered. */
+      onReturnAsked: (run: () => void) => {
+        onReturnAsked = run;
+      },
+      setWorkerModel: (modelId: string) => {
+        const current = worker();
+        threads.set(String(current.id), {
+          ...current,
+          modelId: modelId as ThreadWithCheckout["modelId"],
+        });
       },
       /** Runs when the host asks to start a turn, before it is answered. */
       onTurnAsked: (run: () => void) => {
@@ -2237,6 +2307,37 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     );
     // A return that did not go through is reported, never swallowed.
     expect(h.errors).toEqual(["A worker could not return to its model."]);
+  });
+
+  it("reports a return that threw once, not twice", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    h.refuseTurns("Spend ceiling reached.");
+    await h.decide("approve-first-turn-fallback");
+    h.refuseReturn("throw");
+
+    await h.decide("decline-first-turn-fallback");
+    expect(h.errors).toEqual(["A worker could not return to its model."]);
+    expect(h.review().resultNote).toContain("The worker is still on Claude Opus 4.6.");
+  });
+
+  it("says nothing about a worker a person moved while the host was putting it back", async () => {
+    const h = makeReplacementHarness({ nextModelAsks: true });
+    await h.failFirstRequest();
+    h.refuseTurns("Spend ceiling reached.");
+    await h.decide("approve-first-turn-fallback");
+    // A person picks a third model while the host's move back is in flight,
+    // so the host's move is stale and fails.
+    h.refuseReturn("throw");
+    h.onReturnAsked(() => h.setWorkerModel("claude-sonnet-4-6"));
+
+    const declined = await h.decide("decline-first-turn-fallback");
+    expect(declined.status).toBe("declined");
+    expect(String(h.worker().modelId)).toBe("claude-sonnet-4-6");
+    // The worker is theirs. Nothing failed, and the review must not say it
+    // is still on the replacement.
+    expect(h.errors).toEqual([]);
+    expect(h.review().resultNote).toBe("Replacement model declined.");
   });
 
   it("makes no offer when a person took the worker on before the host's own replacement start", async () => {

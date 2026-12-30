@@ -1073,6 +1073,13 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly settledBy?: "agent";
   /**
+   * Set only by the host when an agent's organize action settles or archives
+   * a thread and no person was asked first. Under Strict the person approved
+   * that very action, so it is theirs and this stays unset. No wire command
+   * carries it.
+   */
+  readonly agentUnasked?: true;
+  /**
    * Set only by the host when it puts a worker back on the model a fallback
    * moved it from. A return is not a new choice of model, so the host does
    * not ask whether that provider is ready first, and a worker is not left on
@@ -1179,11 +1186,14 @@ export interface CheckoutThreadServiceOptions {
    */
   readonly openFollowUps?: (threadId: string) => boolean;
   /**
-   * Whether the thread has a start queued behind unfinished work. Settling it
-   * cancels that queue, so the host never does that by itself. A person's
-   * Mark done still can.
+   * What the thread has queued behind unfinished work, if anything. Settling
+   * or archiving it cancels that queue, so the host never settles it by
+   * itself. `approved` means at least one queued start is work a person
+   * approved, which only a person's own act drops. `own` means the thread
+   * queued every one of them by itself. A person's Mark done still cancels
+   * either.
    */
-  readonly queuedCoordinatorStarts?: (threadId: string) => boolean;
+  readonly queuedCoordinatorStarts?: (threadId: string) => "approved" | "own" | undefined;
   readonly gitHistory?: Pick<GitHistoryPort, "read">;
   /**
    * The history of a thread in a server Project, read by Git on its server,
@@ -4811,6 +4821,9 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.pin:
         return editThread(current, { kind: "pin", pinned: command.pinned }, updatedAt);
       case THREAD_COMMAND.checkout.changeLifecycle:
+        if (command.lifecycle === "archived") {
+          this.#refuseUnaskedDropOfApprovedWork(current, executionContext, "archive");
+        }
         return editThread(
           current,
           { kind: command.lifecycle === "archived" ? "archive" : "restore" },
@@ -4819,18 +4832,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.setAutoSettle:
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
       case THREAD_COMMAND.checkout.complete: {
-        // Settling cancels the thread's queue. Work a person approved and
-        // nobody declined is dropped only by a person's own act, so an
-        // agent's settle is refused while any waits.
-        if (
-          executionContext?.settledBy === "agent" &&
-          this.#queuedCoordinatorStarts?.(String(current.id)) === true
-        ) {
-          throw this.#failure(
-            "invalid",
-            "This thread has approved work waiting to start. Only a person can settle it.",
-          );
-        }
+        this.#refuseUnaskedDropOfApprovedWork(current, executionContext, "settle");
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = boardRuntimeActivityFromWorks(
           this.#persistence.readCheckoutRuntimeWorks(current.id),
@@ -6861,6 +6863,28 @@ export class CheckoutThreadService {
   }
 
   /**
+   * Settling or archiving a thread cancels its queue. Work a person approved
+   * and nobody declined is dropped only by a person's own act, so an agent
+   * that asked nobody is refused while any waits. Starts the thread queued by
+   * itself are its own to drop.
+   */
+  #refuseUnaskedDropOfApprovedWork(
+    thread: ThreadWithCheckout,
+    executionContext: CheckoutThreadServiceExecutionContext | undefined,
+    act: "settle" | "archive",
+  ): void {
+    if (
+      executionContext?.agentUnasked === true &&
+      this.#queuedCoordinatorStarts?.(String(thread.id)) === "approved"
+    ) {
+      throw this.#failure(
+        "invalid",
+        `This thread has approved work waiting to start. Only a person can ${act} it.`,
+      );
+    }
+  }
+
+  /**
    * What keeps the host from settling a thread by itself: whatever would keep
    * it in view for anyone, a worker's unanswered request, a start queued
    * behind unfinished work, or an open follow-up suggestion.
@@ -6873,7 +6897,7 @@ export class CheckoutThreadService {
     // A Project conversation that proposes work is not a marked coordinator,
     // so the inactivity rule reaches it. While approved work waits in its
     // queue it is not idle, and settling it would drop that work unasked.
-    if (this.#queuedCoordinatorStarts?.(String(thread.id)) === true) return "child-work";
+    if (this.#queuedCoordinatorStarts?.(String(thread.id)) !== undefined) return "child-work";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)
