@@ -382,6 +382,31 @@ describe("Code routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
+  it("answers open follow-ups in one batch and rejects non-GET or stray queries", async () => {
+    const view = {
+      threadId,
+      followUpVersion: 2 as never,
+      followUp: {
+        threadId,
+        state: "open" as const,
+        origin: "manual" as const,
+        reason: "Check PR comments",
+        triggerSequence: 4,
+        acknowledgedThroughSequence: 0,
+        createdAt: now,
+      },
+    };
+    const listOpenFollowUps = vi.fn(async () => ({ followUps: [view] }));
+    const route = routeFixture({ listOpenFollowUps });
+
+    const response = await route(request("/api/code/follow-ups"));
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ followUps: [view] });
+    expect(listOpenFollowUps).toHaveBeenCalledWith(windowId);
+    expect((await route(request("/api/code/follow-ups?extra=1")))?.status).toBe(400);
+    expect((await route(request("/api/code/follow-ups", { method: "POST" })))?.status).toBe(400);
+  });
+
   it("pages archived threads through the archive read and refuses a limit above 100 or a stray query", async () => {
     const archivedThreads = vi.fn(async () => ({ threads: [thread], nextCursor: "next" }));
     const route = routeFixture({ archivedThreads });

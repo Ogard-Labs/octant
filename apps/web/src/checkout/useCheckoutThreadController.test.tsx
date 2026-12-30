@@ -5303,6 +5303,84 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.followUp).toBe(true));
   });
 
+  it("loads open follow-ups in one batch on large lists and reconciles completions without clobbering concurrent thread reads", async () => {
+    const base = bootstrap();
+    const extraThreads = Array.from({ length: 80 }, (_, index) => ({
+      ...base.threads[0]!,
+      id: `10000000-0000-4000-8000-${String(index + 200).padStart(12, "0")}` as never,
+      title: `Thread ${index}`,
+    }));
+    const largeBootstrap = { ...base, threads: [...base.threads, ...extraThreads] };
+    const readFollowUp = vi.fn(async () => followUpView(false) as never);
+    let resolveSecondBatch!: (value: { followUps: [] }) => void;
+    const listOpenFollowUps = vi
+      .fn()
+      .mockResolvedValueOnce({ followUps: [followUpView(true) as never] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecondBatch = resolve;
+          }),
+      );
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => largeBootstrap),
+      readFollowUp,
+      listOpenFollowUps,
+    });
+    const { result, rerender } = renderHook(
+      ({ followUpRevision }: { readonly followUpRevision: number }) =>
+        useCheckoutThreadController({ client, followUpRevision }),
+      { initialProps: { followUpRevision: 0 } },
+    );
+
+    await waitFor(() => expect(result.current.navigation[0]?.followUp).toBe(true));
+    expect(listOpenFollowUps).toHaveBeenCalledTimes(1);
+    expect(readFollowUp).not.toHaveBeenCalled();
+
+    // Start a batch refresh that will report the initial thread completed, while
+    // another thread refreshes locally in flight.
+    rerender({ followUpRevision: 1 });
+    await waitFor(() => expect(listOpenFollowUps).toHaveBeenCalledTimes(2));
+    const secondId = extraThreads[0]!.id;
+    readFollowUp.mockResolvedValueOnce({
+      ...(followUpView(true) as object),
+      threadId: secondId,
+    } as never);
+    await act(async () => {
+      await result.current.refreshFollowUp(secondId);
+    });
+    resolveSecondBatch({ followUps: [] });
+
+    await waitFor(() => {
+      expect(result.current.navigation[0]?.followUp).toBe(false);
+      expect(
+        result.current.navigation.find((row) => String(row.threadId) === String(secondId))
+          ?.followUp,
+      ).toBe(true);
+    });
+  });
+
+  it("bounds legacy per-thread follow-up fallback when an older host lacks the batch endpoint", async () => {
+    const base = bootstrap();
+    const extraThreads = Array.from({ length: 80 }, (_, index) => ({
+      ...base.threads[0]!,
+      id: `10000000-0000-4000-8000-${String(index + 400).padStart(12, "0")}` as never,
+      title: `Legacy thread ${index}`,
+    }));
+    const readFollowUp = vi.fn(async () => followUpView(true) as never);
+    const listOpenFollowUps = vi.fn(async () => undefined);
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({ ...base, threads: [...base.threads, ...extraThreads] })),
+      readFollowUp,
+      listOpenFollowUps,
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(listOpenFollowUps).toHaveBeenCalledTimes(1));
+    expect(readFollowUp).not.toHaveBeenCalled();
+  });
+
   it("marks a thread unread when a background turn advances its activity sequence", async () => {
     // A provider turn is journaled on the `code-operation` aggregate, so the
     // thread's own version is identical before and after it runs. Only the

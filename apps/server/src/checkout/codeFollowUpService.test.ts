@@ -308,4 +308,59 @@ describe("CodeFollowUpService", () => {
     expect(view.followUp?.state).toBe("open");
     expect(view.followUp?.triggerSequence).toBe(7);
   });
+
+  it("lists only open follow-ups on visible active threads and survives projection rebuild", async () => {
+    const { service, persistence } = fixture();
+    expect(service.listOpen()).toEqual({ followUps: [] });
+
+    await service.execute({
+      kind: THREAD_COMMAND.checkout.openFollowUp,
+      threadId,
+      expectedVersion: 0 as AggregateVersion,
+      reason: "Check test failure",
+      origin: "manual",
+      triggerSequence: 3,
+    });
+
+    const open = service.listOpen();
+    expect(open.followUps).toHaveLength(1);
+    expect(open.followUps[0]).toMatchObject({
+      threadId,
+      followUpVersion: 1,
+      followUp: { state: "open", reason: "Check test failure", triggerSequence: 3 },
+    });
+    expect(service.listOpen(() => false)).toEqual({ followUps: [] });
+
+    const projection = persistence.projections.get("code");
+    if (projection === undefined) throw new Error("code projection must be registered");
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection,
+      clock: () => now,
+    });
+    expect(service.listOpen().followUps).toHaveLength(1);
+
+    await service.execute({
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
+      threadId,
+      expectedVersion: 1 as AggregateVersion,
+      acknowledgedThroughSequence: 3,
+    });
+    expect(service.listOpen()).toEqual({ followUps: [] });
+
+    await service.execute({
+      kind: THREAD_COMMAND.checkout.openFollowUp,
+      threadId,
+      expectedVersion: 2 as AggregateVersion,
+      reason: "Reopened before archive",
+      origin: "manual",
+      triggerSequence: 4,
+    });
+    expect(service.listOpen().followUps).toHaveLength(1);
+    const activeThread = persistence.readThreadWithCheckout(threadId);
+    if (activeThread === undefined) throw new Error("expected active thread");
+    (activeThread as { lifecycle: ThreadWithCheckout["lifecycle"] }).lifecycle = "archived";
+    expect(service.listOpen()).toEqual({ followUps: [] });
+  });
 });

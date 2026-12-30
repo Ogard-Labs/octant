@@ -160,6 +160,35 @@ describe("createRequestCoordinator", () => {
     ]);
   });
 
+  it("prioritizes navigation refreshes ahead of queued background reads while staying behind foreground reads", async () => {
+    const active = deferred<Response>();
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      return url.endsWith("/first") ? active.promise : Promise.resolve(new Response(url));
+    });
+    const coordinated = createRequestCoordinator({
+      fetch: fetch as typeof globalThis.fetch,
+      maxConcurrent: 1,
+      maxBackground: 1,
+    });
+
+    const first = coordinated("http://127.0.0.1/api/code/first");
+    const followUp = coordinated("http://127.0.0.1/api/code/threads/thread-1/follow-up");
+    const batchFollowUps = coordinated("http://127.0.0.1/api/code/follow-ups");
+    const navigation = coordinated("http://127.0.0.1/api/code/navigation");
+    const foreground = coordinated("http://127.0.0.1/api/code/threads/thread-1/conversation");
+    active.resolve(new Response("first"));
+    await Promise.all([first, followUp, batchFollowUps, navigation, foreground]);
+
+    expect(fetch.mock.calls.map(([input]) => String(input))).toEqual([
+      "http://127.0.0.1/api/code/first",
+      "http://127.0.0.1/api/code/threads/thread-1/conversation",
+      "http://127.0.0.1/api/code/navigation",
+      "http://127.0.0.1/api/code/threads/thread-1/follow-up",
+      "http://127.0.0.1/api/code/follow-ups",
+    ]);
+  });
+
   it("does not start a queued read after its only caller aborts", async () => {
     const active = deferred<Response>();
     const fetch = vi.fn((input: RequestInfo | URL) =>
