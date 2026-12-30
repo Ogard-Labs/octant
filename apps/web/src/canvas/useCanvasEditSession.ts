@@ -36,6 +36,8 @@ export interface CanvasEditSession<T> {
   readonly edit: (next: T | ((previous: T) => T), coalesceKey?: string) => void;
   readonly undo: () => void;
   readonly redo: () => void;
+  /** Pinned base sequence of the current local buffer (never advances while dirty). */
+  readonly getBaseSequence: () => number;
   /** Commit pending changes immediately (e.g. Cmd+S, blur, or before an agent turn). */
   readonly flush: () => Promise<boolean>;
   /**
@@ -198,6 +200,8 @@ export function useCanvasEditSession<T>(
   const takeOwnStep = useCallback((sequence: number) => {
     ownStepSequenceRef.current = sequence;
   }, []);
+
+  const getBaseSequence = useCallback(() => sequenceRef.current, []);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== undefined) {
@@ -499,6 +503,7 @@ export function useCanvasEditSession<T>(
     edit,
     undo,
     redo,
+    getBaseSequence,
     flush,
     takeOwnStep,
     discard,

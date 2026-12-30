@@ -150,6 +150,8 @@ export interface SharedKeptWork {
   readonly draftSequence?: number;
   /** Predecessor book place of a sent version, preserved for post-fork carry-over after delayed readmission. */
   readonly sentPlace?: number;
+  /** Set when later guest edits or sends on the same share supersede automatic carry-over (manual recovery stays available). */
+  readonly superseded?: true;
 }
 
 export interface KeptShare {

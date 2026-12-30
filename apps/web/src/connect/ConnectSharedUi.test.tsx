@@ -1792,4 +1792,90 @@ describe("Connect shared artifacts UI", () => {
     expect(within(dialog).getByRole("button", { name: "Begin anew" })).toBeDisabled();
     expect(commands.some((cmd) => cmd.kind === "begin-anew")).toBe(false);
   });
+
+  it("sends the dirty buffer's pinned base sequence on preserve-work even after a background head refresh advances sequence", async () => {
+    let headSeq = 2;
+    let currentMay: "edit" | "view" = "edit";
+    let changedAt = "2026-12-29T12:00:00.000Z";
+
+    const statusFor = () =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Shared Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: currentMay,
+            changedAt: decodeUtcTimestamp(changedAt),
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    const { edits, hub, setStatus } = makeSharesHub({
+      status: statusFor(),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion(
+            "Shared Plan",
+            headSeq === 2 ? "- [ ] Block 1 item" : "- [ ] Block 1 item\n\nAnna update",
+            {
+              versionId: headSeq === 2 ? VERSION_1 : VERSION_2,
+              sequence: headSeq,
+            },
+          ),
+        },
+        meta: {
+          title: "Shared Plan",
+          share: SHARE_ID,
+          may: currentMay,
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          passedOver: [],
+        },
+      }),
+      onEdit: () => ({
+        kind: "accepted",
+        canvasId: CANVAS_ID,
+        versionId: VERSION_2,
+        sequence: headSeq,
+      }),
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    // Ben edits Block 1 while the buffer's pinned base sequence is 2.
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Background refresh delivers Anna's Block 2 update at sequence 3 while Ben's buffer stays dirty.
+    headSeq = 3;
+    changedAt = "2026-12-29T12:01:00.000Z";
+    setStatus(statusFor());
+    await connectSharesOf(hub).refresh();
+
+    // Owner downgrades Ben to view-only -> preserve-work MUST send pinned sequence 2, NOT head sequence 3!
+    currentMay = "view";
+    changedAt = "2026-12-29T12:02:00.000Z";
+    setStatus(statusFor());
+    await connectSharesOf(hub).refresh();
+
+    await waitFor(() => expect(edits.some((e) => e.edit.kind === "preserve-work")).toBe(true));
+    const preserve = edits.find((e) => e.edit.kind === "preserve-work");
+    expect(preserve).toBeDefined();
+    if (preserve?.edit.kind === "preserve-work") {
+      expect(preserve.edit.command.expectedSequence).toBe(2);
+    }
+  });
 });

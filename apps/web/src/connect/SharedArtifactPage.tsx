@@ -401,7 +401,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                   : { directions: draftToSave.directions }),
                 ...(draftToSave.document === undefined ? {} : { document: draftToSave.document }),
                 actor: SHARED_GUEST_ACTOR,
-                expectedSequence: headSequenceRef.current ?? sequence,
+                expectedSequence: editSession.getBaseSequence(),
                 schemaVersion: CANVAS_SCHEMA_VERSION,
                 issuedAt: decodeUtcTimestamp(new Date().toISOString()),
               },
@@ -437,7 +437,14 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       preserveInFlightRef.current = run;
       return run;
     },
-    [canvasId, editSession.discard, props.target, sequence, setPreservedWork, shares],
+    [
+      canvasId,
+      editSession.discard,
+      editSession.getBaseSequence,
+      props.target,
+      setPreservedWork,
+      shares,
+    ],
   );
 
   // If editing permission is lost (or the share ends/holds) before autosave settles,

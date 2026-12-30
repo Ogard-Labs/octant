@@ -3088,4 +3088,146 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
       b2: finalAnnaBlock2,
     });
   }, 25_000);
+
+  it("never republishes explicitly withdrawn edits on begin-anew while retaining manual recovery in Kept work", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // 1. Ben writes an unsent draft and Anna downgrades him so it retires to Kept work.
+    const got0 = await ben.shares.pageGet({ kind: "share", share });
+    if (got0.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(got0.outcome.version.canvasId);
+    await ben.shares.pageEdit(
+      share,
+      docEdit(cid, got0.outcome.version.sequence, [paragraph("t1", "Withdrawn draft text")]),
+    );
+    const { list } = await anna.does({ kind: "list", share });
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+    const retiredWork = ben.status.work?.find((w) => w.share === share && w.kind === "unsent");
+    expect(retiredWork).toBeDefined();
+
+    // 2. Anna restores edit rights; Ben explicitly sends two newer versions withdrawing the earlier text.
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "edit" });
+    await ben.looks();
+
+    for (const nextText of ["Interim replacement", "Final clean text"]) {
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      const edit = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, got.outcome.version.sequence, [paragraph("t1", nextText)]),
+      );
+      expect(edit.result.kind).toBe("accepted");
+      await ben.passes(70_000);
+      await ben.looks();
+      await anna.looks();
+    }
+    expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Final clean text" });
+
+    // 3. Anna runs `begin-anew`: withdrawn draft MUST NOT resurface, while staying in Kept work for manual recovery!
+    const { list: list2 } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list2?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+    await ben.looks();
+    await ben.passes(70_000);
+    await ben.looks();
+    await anna.looks();
+
+    expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Final clean text" });
+    expect(ben.status.work?.some((w) => w.workId === retiredWork!.workId)).toBe(true);
+  }, 25_000);
+
+  it("prefers newer preserved work over an older active draft during immediate begin-anew carry-over (including manual-only fallback)", async () => {
+    const runHeldCase = async (baseless: boolean) => {
+      const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+      await anna.passes(70_000);
+      await ben.passes(70_000);
+
+      // 1. Ben creates an older active draft on the share.
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      const cid = String(got.outcome.version.canvasId);
+      const savedDraft = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, got.outcome.version.sequence, [paragraph("t1", "Older active draft")]),
+      );
+      if (savedDraft.result.kind !== "accepted" || !("sequence" in savedDraft.result)) {
+        throw new Error("expected accepted");
+      }
+      const draftSeq = savedDraft.result.sequence;
+
+      // 2. Simulate the share becoming held (`held: true`) while Ben's active draft still sits on `oldKept`.
+      ben.instead.state = async () => {
+        const reply = await ben.service.state();
+        if (reply.status !== "ok") return reply;
+        return {
+          status: "ok",
+          value: {
+            ...reply.value,
+            shares: reply.value.shares.map((head) =>
+              head.share === share ? { ...head, held: true as const } : head,
+            ),
+          },
+        };
+      };
+      await ben.looks();
+
+      // 3. Ben preserves a newer unsaved dirty buffer via `preserve-work` while held.
+      const preserved = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(cid, baseless ? 999 : draftSeq, [
+          paragraph("t1", "Newer preserved buffer"),
+        ]).command,
+      });
+      expect(preserved.result.kind).toBe("accepted");
+      delete ben.instead.state;
+
+      // 4. Anna begins anew cleanly so `oldKept` and `nextKept` coexist on Ben (immediate carry-over path).
+      const { list } = await anna.does({ kind: "list", share });
+      const reviewed = [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+      await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+      await ben.looks();
+      await ben.passes(70_000);
+      await ben.looks();
+      await anna.looks();
+
+      if (baseless) {
+        // Manual-only newer preserved work MUST block falling back to the older active draft!
+        expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+        expect(ben.status.work?.some((w) => w.workId === preserved.workId)).toBe(true);
+      } else {
+        // Newer preserved work with trustworthy base wins over the older active draft!
+        expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Newer preserved buffer" });
+      }
+    };
+
+    await runHeldCase(false);
+    await runHeldCase(true);
+  }, 25_000);
 });

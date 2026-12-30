@@ -288,9 +288,11 @@ export class SharedGuest {
     }
 
     // 1a. Immediate carry-over when old and successor books coexist on this computer.
+    //     Compare active guest state on `oldKept` against newer non-superseded preserved work
+    //     (for example, a dirty buffer saved via `preserve-work` while the old share was held).
     for (const oldKept of computer.shares.values()) {
       const nextShare = oldKept.book.closed?.next;
-      if (nextShare === undefined || oldKept.guest === undefined) continue;
+      if (nextShare === undefined) continue;
       const nextKept = computer.share(nextShare);
       const after = nextKept?.book.after;
       if (nextKept === undefined || after?.share !== oldKept.book.share) continue;
@@ -309,7 +311,40 @@ export class SharedGuest {
       ) {
         continue;
       }
-      if (this.#carryOverToNext(oldKept, nextKept, after.place)) carriedAny = true;
+      if (nextKept.guest?.draft !== undefined || nextKept.guest?.lastSent !== undefined) continue;
+
+      const bestWork = this.#bestCarryWork(oldKept.book.share, after.place, at);
+      if (bestWork?.kind === "unsent") {
+        // Any non-superseded `unsent` kept work was saved after any active draft on `oldKept`,
+        // so it takes precedence over `oldKept.guest.draft` (including the manual-only fallback).
+        if (
+          nextKept.book.versions.length > 0 &&
+          computer.standing(nextKept).standing.kind !== "stands"
+        ) {
+          continue;
+        }
+        const outcome = this.#carryWorkToNext(bestWork, nextKept, after.place);
+        if (outcome === "carried") {
+          carriedAny = true;
+        } else if (outcome === "manual-only") {
+          computer.setGuest(nextShare, {
+            ...nextKept.guest,
+            carriedFrom: after.share,
+          });
+        }
+        continue;
+      }
+
+      if (oldKept.guest === undefined) continue;
+      const immediate = this.#carryOverToNext(oldKept, nextKept, after.place);
+      if (immediate === "carried") {
+        carriedAny = true;
+      } else if (immediate === "manual-only") {
+        computer.setGuest(nextShare, {
+          ...nextKept.guest,
+          carriedFrom: after.share,
+        });
+      }
     }
 
     // 1b. Delayed-readmission carry-over when the old share ended and promoted work to 30-day
@@ -342,21 +377,7 @@ export class SharedGuest {
       ) {
         continue;
       }
-      const candidates = [...store.works.values()]
-        .filter(
-          (work) =>
-            work.share === after.share && at - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS,
-        )
-        .reverse()
-        .toSorted((a, b) => {
-          const byWritten = Date.parse(b.writtenAt) - Date.parse(a.writtenAt);
-          if (byWritten !== 0) return byWritten;
-          return Date.parse(b.keptAt) - Date.parse(a.keptAt);
-        });
-      const newestUnsent = candidates.find((each) => each.kind === "unsent");
-      const work =
-        newestUnsent ??
-        candidates.find((each) => each.kind === "sent" && (each.sentPlace ?? 0) > after.place);
+      const work = this.#bestCarryWork(after.share, after.place, at);
       if (work !== undefined) {
         const outcome = this.#carryWorkToNext(work, nextKept, after.place);
         if (outcome === "carried") {
@@ -637,6 +658,7 @@ export class SharedGuest {
             : { both: { versionId: sharedEntryVersionId(currentEntry), ...pendingBoth } }),
         };
         computer.setGuest(share, compactGuestKept(next));
+        this.#supersedeWorks(share);
         this.#problems.delete(share);
         return { state: "sent" };
       }
@@ -695,6 +717,7 @@ export class SharedGuest {
         ...(carriedFrom === undefined ? {} : { carriedFrom }),
       };
       computer.setGuest(share, compactGuestKept(nextGuest));
+      this.#supersedeWorks(share);
       this.#problems.delete(share);
       return { state: "sent" };
     }
@@ -1333,6 +1356,7 @@ export class SharedGuest {
       ...(carriedFrom === undefined ? {} : { carriedFrom }),
       draft,
     });
+    this.#supersedeWorks(share);
     if (this.#problems.get(share) === "artifact-too-large") {
       this.#problems.delete(share);
       this.#rests.delete(share);
@@ -1771,6 +1795,7 @@ export class SharedGuest {
       (entry) =>
         entry.share === share &&
         entry.kind === "unsent" &&
+        entry.superseded !== true &&
         entry.draftSequence !== undefined &&
         entry.draftSequence === expectedSequence,
     );
@@ -2296,10 +2321,52 @@ export class SharedGuest {
     };
   }
 
-  #carryOverToNext(oldKept: KeptShare, nextKept: KeptShare, afterPlace: number): boolean {
+  #supersedeWorks(share: string): void {
+    const { store } = this.#options;
+    for (const work of store.works.values()) {
+      if (
+        work.share === share &&
+        work.superseded !== true &&
+        (work.kind === "unsent" || work.kind === "sent")
+      ) {
+        store.putWork({ ...work, superseded: true });
+      }
+    }
+  }
+
+  #bestCarryWork(
+    predecessorShare: string,
+    afterPlace: number,
+    at: number,
+  ): SharedKeptWork | undefined {
+    const candidates = [...this.#options.store.works.values()]
+      .filter(
+        (work) =>
+          work.share === predecessorShare &&
+          work.superseded !== true &&
+          at - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS,
+      )
+      .reverse()
+      .toSorted((a, b) => {
+        const byWritten = Date.parse(b.writtenAt) - Date.parse(a.writtenAt);
+        if (byWritten !== 0) return byWritten;
+        return Date.parse(b.keptAt) - Date.parse(a.keptAt);
+      });
+    const newestUnsent = candidates.find((each) => each.kind === "unsent");
+    return (
+      newestUnsent ??
+      candidates.find((each) => each.kind === "sent" && (each.sentPlace ?? 0) > afterPlace)
+    );
+  }
+
+  #carryOverToNext(
+    oldKept: KeptShare,
+    nextKept: KeptShare,
+    afterPlace: number,
+  ): "carried" | "waits" | "manual-only" | "none" {
     const { computer, goesAt, now } = this.#options;
     const oldGuest = oldKept.guest;
-    if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return false;
+    if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return "none";
     const nextShare = nextKept.book.share;
     const nowMs = goesAt();
     const wallMs = now();
@@ -2329,7 +2396,7 @@ export class SharedGuest {
       });
       const { draft: _moved, ...rest } = oldGuest;
       computer.setGuest(oldKept.book.share, compactGuestKept(rest));
-      return true;
+      return "carried";
     }
 
     if (oldGuest.lastSent !== undefined && oldGuest.lastSent.place > afterPlace) {
@@ -2339,7 +2406,16 @@ export class SharedGuest {
       );
       const forkRead =
         forkVersion === undefined ? undefined : computer.version(oldKept, forkVersion);
-      if (forkRead?.kind !== "good") return false;
+      if (forkRead?.kind !== "good") {
+        if (
+          oldKept.end === undefined &&
+          forkVersion !== undefined &&
+          !computer.hasText(oldKept.book.share, forkVersion)
+        ) {
+          return "waits";
+        }
+        return "manual-only";
+      }
       const baseArtifact = forkRead.text.artifact;
       const carried = this.#remapCarriedToNext(
         nextKept,
@@ -2367,9 +2443,9 @@ export class SharedGuest {
       });
       const { lastSent: _moved, ...rest } = oldGuest;
       computer.setGuest(oldKept.book.share, compactGuestKept(rest));
-      return true;
+      return "carried";
     }
-    return false;
+    return "none";
   }
 
   #carryWorkToNext(
