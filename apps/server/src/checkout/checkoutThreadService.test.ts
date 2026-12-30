@@ -753,6 +753,53 @@ describe("CheckoutThreadService reads", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["with a thread on it", [thread()]],
+    ["with no thread on it", []],
+  ] as const)(
+    "finds an automation's checkout again after a restart when no window has looked, %s",
+    async (_label, threads) => {
+      const fixture = serviceFixture({
+        threads: [...threads],
+        checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+      });
+
+      await fixture.service.recheckBoundCheckout(ids.window, {
+        projectId: ids.project,
+        checkoutId: checkout.id,
+      });
+
+      expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+      expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          events: [
+            expect.objectContaining({
+              eventName: "checkout.observed@1",
+              payload: expect.objectContaining({
+                checkout: expect.objectContaining({ id: ids.checkout, availability: "available" }),
+              }),
+            }),
+          ],
+        }),
+      );
+    },
+  );
+
+  it("never calls an automation's checkout available when its folder is gone after a restart, and does not look at one it knows", async () => {
+    const gone = serviceFixture({
+      threads: [],
+      checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+    });
+    gone.checkouts.observe.mockRejectedValue(new Error("Project binding is unavailable."));
+    const bound = { projectId: ids.project, checkoutId: checkout.id };
+    await gone.service.recheckBoundCheckout(ids.window, bound);
+    expect(gone.persistence.journal.append).not.toHaveBeenCalled();
+
+    const known = serviceFixture({ threads: [thread()] });
+    await known.service.recheckBoundCheckout(ids.window, bound);
+    expect(known.checkouts.observe).not.toHaveBeenCalled();
+  });
+
   it("does not re-observe an available checkout during bootstrap", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 

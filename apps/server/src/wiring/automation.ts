@@ -245,6 +245,7 @@ import {
 import { serverCodeCheckout, serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkBindingRevisionId } from "../serverProjects/serverFolderThreads";
 import type { AutomationSourceBranch } from "../automation/automationCheckoutDispatchPort";
+import { endsAutomationRunTurn } from "../automation/automationRunTurnEnd";
 import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
 export type AutomationDependencies = {
@@ -1501,6 +1502,21 @@ export function wireAutomation(deps: AutomationDependencies) {
       decodeThreadId(String(threadId)),
     );
   };
+  /**
+   * The checkout a Code automation is bound to. A restart leaves it Waiting
+   * until something looks, and an automation may be the first to need it.
+   */
+  const recheckBoundFolder = async (binding: AutomationDefinition["binding"]) => {
+    if (
+      binding.kind !== THREAD_ROUTE.checkout ||
+      !(checkoutThreadService instanceof CheckoutThreadService)
+    )
+      return;
+    await checkoutThreadService.recheckBoundCheckout(ROUTINE_HOST_SCOPE_ID, binding);
+  };
+  const boundFolderNotLookedAt = (binding: AutomationDefinition["binding"]) =>
+    binding.kind === THREAD_ROUTE.checkout &&
+    persistence.readCodeCheckout(binding.checkoutId)?.availability === "waiting";
 
   const workflowEngine = deps.workflowEngine;
   function workflowRoutineCurrent(
@@ -1676,6 +1692,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         .followUpLatenessLimitHours,
     readFollowUpThread: readRoutineThread,
     recheckThreadFolder,
+    recheckBoundFolder,
     resolveFacts: (input) => resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, input),
     admitCoordinatorWake: (threadId, nowMs) => {
       if (deps.coordinatorService?.isCoordinator(threadId) !== true) {
@@ -1832,6 +1849,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     scheduler: automationScheduler,
     filesystem: liveWorkFilesystem,
     watch: liveWorkFileWatchPort,
+    recheckBoundFolder,
     authority: (definition) =>
       !currentWorkflowGeneration(definition)
         ? undefined
@@ -1878,6 +1896,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     scheduler: automationScheduler,
     sources: integrationEventSources,
     activity: routineEventActivity,
+    recheckBoundFolder,
     current: (definition) =>
       definition.targetPolicy === "workflow-run"
         ? workflowRoutineCurrent(definition)
@@ -1885,16 +1904,23 @@ export function wireAutomation(deps: AutomationDependencies) {
     blocksSharedAcknowledgements: (definition) => {
       if (definition.targetPolicy === "workflow-run") return workflowRoutineCurrent(definition);
       const authority = evaluateEventSourceAuthority(definition);
-      return authority !== undefined && !isPermanentAutomationAuthorityFailure(authority);
+      return (
+        authority !== undefined &&
+        (!isPermanentAutomationAuthorityFailure(authority) ||
+          boundFolderNotLookedAt(definition.binding))
+      );
     },
     now: () => new Date().toISOString() as UtcTimestamp,
     monotonic: () => performance.now(),
     wake: () => automationScheduler.poke(),
   });
   if (automationHistoryAvailable) {
-    unsubscribeThreadFinishWatcher = persistence.journal.subscribeCommitted((append) =>
-      automationThreadFinishWatcher.onCommittedAppend(append),
-    );
+    unsubscribeThreadFinishWatcher = persistence.journal.subscribeCommitted((append) => {
+      automationThreadFinishWatcher.onCommittedAppend(append);
+      // After the commit's own readers, which the scheduler's pass reads from.
+      if (endsAutomationRunTurn(append.events, persistence.automationProjection))
+        setImmediate(() => automationScheduler.poke());
+    });
     unsubscribeRemoteThreadsBound = deps.hostSiblingThreadsSlot?.onRemoteBound(() =>
       automationThreadFinishWatcher.notifyRemoteReady(),
     );

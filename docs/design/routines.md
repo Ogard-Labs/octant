@@ -1090,6 +1090,11 @@ host that could miss the handoff evidence.
   its turn ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
   The contract refuses the name on any other target or mode, and the host
   refuses it unless the thread coordinates and the Project keeps the playbook.
+- **After a restart.** The host forgets where every Code checkout stands when it
+  starts, until something looks at it. Before it judges a run, a file trigger or
+  an event trigger, it looks at the automation's own checkout itself, so an
+  automation whose folder is there runs on time with no window open. A folder
+  that is gone still pauses the automation with its reason.
 - **Follow-up revalidation.** At fire time, after the routine checks above, the
   host checks the thread itself and refuses with a typed reason rather than
   adapting: `thread-unavailable` when the thread is gone, archived, or in

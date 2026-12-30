@@ -698,6 +698,7 @@ describe("durable routine integration polling", () => {
     };
     let wakes = 0;
     const staleProjectRoutineIds = new Set<string>();
+    let folderBack = false;
     const disabledProviderInstanceIds = new Set<string>();
     const evaluateAuthority = (
       definition: (typeof projection)["listDefinitions"] extends () => ReadonlyArray<infer D>
@@ -773,6 +774,9 @@ describe("durable routine integration polling", () => {
       scheduler,
       sources: provider,
       current: (definition) => evaluateAuthority(definition).result.kind === "ok",
+      recheckBoundFolder: async () => {
+        if (folderBack) staleProjectRoutineIds.clear();
+      },
       blocksSharedAcknowledgements: (definition) =>
         !isPermanentAutomationAuthorityFailure(evaluateAuthority(definition)),
       now,
@@ -867,6 +871,10 @@ describe("durable routine integration polling", () => {
       invalidateAuthority: (automationId: AutomationId) => {
         staleProjectRoutineIds.add(String(automationId));
       },
+      /** The folder is there; the host has only not looked since it started. */
+      findFolderOnNextLook: () => {
+        folderBack = true;
+      },
       setProviderDisabled: (providerInstanceId: string, disabled: boolean) => {
         if (disabled) disabledProviderInstanceIds.add(providerInstanceId);
         else disabledProviderInstanceIds.delete(providerInstanceId);
@@ -921,6 +929,18 @@ describe("durable routine integration polling", () => {
     expect(checkpoint?.phase).toBe("held");
     expect(checkpoint?.reason).toBe("busy-input");
     expect(checkpoint?.pending).toHaveLength(20);
+    f.sources.stop();
+  });
+
+  it("starts a run after a restart when the host has not looked at the folder yet", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine();
+    await f.poll(routine.id);
+    f.invalidateAuthority(routine.id);
+    f.findFolderOnNextLook();
+    expect(f.deliver(0)).toEqual({ status: "accepted" });
+    await f.poll(routine.id);
+    expect(f.offers).toHaveBeenCalledOnce();
     f.sources.stop();
   });
 

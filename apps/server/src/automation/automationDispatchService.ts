@@ -98,6 +98,10 @@ export interface AutomationDispatchServiceOptions {
   readonly recheckThreadFolder?: (
     input: Parameters<NonNullable<AutomationDispatchServiceOptions["readFollowUpThread"]>>[0],
   ) => Promise<void>;
+  /** Looks now at the checkout a Code run is bound to when it is not known to be there. */
+  readonly recheckBoundFolder?: (
+    binding: AutomationThreadRun["definitionSnapshot"]["binding"],
+  ) => Promise<void>;
   /** Settings' `followUpLatenessLimitHours`, read at each offer; absent is one day. */
   readonly followUpLatenessLimitHours?: () => number;
   readonly now: () => UtcTimestamp;
@@ -174,6 +178,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
   readonly #readFollowUpThread: AutomationDispatchServiceOptions["readFollowUpThread"];
   readonly #recheckThreadFolder: AutomationDispatchServiceOptions["recheckThreadFolder"];
+  readonly #recheckBoundFolder: AutomationDispatchServiceOptions["recheckBoundFolder"];
   readonly #followUpLatenessLimitHours: AutomationDispatchServiceOptions["followUpLatenessLimitHours"];
   readonly #now: () => UtcTimestamp;
   readonly #launchClaimLeaseMs: number;
@@ -213,6 +218,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#resolveFacts = options.resolveFacts;
     this.#readFollowUpThread = options.readFollowUpThread;
     this.#recheckThreadFolder = options.recheckThreadFolder;
+    this.#recheckBoundFolder = options.recheckBoundFolder;
     this.#followUpLatenessLimitHours = options.followUpLatenessLimitHours;
     this.#now = options.now;
     this.#launchClaimLeaseMs = options.launchClaimLeaseMs ?? DEFAULT_LAUNCH_CLAIM_LEASE_MS;
@@ -309,6 +315,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       this.#confirmedScopes.delete(runKey);
       return;
     }
+    // A run can be offered twice at once: by the person's Run now and by the
+    // scheduler's next pass. The offer that went on with it while this one
+    // looked at the folder has it, with the person's confirmation if any.
+    if (run.version !== currentRun?.version) return;
     if (run.cancellationTombstone !== undefined || run.firstTurnAcceptance !== undefined) {
       this.#confirmedScopes.delete(runKey);
       return;
@@ -641,10 +651,17 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     };
   }
 
-  /** Looks once more at an unreachable folder before a run in a thread reads the thread. */
+  /**
+   * Looks once more at a folder the host is not sure of before the run is
+   * judged: the one the automation is bound to, and the thread's own for a run
+   * in a thread.
+   */
   async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationThreadRun["id"]) {
     const run = this.#projection.getThreadRun(runId);
-    if (run?.definitionSnapshot.targetPolicy !== "same-thread" || run.runtimeLaunchClaim) return;
+    if (run === undefined || run.runtimeLaunchClaim) return;
+    if (this.#recheckBoundFolder !== undefined && run.dispatchIntent === undefined)
+      await this.#recheckBoundFolder(run.definitionSnapshot.binding).catch(() => undefined);
+    if (run.definitionSnapshot.targetPolicy !== "same-thread") return;
     const threadId =
       run.dispatchIntent?.threadId ??
       this.#projection.getThreadDefinition(definitionId)?.originThreadId;

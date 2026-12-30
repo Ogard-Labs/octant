@@ -2221,7 +2221,7 @@ export class CheckoutThreadService {
    */
   async #observeOwnCheckout(
     scopeId: WindowId,
-    thread: ThreadWithCheckout,
+    thread: Pick<ThreadWithCheckout, "projectId" | "checkoutId">,
   ): Promise<Awaited<ReturnType<CodeCheckoutObservationPort["observe"]>> | undefined> {
     let prepared;
     try {
@@ -2308,6 +2308,36 @@ export class CheckoutThreadService {
       return;
     }
     await this.#observeOwnCheckout(scopeId, thread);
+  }
+
+  /**
+   * Looks now at the one checkout an automation is bound to, before the host
+   * judges whether it still matches: a restart leaves every checkout Waiting
+   * until something looks at it, and an automation runs with no window open.
+   */
+  async recheckBoundCheckout(
+    scopeId: WindowId,
+    bound: Pick<ThreadWithCheckout, "projectId" | "checkoutId">,
+  ): Promise<void> {
+    const persisted = this.#persistence.readCodeCheckout(bound.checkoutId);
+    if (persisted === undefined || persisted.availability === "available") return;
+    const thread = this.#persistence
+      .readThreadsWithCheckout()
+      .find(
+        (candidate) =>
+          String(candidate.checkoutId) === String(bound.checkoutId) &&
+          String(candidate.projectId) === String(bound.projectId),
+      );
+    if (thread !== undefined) {
+      if (persisted.availability === "waiting")
+        await this.checkoutsForListedThreads(scopeId, [thread]);
+      else await this.recheckUnavailableCheckout(scopeId, thread.id);
+      return;
+    }
+    // A Project whose checkout no thread is on yet.
+    if (persisted.kind !== "existing-worktree") return;
+    if (!(await this.#access.canAccessProject(scopeId, bound.projectId))) return;
+    await this.#observeOwnCheckout(scopeId, bound);
   }
 
   /** Code settings alone, for a reader that needs no thread list. */

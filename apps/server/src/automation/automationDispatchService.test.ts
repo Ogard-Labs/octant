@@ -4,6 +4,7 @@ import { join, dirname } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  decodeWindowId,
   deriveAutomationOccurrenceKey,
   decodeAutomationThreadDefinition,
   decodeAutomationId,
@@ -3828,6 +3829,75 @@ describe("routines on a Project on a server", () => {
     const after = session.projection.getRun(run.id);
     expect(after?.failure?.reason).toBe("binding-mismatch");
     expect(after?.failure?.message).toMatch(/server is no longer registered/);
+    session.connection.close();
+  });
+
+  it.each([
+    ["starts the run and stays on when the folder is there", true],
+    ["pauses with the reason when the folder is gone", false],
+  ] as const)(
+    "looks at a Code automation's folder before it judges the first run after a restart, and %s",
+    async (_label, folderThere) => {
+      const session = openSession();
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      // A restart leaves the checkout unknown until something looks at it.
+      let known = false;
+      const recheckBoundFolder = vi.fn(async () => {
+        known = folderThere;
+      });
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationFolderDispatchPort(),
+        capacity: alwaysAdmit(),
+        resolveFacts: () => ({ ...matchingFacts(definition), codeBindingMatches: known }),
+        recheckBoundFolder,
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await dispatcher.dispatchNow(definition.id, run.id);
+
+      expect(recheckBoundFolder).toHaveBeenCalledWith(definition.binding);
+      expect(code.launch).toHaveBeenCalledTimes(folderThere ? 1 : 0);
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe(folderThere ? "running" : "failed");
+      expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe(
+        folderThere ? "enabled" : "paused",
+      );
+      session.connection.close();
+    },
+  );
+
+  it("starts one thread when Run now and the scheduler offer the same run while the folder is looked at", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const code = createCodePort();
+    const looks: Array<() => void> = [];
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationFolderDispatchPort(),
+      capacity: alwaysAdmit(),
+      resolveFacts: () => matchingFacts(definition),
+      recheckBoundFolder: () => new Promise((resolve) => looks.push(resolve)),
+      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+    });
+
+    const both = [
+      dispatcher.dispatchNow(definition.id, run.id, decodeWindowId(nextUuid())),
+      dispatcher.dispatchNow(definition.id, run.id),
+    ];
+    await vi.waitFor(() => expect(looks).toHaveLength(2));
+    for (const seen of looks) seen();
+    await Promise.all(both);
+
+    expect(code.create).toHaveBeenCalledTimes(1);
+    expect(code.launch).toHaveBeenCalledTimes(1);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
 
