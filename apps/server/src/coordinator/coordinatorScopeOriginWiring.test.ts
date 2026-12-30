@@ -332,6 +332,73 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
     ]);
   });
 
+  // The scan above lets a file through by name. This one says what each file may
+  // read the field off, so a file on that list cannot start to read a start.
+  it("reads the field itself only off what each file was given, and off a start in two", () => {
+    const source = join(import.meta.dirname, "..");
+    const readsOf = (text: string): ReadonlyArray<string> => {
+      const code = text.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, "");
+      const found = [
+        ...code.matchAll(
+          /(?<![\w$])([a-z_$][\w$]*)\)?\s*(?:!?\.|\?\.)\s*coordinatorScopeOrigin\b/g,
+        ),
+        ...code.matchAll(
+          /(?<![\w$])([a-z_$][\w$]*)!?(?:\?\.)?\[\s*["'`]coordinatorScopeOrigin["'`]\s*\]/g,
+        ),
+        // Taken apart: from a value, or as what a function was called with.
+        ...code.matchAll(
+          /(?:\{|\{[^{}]*,)\s*coordinatorScopeOrigin\b[^{}]*\}\s*=(?![=>])\s*([\w$.]+)/g,
+        ),
+        ...code.matchAll(
+          /(?:\{|\{[^{}]*,)\s*coordinatorScopeOrigin\b[^{}]*\}(?=\s*(?::[^=;{}]*)?\)\s*=>)()/g,
+        ),
+      ];
+      return [...new Set(found.map(([, from]) => from || "its argument"))].toSorted();
+    };
+    // Every way to read it is seen, or the list below would prove nothing.
+    for (const read of [
+      "started.coordinatorScopeOrigin",
+      "started?.coordinatorScopeOrigin",
+      "started!.coordinatorScopeOrigin",
+      'started["coordinatorScopeOrigin"]',
+      "const { kind, coordinatorScopeOrigin: origin } = started;",
+      "const { coordinatorScopeOrigin } = started;",
+    ])
+      expect(readsOf(read), read).toEqual(["started"]);
+    expect(readsOf("starts.map(({ coordinatorScopeOrigin }) => 1)")).toEqual(["its argument"]);
+    expect(readsOf("return { coordinatorScopeOrigin };")).toEqual([]);
+
+    const reads = readdirSync(source, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !/\.test(-support)?\.ts$/.test(file))
+      .flatMap((file) => {
+        const from = readsOf(readFileSync(join(source, file), "utf8"));
+        return from.length === 0 ? [] : [`${file}: ${from.join(", ")}`];
+      });
+    expect(reads.toSorted()).toEqual([
+      "agentMessage/agentMessageProjection.ts: sent",
+      "agentMessage/agentMessageService.ts: record, request",
+      "agentMessage/agentMessageTools.ts: input",
+      "agentRun/agentRunControlAdmission.ts: input",
+      "agentRun/agentRunDelegation.ts: options",
+      "agentRun/agentRunEventStore.ts: payload",
+      "agentRun/agentRunOrchestrationService.ts: input",
+      "agentRun/agentRunPersistenceService.ts: input",
+      "checkout/checkoutThreadService.ts: executionContext",
+      "checkout/codeOperationRuntime.ts: active, input",
+      "checkout/codeOperationService.ts: options",
+      // The reader. The one read of a start that anything acts on.
+      "checkout/codeProviderTurnRecordedState.ts: event",
+      "coordinator/coordinatorService.ts: sent, wake",
+      "messageQueue/threadMessageQueuePersistence.ts: item",
+      "messageQueue/threadMessageQueuePorts.ts: input, its argument",
+      "messageQueue/threadMessageQueueService.ts: head, item, its argument, value",
+      // Takes it off a start before a client sees it.
+      "messageSender/streamFrameRecords.ts: event",
+      "siblingThreads/siblingThreadTools.ts: input",
+      "wiring/checkoutRuntime.ts: input, its argument",
+    ]);
+  });
+
   it("names a Project in a model refusal only for a window that shows it", () => {
     const { modelRule } = wired.inputs.get("createCodeOperationRuntime");
     const service = wired.results.get("CoordinatorService");
