@@ -1,4 +1,4 @@
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { nodeServe } from "../nodeServe";
 
 interface RendererTrace {
@@ -47,6 +47,15 @@ async function measureClockOffsetMs(page: Page): Promise<number> {
   return bestOffset;
 }
 
+async function countCodeNavigationRefreshes(page: Page): Promise<number> {
+  return await page.evaluate(
+    () =>
+      (globalThis as RendererTrace).__OCTANT_PERF_MARKS?.filter(
+        (mark) => mark.layer === "renderer" && mark.name === "code-navigation-refresh",
+      ).length ?? 0,
+  );
+}
+
 async function waitWithTimeout(promise: Promise<void>, timeoutMs: number, message: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -86,13 +95,6 @@ export async function measureRenderedSwitches(input: {
     port: 0,
     fetch: async (request) => {
       const pathname = new URL(request.url).pathname;
-      if (
-        streamingPhase &&
-        request.method === "GET" &&
-        (pathname === "/api/code/navigation" || pathname === "/api/work/navigation")
-      ) {
-        streamingNavigationRefreshes++;
-      }
       const response = await input.fetch(request);
       if (pathname !== "/api/machine/changes" || !response.ok || response.body === null) {
         return response;
@@ -120,11 +122,10 @@ export async function measureRenderedSwitches(input: {
                   readonly topics?: readonly string[];
                 };
                 if (
-                  parsed.kind === "snapshot-required" ||
-                  (parsed.kind === "changed" &&
-                    Array.isArray(parsed.topics) &&
-                    (parsed.topics.includes("code-navigation") ||
-                      parsed.topics.includes("work-navigation")))
+                  parsed.kind === "changed" &&
+                  Array.isArray(parsed.topics) &&
+                  (parsed.topics.includes("code-navigation") ||
+                    parsed.topics.includes("work-navigation"))
                 ) {
                   streamingNotices++;
                 }
@@ -145,12 +146,13 @@ export async function measureRenderedSwitches(input: {
 
   const serverOrigin = server.url.origin;
   const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
-  const browser = await chromium.launch({
-    headless: true,
-    ...(executablePath === undefined ? {} : { executablePath }),
-  });
+  let browser: Browser | undefined;
   const attempts: RenderedSwitch[] = [];
   try {
+    browser = await chromium.launch({
+      headless: true,
+      ...(executablePath === undefined ? {} : { executablePath }),
+    });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       serviceWorkers: "block",
@@ -209,6 +211,8 @@ export async function measureRenderedSwitches(input: {
     );
     for (const phase of ["idle", "streaming"] as const) {
       streamingPhase = phase === "streaming";
+      const refreshMarksBefore =
+        phase === "streaming" ? await countCodeNavigationRefreshes(page) : 0;
       // Re-sync Node and Chromium monotonic clocks before each phase so drift
       // across long setup or earlier rounds cannot skew burst timestamps.
       const clockOffsetMs = await measureClockOffsetMs(page);
@@ -264,6 +268,10 @@ export async function measureRenderedSwitches(input: {
           }
         }
       }
+      if (phase === "streaming") {
+        streamingNavigationRefreshes =
+          (await countCodeNavigationRefreshes(page)) - refreshMarksBefore;
+      }
       streamingPhase = false;
       console.log(
         `Captured ${input.measuredRuns * input.targets.length} ${phase} renderer switches.`,
@@ -289,7 +297,10 @@ export async function measureRenderedSwitches(input: {
       },
     };
   } finally {
-    await browser.close();
-    await server.stop(true);
+    try {
+      await browser?.close();
+    } finally {
+      await server.stop(true);
+    }
   }
 }

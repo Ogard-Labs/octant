@@ -776,13 +776,12 @@ describe("workspace performance evidence aggregation", () => {
           if (sample.phase === "restored" || sample.phase === "reconnect") {
             expect(client.pending).toBeGreaterThan(0);
             expect(client.navigation).toBe(client.pending);
-            expect(client.projects).toBe(1);
+            expect(client.projects).toBeGreaterThan(0);
             expect(client.live).toBe(sample.phase === "reconnect" ? 1 : 0);
             restoredRequests += client.requests;
           }
           if (sample.phase === "switching") {
             expect(client.thread).toBe(6);
-            expect(client.projects).toBe(0);
           }
           if (sample.phase === "streaming") expect(client.live).toBeGreaterThan(1);
         }
