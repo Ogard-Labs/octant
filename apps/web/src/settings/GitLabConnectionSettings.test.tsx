@@ -85,8 +85,8 @@ describe("GitLabConnectionSettings", () => {
     expect(screen.getByText("Connected")).toBeVisible();
     expect(screen.getByText("Not encrypted")).toBeVisible();
     expect(screen.getByText("GitLab 19.6 · OAuth login")).toBeVisible();
-    expect(screen.getByText("glab 1.140.0")).toBeVisible();
-    expect(screen.getByText("19.4")).toBeVisible();
+    expect(screen.getByText("1.140.0")).toBeVisible();
+    expect(screen.getByText("GitLab 19.4 or later")).toBeVisible();
     expect(screen.getByText("Not connected")).toBeVisible();
     expect(screen.getByText("Server 2")).toBeVisible();
     expect(screen.getAllByRole("code").map((code) => code.textContent)).toEqual(["••••", "••••"]);
@@ -142,7 +142,7 @@ describe("GitLabConnectionSettings", () => {
   it("shows a connected host with its login, GitLab version and token kind", async () => {
     render(<GitLabConnectionSettings client={makeClient(snapshot([CONNECTED]))} />);
     expect(await screen.findByText("Signed in to gitlab.com as @ada")).toBeInTheDocument();
-    expect(screen.getByText("glab 1.140.0")).toBeInTheDocument();
+    expect(screen.getByText("1.140.0")).toBeInTheDocument();
     expect(screen.getByText(/GitLab 19\.6 · OAuth login/)).toBeInTheDocument();
     expect(screen.queryByText("Not encrypted")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /sign in|log out/i })).not.toBeInTheDocument();
@@ -251,19 +251,15 @@ describe("GitLabConnectionSettings", () => {
       />,
     );
     expect(await screen.findByText(missingLine)).toBeInTheDocument();
-    expect(
-      screen.getByText("glab is not installed. Install glab 1.130 or later."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Not installed")).toBeInTheDocument();
     unmount();
     render(
       <GitLabConnectionSettings
         client={makeClient(snapshot([], { status: "too-old", version: "1.120.0" }))}
       />,
     );
-    expect(
-      await screen.findByText("glab 1.120.0 is too old. Install glab 1.130 or later."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("No Project's remote names a GitLab address.")).toBeInTheDocument();
+    expect(await screen.findByText("1.120.0, too old")).toBeInTheDocument();
+    expect(screen.getByText("None of your Projects uses GitLab yet.")).toBeInTheDocument();
   });
 
   it("reads again from the host when Check again is pressed", async () => {
@@ -297,12 +293,17 @@ describe("GitLabConnectionSettings", () => {
 
 describe("GitLabSettingsSectionModule", () => {
   it.each([
-    ["glab missing", snapshot([], { status: "missing" }), "Not connected", /glab is not installed/],
+    [
+      "glab missing",
+      snapshot([], { status: "missing" }),
+      "Not connected",
+      /Install glab, GitLab's own command line tool, version 1\.130 or later/,
+    ],
     [
       "glab too old",
       snapshot([], { status: "too-old", version: "1.100.0" }),
       "Not connected",
-      /glab 1\.100\.0 is too old/,
+      /Update glab, .+, from 1\.100\.0 to 1\.130 or later/,
     ],
     [
       "a signed-out address",
@@ -316,7 +317,7 @@ describe("GitLabSettingsSectionModule", () => {
     const head = card.querySelector(".integration-card__head") as HTMLElement;
     expect(await within(head).findByText(state)).toBeVisible();
     expect(within(head).getByText(detail)).toBeVisible();
-    expect(within(head).queryByText("Uses glab on this computer") === null).toBe(
+    expect(within(head).queryByText(/^Uses the login in glab/) === null).toBe(
       answer.glab.status !== "installed",
     );
   });

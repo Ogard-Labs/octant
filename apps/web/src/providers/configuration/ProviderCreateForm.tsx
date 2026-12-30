@@ -219,8 +219,9 @@ export function ProviderCreateForm(
           variant="secondary"
         >
           {/* Words alone, as every Settings button that adds a thing: it opens
-              the form below it, not a menu, so it carries no chevron. */}
-          {props.triggerLabel ?? "Add provider manually"}
+              the form below it, not a menu, so it carries no chevron. It is
+              also the form's way out, and says so while the form is open. */}
+          {manualOpen ? "Cancel" : (props.triggerLabel ?? "Add provider manually")}
         </OctantButton>
       )}
       {manualOpen ? (

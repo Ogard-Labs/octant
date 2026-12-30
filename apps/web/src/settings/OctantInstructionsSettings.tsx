@@ -13,6 +13,7 @@ import { looksLikeSecret } from "@octant/domain/secret-shaped-text-policy";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 import "./octant-instructions.css";
@@ -83,6 +84,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
   const secretId = useId();
   const problemId = useId();
   const noteId = useId();
+  const tooLongId = useId();
   // A new text from the host replaces the field only when the person has not
   // typed over the last one. A stale refusal rereads the host's text, and the
   // person's unsaved draft must survive it so Save can retry on the new version.
@@ -93,12 +95,14 @@ export function InstructionsField(props: InstructionsFieldProps) {
   }, [props.value]);
   const limit = OCTANT_INSTRUCTIONS_LIMITS[props.text];
   const fits = octantInstructionsWithinLimit(props.text, draft);
+  const over = draft.length - limit;
   const changed = draft !== props.value;
   const warnsOfSecret = props.canChange && looksLikeSecret(draft);
   const describedBy = [
     `${props.settingId}-description`,
     warnsOfSecret ? secretId : undefined,
     props.problem === undefined ? undefined : problemId,
+    fits ? undefined : tooLongId,
     countId,
     props.canChange ? undefined : noteId,
   ]
@@ -137,6 +141,13 @@ export function InstructionsField(props: InstructionsFieldProps) {
             <OctantAlert id={problemId} tone="danger">
               {props.problem}
             </OctantAlert>
+          )}
+          {fits ? null : (
+            <OctantFieldError id={tooLongId}>
+              {over === 1
+                ? "Too long to save. Take out 1 character."
+                : `Too long to save. Take out ${numberFormat.format(over)} characters.`}
+            </OctantFieldError>
           )}
           <div className="octant-instructions-field__foot">
             <span

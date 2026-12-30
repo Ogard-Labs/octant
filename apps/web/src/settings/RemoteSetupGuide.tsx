@@ -114,52 +114,55 @@ export function RemoteSetupGuide(props: {
                   <li>Open a thread and read its latest message before sending a first message.</li>
                 </ol>
                 <p>
-                  An unavailable computer cannot take work. Check its network and that it is awake;
-                  reconnecting never repeats an uncertain turn. Scheduled work needs its executing
-                  computer awake, or separately configured wake support.
+                  A computer that is asleep or offline takes no work. Check that it is awake and on
+                  the network. Connecting again never repeats work whose result is unknown.
+                  Scheduled work runs only while its computer is awake, or is set up to wake for it.
                 </p>
               </div>
             ) : (
               <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
-                    Register the server's SSH alias and login user under Your servers. Registration
-                    does not test a connection.
+                    Add the server under Your servers, with the short name your SSH setup gives it
+                    and the user you log in as. Adding it does not test the connection.
                   </li>
                   <li>
-                    Verify its identity with your own first SSH connection. Octant refuses unknown
-                    or changed host keys; it cannot accept them for you. Resolve a changed identity
-                    with the server administrator before reconnecting.
+                    Connect to it once yourself in a terminal, and check that it is the right
+                    server. Octant refuses a server it does not know, or whose identity (its host
+                    key) has changed, and cannot accept it for you. If it has changed, ask whoever
+                    runs the server before you connect again.
                   </li>
                   <li>
-                    Have your SSH agent available on this computer. A missing agent or an
-                    unavailable key needs fixing there; never paste a private key into a thread.
+                    Have your SSH key loaded on this computer (in ssh-agent, the program that holds
+                    keys). If it is missing, fix it there. Never paste a private key into a thread.
                   </li>
                   {intent === "server-command" ? (
                     <li>
                       Ask a thread with command access to run a read-only check such as{" "}
-                      <code>pwd</code> on the registered server, then inspect the server and result.
+                      <code>pwd</code> on the server, then check which server answered and what it
+                      said.
                     </li>
                   ) : (
                     <li>
-                      Bind an absolute server folder below the registry. This computer checks that
-                      folder over SSH; a missing folder must be corrected there. Open the Project
-                      and use Octant Harness for a first read-only thread that lists its files.
+                      Under Server Projects, enter the full path of a folder on the server. This
+                      computer checks over SSH that the folder is there. Then open the Project and
+                      start a thread with Octant Harness, Octant's own agent, that only lists the
+                      files.
                     </li>
                   )}
                 </ol>
                 {intent !== "server-folder" ? null : (
                   <p>
-                    Saved actions, extra folders, Project-level guardrail/reviewer settings and some
-                    panes for folder threads are unavailable for server Projects. Thread and account
-                    levels still apply. Other provider runtimes act on this computer and cannot run
-                    a server Project's thread.
+                    Saved actions, extra folders, some panes and the Project's own protection
+                    settings are not available for a server Project. What you set for a thread or an
+                    account still applies. Other agents work on this computer and cannot run a
+                    server Project's thread.
                   </p>
                 )}
                 <p>
-                  After a dropped connection, inspect the last run's status and reconnect
-                  explicitly. Never repeat a command whose result is uncertain. This computer and
-                  the server must both be awake for scheduled server work.
+                  If the connection drops, look at how the last run ended before you connect again.
+                  Never repeat a command whose result is uncertain. Scheduled work on a server needs
+                  both this computer and the server awake.
                 </p>
               </div>
             )}
@@ -219,15 +222,16 @@ export function RemoteSetupGuide(props: {
           )}
           <SettingsFold
             title="Connect with Tailscale"
-            state="Over your own Tailscale network"
+            state="A private network between your own computers"
             settingId="tailscale-setup"
             focused={props.focusedSetting === "tailscale-setup"}
           >
             <ol className="remote-setup__steps">
               <li>
-                Install Tailscale on both computers or devices. Sign in from each Tailscale app to
-                join the same Tailscale network, or tailnet. On a headless devbox, run{" "}
-                <code>tailscale up</code> and open the sign-in URL it prints.
+                Install Tailscale on both computers and sign in to the same account on each. That
+                puts them on one private network, which Tailscale calls a tailnet. On a server
+                without a screen, run <code>tailscale up</code> and open the sign-in address it
+                prints.
                 <SettingsSetupAction
                   host={props.externalUrlHost}
                   href="https://tailscale.com/download"
@@ -236,15 +240,16 @@ export function RemoteSetupGuide(props: {
                 </SettingsSetupAction>
               </li>
               <li>
-                Find the destination’s Tailscale IP or full MagicDNS name in the Tailscale app. From
-                the connecting computer, run <code>tailscale ping</code> followed by that name.
-                Allow the SSH port, or the port of remote access, in your tailnet access rules.
+                In the Tailscale app, find the name of the computer you want to reach. It ends in{" "}
+                <code>.ts.net</code>. On the other computer, run <code>tailscale ping</code>{" "}
+                followed by that name to see that it answers. If you have set access rules in
+                Tailscale, allow the port Octant’s remote access uses, or the SSH port for a server.
               </li>
               <li>
-                For a devbox, use its tailnet address in your SSH alias and choose a server
-                workflow. For an Octant computer, choose Control an Octant computer. For browser
-                access, enable HTTPS certificates in the tailnet and run <code>tailscale cert</code>{" "}
-                with that computer’s full MagicDNS name on that computer.{" "}
+                For a server, use that name in your SSH setup and choose one of the two server ways
+                above. For a computer that runs Octant, choose Control an Octant computer. To reach
+                it from a browser, turn on HTTPS certificates in Tailscale, and run{" "}
+                <code>tailscale cert</code> followed by its name on that computer.{" "}
                 {props.canConfigureHost
                   ? "In Remote access, enter that name, choose My own certificate, and enter the certificate and key."
                   : "In Remote access in Settings on that computer, enter that name, choose My own certificate, and enter the certificate and key."}{" "}
@@ -256,15 +261,15 @@ export function RemoteSetupGuide(props: {
           </SettingsFold>
           <SettingsFold
             title="Set up Cloudflare private routing"
-            state="Through your Cloudflare account"
+            state="For a private network you reach through your Cloudflare account"
             settingId="cloudflare-setup"
             focused={props.focusedSetting === "cloudflare-setup"}
           >
             <ol className="remote-setup__steps">
               <li>
-                In Cloudflare Zero Trust, create a Cloudflare Tunnel. Follow its connector install
-                instructions on a computer that can reach the destination’s private LAN address.
-                Wait for the tunnel to show Healthy.
+                Open Zero Trust, the part of Cloudflare that guards private networks, and create a
+                Cloudflare Tunnel. Install what it asks for on a computer in the same network as the
+                one you want to reach. Wait until the tunnel shows Healthy.
                 <SettingsSetupAction
                   host={props.externalUrlHost}
                   href="https://one.dash.cloudflare.com/"
@@ -273,20 +278,21 @@ export function RemoteSetupGuide(props: {
                 </SettingsSetupAction>
               </li>
               <li>
-                Add a private CIDR route to the tunnel. For one devbox at 192.168.1.20, use{" "}
-                <code>192.168.1.20/32</code>. Configure your device profile’s split tunnels to send
-                that address through WARP and restrict access to the intended users and port with
-                Gateway network policies.
+                Add a private route to the tunnel for that computer’s address. For one computer at
+                192.168.1.20, write <code>192.168.1.20/32</code>: the ending means this address
+                alone. Under Split Tunnels, the list of what goes through Cloudflare, include the
+                address. Then add a network policy that lets in only the people and the port you
+                mean.
               </li>
               <li>
-                Enroll the connecting device in your Zero Trust organization using Cloudflare One
-                Client (WARP) and enable traffic routing. For a devbox, verify SSH to its private
-                address from that device, then continue to server registration. For an Octant
+                On the device you connect from, install the Cloudflare One Client (WARP), sign in to
+                the same Zero Trust organization and turn it on. For a server, connect with SSH to
+                its private address from that device, then add it under Your servers. For an Octant
                 computer,
                 {props.canConfigureHost
-                  ? " turn on its remote access at the routed private address and pair under Pair a device."
-                  : " turn on its remote access at the routed private address in Settings on that computer, then pair this device."}{" "}
-                Browser pairing needs a certificate trusted for that address.
+                  ? " turn on its remote access at that private address and pair under Pair a device."
+                  : " turn on its remote access at that private address in Settings on that computer, then pair this device."}{" "}
+                A browser also needs a certificate it trusts for that address.
               </li>
             </ol>
           </SettingsFold>

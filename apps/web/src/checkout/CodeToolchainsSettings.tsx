@@ -519,7 +519,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   return (
     <>
       <SettingsSection
-        description="Octant uses the language servers already on this computer and installs none."
+        description="More languages for the editor, from the programs already on this computer. Octant installs none, and Language services above covers TypeScript and JavaScript."
         title="Language servers"
       >
         <div className="setgroup" id="code-toolchains-language-servers">

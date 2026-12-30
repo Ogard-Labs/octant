@@ -495,14 +495,14 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
           )}
           <SettingsFold
             className="server-projects__bind"
-            state={chosenServer === undefined ? "Register a server first" : undefined}
+            state={chosenServer === undefined ? "Add a server first" : undefined}
             title="Use a folder on a server as a Project"
           >
             <p className="shield-servers__note">
-              Octant checks the folder on the server before it binds it.
+              Octant checks that the folder is there before the Project uses it.
             </p>
             {chosenServer === undefined ? (
-              <SettingsEmptyRow>Register a server above first.</SettingsEmptyRow>
+              <SettingsEmptyRow>Add a server under Your servers first.</SettingsEmptyRow>
             ) : (
               <form
                 aria-label="Use a folder on a server as a Project"

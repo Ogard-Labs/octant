@@ -91,6 +91,8 @@ export type SettingsSearchResult =
       readonly label: string;
       readonly scope: SettingsScope;
       readonly needs?: SettingsRowNeed;
+      /** Why it was found, where neither its name nor its page's holds what was typed. */
+      readonly through?: string;
     };
 
 /**
@@ -316,6 +318,29 @@ function matchesTerms(text: string, terms: ReadonlyArray<ReadonlyArray<string>>)
 }
 
 /**
+ * Why a row came up when what a person reads of it does not say: "dark" finds
+ * Contrast, whose name has nothing to do with the word.
+ */
+function foundThrough(
+  read: string,
+  keywords: string,
+  terms: ReadonlyArray<ReadonlyArray<string>>,
+): string | undefined {
+  const shown = normalizeSettingsQuery(read);
+  const words = normalizeSettingsQuery(keywords).split(" ");
+  for (const accepted of terms) {
+    if (matchesTerms(shown, [accepted])) continue;
+    const [typed = "", ...others] = accepted;
+    const word = words.find((candidate) => candidate.startsWith(typed));
+    if (word !== undefined) return `matches “${word}”`;
+    // Found by a word that means about the same, which the person never typed.
+    if (words.some((candidate) => others.some((term) => candidate.startsWith(term))))
+      return `related to “${typed}”`;
+  }
+  return undefined;
+}
+
+/**
  * How well a row answers the query, lower first: its name starting with the
  * query, then a name holding every word as typed, then a name matching through
  * alternatives, then a match only in its keywords. Within a tier, a row whose
@@ -436,6 +461,7 @@ export function searchSettings(
       if (!matchesTerms(`${own} ${normalizeSettingsQuery(section.label)}`, terms)) continue;
       if (!terms.some((term) => matchesTerms(own, [term]))) continue;
       settingMatched = true;
+      const through = foundThrough(`${setting.label} ${section.label}`, setting.keywords, terms);
       ranked.push({
         result: {
           kind: "setting",
@@ -444,6 +470,7 @@ export function searchSettings(
           label: setting.label,
           scope: setting.scope,
           ...(setting.needs === undefined ? {} : { needs: setting.needs }),
+          ...(through === undefined ? {} : { through }),
         },
         // Within a tier, rows on the page the query names come first.
         rank:

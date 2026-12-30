@@ -13,10 +13,11 @@
   --oct-home-soft: 240px;
   --oct-home-side: max(var(--oct-home-soft), 16vw);
   --oct-home-note: linear-gradient(currentColor, currentColor);
-  /* The five steps every soft edge comes in by, each named for the share of the
+  /* The steps every soft edge comes in by, each named for the share of the
      ground it lets through. */
   --oct-home-3: color-mix(in srgb, currentColor 3%, transparent);
   --oct-home-16: color-mix(in srgb, currentColor 16%, transparent);
+  --oct-home-26: color-mix(in srgb, currentColor 26%, transparent);
   --oct-home-50: color-mix(in srgb, currentColor 50%, transparent);
   --oct-home-84: color-mix(in srgb, currentColor 84%, transparent);
   --oct-home-97: color-mix(in srgb, currentColor 97%, transparent);
@@ -61,21 +62,19 @@
   mask-composite: intersect, add, intersect, add;
 }
 
-/* The sentence an empty Home says in its middle has a clearing of its own, the
-   size of its words: a crest ran through its last line. Only the words
-   themselves are quite clear, and the ground comes back slowly from their
-   edge, so it reads as the pattern calming down and not as a hole in it. */
+/* Behind the sentence an empty Home says in its middle the ground is faint
+   (16%, so the words read over the brightest photo) and comes back over most
+   of the stage. A clearing the size of the words, however soft its edge, was
+   an oval hole in a Flowing colour. */
 .app-backdrop[data-over="home-note"] {
   --oct-home-note: radial-gradient(
-    ellipse calc(var(--oct-home-note-w) + var(--oct-space-12) * 2)
-      calc(var(--oct-home-note-h) + var(--oct-space-6) * 2) at var(--oct-home-note-x)
-      var(--oct-home-note-y),
-    transparent 50%,
-    var(--oct-home-3) 58%,
-    var(--oct-home-16) 66%,
-    var(--oct-home-50) 78%,
-    var(--oct-home-84) 89%,
-    var(--oct-home-97) 95%,
+    ellipse calc(var(--oct-home-note-w) + 520px) calc(var(--oct-home-note-h) + 380px) at
+      var(--oct-home-note-x) var(--oct-home-note-y),
+    var(--oct-home-16) 20%,
+    var(--oct-home-26) 36%,
+    var(--oct-home-50) 56%,
+    var(--oct-home-84) 80%,
+    var(--oct-home-97) 93%,
     currentColor 100%
   );
 }

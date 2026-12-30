@@ -531,6 +531,7 @@ export function ThemeAppearanceEditor(props: {
             className="settings-theme-editor__disclosure"
             id="settings-typography"
             title="Typography"
+            description="The fonts Octant is written in, and how large they are."
           >
             <div className="setgroup settings-theme-editor__disclosure-body">
               <TypographyControl
@@ -751,6 +752,7 @@ function CustomSeedsEditor(props: {
 }
 
 const FONT_SAMPLES = {
+  ui: "Buttons, menus and lists, 0O 1lI",
   editor: "total = sum(items) // 0O 1lI",
   terminal: "$ git status # 0O 1lI",
 } as const;
@@ -772,24 +774,19 @@ function TypographyControl(props: {
   readonly focusedSetting?: string | undefined;
 }) {
   const rowId = (field: string) => `appearance.typography.${props.surface}.${field}`;
+  const ligaturesLabel = props.surface === "terminal" ? "Terminal ligatures" : "Code ligatures";
   return (
     <fieldset className="settings-view__theme-group">
       <legend className={props.hideLegend ? "sr-only" : undefined}>{props.label}</legend>
       <SettingRow
-        // The interface face shows all over the page at once; the code and
-        // terminal faces show nowhere here without a line set in them.
-        {...(props.surface === "ui"
-          ? {}
-          : {
-              description: (
-                <span
-                  className="settings-font-sample"
-                  style={{ fontFamily: props.value.family, fontSize: props.value.size }}
-                >
-                  {FONT_SAMPLES[props.surface]}
-                </span>
-              ),
-            })}
+        description={
+          <span
+            className="settings-font-sample"
+            style={{ fontFamily: props.value.family, fontSize: props.value.size }}
+          >
+            {FONT_SAMPLES[props.surface]}
+          </span>
+        }
         label={props.familyLabel}
         scope="app"
         settingId={rowId("family")}
@@ -802,7 +799,11 @@ function TypographyControl(props: {
           value={props.value.family}
         />
       </SettingRow>
-      <SettingsFold className="settings-font-picker__custom" title="Custom font stack">
+      <SettingsFold
+        className="settings-font-picker__custom"
+        title="Custom font stack"
+        state="Type font names yourself, with commas between. The first one found is used."
+      >
         <OctantInput
           aria-label={`${props.familyLabel} custom stack`}
           onChange={(event) => props.onChange({ family: event.currentTarget.value })}
@@ -844,14 +845,15 @@ function TypographyControl(props: {
             />
           </SettingRow>
           <SettingRow
-            label={`${props.label} ligatures`}
+            description="Draws pairs such as => and != as one sign, if the font can."
+            label={ligaturesLabel}
             scope="app"
             settingId={rowId("ligatures")}
             focused={props.focusedSetting === rowId("ligatures")}
           >
             <OctantSwitch
               checked={props.value.ligatures ?? false}
-              label={`${props.label} ligatures`}
+              label={ligaturesLabel}
               onCheckedChange={(value) => props.onChange({ ligatures: value })}
             />
           </SettingRow>

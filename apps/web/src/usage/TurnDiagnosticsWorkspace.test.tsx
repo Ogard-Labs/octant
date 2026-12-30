@@ -378,7 +378,14 @@ describe("the Diagnostics report copy", () => {
           toolCalls: 40,
           toolFailures: 0,
           tools: [
-            { toolName: "Read", calls: 30, failed: 0, unfinished: 0, totalMs: 900, maxMs: 200 },
+            {
+              toolName: "mcp__octant__octant_past_threads",
+              calls: 30,
+              failed: 0,
+              unfinished: 0,
+              totalMs: 900,
+              maxMs: 200,
+            },
           ],
           toolsTruncated: true,
         },

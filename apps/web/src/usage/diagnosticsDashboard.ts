@@ -305,19 +305,19 @@ export function diagnosticsDashboard(
               : undefined,
           ],
         );
-  const troubledShareOverTime =
-    buckets.length === 0
-      ? undefined
-      : chart("troubled-share", "bar", `Failed or stopped (%), by ${span}`, "number", [
-          series(
-            "troubled-share",
-            "Failed or stopped",
-            buckets.map((bucket) => ({
-              x: tick(bucket.key),
-              y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
-            })),
-          ),
-        ]);
+  // With nothing failed or stopped the chart was an empty plot on a scale of its own.
+  const troubledShareOverTime = !buckets.some((bucket) => bucket.failed + bucket.cancelled > 0)
+    ? undefined
+    : chart("troubled-share", "bar", `Failed or stopped (%), by ${span}`, "number", [
+        series(
+          "troubled-share",
+          "Failed or stopped",
+          buckets.map((bucket) => ({
+            x: tick(bucket.key),
+            y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
+          })),
+        ),
+      ]);
 
   const ttftPoints = buckets.flatMap((bucket) =>
     bucket.timeToFirstTokenP50Ms === undefined
@@ -373,7 +373,7 @@ export function diagnosticsDashboard(
     .filter((tool) => tool.failed > 0)
     .map((tool) => ({
       label: display.label(toolDisplayName(tool.toolName)),
-      value: tool.failed,
+      value: tool.failed / tool.calls,
       secondaryValue: tool.calls,
     }));
 
@@ -428,11 +428,13 @@ export function diagnosticsDashboard(
             "neutral",
           ),
     failureCauses:
-      failureRows.length === 0 ? undefined : barList("failure-causes", failureRows, "Failed turns"),
+      failureRows.length === 0
+        ? undefined
+        : barList("failure-causes", failureRows, "Failed turns", undefined, "neutral"),
     toolFailures:
       toolRows.length === 0
         ? undefined
-        : barList("tool-failures", toolRows, "Failed calls", "Calls"),
+        : barList("tool-failures", toolRows, "Calls that failed", "Calls", "neutral", "percent"),
   };
 }
 
@@ -481,6 +483,7 @@ function barList(
   valueLabel: string,
   secondaryLabel?: string,
   scale: CanvasBarListBlock["scale"] = "sequential",
+  format: "number" | "percent" = "number",
 ): CanvasBarListBlock | undefined {
   if (rows.length === 0) return undefined;
   const block = decoded({
@@ -489,8 +492,8 @@ function barList(
     kind: "bar-list",
     rows,
     valueLabel,
-    ...(secondaryLabel === undefined ? {} : { secondaryLabel }),
-    format: "number",
+    ...(secondaryLabel === undefined ? {} : { secondaryLabel, secondaryFormat: "number" }),
+    format,
     scale,
   });
   return block?.kind === "bar-list" ? block : undefined;

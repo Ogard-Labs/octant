@@ -36,10 +36,11 @@ export const AUTOMATIC_MODEL_JOB_LABELS: Readonly<Record<AutomaticModelJob, stri
   "decision-review": "Second opinion on decisions",
 };
 
-/** What a job does, for the two whose names do not say it. */
-export const AUTOMATIC_MODEL_PURPOSE: Readonly<Partial<Record<AutomaticModelJob, string>>> = {
-  "shield-judge": "Answers approvals on Auto",
-  "decision-review": "A second model weighs in",
+/** What a job does for the person, as the start of its row's one sentence. */
+export const AUTOMATIC_MODEL_PURPOSE: Readonly<Record<AutomaticModelJob, string>> = {
+  "shield-judge": "Answers approvals for you in threads on Auto",
+  "person-memory": "Notes what to remember from your finished threads",
+  "decision-review": "Says what another model would choose when an agent asks you to decide",
 };
 
 /**

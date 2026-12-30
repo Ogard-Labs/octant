@@ -437,11 +437,14 @@ export function ProviderUsageHistoryWorkspace(props: {
                 embedded={props.embedded === true}
                 title="Totals"
               >
-                <Metric
-                  label="Processed tokens"
-                  value={hasHistorySource ? data?.totals.totalTokens : undefined}
-                  loading={busy && data === undefined}
-                />
+                {/* With Tokens chosen the headline above is this figure. */}
+                {metric === "tokens" ? null : (
+                  <Metric
+                    label="Processed tokens"
+                    value={hasHistorySource ? data?.totals.totalTokens : undefined}
+                    loading={busy && data === undefined}
+                  />
+                )}
                 <Metric
                   label="Input cache hit rate"
                   value={hasHistorySource ? inputCacheHitRate : undefined}

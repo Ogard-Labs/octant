@@ -178,7 +178,8 @@ An empty field the person can change shows two short example rules as its
 placeholder, since a large empty box said nothing about what a good rule is
 (2026-12-29); they are never counted, saved or sent.
 The count is the field's length as the limit counts it, and Save stays off
-until the text changed and fits. The likely-secret warning shows while the
+until the text changed and fits. A text over the limit says so under the
+field in one red line, with how many characters to take out. The likely-secret warning shows while the
 text matches and does not block Save: the person may mean it. A save made
 against a version another window already changed is refused, says so, and the
 field rereads the current text.

@@ -323,7 +323,7 @@ describe("PhoneNotificationSettings", () => {
     render(<PhoneNotificationSettings />);
     expect(
       screen.getByText(
-        "To set up phone notifications, open this page in the Octant app on the computer that runs your threads.",
+        "Turn these on in the Octant app on the computer that runs your threads, on this same page.",
       ),
     ).toBeTruthy();
   });

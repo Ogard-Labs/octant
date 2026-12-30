@@ -39,8 +39,8 @@ describe("SidebarProfile", () => {
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     const first = (await screen.findAllByRole("menuitem"))[0];
     expect(first).toHaveTextContent(/^Settings$/);
-    // Nothing here is about an account, so without a name the menu says whose it is.
-    expect(screen.getByText("Octant")).toBeVisible();
+    // Without a name the menu still says whose it is.
+    expect(screen.getByText("You")).toBeVisible();
     expect(screen.queryByText("Account")).toBeNull();
 
     rerender(

@@ -67,7 +67,11 @@ describe("AutomationNotificationSettings", () => {
       />,
     );
 
-    expect(await screen.findByText(/No phone gets them yet\. Pair your phone/)).toBeVisible();
+    expect(
+      await screen.findByText(
+        /No phone gets them yet\. When phone notifications are on above, pair your phone/,
+      ),
+    ).toBeVisible();
     expect(screen.queryByText("Delivery")).toBeNull();
     expect(screen.queryByText("Devices set up to receive them")).toBeNull();
   });

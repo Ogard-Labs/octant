@@ -698,6 +698,10 @@ that is still too long gives up the start of its team prefix, never its number
 ("…FORM-12345"), a branch or Project name of a few letters stands whole or
 leaves the line ("main" once read "m…"), and the whole prefix where a whole ellipsis no longer fits before
 it ("12345", 2026-12-28); its tooltip and name keep the whole key.
+In Activity a row narrow for its type (under 14 of its own letter sizes, as at interface size 18 in a
+280px sidebar) keeps the start of the Project's name ("Board …") where the whole of it does not
+fit, and under 10 (size 24 and up) the state is its mark without the word and the computer's name is cut
+as well, so a row never says its Project by the badge alone.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a
@@ -1247,8 +1251,8 @@ picture, else the initials of the name they gave on the avatar colour they chose
 in Settings › General, else a person glyph (16px), in a 24px avatar on the
 36px face. Its accessible name is
 "Account menu" and the person's name.
-It opens the account menu beside the rail, headed by their name (by "Octant" until
-one is given, since nothing in it is about an account), with Settings
+It opens the account menu beside the rail, headed by their name (by "You" until
+one is given, so it still says whose menu it is), with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.

@@ -407,8 +407,8 @@ code's word (2026-12-29). It shows:
   row is, and a refusal puts the saved list back with the host's reason. A lone
   Save under the add row did not say what it saved;
 - a line saying some providers search the web themselves and the policy does not change
-  that, with a button, **Choose search for research**, that opens the row Search used for
-  research in Settings › Threads.
+  that, with a button, **Open Threads settings**, that opens the row Search used for
+  research there; the row's details name it.
 
 Settings › Threads keeps the research route; its SearXNG address field moves here as the first backend
 entry, and a link to the old field opens this page.

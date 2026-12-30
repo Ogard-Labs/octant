@@ -89,7 +89,7 @@ describe("What you have allowed", () => {
     show({ focusedSetting: "browser-site-approvals" });
     const fold = document.querySelector('[data-setting-id="browser-site-approvals"]');
     expect(fold).toHaveAttribute("open");
-    expect(screen.getByText(/A site is listed here when you choose/)).toBeVisible();
+    expect(screen.getByText(/the site is listed here/)).toBeVisible();
     expect(screen.queryByText("No remembered websites.")).toBeNull();
   });
 });

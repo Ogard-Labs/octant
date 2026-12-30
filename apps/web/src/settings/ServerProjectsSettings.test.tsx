@@ -479,8 +479,8 @@ describe("ServerProjectsSettings", () => {
     setup({ initial: { projects: [] }, servers: [] });
 
     // The closed fold row already says why, and its body says it again.
-    expect(await screen.findByText("Register a server first")).toBeVisible();
-    expect(screen.getByText("Register a server above first.")).toBeInTheDocument();
+    expect(await screen.findByText("Add a server first")).toBeVisible();
+    expect(screen.getByText("Add a server under Your servers first.")).toBeInTheDocument();
     expect(
       screen.queryByRole("form", { name: "Use a folder on a server as a Project" }),
     ).toBeNull();
@@ -511,7 +511,7 @@ describe("ServerProjectsSettings", () => {
         servers={servers as never}
       />,
     );
-    expect(await screen.findByText("Register a server above first.")).toBeInTheDocument();
+    expect(await screen.findByText("Add a server under Your servers first.")).toBeInTheDocument();
 
     const add = await screen.findByRole("form", { name: "Add a server" });
     await user.type(within(add).getByLabelText("Host alias"), "web-1");

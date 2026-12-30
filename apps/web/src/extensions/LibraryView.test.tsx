@@ -529,6 +529,8 @@ describe("the library view", () => {
     expect(screen.getByText("De")).toBeTruthy();
     expect(monogramFor("Microsoft Learn")).toBe("Ml");
     expect(monogramFor("Stripe")).not.toBe(monogramFor("Sentry"));
+    expect(monogramFor("Google Docs")).not.toBe(monogramFor("Doop"));
+    expect(monogramFor("Google Slides")).not.toBe(monogramFor("Slack"));
   });
 
   it("puts the next step on a card that is not installed and keeps authority findable", () => {

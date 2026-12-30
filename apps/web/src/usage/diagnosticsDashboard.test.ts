@@ -86,6 +86,8 @@ describe("the Diagnostics dashboard", () => {
     expect(labels).not.toContain("Provider-reported cost");
     expect(figures.every((block) => block.delta === undefined)).toBe(true);
     expect(dashboard.speedOverTime).toBeUndefined();
+    // Nothing failed or stopped, so there is no share to draw.
+    expect(dashboard.troubledShareOverTime).toBeUndefined();
     expect(dashboard.speedByModel).toBeUndefined();
     expect(dashboard.toolFailures).toBeUndefined();
   });

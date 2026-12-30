@@ -1,5 +1,14 @@
 import type { UsageQuality } from "@octant/contracts";
 
+/** How a request's tokens came to be known, in words, wherever Usage says it. */
+export const TOKEN_COUNT_WORDS: Readonly<Record<UsageQuality, string>> = {
+  exact: "Exact",
+  estimated: "Estimated",
+  reconciled: "Corrected later",
+  stale: "Out of date",
+  unavailable: "Not counted",
+};
+
 /**
  * How exact the totals are, as one line in words ("13 exact · 1 estimated", or
  * "All measured exactly" when every request was).
@@ -16,10 +25,15 @@ export function UsageQualityLine(props: {
   const words =
     present.length === 1 && present[0]?.[1] === "exact"
       ? "All measured exactly"
-      : present.map(([count, quality]) => `${count.toLocaleString("en")} ${quality}`).join(" · ");
+      : present
+          .map(
+            ([count, quality]) =>
+              `${count.toLocaleString("en")} ${TOKEN_COUNT_WORDS[quality].toLowerCase()}`,
+          )
+          .join(" · ");
   return (
     <p className="oct-meta usage-dashboard__quality">
-      <span className="sr-only">Data quality: </span>
+      <span className="sr-only">How the tokens were counted: </span>
       {words}
     </p>
   );

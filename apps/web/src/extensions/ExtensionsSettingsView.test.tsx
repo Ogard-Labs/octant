@@ -417,7 +417,7 @@ describe("ExtensionsSettingsView — Skills surface", () => {
     } as unknown as ExtensionSnapshot;
     render(<ExtensionsSettingsView client={client({ snapshot })} scope={scope} surface="skills" />);
     fireEvent.click(await screen.findByRole("button", { name: "Show details for Writing helper" }));
-    expect(screen.getByText("On.")).toBeVisible();
+    expect(screen.getByText("Agents can use it when it fits what you ask.")).toBeVisible();
     expect(screen.getAllByText(/Bundled/)).toHaveLength(1);
     expect(screen.getByText("Comes with Octant")).toBeInTheDocument();
     expect(screen.queryByText("Reviewed by you")).not.toBeInTheDocument();

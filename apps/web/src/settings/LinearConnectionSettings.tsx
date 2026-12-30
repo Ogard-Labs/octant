@@ -32,6 +32,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { IntegrationServiceCard, IntegrationServiceStatus } from "./IntegrationServiceCard";
 import {
   SettingRow,
+  SettingsEmptyRow,
   SettingsFactList,
   SettingsSection,
   SettingsState,
@@ -487,14 +488,10 @@ export function LinearConnectionSettings({
               : remediationText(multi.remediation)}
           </SettingsState>
         ) : accounts.length === 0 ? (
-          <>
-            <SettingsFactList facts={[{ label: "State", value: STATE_LABELS.unauthorized }]} />
-            {multi.remediation === undefined ? (
-              <p className="settings-section-line">Connect Linear to authorize this computer.</p>
-            ) : (
-              <p className="settings-section-line">{remediationText(multi.remediation)}</p>
-            )}
-          </>
+          // The card above already says what is missing; this says only where.
+          <SettingsEmptyRow>
+            None yet. Connect one, or add a personal API key, below.
+          </SettingsEmptyRow>
         ) : (
           <div className="setgroup">
             {accounts.map((entry) => {

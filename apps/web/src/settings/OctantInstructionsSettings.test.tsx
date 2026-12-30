@@ -116,6 +116,8 @@ describe("Your instructions in Settings", () => {
     await user.type(field, "b");
 
     expect(screen.getByText("8,001 / 8,000 characters")).toBeVisible();
+    expect(screen.getByText("Too long to save. Take out 1 character.")).toBeVisible();
+    expect(field).toHaveAccessibleDescription(/Take out 1 character/);
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByRole("button", { name: "Save" })[0]).toBeDisabled();
   });

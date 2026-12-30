@@ -146,8 +146,8 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
             settings that could not be pressed; one line says what to do. */}
         {status.providerDelivery === "available" && status.registeredDestinationCount === 0 ? (
           <OctantAlert layout="row">
-            No phone gets them yet. Pair your phone, then turn on notifications for this computer in
-            the Octant app.
+            No phone gets them yet. When phone notifications are on above, pair your phone and turn
+            them on in the Octant app.
           </OctantAlert>
         ) : (
           <HostValueRows

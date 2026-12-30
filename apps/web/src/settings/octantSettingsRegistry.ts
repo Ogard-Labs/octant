@@ -565,7 +565,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired devbox switch machine configure providers setup another computer",
+            "computer remote devbox switch machine configure providers setup another computer",
         },
         {
           id: settingId("model-endpoints"),
@@ -729,7 +729,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired devbox switch machine configure navigator automatic model calls another computer",
+            "computer remote devbox switch machine configure navigator automatic model calls another computer",
         },
         {
           id: settingId("navigator-avatar"),
@@ -920,7 +920,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("threads-computer"),
           label: "Computer",
           scope: "app",
-          keywords: "computer device remote paired machine threads settings",
+          keywords: "computer remote machine threads settings",
         },
         {
           id: settingId("checkout-default-access"),
@@ -1136,7 +1136,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired devbox switch machine configure orchestration model roles agents another computer",
+            "computer remote devbox switch machine configure orchestration model roles agents another computer",
         },
         {
           id: settingId("code-coordinator-starting"),
@@ -1372,7 +1372,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("compaction-computer"),
           label: "Computer",
           scope: "app",
-          keywords: "computer device remote paired machine compaction settings",
+          keywords: "computer remote machine compaction settings",
         },
         {
           id: settingId("auto-compact-octant"),
@@ -2176,7 +2176,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           ["sandbox-policy-local-services", "Local service exceptions"],
           ["sandbox-policy-credentials", "Sandbox credentials"],
           ["sandbox-policy-denials", "Recently blocked actions"],
-          ["sandbox-policy-save", "Save sandbox restrictions"],
+          ["sandbox-policy-save", "Save these protections"],
         ].map(([id, label]) => ({
           id: settingId(id ?? "sandbox-restrictions"),
           label: label ?? "Configure protections",

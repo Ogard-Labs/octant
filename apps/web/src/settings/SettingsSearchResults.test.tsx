@@ -47,6 +47,19 @@ describe("SettingsSearchResults", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("says why a row was found when what is read of it does not", () => {
+    const row = RESULTS.find((result) => result.kind === "setting")!;
+    render(
+      <SettingsSearchResults
+        query="dark"
+        results={[{ ...row, through: "matches “darker”" } as (typeof RESULTS)[number]]}
+        sectionLabels={SECTION_LABELS}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("option")).toHaveTextContent("matches “darker”");
+  });
+
   it("lists results as a listbox with one option per result under its scope heading", () => {
     render(
       <SettingsSearchResults

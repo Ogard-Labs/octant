@@ -740,12 +740,20 @@ function LibraryRow(props: LibraryRowProps) {
   );
 }
 
+/** Names whose first two letters another connector in the catalog has: Doop and Slack. */
+const OWN_LETTERS: ReadonlyMap<string, string> = new Map([
+  ["Google Docs", "Dc"],
+  ["Google Slides", "Sd"],
+]);
+
 /**
  * Two letters, so "Stripe", "Sentry" and "Supabase" are three different tiles.
  * Google's apps share their first word, so theirs come from the app's own name:
  * Drive and Docs were both "Gd".
  */
 export function monogramFor(name: string): string {
+  const own = OWN_LETTERS.get(name.trim());
+  if (own !== undefined) return own;
   const words = name
     .trim()
     .replace(/^Google\s+/, "")

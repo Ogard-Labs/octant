@@ -506,7 +506,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   providers: "Connect the AI services you use, and choose which of their models you see.",
-  navigator: "Navigator's avatar and model, and the models for background tasks.",
+  navigator: "Navigator, Octant's assistant, and the models Octant uses by itself.",
   voice: "Dictation, reading aloud, and the services that make images and video.",
   usage: "What your threads used and how turns went.",
   threads: "How a new thread starts, what sending does, and when a thread settles.",
@@ -2799,7 +2799,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
         <div className="setgroup">
           <SettingRow
             focused={focusedSetting === settingId("user-profile")}
-            label="Your profile"
+            accessibleLabel="Your profile"
+            label="Picture"
             scope="app"
             settingId="user-profile"
           >
@@ -3388,7 +3389,7 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
           <SettingRow
             description={
               <span className="settings-font-sample settings-font-sample--transcript">
-                Replies in a thread are set this large.
+                A reply in a thread, at this size.
               </span>
             }
             focused={focusedSetting === settingId("transcript-text-size")}
@@ -4021,7 +4022,7 @@ function DiagnosticsReportsSection({
   }
   return (
     <SettingsSection
-      description="Review information about this computer before you share it."
+      description="For an ordinary problem, start with Troubleshoot Octant. Send the others when support asks for them."
       id="settings-diagnostics-reports"
       title="Reports"
     >

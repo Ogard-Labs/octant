@@ -39,6 +39,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -191,11 +192,6 @@ function CoordinatorWorkerListingSelect(props: {
     />
   );
 }
-
-const OPEN_WORKER_LIMIT_OPTIONS = Array.from(
-  { length: MAX_COORDINATOR_OPEN_WORKER_LIMIT },
-  (_, index) => ({ id: String(index + 1), label: String(index + 1) }),
-);
 
 interface CheckoutSettingsDraft {
   readonly permissionMode: PermissionMode;
@@ -707,17 +703,17 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               scope="mode"
               settingId="code-coordinator-open-workers"
             >
-              <OctantSelectField
-                aria-label="Open workers per coordinator"
-                className="settings-view__select window-no-drag"
-                onValueChange={(value) => {
-                  const limit = Number(value);
+              <OctantNumberStepper
+                field
+                label="Open workers per coordinator"
+                max={MAX_COORDINATOR_OPEN_WORKER_LIMIT}
+                min={1}
+                onChange={(limit) => {
                   if (!isOpenWorkerLimit(limit) || limit === openWorkerLimit) return;
                   setOpenWorkerLimit(limit);
                   void commit("coordinators", { coordinatorOpenWorkerLimit: limit });
                 }}
-                options={OPEN_WORKER_LIMIT_OPTIONS}
-                value={String(openWorkerLimit)}
+                value={openWorkerLimit}
               />
             </SettingRow>
             {props.children}

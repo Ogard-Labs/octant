@@ -105,8 +105,8 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
         problem={problem}
         reason={
           !isCorrelationId(correlationId.trim())
-            ? "Paste the ID shown with the error."
-            : "Describe what happened."
+            ? "Add the error's ID first."
+            : "Say what happened first."
         }
         restoreFocus={opener}
         submitDisabled={summary.trim().length === 0 || !isCorrelationId(correlationId.trim())}
