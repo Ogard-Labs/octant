@@ -1,6 +1,6 @@
 /* The recap and the notes open in place under their rows, like the access
    details: facts as name over value, notes as plain text with quiet actions. */
-.thread-info__panel:has(> .thread-notes[open], > .thread-recap[open]) {
+.thread-info__panel:has(.thread-notes[open], .thread-recap[open]) {
   width: min(440px, 100cqi);
 }
 .thread-recap__facts {
@@ -17,6 +17,10 @@
   margin: 0 0 var(--oct-space-1);
   color: var(--oct-fg);
   overflow-wrap: anywhere;
+}
+/* The field stands on the text's inset, inside the panel's edge at both ends. */
+.thread-notes > textarea {
+  width: calc(100% - 2 * (var(--oct-space-2) + 1px));
 }
 .thread-notes__list {
   display: grid;

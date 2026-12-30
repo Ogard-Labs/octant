@@ -126,7 +126,12 @@ export function ProviderCloudSessions(props: {
     <OctantCollapsible
       chevron="end"
       className="provider-cloud-sessions"
-      summary="Provider cloud sessions"
+      summary={
+        <span className="thread-info__words">
+          <span>Provider cloud sessions</span>
+          <span className="oct-menu-detail">Separate tasks in the provider’s cloud.</span>
+        </span>
+      }
     >
       <p>
         Run a separate task in this provider's remote sandbox. Your thread and checkout stay local.

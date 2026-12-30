@@ -1694,16 +1694,17 @@ thread started earlier may still report.
 In an existing thread, the composer's **+ → Thread info** opens a panel
 above the writing surface. The active thread's turn count and cost lead.
 Estimates carry “est.” and explain their basis on hover. **Speed**, **Cache hit**
-and **First token** sit in aligned columns with quiet 12px labels above the
-values. A quieter line below shows input, output and any thinking tokens, which
-count towards the output. The columns and token counts wrap on narrow screens.
+and **First token** are one 12px line each, the name leading and the value
+trailing as in the panel's other rows. A quieter line below shows input, output
+and any thinking tokens, which count towards the output, and wraps on narrow
+screens. Hovering the cache hit says what it is.
 Only reported or derived figures appear. The turn count never stands alone.
 A leading tilde marks approximate speed, and a dotted underline marks each
 value with an explanation on hover. The composer stays clear for the message
 and its controls.
 
 **Turn details** opens from the row below these figures or from the context
-meter's popover. The row stands alone for a provider that reports no usage,
+meter's popover, and names a turn's model as the thread's composer does. The row stands alone for a provider that reports no usage,
 whose thread has no context ring. It shows the latest turn's model and time, exact token counts,
 timing and cost when available. The title and turn position stay visible while
 the detail scrolls. When several turns are available, Previous and Next turn

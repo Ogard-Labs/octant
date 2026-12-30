@@ -4,7 +4,6 @@ import type { ConversationInputPolicy } from "@octant/contracts/conversation-inp
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ChevronRight } from "../ui/icons";
 import { PhoneContinuationContext } from "./PhoneContinuation";
 
 const ContinueElsewhereDialog = lazy(() => import("./ContinueElsewhereDialog"));
@@ -45,9 +44,9 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
         }}
       >
         <span className="thread-info__words">
-          <span id={`${id}-name`}>Continue elsewhere</span>
+          <span id={`${id}-name`}>Continue elsewhere…</span>
           <span className="oct-menu-detail" id={`${id}-help`}>
-            Use another provider or another screen.
+            On another provider or screen.
           </span>
         </span>
         {props.policy === "text-only" ? (
@@ -55,7 +54,6 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
             Text only
           </span>
         ) : null}
-        <ChevronRight aria-hidden="true" size={16} />
       </OctantButton>
       {continueOnPhone && (
         <OctantButton
@@ -64,7 +62,6 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
           onClick={() => continueOnPhone({ mode: props.mode, threadId: props.threadId })}
         >
           <span>Continue on phone…</span>
-          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       )}
       {source !== undefined && (

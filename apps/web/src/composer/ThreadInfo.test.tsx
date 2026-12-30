@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { ComposerAttachButton } from "./ComposerAttachButton";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
-import { ThreadInfo, useThreadInfoAttention, useThreadInfoPanel } from "./ThreadInfo";
+import {
+  ThreadInfo,
+  ThreadInfoGroup,
+  useThreadInfoAttention,
+  useThreadInfoPanel,
+} from "./ThreadInfo";
 
 function PendingReview(props: { readonly pending: boolean }) {
   useThreadInfoAttention("review", props.pending);
@@ -81,6 +86,18 @@ describe("ThreadInfo", () => {
     );
   });
 
+  it("draws nothing for a group whose rows show nothing", () => {
+    render(
+      <ThreadInfo>
+        <ThreadInfoGroup label="Access">{null}</ThreadInfoGroup>
+      </ThreadInfo>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Thread info" }));
+    expect(screen.getByRole("group", { name: "Access" })).toBeEmptyDOMElement();
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8");
+    expect(styles).toMatch(/\.thread-info__group:empty \{\s*display: none;/u);
+  });
+
   it("opens for a control that leads to one of its rows", () => {
     render(
       <ThreadInfo>
@@ -126,6 +143,9 @@ describe("ThreadInfo", () => {
     const plus = await screen.findByRole("button", { name: "Add attachment or thread action" });
     await user.click(plus);
     await user.click(await screen.findByRole("menuitem", { name: "Thread info" }));
+    // The panel has the keyboard, so the next Tab reaches its first row.
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("region", { name: "Thread info" })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("region", { name: "Thread info" }), { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Thread info" })).toBeNull();
     expect(plus).toHaveFocus();

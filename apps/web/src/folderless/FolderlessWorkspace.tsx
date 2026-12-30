@@ -28,7 +28,7 @@ import {
 } from "../projects/ProjectMemoryProposalPrompt";
 import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
-import { ThreadInfo } from "../composer/ThreadInfo";
+import { ThreadInfo, ThreadInfoGroup } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { ThreadNativeSetupControl } from "../providers/ThreadNativeSetupControl";
@@ -2633,63 +2633,67 @@ function OrdinaryFolderlessWorkspace(
                   },
                 }}
               >
-                <ThreadReplyDetailMenu labelled />
-                <ThreadNativeSetupControl
-                  disabled={isSending}
-                  providerInstanceId={view.thread.providerInstanceId}
-                  threadId={String(view.thread.id)}
-                />
-                <ThreadConnectorsPopover
-                  client={props.extensionClient}
-                  mode={THREAD_ROUTE.text}
-                  projectId={
-                    view.thread.projectId === undefined ? null : String(view.thread.projectId)
-                  }
-                  receipts={pendingExtensionSelections}
-                  threadId={String(view.thread.id)}
-                  {...(props.onOpenConnectorSettings !== undefined ||
-                  props.onOpenSettings !== undefined
-                    ? {
-                        onOpenConnectorSettings:
-                          props.onOpenConnectorSettings ?? props.onOpenSettings,
-                      }
-                    : {})}
-                />
-                <ContinueElsewhere
-                  mode={THREAD_ROUTE.text}
-                  threadId={String(view.thread.id)}
-                  groups={props.providerGroups ?? []}
-                  selected={view.thread}
-                  policy={continuation.policy}
-                  onPolicyChange={continuation.change}
-                  onProviderChange={(selection) => selectProviderModel(selection)}
-                  disabled={isSending || branchPending}
-                />
-                {/* Move to account stays in the thread's actions menu. */}
-                <ThreadAccountControl
-                  groups={props.providerGroups ?? []}
-                  providerInstanceId={view.thread.providerInstanceId}
-                  modelId={view.thread.modelId}
-                  usageLimitHandoff={view.thread.usageLimitHandoff}
-                  {...(view.thread.multiModelPool === undefined
-                    ? {}
-                    : {
-                        unavailableReason:
-                          "Turn off the model pool first. Its models stay on this account.",
-                      })}
-                  onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
-                    const result = await props.controller.execute({
-                      kind: THREAD_COMMAND.text.setUsageLimitHandoff,
-                      threadId: view.thread.id,
-                      expectedVersion: view.thread.version,
-                      ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
-                      ...(continuesTurn === undefined ? {} : { continuesTurn }),
-                    });
-                    return result?.kind === "thread-updated"
-                      ? undefined
-                      : "The choice could not be saved. Nothing changed.";
-                  }}
-                />
+                <ThreadInfoGroup label="Replies and tools">
+                  <ThreadReplyDetailMenu labelled />
+                  <ThreadNativeSetupControl
+                    disabled={isSending}
+                    providerInstanceId={view.thread.providerInstanceId}
+                    threadId={String(view.thread.id)}
+                  />
+                  <ThreadConnectorsPopover
+                    client={props.extensionClient}
+                    mode={THREAD_ROUTE.text}
+                    projectId={
+                      view.thread.projectId === undefined ? null : String(view.thread.projectId)
+                    }
+                    receipts={pendingExtensionSelections}
+                    threadId={String(view.thread.id)}
+                    {...(props.onOpenConnectorSettings !== undefined ||
+                    props.onOpenSettings !== undefined
+                      ? {
+                          onOpenConnectorSettings:
+                            props.onOpenConnectorSettings ?? props.onOpenSettings,
+                        }
+                      : {})}
+                  />
+                </ThreadInfoGroup>
+                <ThreadInfoGroup label="Continue">
+                  <ContinueElsewhere
+                    mode={THREAD_ROUTE.text}
+                    threadId={String(view.thread.id)}
+                    groups={props.providerGroups ?? []}
+                    selected={view.thread}
+                    policy={continuation.policy}
+                    onPolicyChange={continuation.change}
+                    onProviderChange={(selection) => selectProviderModel(selection)}
+                    disabled={isSending || branchPending}
+                  />
+                  {/* Move to account stays in the thread's actions menu. */}
+                  <ThreadAccountControl
+                    groups={props.providerGroups ?? []}
+                    providerInstanceId={view.thread.providerInstanceId}
+                    modelId={view.thread.modelId}
+                    usageLimitHandoff={view.thread.usageLimitHandoff}
+                    {...(view.thread.multiModelPool === undefined
+                      ? {}
+                      : {
+                          unavailableReason:
+                            "Turn off the model pool first. Its models stay on this account.",
+                        })}
+                    onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
+                      const result = await props.controller.execute({
+                        kind: THREAD_COMMAND.text.setUsageLimitHandoff,
+                        threadId: view.thread.id,
+                        expectedVersion: view.thread.version,
+                        ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+                        ...(continuesTurn === undefined ? {} : { continuesTurn }),
+                      });
+                      return result?.kind === "thread-updated"
+                        ? undefined
+                        : "The choice could not be saved. Nothing changed.";
+                    }}
+                  />
+                </ThreadInfoGroup>
               </ThreadInfo>
             }
             attachment={attachmentCapability}

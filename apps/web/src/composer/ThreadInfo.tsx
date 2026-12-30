@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,6 +31,31 @@ interface ThreadInfoPanel {
 const ROW_POPUP = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 const ThreadInfoContext = createContext<ThreadInfoPanel | undefined>(undefined);
+
+/** How long the + menu may take to hand the focus back to the plus as it leaves. */
+const MENU_LEAVES_MS = 500;
+/** The gap the panel keeps to the composer below it, and to the pane's top edge. */
+const PANEL_GAP = 4;
+
+/** The room above the composer in the pane that would cut the panel off. */
+function roomAbove(composer: HTMLElement): number {
+  let pane = composer.parentElement;
+  while (pane !== null && getComputedStyle(pane).overflowY === "visible") pane = pane.parentElement;
+  const top = pane?.getBoundingClientRect().top ?? 0;
+  return composer.getBoundingClientRect().top - Math.max(top, 0) - PANEL_GAP * 2;
+}
+
+/**
+ * Rows that belong together, under one hairline. A group whose rows all show
+ * nothing draws nothing.
+ */
+export function ThreadInfoGroup(props: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div aria-label={props.label} className="thread-info__group" role="group">
+      {props.children}
+    </div>
+  );
+}
 
 /** The thread's info panel, or undefined where a row renders outside one. */
 export function useThreadInfoPanel(): ThreadInfoPanel | undefined {
@@ -75,6 +101,9 @@ export function ThreadInfo(props: {
   const [flags, setFlags] = useState<ReadonlySet<string>>(() => new Set());
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  /** The focus the leaving + menu gives the plus belongs to the panel it opened. */
+  const entering = useRef(false);
   const slot = useContext(ThreadInfoTriggerSlotContext);
   const panelId = useId();
   const titleId = useId();
@@ -100,6 +129,48 @@ export function ThreadInfo(props: {
   });
   const panel = useMemo<ThreadInfoPanel>(() => ({ open: () => setOpen(true), flag }), [flag]);
 
+  // As tall as its rows while the pane has room for them, and never taller.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const fit = () => {
+      const panelElement = section.current;
+      const composer = panelElement?.closest<HTMLElement>(".composer-frame");
+      if (panelElement === null || composer === null || composer === undefined) return;
+      panelElement.style.setProperty("--thread-info-room", `${String(roomAbove(composer))}px`);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
+
+  // The keyboard goes with the panel, so the next Tab reaches its first row and
+  // not the composer's controls. The + menu hands the focus back to the plus as
+  // it leaves, which comes after the panel opened.
+  useEffect(() => {
+    const panelElement = section.current;
+    if (!open || panelElement === null) return undefined;
+    const enter = () => {
+      if (!panelElement.contains(document.activeElement))
+        panelElement.focus({ preventScroll: true });
+    };
+    enter();
+    entering.current = true;
+    const follow = (event: FocusEvent) => {
+      if (!entering.current) return;
+      if (event.target instanceof Element && event.target.closest(".composer-plus--showing"))
+        enter();
+    };
+    document.addEventListener("focusin", follow);
+    const settled = window.setTimeout(
+      () => document.removeEventListener("focusin", follow),
+      MENU_LEAVES_MS,
+    );
+    return () => {
+      window.clearTimeout(settled);
+      document.removeEventListener("focusin", follow);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
     const closeOnOutsidePress = (event: PointerEvent) => {
@@ -111,8 +182,7 @@ export function ThreadInfo(props: {
       if (target.closest(ROW_POPUP)) return;
       setOpen(false);
     };
-    // Opened from the + menu, focus is back on the plus, outside the panel:
-    // Escape closes the panel from there too.
+    // Escape closes the panel from the plus and the message box too.
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       const target = event.target;
@@ -159,6 +229,7 @@ export function ThreadInfo(props: {
           // React hands the key to this wrapper even from a portaled popup.
           if (event.target instanceof Element && event.target.closest(ROW_POPUP)) return;
           event.stopPropagation();
+          entering.current = false;
           setOpen(false);
           // Opened from the + menu there is no button of its own to go back
           // to, and the row that had focus is hidden with the panel.
@@ -179,15 +250,21 @@ export function ThreadInfo(props: {
           className="thread-info__panel"
           hidden={!open}
           id={panelId}
+          ref={section}
+          tabIndex={-1}
         >
           <h2 className="oct-nav-group thread-info__title" id={titleId}>
             Thread info
           </h2>
           <ThreadStatsBlock />
           {props.children}
-          <ThreadInfoSubagents />
+          <ThreadInfoGroup label="Agents">
+            <ThreadInfoSubagents />
+          </ThreadInfoGroup>
           {props.notes === undefined ? null : (
-            <ThreadNotesRows onInsert={props.notes.onInsert} threadId={props.notes.threadId} />
+            <ThreadInfoGroup label="Recap and notes">
+              <ThreadNotesRows onInsert={props.notes.onInsert} threadId={props.notes.threadId} />
+            </ThreadInfoGroup>
           )}
         </section>
       </div>

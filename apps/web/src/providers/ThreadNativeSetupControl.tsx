@@ -100,7 +100,7 @@ export function ThreadNativeSetupControl(props: {
         title={selected.detail}
       >
         <span>Provider tools</span>
-        {choice === "inherit" ? null : <span className="thread-info__value">{selected.label}</span>}
+        <span className="thread-info__value">{selected.label}</span>
         <ChevronDown aria-hidden="true" size={12} />
       </OctantMenuTrigger>
       <OctantMenuPortal>

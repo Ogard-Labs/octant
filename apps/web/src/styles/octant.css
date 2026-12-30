@@ -5926,7 +5926,8 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   /* Never wider than the composer: at a phone's width a card measured against
      the pane ran off its edge and lost the start of every row. */
   width: min(288px, 100cqi);
-  max-height: min(60vh, 520px);
+  /* The room the pane has above the composer, measured when the panel opens. */
+  max-height: max(160px, var(--thread-info-room, min(60vh, 520px)));
   overflow-y: auto;
   padding: var(--oct-space-1);
   border: 0;
@@ -5940,8 +5941,34 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .thread-info__panel[hidden] {
   display: none;
 }
+/* It takes the keyboard when it opens. Its rows draw the ring, not its edge. */
+.thread-info__panel:focus {
+  outline: none;
+}
+/* Rows that belong together. One hairline parts two groups, and a group whose
+   rows show nothing draws none. */
+.thread-info__group {
+  display: grid;
+  min-width: 0;
+}
+.thread-info__group:empty {
+  display: none;
+}
+.thread-info__group > * {
+  min-width: 0;
+  margin: 0;
+}
+.thread-info__group::before {
+  height: 1px;
+  margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
+  background: var(--oct-hairline);
+  content: "";
+}
+.thread-info__title + .thread-info__group::before {
+  display: none;
+}
 /* A row opened in place (the access details) needs room for its facts. */
-.thread-info__panel:has(> .task-access-details > section) {
+.thread-info__panel:has(.task-access-details > section) {
   width: min(440px, 100cqi);
 }
 .thread-info__panel > * {
@@ -5961,9 +5988,9 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 /* One row: its name leading, its value and its arrow at the trailing edge,
    the whole width answering the pointer. */
-.thread-info__panel > button,
-.thread-info__panel > .task-access-details > button,
-.thread-info__panel > details > summary {
+:is(.thread-info__panel, .thread-info__group) > button,
+:is(.thread-info__panel, .thread-info__group) > .task-access-details > button,
+:is(.thread-info__panel, .thread-info__group) > details > summary {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -5982,18 +6009,18 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   cursor: default;
 }
 /* A summary has no edge of its own; the button rows carry a 1px clear one. */
-.thread-info__panel > details > summary {
+:is(.thread-info__panel, .thread-info__group) > details > summary {
   border: 1px solid transparent;
 }
-.thread-info__panel > details > summary:hover {
+:is(.thread-info__panel, .thread-info__group) > details > summary:hover {
   background: var(--octant-control-hover);
 }
-.thread-info__panel > details > summary:active {
+:is(.thread-info__panel, .thread-info__group) > details > summary:active {
   background: var(--octant-control-pressed);
 }
 
-.thread-info__panel > button > svg:last-child,
-.thread-info__panel > .task-access-details > button > svg:last-child {
+:is(.thread-info__panel, .thread-info__group) > button > svg:last-child,
+:is(.thread-info__panel, .thread-info__group) > .task-access-details > button > svg:last-child {
   flex: 0 0 auto;
   margin-inline-start: auto;
   color: var(--oct-muted);
@@ -6008,15 +6035,18 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .thread-info__panel .thread-info__value + svg:last-child {
   margin-inline-start: 0;
 }
-.thread-info__panel > .task-access-details > button > svg {
+:is(.thread-info__panel, .thread-info__group) > .task-access-details > button > svg {
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
 }
-.thread-info__panel > .task-access-details > button[aria-expanded="true"] > svg {
+:is(.thread-info__panel, .thread-info__group)
+  > .task-access-details
+  > button[aria-expanded="true"]
+  > svg {
   transform: rotate(90deg);
 }
 /* The level in force heads the menu: its name, and under it where it came
-   from. Its details are the row below, and a hairline closes the group. */
-.thread-info__panel > .guardrail-level {
+   from. Its details are the row below. */
+:is(.thread-info__panel, .thread-info__group) > .guardrail-level {
   display: grid;
   gap: 1px;
   padding: var(--oct-space-2) calc(var(--oct-space-2) + 1px) var(--oct-space-1);
@@ -6025,7 +6055,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
 }
-.thread-info__panel > .task-access-details {
+:is(.thread-info__panel, .thread-info__group) > .task-access-details {
   color: inherit;
 }
 /* The access report opens under its row as part of the menu, not as a
@@ -6069,57 +6099,51 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   justify-content: flex-end;
   gap: var(--oct-space-2);
 }
-.thread-info__panel > .task-access-details:not(:last-child)::after {
-  display: block;
-  height: 1px;
-  margin: var(--oct-space-1) var(--oct-space-2);
-  background: var(--oct-hairline);
-  content: "";
-}
-/* A row that opens in place carries the arrow the other rows do, at the same
-   end, and turns it when its content is under it. */
-.thread-info__panel > details > summary > svg:last-child {
+/* The arrow that points right means the row unfolds here: it turns when its
+   content is under it. A row that opens a menu points down, and one that opens
+   a window ends its name in three dots and has no arrow. */
+:is(.thread-info__panel, .thread-info__group) > details > summary > svg:last-child {
   margin-inline-start: auto;
   color: var(--oct-muted);
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
 }
-.thread-info__panel > details > :not(summary) {
+:is(.thread-info__panel, .thread-info__group) > details > :not(summary) {
   margin-inline: calc(var(--oct-space-2) + 1px);
 }
-.thread-info__panel > details > p {
+:is(.thread-info__panel, .thread-info__group) > details > p {
   font-size: var(--oct-text-xs);
 }
 /* A row is its summary alone while closed, whatever block the surface that
    owns it draws elsewhere. */
-.thread-info__panel > details {
+:is(.thread-info__panel, .thread-info__group) > details {
   padding: 0;
 }
-.thread-info__panel > details[open] {
+:is(.thread-info__panel, .thread-info__group) > details[open] {
   padding-bottom: var(--oct-space-2);
 }
 .thread-info__panel p {
   margin-block: var(--oct-space-1);
   color: var(--oct-muted);
 }
-.thread-info__panel > .guardrail-level {
+:is(.thread-info__panel, .thread-info__group) > .guardrail-level {
   margin: 0;
 }
 /* A switch row and the alert or status line that reports on it are not
    buttons, so they carry the button rows' padding and 1px clear edge
    themselves. Without it their text sat 9px left of the menu row above. */
-.thread-info__panel > .thread-info__setting {
+:is(.thread-info__panel, .thread-info__group) > .thread-info__setting {
   padding: calc(var(--oct-space-1) + 1px) calc(var(--oct-space-2) + 1px);
 }
-.thread-info__panel > .thread-info__report {
+:is(.thread-info__panel, .thread-info__group) > .thread-info__report {
   margin: var(--oct-space-1) calc(var(--oct-space-2) + 1px);
 }
 /* At the panel's own width a refusal longer than one line wrapped whole
    under its icon, leaving the icon alone on the first line; kept beside the
    sentence, the icon then sat centred between its two lines. */
-.thread-info__panel > .callout.thread-info__report {
+:is(.thread-info__panel, .thread-info__group) > .callout.thread-info__report {
   align-items: flex-start;
 }
-.thread-info__panel > .thread-info__report > .callout__body {
+:is(.thread-info__panel, .thread-info__group) > .thread-info__report > .callout__body {
   flex-basis: 0;
 }
 /* an attachment, a mentioned file, a scoped folder */

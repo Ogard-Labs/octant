@@ -85,29 +85,36 @@ single-click continuation, and preservation of the composer draft.
 In an existing thread, choose **+ → Thread info** in the composer to open the
 panel above the message, titled **Thread info** in the group label a menu names
 its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
-pressed while it is open and takes the focus back when Escape closes the panel, and **Continue elsewhere** and **Recap** say in a
-second line what they do, since their names alone did not (2026-12-28). It shows
+pressed while it is open and takes the focus back when Escape closes the panel. It shows
 the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
 **Turn details** opens the per-turn readings. The panel shares the other
 composer menus’ edge, corner and
 4px inset, 288px wide and never wider than the line, with rows 30px tall that
-answer the pointer across their whole width. A row is its name leading, and at
-the trailing edge its current value in muted ink and one 16px arrow, the last thing in the row
-and the same on every row that opens something, **Continue elsewhere** too. The level in
-force heads the menu, its name over where it came from ("Matches your
-default"), and a hairline closes that group. A row that opens in place
-(**Access details**, **Credential commands**, **Active secrets**, **Provider cloud sessions**)
-turns its arrow and puts its content under it; the access report is a list of
+answer the pointer across their whole width. It is as tall as its rows while the
+pane has room above the message, and scrolls only where it has not. It takes the
+keyboard when it opens, so the next Tab reaches its first row. A row is its name
+leading, and at the trailing edge its current value in muted ink. The mark after
+that has one meaning each: an arrow to the right unfolds the row here and turns
+when it is open (**Access details**, **Credential commands**, **Active secrets**,
+**Provider cloud sessions**, **Recap**, **Notes**), an arrow down opens a menu
+(**Reply detail**, **Provider tools**, **Connectors**, **On usage limit**), and a
+name that ends in three dots opens a window and has no arrow (**Turn details…**,
+**Continue elsewhere…**). The rows stand in groups with one hairline between two
+groups: the figures, access and secrets, replies and tools, continuing elsewhere,
+the thread's agents, and its recap and notes. A group with no row to show draws
+nothing. The level in force heads the access group, its name over where it came
+from ("Matches your default"). A name that does not say what it is has a short
+line under it. The access report is a list of
 facts, each name leading and its value trailing, and the menu widens to 440px
 while it is open. As a padded card of loose text links the panel read as a
 piece of a web page. Its rows are, in order and each only where it applies:
 the access level in force and where it came from (Work and Code) with its
-**Access details**, **Reply detail**, how the thread delivers documents
-(Code), **Provider tools** (a key provider's own setup for this thread),
-**Credential commands** (Code), **Active secrets** (Work and Code, while the
-thread has one: each with its time left, its source and **Revoke**),
-**Provider cloud sessions** (Code, local
+**Access details**, **Credential commands** (Code), **Active secrets** (Work and
+Code, while the thread has one: each with its time left, its source and
+**Revoke**), **Reply detail**, how the thread delivers documents
+(Code), **Provider tools** (a key provider's own setup for this thread, with the
+choice in force), **Connectors**, **Provider cloud sessions** (Code, local
 host), **Continue elsewhere**, **On usage limit** (where the thread's provider
 has another account: **Wait for the reset** or **Hand off to** one named
 account, with an **And continue there** switch under the menu once an account
@@ -115,9 +122,9 @@ is named, which sends the stopped message once on that account (maintainer
 decision, 2026-12-13), **Move to account…** in the same menu in Work and Code,
 and a line saying what the last usage limit did and whether the thread
 continued;
-[Architecture: providers](../architecture.md#providers)), and the thread's **Recap** and the person's
-**Notes** ([Thread view](thread-view.md#thread-recap-and-notes)), and, where the
-thread has started any, its **Agents**: a heading with how many run ("1
+[Architecture: providers](../architecture.md#providers)), where the
+thread has started any its **Agents**, and last the thread's **Recap** and the
+person's **Notes** ([Thread view](thread-view.md#thread-recap-and-notes)). **Agents** is a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
