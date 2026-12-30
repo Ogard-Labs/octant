@@ -13,10 +13,14 @@ type Review = Omit<Extract<PersonalMoveCommand, { kind: "preview" }>, "threadId"
 
 export function MoveContentReview({
   result,
+  foldFiles = false,
+  projectInPicker = false,
   disabled,
   onReview,
 }: {
   readonly result: Preview;
+  readonly foldFiles?: boolean;
+  readonly projectInPicker?: boolean;
   readonly disabled: boolean;
   readonly onReview: (review: Review) => void;
 }) {
@@ -46,6 +50,49 @@ export function MoveContentReview({
       ),
     });
   }
+  const files = (
+    <>
+      {changes?.length ? (
+        <>
+          <span>
+            Octant copies these tracked changes to {result.name}. The original checkout and ignored
+            files stay here.
+          </span>
+          <ul aria-label="Tracked changes" className="move-thread__list">
+            {changes.map(({ path, staged, unstaged, deleted }) => (
+              <li key={path}>
+                <bdi className="whitespace-pre-wrap">{path}</bdi>
+                {staged ? (deleted && !unstaged ? " · Staged deletion" : " · Staged edit") : null}
+                {unstaged ? (deleted ? " · Unstaged deletion" : " · Unstaged edit") : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {checkoutMove && result.untracked?.length ? (
+        <>
+          <span>
+            Choose new files to copy to {result.name}. They’ll stay untracked. Unchecked and ignored
+            files stay here.
+          </span>
+          <ul className="move-thread__list" aria-label="New files">
+            {result.untracked.map((path) => (
+              <li key={path}>
+                <label className="move-thread__title">
+                  <OctantCheckbox
+                    checked={selected.has(path)}
+                    disabled={disabled}
+                    onChange={(event) => select(path, event.target.checked)}
+                  />
+                  <bdi className="whitespace-pre-wrap">{path}</bdi>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </>
+  );
   return (
     <>
       {sourceSchedules && <SourceSchedules {...sourceSchedules} />}
@@ -55,7 +102,7 @@ export function MoveContentReview({
           needed.
         </span>
       )}
-      {projectChoice ? (
+      {projectChoice && !projectInPicker ? (
         <span>
           {folderMove?.source.scratch ? "Folder" : "Project"} ID ·{" "}
           {projectChoice.projectId.slice(0, 8)}
@@ -162,45 +209,23 @@ export function MoveContentReview({
           </OctantCollapsible>
         </>
       )}
-      {changes?.length ? (
-        <>
-          <span>
-            Octant copies these tracked changes to {result.name}. The original checkout and ignored
-            files stay here.
-          </span>
-          <ul aria-label="Tracked changes" className="move-thread__list">
-            {changes.map(({ path, staged, unstaged, deleted }) => (
-              <li key={path}>
-                <bdi className="whitespace-pre-wrap">{path}</bdi>
-                {staged ? (deleted && !unstaged ? " · Staged deletion" : " · Staged edit") : null}
-                {unstaged ? (deleted ? " · Unstaged deletion" : " · Unstaged edit") : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {checkoutMove && result.untracked?.length ? (
-        <>
-          <span>
-            Choose new files to copy to {result.name}. They’ll stay untracked. Unchecked and ignored
-            files stay here.
-          </span>
-          <ul className="move-thread__list" aria-label="New files">
-            {result.untracked.map((path) => (
-              <li key={path}>
-                <label className="move-thread__title">
-                  <OctantCheckbox
-                    checked={selected.has(path)}
-                    disabled={disabled}
-                    onChange={(event) => select(path, event.target.checked)}
-                  />
-                  <bdi className="whitespace-pre-wrap">{path}</bdi>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      {foldFiles && (changes?.length || result.untracked?.length) ? (
+        <OctantCollapsible
+          className="move-thread__files"
+          summary={[
+            changes?.length &&
+              (changes.length === 1 ? "1 tracked change" : changes.length + " tracked changes"),
+            result.untracked?.length &&
+              "New files · " + selected.size + " of " + result.untracked.length + " selected",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {files}
+        </OctantCollapsible>
+      ) : (
+        files
+      )}
       {checkoutMove && excluded > 0 ? (
         <span>
           {excluded} {excluded === 1 ? "other new file stays" : "other new files stay"} here because

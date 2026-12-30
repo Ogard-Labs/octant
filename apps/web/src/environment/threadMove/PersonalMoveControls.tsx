@@ -24,6 +24,7 @@ import {
   moveCanContinue,
   moveMessageKey,
 } from "@octant/domain/thread-move-prompt";
+import { AskAnswer, OctantApprovalCard } from "../../ui/base/OctantApprovalCard";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import type { HostFederationStack } from "../../host/useHostFederationLifecycle";
@@ -54,7 +55,7 @@ export function PersonalMoveControls({
       size="sm"
       variant="ghost"
       disabled={busy}
-      onClick={() => void run({ kind: "inspect" })}
+      onClick={() => (transfer.inline ? transfer.openInline?.() : void run({ kind: "inspect" }))}
     >
       Back
     </OctantButton>
@@ -105,6 +106,18 @@ export function PersonalMoveControls({
         />
       </>
     );
+  if (result.status === "preview")
+    return (
+      <div className="environment-move__review" aria-live="polite" aria-busy={busy}>
+        <ConfirmMove
+          key={moveMessageKey(result)}
+          preview={result}
+          transfer={transfer}
+          back={back}
+          stack={mode === movedThreadRoute(result) ? federation : undefined}
+        />
+      </div>
+    );
   const link = () => {
     if (
       result.status !== "complete" ||
@@ -145,27 +158,6 @@ export function PersonalMoveControls({
             }
           />
           {back}
-        </>
-      ) : null}
-      {result.status === "preview" ? (
-        <>
-          <strong>Move to {result.name}?</strong>
-          <MoveContentReview
-            result={result}
-            disabled={busy}
-            onReview={(action) => void run(action)}
-          />
-          <span>
-            {result.providerName} · {result.model}
-          </span>
-          <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
-          <ConfirmMove
-            key={moveMessageKey(result)}
-            preview={result}
-            transfer={transfer}
-            back={back}
-            stack={mode === movedThreadRoute(result) ? federation : undefined}
-          />
         </>
       ) : null}
       {result.status === "pending" ? (
@@ -266,16 +258,18 @@ function SetupProject({
   );
 }
 
-function ConfirmMove({
+export function ConfirmMove({
   preview,
   transfer,
   stack,
   back,
+  picker,
 }: {
   readonly preview: Extract<PersonalMoveResult, { status: "preview" }>;
   readonly transfer: PersonalMoveControl;
   readonly stack: HostFederationStack | undefined;
   readonly back: ReactNode;
+  readonly picker?: ReactNode;
 }) {
   const summaryCostId = useId();
   const [summaryReview, setSummaryReview] = useState<string>();
@@ -331,8 +325,21 @@ function ConfirmMove({
       },
     });
   }
-  return (
+  const content = (
     <>
+      <MoveContentReview
+        foldFiles={Boolean(picker)}
+        projectInPicker={Boolean(picker && transfer.projects)}
+        result={preview}
+        disabled={busy}
+        onReview={(action) => void run(action)}
+      />
+      {(!picker || !continuing) && (
+        <span>
+          {preview.providerName} · {preview.model}
+        </span>
+      )}
+      <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
       {preview.phoneRequired ? (
         <span>
           {ask
@@ -401,24 +408,50 @@ function ConfirmMove({
             : "The new session waits for your next message."}
         </span>
       )}
+    </>
+  );
+  const disabled = busy || (!ask && continuing && (!ready || !instruction || exceedsLimit));
+  const label = busy
+    ? transfer.checking
+      ? "Checking…"
+      : "Moving…"
+    : ask
+      ? "Ask phone"
+      : continuing
+        ? "Move and continue"
+        : ready || requested
+          ? "Move and pause"
+          : "Move conversation";
+  const title = "Move to " + preview.name + "?";
+  if (picker)
+    return (
+      <OctantApprovalCard
+        kind="proposal"
+        label="Move a thread"
+        summary={title}
+        actions={
+          <>
+            {back}
+            <AskAnswer tone="proceed" grantsAccess disabled={disabled} onClick={confirm}>
+              {label}
+            </AskAnswer>
+          </>
+        }
+      >
+        <div className="environment-move__review" aria-live="polite" aria-busy={busy}>
+          {picker}
+          {content}
+        </div>
+      </OctantApprovalCard>
+    );
+  return (
+    <>
+      <strong>{title}</strong>
+      {content}
       <div className="environment-move__actions">
         {back}
-        <OctantButton
-          size="sm"
-          disabled={busy || (!ask && continuing && (!ready || !instruction || exceedsLimit))}
-          onClick={confirm}
-        >
-          {busy
-            ? transfer.checking
-              ? "Checking…"
-              : "Moving…"
-            : ask
-              ? "Ask phone"
-              : continuing
-                ? "Move and continue"
-                : ready || requested
-                  ? "Move and pause"
-                  : "Move conversation"}
+        <OctantButton size="sm" disabled={disabled} onClick={confirm}>
+          {label}
         </OctantButton>
       </div>
     </>

@@ -26,6 +26,7 @@ type MoveAction =
 interface MoveState {
   readonly threadId: string;
   readonly computers?: ReadonlyArray<MoveComputer> | undefined;
+  readonly projects?: Extract<PersonalMoveResult, { status: "projects" }> | undefined;
   readonly continueAt?: string | undefined;
   readonly draft?: { readonly continuing: boolean; readonly prompt: string };
   readonly note?: string | undefined;
@@ -51,6 +52,10 @@ export function usePersonalMove(
   baseUrl: string | undefined,
   windowCapability: string | undefined,
 ) {
+  const [review, setReview] = useState<{
+    readonly threadId: string;
+    readonly prompt: ThreadMovePrompt | undefined;
+  }>();
   const [state, setState] = useState<MoveState>();
   const active = useRef<{ controller: AbortController; replaceable: boolean } | undefined>(
     undefined,
@@ -66,6 +71,7 @@ export function usePersonalMove(
       active.current = { controller: request, replaceable: replaceableMoveRead(action) };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
       let result;
+      let inspected: readonly MoveComputer[] | undefined;
       let refusedAt: MoveComputer | undefined;
       let accepted = false;
       try {
@@ -83,6 +89,7 @@ export function usePersonalMove(
             action.prompt.target,
             async (command) => {
               const reply = await read(command);
+              if (reply?.status === "available") inspected = reply.computers;
               return reply ? { kind: "result", result: reply } : { kind: "unconfirmed" };
             },
           );
@@ -123,7 +130,16 @@ export function usePersonalMove(
         setState((previous) => ({
           threadId,
           result: reply,
-          computers: reply.status === "available" ? reply.computers : previous?.computers,
+          projects:
+            reply.status === "projects"
+              ? reply
+              : action.kind === "preview" &&
+                  reply.status === "preview" &&
+                  previous?.projects?.destination === reply.destination
+                ? previous.projects
+                : undefined,
+          computers:
+            reply.status === "available" ? reply.computers : (inspected ?? previous?.computers),
           continueAt: (
             action.kind === "prompt" ? action.prompt.continuing : previous?.continueAt === reviewing
           )
@@ -188,6 +204,7 @@ export function usePersonalMove(
   );
 
   useEffect(() => {
+    setReview(undefined);
     setState(undefined);
     void run({ kind: "inspect" });
     return () => {
@@ -213,6 +230,27 @@ export function usePersonalMove(
         ? "Moving this conversation. Check progress in Environment."
         : undefined;
   return {
+    ...(!notice
+      ? {
+          openInline(prompt?: ThreadMovePrompt) {
+            if (active.current && !active.current.replaceable) return;
+            setReview({ threadId, prompt });
+            void run(prompt ? { kind: "prompt", prompt } : { kind: "inspect" });
+          },
+          ...(review?.threadId === threadId
+            ? {
+                inline: {
+                  prompt: review.prompt,
+                  close() {
+                    if (active.current) return;
+                    setReview(undefined);
+                    void run({ kind: "inspect" });
+                  },
+                },
+              }
+            : {}),
+        }
+      : {}),
     // Environment can be closed without leaving the thread. Keep a person's
     // edits and opt-out with this review, never in persisted composer text.
     ...(result?.status === "preview"
@@ -224,6 +262,7 @@ export function usePersonalMove(
           },
         }
       : {}),
+    ...(state.projects ? { projects: state.projects } : {}),
     ...(state.computers ? { computers: state.computers } : {}),
     ...(state.continueAt ? { continueAt: state.continueAt } : {}),
     ...(pending === "prompt" ? { preparingPrompt: true as const } : {}),

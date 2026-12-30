@@ -97,7 +97,7 @@ export function ThreadMoveControls(props: ThreadMoveControlsProps) {
         role="group"
         tabIndex={-1}
       >
-        {props.isThisComputer && props.transfer ? (
+        {props.isThisComputer && props.transfer && !props.transfer.inline ? (
           <PersonalMoveControls mode={props.thread.mode} transfer={props.transfer} />
         ) : null}
         {hubRequest === undefined ? null : (

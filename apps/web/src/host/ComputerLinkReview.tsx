@@ -13,7 +13,7 @@ import {
   machineConnectionPathLabel,
   type MachineConnectionNode,
 } from "@octant/domain";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
@@ -32,6 +32,7 @@ import { useHostFederationStack, type HostFederationStack } from "./useHostFeder
 
 type LinkComputer = Pick<MachineConnectionNode, "kind" | "id" | "displayName">;
 interface ReviewProps {
+  readonly renderMove?: (fields: ReactNode, submit?: () => void, saving?: boolean) => ReactNode;
   readonly onMovesEnabled?: (() => void) | undefined;
   readonly from: LinkComputer;
   readonly to: LinkComputer;
@@ -297,6 +298,46 @@ const inactivityOptions = [
   })),
 ];
 
+function LinkLevel({
+  id,
+  from,
+  to,
+  access,
+  onChange,
+}: {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly access: ComputerLinkAccess;
+  readonly onChange: (value: ComputerLinkAccess) => void;
+}) {
+  const path = from + " → " + to;
+  return (
+    <div className="connections-map__plan-row">
+      <span className="connections-map__plan-pair">{path}</span>
+      <OctantSelectField
+        id={id}
+        aria-label={"Access from " + from + " to " + to}
+        value={access.incoming}
+        options={[
+          { id: "off", label: "Thread reads and actions off" },
+          { id: "view", label: "View only" },
+          { id: "ask", label: "Work with approval" },
+          { id: "full", label: "Full access" },
+        ]}
+        onValueChange={(value) => {
+          if (value === "off" || value === "view" || value === "ask" || value === "full")
+            onChange({
+              ...access,
+              incoming: value,
+              receiveMoves: access.receiveMoves,
+            });
+        }}
+      />
+    </div>
+  );
+}
+
 function AccessFields({
   local,
   computer,
@@ -324,7 +365,7 @@ function AccessFields({
   const canKeep =
     access.receiveMoves && (peerAccess.incoming !== "off" || peerAccess.receiveMoves) && !movePhone;
   const saved = computer.links.find((item) => item.peer.id === peer.id);
-  const path = peer.name + " → " + computer.endpoint.name;
+
   const wakeLabel = "Automation reminders from " + computer.endpoint.name + " to " + peer.name;
   const wakeMismatch = access.offerWake !== peerAccess.useWake;
   const pushLabel = "Phone notifications from " + peer.name + " via " + computer.endpoint.name;
@@ -334,28 +375,13 @@ function AccessFields({
   )?.peer;
   return (
     <div className="connections-map__list-copy">
-      <div className="connections-map__plan-row">
-        <span className="connections-map__plan-pair">{path}</span>
-        <OctantSelectField
-          id={id}
-          aria-label={"Access from " + peer.name + " to " + computer.endpoint.name}
-          value={incoming}
-          options={[
-            { id: "off", label: "Thread reads and actions off" },
-            { id: "view", label: "View only" },
-            { id: "ask", label: "Work with approval" },
-            { id: "full", label: "Full access" },
-          ]}
-          onValueChange={(value) => {
-            if (value === "off" || value === "view" || value === "ask" || value === "full")
-              onChange({
-                ...access,
-                incoming: value,
-                receiveMoves: access.receiveMoves,
-              });
-          }}
-        />
-      </div>
+      <LinkLevel
+        id={id}
+        from={peer.name}
+        to={computer.endpoint.name}
+        access={access}
+        onChange={onChange}
+      />
       {incoming !== "off" && (
         <div className="connections-map__actions">
           <label className="connections-map__node-select">
@@ -880,10 +906,19 @@ export function SavedComputerLinks({
   );
 }
 
-export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }: ReviewProps) {
+export function ComputerLinkReview({
+  from,
+  to,
+  hub,
+  onChanged,
+  onMovesEnabled,
+  renderMove,
+}: ReviewProps) {
+  const levelId = useId();
   const moves = onMovesEnabled !== undefined;
   const stack = useHostFederationStack();
   const [review, setReview] = useState<{
+    isCurrent: () => boolean;
     left: ReviewedComputer;
     right: ReviewedComputer;
     a: ComputerLinkAccess;
@@ -924,6 +959,7 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
           return { ...computer, endpoint };
         };
         setReview({
+          isCurrent: () => !closed,
           left: reviewed(left),
           right: reviewed(right),
           a: editing(left, right.endpoint, "off"),
@@ -940,8 +976,8 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       closed = true;
     };
   }, [leftId, rightId, revision, stack, hub, moves]);
-  if (!review)
-    return (
+  if (!review) {
+    const checking = (
       <div className="connections-map__actions">
         <span role="status">{message || "Checking both computers…"}</span>
         {failed && (
@@ -959,7 +995,9 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
         )}
       </div>
     );
-  const { left, right, a, b } = review;
+    return renderMove ? renderMove(checking) : checking;
+  }
+  const { left, right, a, b, isCurrent } = review;
   const first = left.links.find((link) => link.peer.id === right.endpoint.id);
   const second = right.links.find((link) => link.peer.id === left.endpoint.id);
   const canSave =
@@ -1018,14 +1056,14 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
                 expectedVersion,
                 access: {
                   ...permissions,
-                  outgoing,
-                  sendMoves: other.receiveMoves,
+                  outgoing: renderMove && node === to ? own.outgoing : outgoing,
+                  sendMoves: renderMove && node === to ? own.sendMoves : other.receiveMoves,
                 },
               },
         );
         saved = node.displayName;
       }
-      if (!revoke && b.receiveMoves) onMovesEnabled?.();
+      if (!revoke && b.receiveMoves && isCurrent()) onMovesEnabled?.();
       setMessage(revoke ? "Link revoked." : "Computers linked.");
     } catch (error) {
       setMessage(
@@ -1037,6 +1075,53 @@ export function ComputerLinkReview({ from, to, hub, onChanged, onMovesEnabled }:
       onChanged?.();
       setRevision((value) => value + 1);
     }
+  }
+  if (renderMove) {
+    // Preserve existing grants and restrictions. A move is not a reason to
+    // expand a Project allowlist or silently edit the reverse direction.
+    const permitted = b.projects === "all" && b.receiveMoves && canSave;
+    const firstLink = !first?.access && !second?.access;
+    return renderMove(
+      <>
+        <span>
+          Allow moves from {left.endpoint.name} to {right.endpoint.name} until the link expires or
+          you revoke it.
+        </span>
+        {permitted ? (
+          <>
+            <span>
+              For moves alone, leave reads and actions off. Additional access applies to all
+              Projects on {right.endpoint.name}.
+            </span>
+            <fieldset className="connections-map__list-copy" disabled={saving}>
+              <LinkLevel
+                id={levelId}
+                from={left.endpoint.name}
+                to={right.endpoint.name}
+                access={b}
+                onChange={(value) => {
+                  const [offering, using] = narrowSharing(value, a);
+                  setReview({ ...review, b: offering, a: using });
+                }}
+              />
+            </fieldset>
+            {!firstLink && (
+              <span>
+                Check the existing link in Computers &amp; devices to change other permissions.
+              </span>
+            )}
+            <span>Next, review what will move. No thread or files leave until you confirm.</span>
+          </>
+        ) : (
+          <span>
+            Review the Project restrictions in Computers &amp; devices before allowing moves.
+          </span>
+        )}
+        {message && <span role="status">{message}</span>}
+      </>,
+      !saving && permitted ? () => void save(false) : undefined,
+      saving,
+    );
   }
   return (
     <div className="connections-map__list-copy">

@@ -367,7 +367,7 @@ import { countRunningThreads } from "./shell/runningThreadCount";
 import { sidebarFailedThreads, sidebarFinishedThreads } from "./shell/runningNow";
 import { FailedThreadsContext } from "./threadBoard/failedThreads";
 import { createFocusedDockTool } from "./shell/dockBarControls";
-import { THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
+import { requestInlineMove, THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
 import { BehindSettings, SettingsStage } from "./shell/SettingsStage";
 import type { WindowPage, WindowPlace } from "./shell/windowHistory";
@@ -12907,6 +12907,7 @@ function LaunchedShell(
             )
               ? {
                   onReviewMove: () => {
+                    if (requestInlineMove(replyDetailThread.threadId)) return;
                     window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT));
                     if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
                     openEnvironmentCard();
