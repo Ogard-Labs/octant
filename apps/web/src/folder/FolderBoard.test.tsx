@@ -585,7 +585,7 @@ describe("FolderBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Delete: old-draft.md")).toBeVisible();
-    expect(within(waiting).getByText("Waiting 4m")).toBeVisible();
+    expect(within(waiting).getByTitle("Waiting 4m")).toBeVisible();
     fireEvent.click(within(waiting).getByRole("button", { name: "Allow once" }));
 
     await waitFor(() =>

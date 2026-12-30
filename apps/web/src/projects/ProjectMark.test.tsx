@@ -46,7 +46,10 @@ describe("ProjectMark", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../styles/shell.css"), "utf8");
     const rule = /^\.project-mark__letters \{([^}]*)\}/m.exec(css)?.[1] ?? "";
     const perWide = Number(/--project-mark-wide, 0\) \* ([\d.]+)\)/.exec(rule)?.[1]);
-    const perPixel = Number(/--project-mark-size, 16\) \* ([\d.]+) \*/.exec(rule)?.[1]);
+    const perPixel = Number(/--project-mark-size, 16\) \* ([\d.]+),/.exec(rule)?.[1]);
+    // From 20px up a second, slower slope takes over: 1.2 at 32px, not 1.6.
+    const slower = /, ([\d.]+) \+ var\(--project-mark-size, 16\) \* ([\d.]+)\)/.exec(rule);
+    expect(Number(slower?.[1]) + 32 * Number(slower?.[2])).toBeCloseTo(1.2);
     // Measured in the interface face at the mark's 12px, semibold.
     const width = { WA: 20.5, WE: 19.3, WM: 22.6, WW: 23.8, OO: 18.8, ST: 15.8 };
     for (const [pair, drawn] of Object.entries(width)) {

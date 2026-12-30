@@ -172,8 +172,17 @@
   line-height: var(--oct-line-meta);
 }
 
+/* What was found keeps two lines: one was cut after a few words. */
+.sidebar-search-result__line {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .sidebar-search-result__folder,
-.sidebar-search-result__line,
 .sidebar-search-result__more {
   min-width: 0;
   overflow: hidden;

@@ -11,7 +11,6 @@ import {
   Circle,
   CircleCheck,
   Issue,
-  CirclePause,
   Clock,
   MessageSquarePlus,
 } from "../ui/icons";
@@ -442,15 +441,15 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         <span className="oct-meta pending-request__differs">Second opinion differs</span>
       ) : null}
       {props.outcome === undefined ? (
-        <span className="oct-meta pending-request__wait">
-          {inbox ? (
-            <Clock aria-hidden="true" size={16} />
-          ) : (
-            <CirclePause aria-hidden="true" size={12} />
-          )}
-          {inbox
-            ? elapsedLabel(request.requestedAt, props.now)
-            : `Waiting ${elapsedLabel(request.requestedAt, props.now)}`}
+        // A clock and the age: Waiting and the pause mark are the names of
+        // other states, and this one waits on the person.
+        <span
+          className="oct-meta pending-request__wait"
+          title={`Waiting ${elapsedLabel(request.requestedAt, props.now)}`}
+        >
+          <Clock aria-hidden="true" size={inbox ? 16 : 12} />
+          <span className="sr-only">Waiting </span>
+          {elapsedLabel(request.requestedAt, props.now)}
         </span>
       ) : (
         <span className="oct-meta pending-request__outcome" role="status">
@@ -745,14 +744,14 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         >
           {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
           approvedOnlyInThread(request) ? (
-            <OctantButton
+            <AskAnswer
+              disabled={busy}
+              movesStep
               onClick={() => openRequest(request)}
-              size="sm"
-              type="button"
-              variant="outline"
+              tone="proceed"
             >
               Review request
-            </OctantButton>
+            </AskAnswer>
           ) : questionnaire !== undefined ? (
             <AskAnswer
               disabled={busy}

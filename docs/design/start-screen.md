@@ -1538,9 +1538,10 @@ away or the Project changes); a model that cannot answer leaves the name alone
 ("The model could not suggest a name."). Each composer's field has its own ids,
 and the reason a name was refused is tied to the field. The menu keeps one size in both states: the branch row
 swaps its words, never its place. It opens below the control, aligned to its
-start. Every popup of the line (base-branch list, Project, Create from…) keeps a
-fixed frame: the list scrolls inside, skeleton rows while loading, lists read
-before it opens ([DESIGN.md](../../DESIGN.md) principle 7). A control's native
+start. Every popup of the line (base-branch list, Project, Create from…) keeps its
+width and its top edge: the list scrolls inside, skeleton rows while loading, lists read
+before it opens ([DESIGN.md](../../DESIGN.md) principle 7). Create from is at most
+400px high and ends under its last row, so a short list leaves no empty box. A control's native
 tooltip is not shown while its popup is open, so it never covers the popup's
 first rows. Choosing only sets the draft's workspace; the worktree is
 created with the thread. The control's width may follow the choice; nothing else

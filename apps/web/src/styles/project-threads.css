@@ -669,9 +669,10 @@
   grid-column: 2;
 }
 
+/* The name starts under the Archive heading's own words. */
 .project-row__archived-name {
   min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-3);
   overflow: hidden;
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);

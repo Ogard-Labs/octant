@@ -2491,6 +2491,10 @@ function EmptyPlace(props: { readonly dock: boolean; readonly children: ReactNod
   return props.dock ? props.children : <div className="surface-page-empty">{props.children}</div>;
 }
 
+/** How a repository gets the remote the page asks for, whoever does it. */
+const ADD_REMOTE =
+  "Run git remote add origin with its address in the repository, or ask an agent to, then refresh.";
+
 /** Names the Projects that have no remote to list from, up to the two a title holds. */
 function noRemoteCopy(
   names: ReadonlyArray<string>,
@@ -2501,13 +2505,13 @@ function noRemoteCopy(
   if (names.length <= 1) {
     return {
       title: `${first ?? "This Project"} has no ${remote}`,
-      detail: "Its pull requests show here once its repository has one.",
+      detail: `Its pull requests show here once its repository has one. ${ADD_REMOTE}`,
     };
   }
   if (names.length === 2) {
     return {
       title: `${first} and ${second} have no ${remote}`,
-      detail: "Their pull requests show here once their repositories have one.",
+      detail: `Their pull requests show here once their repositories have one. ${ADD_REMOTE}`,
     };
   }
   const more = names.length - NAMED_PROJECTS;
@@ -2515,7 +2519,7 @@ function noRemoteCopy(
   const last = more > 0 ? `${String(more)} more` : names.at(-1);
   return {
     title: `None of your ${String(names.length)} Projects has a ${remote}`,
-    detail: `${named.join(", ")} and ${last}. Their pull requests show here once their repositories have one.`,
+    detail: `${named.join(", ")} and ${last}. Their pull requests show here once their repositories have one. ${ADD_REMOTE}`,
   };
 }
 

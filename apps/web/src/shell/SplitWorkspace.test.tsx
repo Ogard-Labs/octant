@@ -961,6 +961,10 @@ describe("SplitWorkspace", () => {
     );
 
     await openPaneMenu(user, "Second");
+    // Every row of the menu has its icon, so the names start on one line.
+    for (const row of await screen.findAllByRole("menuitem")) {
+      expect(row.querySelector("svg"), row.textContent ?? "").not.toBeNull();
+    }
     await user.click(await screen.findByRole("menuitem", { name: "Focus this pane" }));
     expect(handlers.onFocus).toHaveBeenCalledWith(secondPaneId);
 

@@ -7,9 +7,17 @@ export interface CountedModeThread {
   readonly projectId?: string | undefined;
 }
 
-/** What a sidebar row says of a thread's work. */
+/**
+ * What a thread list's row says of its work. A Work or Chat row names it in
+ * one word; a Code row, before the sidebar has drawn it, carries the host's
+ * facts behind that word.
+ */
 interface CountedRowState {
   readonly activity?: ThreadRowActivity | undefined;
+  readonly awaitingInput?: boolean | undefined;
+  readonly executing?: boolean | undefined;
+  /** What a finished turn asks of the person. */
+  readonly followUp?: boolean | undefined;
   readonly updatedAt?: string | undefined;
 }
 
@@ -35,6 +43,14 @@ export interface ProjectWork {
 
 export const NO_PROJECT_WORK: ProjectWork = { threads: 0, working: 0, needsYou: 0 };
 
+function rowState(row: CountedRowState | undefined): ThreadRowActivity | undefined {
+  if (row === undefined) return undefined;
+  if (row.activity !== undefined) return row.activity;
+  if (row.awaitingInput === true) return "attention";
+  if (row.executing === true) return "working";
+  return row.followUp === true ? "attention" : undefined;
+}
+
 /**
  * What each Project holds, keyed by Project id, as the Projects page's cards
  * say it: every folder and checkout thread that is not archived, every row the
@@ -51,14 +67,15 @@ export function projectWork(input: {
   const add = (projectId: string, row: CountedRowState | undefined) => {
     const held = work.get(projectId) ?? NO_PROJECT_WORK;
     const at = row?.updatedAt;
+    const state = rowState(row);
     const last =
       at !== undefined && (held.lastActiveAt === undefined || at > held.lastActiveAt)
         ? at
         : held.lastActiveAt;
     work.set(projectId, {
       threads: held.threads + 1,
-      working: held.working + (row?.activity === "working" ? 1 : 0),
-      needsYou: held.needsYou + (row?.activity === "attention" ? 1 : 0),
+      working: held.working + (state === "working" ? 1 : 0),
+      needsYou: held.needsYou + (state === "attention" ? 1 : 0),
       ...(last === undefined ? {} : { lastActiveAt: last }),
     });
   };

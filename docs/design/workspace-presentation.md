@@ -321,7 +321,11 @@ returns to **Project view filters**.
 Projects stays a first-class destination beside the shared thread list.
 The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
-[workspace navigation rule](workspace.md#navigation-and-projects).
+[workspace navigation rule](workspace.md#navigation-and-projects). A card in the
+directory counts the threads that need the person and those working before all of
+them, by the same facts as the Project's page, wears the one in-page card fill, and
+keeps the end of its path, the folders nearest the Project, whole for as long as the
+card holds them.
 The sidebar slides open and shut like a Mac sidebar: the stage's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
 (`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)). Hidden, the page's
@@ -975,7 +979,8 @@ the Mac the key reads Ctrl+Shift+K, too wide beside "Search threads" at the
 sidebar's default width, so the placeholder there is "Search"; the field's
 name stays Search threads (maintainer decision, 2026-12-04). Once
 it holds text, a 24px Clear button stands there instead, and the results take
-the place of the list. The list stays drawn underneath,
+the place of the list. What was found in a thread takes up to two lines under its
+title. The list stays drawn underneath,
 hidden, so each Project's fold and the list's scroll are where the person left
 them when the field is cleared.
 
@@ -2584,7 +2589,8 @@ lane's card there (project, or **No Project**, and age, title, one line of statu
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
 the full row of facts, with its checkout, plan and review, is the
-List layout's, chosen in View. There the provider is named rather than the
+List layout's, chosen in View. From 56rem of width a List row says what the
+thread asks beside the thread and not under it. There the provider is named rather than the
 model's id (the id stays on hover), a stale read of something the row shows says
 "Details may be out of date", the time is an age with the moment on hover, and what
 the thread waits on is a meta line, not a framed box. A checkout is named only
