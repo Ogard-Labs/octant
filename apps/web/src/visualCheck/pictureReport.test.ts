@@ -15,24 +15,14 @@ const report: PictureReport = {
     { name: "board-light-1280", kind: "new", detail: "the base has no such scene" },
     { name: "old-light-1280", kind: "removed", detail: "only the base draws it" },
   ],
-  accepted: false,
 };
 
-it("fails on a visible difference with the steps on the pull request, until it is accepted", () => {
-  const failure = failureOf(report) ?? "";
-  for (const { name } of report.changes) expect(failure).toContain(name);
-  expect(failure).toContain("Add the `design change` label to the pull request.");
-  expect(failureOf({ ...report, accepted: true })).toBeUndefined();
-  expect(failureOf({ ...report, changes: [] })).toBeUndefined();
-});
-
-it("fails on a broken screen whether or not the change is accepted", () => {
+it("fails on a broken screen, and never on one that looks different", () => {
+  expect(failureOf(report)).toBeUndefined();
   const broken = ["home-page-light-1280: never became ready to picture"];
-  for (const accepted of [true, false])
-    for (const changes of [report.changes, []])
-      expect(failureOf({ ...report, broken, changes, accepted })).toContain(broken[0]);
-  // An accepted change is not listed as a reason beside the fault.
-  expect(failureOf({ ...report, broken, accepted: true })).not.toContain("12 pixels differ");
+  const failure = failureOf({ ...report, broken });
+  expect(failure).toContain(broken[0]);
+  expect(failure).not.toContain("12 pixels differ");
 });
 
 it("lists changed, new and removed pictures in the job summary", () => {
