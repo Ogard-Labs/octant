@@ -400,6 +400,7 @@ export function acrossProjectsWithPlanner(
       readCheckoutSettings: () => undefined,
       readRoutesForThreadId: () => [],
       readCodeCheckout: () => existingCheckout?.checkout,
+      readCodeCheckoutAggregateVersion: () => 0,
     },
     ...(existingCheckout === undefined ? {} : { checkouts: existingCheckout }),
     access: { canBrowseProject: () => true, canAccessProject },

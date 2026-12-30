@@ -551,7 +551,8 @@ export class CodePlannerService {
    * scope or stopped the coordinator. An approval that had not started is
    * taken back, so the work needs a fresh decision. Host-only, inside the unit
    * that saves the person's change. Answers false when the proposal is
-   * decided, started or being created.
+   * decided, started or being created. An approval that is still finding its
+   * place then fails on the new version, whatever else it runs into.
    */
   holdForReview(proposalId: string, reason: string, actor: EventActor | undefined): boolean {
     const projected = readCodePlannerProposal(
@@ -562,7 +563,6 @@ export class CodePlannerService {
     if (
       projected === undefined ||
       proposal === undefined ||
-      this.#creating.has(String(proposal.id)) ||
       (proposal.status !== "queued" && proposal.status !== "pending") ||
       proposal.creationAttempt?.status === "creating"
     ) {
@@ -709,7 +709,7 @@ export class CodePlannerService {
     let projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
     const throughScope =
       projected !== undefined &&
-      this.#decidesThroughScope(authenticatedWindowId, projected.proposal, actor);
+      this.#decidesThroughScope(authenticatedWindowId, projected.proposal, actor, command.kind);
     if (projected !== undefined && !throughScope) {
       this.#assertWindowAccess(authenticatedWindowId, projected.proposal.projectId);
     }
@@ -1071,12 +1071,16 @@ export class CodePlannerService {
         admittedVersion !== undefined &&
         unwanted !== undefined &&
         error instanceof CheckoutThreadServiceError &&
-        error.failure.category === "unauthorized" &&
         this.#persistence.readThreadWithCheckout(submittedId) === undefined
       ) {
-        // The host took the worktree back before it recorded a thread, so the
-        // outcome is known and the person may decide again.
-        return this.#creationFailed(admitted, admittedVersion, unwanted, unwanted, holdReason());
+        // The host refused the worker before it recorded a thread, so the
+        // outcome is known and the person may decide again. When the worktree
+        // could not be taken back, the reason says that too.
+        const message =
+          error.failure.category === "unauthorized"
+            ? unwanted
+            : `${unwanted} ${error.failure.message}`;
+        return this.#creationFailed(admitted, admittedVersion, message, message, holdReason());
       }
       if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
       if (error instanceof ConcurrencyConflict) {
@@ -1912,12 +1916,14 @@ export class CodePlannerService {
    * Whether the host's person decides a coordinator's own proposal from a
    * window that does not show where the work goes. The window must show the
    * coordinator's home Project. The route lets in only a local window or a
-   * device paired at Full, as for a change to the scope.
+   * device paired at Full, as for a change to the scope. Declining starts
+   * nothing, so it needs no place in the scope and works after Stop too.
    */
   #decidesThroughScope(
     windowId: WindowId,
     proposal: CodePlannerWorkProposal,
     actor: EventActor | undefined,
+    kind: ReturnType<typeof decodeCodePlannerProposalCommand>["kind"],
   ): boolean {
     if (
       proposal.fromCoordinator !== true ||
@@ -1932,7 +1938,7 @@ export class CodePlannerService {
     return (
       coordinator !== undefined &&
       this.#canAccessProject(windowId, coordinator.projectId) &&
-      this.#proposalInScope?.(proposal) === true
+      (kind === "decline-planner-work-proposal" || this.#proposalInScope?.(proposal) === true)
     );
   }
 

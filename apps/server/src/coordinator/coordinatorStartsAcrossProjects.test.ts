@@ -88,6 +88,54 @@ describe("starting a worker in another Project", () => {
     expect(h.service.workersOf(COORDINATOR)?.workers).toHaveLength(3);
   });
 
+  it.each(["reviews", "retries"])(
+    "names no worker in %s that a person moved out of the scope, as a coordinator in one Project may",
+    async (field) => {
+      for (const [scope, allowed] of [
+        [AWAY_SCOPE, false],
+        [null, true],
+      ] as const) {
+        const h = harness(scope, {
+          readRoles: () =>
+            ({
+              host: {
+                slots: [
+                  {
+                    id: "default",
+                    candidates: [
+                      { hostId: windowId, providerInstanceId: PROVIDER, modelId: "model-a" },
+                    ],
+                  },
+                ],
+                jobSlots: [],
+              },
+            }) as never,
+          candidateFacts: () => ({
+            label: "Model",
+            providerName: "Provider",
+            providerKind: "provider",
+            allowed: true,
+            toolsVerified: true,
+            readsImages: true,
+          }),
+        });
+        h.threads.set(
+          HOME_WORKER,
+          checkoutThread(HOME_WORKER, { coordinatorThreadId: COORDINATOR, projectId: ELSEWHERE }),
+        );
+        const answer = await start(h, { task: "feature", size: "normal", [field]: HOME_WORKER });
+        expect(answer.isError).toBe(!allowed);
+        if (!allowed) {
+          expect(answer.result).toMatchObject({
+            reason: "policy",
+            message: `${field} names no worker this coordinator started.`,
+          });
+        }
+        expect(creations(h)).toHaveLength(allowed ? 1 : 0);
+      }
+    },
+  );
+
   it("leaves a home start on the coordinator's own branch and window", async () => {
     const hostDispatchWindowId = decodeWindowId("10000000-0000-4000-8000-0000000000ff");
     const h = harness(AWAY_SCOPE, { hostDispatchWindowId });

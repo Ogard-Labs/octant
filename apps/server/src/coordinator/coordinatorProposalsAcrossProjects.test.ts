@@ -360,10 +360,11 @@ describe("a proposal for work in another Project", () => {
   });
 
   it.each([
-    ["the window does not show the home Project", (h: Host) => void h.shown.delete(HOME)],
-    ["the Project left the scope", (h: Host) => setScope(h, AWAY_REMOVED)],
+    ["the window does not show the home Project", false, (h: Host) => void h.shown.delete(HOME)],
+    ["the Project left the scope", true, (h: Host) => setScope(h, AWAY_REMOVED)],
     [
       "the coordinator stopped",
+      true,
       (h: Host) =>
         h.base.threads.set(COORDINATOR, {
           ...h.base.threads.get(COORDINATOR),
@@ -371,20 +372,42 @@ describe("a proposal for work in another Project", () => {
           coordinatorScope: undefined,
         } as never),
     ],
-  ])("cannot be decided from another window once %s", async (_name, arrange) => {
-    const h = host();
-    const id = await propose(h);
-    h.shown.delete(AWAY);
-    arrange(h);
-    for (const kind of ["decline-planner-work-proposal", "hold-planner-work-proposal"]) {
-      const { proposalVersion } = proposalOf(h, id);
+  ])(
+    "can at most be declined from another window once %s",
+    async (_name, declinedFromHome, arrange) => {
+      const h = host();
+      const id = await propose(h);
+      h.shown.delete(AWAY);
+      arrange(h);
+      for (const kind of [
+        "hold-planner-work-proposal",
+        "resume-planner-work-proposal",
+        "queue-planner-work-proposal",
+        "use-builder-for-planner-work-proposal",
+      ]) {
+        await expect(decideAs(h, id, kind)).rejects.toThrow(refusedHere);
+      }
       await expect(
-        h
-          .planner()
-          .resolveProposal(windowId, { kind, proposalId: id, expectedVersion: proposalVersion }),
+        decideAs(h, id, "edit-planner-work-proposal", undefined, {
+          executionPolicy: "approval-gated",
+        }),
       ).rejects.toThrow(refusedHere);
-    }
-  });
+      await expect(approve(h, id)).rejects.toThrow(refusedHere);
+      expect(proposalOf(h, id).proposal.status).toBe("pending");
+      if (declinedFromHome) {
+        for (const kind of ["agent", "system"]) {
+          await expect(
+            decideAs(h, id, "decline-planner-work-proposal", { kind, actorId: COORDINATOR }),
+          ).rejects.toThrow(refusedHere);
+        }
+      }
+      const decline = decideAs(h, id, "decline-planner-work-proposal");
+      if (declinedFromHome) expect((await decline).status).toBe("declined");
+      else await expect(decline).rejects.toThrow(refusedHere);
+      expect(creations(h)).toEqual([]);
+      expect(h.base.hostTurns).toEqual([]);
+    },
+  );
 
   it("gives an agent and the host's own timer nothing", async () => {
     const h = host();
@@ -442,6 +465,61 @@ describe("a proposal for work in another Project", () => {
       held: { reason: expect.stringContaining("removed this place") },
     });
   });
+
+  /** Runs once, as the host reads the other Project's checkout for an approval. */
+  const whileReadingCheckout = (h: Host, act: () => Promise<unknown>, readable: boolean) => {
+    const { executeCode } = h.base.ports;
+    let ran = false;
+    Object.assign(h.base.ports, {
+      executeCode: async (...input: Parameters<typeof executeCode>) => {
+        if (input[1].kind !== "prepare-code-project-checkout" || ran) return executeCode(...input);
+        ran = true;
+        await act();
+        if (!readable) throw new Error("The checkout cannot be read.");
+        return executeCode(...input);
+      },
+    });
+    h.restart();
+  };
+
+  it.each([
+    ["the place is taken out", true, { kind: "scope", places: { projectIds: [], folders: [] } }],
+    ["the place is taken out", false, { kind: "scope", places: { projectIds: [], folders: [] } }],
+    ["the coordinator is stopped", true, { kind: "stop" }],
+    ["the coordinator is stopped", false, { kind: "stop" }],
+  ])(
+    "is listed once and waits on hold when %s while an approval reads the checkout (readable: %s)",
+    async (_name, readable, asked) => {
+      const h = host();
+      const id = await propose(h);
+      whileReadingCheckout(
+        h,
+        async () => {
+          const { effects, digest } = await h.preview(asked);
+          expect(
+            effects.flatMap(({ kind, subjectId }) => (String(subjectId) === id ? [kind] : [])),
+          ).toEqual(["approval-held"]);
+          await (asked.kind === "stop"
+            ? h.person({
+                kind: THREAD_COMMAND.checkout.setCoordinator,
+                coordinator: false,
+                previewDigest: digest,
+              })
+            : h.saveScope([]));
+        },
+        readable,
+      );
+      expect((await approve(h, id)).status).toBe("refused");
+      expect(creations(h)).toEqual([]);
+      const { proposal } = proposalOf(h, id);
+      expect(proposal).toMatchObject({ status: "pending", held: {} });
+      expect(proposal.creationAttempt).toBeUndefined();
+      if (asked.kind === "stop") return;
+      // Adding the place back approves nothing. The person resumes it first.
+      await h.saveScope([AWAY]);
+      expect(await approve(h, id)).toMatchObject({ status: "refused", reason: "proposal-held" });
+    },
+  );
 
   it("keeps the first other Project out while an approved worker at home is made", async () => {
     const h = host(null);
@@ -639,6 +717,60 @@ describe("a proposal for work in another Project", () => {
     h.base.projects.set(AWAY, codeProject(AWAY));
     h.base.refusedModels.clear();
     expect((await approve(h, id)).status).toBe("confirmed");
+  });
+
+  it("can be decided again when the worktree of a stopped start could not be taken back", async () => {
+    const cleaned: string[] = [];
+    const h: Host = host(
+      AWAY_SCOPE,
+      {},
+      {
+        prepare: async () => ({
+          status: "prepared",
+          preparation: {
+            checkoutKind: "managed-worktree",
+            mode: "local",
+            branchIntent: "octant/fix-it",
+            sourceBranch: "trunk-2",
+            resolvedHead: "a".repeat(40),
+            repositoryId: `repo_${"a".repeat(64)}`,
+            checkoutId: "30000000-0000-4000-8000-0000000000aa",
+          },
+        }),
+        commit: async () => {
+          h.base.threads.set(COORDINATOR, {
+            ...h.base.threads.get(COORDINATOR),
+            coordinator: undefined,
+            coordinatorScope: undefined,
+          } as never);
+          return {
+            status: "created",
+            receiptId: "80000000-0000-4000-8000-0000000000aa",
+            expectedHead: "a".repeat(40),
+          };
+        },
+        cleanup: async () => {
+          cleaned.push("asked");
+          return { status: "failed" };
+        },
+      },
+    );
+    const id = await propose(h);
+    expect(await approve(h, id)).toMatchObject({
+      status: "refused",
+      reason: "creation-not-started",
+      message: expect.stringContaining("Recovery is pending"),
+    });
+    expect(cleaned).toEqual(["asked"]);
+    expect(proposalOf(h, id).proposal).toMatchObject({
+      status: "pending",
+      creationAttempt: {
+        status: "failed",
+        message: expect.stringMatching(/The coordinator stopped before.*Recovery is pending/u),
+      },
+      held: { reason: expect.stringContaining("stopped the coordinator") },
+    });
+    expect((await decideAs(h, id, "decline-planner-work-proposal")).status).toBe("declined");
   });
 
   it("can be decided again when the scope changed while its worker was made", async () => {

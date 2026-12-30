@@ -30,6 +30,12 @@ import {
 } from "./checkoutThreadRoutes";
 import { CodeOperationSnapshotRequiredError } from "./checkout/codeOperationService";
 import { ProjectTerminalService } from "./checkout/projectTerminalService";
+import {
+  acrossProjectsWithPlanner,
+  AWAY,
+  COORDINATOR,
+} from "./coordinator/coordinatorAcrossProjects.test-support";
+import { readCodePlannerProposal } from "./persistence/checkoutThreadProjection";
 import type { CheckoutThreadRouteService } from "./checkoutThreadRoutes";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -1285,6 +1291,82 @@ describe("Code routes", () => {
     expect((await send())?.status).toBe(200);
     expect((await send({ admittedBy: "host-person" }))?.status).toBe(200);
     expect(executePlannerProposal).toHaveBeenCalledTimes(2);
+  });
+
+  it("declines a coordinator's proposal from its home after Stop, for the same people alone", async () => {
+    const device = (fields: object) => ({
+      hostId: "local" as never,
+      deviceId: "00000000-0000-4000-8000-000000000940" as never,
+      credentialGeneration: 1,
+      origin: "https://octant.invalid",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      sessionId: "00000000-0000-4000-8000-000000000942" as never,
+      ...fields,
+    });
+    const cases = [
+      ["a local window", undefined, true],
+      ["a device at Full", device({ admittedBy: "host-person" }), true],
+      [
+        "a device below Full",
+        device({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+        false,
+      ],
+      [
+        "a read-only device",
+        device({ admittedBy: "host-person", accessLevel: "read-only" }),
+        false,
+      ],
+      ["another computer", device({ admittedBy: "hub-roster" }), false],
+      [
+        "an agent on a grant",
+        device({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }),
+        false,
+      ],
+    ] as const;
+    for (const [name, principal, allowed] of cases) {
+      const h = acrossProjectsWithPlanner();
+      try {
+        h.base.settings = { coordinatorStarting: "propose-for-approval" } as never;
+        const answer = await h.coordinator().start({
+          callerThreadId: COORDINATOR,
+          windowId,
+          fields: { operation: "start", title: "New", prompt: "New.", projectId: AWAY },
+          profileAllowsStart: true,
+        });
+        const { proposalId } = answer.result as { readonly proposalId: string };
+        await h.person({ kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false });
+        h.shown.delete(AWAY);
+        const route = routeFixture({
+          executePlannerProposal: (
+            ...input: Parameters<ReturnType<typeof h.planner>["resolveProposal"]>
+          ) => h.planner().resolveProposal(...input),
+        });
+        const send = (kind: string) => {
+          const sent = request("/api/code/planner/proposals/commands", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ kind, proposalId, expectedVersion: version() }),
+          });
+          if (principal !== undefined)
+            bindPrincipalRouteContext(sent, {
+              principal: createRemoteDevicePrincipal(principal),
+              scopeId: principal.deviceId,
+            });
+          return route(sent);
+        };
+        const version = () =>
+          readCodePlannerProposal(h.connection, proposalId as never)?.proposalVersion;
+        const status = () => h.planner().assignmentProposal(proposalId)?.status;
+        expect((await send("resume-planner-work-proposal"))?.status, name).not.toBe(200);
+        const declined = await send("decline-planner-work-proposal");
+        expect(declined?.status === 200, name).toBe(allowed);
+        expect(status(), name).toBe(allowed ? "declined" : "pending");
+        expect(h.base.hostTurns, name).toEqual([]);
+      } finally {
+        h.close();
+      }
+    }
   });
 
   it("lets only a local window or a device its person paired at Full unlink a pull request from a thread", async () => {

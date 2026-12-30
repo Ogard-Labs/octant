@@ -1,4 +1,8 @@
-import type { CheckoutSettings, CodePlannerWorkProposal } from "@octant/contracts";
+import type {
+  CheckoutSettings,
+  CodePlannerWorkProposal,
+  CoordinatorChangeEffect,
+} from "@octant/contracts";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderId } from "../approvedWorkingFolders";
@@ -585,10 +589,57 @@ describe("work whose worker is being made as the person changes something", () =
       ["worker-goes-on", "Thread"],
       ["start-cancelled", "New"],
     ]);
+    expect(scopeOf(h)?.projects).toEqual([]);
     expect(answer.isError).toBe(true);
     expect(h.base.threads.size).toBe(before);
     await h.coordinator().sweep();
     expect(h.base.threads.size).toBe(before);
+  });
+
+  it.each([
+    ["asks a worker for itself", "own"],
+    ["has a queued start", "queued"],
+    ["has an approved start", "approved"],
+  ])(
+    "lists the worker a coordinator in one Project gets though it is stopped, when it %s",
+    async (_name, way) => {
+      const h = host(null);
+      const before = h.base.threads.size;
+      const behind = { projectId: HOME, after: [HOME_WORKER] };
+      if (way === "queued") await start(h, false, "New", behind);
+      if (way === "approved") await isQueued(h, (await start(h, true, "New", behind)).proposalId);
+      const shown: Array<{ readonly digest: string; readonly listed: ReadonlyArray<unknown> }> = [];
+      const listed = (effects: ReadonlyArray<CoordinatorChangeEffect>) =>
+        effects.map(({ kind, subjectId, title }) => [kind, String(subjectId), title]);
+      during(h, async () => {
+        const { digest, effects } = await h.preview({ kind: "stop" });
+        shown.push({ digest, listed: listed(effects) });
+        // The digest covers the start, so a Stop previewed without it is refused.
+        await stop(h, digest);
+      });
+      if (way === "own") await start(h, false, "New", { projectId: HOME });
+      else {
+        ready(h);
+        await h.coordinator().sweep();
+      }
+      expect(h.reload().coordinator).toBeUndefined();
+      expect(h.base.threads.size).toBe(before + 1);
+      const made = [...h.base.threads.keys()].at(-1);
+      expect(shown[0]?.listed).toContainEqual(["worker-goes-on", made, "New"]);
+      expect(shown[0]?.listed.filter((line) => (line as unknown[])[2] === "New")).toHaveLength(1);
+    },
+  );
+
+  it("refuses a Stop previewed before a coordinator in one Project began a start", async () => {
+    const h = host(null);
+    const { digest } = await h.preview({ kind: "stop" });
+    let refusal: unknown;
+    during(h, async () => {
+      refusal = await stop(h, digest).catch((error: unknown) => error);
+    });
+    await start(h, false, "New", { projectId: HOME });
+    expect(refusal).toMatchObject({ failure: { category: "stale" } });
+    expect(h.reload().coordinator).toBe(true);
   });
 
   it("holds approved work at home when Stop overtakes it, also once it coordinates again", async () => {
@@ -738,18 +789,23 @@ describe("Stop coordinating with work in other Projects", () => {
     expect(h.reload().coordinator).toBe(true);
   });
 
-  it("brings back no wake it still owed once the thread coordinates again", async () => {
+  it.each([
+    ["wakes for its home worker while it still coordinates", false],
+    ["brings back no wake it still owed once the thread coordinates again", true],
+  ])("%s", async (_name, stopped) => {
     const h = host();
     h.base.states.set(COORDINATOR, "working");
-    h.base.states.set(AWAY_WORKER, "working");
+    h.base.states.set(HOME_WORKER, "working");
     await h.coordinator().sweep();
-    h.base.states.set(AWAY_WORKER, "idle");
+    h.base.states.set(HOME_WORKER, "idle");
     await h.coordinator().sweep();
-    await stop(h);
-    await make(h);
+    if (stopped) {
+      await stop(h);
+      await make(h);
+    }
     h.base.states.set(COORDINATOR, "idle");
     await h.coordinator().sweep();
-    expect(h.base.hostTurns).toEqual([]);
+    expect(h.base.hostTurns.map(({ threadId }) => threadId)).toEqual(stopped ? [] : [COORDINATOR]);
   });
 });
 

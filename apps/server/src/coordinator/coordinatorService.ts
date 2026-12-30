@@ -6306,7 +6306,6 @@ export class CoordinatorService {
       // scope was there to look at when it began.
       const making = this.#dispatchingStaged.get(item.stagedStartId);
       if (
-        making?.guarded === false ||
         this.#workerMadeForStaged(
           item,
           item.assignmentId === undefined
@@ -6314,6 +6313,10 @@ export class CoordinatorService {
             : this.#ports.readAssignmentProposal?.(item.assignmentId),
         ) !== undefined
       ) {
+        continue;
+      }
+      if (making?.guarded === false) {
+        add("worker-goes-on", item.projectId, making.threadId, item.call.title);
         continue;
       }
       const approved = item.approvedFromProposal === true;
@@ -6330,16 +6333,21 @@ export class CoordinatorService {
       });
     }
     const sweeping = new Set(this.#dispatchingStaged.values());
+    const approving = new Set<string>();
     for (const work of this.#beingMade) {
       if (
         work.coordinatorId !== coordinatorId ||
-        !work.guarded ||
         sweeping.has(work) ||
         keeps(String(work.projectId), work.folderId) ||
         this.#ports.readThread(work.threadId) !== undefined
       ) {
         continue;
       }
+      if (!work.guarded) {
+        add("worker-goes-on", work.projectId, work.threadId, work.title);
+        continue;
+      }
+      if (work.approved) approving.add(work.subjectId);
       add(
         work.approved ? "approval-held" : "start-cancelled",
         work.projectId,
@@ -6364,7 +6372,10 @@ export class CoordinatorService {
       ) {
         continue;
       }
-      add("proposal-held", proposal.projectId, String(proposal.id), proposal.title);
+      // Listed above while an approval is still finding its place.
+      if (!approving.has(String(proposal.id))) {
+        add("proposal-held", proposal.projectId, String(proposal.id), proposal.title);
+      }
       writes.push((actor) => {
         this.#ports.holdProposal?.(String(proposal.id), reason, actor);
       });

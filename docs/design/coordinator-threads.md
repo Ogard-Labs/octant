@@ -241,8 +241,10 @@ home Project alone, as every coordinator did before scopes existed.
   never keeps the person from taking another one out.
 - **What a change reaches.** `preview-code-thread-coordinator-change` lists the
   work a scope change or **Stop coordinating** reaches and changes nothing. The
-  list includes a start whose worker the host is making at that moment, and a
-  listed start makes no worker once the change is saved. A
+  list includes a start whose worker the host is making at that moment. Such a
+  start makes no worker once the change is saved, except one of a coordinator in
+  one Project. That worker is still made, so the list names it among the workers
+  that go on. Each piece of work is listed once. A
   save that reaches any work carries the digest of that list, and the host
   refuses it when the list is different by then. Stop checks the digest a client
   sends and works without one. A Project closed to reading keeps its workers'
@@ -257,7 +259,8 @@ home Project alone, as every coordinator did before scopes existed.
   the coordinator queued on its own is cancelled with a reason. The thread, the
   queue and the proposals are saved in one step. Taking out a folder does the
   same to work bound for it. Adding the place back approves nothing again: the
-  person resumes each proposal and approves it anew. The worker takes the
+  person resumes each proposal and approves it anew. That covers a proposal
+  whose approval was still reading the Project's checkout. The worker takes the
   proposal's id, and the closed queue entry stays closed, so the work starts
   once.
 - **What it grants.** Scope says where the coordinator may send work. It grants
@@ -289,8 +292,9 @@ home Project alone, as every coordinator did before scopes existed.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
   in the home Project, in a Project in scope, and in a Project removed while the
   worker was there. A worker a person moved to any other Project does not, and the
-  ordinary rule between Projects decides what the two may do. Its coordinator
-  may still name it in `reviews` and `retries`.
+  ordinary rule between Projects decides what the two may do. A coordinator with
+  a scope cannot name that worker in `reviews` or `retries`, because the scope
+  says which Projects its work draws on. A coordinator in one Project still may.
 - **A closed Project.** Another Project is closed to the coordinator while it is
   archived, while its person keeps agents in other Projects out, and while the
   provider rule of any Project in the assignment refuses the model of the
@@ -346,7 +350,10 @@ home Project alone, as every coordinator did before scopes existed.
   model that one of these Projects refuses is refused at once and names that
   Project. The role card shows
   a model that any of these Projects refuses as not allowed. A coordinator in one
-  Project keeps that Project's rule alone.
+  Project keeps that Project's rule alone. The shared rule ends with the
+  assignment. After **Stop coordinating**, or once a person moves a worker to a
+  Project outside the scope, a thread still holds what it read from the other
+  Projects, and only its own Project's rule decides which models see it.
 - **Where new work may go.** `start` takes a Project and a folder only from the
   scope. The roster lists them, and names no closed Project. Work goes there
   unasked only while the home Project and the destination both start workers
@@ -358,9 +365,13 @@ home Project alone, as every coordinator did before scopes existed.
   that worker's Project, also when the call names a queued start or a proposal.
 - **Proposals elsewhere.** A proposal belongs to the Project its work goes to and
   shows that Project's base branch and the chosen folder. The host's person may
-  approve, edit, decline, hold and resume a coordinator's own proposal from a
-  local window, or a device paired at Full, that reaches the coordinator's home
-  Project while the proposal's destination stands in the scope. The host then
+  approve, queue, edit, hold and resume a coordinator's own proposal, or choose
+  **Use Builder instead**, from a local window, or a device paired at Full, that
+  reaches the coordinator's home Project while the proposal's destination stands
+  in the scope. They may decline it from there whatever the destination, also
+  after **Stop coordinating**, because declining starts nothing. A device paired
+  at Full may decide a proposal this way, but only a local window changes the
+  scope. When the person approves, the host then
   sends the worker its first message, and the answer says whether it was sent.
   It says not sent only when no turn began. A worker the host made and could not
   start, or whose first message the host never got to before it stopped, shows
