@@ -519,7 +519,6 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: ".thread-pending-requests [data-ask-kind='proposal']:not([hidden])",
   },
-  // Decline with a reason, its field open on the first of two approvals.
   // The same stack folded to one line over the composer: the kind, the
   // question, that it waits, and where it stands among the others.
   {
@@ -528,6 +527,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".thread-pending-requests > .ask-fold",
     measureAt: [{ width: 390, height: 844 }],
   },
+  // Deny, its reason field open on the first of two approvals.
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
   // Visit the second request, where session access is the only grant.
   {

@@ -23,9 +23,15 @@ export interface ApprovalDecisionButtonsProps {
   readonly allowLabel?: string | undefined;
   /** What declining keeps, such as "Keep planning"; "Deny" when absent. */
   readonly denyLabel?: string | undefined;
-  /** Present when the ask accepts a written reason alongside declining (e.g. Request changes). */
+  /**
+   * Present when the ask takes a written reason with a denial. Deny then opens
+   * the field in place of the answers, and an empty field is a plain denial.
+   */
   readonly onDenyWithReason?: ((reason: string) => void) | undefined;
-  /** Label for the expandable reason button; "Decline with a reason" when absent. */
+  /**
+   * An answer of its own for the written reason, such as "Request changes",
+   * where declining without one means something else ("Keep planning").
+   */
   readonly denyReasonLabel?: string | undefined;
   /** A narrower approval than Allow, shown last as the quiet choice. */
   readonly narrower?: { readonly label: string; readonly onPress: () => void } | undefined;
@@ -45,7 +51,65 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const [reason, setReason] = useState("");
   const allowDisabled = props.busy || props.allowDisabled === true;
   const trimmedReason = reason.trim();
-  const reasonLabel = props.denyReasonLabel ?? t("Decline with a reason");
+  const ownReasonLabel = props.denyReasonLabel;
+  const denyAsksReason = props.onDenyWithReason !== undefined && ownReasonLabel === undefined;
+  const reasonField = (label: string, submitLabel: string, placeholder: string) => (
+    <>
+      <TextInput
+        accessibilityLabel={label}
+        editable={!props.busy}
+        maxLength={500}
+        multiline
+        onChangeText={setReason}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textTertiary}
+        style={[
+          styles.reasonInput,
+          mobileTypography.detail,
+          {
+            color: colors.textPrimary,
+            borderColor: colors.hairlineStrong,
+            backgroundColor: colors.instrumentWell,
+          },
+        ]}
+        testID="mobile-approval-deny-reason-input"
+        value={tShared(reason)}
+      />
+      <View style={styles.reasonActions}>
+        <ToolButton
+          accessibilityLabel={t("Cancel reason")}
+          label={t("Cancel")}
+          disabled={props.busy}
+          tonal
+          onPress={() => {
+            setReasonOpen(false);
+            setReason("");
+          }}
+          testID="mobile-approval-deny-reason-cancel"
+        />
+        <ToolButton
+          label={submitLabel}
+          disabled={props.busy || (!denyAsksReason && trimmedReason.length === 0)}
+          onPress={felt(() => {
+            if (trimmedReason.length > 0) props.onDenyWithReason?.(trimmedReason);
+            else if (denyAsksReason) props.onDeny();
+          })}
+          testID="mobile-approval-deny-reason-submit"
+        />
+      </View>
+    </>
+  );
+  if (denyAsksReason && reasonOpen) {
+    return (
+      <View style={styles.reasonWrap} testID="mobile-approval-reason">
+        {reasonField(
+          t("Reason for the agent (optional)"),
+          MOBILE_COPY.approvalDeny,
+          t("Reason for the agent (optional)"),
+        )}
+      </View>
+    );
+  }
   return (
     <>
       <View
@@ -60,9 +124,9 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
         testID="mobile-approval-decisions"
       >
         <ToolButton
-          label={props.denyLabel ?? MOBILE_COPY.approvalDeny}
+          label={denyAsksReason ? t("Deny…") : (props.denyLabel ?? MOBILE_COPY.approvalDeny)}
           busy={props.busy}
-          onPress={felt(props.onDeny)}
+          onPress={denyAsksReason ? () => setReasonOpen(true) : felt(props.onDeny)}
         />
         {props.onAllowSession === undefined ? null : (
           <ToolButton
@@ -91,58 +155,13 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           />
         )}
       </View>
-      {props.onDenyWithReason === undefined ? null : (
+      {props.onDenyWithReason === undefined || ownReasonLabel === undefined ? null : (
         <View style={styles.reasonWrap} testID="mobile-approval-reason">
           {reasonOpen ? (
-            <>
-              <TextInput
-                accessibilityLabel={reasonLabel}
-                editable={!props.busy}
-                maxLength={500}
-                multiline
-                onChangeText={setReason}
-                placeholder={t("Tell the agent what to do instead…")}
-                placeholderTextColor={colors.textTertiary}
-                style={[
-                  styles.reasonInput,
-                  mobileTypography.detail,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
-                  },
-                ]}
-                testID="mobile-approval-deny-reason-input"
-                value={tShared(reason)}
-              />
-              <View style={styles.reasonActions}>
-                <ToolButton
-                  accessibilityLabel={t("Cancel reason")}
-                  label={t("Cancel")}
-                  disabled={props.busy}
-                  tonal
-                  onPress={() => {
-                    setReasonOpen(false);
-                    setReason("");
-                  }}
-                  testID="mobile-approval-deny-reason-cancel"
-                />
-                <ToolButton
-                  accessibilityLabel={reasonLabel}
-                  label={props.denyReasonLabel ?? t("Send & decline")}
-                  disabled={props.busy || trimmedReason.length === 0}
-                  onPress={() => {
-                    if (trimmedReason.length === 0) return;
-                    hapticSuccess();
-                    props.onDenyWithReason?.(trimmedReason);
-                  }}
-                  testID="mobile-approval-deny-reason-submit"
-                />
-              </View>
-            </>
+            reasonField(ownReasonLabel, ownReasonLabel, t("Tell the agent what to do instead…"))
           ) : (
             <Pressable
-              accessibilityLabel={reasonLabel}
+              accessibilityLabel={ownReasonLabel}
               accessibilityRole="button"
               disabled={props.busy}
               onPress={() => setReasonOpen(true)}
@@ -150,7 +169,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
               testID="mobile-approval-deny-reason-toggle"
             >
               <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-                {reasonLabel}
+                {ownReasonLabel}
               </Text>
             </Pressable>
           )}

@@ -202,7 +202,7 @@ describe("CodeApprovalCards", () => {
     });
 
     expect(host.reads[0]).toContain("reads=approval-answers");
-    expect(buttonLabels(container)).toEqual(["Deny", "Allow for this session", "Allow once"]);
+    expect(buttonLabels(container)).toEqual(["Deny…", "Allow for this session", "Allow once"]);
     await press(container, "Allow for this session");
     expect(auth.authenticate).toHaveBeenCalledTimes(1);
     expect(host.sent).toEqual([
@@ -223,7 +223,7 @@ describe("CodeApprovalCards", () => {
       authenticator: makeAuthenticator("confirmed"),
     });
 
-    expect(buttonLabels(container)).toEqual(["Deny", "Allow for this session"]);
+    expect(buttonLabels(container)).toEqual(["Deny…", "Allow for this session"]);
     await press(container, "Allow for this session");
     expect(host.sent).toEqual([expect.objectContaining({ keepForSession: true })]);
   });
@@ -317,7 +317,7 @@ describe("CodeApprovalCards", () => {
     expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).not.toBeNull();
   });
 
-  it("lets the person decline with a reason on the approval card when the host accepts one", async () => {
+  it("denies from one button whose field takes an optional reason", async () => {
     const auth = makeAuthenticator("confirmed");
     const host = makeHost([pendingApproval({ session: "offered" })]);
     const container = await mount({
@@ -325,28 +325,33 @@ describe("CodeApprovalCards", () => {
       actsAsHostPerson: true,
       authenticator: auth,
     });
-
-    await press(container, "Decline with a reason");
-    const input = container.querySelector('[data-testid="mobile-approval-deny-reason-input"]') as
-      | HTMLTextAreaElement
-      | HTMLInputElement
-      | null;
-    expect(input).not.toBeNull();
-    await act(async () => {
-      if (input !== null) {
+    const byId = (id: string) =>
+      container.querySelector(`[data-testid="mobile-approval-deny-reason-${id}"]`);
+    const write = async (words: string) => {
+      const input = byId("input") as HTMLTextAreaElement;
+      await act(async () => {
         const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
-        setter?.call(input, "Run only the parser tests instead");
+        setter?.call(input, words);
         input.dispatchEvent(new Event("input", { bubbles: true }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
+      });
+    };
+    expect(byId("toggle")).toBeNull();
 
-    const submit = container.querySelector('[data-testid="mobile-approval-deny-reason-submit"]');
-    expect(submit).not.toBeNull();
-    await act(async () => {
-      submit?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await Promise.resolve();
-    });
+    // The first press answers nothing, and the answers that approve step aside.
+    await press(container, "Deny…");
+    expect(host.sent).toEqual([]);
+    expect(buttonLabels(container)).toEqual([]);
+
+    // Cancel keeps nothing.
+    await write("Not now");
+    await press(container, "Cancel reason");
+    expect(buttonLabels(container)).toEqual(["Deny…", "Allow for this session", "Allow once"]);
+    await press(container, "Deny…");
+    expect((byId("input") as HTMLTextAreaElement).value).toBe("");
+
+    await write("Run only the parser tests instead");
+    await press(container, "Deny");
     expect(auth.authenticate).not.toHaveBeenCalled();
     expect(host.sent).toEqual([
       expect.objectContaining({
@@ -356,5 +361,20 @@ describe("CodeApprovalCards", () => {
         reason: "Run only the parser tests instead",
       }),
     ]);
+  });
+
+  it("denies plainly when the reason is left empty", async () => {
+    const host = makeHost([pendingApproval({ session: "offered" })]);
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: true,
+      authenticator: makeAuthenticator("confirmed"),
+    });
+    await press(container, "Deny…");
+    await press(container, "Deny");
+    expect(host.sent).toEqual([
+      expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
+    ]);
+    expect(host.sent[0]).not.toHaveProperty("reason");
   });
 });
