@@ -82,7 +82,7 @@ export function OutboxEntry(props: {
         label={t("Outbox")}
         icon="file-tray-outline"
         inset={props.inset}
-        last={props.inset === true}
+        last
         value={detail === undefined ? String(messages.length) : tShared(detail)}
         valueTone={unsaved || blocked ? colors.danger : undefined}
         onPress={() => showAt(place)}
