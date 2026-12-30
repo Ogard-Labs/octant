@@ -139,16 +139,17 @@ describe("useCheckoutThreadController", () => {
       since: "2026-12-29T10:00:00.000Z",
       wake: true,
     };
-    const directed = (version: number, directionId = direction.directionId) => ({
+    const directed = (version: number, directionId = direction.directionId, wake = true) => ({
       ...started.threads[0]!,
       version: version as never,
-      coordinatorDirection: { ...direction, directionId } as never,
+      coordinatorDirection: { ...direction, directionId, wake } as never,
     });
     const sent: CheckoutThreadCommand[] = [];
     let listed: ReadonlyArray<unknown> = [started.threads[0]!, lead];
     let refuseHandBacks = 0;
     let nextVersion = 2;
     let nextDirection = direction.directionId;
+    let wakeAtRetry = true;
     const client = fakeClient({
       bootstrap: vi.fn(async () => ({ ...started, threads: listed }) as never),
       execute: vi.fn(
@@ -158,6 +159,7 @@ describe("useCheckoutThreadController", () => {
             return {
               kind: "thread-direction-previewed",
               threadId: lead.id,
+              version: 41,
               wake: "available",
               threads: [{ status: "eligible", threadId: ids.thread, version: 1, state: "working" }],
             } as unknown as CheckoutThreadCommandResult;
@@ -171,7 +173,7 @@ describe("useCheckoutThreadController", () => {
           }
           if (refuseHandBacks > 0) {
             refuseHandBacks -= 1;
-            listed = [directed(nextVersion + 3, nextDirection), lead];
+            listed = [directed(nextVersion + 3, nextDirection, wakeAtRetry), lead];
             throw { category: "stale", message: "State changed. Reload and try again." };
           }
           const { coordinatorDirection: _ended, ...own } = directed(6);
@@ -187,6 +189,7 @@ describe("useCheckoutThreadController", () => {
     await act(async () => {
       expect(await result.current.previewThreadDirection(lead.id, [ids.thread])).toEqual({
         status: "ready",
+        version: 41,
         wake: "available",
         threads: [{ status: "eligible", threadId: ids.thread, version: 1, state: "working" }],
       });
@@ -195,12 +198,14 @@ describe("useCheckoutThreadController", () => {
     expect(row()?.directorThreadId).toBeUndefined();
     await act(async () => {
       const outcome = await result.current.directThreads(
-        lead.id,
+        { id: lead.id, version: 41 as never },
         [{ threadId: ids.thread, expectedVersion: 1 as never }],
         true,
       );
       expect(outcome.status).toBe("ok");
     });
+    // The version the person reviewed, though the list holds another.
+    expect(sent.at(-1)).toMatchObject({ threadId: lead.id, expectedVersion: 41 });
     expect(row()).toMatchObject({ directorThreadId: lead.id, directionWake: true });
     expect(row()?.coordinatable).toBeUndefined();
 
@@ -212,13 +217,15 @@ describe("useCheckoutThreadController", () => {
       });
     });
     expect(sent).toHaveLength(2);
-    // The thread only worked on, so the same hand back goes again at its version.
+    // The thread worked on and another window switched its waking off, so the same
+    // hand back goes again, and tells the direction as that send ended it.
     refuseHandBacks = 1;
+    wakeAtRetry = false;
     await act(async () => {
       expect(await result.current.handBackThread(ids.thread)).toMatchObject({
         status: "ok",
         version: 6,
-        direction: { directionId: direction.directionId, wake: true },
+        direction: { directionId: direction.directionId, wake: false },
       });
     });
     expect(sent.slice(2)).toMatchObject([
@@ -230,7 +237,7 @@ describe("useCheckoutThreadController", () => {
     // Directed anew while the hand back was on its way: that is another decision.
     nextVersion = 7;
     await act(async () => {
-      await result.current.directThreads(lead.id, [], false);
+      await result.current.directThreads({ id: lead.id, version: 41 as never }, [], false);
     });
     refuseHandBacks = 1;
     nextDirection = "90000000-0000-4000-8000-000000000002";

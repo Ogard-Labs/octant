@@ -3,6 +3,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { ThreadRetentionService } from "../threadRetentionService";
 import {
   AWAY,
   AWAY_SCOPE,
@@ -75,6 +76,7 @@ describe("putting an existing thread under a coordinator", () => {
     ]);
     expect(answer).toEqual({
       kind: "thread-direction-previewed",
+      version: h.reload().version,
       wake: "available",
       threads: [
         { status: "eligible", threadId: FIRST, version: 1, state: "idle" },
@@ -314,15 +316,141 @@ describe("taking a thread back", () => {
     ).rejects.toMatchObject({ failure: { category: "stale" } });
   });
 
-  it("holds the whole assignment to the rule of a Project the scope gains", async () => {
+  it.each(["active", "done", "archived"])(
+    "holds the whole assignment, %s threads too, to the rule of a Project the scope gains",
+    async (state) => {
+      const h = host(null);
+      const id = "20000000-0000-4000-8000-000000000015";
+      h.addThread(id, { modelId: "model-b" });
+      await direct(h, [id]);
+      if (state === "done") await on(h, id, { kind: THREAD_COMMAND.checkout.markDone });
+      if (state === "archived") {
+        await on(h, id, { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" });
+      }
+      h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-b`);
+      await expect(h.saveScope([AWAY])).rejects.toMatchObject({ failure: { category: "invalid" } });
+      await handBack(h, id);
+      await h.saveScope([AWAY]);
+    },
+  );
+});
+
+describe("an ending that is not the person's act", () => {
+  const archive = { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" };
+
+  it.each([
+    ["archive", archive],
+    ["Done", { kind: THREAD_COMMAND.checkout.markDone }],
+  ])("refuses an agent's %s of a coordinator that directs threads", async (_name, command) => {
     const h = host(null);
-    const id = "20000000-0000-4000-8000-000000000015";
-    h.addThread(id, { modelId: "model-b" });
-    await direct(h, [id]);
-    h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-b`);
-    await expect(h.saveScope([AWAY])).rejects.toMatchObject({ failure: { category: "invalid" } });
-    await handBack(h, id);
-    await h.saveScope([AWAY]);
+    await direct(h, [FIRST], true);
+    const saved = directionOf(h, FIRST);
+    await expect(h.agentUnasked(command)).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: expect.stringContaining("Only a person can end this coordinator."),
+      },
+    });
+    expect(directionOf(h, FIRST)).toEqual(saved);
+    expect(h.reload().lifecycle).toBe("active");
+  });
+
+  it("lets an agent archive a coordinator the person took every thread back from", async () => {
+    const h = host(null);
+    await direct(h, [FIRST]);
+    await handBack(h, FIRST);
+    await h.agentUnasked(archive);
+    expect(h.reload().lifecycle).toBe("archived");
+  });
+
+  it.each([
+    [ROUTINE_HOST_SCOPE_ID, undefined],
+    [windowId, "agent"],
+    [windowId, "system"],
+  ])("refuses to stop it for the caller %s %s", async (caller, kind) => {
+    const h = host(null);
+    await direct(h, [FIRST]);
+    await expect(
+      h.threadService.execute(
+        caller,
+        {
+          kind: THREAD_COMMAND.checkout.setCoordinator,
+          threadId: COORDINATOR,
+          expectedVersion: thread(h, COORDINATOR).version,
+          coordinator: false,
+        } as never,
+        undefined,
+        (kind === undefined ? {} : { actor: { kind, actorId: randomUUID() } }) as never,
+      ),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(directionOf(h, FIRST)).toBeDefined();
+  });
+
+  it("keeps the host's own archive away while it directs a thread", async () => {
+    const h = host(null);
+    h.record({ completedAt: NOW, settledBy: "person" });
+    const pass = () =>
+      h.threadService.archiveCompletedThread(COORDINATOR as never, {
+        afterDays: 1,
+        now: "2027-02-01T00:00:00.000Z" as never,
+      });
+    await direct(h, [FIRST]);
+    expect(pass()).toEqual({ status: "skipped", reason: "directs-threads" });
+    expect(directionOf(h, FIRST)).toBeDefined();
+    await handBack(h, FIRST);
+    expect(pass()).toEqual({ status: "archived" });
+  });
+});
+
+it("releases every thread when the coordinator is purged", async () => {
+  const h = host(null);
+  await direct(h, [FIRST, SECOND], true);
+  const retention = new ThreadRetentionService({
+    connection: h.connection,
+    journal: h.journal,
+    clock: () => NOW,
+    uuid: randomUUID,
+  });
+  await retention.purge(
+    { scope: { kind: "thread", mode: "code", threadId: COORDINATOR as never }, confirm: true },
+    "local-window",
+  );
+  expect(readThreadWithCheckout(h.connection, COORDINATOR as never)).toBeUndefined();
+  expect([directionOf(h, FIRST), directionOf(h, SECOND)]).toEqual([undefined, undefined]);
+});
+
+describe("a save that meets another change of the coordinator", () => {
+  it.each([
+    ["Stop", { kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false }],
+    ["archive", { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" }],
+    ["Done", { kind: THREAD_COMMAND.checkout.markDone }],
+    ["the wake switch", { kind: THREAD_COMMAND.checkout.setMessageWake, wake: false }],
+  ])("directs nothing when %s lands while it is under way", async (_name, change) => {
+    const h = host(null);
+    const [ended, saved] = await Promise.allSettled([h.person(change), direct(h, [FIRST], true)]);
+    expect(ended.status).toBe("fulfilled");
+    expect(saved).toMatchObject({
+      status: "rejected",
+      reason: { failure: { category: "stale" } },
+    });
+    expect(directionOf(h, FIRST)).toBeUndefined();
+  });
+
+  it("wakes for no coordinator that has stopped directing", async () => {
+    const h = host(null);
+    const id = "20000000-0000-4000-8000-000000000016";
+    h.addThread(OTHER_COORDINATOR, { messageWake: true });
+    h.addThread(id, {
+      coordinatorDirection: {
+        directionId: randomUUID(),
+        coordinatorThreadId: OTHER_COORDINATOR,
+        since: NOW,
+      },
+    });
+    await expect(
+      on(h, id, { kind: THREAD_COMMAND.checkout.setCoordinatorWake, wake: true }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(directionOf(h, id)).not.toHaveProperty("wake");
   });
 });
 

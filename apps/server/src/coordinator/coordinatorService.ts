@@ -1311,7 +1311,15 @@ export class CoordinatorService {
         (at) => at !== undefined && Date.parse(String(at)) >= raisedAt,
       );
     };
-    if (closed(escalation.workerThreadId)) return "worker-closed";
+    const worker = this.#ports.readThread(escalation.workerThreadId);
+    if (worker === undefined || closed(escalation.workerThreadId)) return "worker-closed";
+    // A thread nobody directs any more still waits for an answer, and so does
+    // one whose coordinator was purged. The person is the one left to ask.
+    if (
+      directorOf(worker) !== escalation.coordinatorThreadId ||
+      this.#ports.readThread(escalation.coordinatorThreadId) === undefined
+    )
+      return undefined;
     return closed(escalation.coordinatorThreadId) ? "coordinator-closed" : undefined;
   }
 
@@ -1349,7 +1357,12 @@ export class CoordinatorService {
       // Answered already: nobody needs asking while the worker is about to hear.
       if (this.answerWaits(workerThreadId, escalationId)) continue;
       const coordinator = this.#ports.readThread(coordinatorThreadId);
-      if (coordinator === undefined) continue;
+      if (coordinator === undefined) {
+        // Purged, so nobody else is left to ask.
+        if (escalation.asks === "coordinator")
+          escalations.passOn(workerThreadId, { escalationId, reason: "coordinator-unavailable" });
+        continue;
+      }
       // A request from before the direction it has now was another
       // coordinator's, or the person took the thread back meanwhile.
       const coordinates =
@@ -6650,13 +6663,9 @@ export class CoordinatorService {
     });
   }
 
-  /** The threads a person put under this coordinator that are not archived. */
+  /** The threads a person put under this coordinator. One in the archive can come back. */
   #putUnder(coordinator: ThreadWithCheckout): ReadonlyArray<ThreadWithCheckout> {
-    return this.#ports
-      .readThreads()
-      .filter(
-        (thread) => putUnderCoordinator(thread, coordinator) && thread.lifecycle !== "archived",
-      );
+    return this.#ports.readThreads().filter((thread) => putUnderCoordinator(thread, coordinator));
   }
 
   /**

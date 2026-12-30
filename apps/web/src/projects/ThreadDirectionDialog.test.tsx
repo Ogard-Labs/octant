@@ -19,6 +19,7 @@ const DESTINATIONS = [
 ];
 const ready = (wake: "available" | "switched-off" = "available"): ThreadDirectionPreview => ({
   status: "ready",
+  version: 7 as never,
   wake,
   threads: [
     { status: "eligible", threadId: ONE, version: 5 as never, state: "waiting-for-person" },
@@ -70,6 +71,7 @@ describe("the Coordinate review", () => {
     await user.click(confirm());
     expect(onCoordinate).toHaveBeenCalledExactlyOnceWith({
       coordinatorId: "lead",
+      version: 7,
       threads: [{ threadId: ONE, expectedVersion: 5 }],
       wake: false,
     });

@@ -9,6 +9,7 @@ import { nextThreadRestChange } from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
 
 const LEAD = "lead" as ThreadId;
+const REVIEWED = { id: LEAD, version: 7 as never };
 const TITLES: Readonly<Record<string, string>> = { lead: "Release train", a: "Login", b: "Docs" };
 type HandedBack = Awaited<ReturnType<ThreadDirectionClient["handBackThread"]>>;
 
@@ -24,6 +25,7 @@ function setup(overrides: Partial<ThreadDirectionClient> = {}) {
   const standing = {
     previewThreadDirection: vi.fn(async (_lead: ThreadId, ids: ReadonlyArray<ThreadId>) => ({
       status: "ready" as const,
+      version: 7 as never,
       wake: "available" as const,
       threads: ids.map((threadId) => ({
         status: "eligible" as const,
@@ -33,7 +35,7 @@ function setup(overrides: Partial<ThreadDirectionClient> = {}) {
       })),
     })),
     directThreads: vi.fn(
-      async (_lead: ThreadId, threads: ReadonlyArray<{ threadId: ThreadId }>) => ({
+      async (_lead: { id: ThreadId }, threads: ReadonlyArray<{ threadId: ThreadId }>) => ({
         status: "ok" as const,
         threads: threads.map(
           ({ threadId }) =>
@@ -68,10 +70,10 @@ beforeEach(() => threadRestUndoStore.dismiss());
 describe("Coordinate and its Undo", () => {
   it("directs the reviewed threads once, and Undo hands back those directions alone", async () => {
     const { act, client } = setup();
-    expect(await coordinateThreads(act, { coordinatorId: LEAD, threads, wake: true })).toBe(
+    expect(await coordinateThreads(act, { coordinator: REVIEWED, threads, wake: true })).toBe(
       undefined,
     );
-    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(LEAD, threads, true);
+    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(REVIEWED, threads, true);
     expect(threadRestUndoStore.current()).toMatchObject({
       title: "Release train now directs 2 threads",
       detail: "Login, Docs",
@@ -88,7 +90,7 @@ describe("Coordinate and its Undo", () => {
     const { act } = setup({
       directThreads: async () => ({ status: "refused", message: "Review them again." }),
     });
-    expect(await coordinateThreads(act, { coordinatorId: LEAD, threads, wake: false })).toBe(
+    expect(await coordinateThreads(act, { coordinator: REVIEWED, threads, wake: false })).toBe(
       "Review them again.",
     );
     expect(threadRestUndoStore.current()).toBe(undefined);
@@ -108,7 +110,7 @@ describe("Hand back and its Undo", () => {
     await settled();
     expect(client.previewThreadDirection).toHaveBeenCalledExactlyOnceWith(LEAD, ["a"]);
     expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(
-      LEAD,
+      REVIEWED,
       [{ threadId: "a", expectedVersion: 8 }],
       true,
     );
@@ -130,6 +132,7 @@ describe("Hand back and its Undo", () => {
     const { act, client, say } = setup();
     client.previewThreadDirection.mockImplementationOnce(async (_lead, ids) => ({
       status: "ready",
+      version: 7 as never,
       wake: "switched-off" as never,
       threads: ids.map((threadId) => ({
         status: "eligible",
@@ -141,7 +144,11 @@ describe("Hand back and its Undo", () => {
     await handThreadsBack(act, ["a" as ThreadId]);
     threadRestUndoStore.current()?.undo();
     await settled();
-    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(LEAD, [expect.anything()], false);
+    expect(client.directThreads).toHaveBeenCalledExactlyOnceWith(
+      REVIEWED,
+      [expect.anything()],
+      false,
+    );
     expect(say).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: "Directed again, without waking" }),
     );
@@ -151,6 +158,7 @@ describe("Hand back and its Undo", () => {
     const { act, client, say } = setup();
     client.previewThreadDirection.mockImplementationOnce(async (_lead, ids) => ({
       status: "ready",
+      version: 7 as never,
       wake: "available",
       threads: ids.map((threadId) => ({
         status: "eligible",

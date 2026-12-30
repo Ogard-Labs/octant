@@ -26,10 +26,10 @@ export function threadDirectionActions(input: {
         : controller.bootstrap?.threads.find(({ id }) => String(id) === threadId)?.title,
   });
   return {
-    coordinate: async ({ coordinatorId, threads, wake }) => {
+    coordinate: async ({ coordinatorId, version, threads, wake }) => {
       const { coordinateThreads } = await import("./threadDirectionRun");
       return coordinateThreads(act(), {
-        coordinatorId: decodeThreadId(coordinatorId),
+        coordinator: { id: decodeThreadId(coordinatorId), version },
         threads,
         wake,
       });

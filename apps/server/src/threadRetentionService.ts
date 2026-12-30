@@ -29,8 +29,10 @@ import {
   type PrincipalKind,
   type ThreadRetentionSubject,
 } from "@octant/domain";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Schema } from "effect";
 import { readProject } from "./persistence/projectProjection";
+import { readThreadWithCheckout } from "./persistence/checkoutThreadProjection";
 import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
@@ -365,6 +367,8 @@ export class ThreadRetentionService {
       // Without an artifact step that reached its removal hook, the runs
       // still go quiet before the journal is erased.
       await beforeRemoval();
+      if (subject.mode === THREAD_ROUTE.checkout)
+        this.#releaseDirectedBy(String(subject.threadId), occurredAt, actor);
       this.#append(
         THREAD_RETENTION_EVENT_NAMES.threadPurged,
         {
@@ -393,6 +397,49 @@ export class ThreadRetentionService {
     } finally {
       quiet?.end();
     }
+  }
+
+  /**
+   * Hands back every thread the person put under this one. Their own records
+   * name it, so they would keep naming a coordinator that is gone.
+   */
+  #releaseDirectedBy(
+    coordinatorId: string,
+    updatedAt: UtcTimestamp,
+    actor: EventActor | undefined,
+  ): void {
+    this.#journal.transaction(() => {
+      const directed = this.#connection
+        .prepare(
+          `SELECT thread_id FROM thread_projection WHERE stream = 'thread.checkout'
+           AND json_extract(thread_json, '$.coordinatorDirection.coordinatorThreadId') = ?`,
+        )
+        .all(coordinatorId) as ReadonlyArray<{ readonly thread_id: string }>;
+      for (const row of directed) {
+        const thread = readThreadWithCheckout(this.#connection, decodeThreadId(row.thread_id));
+        if (thread === undefined) continue;
+        const { coordinatorDirection: _ended, ...undirected } = thread;
+        this.#journal.append({
+          aggregate: { aggregateType: "thread.checkout", aggregateId: thread.id as never },
+          expectedVersion: thread.version,
+          events: [
+            {
+              eventId: decodeEventId(this.#uuid()),
+              eventName: "thread.updated@1",
+              eventVersion: 1,
+              hostId: LOCAL_HOST_ID,
+              correlationId: decodeCorrelationId(this.#uuid()),
+              actor: actor ?? { kind: "local-user", actorId: decodeActorId(LOCAL_ACTOR_ID) },
+              occurredAt: updatedAt,
+              payload: {
+                kind: "thread-updated",
+                thread: { ...undirected, version: thread.version + 1, updatedAt },
+              },
+            },
+          ],
+        });
+      }
+    });
   }
 
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {

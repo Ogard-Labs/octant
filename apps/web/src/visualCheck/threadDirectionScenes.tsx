@@ -33,6 +33,7 @@ const THREADS = [
 
 const READY: ThreadDirectionPreview = {
   status: "ready",
+  version: 3 as never,
   wake: "available",
   threads: [
     { status: "eligible", threadId: id(11), version: 4 as never, state: "idle" },

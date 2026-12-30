@@ -357,7 +357,7 @@ export function previewCheckoutThreadDirection(
 
 /** Coordinate: all of these threads as the person reviewed them, or none. */
 export function directCheckoutThreads(
-  coordinator: ThreadWithCheckout,
+  coordinator: Pick<ThreadWithCheckout, "id" | "version">,
   threads: ReadonlyArray<{
     readonly threadId: ThreadId;
     readonly expectedVersion: AggregateVersion;

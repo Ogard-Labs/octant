@@ -226,7 +226,10 @@ interface HostRefusal {
 }
 /** What Coordinate would do for each thread, or why the host would not say. */
 export type ThreadDirectionPreview =
-  | ({ readonly status: "ready" } & Pick<CoordinatorDirectionPreviewed, "wake" | "threads">)
+  | ({ readonly status: "ready" } & Pick<
+      CoordinatorDirectionPreviewed,
+      "version" | "wake" | "threads"
+    >)
   | HostRefusal;
 export type ThreadsDirectedOutcome =
   | { readonly status: "ok"; readonly threads: ReadonlyArray<ThreadWithCheckout> }
@@ -4196,7 +4199,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         const request = previewCheckoutThreadDirection(current, threadIds);
         const result = await execute(request);
         return result?.kind === "thread-direction-previewed"
-          ? { status: "ready", wake: result.wake, threads: result.threads }
+          ? {
+              status: "ready",
+              version: result.version,
+              wake: result.wake,
+              threads: result.threads,
+            }
           : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
       };
       const answer = await ask(coordinator);
@@ -4207,18 +4215,17 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     },
     [execute],
   );
-  /** Puts the threads under the coordinator at the versions the person reviewed. */
+  /**
+   * Puts the threads under the coordinator at the versions the person reviewed,
+   * the coordinator's own included: a change of it since is one they have not seen.
+   */
   const directThreads = useCallback(
     async (
-      coordinatorId: ThreadId,
+      reviewed: Pick<ThreadWithCheckout, "id" | "version">,
       threads: Parameters<typeof directCheckoutThreads>[1],
       wake: boolean,
     ): Promise<ThreadsDirectedOutcome> => {
-      const coordinator = findThreadWithCheckout(bootstrapRef.current?.threads, coordinatorId);
-      if (coordinator === undefined) {
-        return { status: "refused", message: "This coordinator is no longer in the list." };
-      }
-      const request = directCheckoutThreads(coordinator, threads, wake);
+      const request = directCheckoutThreads(reviewed, threads, wake);
       const result = await execute(request);
       return result?.kind === "threads-directed"
         ? { status: "ok", threads: result.threads }
@@ -4243,10 +4250,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         return { status: "refused", message: "That coordinator no longer directs this thread." };
       }
       const send = async (current: ThreadWithCheckout): Promise<ThreadHandedBackOutcome> => {
+        // As this send ended it: another window may have changed its waking.
+        const ended = current.coordinatorDirection ?? direction;
         const request = handBackCheckoutThread(current);
         const result = await execute(request);
         return result?.kind === "thread-updated"
-          ? { status: "ok", direction, version: result.thread.version }
+          ? { status: "ok", direction: ended, version: result.thread.version }
           : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
       };
       const answer = await send(thread);

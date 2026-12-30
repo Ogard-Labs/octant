@@ -7,6 +7,10 @@ import {
   THREAD_PROTOCOL,
 } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
+import {
+  changesCoordinatorScope,
+  COORDINATOR_SCOPE_LOCAL_ONLY,
+} from "./checkout/coordinatorScopeAuthority";
 import { isThreadRepositoryCommand } from "./checkout/threadRepositorySelections";
 import type { CheckWaitSession } from "./checkout/codeCheckWaits";
 import type { ThreadRoute } from "@octant/contracts";
@@ -1329,6 +1333,20 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
                 category: "unauthorized",
                 message: `Only you, from a window or a device you paired, can ${action}.`,
               },
+              403,
+              origin,
+            );
+          }
+          // The scope is the one act that opens a path between Projects, so it
+          // is chosen at a window on this computer and from no device, however
+          // it is paired. A device may still preview and send a Stop.
+          if (
+            command !== undefined &&
+            callerActor.kind === "remote-device" &&
+            changesCoordinatorScope(command)
+          ) {
+            return failureResponse(
+              { category: "unauthorized", message: COORDINATOR_SCOPE_LOCAL_ONLY },
               403,
               origin,
             );

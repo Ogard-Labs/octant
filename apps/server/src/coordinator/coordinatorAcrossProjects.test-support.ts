@@ -535,13 +535,21 @@ export function acrossProjectsWithPlanner(
     } as never);
     return reload();
   };
+  /** A thread as it stands on record, or as a test listed it when it has no record. */
+  const latest = (id: string) => {
+    const listed = base.threads.get(String(id));
+    const saved = readThreadWithCheckout(connection, id as ThreadId);
+    return saved !== undefined && (listed === undefined || saved.version > listed.version)
+      ? saved
+      : listed;
+  };
   const threadService = new CheckoutThreadService({
     persistence: {
       connection,
       journal,
       readProject: (id: string) => base.projects.get(String(id)),
-      readThreadWithCheckout: (id: string) => base.threads.get(String(id)),
-      readThreadsWithCheckout: () => [...base.threads.values()],
+      readThreadWithCheckout: latest,
+      readThreadsWithCheckout: () => [...base.threads.keys()].flatMap((id) => latest(id) ?? []),
       readCheckoutSettings: () => undefined,
       readCheckoutRuntimeWorks: () => [],
       readRoutesForThreadId: () => [],

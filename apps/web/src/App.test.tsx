@@ -587,6 +587,7 @@ describe("App", () => {
       if (command.kind === THREAD_COMMAND.checkout.previewDirection) {
         return {
           kind: "thread-direction-previewed",
+          version: 6,
           wake: "available",
           threads: [{ status: "eligible", threadId: ordinary.id, version: 1, state: "idle" }],
         };
@@ -641,6 +642,7 @@ describe("App", () => {
     expect(sent.at(-1)).toMatchObject({
       kind: THREAD_COMMAND.checkout.directThreads,
       threadId: lead.id,
+      expectedVersion: 6,
       threads: [{ threadId: ordinary.id, expectedVersion: 1 }],
       wake: false,
     });

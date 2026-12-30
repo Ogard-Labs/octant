@@ -3,6 +3,7 @@ import {
   type AggregateVersion,
   type CoordinatorDirection,
 } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { couldNot, type WindowNotice } from "../shell/windowNotice";
@@ -38,7 +39,7 @@ const named = (act: Act, threadId: string): string => act.titleOf(threadId) ?? "
 export async function coordinateThreads(
   act: Act,
   input: {
-    readonly coordinatorId: ThreadId;
+    readonly coordinator: Pick<ThreadWithCheckout, "id" | "version">;
     readonly threads: ReadonlyArray<{
       readonly threadId: ThreadId;
       readonly expectedVersion: AggregateVersion;
@@ -46,7 +47,7 @@ export async function coordinateThreads(
     readonly wake: boolean;
   },
 ): Promise<string | undefined> {
-  const outcome = await act.client.directThreads(input.coordinatorId, input.threads, input.wake);
+  const outcome = await act.client.directThreads(input.coordinator, input.threads, input.wake);
   if (outcome.status === "refused") return outcome.message;
   const directed = outcome.threads.flatMap((thread) =>
     thread.coordinatorDirection === undefined
@@ -55,7 +56,7 @@ export async function coordinateThreads(
   );
   threadRestUndoStore.offer({
     sequence: act.sequence,
-    title: `${act.titleOf(String(input.coordinatorId)) ?? "The coordinator"} now directs ${count(directed)}`,
+    title: `${act.titleOf(String(input.coordinator.id)) ?? "The coordinator"} now directs ${count(directed)}`,
     detail: directed.map(({ id }) => named(act, String(id))).join(", "),
     undo: () => {
       void (async () => {
@@ -149,7 +150,7 @@ async function directAgain(act: Act, handedBack: ReadonlyArray<HandedBack>): Pro
     if (threadRestUndoStore.retired(act.sequence)) return;
     const wake = first.direction.wake === true && preview.wake === "available";
     const outcome = await act.client.directThreads(
-      coordinatorId,
+      { id: coordinatorId, version: preview.version },
       standing.map(({ threadId, version }) => ({ threadId, expectedVersion: version })),
       wake,
     );

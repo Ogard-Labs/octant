@@ -35,6 +35,8 @@ const NO_ANSWER = "This computer did not answer. Nothing was changed.";
 
 export interface ThreadDirectionChoice {
   readonly coordinatorId: string;
+  /** The coordinator's version the person reviewed. */
+  readonly version: AggregateVersion;
   /** The versions the person reviewed. */
   readonly threads: ReadonlyArray<{
     readonly threadId: ThreadId;
@@ -118,12 +120,17 @@ export function ThreadDirectionDialog(props: {
   };
 
   const coordinate = async () => {
-    if (coordinatorId === undefined || eligible.length === 0) return;
+    if (coordinatorId === undefined || ready === undefined || eligible.length === 0) return;
     setPending(true);
     setRefusal(undefined);
     const turn = asked.current;
     const refused = await props
-      .onCoordinate({ coordinatorId, threads: eligible, wake: wake && wakes })
+      .onCoordinate({
+        coordinatorId,
+        version: ready.version,
+        threads: eligible,
+        wake: wake && wakes,
+      })
       .catch(() => NO_ANSWER);
     // Cancel was pressed meanwhile, and what opened since is not this one's to close.
     if (turn !== asked.current) return;

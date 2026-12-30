@@ -36,6 +36,7 @@ const host = (...input: Parameters<typeof acrossProjectsWithPlanner>) => {
 };
 const change = (h: Host, id: string, fields: Record<string, unknown>) =>
   h.base.threads.set(id, { ...h.base.threads.get(id), ...fields } as never);
+const DEVICE = "00000000-0000-4000-8000-000000000940";
 const scopeOf = (h: Host) => h.reload().coordinatorScope;
 const creations = (h: Host) =>
   h.base.executed.flatMap(({ command }) =>
@@ -109,6 +110,36 @@ const kinds = (effects: ReadonlyArray<{ readonly kind: string }>) =>
   effects.map(({ kind }) => kind).sort();
 
 describe("saving where a coordinator works", () => {
+  it("takes no scope from a device, and a preview of Stop still", async () => {
+    const h = host(null);
+    const send = (command: Record<string, unknown>) =>
+      h.threadService.execute(
+        windowId,
+        {
+          threadId: COORDINATOR,
+          expectedVersion: h.reload().version,
+          ...command,
+        } as never,
+        undefined,
+        { actor: { kind: "remote-device", actorId: DEVICE, deviceId: DEVICE } } as never,
+      );
+    const places = { projectIds: [AWAY], folders: [] };
+    for (const command of [
+      { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places },
+      {
+        kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
+        change: { kind: "scope", places },
+      },
+    ]) {
+      await expect(send(command)).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    }
+    expect(scopeOf(h)).toBeUndefined();
+    await send({
+      kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
+      change: { kind: "stop" },
+    });
+  });
+
   it("keeps the scope through a restart and a rebuild of the thread list", async () => {
     const h = host(null);
     await h.saveScope([AWAY]);

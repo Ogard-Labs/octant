@@ -272,6 +272,8 @@ export type CoordinatorDirectionRefusal = typeof CoordinatorDirectionRefusal.Typ
 /** What Coordinate would do for each thread a person named. Nothing has changed. */
 export const CoordinatorDirectionPreviewed = Schema.Struct({
   kind: Schema.Literal("thread-direction-previewed"),
+  /** The coordinator's version the person reviewed, which the save names. */
+  version: AggregateVersion,
   /** The coordinator's own Wake when a message arrives is off, so no wake can be granted. */
   wake: Schema.Literals(["available", "switched-off"]),
   threads: Schema.Array(

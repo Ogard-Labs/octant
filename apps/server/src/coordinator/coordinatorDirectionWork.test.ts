@@ -353,4 +353,14 @@ describe("a request from a thread put under a coordinator", () => {
     expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
     expect(threadOf(h, FIRST).lifecycle).toBe("active");
   });
+
+  it("asks the person once the person archives the coordinator it waited for", async () => {
+    const { h, ask, escalations } = await asking(true);
+    h.base.turns.set(COORDINATOR, { id: "running", failed: false, running: true, sequence: 0 });
+    await ask();
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "coordinator" }]);
+    await h.person({ kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" });
+    await h.coordinator().sweep();
+    expect(escalations.openFor(FIRST)).toMatchObject([{ asks: "person" }]);
+  });
 });

@@ -88,11 +88,12 @@ unanswered request until the person answers it.
   `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
-  `set-code-thread-coordinator-scope`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
   `set-code-thread-coordinator-wake`), a stale version is refused, and the Code
   commands route refuses all of them from anything but a local window or a device
-  the host's own person paired. A new thread's creation command may not carry
+  the host's own person paired. `set-code-thread-coordinator-scope` is the
+  exception. The host takes it from a local window alone
+  ([Projects and folders](#projects-and-folders)). A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
 - **Several per Project.** A Code Project may have as many coordinators at
@@ -223,13 +224,17 @@ never listed in the scope. A coordinator with no scope recorded works in its
 home Project alone, as every coordinator did before scopes existed.
 
 - **The record.** One field on the coordinator's own thread record,
-  `coordinatorScope`, holds the other Projects, the chosen folders and the
-  Projects a person removed. Each added Project and folder carries an entry id
+  `coordinatorScope`, holds up to 16 other Projects, up to 32 chosen folders and
+  the last 32 Projects a person removed. Each added Project and folder carries an entry id
   that is new every time it is added. A new thread's creation command may not carry the
   field, and an older client drops it when it reads the thread.
-- **Who changes it.** Only the host's person changes the scope. An agent, a
-  routine or a peer cannot. The hard line is that only the person chooses where
-  a coordinator's work reaches, so this holds with Strict off.
+- **Who changes it.** Only the host's person changes the scope, at a window on
+  this computer. An agent, a routine, a peer and every remote device are
+  refused, a device paired at Full included, for the save and for its preview.
+  The hard line is that the scope is the one act that opens a path between
+  Projects, so only the person at this computer takes it. This holds with
+  Strict off. A device paired at Full may still stop the coordinator, coordinate
+  a thread and hand one back, because none of those opens a new path.
 - **Saving it.** `set-code-thread-coordinator-scope` names the whole scope and
   replaces the stored one under the thread's expected version. The host writes
   the entry ids, the dates and the list of removed Projects. A Project can be
@@ -364,6 +369,8 @@ home Project alone, as every coordinator did before scopes existed.
   ordinary rule between Projects decides what the two may do. A coordinator with
   a scope cannot name that worker in `reviews` or `retries`, because the scope
   says which Projects its work draws on. A coordinator in one Project still may.
+  The hard line is that nothing leaves unless the person sent it or chose where
+  it goes, so this holds with Strict off.
 - **A closed Project.** Another Project is closed to the coordinator while it is
   archived, while its person keeps agents in other Projects out, and while the
   provider rule of any Project in the assignment refuses the model of the
@@ -395,6 +402,8 @@ home Project alone, as every coordinator did before scopes existed.
   an edit of a queued message that a person is asked about first is checked
   again after they answer. The coordinator cannot fork a worker there or merge a
   fork back, because a new thread in that Project comes only through `start`.
+  The hard line is that only the person chooses where a coordinator's work
+  reaches, so this holds with Strict off.
 - **One set of models.** In an assignment that spans Projects, the provider rule
   of every Project in it must admit the coordinator's model and the worker's,
   home workers included, before the coordinator may send that worker anything.
@@ -422,8 +431,10 @@ home Project alone, as every coordinator did before scopes existed.
   Project. The role card shows
   a model that any of these Projects refuses as not allowed. A coordinator in one
   Project keeps that Project's rule alone. The shared rule ends with the
-  assignment. After **Stop coordinating**, or once a person moves a worker to a
-  Project outside the scope, a thread still holds what it read from the other
+  assignment. That is after **Stop coordinating**, once a person moves a worker
+  to a Project outside the scope, once a person hands a directed thread back,
+  and once the workers of a Project taken out of the scope are done. A thread
+  still holds what it read from the other
   Projects, and only its own Project's rule decides which models see it.
 - **Where new work may go.** `start` takes a Project and a folder only from the
   scope. The roster lists them, and names no closed Project. Work goes there
@@ -579,15 +590,22 @@ history and never changes.
   archived, marked Done or in another Project. While it is directed, a thread
   cannot become a coordinator or survey the board. The hard line is that no
   thread has two directors and no two threads direct each other, so this holds
-  with Strict off.
+  with Strict off. A thread in another Project is refused because direction
+  opens no path between Projects. The hard line there is that nothing leaves
+  unless the person sent it or chose where it goes. A planner is refused because
+  it answers to the person alone and its proposals wait for them. The hard line
+  there is that only the person decides what it may start.
 - **The provider rule.** What the thread says reaches the coordinator's model,
   and what the coordinator sends reaches the thread's. For a coordinator that
   spans Projects, every Project in its scope must allow the thread's model, as
   for its workers. A Project joins the scope only when it allows the models of
-  the directed threads too.
-- **Review and save.** The review lists each thread as eligible or says why it
-  is not, and it changes nothing. A save names the version of each thread the
-  person saw. The host checks all of them again and takes all or none.
+  the directed threads too, archived ones and ones marked Done included. The rule
+  ends for a directed thread when its direction does.
+- **Review and save.** A review takes at most 50 threads. It lists each thread as
+  eligible or says why it is not, and it changes nothing. A save names the
+  version of each thread and of the coordinator that the person saw. The host
+  reads all of them again in the same step as the write, refuses a changed
+  version, and takes all or none.
 - **Where a person chooses it.** **Coordinate…** is in a thread's menus, in the
   menu of a selection of threads, and answers a thread dropped on a
   coordinator. Each opens the same review and grants nothing by itself. A drop
@@ -635,7 +653,17 @@ history and never changes.
   directions that save made and no later one.
 - **When the coordinator ends.** **Stop coordinating**, Archive and Done on the
   coordinator release every thread it directs in the same write, and so does
-  moving it to another Project. The review of **Stop coordinating** names them.
+  moving it to another Project or deleting it. The review of **Stop
+  coordinating** names them. A request that waited for the coordinator then asks
+  the person.
+  Only the person ends a direction this way. An agent, a routine and the host
+  are refused when they would stop, archive, mark Done or move a coordinator that
+  directs threads, and the refusal says to ask the person to hand those threads
+  back first. Under Strict the person approves an agent's act, so it counts as
+  theirs. The hourly archive skips such a coordinator. The hard line is that only
+  the person says who directs a thread, so this holds with Strict off. A met
+  **Done when** condition ends no direction, because it only stops the checks and
+  leaves the role as it is.
   Making it a coordinator again restores none. A directed thread that moves to
   another Project leaves its direction behind.
 
