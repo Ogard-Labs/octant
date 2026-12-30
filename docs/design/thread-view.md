@@ -982,7 +982,9 @@ Message timestamps and direct Copy controls share one reserved row. They appear
 on message hover or keyboard focus and stay visible on touch and high-contrast
 interfaces. Revealing them must not move the transcript. In a local Work or
 Code thread, the assistant message menu also offers **Teach the repo** for a
-[reviewed repository lesson](octant-instructions.md#repository-lessons).
+[reviewed repository lesson](octant-instructions.md#repository-lessons), with a line
+that says it writes a rule for the person to review. A help line in this menu is one
+line.
 
 The phone shows the row under the thread's newest reply alone, and under
 another message once it is long-pressed where the system says its menu opened
@@ -1095,7 +1097,9 @@ the one that runs the helper. The thread stays where it is. In a direct
 such as `Please continue on @"Office Mac"`, the picker offers move destinations
 and Send opens a review.
 
-- An empty query mixes kinds. A model name finds a row per provider profile,
+- An empty query mixes kinds: a few of each stand first under their own heading
+  (Agents, Files, Skills and tools), and the rest follow under More. A provider's
+  default model has no row of its own where the model it names is listed. A model name finds a row per provider profile,
   with the logo, model and profile name together. Searching a provider offers
   the profile itself and its models. `@name:profile` narrows a model search.
   A short identifier distinguishes repeated names. A matching file shows its

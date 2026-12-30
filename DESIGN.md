@@ -2909,7 +2909,8 @@ every row. The whole list is one grid, so names, descriptions and keys each
 share an edge from the first row to the last: a name takes what it needs up to
 half the row and the description has the rest. The `@` list and the subagents'
 model list stand on the same columns. A list that runs on past its float, here
-and in the palette, fades over its last 24px (`scroll-fade`).
+and in the palette, fades over its last 24px (`scroll-fade`), and one above the
+composer never ends on a group's bare name.
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
