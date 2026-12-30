@@ -371,10 +371,13 @@ function activityFiles(rows: ReadonlyArray<TurnActivityRow>): string | undefined
     if (row.kind !== "tool") continue;
     const kind = toolKind(row.toolName);
     if (kind !== "read" && kind !== "edit") continue;
-    const path = (row.argument ?? row.summary)?.trim().replace(/^[A-Za-z]+:\s+/, "");
+    const given = (row.argument ?? row.summary)?.trim();
+    const path = given?.replace(/^[A-Za-z]+:\s+/, "");
     if (!path || /[\r\n]/.test(path)) continue;
     const name = path.split(/[\\/]/).at(-1);
-    if (name && (name !== path || /^\S+\.[\w-]+$/.test(name))) files.add(name);
+    // An argument, or what follows "Read:", is a path even with spaces in it.
+    const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
+    if (name && (name !== path || file.test(name))) files.add(name);
   }
   if (files.size === 0) return undefined;
   const rest = files.size > 2 ? ` +${files.size - 2}` : "";

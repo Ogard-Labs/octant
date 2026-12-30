@@ -866,6 +866,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     ],
   );
 
+  // The Archive page's own reads follow what leaves or joins these lists. Read
+  // only while it is open: every other page would pay for the join.
+  const archiveRevision = useMemo(
+    () =>
+      archiveOpen
+        ? [
+            ...(folderlessThreadRows ?? []),
+            ...folderThreadNavigationRows,
+            ...checkoutThreadNavigationRows,
+          ]
+            .map((thread) => String(thread.threadId))
+            .sort()
+            .join(" ")
+        : "",
+    [archiveOpen, folderlessThreadRows, folderThreadNavigationRows, checkoutThreadNavigationRows],
+  );
   const archiveFolderlessReader = useMemo(
     () => archiveReaderOf(folderlessThreadClient),
     [folderlessThreadClient],
@@ -1314,6 +1330,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           ? {}
           : { archiveFolderThreadClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
+        archiveRevision={archiveRevision}
         archivedProjects={archivedProjects}
         onRestoreArchivedProject={(id) => actions.setProjectArchived(decodeProjectId(id), false)}
         onOpenArchivedThread={actions.openArchivedThread}

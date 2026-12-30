@@ -855,8 +855,16 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
           <SettingsDisclosure title="Details" variant="inline">
             <SettingsFactList
               facts={[
-                { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
-                { label: "Trusted by you", value: skill.provenance.reviewed ? "Yes" : "No" },
+                // The person never reviews or trusts what Octant itself brings.
+                ...(skill.source.kind === "bundled"
+                  ? [{ label: "Source", value: "Comes with Octant" }]
+                  : [
+                      { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
+                      {
+                        label: "Trusted by you",
+                        value: skill.provenance.reviewed ? "Yes" : "No",
+                      },
+                    ]),
                 { label: "Size", value: formatBytes(skill.contentBytes) },
                 {
                   label: "Identifier",

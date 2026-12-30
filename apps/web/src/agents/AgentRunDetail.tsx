@@ -163,9 +163,14 @@ export function AgentRunDetail(props: {
             {row.routeReason === undefined ? null : (
               <p className="agent-run-detail__fact">{row.routeReason}</p>
             )}
-            {!managed ? null : (
+            {!canRetry && !canResume ? null : (
               <p className="agent-run-detail__fact">
-                Retry and Resume start a fresh working-time window using Agents settings (
+                {canRetry && canResume
+                  ? "Retry and Resume start"
+                  : canRetry
+                    ? "Retry starts"
+                    : "Resume starts"}{" "}
+                a fresh working-time window using Agents settings (
                 {DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES} minutes by default). Waiting for your input
                 does not count. Project and thread ceilings still apply.
               </p>
@@ -179,8 +184,8 @@ export function AgentRunDetail(props: {
                   ? ", with no time limit"
                   : ` of ${latestTime.limitMs / 60_000} minutes`}
                 . Recorded total: {Math.round(recordedTotalMs / 1000)} seconds across{" "}
-                {recordedAttempts} attempts. Earlier or lost attempts may be unavailable; this is
-                not wall time.
+                {recordedAttempts} {recordedAttempts === 1 ? "attempt" : "attempts"}. Earlier or
+                lost attempts may be unavailable; this is not wall time.
               </p>
             )}
           </ResultDisclosure>
