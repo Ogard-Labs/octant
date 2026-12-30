@@ -46,8 +46,12 @@ const begin = (h: DirectionHost, id: string, at: string, byPerson: boolean) => {
   h.base.states.set(id, "working");
 };
 const finish = (h: DirectionHost, id: string) => h.base.states.set(id, "idle");
-const roster = (h: DirectionHost) =>
-  h.coordinator().contextFor(COORDINATOR, { holdsScope: true }) ?? "";
+/** What a turn that starts now carries, once a provider has it. */
+const roster = (h: DirectionHost) => {
+  const context = h.coordinator().turnContext(COORDINATOR, { holdsScope: true });
+  context?.delivered();
+  return context?.text ?? "";
+};
 
 describe("what the coordinator is told of a thread put under it", () => {
   it("lists its work under way at once, and starts nothing", async () => {
@@ -109,6 +113,32 @@ describe("what the coordinator is told of a thread put under it", () => {
       expect(text).not.toContain(FIRST);
       h.restart();
       expect(roster(h)).not.toContain(SECOND);
+    });
+
+    it("says it again after a turn that never started, also across a restart", async () => {
+      const h = withWakes();
+      await direct(h, [FIRST]);
+      await handBack(h, FIRST);
+      const refused = () => h.coordinator().turnContext(COORDINATOR, { holdsScope: true })?.text;
+      expect(refused()).toContain(taken(FIRST));
+      expect(refused()).toContain(taken(FIRST));
+      h.restart();
+      expect(roster(h)).toContain(taken(FIRST));
+      expect(roster(h)).not.toContain(FIRST);
+      h.restart();
+      expect(roster(h)).not.toContain(FIRST);
+    });
+
+    it("keeps a later handback when an earlier turn reaches its provider", async () => {
+      const h = withWakes();
+      await direct(h, [FIRST]);
+      await handBack(h, FIRST);
+      const earlier = h.coordinator().turnContext(COORDINATOR, { holdsScope: true });
+      await direct(h, [FIRST]);
+      await handBack(h, FIRST);
+      earlier?.delivered();
+      h.restart();
+      expect(roster(h)).toContain(taken(FIRST));
     });
 
     it("says it of a thread handed back before the first sweep", async () => {

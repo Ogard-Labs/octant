@@ -2768,6 +2768,32 @@ describe("CodeOperationService", () => {
     expect(confirmAgentMessagesDelivered).toHaveBeenCalledExactlyOnceWith(["message-1"]);
   });
 
+  it("says a coordinator heard its roster only when a provider accepted the turn", async () => {
+    const delivered = vi.fn();
+    const fixture = providerTurnFixture({
+      coordinatorContext: () => ({ text: "Coordinator roster.", delivered }),
+    });
+    fixture.turns.start.mockResolvedValueOnce({
+      state: "failed",
+      admission: "refused",
+      failure: { category: "unauthorized", message: "Turn admission is no longer current." },
+    });
+    await fixture.service.execute(ids.window, startProviderTurn);
+    expect(delivered).not.toHaveBeenCalled();
+
+    await fixture.service.execute(ids.window, {
+      ...startProviderTurn,
+      operationId: decodeCodeOperationId("56565656-5656-4565-8565-565656565656"),
+    });
+    const start = fixture.turns.start.mock.lastCall?.[0];
+    expect(start?.context).toEqual(
+      expect.arrayContaining([{ kind: "user-message", text: "Coordinator roster." }]),
+    );
+    expect(delivered).not.toHaveBeenCalled();
+    start?.onContextDelivered?.();
+    expect(delivered).toHaveBeenCalledOnce();
+  });
+
   it("starts the person's turn without agent messages when they cannot be read", async () => {
     const confirmAgentMessagesDelivered = vi.fn(async () => undefined);
     const fixture = providerTurnFixture({

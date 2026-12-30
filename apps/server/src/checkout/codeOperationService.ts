@@ -2129,12 +2129,12 @@ export interface CodeOperationServiceOptions {
   /**
    * The host-written roster and state notices a coordinator's turn carries,
    * or `undefined` for any other thread. Facts only, no agent-written text,
-   * so carrying it marks nothing.
+   * so carrying it marks nothing. `delivered` is called once a provider has it.
    */
   readonly coordinatorContext?: (
     threadId: string,
     origin: CoordinatorScopeOrigin | undefined,
-  ) => string | undefined;
+  ) => string | { readonly text: string; readonly delivered: () => void } | undefined;
   /** The origin a turn started under a window's or a device's scope is recorded with. */
   readonly coordinatorScopeOriginOf?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
   /** The origin a turn on record holds now, less what it lost since it started. */
@@ -9547,7 +9547,8 @@ export class CodeOperationService {
     ).catch(() => []);
     for (const message of agentMessages) context.push({ kind: "user-message", text: message.text });
     const roster = this.#options.coordinatorContext?.(String(thread.id), scopeOrigin);
-    if (roster !== undefined) context.push({ kind: "user-message", text: roster });
+    const rosterText = typeof roster === "object" ? roster.text : roster;
+    if (rosterText !== undefined) context.push({ kind: "user-message", text: rosterText });
     // Only the host-vouched local person send carries their chosen notes.
     // Child results, usage recovery, and replay recovery are not that intent.
     const takeProductFeedback =
@@ -9627,10 +9628,12 @@ export class CodeOperationService {
       // that stopped in between would have journaled a delivery, dropped the
       // body, and sent nothing. Until the send, the message stays waiting and
       // the next turn, or this one recovered after a restart, carries it.
-      ...(agentMessages.length === 0
+      ...(agentMessages.length === 0 && typeof roster !== "object"
         ? {}
         : {
             onContextDelivered: () => {
+              if (typeof roster === "object") roster.delivered();
+              if (agentMessages.length === 0) return;
               void this.#options
                 .confirmAgentMessagesDelivered?.(agentMessages.map((message) => message.messageId))
                 .catch(() => undefined);

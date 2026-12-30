@@ -3785,6 +3785,32 @@ export class CoordinatorService {
   }
 
   /**
+   * What a turn that is about to start carries, and what to call once a
+   * provider has it. A turn that never reaches one leaves the news of a thread
+   * taken back for the next turn.
+   */
+  turnContext(
+    threadId: string,
+    turn: { readonly holdsScope?: boolean } = {},
+  ): { readonly text: string; readonly delivered: () => void } | undefined {
+    const carried = this.#rosterAlerts.get(threadId) ?? [];
+    const text = this.contextFor(threadId, turn);
+    if (text === undefined) return undefined;
+    return {
+      text,
+      delivered: () => {
+        const standing = this.#rosterAlerts.get(threadId) ?? [];
+        const told = standing.filter((alert) => alert.takenBack && carried.includes(alert));
+        this.#rosterAlerts.set(
+          threadId,
+          standing.filter((alert) => !told.includes(alert)),
+        );
+        this.#takenBackTold(threadId, told);
+      },
+    };
+  }
+
+  /**
    * The host-written roster a coordinator's turn carries, with the state
    * notices that arrived since its last turn. Facts from the host's own
    * records only: references, closed-set states and outcomes, and times.
@@ -3874,12 +3900,12 @@ export class CoordinatorService {
             ),
           ];
     const alerts = this.#rosterAlerts.get(threadId) ?? [];
-    const kept = holdsScope ? [] : alerts.filter(({ elsewhere }) => elsewhere);
+    const heard = alerts.filter(({ elsewhere }) => holdsScope || !elsewhere);
+    // The news of a thread taken back stands until a provider has it.
+    const kept = alerts.filter((alert) => alert.takenBack !== undefined || !heard.includes(alert));
     if (kept.length === 0) this.#rosterAlerts.delete(threadId);
     else this.#rosterAlerts.set(threadId, kept);
-    const told = alerts.filter((alert) => !kept.includes(alert));
-    this.#takenBackTold(threadId, told);
-    const rosterAlerts = told.map(({ line }) => line);
+    const rosterAlerts = heard.map(({ line }) => line);
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
         ? this.#doneWhenUnmet

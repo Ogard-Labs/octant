@@ -1825,7 +1825,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                 offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
                   providerRuntimeRegistry.observedState(instanceId),
                 ),
-              agentEndingRefusal: (threadId) => checkoutThreadService.agentEndingRefusal(threadId),
+              agentEndingRefusal: (threadId) =>
+                checkoutThreadService instanceof CheckoutThreadService
+                  ? checkoutThreadService.agentEndingRefusal(threadId)
+                  : undefined,
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
                 // The context holds host-only facts about an agent's settle
                 // or archive, and goes through whole.
@@ -3442,7 +3445,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           }),
         isCoordinatorThread: (threadId) => coordinatorService.isCoordinator(threadId),
         coordinatorContext: (threadId, origin) =>
-          coordinatorService.contextFor(threadId, {
+          coordinatorService.turnContext(threadId, {
             holdsScope: turnHoldsCoordinatorScope(origin, turnScopeFacts),
           }),
         coordinatorScopeOriginOf: (windowId) => scopeOriginOfWindow(windowId),
