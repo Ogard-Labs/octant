@@ -40,8 +40,10 @@ export function ThreadBackgroundWorkDetails(props: {
   readonly onStopSubagent: (subagent: ThreadWorkingSubagentWait) => void;
   /** How many of the thread's agents a stop would end, those that wait included. */
   readonly stoppableAgents: number;
-  /** How many of the thread's agents wait, to start or for an answer; the list leaves them out. */
-  readonly waitingAgents: number;
+  /** How many of those wait and are not in the list, which holds only the ones that start alone. */
+  readonly waitingUnlisted: number;
+  /** What a waiting agent waits for, in the words of its row in the thread. */
+  readonly waitingLine: (subagent: ThreadWorkingSubagentWait) => string | undefined;
   readonly onStopAllAgents: () => void;
   readonly onOpenPullRequest?: ((identity: CodeProjectPullRequestForgeTarget) => void) | undefined;
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
@@ -64,8 +66,8 @@ export function ThreadBackgroundWorkDetails(props: {
   const lastNonStoppableTaskId = nonStoppableTasks.at(-1)?.taskId;
   const [confirmingStopAll, setConfirmingStopAll] = useState(false);
   const stopAllButton = useRef<HTMLButtonElement>(null);
-  // One agent has its own Stop. Agents that only wait are not listed, so the
-  // dialog offers nothing that would stop them alone.
+  // One agent has its own Stop. An agent that waits for the person is not
+  // listed, so the dialog offers nothing that would stop such agents alone.
   const offerStopAll =
     props.stoppableAgents > 1 &&
     subagents.some((agent) => agent.kind === "managed" && agent.stoppable);
@@ -227,12 +229,14 @@ export function ThreadBackgroundWorkDetails(props: {
                 : agent.kind === "provider"
                   ? "Started by provider"
                   : "Managed agent";
-            const stateLabel = agent.status === "queued" ? "Queued" : "Working";
+            const waits = agent.status === "waiting";
+            const stateLabel = waits ? "Waiting" : agent.status === "queued" ? "Queued" : "Working";
+            const detail = (waits ? props.waitingLine(agent) : undefined) ?? kindDetail;
             return (
               <li key={`agent:${agent.kind}:${agent.id}`} className="thread-background-work__entry">
                 <div className="thread-background-work__entry-text">
                   <span title={agent.task}>{title}</span>
-                  <span className="thread-background-work__entry-detail">{kindDetail}</span>
+                  <span className="thread-background-work__entry-detail">{detail}</span>
                 </div>
                 <span className="thread-background-work__state">{stateLabel}</span>
                 <div className="thread-background-work__entry-actions">
@@ -311,7 +315,7 @@ export function ThreadBackgroundWorkDetails(props: {
               props.onStopAllAgents();
             }}
           >
-            {stopAllConsequence(props.waitingAgents)}
+            {stopAllConsequence(props.waitingUnlisted)}
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>

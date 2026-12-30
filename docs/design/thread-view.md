@@ -727,6 +727,11 @@ a connector answered are the call's output, never part of the row, so those say
 "Tool failed." OpenCode and Pi report a failure without words that can be told
 apart from output, and say the same.
 
+A call whose approval was denied never ran, so it is not a failed one: its row
+stays shut, wears no mark and says "Denied", and inside it reads "Denied, so it
+did not run." with the reason given, if any. An agent that does not say which
+call an approval is for keeps its own words.
+
 What the person answered to an agent's question stays in the turn once the card
 is gone: one line for each question where the agent asked it, under the calls that
 stand there, a question mark in the
@@ -3006,12 +3011,15 @@ aligned columns:
   missed wake-up.
 - **Working subagents:** first line of the task and kind ("Managed agent",
   "Started by provider", or "Side task" for a thread a side task started),
-  with **Open** for every kind and **Stop** for managed runs only. An agent
+  with **Open** for every kind and **Stop** for managed runs only. A managed run
+  that will start by itself reads **Waiting**, and its second line is the one its
+  row in the thread has ("Waiting for a free place. It starts by itself."). The
+  pill tells such runs apart too ("Waiting on 3 agents 1 working, 2 waiting", or "all waiting"). An agent
   started from a side task is a managed agent named by the offer's title.
   With two or more managed runs to stop, **Stop all agents** stands under the
   list and asks once, naming how many. It stops every managed run of the
-  thread, those waiting to start or for an answer included, which the list
-  leaves out and the question counts: a run held for room would otherwise
+  thread, those waiting to start or for an answer included. The question counts
+  them all, and says how many wait without being in the list: a run held for room would otherwise
   start as the others stop. The runs that wait are stopped first. A run that
   ended by itself meanwhile is no failure; one the host still lists as live is,
   and the dialog says so. It stays off the pill, where one press would stop

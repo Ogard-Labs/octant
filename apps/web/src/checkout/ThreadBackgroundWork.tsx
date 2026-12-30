@@ -18,6 +18,7 @@ import type {
 } from "@octant/contracts/thread-waits";
 import { threadBackgroundSummary } from "@octant/domain/thread-background-summary";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { agentRunWaitingLine } from "../agents/agentsCenterModel";
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -329,13 +330,23 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     );
   };
 
-  // Every agent a stop would end, from the pane's read: the row lists only
-  // those at work, and one held back would start once the others stopped.
+  // Every agent a stop would end, from the pane's read: the row lists those at
+  // work and those that start by themselves, and one that waits for the person
+  // would start once the others stopped.
   const stoppable = new Set(agents?.summary.stoppableRunIds);
   const stoppableAgents = stoppable.size;
-  const waitingAgents = (agents?.entries ?? []).filter(
-    (entry) => entry.lifecycleStatus === "waiting" && stoppable.has(entry.runId),
+  const listedAgents = new Set(shownSubagents.map((agent) => agent.id));
+  const waitingUnlisted = (agents?.entries ?? []).filter(
+    (entry) =>
+      entry.lifecycleStatus === "waiting" &&
+      stoppable.has(entry.runId) &&
+      !listedAgents.has(entry.runId),
   ).length;
+  // The words of the agent's own row in the thread, so both say the same.
+  const waitingLine = (agent: ThreadWorkingSubagentWait) => {
+    const entry = agents?.entries.find((candidate) => candidate.runId === agent.id);
+    return entry === undefined ? undefined : agentRunWaitingLine(entry);
+  };
   const stopAllAgents = () => {
     if (agents === undefined) return;
     const failure = "Some agents could not be stopped. Try again.";
@@ -428,8 +439,22 @@ export function ThreadBackgroundWork<Id extends string>(props: {
             ? wakeupLabel(wakeup)
             : agent === undefined
               ? undefined
-              : firstLineText(agent.task);
-  const said = first === undefined ? state : `${state}: ${first}`;
+              : agent.status === "waiting"
+                ? `Waiting: ${firstLineText(agent.task)}`
+                : firstLineText(agent.task);
+  // The count names agents the thread waits on. Those that wait themselves are
+  // told apart, in the words of the Agents pill.
+  const waitingListed = shownSubagents.filter((agent) => agent.status === "waiting").length;
+  const beside =
+    first ??
+    (waitingListed === 0
+      ? undefined
+      : shownSubagents.length === totalCount
+        ? waitingListed === totalCount
+          ? "all waiting"
+          : `${String(totalCount - waitingListed)} working, ${String(waitingListed)} waiting`
+        : `${String(waitingListed)} ${waitingListed === 1 ? "agent" : "agents"} waiting`);
+  const said = beside === undefined ? state : `${state}: ${beside}`;
 
   return (
     <section aria-label="Background work" className="thread-background-work" ref={section}>
@@ -447,7 +472,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
           >
             {running ? <OctantSpinner /> : <Glyph aria-hidden="true" size={16} />}
             <span className="thread-pill__words">
-              <strong className="thread-pill__title">{state}</strong> {first}
+              <strong className="thread-pill__title">{state}</strong> {beside}
             </span>
           </OctantButton>
           {onlyTasks ? (
@@ -527,7 +552,8 @@ export function ThreadBackgroundWork<Id extends string>(props: {
             onRunMissedWakeup={runMissedWakeup}
             onStopSubagent={stopSubagent}
             stoppableAgents={stoppableAgents}
-            waitingAgents={waitingAgents}
+            waitingUnlisted={waitingUnlisted}
+            waitingLine={waitingLine}
             onStopAllAgents={stopAllAgents}
             onOpenPullRequest={onOpenPullRequest}
             onOpenSubagent={onOpenSubagent}

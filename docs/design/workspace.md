@@ -1372,7 +1372,8 @@ cannot rank the same facts differently.
   snoozed or settled thread says where it rests instead. A Work turn stopped
   on a limit, a stop a move released included, is therefore not reported as
   waiting on the person unless a request or a child the person must start also
-  waits (one that starts by itself counts as working), so it raises no
+  waits (one that starts by itself waits for nobody: it keeps the thread at
+  work, and wherever it is listed or counted it says that it waits), so it raises no
   Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
   a side task that started a thread still reads such a child as needing the
   person.
