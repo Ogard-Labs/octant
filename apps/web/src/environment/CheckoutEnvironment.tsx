@@ -48,7 +48,6 @@ import {
   Plus,
   RefreshCw,
   Truck,
-  Upload,
   Worktree,
 } from "../ui/icons";
 import {
@@ -82,7 +81,7 @@ import { EnvironmentGoal } from "./EnvironmentGoal";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
 import { ThreadPullRequestReviewerSection } from "../checkout/PullRequestReviewerSettings";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
@@ -717,10 +716,12 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
 
   const gitMenuButton =
     gitMenu.length === 0 ? null : (
-      // Opens beside the row, level with it: under the row it covered the
-      // changes and pull requests that a switch or a move changes.
+      // Opens beside the row, level with it: under the row, or beside the
+      // button that ends it, it covered the changes and pull requests that a
+      // switch or a move changes.
       <OctantMenu
         align="start"
+        beside={(trigger) => trigger.closest(".environment-item")}
         side="left"
         items={gitMenu}
         onValueChange={(value) => gitMenu.find((entry) => entry.value === value)?.run()}
@@ -1179,9 +1180,16 @@ function BranchRow(props: {
         <div className="environment-item__actions">
           {props.onCommitOrPush === undefined ? null : (
             <OctantTooltip align="end" label="Commit or push">
-              <OctantIconButton label="Commit or push" onClick={props.onCommitOrPush} title="">
-                <Upload aria-hidden="true" size={16} />
-              </OctantIconButton>
+              <OctantButton
+                aria-label="Commit or push"
+                className="window-no-drag"
+                onClick={props.onCommitOrPush}
+                size="xs"
+                type="button"
+                variant="outline"
+              >
+                {filesToCommit === undefined || filesToCommit === 0 ? "Push" : "Commit"}
+              </OctantButton>
             </OctantTooltip>
           )}
           {props.menu}

@@ -1899,8 +1899,10 @@ Use a 16px inset, 16px icons and the navigation row height (32px by default,
 in medium weight and its value the same size in quieter ink, with tabular
 figures, at the trailing edge before any row action. Only a second line under a
 name takes the meta role, and only a nested caption the smaller section role. A
-row's own buttons are 28px, drawn at rest, and end on the edge the values end
-on. The name gives way first when the row is short; a figure and a button never
+row's own buttons say what they do in a word or two, such as **Copy path**,
+**Commit** and **Compact…**, and only the "…" menu is an icon: an arrow and two
+squares had to be pointed at to be understood. They are 28px, drawn at rest, and
+end on the edge the values end on. The name gives way first when the row is short; a figure and a button never
 do. Only a path, a commit and a command take the mono face; a state such as
 Reconnecting is a word and does not.
 
@@ -1954,7 +1956,8 @@ technology.
      seven characters with the whole of it in the tooltip and the spoken name.
      It says `N to commit` while files are not committed, else `N to push` when
      the branch is ahead, both in the tooltip, and ends with **Commit or
-     push** (for changes or a named branch) and **More Git actions**, a "…"
+     push** (for changes or a named branch; the button reads **Commit** while
+     there is something to commit, else **Push**) and **More Git actions**, a "…"
      menu holding what a person does now and then: the branch's own actions,
      New thread in this Project, Delivery destinations, and the Project's pull
      requests (**Refresh pull requests** with the reading's age, **All pull
@@ -2031,7 +2034,8 @@ technology.
      and says its age (`39% left, 5h ago`), and an account with no reading, or
      one on another computer, has no rows. A row opens Settings › Usage.
    - **Context** shows the reported percentage used beside a 4px bar in the
-     neutral ink, and ends with a **Compact session** button where the thread
+     neutral ink, and ends with a **Compact session** button, drawn as
+     "Compact…", where the thread
      offers one, through the composer's own confirmation and host path
      (maintainer request, 2026-11-16). It opens to the token counts and what
      fills the window, as right-aligned tabular digits; a reported estimate
@@ -2067,8 +2071,8 @@ stood in the list only to hold a plus.
 Rows are themselves the actions their facts describe. The branch's part of
 **More Git actions** is Switch branch…, Move to a new
 worktree…, New thread on another branch…, and Worktrees. The menu opens
-beside the row, level with it, because under the row it covered the Changes and
-pull request rows a switch or a move changes. Move to
+beside the whole row, level with it, and never over its name, because under the
+row it covered the Changes and pull request rows a switch or a move changes. Move to
 a new worktree… appears only for a thread on the checkout it shares with its
 Project, greyed with the reason while a turn runs or under Plan; its dialog
 (loaded when opened) says its one decision in two lines (the thread moves to

@@ -2744,7 +2744,8 @@ lists the whole bound folder, and a file opens through a host-minted target id
 and opaque reference, never a path; a forgotten or cross-Project token resolves
 to nothing. The
 tool is a file viewer: the open files (name and ×) are the tabs of its pane bar,
-where Refresh and the tree toggle are the bar's actions; under the bar a
+where Refresh, the tree toggle and File actions are the bar's actions, always in
+that order; under the bar a
 breadcrumb path in muted ink with the checkout's name at its end,
 then the editor filling the tool, and the file tree as a column 260px wide,
 narrowing with the pane to 192px (28% of it; the floor holds a 15-character
@@ -2759,6 +2760,7 @@ listing reached the window in (a folder opened later drew its children at the
 tree's end). Filtering keeps the ancestors of each match open. Folders folded in the
 results stay folded for that query only. Each changed row retains its Git
 letter, in one column at the row's end with the name running up to it (4px
+In every folder the folders come first and the files after them.
 apart), and names the change on hover and keyboard focus. When open files
 share a name, their tabs and close controls use paths and the editor keeps
 the path visible even for a file at the root. A unique top-level filename
@@ -2779,7 +2781,10 @@ one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
-own drew "package.json" three times). The editor fills its current line, with no
+own drew "package.json" three times). Long lines wrap until the person turns that
+off in Editor settings. A line over the code says that a language server is
+starting, stopped or found problems; when it found none there is no line, and
+only a screen reader is told. The editor fills its current line, with no
 edge, only while it has the keyboard; an editor just opened marked line 1. Markdown
 (`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
 inline **Preview / Source** toggle in the Files viewer: HTML renders inside a

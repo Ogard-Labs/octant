@@ -330,6 +330,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           {
             kind: "button",
             id: "files-tree",
+            order: 2,
             label: treeOpen ? "Hide file tree" : "Show file tree",
             icon: ListTree,
             pressed: treeOpen,

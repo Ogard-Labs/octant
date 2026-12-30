@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { Fragment, useId } from "react";
+import { Fragment, useCallback, useId, useRef } from "react";
 import { OctantTooltip } from "./OctantTooltip";
 import {
   DropdownMenu,
@@ -297,6 +297,12 @@ export interface OctantMenuProps {
    * menu would cover the values under it opens to its side instead.
    */
   readonly side?: "bottom" | "left";
+  /**
+   * What the popup stands beside when that is not its trigger, found from the
+   * trigger when it opens: the row a small button ends, so the menu covers no
+   * other row.
+   */
+  readonly beside?: (trigger: Element) => Element | null;
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
   /** The quiet heading over an action menu's items, where its actions stand under their own. */
@@ -383,9 +389,23 @@ export function OctantMenu(props: OctantMenuProps) {
       </span>
     </>
   );
+  const triggerNode = useRef<HTMLButtonElement>(null);
+  const { triggerRef } = props;
+  const holdTrigger = useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerNode.current = node;
+      if (typeof triggerRef === "function") triggerRef(node);
+      else if (triggerRef) triggerRef.current = node;
+    },
+    [triggerRef],
+  );
+  const besideTrigger = () => {
+    const node = triggerNode.current;
+    return node === null ? null : (props.beside?.(node) ?? node);
+  };
   const trigger = (
     <DropdownMenuTrigger
-      ref={props.triggerRef}
+      ref={holdTrigger}
       aria-label={props.triggerLabel}
       className={cn(props.triggerClassName ?? "octant-menu__trigger", "window-no-drag")}
       disabled={props.triggerDisabled === true}
@@ -406,6 +426,7 @@ export function OctantMenu(props: OctantMenuProps) {
           align={props.align ?? "start"}
           {...(props.alignOffset === undefined ? {} : { alignOffset: props.alignOffset })}
           {...(props.side === undefined ? {} : { side: props.side })}
+          {...(props.beside === undefined ? {} : { anchor: besideTrigger })}
         >
           <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (
