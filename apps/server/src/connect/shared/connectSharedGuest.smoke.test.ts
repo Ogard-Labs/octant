@@ -1422,4 +1422,75 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(draft2?.autoPinnedBytes).toBe(0);
     await anna.looks();
   }, 15_000);
+
+  it("closes an unfinished successor when stopping the predecessor directly so a revoked guest never receives later edits", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Initial Secret");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+
+    const { list } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+
+    // 1. Transfer Ben to the successor and fail closing the predecessor.
+    let nextShareId: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (nextShareId !== undefined) {
+        return { status: "refused", kind: "unavailable" };
+      }
+      return await anna.service.add(request);
+    };
+    expect(await anna.refusal({ kind: "begin-anew", shares: [share], reviewed })).toBe(
+      "unavailable",
+    );
+    delete anna.instead.add;
+    expect(nextShareId).toBeDefined();
+    await ben.looks();
+    expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(true);
+
+    // 2. Remove Ben from the predecessor, then explicitly Stop sharing for everybody on the predecessor.
+    await anna.does({ kind: "end", share, person: 1 });
+    await anna.does({ kind: "stop", share });
+
+    // 3. Write a new confidential version and allow full synchronization: BOTH shares must be closed!
+    await anna.has.write("Confidential after stop", { canvasId });
+    await anna.passes(70_000);
+    await ben.looks();
+    expect(anna.status.own).toEqual([]);
+    expect(ben.status.others.some((o) => o.share === share)).toBe(false);
+    expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(false);
+    const attempt = await ben.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    expect(attempt.outcome.kind).toBe("unavailable");
+  }, 15_000);
 });

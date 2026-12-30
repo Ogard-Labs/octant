@@ -488,7 +488,7 @@ export class ConnectSharedService {
     const stop = (await sync.tend()) ?? (await invitations.tend());
     if (typeof stop === "string") return stop;
     if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
-    this.#pruneCompletedReplacements(store, computer, sync.state);
+    this.#reconcileReplacements(store, computer, sync.state);
     home.find();
     guest.reconcile();
     return undefined;
@@ -624,36 +624,75 @@ export class ConnectSharedService {
     });
   }
 
-  /** Drops persisted replacements once their predecessor or successor has ended or disappeared. */
-  #pruneCompletedReplacements(
+  /**
+   * Reconciles persisted and cross-computer replacements after a sync:
+   * - Prunes a persisted replacement ONLY when the successor itself ended, never existed
+   *   on Connect, or the predecessor closed with a signed `close { next: nextShare }`.
+   * - If a predecessor was explicitly closed WITHOUT naming its open successor as `next`,
+   *   keeps that orphaned successor suspended and queues it to close so revoked guests
+   *   can never receive subsequent edits.
+   */
+  #reconcileReplacements(
     store: SharedStore,
     computer: SharedComputer,
     syncState: ConnectShares | undefined,
   ): void {
-    const current = this.#readPendingReplacements(store);
-    if (current.length === 0) return;
     const heads =
       syncState === undefined
         ? undefined
         : new Map(syncState.shares.map((head) => [String(head.share), head]));
-    const remaining = current.filter((entry) => {
-      const fromKept = computer.share(entry.fromShare);
-      const nextKept = computer.share(entry.nextShare);
-      if (fromKept?.end !== undefined) return false;
-      if (nextKept?.end !== undefined) return false;
-      if (heads !== undefined) {
-        const fromHead = heads.get(entry.fromShare);
-        if (fromHead === undefined || fromHead.stopped === true || fromHead.leaving === true) {
-          return false;
+    const orphanedSuccessors: PendingClose[] = [];
+
+    const current = this.#readPendingReplacements(store);
+    if (current.length > 0) {
+      const remaining = current.filter((entry) => {
+        const fromKept = computer.share(entry.fromShare);
+        const nextKept = computer.share(entry.nextShare);
+        if (nextKept?.end !== undefined) return false;
+        if (fromKept?.end !== undefined) {
+          if (fromKept.book.closed?.next === entry.nextShare) return false;
+          // Predecessor was stopped/ended WITHOUT completing replacement to `nextShare`.
+          // Keep replacement state suspending `nextShare` and close the orphaned successor.
+          if (nextKept !== undefined && computer.isOwnersIn(nextKept)) {
+            orphanedSuccessors.push({ share: entry.nextShare });
+          }
+          return true;
         }
-        const nextHead = heads.get(entry.nextShare);
-        if (nextHead?.stopped === true || nextHead?.leaving === true) return false;
-        if (nextHead === undefined && nextKept === undefined) return false;
+        if (heads !== undefined) {
+          const nextHead = heads.get(entry.nextShare);
+          if (nextHead?.stopped === true || nextHead?.leaving === true) return false;
+          if (nextHead === undefined && nextKept === undefined) return false;
+          const fromHead = heads.get(entry.fromShare);
+          if (
+            (fromHead === undefined || fromHead.stopped === true || fromHead.leaving === true) &&
+            nextKept !== undefined &&
+            computer.isOwnersIn(nextKept)
+          ) {
+            orphanedSuccessors.push({ share: entry.nextShare });
+          }
+        }
+        return true;
+      });
+      if (remaining.length !== current.length) {
+        store.kept.write(PENDING_REPLACEMENTS, remaining);
       }
-      return true;
-    });
-    if (remaining.length !== current.length) {
-      store.kept.write(PENDING_REPLACEMENTS, remaining);
+    }
+
+    // Cross-computer safety: even on another owner computer without a local PendingReplacement,
+    // if an open successor's predecessor was explicitly closed WITHOUT naming it as `next`,
+    // queue the orphaned successor to close.
+    for (const kept of computer.shares.values()) {
+      if (kept.end !== undefined || !computer.isOwnersIn(kept)) continue;
+      const predShare = kept.book.after?.share;
+      if (predShare === undefined) continue;
+      const predKept = computer.share(predShare);
+      if (predKept?.end !== undefined && predKept.book.closed?.next !== kept.book.share) {
+        orphanedSuccessors.push({ share: kept.book.share });
+      }
+    }
+
+    if (orphanedSuccessors.length > 0) {
+      this.#enqueuePendingCloses(store, orphanedSuccessors);
     }
   }
 
@@ -668,31 +707,24 @@ export class ConnectSharedService {
       if (item.fromShare !== share && item.nextShare !== share) continue;
       const fromKept = store.shares.get(item.fromShare);
       const nextKept = store.shares.get(item.nextShare);
-      if (fromKept?.end !== undefined || nextKept?.end !== undefined) continue;
-      if (heads !== undefined) {
-        const fromHead = heads.get(item.fromShare);
-        if (fromHead === undefined || fromHead.stopped === true || fromHead.leaving === true) {
-          continue;
-        }
-      }
+      if (nextKept?.end !== undefined) continue;
+      if (fromKept?.end !== undefined && fromKept.book.closed?.next === item.nextShare) continue;
       return true;
     }
     // Cross-computer safety: while an open successor (`after.share === pred`) exists alongside
-    // an open predecessor, suspend background publishing on BOTH books on every owner computer
-    // until the replacement finishes and closes the predecessor.
+    // an open predecessor — OR alongside a predecessor that closed WITHOUT naming this successor
+    // as `next` — keep publishing suspended so an unreconciled successor never resumes.
     const kept = store.shares.get(share);
     const predecessor = kept?.book.after?.share;
     if (predecessor !== undefined) {
       const predKept = store.shares.get(predecessor);
-      if (predKept !== undefined && predKept.end === undefined) return true;
-      const predHead = heads?.get(predecessor);
-      if (
-        predKept === undefined &&
-        predHead !== undefined &&
-        predHead.stopped !== true &&
-        predHead.leaving !== true
-      ) {
-        return true;
+      if (predKept !== undefined) {
+        if (predKept.end === undefined || predKept.book.closed?.next !== share) return true;
+      } else {
+        const predHead = heads?.get(predecessor);
+        if (predHead !== undefined && predHead.stopped !== true && predHead.leaving !== true) {
+          return true;
+        }
       }
     }
     for (const other of store.shares.values()) {
@@ -787,12 +819,40 @@ export class ConnectSharedService {
     if (gone.size === 0) return;
     const opened = this.#open();
     if (opened === undefined) return;
-    const toClose: PendingClose[] = [];
+    const goneShares = new Set<string>();
     for (const kept of opened.store.shares.values()) {
       if (kept.end === undefined && kept.home !== undefined && gone.has(kept.home.canvasId)) {
-        toClose.push({ share: kept.book.share });
+        goneShares.add(kept.book.share);
       }
     }
+    // Include any open successors whose predecessor belongs to a deleted artifact, and close
+    // successors before predecessors so no unreconciled successor can ever outlive its predecessor.
+    const successors: PendingClose[] = [];
+    const predecessors: PendingClose[] = [];
+    for (const entry of this.#readPendingReplacements(opened.store)) {
+      if (gone.has(entry.canvasId) || goneShares.has(entry.fromShare)) {
+        goneShares.add(entry.fromShare);
+        if (opened.store.shares.get(entry.nextShare)?.end === undefined) {
+          goneShares.add(entry.nextShare);
+        }
+      }
+    }
+    for (const kept of opened.store.shares.values()) {
+      if (
+        kept.end === undefined &&
+        kept.book.after?.share !== undefined &&
+        goneShares.has(kept.book.after.share)
+      ) {
+        goneShares.add(kept.book.share);
+      }
+    }
+    for (const share of goneShares) {
+      const kept = opened.store.shares.get(share);
+      if (kept === undefined || kept.end !== undefined) continue;
+      if (kept.book.after !== undefined) successors.push({ share });
+      else predecessors.push({ share });
+    }
+    const toClose = [...successors, ...predecessors];
     if (toClose.length === 0) return;
     this.#enqueuePendingCloses(opened.store, toClose);
     this.soon();
@@ -921,6 +981,13 @@ export class ConnectSharedService {
       let remainingOwn = 0;
       let remainingOthers = 0;
       let firstWhy: ConnectSharedHostRefusalKind | undefined;
+
+      // Close successors before predecessors so stopping a predecessor can never orphan an open successor.
+      localTargets.sort((one, other) => {
+        const oneIsNext = computer.share(one.share)?.book.after !== undefined ? 0 : 1;
+        const otherIsNext = computer.share(other.share)?.book.after !== undefined ? 0 : 1;
+        return oneIsNext - otherIsNext;
+      });
 
       for (const { kind, share } of localTargets) {
         const stop = await endShare(engine, share, kind);
@@ -1217,7 +1284,7 @@ export class ConnectSharedService {
       case "end":
         return await this.#change(({ people }) => people.end(command));
       case "stop":
-        return await this.#change((engine) => endShare(engine, command.share, "close"));
+        return await this.#stop(command.share);
       case "both-seen":
         return this.#bothSeen(command.share);
       case "find":
@@ -1526,6 +1593,52 @@ export class ConnectSharedService {
   }
 
   // Who is in it.
+
+  /**
+   * Stops a share for everybody. If an unfinished replacement successor exists for this
+   * share, closes every open successor FIRST so revoked or stale guests on the successor
+   * can never receive subsequent edits.
+   */
+  async #stop(share: Share): Promise<Outcome> {
+    return await this.#change(async (engine) => {
+      const opened = this.#open();
+      const successors = new Set<string>();
+      for (const candidate of engine.computer.shares.values()) {
+        if (
+          candidate.end === undefined &&
+          candidate.book.after?.share === share &&
+          engine.computer.isOwnersIn(candidate)
+        ) {
+          successors.add(candidate.book.share);
+        }
+      }
+      if (opened !== undefined) {
+        for (const entry of this.#readPendingReplacements(opened.store)) {
+          if (entry.fromShare === share) {
+            const nextKept = engine.computer.share(entry.nextShare);
+            if (nextKept !== undefined && nextKept.end === undefined) {
+              successors.add(entry.nextShare);
+            }
+          }
+        }
+      }
+      for (const nextShare of successors) {
+        const stopNext = await endShare(engine, nextShare, "close");
+        if (stopNext !== undefined || engine.computer.share(nextShare)?.end === undefined) {
+          return stopNext ?? { status: "refused", kind: "unavailable" };
+        }
+      }
+      const stopPred = await endShare(engine, share, "close");
+      if (
+        stopPred === undefined &&
+        engine.computer.share(share)?.end !== undefined &&
+        opened !== undefined
+      ) {
+        this.#removePendingReplacement(opened.store, share);
+      }
+      return stopPred;
+    });
+  }
 
   /** Also without the service, as this computer knows it. */
   async #list(share: Share): Promise<Outcome> {

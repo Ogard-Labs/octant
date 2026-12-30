@@ -16,9 +16,20 @@ import {
   exampleHostSignature,
 } from "../library/connectLibraryVectors.test-support";
 import { LibraryVault } from "../library/connectLibraryVault";
-import { isSharedShownCachedLocally, readSharedShownBytes } from "./connectSharedAssets";
+import {
+  inspectWorkMedia,
+  inspectWorkMediaAsync,
+  isSharedShownCachedLocally,
+  readSharedShownBytes,
+  verifyAndCacheSharedShown,
+} from "./connectSharedAssets";
 import { SharedComputer } from "./connectSharedComputer";
-import { lockSharedPiece, newSharedSecret, sharedThingIs } from "./connectSharedFiles";
+import {
+  lockSharedPiece,
+  newSharedSecret,
+  sharedPieceBytes,
+  sharedThingIs,
+} from "./connectSharedFiles";
 import {
   makeSharedCard,
   sharedCardNameOf,
@@ -576,5 +587,159 @@ describe("recipient trust, vault-protected attachment secrets, and active-share 
       }),
     ).toBe(true);
     expect(readSpy).not.toHaveBeenCalled();
+  });
+
+  it("charges partially downloaded multi-piece assets against the fetch budget as pieces arrive", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-shared-partial-budget-"));
+    cleanUp.push(() => rmSync(folder, { recursive: true, force: true }));
+    const store = new SharedStore(folder);
+    cleanUp.push(() => store.close());
+
+    const share = "6".repeat(32);
+    const BUDGET = 8 * 1024 * 1024;
+    const ASSET_BYTES = 5 * 1024 * 1024; // 2 pieces (piece 0 + remainder piece 1)
+    const filesByDigest = new Map<string, Buffer>();
+    const assets: SharedKeptShown[] = [];
+    let firstPieceSize = 0;
+
+    for (let i = 0; i < 3; i += 1) {
+      const payload = Buffer.alloc(ASSET_BYTES, i + 1);
+      const secret = newSharedSecret();
+      const content = { sha256: sharedDigestOf(payload), bytes: payload.byteLength, secret };
+      const piece0Len = sharedPieceBytes(content, 0);
+      firstPieceSize = piece0Len;
+      const piece0 = lockSharedPiece(share, content, 0, payload.subarray(0, piece0Len));
+      const piece1 = lockSharedPiece(share, content, 1, payload.subarray(piece0Len));
+      // Only piece 0 is served; piece 1 fails on every asset.
+      filesByDigest.set(piece0.digest, piece0.data);
+      assets.push({
+        thing: i + 1,
+        name: `picture:partial-${String(i)}`,
+        sha256: content.sha256,
+        bytes: content.bytes,
+        secret,
+        files: [
+          { digest: piece0.digest, bytes: piece0.bytes },
+          { digest: piece1.digest, bytes: piece1.bytes },
+        ],
+      });
+    }
+
+    let spent = 0;
+    let totalServedBytes = 0;
+    const client = {
+      file: async (_s: string, digest: string) => {
+        const found = filesByDigest.get(digest);
+        if (found === undefined)
+          return { status: "refused" as const, kind: "unavailable" as const };
+        totalServedBytes += found.byteLength;
+        return { status: "ok" as const, value: found };
+      },
+    } as never;
+
+    const source = {
+      share,
+      canFetch: true,
+      shows: new Map(assets.map((each) => [each.name, each])),
+    };
+
+    for (const shown of assets) {
+      const remaining = BUDGET - spent;
+      if (remaining <= 0) break;
+      const missingLocked = shown.files.reduce(
+        (sum, f) => (store.shownStat(share, f.digest)?.size === f.bytes ? sum : sum + f.bytes),
+        0,
+      );
+      if (Math.min(shown.bytes, missingLocked) > remaining) continue;
+      await verifyAndCacheSharedShown({ client, store }, source, shown, {
+        freeReserveBytes: 0,
+        maxFetchBytes: remaining,
+        onPieceFetched: (bytes) => {
+          spent += bytes;
+        },
+      });
+    }
+
+    // Piece 0 of asset 0 (~4 MiB) was charged immediately, blocking assets 1 and 2 from fetching!
+    expect(spent).toBe(firstPieceSize);
+    expect(spent).toBeLessThanOrEqual(BUDGET);
+    expect(totalServedBytes).toBeLessThan(5 * 1024 * 1024);
+  });
+
+  it("yields to the event loop across batches of single-piece assets during async and background verification", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-shared-yield-"));
+    cleanUp.push(() => rmSync(folder, { recursive: true, force: true }));
+    const store = new SharedStore(folder);
+    cleanUp.push(() => store.close());
+
+    const share = "7".repeat(32);
+    const workId = "work-yield-test";
+    const shows: SharedKeptShown[] = [];
+    for (let i = 0; i < 16; i += 1) {
+      const bytes = Buffer.alloc(1024 * 1024, i + 10);
+      const secret = newSharedSecret();
+      const content = { sha256: sharedDigestOf(bytes), bytes: bytes.byteLength, secret };
+      const piece = lockSharedPiece(share, content, 0, bytes);
+      store.putWorkShown(workId, piece.digest, piece.data);
+      shows.push({
+        thing: i + 1,
+        name: `picture:batch-${String(i)}`,
+        sha256: content.sha256,
+        bytes: content.bytes,
+        secret,
+        files: [{ digest: piece.digest, bytes: piece.bytes }],
+      });
+    }
+
+    const work = {
+      workId,
+      share,
+      kind: "unsent" as const,
+      title: "Batch",
+      writtenAt: "2026-12-29T10:00:00.000Z",
+      keptAt: "2026-12-29T10:00:00.000Z",
+      artifact: sampleArtifact,
+      shows,
+    };
+
+    // 1. Async page inspection yields between single-piece assets so a scheduled timer fires mid-batch.
+    let readsAtTimer = 0;
+    let totalReads = 0;
+    const workSpy = vi.spyOn(store, "workShown").mockImplementation((w, d) => {
+      totalReads += 1;
+      return SharedStore.prototype.workShown.call(store, w, d);
+    });
+    const timerPromise = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        readsAtTimer = totalReads;
+        resolve();
+      }, 0);
+    });
+    const missing = await inspectWorkMediaAsync({ store, work, canFetch: false, fresh: true });
+    await timerPromise;
+    expect(missing).toBeUndefined();
+    expect(totalReads).toBe(16);
+    expect(readsAtTimer).toBeLessThan(16);
+
+    // 2. Background verification from syncBudget limit 0 runs serially with yields, never blocking synchronously.
+    totalReads = 0;
+    let bgReadsAtTimer = 0;
+    const syncResult = inspectWorkMedia({
+      store,
+      work,
+      canFetch: false,
+      syncBudget: { spent: 0, limit: 0 },
+    });
+    expect(syncResult).toBeUndefined();
+    // Zero synchronous reads during status().
+    expect(totalReads).toBe(0);
+    await new Promise<void>((resolve) => {
+      setTimeout(() => {
+        bgReadsAtTimer = totalReads;
+        resolve();
+      }, 0);
+    });
+    expect(bgReadsAtTimer).toBeLessThan(16);
+    workSpy.mockRestore();
   });
 });

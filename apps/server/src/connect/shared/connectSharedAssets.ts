@@ -360,9 +360,18 @@ interface PersistedVerifiedEntry {
   readonly verifiedAtMs: number;
 }
 
+interface QueuedVerifyTask {
+  readonly key: string;
+  readonly share: string;
+  readonly shown: SharedKeptShown;
+  readonly workId?: string;
+}
+
 interface StoreVerifyState {
   readonly entries: Map<string, VerifiedEntry>;
-  readonly inFlight: Set<string>;
+  readonly queuedKeys: Set<string>;
+  readonly queue: QueuedVerifyTask[];
+  running: boolean;
 }
 
 const verifiedStores = new WeakMap<SharedStore, StoreVerifyState>();
@@ -387,7 +396,7 @@ function verifyStateOf(store: SharedStore): StoreVerifyState {
       }
     }
   }
-  state = { entries, inFlight: new Set() };
+  state = { entries, queuedKeys: new Set(), queue: [], running: false };
   verifiedStores.set(store, state);
   return state;
 }
@@ -498,7 +507,9 @@ async function verifyShownPiecesAsync(
   const hash = createHash("sha256");
   let totalBytes = 0;
   for (let index = 0; index < shown.files.length; index += 1) {
-    if (index > 0) await yieldTick();
+    // Yield before EVERY piece (including single-piece assets) so verifying a batch
+    // of separate assets never monopolizes the event loop.
+    await yieldTick();
     const file = shown.files[index];
     if (file === undefined) return false;
     const locked =
@@ -519,6 +530,34 @@ async function verifyShownPiecesAsync(
   return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256;
 }
 
+async function drainVerifyQueue(store: SharedStore, state: StoreVerifyState): Promise<void> {
+  try {
+    for (;;) {
+      const task = state.queue.shift();
+      if (task === undefined) break;
+      try {
+        const statBefore = shownStatFingerprint(store, task.share, task.shown, task.workId);
+        if (statBefore === undefined) continue;
+        const ok = await verifyShownPiecesAsync(store, task.share, task.shown, task.workId);
+        const statAfter = shownStatFingerprint(store, task.share, task.shown, task.workId);
+        if (statAfter !== undefined && statAfter.fingerprint === statBefore.fingerprint) {
+          recordVerifiedShown(store, task.key, statAfter.fingerprint, ok);
+        }
+      } catch {
+        // Ignore background errors (e.g. store closed mid-verification).
+      } finally {
+        state.queuedKeys.delete(task.key);
+      }
+    }
+  } finally {
+    state.running = false;
+    if (state.queue.length > 0) {
+      state.running = true;
+      void drainVerifyQueue(store, state);
+    }
+  }
+}
+
 function scheduleAsyncShownVerify(
   store: SharedStore,
   share: string,
@@ -527,31 +566,20 @@ function scheduleAsyncShownVerify(
 ): void {
   const key = shownCacheKey(share, shown, workId);
   const state = verifyStateOf(store);
-  if (state.inFlight.has(key)) return;
-  state.inFlight.add(key);
-  void (async () => {
-    try {
-      await yieldTick();
-      const statBefore = shownStatFingerprint(store, share, shown, workId);
-      if (statBefore === undefined) return;
-      const ok = await verifyShownPiecesAsync(store, share, shown, workId);
-      const statAfter = shownStatFingerprint(store, share, shown, workId);
-      if (statAfter !== undefined && statAfter.fingerprint === statBefore.fingerprint) {
-        recordVerifiedShown(store, key, statAfter.fingerprint, ok);
-      }
-    } catch {
-      // Ignore background errors (e.g. store closed mid-verification).
-    } finally {
-      state.inFlight.delete(key);
-    }
-  })();
+  if (state.queuedKeys.has(key)) return;
+  state.queuedKeys.add(key);
+  state.queue.push({ key, share, shown, ...(workId === undefined ? {} : { workId }) });
+  if (state.running) return;
+  state.running = true;
+  void drainVerifyQueue(store, state);
 }
 
 /**
- * Fetches (when needed and within free-space reserve), verifies piece-by-piece
- * with streaming SHA-256, and caches one shown thing without retaining large
- * collections in memory. Always verifies authoritatively from disk and updates
- * the stat-fingerprinted verification cache with the result.
+ * Fetches (when needed and within free-space reserve / optional fetch budget),
+ * verifies piece-by-piece with streaming SHA-256, and caches one shown thing
+ * without retaining large collections in memory. Always verifies authoritatively
+ * from disk, reports fetched bytes piece-by-piece via `onPieceFetched`, and
+ * updates the stat-fingerprinted verification cache with the result.
  */
 export async function verifyAndCacheSharedShown(
   { client, store }: SharedAssetDeps,
@@ -560,16 +588,19 @@ export async function verifyAndCacheSharedShown(
   options?: {
     readonly freeReserveBytes?: number;
     readonly goesOn?: () => boolean;
+    readonly maxFetchBytes?: number;
+    readonly onPieceFetched?: (bytes: number) => void;
   },
-): Promise<"ok" | "waits" | "missing" | "no-room"> {
+): Promise<"ok" | "waits" | "missing" | "no-room" | "budget"> {
   if (shown.secret === undefined) return "missing";
   const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
   const { canFetch, share, workId } = source;
   const freeReserve = options?.freeReserveBytes ?? SHARED_MEDIA_FREE_RESERVE_BYTES;
   const hash = createHash("sha256");
   let totalBytes = 0;
+  let fetchedBytes = 0;
   for (let index = 0; index < shown.files.length; index += 1) {
-    if (index > 0) await yieldTick();
+    await yieldTick();
     if (options?.goesOn !== undefined && !options.goesOn()) return "waits";
     const file = shown.files[index];
     if (file === undefined) return "missing";
@@ -582,6 +613,7 @@ export async function verifyAndCacheSharedShown(
     ) {
       locked = undefined;
     }
+    let fetchedPiece = false;
     if (locked === undefined) {
       if (!canFetch) {
         const stat = shownStatFingerprint(store, share, shown, workId);
@@ -590,6 +622,13 @@ export async function verifyAndCacheSharedShown(
         }
         return "missing";
       }
+      const expectedPlaintext = Math.min(file.bytes, Math.max(0, shown.bytes - totalBytes));
+      if (
+        options?.maxFetchBytes !== undefined &&
+        fetchedBytes + expectedPlaintext > options.maxFetchBytes
+      ) {
+        return "budget";
+      }
       if (freeReserve > 0 && store.freeBytes() - file.bytes < freeReserve) {
         return "no-room";
       }
@@ -597,13 +636,21 @@ export async function verifyAndCacheSharedShown(
       if (reply.status !== "ok") return "missing";
       const bytes = reply.value;
       if (bytes.byteLength !== file.bytes || sharedDigestOf(bytes) !== file.digest) {
+        fetchedBytes += bytes.byteLength;
+        options?.onPieceFetched?.(bytes.byteLength);
         return "missing";
       }
       locked = Buffer.from(bytes);
       if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
       else store.putShown(share, file.digest, locked);
+      fetchedPiece = true;
     }
     const opened = openSharedPiece(share, content, index, locked);
+    if (fetchedPiece) {
+      const charged = opened !== undefined ? opened.byteLength : file.bytes;
+      fetchedBytes += charged;
+      options?.onPieceFetched?.(charged);
+    }
     if (opened === undefined) {
       const stat = shownStatFingerprint(store, share, shown, workId);
       if (stat !== undefined) {

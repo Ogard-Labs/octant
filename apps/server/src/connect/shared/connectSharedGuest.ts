@@ -1341,44 +1341,58 @@ export class SharedGuest {
         canFetch: true,
         shows: new Map(snapshot.shows.map((each) => [each.name, each])),
       };
+      let spent = snapshot.spent;
+      const recordSpent = (pieceBytes: number): void => {
+        spent += pieceBytes;
+        const latest = computer.share(share);
+        if (
+          snapshot.kind === "draft" &&
+          latest?.guest?.draft !== undefined &&
+          latest.guest.draft.snapshotId === snapshot.snapshotId
+        ) {
+          computer.setGuest(share, {
+            ...latest.guest,
+            draft: {
+              ...latest.guest.draft,
+              snapshotId: latest.guest.draft.snapshotId ?? randomUUID(),
+              autoPinnedBytes: (latest.guest.draft.autoPinnedBytes ?? 0) + pieceBytes,
+            },
+          });
+        } else if (
+          snapshot.kind === "lastSent" &&
+          latest?.guest?.lastSent !== undefined &&
+          latest.guest.lastSent.entry === snapshot.entry
+        ) {
+          computer.setGuest(share, {
+            ...latest.guest,
+            lastSent: {
+              ...latest.guest.lastSent,
+              autoPinnedBytes: (latest.guest.lastSent.autoPinnedBytes ?? 0) + pieceBytes,
+            },
+          });
+        }
+      };
+
       for (const shown of uncached) {
-        if (snapshot.spent + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
+        const remaining = GUEST_AUTO_PIN_MAX_BYTES - spent;
+        if (remaining <= 0) break;
+        const missingLockedBytes = shown.files.reduce(
+          (sum, file) =>
+            store.shownStat(share, file.digest)?.size === file.bytes ? sum : sum + file.bytes,
+          0,
+        );
+        const estimatedUncached =
+          missingLockedBytes === 0 ? 0 : Math.min(shown.bytes, missingLockedBytes);
+        if (estimatedUncached > remaining) continue;
         if (!goesOn()) return "waits";
         const outcome = await verifyAndCacheSharedShown({ client, store }, source, shown, {
           freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
           goesOn,
+          maxFetchBytes: remaining,
+          onPieceFetched: recordSpent,
         });
         if (outcome === "waits") return "waits";
-        if (outcome === "ok") {
-          const latest = computer.share(share);
-          if (
-            snapshot.kind === "draft" &&
-            latest?.guest?.draft !== undefined &&
-            latest.guest.draft.snapshotId === snapshot.snapshotId
-          ) {
-            computer.setGuest(share, {
-              ...latest.guest,
-              draft: {
-                ...latest.guest.draft,
-                snapshotId: latest.guest.draft.snapshotId ?? randomUUID(),
-                autoPinnedBytes: (latest.guest.draft.autoPinnedBytes ?? 0) + shown.bytes,
-              },
-            });
-          } else if (
-            snapshot.kind === "lastSent" &&
-            latest?.guest?.lastSent !== undefined &&
-            latest.guest.lastSent.entry === snapshot.entry
-          ) {
-            computer.setGuest(share, {
-              ...latest.guest,
-              lastSent: {
-                ...latest.guest.lastSent,
-                autoPinnedBytes: (latest.guest.lastSent.autoPinnedBytes ?? 0) + shown.bytes,
-              },
-            });
-          }
-          return "more";
-        }
+        if (outcome === "ok") return "more";
         if (outcome === "no-room") return "nothing";
       }
     }
