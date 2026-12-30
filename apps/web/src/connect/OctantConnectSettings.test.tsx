@@ -250,7 +250,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("goes straight to the email address at the service Octant comes with, or to another server", async () => {
+  it("asks which Connect to use before either service is contacted", async () => {
     octant.address = "https://connect.octant.example";
     const { commands, hub, operations } = connectHub({
       status: connectStatus(),
@@ -264,6 +264,12 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       }),
     });
     show({ hub });
+    const cloud = await screen.findByRole("button", { name: "Octant Cloud" });
+    expect(screen.getByRole("button", { name: "Use your own Connect" })).toBeVisible();
+    expect(screen.queryByLabelText("Email address")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(operations.filter((operation) => operation !== "connect-status")).toEqual([]);
+    await userEvent.click(cloud);
     await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
     expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
     expect(screen.getByText("connect.octant.example mails you an eight-digit code.")).toBeVisible();
@@ -275,7 +281,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(
       screen.getByText(/Phone notifications still go through connect.octant.example/),
     ).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Use connect.octant.example" }));
+    await userEvent.click(screen.getByRole("button", { name: "Use Octant Cloud" }));
     await userEvent.click(screen.getByRole("button", { name: "Send code" }));
     expect(await screen.findByText(/If ada@example.com may sign in/)).toBeVisible();
     expect(commands).toEqual([

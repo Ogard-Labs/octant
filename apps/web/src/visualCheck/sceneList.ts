@@ -329,11 +329,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: CONNECT_CONTINUE,
     waitFor: '[data-setting-id="connect-provider"]',
   },
-  // Nobody signed in: what signing in accepts, and then the ways to do it.
+  // Nobody signed in: choose Octant Cloud or your own Connect.
   {
     id: "settings-octant-connect-signed-out",
     narrow: true,
-    scrollTo: '[data-setting-id="connect-email"]',
+    scrollTo: '[data-setting-id="connect-address"]',
   },
   // New terms, and an account that goes in some days: in Settings, in a window
   // on any page, and what is said before one is deleted.

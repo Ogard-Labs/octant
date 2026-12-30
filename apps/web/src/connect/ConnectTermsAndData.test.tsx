@@ -145,6 +145,7 @@ describe("the terms of an Octant Connect", () => {
   it("are named above the email address, and nobody is asked for them where Octant knows the service", async () => {
     octant.address = "https://connect.octant.example";
     const { openBrowserExternal, operations } = settings(connectStatus());
+    await userEvent.click(await screen.findByRole("button", { name: "Octant Cloud" }));
     const says = await screen.findByText(SAYS);
     expect(says).toHaveTextContent(
       "By signing in you accept the terms of connect.octant.example. Its privacy notice says what it keeps about you.",
@@ -163,7 +164,7 @@ describe("the terms of an Octant Connect", () => {
   ])("are what another server says it has: %s", async (_which, options, times) => {
     octant.address = "https://connect.octant.example";
     settings(connectStatus(), options);
-    await userEvent.click(await screen.findByRole("button", { name: "Use another server" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use your own Connect" }));
     // The other service's terms say nothing about this one's.
     expect(screen.queryByText(SAYS)).toBeNull();
     await userEvent.type(

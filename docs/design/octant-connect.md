@@ -371,12 +371,15 @@ address, `PUBLIC_OCTANT_CONNECT`: `https://connect.octant.sh`. A build without o
 asks for an address to sign in at, sends notifications through no service unless
 its person chose one, and contacts nobody by itself. With it:
 
-- **Signing in starts at the email address.** Nobody is asked where their Connect
-  is. The page names the service that will mail the code, and offers a passkey.
-  Nothing is contacted before the person presses a button there.
-- **Use another server** leads to the address step, and stays chosen when the app
-  locks on the way. A sign-in that ended starts again at the server it was made
-  with, whichever that was.
+- **A new sign-in starts with a choice:** **Octant Cloud**, run by Ogard Labs,
+  or **Use your own Connect**. This choice appears in first run, Settings and
+  on the phone. Choosing Cloud opens the email and passkey step for the built-in
+  address. Choosing one's own opens the address step. Neither choice contacts
+  a service; the first request follows an explicit Continue or sign-in action.
+- **Use another server** leads back to the address step; **Use Octant Cloud**
+  returns to the built-in service. The choice stays when the phone locks on the
+  way. A sign-in that ended starts again at the server it was made with,
+  whichever that was. A build with no public Connect goes directly to the address.
 - **Its terms and its privacy notice** are [built in
   too](connect-terms-and-data.md#the-service-that-octant-comes-with), so that page
   links them.
@@ -1239,8 +1242,8 @@ own clock.
   other devices**, in a window on that computer. It stands in view rather than
   among the folds of Optional setup, because on a second computer it is what
   brings the others there. Leaving it is the way to skip it. **Set up** opens
-  it: it asks for the address where [Octant comes with
-  none](#the-address-octant-comes-with), then for a sign-in, then shows the code
+  it: it offers [the service choice](#the-address-octant-comes-with), or asks
+  for the address where Octant comes with none, then for a sign-in, then shows the code
   this computer is accepted by. Once it is in, reach is on and the profile is
   offered. Nothing is contacted before the person presses a button in it.
 - **Any desktop window** asks for a new device's code, and whether the person

@@ -344,7 +344,10 @@ describe("FirstRunOnboarding", () => {
     expect(screen.queryByRole("region", { name: "Your other devices" })).toBeNull();
     paired.unmount();
 
-    mount({ ...readyHandoff(), connect: { ...connect, bridge: { ...hub, ...local } as never } });
+    const existing = mount({
+      ...readyHandoff(),
+      connect: { ...connect, bridge: { ...hub, ...local } as never },
+    });
     await openHandoff(user);
     const devices = screen.getByRole("region", { name: "Your other devices" });
     // Left alone, it asks nothing of anyone.
@@ -354,6 +357,23 @@ describe("FirstRunOnboarding", () => {
     expect(devices).toContainElement(document.activeElement as HTMLElement);
     await user.click(within(devices).getByRole("switch", { name: "Sync my profile" }));
     expect(commands).toEqual([{ kind: "sync-profile", enabled: true }]);
+    existing.unmount();
+
+    const fresh = connectHub({ status: connectStatus() });
+    mount({
+      ...readyHandoff(),
+      connect: { ...connect, bridge: { ...fresh.hub, ...local } as never },
+    });
+    await openHandoff(user);
+    const setup = screen.getByRole("region", { name: "Your other devices" });
+    expect(fresh.operations).toEqual([]);
+    await user.click(within(setup).getByRole("button", { name: "Set up Octant Connect" }));
+    expect(await within(setup).findByRole("button", { name: "Octant Cloud" })).toBeVisible();
+    expect(within(setup).queryByLabelText("Email address")).toBeNull();
+    await user.click(within(setup).getByRole("button", { name: "Use your own Connect" }));
+    expect(within(setup).getByRole("textbox", { name: "Address" })).toBeVisible();
+    expect(fresh.operations.filter((operation) => operation !== "connect-status")).toEqual([]);
+    expect(fresh.commands).toEqual([]);
   });
 
   it("offers moving the data folder under Optional setup only where this desktop may move it", async () => {

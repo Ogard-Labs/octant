@@ -3,8 +3,8 @@ import type { ConnectAbout, ConnectTerms } from "@octant/contracts/octant-connec
 /** What the person gave on the way in, before the service was asked for a sign-in. */
 export interface SignInDraft {
   readonly address: string;
-  /** The person asked for a server of their own, instead of the one Octant comes with. */
-  readonly ownServer: boolean;
+  /** The chosen service; undefined until the person chooses one. */
+  readonly ownServer: boolean | undefined;
   /** The service found at that address, once it answered. */
   readonly about: ConnectAbout | undefined;
   /** What signing in there accepts, asked together with that. */

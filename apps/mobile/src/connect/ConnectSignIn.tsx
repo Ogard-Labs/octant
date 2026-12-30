@@ -61,8 +61,8 @@ type Find = (
 
 /**
  * Signing this phone in: the address, who the person is, then the code or the
- * browser. The address is asked for only where Octant comes with none, or the
- * person wants a server of their own. Nothing is contacted before they press a
+ * browser. A new sign-in first chooses which Connect to use; only a service
+ * of their own needs an address. Nothing is contacted before they press a
  * button. The code page names the address its code is for, since a code printed
  * for another one can never work, and leads back to change it.
  */
@@ -80,10 +80,16 @@ export function ConnectSignIn(props: {
   const [terms, setTerms] = useState<ConnectTerms | undefined>(kept?.terms);
   // A sign-in that ended starts from what it was made with, so the person need not find it again.
   const started = signIn?.address ?? signedIn?.address;
-  const [ownServer, setOwnServer] = useState(
-    () => kept?.ownServer ?? (started !== undefined && started !== PUBLIC_OCTANT_CONNECT),
+  const [ownServer, setOwnServer] = useState<boolean | undefined>(() =>
+    kept !== undefined
+      ? kept.ownServer
+      : PUBLIC_OCTANT_CONNECT === undefined
+        ? true
+        : started === undefined
+          ? undefined
+          : started !== PUBLIC_OCTANT_CONNECT,
   );
-  const here = ownServer ? undefined : PUBLIC_OCTANT_CONNECT;
+  const here = ownServer === false ? PUBLIC_OCTANT_CONNECT : undefined;
   const [address, setAddress] = useState(
     () => kept?.address ?? (here === undefined ? connectAddressName(started ?? "") : ""),
   );
@@ -138,6 +144,38 @@ export function ConnectSignIn(props: {
     refused !== undefined || signedIn === undefined || about !== undefined
       ? refused
       : t`This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`;
+  if (ownServer === undefined && PUBLIC_OCTANT_CONNECT !== undefined) {
+    return (
+      <ConnectStep
+        body={t("Octant Cloud is run by Ogard Labs. Or use an Octant Connect of your own.")}
+        note={tShared(note)}
+        title={t("Choose your Octant Connect")}
+      >
+        <StepButton
+          label={t("Octant Cloud")}
+          onPress={() => setOwnServer(false)}
+          testID="mobile-connect-use-octants"
+        />
+        <StepButton
+          label={t("Use your own Connect")}
+          onPress={() => setOwnServer(true)}
+          secondary
+          testID="mobile-connect-use-own"
+        />
+        {props.onPairInstead === undefined ? null : (
+          <StepLinks
+            links={[
+              {
+                label: t("I have none. Pair with a code"),
+                onPress: props.onPairInstead,
+                testID: "mobile-connect-pair-instead",
+              },
+            ]}
+          />
+        )}
+      </ConnectStep>
+    );
+  }
   const service = about?.address ?? here;
   if (service === undefined) {
     return (
@@ -238,7 +276,7 @@ function AddressStep(props: {
             disabled={busy}
             links={[
               {
-                label: t`Use ${connectAddressName(PUBLIC_OCTANT_CONNECT)}`,
+                label: t("Use Octant Cloud"),
                 onPress: props.onUseOctants,
                 testID: "mobile-connect-use-octants",
               },
