@@ -13,10 +13,10 @@ const authority = "/api/desktop/window-authorities";
 const shell = "/api/shell/bootstrap";
 
 // The server's ordinary test listener runs in process. Only the synthetic
-// Ollama endpoint binds a socket, on a free loopback port. Every phase has
+// provider binds a socket, on a free loopback port. Every phase has
 // fresh window proofs and its own origin, as in a real renderer rotation.
 it.skipIf(process.platform === "win32")(
-  "keeps one streaming Ollama turn through preview, bundled UI, switch, reload and restore",
+  "keeps one streaming turn through preview, bundled UI, switch, reload and restore",
   async () => {
     const home = await mkdtemp(join(tmpdir(), "octant-worktree-test-"));
     const env = smokeEnvironment(home);

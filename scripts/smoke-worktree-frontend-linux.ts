@@ -18,6 +18,7 @@ import {
   requireUnusedPort,
   replacementHost,
   readTurn,
+  runWithCleanup,
   smokeEnvironment,
   startProvider,
   stopNightly,
@@ -80,14 +81,21 @@ export async function linuxRenderer(
   return found[0];
 }
 
+// A Linux zygote can rewrite argv into a space-separated process title.
+// Accept that form only when the renderer flag immediately follows the
+// verified executable. Never log the command line or any window arguments.
+export function matchesRendererCommand(command: Buffer, executable: string): boolean {
+  if (command.indexOf("--type=") !== command.lastIndexOf("--type=")) return false;
+  if (command.includes(Buffer.from("\0--type=renderer\0"))) return true;
+  const title = Buffer.from(executable + " --type=renderer ");
+  return command.subarray(0, title.length).equals(title);
+}
+
 async function renderer(owner: number, executable: string) {
   const rows = await runBoundedCommand("/bin/ps", ["-e", "-o", "pid=,ppid=,pgid="], {}, 3000);
   return linuxRenderer(rows, owner, async (pid) => {
     if ((await readlink("/proc/" + pid + "/exe")) !== executable) return false;
-    // Do not print renderer arguments or include them in an error.
-    return (await readFile("/proc/" + pid + "/cmdline")).includes(
-      Buffer.from("\0--type=renderer\0"),
-    );
+    return matchesRendererCommand(await readFile("/proc/" + pid + "/cmdline"), executable);
   });
 }
 
@@ -223,7 +231,8 @@ async function main() {
         return code;
       },
     );
-    provider = await startProvider();
+    const fixture = await startProvider();
+    provider = fixture;
     let original: Awaited<ReturnType<typeof exercise>> | undefined;
     for (const phase of ["exercise", "restart"] as const) {
       interrupted.signal.throwIfAborted();
@@ -232,33 +241,35 @@ async function main() {
       const pid = child.pid;
       if (!pid) throw Error("Could not launch Nightly.");
       const ui = operator(ask, codes);
-      try {
-        const host = await waitFor(
-          "Nightly’s own host",
-          () => ownedHost(env.OCTANT_DATA_DIR, pid),
-          60_000,
-        );
-        if (phase === "exercise") {
-          original = await exercise({
-            ui,
-            build,
-            provider,
-            data: env.OCTANT_DATA_DIR,
-            pid,
-            host,
-            renderer: () => renderer(pid, executable),
-          });
-        } else {
-          if (!original) throw Error("No recorded exercise.");
-          replacementHost(original.host, host);
-          await ui.bundle(promptText);
-          await readTurn(env.OCTANT_DATA_DIR, "completed", original.turn);
-        }
-      } finally {
-        await stopNightly(child, async () => {
-          console.log("Quit only the disposable Nightly now.");
-        });
-      }
+      await runWithCleanup(
+        async () => {
+          const host = await waitFor(
+            "Nightly’s own host",
+            () => ownedHost(env.OCTANT_DATA_DIR, pid),
+            60_000,
+          );
+          if (phase === "exercise") {
+            original = await exercise({
+              ui,
+              build,
+              provider: fixture,
+              data: env.OCTANT_DATA_DIR,
+              pid,
+              host,
+              renderer: () => renderer(pid, executable),
+            });
+          } else {
+            if (!original) throw Error("No recorded exercise.");
+            replacementHost(original.host, host);
+            await ui.bundle(promptText);
+            await readTurn(env.OCTANT_DATA_DIR, "completed", original.turn);
+          }
+        },
+        () =>
+          stopNightly(child, async () => {
+            console.log("Quit only the disposable Nightly now.");
+          }),
+      );
     }
     console.log(
       "Linux operator checks and host continuity passed. The disposable app and host exited.",

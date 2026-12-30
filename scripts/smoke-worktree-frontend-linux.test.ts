@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { linuxEnvironment, linuxRenderer, visibleDocument } from "./smoke-worktree-frontend-linux";
+import {
+  linuxEnvironment,
+  linuxRenderer,
+  matchesRendererCommand,
+  visibleDocument,
+} from "./smoke-worktree-frontend-linux";
 
 it("isolates the Nightly desktop, including XDG storage, from an operator's environment", () => {
   const env = linuxEnvironment("/tmp/fixture", {
@@ -29,6 +34,23 @@ it("requires a visible receipt for the expected fixture and distinguishes docume
   expect(visibleDocument("123abc-abcabc12", "123abc")).not.toBe("abcabc11");
   for (const input of ["", "123abc", "abcabc-11111111", "123abc-abcabc11x"])
     expect(() => visibleDocument(input, "123abc")).toThrow();
+});
+
+it("recognizes a Chromium process title only at the exact staged executable boundary", () => {
+  const exe = "/tmp/test/Octant Nightly";
+  const matches = (text: string) => matchesRendererCommand(Buffer.from(text), exe);
+  expect(matches(exe + "\0--type=renderer\0--lang=en\0")).toBe(true);
+  expect(matches(exe + " --type=renderer --lang=en\0\0")).toBe(true);
+  for (const other of [
+    "/tmp/other/Octant Nightly --type=renderer --lang=en",
+    exe + " Helper --type=renderer --lang=en",
+    exe + " --type=renderer-test --lang=en",
+    exe + " --type=utility --label= --type=renderer --lang=en",
+    exe + "\0--label= --type=renderer --lang=en\0",
+    exe + "\0--type=renderer-helper\0",
+    exe + "\0--type=utility\0--type=renderer\0",
+  ])
+    expect(matches(other)).toBe(false);
 });
 
 it("targets only one renderer from the spawned Nightly application group", async () => {

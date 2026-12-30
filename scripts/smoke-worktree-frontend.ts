@@ -47,10 +47,10 @@ const nightly = DESKTOP_FLAVOR_IDENTITIES.nightly;
 const port = nightly.testHost.serverPort;
 const hostUrl = "http://127.0.0.1:" + port;
 
-export function smokeEnvironment(home: string) {
+export function smokeEnvironment(home: string, profile = home) {
   return {
-    HOME: home,
-    CFFIXED_USER_HOME: home,
+    HOME: profile,
+    CFFIXED_USER_HOME: profile,
     TMPDIR: join(home, "tmp"),
     OCTANT_DATA_DIR: join(home, "data"),
     OCTANT_BROWSER_DOWNLOAD: "0",
@@ -91,7 +91,9 @@ export async function prepareBuild(
       await writeFile(
         index,
         page.stage === "blank"
-          ? "<!doctype html><body>" + marker("blank") + "</body>"
+          ? '<!doctype html><body style="background:white;color:black">' +
+              marker("blank") +
+              "</body>"
           : html.replace("</body>", tag + "</body>"),
       );
       await publishWorktreeManifest(dist);
@@ -165,15 +167,21 @@ export function syntheticReply(response: {
   write(data: string): unknown;
   end(data: string): unknown;
 }) {
-  const chunk = (content: string, done = false) =>
+  // A human can spend more than two minutes in the native pickers. The
+  // compatible endpoint measures idle time between chunks, so keep one
+  // response moving until the operator has verified reload and restore.
+  const chunk = (delta: { role?: "assistant"; content?: string }, finish: "stop" | null) =>
+    "data: " +
     JSON.stringify({
+      id: "chatcmpl-worktree-smoke",
+      object: "chat.completion.chunk",
+      created: 0,
       model,
-      message: { role: "assistant", content },
-      done,
-      ...(done ? { done_reason: "stop", prompt_eval_count: 3, eval_count: 2 } : {}),
-    }) + "\n";
-  response.write(chunk(answerText));
-  const timer = setInterval(() => response.write(chunk(".")), 2_000);
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    }) +
+    "\n\n";
+  response.write(chunk({ role: "assistant", content: answerText }, null));
+  const timer = setInterval(() => response.write(chunk({ content: "." }, null)), 2_000);
   let active = true;
   const stop = () => {
     active = false;
@@ -184,7 +192,7 @@ export function syntheticReply(response: {
     finish() {
       if (active) {
         stop();
-        response.end(chunk("", true));
+        response.end(chunk({}, "stop") + "data: [DONE]\n\n");
       }
     },
   };
@@ -194,25 +202,37 @@ export async function startProvider() {
   let reply: ReturnType<typeof syntheticReply> | undefined;
   let requests = 0;
   const server = createServer((req, res) => {
-    req.resume();
     res.setHeader("content-type", "application/json");
-    if (req.url === "/api/version") return res.end(JSON.stringify({ version: "0.1.0" }));
-    if (req.url === "/api/tags")
-      return res.end(JSON.stringify({ models: [{ model, name: model }] }));
-    if (req.url === "/api/show")
-      return res.end(
-        JSON.stringify({
-          capabilities: ["completion"],
-          model_info: { "octant.context_length": 8192 },
-        }),
-      );
-    if (req.method === "POST" && req.url === "/api/chat" && ++requests === 1) {
-      res.setHeader("content-type", "application/x-ndjson");
-      reply = syntheticReply(res);
-      res.once("close", reply.stop);
+    if (req.method === "GET" && req.url === "/v1/models")
+      return res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model" }] }));
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
+      res.writeHead(404).end();
       return;
     }
-    res.writeHead(404).end();
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => {
+      if (body.length + chunk.length > 64 * 1024) {
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
+    req.once("end", () => {
+      res.setHeader("content-type", "text/event-stream");
+      // Provider setup probes tool support before the first turn. Complete
+      // that text-only probe immediately without consuming the one live turn.
+      if (body.includes('"octant_capability_echo"') && !body.includes(promptText)) {
+        syntheticReply(res).finish();
+        return;
+      }
+      if (!body.includes(promptText) || ++requests !== 1) {
+        res.writeHead(400).end();
+        return;
+      }
+      reply = syntheticReply(res);
+      res.once("close", reply.stop);
+    });
   });
   await new Promise<void>((done, reject) =>
     server.once("error", reject).listen(0, "127.0.0.1", done),
@@ -320,6 +340,22 @@ export async function waitFor<T>(label: string, probe: () => Promise<T>, ms = 20
       await pause(150);
     }
   }
+}
+
+/** A failed picker or assertion can leave a sheet blocking Quit. Preserve the
+ * first failure even when cleaning up that app requires a forced exit. */
+export async function runWithCleanup(run: () => Promise<void>, cleanup: () => Promise<void>) {
+  try {
+    await run();
+  } catch (failure) {
+    try {
+      await cleanup();
+    } catch (shutdown) {
+      throw new AggregateError([failure, shutdown], "The exercise and its cleanup both failed.");
+    }
+    throw failure;
+  }
+  await cleanup();
 }
 
 export async function stopNightly(child: ChildProcess, quit: () => Promise<void>, bundle?: string) {
@@ -517,7 +553,9 @@ async function packaged(home: string, build: Build) {
   );
   if (id.trim() !== nightly.bundleId) throw Error("The bundle is not Octant Nightly.");
   await requireUnusedPort();
-  const env = smokeEnvironment(home);
+  // A clean macOS folder picker starts at the app's home. Only the
+  // disposable profile uses the fixture. Keep host data outside this tree.
+  const env = smokeEnvironment(home, build.root);
   await mkdir(env.TMPDIR, { mode: 0o700 });
   await mkdir(env.OCTANT_DATA_DIR, { mode: 0o700 });
   const bundle = await realpath(stagePackagedAppBundle(source));
@@ -530,7 +568,8 @@ async function packaged(home: string, build: Build) {
   process.once("SIGTERM", interrupted);
   let provider: Awaited<ReturnType<typeof startProvider>> | undefined;
   try {
-    provider = await startProvider();
+    const fixture = await startProvider();
+    provider = fixture;
     let original: Awaited<ReturnType<typeof exercise>> | undefined;
     for (const phase of ["exercise", "restart"] as const) {
       controller.signal.throwIfAborted();
@@ -540,39 +579,41 @@ async function packaged(home: string, build: Build) {
       if (!pid) throw Error("The staged app did not start.");
       const ui = native.session(pid, controller.signal);
       let quitRequested = false;
-      try {
-        const host = await waitFor(
-          "Nightly’s own host",
-          () => ownedHost(env.OCTANT_DATA_DIR, pid),
-          60_000,
-        );
-        if (phase === "exercise") {
-          original = await exercise({
-            ui,
-            build,
-            provider,
-            data: env.OCTANT_DATA_DIR,
-            pid,
-            host,
-            renderer: async () => onlyRenderer(await listing(), pid, bundle),
-          });
-          quitRequested = true;
-        } else {
-          if (!original) throw Error("No recorded exercise.");
-          replacementHost(original.host, host);
-          await ui.bundle(promptText);
-          await readTurn(env.OCTANT_DATA_DIR, "completed", original.turn);
-          console.log("Restarted on the bundled UI with the original thread.");
-        }
-      } finally {
-        await stopNightly(
-          child,
-          async () => {
-            if (!quitRequested) await ui.quit();
-          },
-          bundle,
-        );
-      }
+      await runWithCleanup(
+        async () => {
+          const host = await waitFor(
+            "Nightly’s own host",
+            () => ownedHost(env.OCTANT_DATA_DIR, pid),
+            60_000,
+          );
+          if (phase === "exercise") {
+            original = await exercise({
+              ui,
+              build,
+              provider: fixture,
+              data: env.OCTANT_DATA_DIR,
+              pid,
+              host,
+              renderer: async () => onlyRenderer(await listing(), pid, bundle),
+            });
+            quitRequested = true;
+          } else {
+            if (!original) throw Error("No recorded exercise.");
+            replacementHost(original.host, host);
+            await ui.bundle(promptText);
+            await readTurn(env.OCTANT_DATA_DIR, "completed", original.turn);
+            console.log("Restarted on the bundled UI with the original thread.");
+          }
+        },
+        () =>
+          stopNightly(
+            child,
+            async () => {
+              if (!quitRequested) await ui.quit();
+            },
+            bundle,
+          ),
+      );
     }
   } finally {
     clearTimeout(lifetime);

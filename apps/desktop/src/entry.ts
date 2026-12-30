@@ -208,35 +208,35 @@ async function launchDesktop(): Promise<void> {
     });
     if (role.kind === "test-host") {
       if (showRefusedHostPaths()) return;
-      // This runs synchronously in the eligible entry, before the dynamic
-      // import can yield to app.ready. No handler lives on the default session.
-      if (
-        allowsWorktreeFrontend({
-          packaged: app.isPackaged,
-          flavor: identity.flavor,
-          role: role.kind,
-          platform: process.platform,
-          pairedClient: false,
-        })
-      ) {
-        protocol.registerSchemesAsPrivileged([
-          {
-            scheme: WORKTREE_SCHEME,
-            privileges: {
-              standard: true,
-              secure: true,
-              supportFetchAPI: true,
-              corsEnabled: true,
-              stream: true,
-              allowServiceWorkers: false,
-              bypassCSP: false,
-            },
-          },
-        ]);
-      }
       // Nightly's own host's main claims its links.
       launchLinks.stop();
       try {
+        // This runs synchronously in the eligible entry, before the dynamic
+        // import can yield to app.ready. No handler lives on the default session.
+        if (
+          allowsWorktreeFrontend({
+            packaged: app.isPackaged,
+            flavor: identity.flavor,
+            role: role.kind,
+            platform: process.platform,
+            pairedClient: false,
+          })
+        ) {
+          protocol.registerSchemesAsPrivileged([
+            {
+              scheme: WORKTREE_SCHEME,
+              privileges: {
+                standard: true,
+                secure: true,
+                supportFetchAPI: true,
+                corsEnabled: true,
+                stream: true,
+                allowServiceWorkers: false,
+                bypassCSP: false,
+              },
+            },
+          ]);
+        }
         await import(new URL("./main.mjs", import.meta.url).href);
       } catch (error) {
         throw new NightlyTestHostFailure(

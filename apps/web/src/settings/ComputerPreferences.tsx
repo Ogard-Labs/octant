@@ -107,11 +107,11 @@ export function ProviderRuntimeSettings(props: {
         </div>
       </SettingsSection>
       {props.worktreePreview ? (
-        <SettingsSection title="Host credentials">
+        <SettingsSection title="Let through under Strict">
           <div className="setgroup">
             <SettingRow
               label="Provider access"
-              description="Choose View → Restore Bundled UI to change which host credentials providers can use."
+              description="Choose View → Restore Bundled UI to change which credentials providers can use."
               focused={
                 focusedSetting === "provider-credential-pass-through-add" ||
                 focusedSetting === "provider-credential-pass-through"

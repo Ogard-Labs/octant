@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import type { ToolResult, WindowElement, WindowInfo, WindowStateOutput } from "@trycua/cua-driver";
 import { marker, type VisibleStage } from "./smoke-worktree-frontend-page";
@@ -74,7 +74,10 @@ export async function connectNative() {
           includeScreenshot: false,
           includeAccessibilityTree: true,
           treeFormat: "both",
-          maxElements: 1500,
+          // A native folder picker can take longer than the default
+          // one-second walk to reach the buttons below the file list.
+          timeoutMs: 3700,
+          maxElements: 1600,
           maxDepth: 60,
         },
         fresh(),
@@ -139,10 +142,6 @@ export async function connectNative() {
         await driver.invokeMenu({ ...address(window), path: [group, item], deliveryMode }, fresh()),
       );
     }
-    async function key(window: WindowInfo, name: string, modifiers: string[] = []) {
-      signal.throwIfAborted();
-      checked(await driver.pressKey({ target: target(window), key: name, modifiers }, fresh()));
-    }
     const bundled = (v: View) =>
       !v.window.title.includes("Worktree Preview") &&
       !v.text.includes("Nightly fixture ") &&
@@ -182,43 +181,19 @@ export async function connectNative() {
       },
       async choose(window: WindowInfo, root: string) {
         await menu(window, "Preview Worktree Frontend…");
-        const picker = await observe("Choose Build", () =>
-          find((v) =>
-            v.text.includes("Choose Build") && v.text.includes("Cancel") ? v.window : undefined,
-          ),
-        );
-        await key(picker, "g", ["cmd", "shift"]);
-        const field = (item: WindowElement) =>
-          item.inWebContent !== true &&
-          item.isPassword !== true &&
-          /^(AX)?TextField$/i.test(item.role);
-        const go = await observe("Go to Folder", () =>
-          find((v) =>
-            /go to (the )?folder/i.test(v.text) && v.state.elements?.some(field)
-              ? v.window
-              : undefined,
-          ),
-        );
-        await key(go, "a", ["cmd"]);
-        checked(await driver.typeText({ target: target(go), text: root }, fresh()));
-        await observe("the exact private fixture path", () =>
-          find((v) =>
-            v.window.windowId === go.windowId &&
-            v.state.elements?.some((item) => field(item) && item.value?.replace(/\/$/, "") === root)
-              ? true
-              : undefined,
-          ),
-        );
-        await key(go, "return");
-        await click(
-          await observe("the chosen folder", () =>
-            find((v) =>
-              v.text.includes("NightlyFixture") && !/go to (the )?folder/i.test(v.text)
-                ? button(v, "Choose Build")
-                : undefined,
-            ),
-          ),
-        );
+        // Use the app's own native picker. Keyboard shortcuts to Finder can
+        // raise another window. The full canonical path is checked again in
+        // the trust sheet before any build receives authority.
+        const choice = await observe("the fixture picker", async () => {
+          const panel = (await windows()).find(
+            (item) => item.title === "Choose a trusted worktree or its apps/web/dist folder",
+          );
+          if (!panel) return;
+          const snapshot = await view(panel);
+          if (!snapshot.text.includes(basename(root)) || !snapshot.text.includes("Cancel")) return;
+          return button(snapshot, "Choose Build");
+        });
+        await click(choice);
         await click(
           await observe("the matching trust dialog", () =>
             find((v) =>

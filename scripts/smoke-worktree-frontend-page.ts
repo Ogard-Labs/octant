@@ -27,7 +27,7 @@ export type SmokePage =
 
 export type VisibleStage = SmokePage["stage"] | "resumed" | "continued";
 
-export const model = "worktree-smoke:latest";
+export const model = "worktree-smoke";
 export const promptText = "Keep this Nightly turn open.";
 export const answerText = "The fixture is streaming";
 export const marker = (stage: VisibleStage) => "Nightly fixture " + stage;
@@ -57,11 +57,17 @@ export async function seedTurn(request: RequestPage, provider: string): Promise<
     request,
     "/api/providers/commands",
     {
-      kind: "create-ollama-provider",
+      kind: "create-openai-compatible-provider",
       instanceId,
       expectedVersion: 0,
       displayName: "Worktree fixture",
-      configuration: { kind: "ollama-native-http", baseUrl: provider },
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: provider + "/v1",
+        authentication: "none",
+        protocol: "chat-completions",
+        manualModelIds: [model],
+      },
     },
     "provider-created",
   );

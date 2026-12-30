@@ -7,13 +7,46 @@ import { THREAD_COMMAND, threadWireKind } from "@octant/contracts/thread-protoco
 import { openWorktreeBuild } from "../apps/desktop/src/worktreeSnapshot";
 import {
   assertTurn,
+  runWithCleanup,
   onlyRenderer,
   prepareBuild,
   smokeEnvironment,
+  startProvider,
   syntheticReply,
 } from "./smoke-worktree-frontend";
-import { checkPreview, seedTurn } from "./smoke-worktree-frontend-page";
+import {
+  answerText,
+  checkPreview,
+  model,
+  promptText,
+  seedTurn,
+} from "./smoke-worktree-frontend-page";
 import { buttonToken, trustMatches } from "./smoke-worktree-frontend-native";
+
+it("keeps the original native failure when the staged app also needs forced cleanup", async () => {
+  const picker = new Error("Could not observe the picker");
+  const shutdown = new Error("Nightly did not quit cleanly");
+  const cleanup = vi.fn(async () => {
+    throw shutdown;
+  });
+  await expect(
+    runWithCleanup(async () => {
+      throw picker;
+    }, cleanup),
+  ).rejects.toMatchObject({
+    errors: [picker, shutdown],
+  });
+  expect(cleanup).toHaveBeenCalledTimes(1);
+  await expect(runWithCleanup(async () => undefined, cleanup)).rejects.toBe(shutdown);
+  await expect(
+    runWithCleanup(
+      async () => {
+        throw picker;
+      },
+      async () => undefined,
+    ),
+  ).rejects.toBe(picker);
+});
 
 const turn = {
   windowId: randomUUID(),
@@ -35,6 +68,16 @@ it("uses an isolated Nightly profile with no inherited secrets, web URLs or runt
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
     LANG: "en_US.UTF-8",
   });
+});
+
+it("opens the macOS picker at the fixture without placing host data in the selected build", () => {
+  const base = "/private/tmp/octant-smoke";
+  const fixture = join(base, "NightlyFixture");
+  const env = smokeEnvironment(base, fixture);
+  expect(env.HOME).toBe(fixture);
+  expect(env.CFFIXED_USER_HOME).toBe(fixture);
+  expect(env.OCTANT_DATA_DIR).toBe(join(base, "data"));
+  expect(env.TMPDIR).toBe(join(base, "tmp"));
 });
 
 it("refuses to crash a renderer from a different app, parent, process group or ambiguous set", () => {
@@ -91,20 +134,49 @@ it("requires exactly the same pane, thread, turn, attempt and expected outcome",
   for (const rows of [[], [row, row]]) expect(() => assertTurn(rows, "streaming", turn)).toThrow();
 });
 
-it("keeps the local no-key Ollama response open until the driver releases it", async () => {
+it("completes tool probes but rejects a second generation in the same smoke", async () => {
+  const provider = await startProvider();
+  const request = (content: string, tools: readonly unknown[] = []) =>
+    fetch(provider.url + "/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ messages: [{ role: "user", content }], tools, stream: true }),
+      signal: AbortSignal.timeout(3_000),
+    });
+  try {
+    const probe = await request("echo ready", [{ function: { name: "octant_capability_echo" } }]);
+    expect(await probe.text()).toContain("data: [DONE]");
+    const stream = await request(promptText);
+    expect(stream.status).toBe(200);
+    expect((await request(promptText)).status).toBe(400);
+    expect(() => provider.finish()).toThrow("Expected one uninterrupted fixture request.");
+    await stream.body?.cancel();
+  } finally {
+    await provider.close();
+  }
+});
+
+it("keeps the loopback stream active beyond two minutes and finishes exactly once", () => {
+  vi.useFakeTimers();
   const write = vi.fn();
   const end = vi.fn();
   const reply = syntheticReply({ write, end });
   try {
     expect(write).toHaveBeenCalledOnce();
-    expect(JSON.parse(write.mock.calls[0]?.[0])).toMatchObject({ done: false });
+    expect(write.mock.calls[0]?.[0]).toContain(JSON.stringify(answerText));
+    vi.advanceTimersByTime(125_000);
+    expect(write.mock.calls.at(-1)?.[0]).toContain('"content":"."');
     expect(end).not.toHaveBeenCalled();
     reply.finish();
     reply.finish();
     expect(end).toHaveBeenCalledOnce();
-    expect(JSON.parse(end.mock.calls[0]?.[0])).toMatchObject({ done: true });
+    expect(end.mock.calls[0]?.[0]).toContain('"finish_reason":"stop"');
+    expect(end.mock.calls[0]?.[0]).toMatch(/data: \[DONE\]\n\n$/);
+    const count = write.mock.calls.length;
+    vi.advanceTimersByTime(5_000);
+    expect(write).toHaveBeenCalledTimes(count);
   } finally {
     reply.stop();
+    vi.useRealTimers();
   }
 });
 
@@ -138,8 +210,14 @@ it("seeds through ordinary provider, shell and thread APIs and retries only a st
   await seedTurn(send, "http://127.0.0.1:45261");
   expect(calls).toContainEqual(
     expect.objectContaining({
-      kind: "create-ollama-provider",
-      configuration: { kind: "ollama-native-http", baseUrl: "http://127.0.0.1:45261" },
+      kind: "create-openai-compatible-provider",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "http://127.0.0.1:45261/v1",
+        authentication: "none",
+        protocol: "chat-completions",
+        manualModelIds: [model],
+      },
     }),
   );
   expect(writes).toBe(2);
@@ -253,9 +331,10 @@ it.skipIf(process.platform === "win32")(
         expect(Buffer.from(edited.asset("index.html")?.bytes ?? []).toString()).toContain("after");
         await build.publish({ stage: "blank" });
         const blank = await opened.load();
-        expect(Buffer.from(blank.asset("index.html")?.bytes ?? []).toString()).not.toContain(
-          "app.js",
-        );
+        const unready = Buffer.from(blank.asset("index.html")?.bytes ?? []).toString();
+        expect(unready).not.toContain("app.js");
+        expect(unready).toContain("Nightly fixture blank");
+        expect(unready).toContain("background:white;color:black");
         expect(await readFile(join(original, "index.html"), "utf8")).toBe(html);
       } finally {
         await opened.close();
