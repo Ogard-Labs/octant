@@ -229,7 +229,9 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
   const { busy, note, run } = useWorkAnswer(props.onSettled, props.watchingOnly);
   const { shown } = props;
   const detail = props.request.detail;
-  const acceptsReason = detail.kind === "approval" && detail.answers?.reason === true;
+  // Asking to plan first takes no reason, as in the window: there is no plan to change.
+  const acceptsReason =
+    !shown.entering && detail.kind === "approval" && detail.answers?.reason === true;
   const decide = (approved: boolean, declineReason?: string) => {
     const send = () =>
       resolveMobileWorkApproval({
@@ -277,7 +279,7 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
           onDeny={() => decide(false)}
           {...(acceptsReason
             ? {
-                denyReasonLabel: shown.entering ? t("Decline with a reason") : t("Request changes"),
+                denyReasonLabel: t("Request changes"),
                 onDenyWithReason: (reason: string) => decide(false, reason),
               }
             : {})}
@@ -329,7 +331,6 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
           onDeny={() => decide(false)}
           {...(acceptsReason
             ? {
-                denyReasonLabel: t("Decline with a reason"),
                 onDenyWithReason: (reason: string) => decide(false, false, reason),
               }
             : {})}

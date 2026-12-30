@@ -136,7 +136,7 @@ describe("Work request routes", () => {
     });
   });
 
-  // One read carries both marks: the reason (Decline with a reason) and the
+  // One read carries both marks: the reason (a denial that carries one) and the
   // session answer (Allow for this session).
   it.each([
     "says what an ask can be answered with only to a reader that asked for it, and never to an agent",

@@ -4970,7 +4970,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(
       screen.getByLabelText("Reason for the agent (optional)"),
       "Run only the web tests.",
@@ -5012,7 +5012,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Not this one.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(declineProviderApproval).toHaveBeenCalledOnce());

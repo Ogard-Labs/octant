@@ -32,9 +32,9 @@ export interface ProviderApprovalPromptProps {
    */
   readonly onRememberForProject?: () => void | boolean | Promise<void | boolean>;
   /**
-   * Present when the ask takes a decline reason: the card offers "Decline with
-   * a reason", whose field's text goes to the agent with the denial. Empty text
-   * is a plain denial through `onAnswer`.
+   * Present when the ask takes a reason with a denial: Deny then opens a field
+   * whose text goes to the agent. Empty text is a plain denial through
+   * `onAnswer`. Without it, Deny answers at once.
    */
   readonly declineWithReason?: (reason: string) => void | boolean | Promise<void | boolean>;
   /**
@@ -195,14 +195,14 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         // The heading says what this step does, so the question moves whole to
         // the line under it: the well holds the call, but not a fact only the
         // question carries, such as that it would run outside the sandbox. The
-        // bare question says nothing "Decline this command" does not.
+        // bare question says nothing "Deny this command" does not.
         {...(props.question === "Run this command?" && props.kind === "command"
           ? {}
           : { detail: props.question ?? props.summary })}
         {...(error === undefined ? {} : { error })}
         kind="permission"
         label="Provider approval"
-        summary={props.kind === "command" ? "Decline this command" : "Decline this request"}
+        summary={props.kind === "command" ? "Deny this command" : "Deny this request"}
       />
     );
   }
@@ -214,23 +214,25 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         // Only a one-call grant wears the primary fill, even where the
         // runtime offers session access as the sole way to proceed.
         <>
-          <AskAnswer
-            disabled={busy}
-            onClick={() => void run(() => props.onAnswer("denied"))}
-            tone="way-out"
-          >
-            Deny
-          </AskAnswer>
-          {declineWithReason === undefined ? null : (
+          {declineWithReason === undefined ? (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => void run(() => props.onAnswer("denied"))}
+              tone="way-out"
+            >
+              Deny
+            </AskAnswer>
+          ) : (
+            // The ellipsis says this press asks one thing more before it denies.
             <AskAnswer
               className="provider-approval__decline"
               disabled={busy}
               onClick={() => declineStep.setOpen(true)}
               onKeyDown={preventHeldEnter}
               ref={declineStep.opener}
-              tone="quiet"
+              tone="way-out"
             >
-              Decline with a reason
+              Deny…
             </AskAnswer>
           )}
           {remember === undefined ? null : (

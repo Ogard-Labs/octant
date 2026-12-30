@@ -474,7 +474,7 @@ describe("a request in a thread's card on the desk", () => {
     await thread.ask(command);
     // A reason to write makes the card higher than the room there is.
     takes.card = 420;
-    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.click(screen.getByRole("button", { name: "Deny…" }));
     expect(screen.getByRole("textbox", { name: "Reason for the agent (optional)" })).toHaveFocus();
     await act(async () => undefined);
     expect(thread.shows()).toBe("card");

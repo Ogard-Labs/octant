@@ -2812,10 +2812,12 @@ is costly to render mounts only while open.
   reads Deny, any further choices, then Allow once if offered. Remember for
   this Project and Allow for this session always keep the quiet fill. A level
   change reads Keep working or Keep planning, then Switch to Plan or Approve
-  plan. Decline with a reason opens an `OctantTextarea` under the call and
-  leaves Back and Deny in the foot. The step is headed **Decline this command** or
-  **Decline this request**, keeps the whole question on the line under it and says
-  that the reason is optional (2026-12-29). Enter adds a line in that field.
+  plan. Where the ask takes a reason, one button denies (maintainer decision,
+  2026-12-30): it reads **Deny…**, opens an `OctantTextarea` under the call and
+  leaves Back and Deny in the foot. Elsewhere it reads Deny and answers at
+  once. The step is headed **Deny this command** or **Deny this request**,
+  keeps the whole question on the line under it and says that the reason is
+  optional (2026-12-29). Enter adds a line in that field.
 - **States.** The card stays opaque under Glass and reduced transparency.
   Increased contrast adds a strong border. Receiving a request keeps focus
   where the person was typing.
