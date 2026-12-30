@@ -201,6 +201,21 @@ An agent grant records:
 | Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                                                      | 30 / 90 days                                                       |
 | Connection    | Bridge, direct, or both; any grant also takes OAuth sign-ins the person approves                                                                                   | Bridge                                                             |
 
+**Read only** in Settings and `octant agent-access create --read-only` select
+only `read_thread`, `list_projects`, `list_threads` and `list_waiting`.
+Visibility stays independent. The default is still the grant's own threads.
+Choose the Project thread scope explicitly to follow existing work. A new
+read-only grant uses Ask first for the unused access ceiling. The CLI rejects
+`--allow-answers` or a different ceiling with `--read-only`.
+
+Editing a grant preserves its stored tools, including custom subsets.
+Choosing Read only removes write tools without adding any missing read tools.
+If none would remain, the person must create a separate grant to read work.
+Turning off Read only on a saved reader explicitly adds starting, messaging
+and stopping work at Ask first. Neither choice changes the connection method,
+the selected Projects or the thread scope. The host enforces the saved tool
+list for every client, including after reconnect and replay.
+
 `archive_thread` and `set_thread_model` are the person's to tick for a grant;
 a new grant leaves them out, and an existing grant keeps the tools it has.
 `archive_thread` archives one thread the grant may manage, by the same rule as

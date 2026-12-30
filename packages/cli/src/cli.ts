@@ -1500,7 +1500,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   {
     octant:
-      "agent-access create <name> --project <name>[,<name>] [--mode text,folder,checkout] [--access ask-first|accept-edits|auto|plan|full-access] [--threads own|project] [--allow-answers] [--models <id>,…] [--days <n>] [--direct] [--turns-per-day <n>] [--running-turns <n>] [--requests-per-minute <n>] [--json]",
+      "agent-access create <name> --project <name>[,<name>] [--mode text,folder,checkout] [--access ask-first|accept-edits|auto|plan|full-access] [--threads own|project] [--read-only | --allow-answers] [--models <id>,…] [--days <n>] [--direct] [--turns-per-day <n>] [--running-turns <n>] [--requests-per-minute <n>] [--json]",
   },
   { octant: "agent-access list|show <grant> [--json]" },
   { octant: "agent-access code|sign-in-code|rotate-key <grant>" },
