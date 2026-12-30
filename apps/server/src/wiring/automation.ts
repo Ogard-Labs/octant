@@ -155,7 +155,10 @@ import {
   type AutomationRouteDependencies,
 } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
-import { createRoutineProposalTools } from "../automation/routineProposalTools";
+import {
+  createRoutineProposalTools,
+  WEBHOOK_ROUTINE_START_LIMIT,
+} from "../automation/routineProposalTools";
 import {
   createRoutineManagementOperations,
   createRoutineTools,
@@ -264,7 +267,10 @@ export type AutomationDependencies = {
   ) => boolean;
   readonly integrationEventSources: IntegrationEventSourceProvider;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
-  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
+  readonly turnsAnsweredElsewhere: Pick<
+    TurnsAnsweredElsewhere,
+    "answeredElsewhere" | "answeredByAnother"
+  >;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly decisionResolved: (key: string) => boolean;
   readonly checkoutTurnDecisions?: Pick<CheckoutTurnDecisions, "forThread" | "historyForThread">;
@@ -2279,6 +2285,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     prepareEventSource,
     prepareFileSource,
     eventSourceChoices: integrationEventSources.choices,
+    // Deferred: who stands behind a turn is wired further down.
+    maySetUpEventSource: (turn) => turnSetsUpEventSource(turn),
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -2659,7 +2667,9 @@ export function wireAutomation(deps: AutomationDependencies) {
   };
   // An event source is the person's alone to set up, so an agent's turn sets one
   // up only while that person stands behind the whole turn: a live window or a
-  // device they paired at Full access started it, and no paired device has fed it.
+  // device they paired at Full access started it, and nobody else answered in it.
+  // A message sent into the running turn is the person's too: no other device's
+  // is taken (`createPersonSteering`).
   const eventSourceTurnScopes = createHostPersonScopes({
     localWindows: () => windowAuthorityStore.listWindowIds(),
     devices: () => readDeviceRegistrations(persistence.connection),
@@ -2669,8 +2679,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   const turnSetsUpEventSource = (turn: EventSourceTurn): boolean =>
     turnMaySetUpEventSource(turn, {
       actsAsHostPerson: eventSourceTurnScopes.actsAsHostPerson,
-      fedByDevice: (threadId) =>
-        deps.turnsAnsweredElsewhere.answeredElsewhere(threadId) || liveTurns.heldToDevice(threadId),
+      answeredByAnother: deps.turnsAnsweredElsewhere.answeredByAnother,
     });
   routineProposalService.bindFinishWaitArmer(
     async ({ windowId, ...input }) => {
@@ -2865,7 +2874,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
         filters: { ...input.keys, [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
         pollMinutes: 1,
-        automaticStartLimit: 8,
+        automaticStartLimit: WEBHOOK_ROUTINE_START_LIMIT,
       },
       missedRunPolicy: "skip",
       targetPolicy: input.inThread === true ? "same-thread" : "new-thread",

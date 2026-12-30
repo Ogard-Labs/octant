@@ -6,7 +6,7 @@ const person = decodeWindowId("ba000000-0000-4000-8000-000000000001");
 const narrowDevice = decodeWindowId("ba000000-0000-4000-8000-000000000002");
 const facts = (fed: ReadonlyArray<string> = []) => ({
   actsAsHostPerson: (scopeId: typeof person) => scopeId === person,
-  fedByDevice: (threadId: string) => fed.includes(threadId),
+  answeredByAnother: (threadId: string) => fed.includes(threadId),
 });
 
 describe("an agent's turn that sets up an event source", () => {
@@ -22,7 +22,7 @@ describe("an agent's turn that sets up an event source", () => {
     );
   });
 
-  it("is refused once a paired device wrote or answered in the turn", () => {
+  it("is refused once anyone but the person answered in the turn", () => {
     expect(turnMaySetUpEventSource({ windowId: person, threadId: "one" }, facts(["one"]))).toBe(
       false,
     );

@@ -64,6 +64,12 @@ const MINUTE_MS = 60_000;
 
 const STARTS_PAUSED = "It starts paused, until you turn it on in Automations.";
 
+/** How often a webhook starts an automation an agent proposed before it stops. */
+export const WEBHOOK_ROUTINE_START_LIMIT = 8;
+
+const stopsAfterRuns = (limit: number): string =>
+  `stops after ${limit} ${limit === 1 ? "run" : "runs"}`;
+
 /** Consumer identity registered with `ThreadSecretService` for a webhook endpoint's pasted secret. */
 export const WEBHOOK_SECRET_CONSUMER = {
   id: "webhook-secret",
@@ -411,7 +417,7 @@ export function createRoutineProposalTools(input: {
           `Checked ${intervalCadence(parsed.pollMinutes).toLowerCase()}, ${
             parsed.automaticStartLimit === undefined
               ? "with no limit on runs"
-              : `and stops after ${parsed.automaticStartLimit} ${parsed.automaticStartLimit === 1 ? "run" : "runs"}`
+              : `and ${stopsAfterRuns(parsed.automaticStartLimit)}`
           }.`,
           ...(active ? [] : [STARTS_PAUSED]),
           ...Object.entries(trigger.filters).map(
@@ -583,6 +589,7 @@ export function createRoutineProposalTools(input: {
           parsed.inThread
             ? `Each incoming delivery is a new turn in this thread${parsed.freshSession ? " on a fresh session" : ""}, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`
             : `Each incoming delivery starts a new thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`,
+          `It ${stopsAfterRuns(WEBHOOK_ROUTINE_START_LIMIT)}.`,
           ...(active ? [] : [STARTS_PAUSED]),
           ...webhookRoutineKeysSummary(parsed.keys),
           "Prompt:",

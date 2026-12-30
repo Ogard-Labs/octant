@@ -1391,15 +1391,13 @@ export function decideRoutineFromAgent(input: {
 }
 
 /**
- * How an agent's call creates or edits an event trigger (maintainer decision,
- * 2026-12-07: no card at any level but Plan, which is refused, and Strict,
- * which asks). Whether the person asked, and whether the thread read outside
- * content, change nothing here. A turn whose level cannot be read asks, as
- * the routine tools do, because Plan cannot then be ruled out. A new routine
- * is created active, except at Full access when the person's Settings keep a
- * routine an agent creates there paused. A new one waits for the person's card
- * whatever this says, since only they may set up what starts an automation from
- * outside; for it, this says only whether it starts active.
+ * How a routine an agent creates on an event trigger starts: refused in Plan,
+ * otherwise active, except at Full access when the person's Settings keep a
+ * routine an agent creates there paused. `ask-on-card` is Strict, or a level
+ * the host cannot read, where Plan cannot be ruled out. Whether the person asked, and whether
+ * the thread read outside content, change nothing here. The other answers do not
+ * mean that nobody is asked: only the person may set up, or change, what starts
+ * an automation from outside, so that waits for their card at every level.
  */
 export function decideEventTriggerFromAgent(input: {
   /** The posture the turn runs at when the call is made. */

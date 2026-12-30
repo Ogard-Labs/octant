@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "./automation/turnsAnsweredElsewhere";
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor } from "@octant/contracts";
@@ -7,6 +8,7 @@ import {
   principalActsAsHostPerson,
   principalAuthorityKind,
   type ClientPrincipal,
+  principalAnswererKind,
 } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import {
@@ -234,7 +236,7 @@ export interface BrowserAutomationRouteDependencies {
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
 }
 
 export function createBrowserAutomationRouteHandler(
@@ -1024,7 +1026,10 @@ export function createBrowserAutomationRouteHandler(
           .list(windowId)
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (prompt !== undefined && callerKind !== "local-window") {
-          dependencies.answeredElsewhere?.(String(prompt.threadId));
+          dependencies.answeredElsewhere?.(
+            String(prompt.threadId),
+            principalAnswererKind(authenticatedPrincipal),
+          );
         }
         const accepted = dependencies.approvals.decide(windowId, decision, actor);
         return success({ accepted }, origin, accepted ? 200 : 409);

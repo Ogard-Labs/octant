@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
@@ -878,7 +879,7 @@ export type ProvidersDependencies = Pick<
     /** A connector app's thread reads, bound once the Canvas routes are built. */
     readonly connectorAppReads: ConnectorAppReadsSlot;
     /** Marks a thread's running turn as answered from outside a local window. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
     /** Told as a runtime given a thread's scratch folder exits. */
     readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "launchExited">;
   };

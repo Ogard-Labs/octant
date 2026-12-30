@@ -309,6 +309,7 @@ function harness(options: { readonly mode?: ThreadRoute } = {}) {
       now: () => NOW_MS,
     });
   const management = createRoutineManagementOperations({
+    maySetUpEventSource: () => true,
     historyAvailable: () => true,
     getDefinition: (id) => projection.getDefinition(id),
     execute: (command, prepared, threadTarget) =>
@@ -2776,6 +2777,7 @@ describe("routines an agent repeats in its own thread", () => {
 
 describe("webhook routines an agent proposes", () => {
   it("creates a webhook routine with conditions, folding, a maximum age and a replay key from an agent's call, and refuses a condition it cannot read", async () => {
+    const askWebhookConfirm = vi.fn(async () => "approved" as const);
     const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
     const createWebhook = vi.fn(async () => ({
       status: "created" as const,
@@ -2794,7 +2796,7 @@ describe("webhook routines an agent proposes", () => {
       thread: { id: THREAD, mode: "work", projectId: PROJECT },
       isAutomationOrigin: false,
       proposals,
-      askWebhookConfirm: async () => "approved",
+      askWebhookConfirm,
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,
@@ -2821,6 +2823,12 @@ describe("webhook routines an agent proposes", () => {
       webhookReplayKey: "{{body.pull_request.number}}-{{body.action}}",
     });
     expect(created).toMatchObject({ result: { status: "created" } });
+    // The card says when it stops, in the words an event routine's card uses.
+    expect(askWebhookConfirm).toHaveBeenCalledWith(
+      expect.stringContaining("It stops after 8 runs."),
+      undefined,
+      { personOnly: true },
+    );
     expect(createWebhook).toHaveBeenCalledWith(
       expect.objectContaining({
         keys: {

@@ -1112,6 +1112,7 @@ describe("automation command service", () => {
     const offeredRuns: Array<string> = [];
     let pokes = 0;
     const management = createRoutineManagementOperations({
+      maySetUpEventSource: () => true,
       historyAvailable: () => true,
       getDefinition: (targetId) => projection.getDefinition(targetId),
       execute: (command) => service.execute(command),
@@ -1240,6 +1241,7 @@ describe("automation command service", () => {
     if (createdWebhook.kind !== "automation-created") return;
 
     const webhookManagement = createRoutineManagementOperations({
+      maySetUpEventSource: () => true,
       historyAvailable: () => true,
       getDefinition: (targetId) => projection.getDefinition(targetId),
       execute: (command, prepared) =>

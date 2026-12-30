@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
@@ -181,7 +182,7 @@ export interface WorkRequestServiceOptions {
    * answer reaches the turn, so the turn it feeds is marked as answered from
    * outside its window. Absent, nothing is marked.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
   readonly actor: typeof EventActor.Type;
   readonly clock: () => string;
 }
@@ -450,7 +451,10 @@ export class WorkRequestService {
       );
     }
     if (answeredBy.kind === "remote-device") {
-      this.#answeredElsewhere?.(String(entry.request.threadId));
+      this.#answeredElsewhere?.(
+        String(entry.request.threadId),
+        initiator === "user" ? "host-person" : undefined,
+      );
     }
     if (
       command.resolution.kind === "approval" &&
@@ -687,6 +691,7 @@ export class WorkRequestService {
   async cancel(
     command: Extract<WorkRequestCommand, { kind: "cancel-work-request" }>,
     answeredBy: typeof EventActor.Type = this.#userActor,
+    initiator?: "user" | "agent",
   ): Promise<WorkRequestServiceResult> {
     if (this.#userActor.kind !== "local-user") {
       return failure(
@@ -716,7 +721,10 @@ export class WorkRequestService {
       );
     }
     if (answeredBy.kind === "remote-device") {
-      this.#answeredElsewhere?.(String(entry.request.threadId));
+      this.#answeredElsewhere?.(
+        String(entry.request.threadId),
+        initiator === "user" ? "host-person" : undefined,
+      );
     }
     const prepared = this.#prepareDelivery(
       entry.request,

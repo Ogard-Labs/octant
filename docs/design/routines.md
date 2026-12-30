@@ -763,7 +763,8 @@ host that could miss the handoff evidence.
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
   source would not bind create nothing, and the tool returns the refusal
   kind. `octant_routines` `update` takes the same five for a webhook routine
-  and saves them with no re-arm (maintainer decision, 2026-12-07). It names
+  and saves them with no re-arm (maintainer decision, 2026-12-07), once the
+  person allows it as they do a new one (below). It names
   nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
   authority. A Chat thread in a Chat Project is offered it only for a
@@ -803,14 +804,15 @@ host that could miss the handoff evidence.
   The hard line the card keeps: something outside Octant starts these runs, so
   only the person sets up what may, and an agent's word that they asked is not
   their yes. The host makes no endpoint and checks no source before the answer.
-  A turn that is not the host's own person's, or that a paired device wrote or
-  answered in, is refused before the card and told where to ask from. Whether the person asked, and whether the thread read
+  A turn that is not the host's own person's, or that a device paired below
+  Full access answered in, is refused before the card and told where to ask
+  from; a device they paired at Full access is that person. Whether the person asked, and whether the thread read
   outside content, change nothing. The host creates the routine as the turn's
   window principal with the thread as its origin. It stores the creating
   turn's level, never the Project opt-in or the merge choice. `octant_routines`
   `update` may change that routine's `source` and `filters` (which replace the
-  whole set) under the same rule, and asks as any other edit does when the
-  routine's runs take a level above the turn's; each such change re-arms the
+  whole set) under the same rule: a card at every level, and the same turns
+  refused, before the card and again as it saves. Each such change re-arms the
   source as the person's Review and Re-arm does: refused while a run is
   active, held items skipped, the allowance restored, and a fresh quiet
   baseline.
