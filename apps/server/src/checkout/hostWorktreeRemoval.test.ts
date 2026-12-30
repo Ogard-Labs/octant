@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { scanHostWorktrees } from "./hostWorktreeDiscovery";
+import type { ProjectId } from "@octant/contracts";
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { octantOwnedWorktreePaths, removeHostWorktree } from "./hostWorktreeRemoval";
 import { readImportedWorktreeKeys } from "./importedWorktreeRecords";
 import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
@@ -52,6 +54,62 @@ const later = () => Date.now() + 60 * 60 * 1000;
 const deps = (owned: ReadonlyArray<string> = [], now = later) => ({
   ownedWorktreePaths: async () => new Set(owned),
   now,
+});
+
+describe("the worktree of an agent a thread started", () => {
+  it("is Octant's own while the agent works or waits to start, and not once it has ended", async () => {
+    const { root, repo, add } = await fixture();
+    const folder = await add("agent", "-b", "octant/agent-run/one");
+    const scanAs = async (lifecycleStatus: "waiting" | "running" | "completed") => {
+      const ownedWorktreePaths = () =>
+        octantOwnedWorktreePaths({
+          readThreadsWithCheckout: () => [],
+          readCodeCheckout: () => undefined,
+          receipts: new ManagedWorktreeReceiptStore({ dataDirectory: join(root, "data") }),
+          readAgentRuns: () => [
+            {
+              lifecycleStatus,
+              workspaceReceipt: {
+                kind: THREAD_WORKSPACE.checkout,
+                mode: THREAD_ROUTE.checkout,
+                projectId: "60000000-0000-4000-8000-000000000009" as ProjectId,
+                checkoutRoot: repo,
+                worktreeRoot: folder,
+                verified: true,
+              },
+            },
+          ],
+        });
+      const scan = await scanHostWorktrees(
+        {
+          homeDirectory: root,
+          platform: process.platform,
+          projectFolders: () => [repo],
+          ownedWorktreePaths,
+          now: Date.now,
+        },
+        signal,
+      );
+      const listed = scan.repositories
+        .flatMap((repository) => repository.worktrees)
+        .find((worktree) => worktree.path === folder);
+      return { ownedWorktreePaths, owned: listed?.ownedByOctant };
+    };
+
+    expect((await scanAs("running")).owned).toBe(true);
+    const waiting = await scanAs("waiting");
+    expect(waiting.owned).toBe(true);
+    // It is asked again at the removal, so a list read before the agent came does no harm.
+    await expect(
+      removeHostWorktree(
+        { repositoryPath: repo, worktreePath: folder },
+        { ownedWorktreePaths: waiting.ownedWorktreePaths, now: later },
+        signal,
+      ),
+    ).resolves.toMatchObject({ status: "refused", reason: "owned-by-octant" });
+    expect(existsSync(folder)).toBe(true);
+    expect((await scanAs("completed")).owned).toBe(false);
+  });
 });
 
 describe("a worktree imported from Octant that no thread points at any more", () => {

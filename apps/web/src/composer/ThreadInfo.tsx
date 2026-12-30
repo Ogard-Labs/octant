@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { scrollFadeRef } from "../ui/scrollFade";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { ThreadInfoTriggerSlotContext } from "./threadInfoSlot";
 import { ThreadStatsBlock } from "../threadStats/ThreadStats";
@@ -102,6 +103,10 @@ export function ThreadInfo(props: {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
+  const sectionRef = useCallback((box: HTMLElement | null) => {
+    section.current = box;
+    return scrollFadeRef(box);
+  }, []);
   /** The focus the leaving + menu gives the plus belongs to the panel it opened. */
   const entering = useRef(false);
   const slot = useContext(ThreadInfoTriggerSlotContext);
@@ -133,7 +138,7 @@ export function ThreadInfo(props: {
   useLayoutEffect(() => {
     if (!open) return undefined;
     const fit = () => {
-      const panelElement = section.current;
+      const panelElement = section.current?.parentElement ?? null;
       const composer = panelElement?.closest<HTMLElement>(".composer-frame");
       if (panelElement === null || composer === null || composer === undefined) return;
       panelElement.style.setProperty("--thread-info-room", `${String(roomAbove(composer))}px`);
@@ -245,28 +250,28 @@ export function ThreadInfo(props: {
           : slot === null
             ? triggerButton
             : createPortal(triggerButton, slot)}
-        <section
-          aria-labelledby={titleId}
-          className="thread-info__panel"
-          hidden={!open}
-          id={panelId}
-          ref={section}
-          tabIndex={-1}
-        >
-          <h2 className="oct-nav-group thread-info__title" id={titleId}>
-            Thread info
-          </h2>
-          <ThreadStatsBlock />
-          {props.children}
-          <ThreadInfoGroup label="Agents">
-            <ThreadInfoSubagents />
-          </ThreadInfoGroup>
-          {props.notes === undefined ? null : (
-            <ThreadInfoGroup label="Recap and notes">
-              <ThreadNotesRows onInsert={props.notes.onInsert} threadId={props.notes.threadId} />
+        <div className="thread-info__panel" hidden={!open} id={panelId}>
+          <section
+            aria-labelledby={titleId}
+            className="thread-info__rows scroll-fade"
+            ref={sectionRef}
+            tabIndex={-1}
+          >
+            <h2 className="oct-nav-group thread-info__title" id={titleId}>
+              Thread info
+            </h2>
+            <ThreadStatsBlock />
+            {props.children}
+            <ThreadInfoGroup label="Agents">
+              <ThreadInfoSubagents />
             </ThreadInfoGroup>
-          )}
-        </section>
+            {props.notes === undefined ? null : (
+              <ThreadInfoGroup label="Recap and notes">
+                <ThreadNotesRows onInsert={props.notes.onInsert} threadId={props.notes.threadId} />
+              </ThreadInfoGroup>
+            )}
+          </section>
+        </div>
       </div>
     </ThreadInfoContext.Provider>
   );

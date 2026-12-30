@@ -41,7 +41,9 @@ export function SpreadsheetSummaries(props: {
               </OctantButton>
             )}
           </div>
-          <SummaryTable table={table} />
+          <div className="canvas-spreadsheet__summary-scroll">
+            <SummaryTable table={table} />
+          </div>
         </section>
       ))}
     </div>

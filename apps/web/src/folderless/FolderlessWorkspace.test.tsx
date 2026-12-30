@@ -5701,6 +5701,10 @@ describe("FolderlessWorkspace", () => {
     expect(await screen.findByText("This thread is archived.")).toBeVisible();
     const pill = noticePill();
     expect(pill).toHaveTextContent("This thread is archived.");
+    // The draft stays readable, and nothing more is typed into it.
+    const message = screen.getByRole("textbox", { name: "Message" });
+    expect(message).toHaveTextContent("One more thing");
+    expect(message).toHaveAttribute("aria-disabled", "true");
     // The message stands alone while the thread is archived.
     expect(screen.queryByText(/^Settled/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Un-settle" })).toBeNull();

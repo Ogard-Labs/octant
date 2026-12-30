@@ -260,6 +260,22 @@ describe("ProviderToolingPanel", () => {
     ).toBeTruthy();
   });
 
+  it("offers to remove an added plugin, never one that comes with Claude Code", async () => {
+    setup({
+      list: listing([
+        section("plugins", {
+          entries: [
+            { name: "code-modernization", marketplace: "builtin" },
+            { name: "formatter", marketplace: "market" },
+          ],
+        }),
+      ]),
+    });
+    expect(await screen.findByText("Comes with Claude Code")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove formatter" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove code-modernization" })).toBeNull();
+  });
+
   it("offers nothing for plugins when the installed tool has no command for them", async () => {
     const { user } = setup({
       list: listing([
@@ -494,7 +510,7 @@ describe("ProviderToolingPanel", () => {
         exitCode: 1,
         timedOut: false,
         output: "error: already exists",
-        message: "The provider's command did not succeed.",
+        message: "Claude Code could not add the MCP server files.",
       },
     });
     await screen.findAllByText(/None added yet/);
@@ -502,7 +518,7 @@ describe("ProviderToolingPanel", () => {
     await user.type(screen.getByLabelText("Command"), "npx");
     await user.click(screen.getByRole("button", { name: "Review command" }));
     await user.click(await screen.findByRole("button", { name: "Run this command" }));
-    const alert = await screen.findByText(/The provider's command did not succeed/);
+    const alert = await screen.findByText(/could not add the MCP server files/);
     expect(
       within(alert.closest("[role]") as HTMLElement).getByText("error: already exists"),
     ).toBeTruthy();

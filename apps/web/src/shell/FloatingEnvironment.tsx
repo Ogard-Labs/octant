@@ -21,6 +21,7 @@ import {
   ENVIRONMENT_DISMISS_EVENT,
   escapeStaysInForm,
   PANE_TOOL_OPENED_EVENT,
+  PANEL_TOOL_OPENED_EVENT,
   useEnvironmentCardHost,
 } from "./environmentCardHost";
 import { useEnvironmentPinned, writeEnvironmentPinned } from "./environmentPinned";
@@ -305,6 +306,11 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     window.addEventListener(PANE_TOOL_OPENED_EVENT, onClose);
     return () => window.removeEventListener(PANE_TOOL_OPENED_EVENT, onClose);
   }, [placement, onClose]);
+  useEffect(() => {
+    if (stand !== "covering") return;
+    window.addEventListener(PANEL_TOOL_OPENED_EVENT, onClose);
+    return () => window.removeEventListener(PANEL_TOOL_OPENED_EVENT, onClose);
+  }, [stand, onClose]);
   const pending = panels?.pendingCount ?? (host?.dataset.waiting === "true" ? 1 : 0);
   useEffect(() => {
     if (card === null) return;

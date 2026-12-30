@@ -367,7 +367,11 @@ import { countRunningThreads } from "./shell/runningThreadCount";
 import { sidebarFailedThreads, sidebarFinishedThreads } from "./shell/runningNow";
 import { FailedThreadsContext } from "./threadBoard/failedThreads";
 import { createFocusedDockTool } from "./shell/dockBarControls";
-import { requestInlineMove, THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
+import {
+  PANEL_TOOL_OPENED_EVENT,
+  requestInlineMove,
+  THREAD_MOVE_ASKED_EVENT,
+} from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
 import { BehindSettings, SettingsStage } from "./shell/SettingsStage";
 import type { WindowPage, WindowPlace } from "./shell/windowHistory";
@@ -6580,6 +6584,7 @@ function LaunchedShell(
     } else {
       setDockStatesByThread((current) => openThreadUtilityTab(current, dockThreadKey, surface));
     }
+    if (surface !== "environment") window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
   }
   /**
    * Opening a dock tool leaves the bottom panel as it is: a Terminal below and
@@ -6717,6 +6722,7 @@ function LaunchedShell(
     }
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "review"));
+    if (key === dockThreadKey) window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
   }
   function selectDockTab(tabId: string) {
     noteTerminalShown(tabId);
@@ -7824,6 +7830,7 @@ function LaunchedShell(
             awaitingInput: thread.awaitingInput === true,
             activity: checkoutThreadActivity(thread),
             ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
+            ...(thread.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
             ...(thread.turnStartedAt === undefined ? {} : { turnStartedAt: thread.turnStartedAt }),
             ...(thread.liveStep === undefined ? {} : { liveStep: thread.liveStep }),
             ...(thread.limited === undefined ? {} : { limited: thread.limited }),

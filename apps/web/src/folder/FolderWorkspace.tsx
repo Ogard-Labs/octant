@@ -21,6 +21,7 @@ import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-cl
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
+  archivedComposerInput,
   archivedThreadNotice,
   useArchivedThreadRestore,
 } from "../composer/archivedThreadNotice";
@@ -252,7 +253,7 @@ import {
 } from "./composer/useFolderComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
-import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
+import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
 import { attachmentOpenKind } from "../composer/attachmentOpenKind";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
@@ -3932,6 +3933,14 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
       : undefined;
   const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
+  useThreadRestartOwner(
+    turnOwner.status === "loading"
+      ? { status: "pending" }
+      : openOwnedRun === undefined
+        ? undefined
+        : { status: "owned", onOpenRun: openOwnedRun },
+    turnOwner.status === "owned" ? `owned:${turnOwner.runId}` : turnOwner.status,
+  );
   const usageLimitNotice =
     stoppedTurn === undefined || currentStop === undefined
       ? undefined
@@ -3966,8 +3975,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       : {}),
                   }),
         });
+  // An approval the restart left behind says the same on its own card.
   const workflowCutOffNotice =
-    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+    cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
 
@@ -4806,9 +4816,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {pendingRequests.map((request) => (
-              <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
-            ))}
+            {archived
+              ? null
+              : pendingRequests.map((request) => (
+                  <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
+                ))}
             {readOnly || pendingBrowserApproval === undefined ? null : (
               <OctantApprovalCard
                 actions={
@@ -5221,6 +5233,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
+                {...archivedComposerInput(archived)}
                 ref={textareaRef}
                 value={prompt}
               />
@@ -5491,6 +5504,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               ...[
                 archivedThreadNotice({
                   archived,
+                  awaitingAnswer: pendingRequests.some((request) => request.status === "pending"),
                   busy: archiveRestore.busy,
                   onRestore: restoreThread,
                 }),

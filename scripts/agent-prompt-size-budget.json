@@ -5,11 +5,11 @@
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 68900,
+      "firstPromptBytes": 68899,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 87431,
+      "firstPromptBytes": 87430,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -31,11 +31,11 @@
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 69403,
+      "firstPromptBytes": 69402,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 88114,
+      "firstPromptBytes": 88113,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -57,11 +57,11 @@
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 70825,
+      "firstPromptBytes": 70824,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 89796,
+      "firstPromptBytes": 89795,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -83,11 +83,11 @@
       "laterTurnBytes": 6761
     },
     "folder": {
-      "firstPromptBytes": 70825,
+      "firstPromptBytes": 70824,
       "laterTurnBytes": 10608
     },
     "checkout": {
-      "firstPromptBytes": 89796,
+      "firstPromptBytes": 89795,
       "laterTurnBytes": 11666
     },
     "text-child": {
@@ -109,11 +109,11 @@
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 70825,
+      "firstPromptBytes": 70824,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 89796,
+      "firstPromptBytes": 89795,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -135,12 +135,12 @@
       "laterTurnBytes": 58212
     },
     "folder": {
-      "firstPromptBytes": 80405,
-      "laterTurnBytes": 80405
+      "firstPromptBytes": 80404,
+      "laterTurnBytes": 80404
     },
     "checkout": {
-      "firstPromptBytes": 100226,
-      "laterTurnBytes": 100226
+      "firstPromptBytes": 100225,
+      "laterTurnBytes": 100225
     },
     "text-child": {
       "firstPromptBytes": 5871,

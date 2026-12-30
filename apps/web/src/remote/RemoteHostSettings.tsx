@@ -14,7 +14,16 @@ import type { ReplicaMembershipClient } from "@octant/client-runtime/replica-mem
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { RemoteShellSurfaceKind } from "@octant/client-runtime";
 import type { AgentAccessCommand } from "@octant/contracts";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { HostNetworkNameContext, HostPlatformContext } from "../platform";
@@ -25,9 +34,10 @@ import type {
   ProviderOAuthCommandResult,
 } from "../providers/ProviderOAuthSignIn";
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
+import { nativeSetupRowId } from "../providers/ProviderNativeSetupSetting";
 import { useDiscoveryController } from "../providers/useDiscoveryController";
 import { useProviderController } from "../providers/useProviderController";
-import { SettingsPageScope } from "../settings/primitives";
+import { SettingsLinkedSetting, SettingsPageScope } from "../settings/primitives";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -227,7 +237,13 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
     }
     return section.surface !== undefined && props.reachable.has(section.surface);
   });
-  const [open, setOpen] = useState<HostSettingsSection>();
+  const [open, setOpenSection] = useState<HostSettingsSection>();
+  const linkedFromOutside = useContext(SettingsLinkedSetting);
+  const [linkedRow, setLinkedRow] = useState<string>();
+  const setOpen = (section: HostSettingsSection | undefined, row?: string) => {
+    setOpenSection(section);
+    setLinkedRow(row);
+  };
   if (sections.length === 0) return null;
   const activeOpen = sections.some((section) => section.id === open) ? open : undefined;
   const providerKeyHost =
@@ -276,7 +292,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
       ) : null}
       {activeOpen === "claude-codex" && canAdminister && props.personPort !== undefined ? (
         <RemoteClaudeAndCodex
-          onOpenProviders={() => setOpen("providers")}
+          onOpenRunAsItself={(accountId) => setOpen("providers", nativeSetupRowId(accountId))}
           port={props.personPort}
           providerClient={props.providerClient}
         />
@@ -391,25 +407,27 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
           <HostPlatformContext.Provider value={undefined}>
             <HostNetworkNameContext.Provider value={undefined}>
               <ProviderComputerNameContext.Provider value={computerName}>
-                <div className="flex min-w-0 flex-col gap-3">
-                  <Suspense fallback={null}>
-                    <RemoteProviderSettings
-                      port={props.personPort}
-                      providerDeviceSignIn={props.providerDeviceSignIn}
-                      client={props.providerClient}
-                      keyHost={providerKeyHost}
-                      providerOAuth={props.providerOAuth}
-                      {...(canAdminister &&
-                      props.discoveryClient !== undefined &&
-                      props.reachable.has("provider-discovery")
-                        ? { discoveryClient: props.discoveryClient }
-                        : {})}
-                      {...(props.providerCloudSessionClient === undefined
-                        ? {}
-                        : { providerCloudSessionClient: props.providerCloudSessionClient })}
-                    />
-                  </Suspense>
-                </div>
+                <SettingsLinkedSetting.Provider value={linkedRow ?? linkedFromOutside}>
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <Suspense fallback={null}>
+                      <RemoteProviderSettings
+                        port={props.personPort}
+                        providerDeviceSignIn={props.providerDeviceSignIn}
+                        client={props.providerClient}
+                        keyHost={providerKeyHost}
+                        providerOAuth={props.providerOAuth}
+                        {...(canAdminister &&
+                        props.discoveryClient !== undefined &&
+                        props.reachable.has("provider-discovery")
+                          ? { discoveryClient: props.discoveryClient }
+                          : {})}
+                        {...(props.providerCloudSessionClient === undefined
+                          ? {}
+                          : { providerCloudSessionClient: props.providerCloudSessionClient })}
+                      />
+                    </Suspense>
+                  </div>
+                </SettingsLinkedSetting.Provider>
               </ProviderComputerNameContext.Provider>
             </HostNetworkNameContext.Provider>
           </HostPlatformContext.Provider>
@@ -427,7 +445,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
 function RemoteClaudeAndCodex(props: {
   readonly providerClient: ProviderClient;
   readonly port: RemoteProductPort;
-  readonly onOpenProviders: () => void;
+  readonly onOpenRunAsItself: (accountId: string) => void;
 }) {
   const controller = useProviderController({ client: props.providerClient });
   const accounts = controller.instances.flatMap((instance) =>
@@ -447,7 +465,7 @@ function RemoteClaudeAndCodex(props: {
       <LazyProviderTooling
         accounts={accounts}
         port={props.port}
-        onOpenRunAsItself={props.onOpenProviders}
+        onOpenRunAsItself={props.onOpenRunAsItself}
       />
     </Suspense>
   );

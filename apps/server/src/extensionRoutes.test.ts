@@ -730,7 +730,11 @@ describe("bounded authenticated extension routes", () => {
     expect(approved?.status).toBe(200);
     await expect(call).resolves.toBe(true);
     // The device's answer marks the turn it fed, so that turn's finish-wait keeps its card.
-    expect(answeredElsewhere).toHaveBeenCalledWith("44000000-0000-4000-8000-000000000011");
+    // Nothing vouches for it as the person, so it counts as someone else.
+    expect(answeredElsewhere).toHaveBeenCalledWith(
+      "44000000-0000-4000-8000-000000000011",
+      undefined,
+    );
   });
 
   it("lets a device the host's own person paired answer and remember a local window's MCP prompt, which grows the grant as that device", async () => {

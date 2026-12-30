@@ -11,6 +11,7 @@ import {
 } from "@octant/theme/import";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
 
 /**
@@ -20,6 +21,19 @@ import { sendWithNewField } from "../lib/sendWithNewField";
 export type ThemeImportOutcome =
   | { readonly status: "imported"; readonly missing: ReadonlyArray<MissingThemePhoto> }
   | { readonly status: "refused"; readonly reason?: string };
+
+/** One change the host has not saved yet. */
+interface ThemeWrite {
+  /**
+   * The theme the change was made on, with the changes before it that were
+   * still waiting, and which reading of the host's settings that came from.
+   */
+  readonly before: ThemeSettings;
+  readonly reading: number;
+  readonly next: ThemeSettings;
+  /** A reset or an import is the whole theme, not one change to it. */
+  readonly whole: boolean;
+}
 
 export type ThemeControllerStatus = "loading" | "ready" | "unavailable" | "conflict";
 
@@ -78,43 +92,52 @@ export function useThemeController(options: {
   const draftRef = useRef<ThemeSettings | undefined>(undefined);
   // What the host last answered with, which a refused draft goes back to.
   const savedRef = useRef<ThemeSettings | undefined>(undefined);
+  // The theme the next change is made on, so what differs is that change. One on
+  // its way to the host counts: going back on it is a change of its own.
+  const draftFrom = useRef<Pick<ThemeWrite, "before" | "reading"> | undefined>(undefined);
+  // The changes the draft shows and the host has not saved, oldest first. Saves
+  // that wait are here, and so are those that failed.
+  const unsaved = useRef<ReadonlyArray<ThemeWrite>>([]);
   // A write carries the version it expects, so two of them started from the
   // same render both claim it and the server rejects the second as a conflict.
   // Which one survives would then be whichever arrived first, not the one the
   // user chose last. Writes queue, and each reads the version as it goes out.
   const versionRef = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  // A conflict means another window wrote these settings and the host reloaded
-  // them. Anything already queued was composed from what this window held
-  // before that, so sending it at the reloaded version would put the other
-  // window's values back. Queued writes check this and stand down instead.
-  const conflicts = useRef(0);
+  // Counts the times this window read settings another one had saved. A change
+  // made from an earlier reading, queued or still a draft, is put onto the
+  // newer settings before it goes out.
+  const readings = useRef(0);
 
-  // A reload that follows a refused write keeps the refusal's message: clearing
-  // it put the draft back to the saved value with nothing said, so a choice
-  // that did not stick looked like a control that did nothing.
-  const load = useCallback(
-    async (keepError = false) => {
-      setStatus("loading");
-      try {
-        const bootstrap = await client.bootstrap();
-        if (!mounted.current) return;
-        setSettings(bootstrap.settings);
-        savedRef.current = bootstrap.settings;
-        setDraft(bootstrap.settings);
-        draftRef.current = bootstrap.settings;
-        setVersion(bootstrap.version);
-        versionRef.current = bootstrap.version;
-        if (!keepError) setError(undefined);
-        setStatus("ready");
-      } catch (cause) {
-        if (!mounted.current) return;
-        setStatus("unavailable");
-        setError(cause instanceof Error ? cause.message : "Appearance settings are unavailable.");
-      }
-    },
-    [client],
-  );
+  const accept = useCallback((saved: ThemeSettings, savedVersion: number) => {
+    setSettings(saved);
+    savedRef.current = saved;
+    setVersion(savedVersion);
+    versionRef.current = savedVersion;
+  }, []);
+
+  const showDraft = useCallback((next: ThemeSettings, from: ThemeSettings) => {
+    draftRef.current = next;
+    draftFrom.current = { before: from, reading: readings.current };
+    setDraft(next);
+  }, []);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const bootstrap = await client.bootstrap();
+      if (!mounted.current) return;
+      accept(bootstrap.settings, bootstrap.version);
+      unsaved.current = [];
+      showDraft(bootstrap.settings, bootstrap.settings);
+      setError(undefined);
+      setStatus("ready");
+    } catch (cause) {
+      if (!mounted.current) return;
+      setStatus("unavailable");
+      setError(cause instanceof Error ? cause.message : "Appearance settings are unavailable.");
+    }
+  }, [accept, client, showDraft]);
 
   useEffect(() => {
     mounted.current = true;
@@ -133,73 +156,95 @@ export function useThemeController(options: {
   }, []);
 
   const send = useCallback(
-    async (next: ThemeSettings) => {
-      try {
-        const result = await sendWithNewField(client, next, withoutRemembered, (settings) =>
-          client.execute({
-            kind: "update-theme-settings",
-            settings,
-            expectedVersion: versionRef.current as never,
-          }),
-        );
-        versionRef.current = result.version;
-        if (!mounted.current) return false;
-        setSettings(result.settings);
-        savedRef.current = result.settings;
-        // A later control may already be previewing another queued value. The
-        // older response advances authoritative version/settings, but it must
-        // not visually roll that newer choice back while its own write waits.
-        if (draftRef.current === next) {
-          draftRef.current = result.settings;
-          setDraft(result.settings);
-        }
-        setVersion(result.version);
-        setStatus("ready");
-        setError(undefined);
-        return true;
-      } catch (cause) {
-        if (!mounted.current) return false;
-        if (cause instanceof ThemeClientFailure && cause.category === "conflict") {
-          conflicts.current += 1;
-          setStatus("conflict");
-          setError(cause.message);
-          void load(true);
-        } else {
+    async (write: ThemeWrite) => {
+      let { next } = write;
+      const putOnNewest = () => {
+        const newest = savedRef.current;
+        if (newest === undefined) return;
+        const at = unsaved.current.indexOf(write);
+        const changes = at < 0 ? [write] : unsaved.current.slice(0, at + 1);
+        const moved = changes.reduce(reapplyThemeChange, newest);
+        if (draftRef.current === next) showDraft(moved, moved);
+        next = moved;
+      };
+      if (write.reading !== readings.current) putOnNewest();
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const result = await sendWithNewField(client, next, withoutRemembered, (settings) =>
+            client.execute({
+              kind: "update-theme-settings",
+              settings,
+              expectedVersion: versionRef.current as never,
+            }),
+          );
+          versionRef.current = result.version;
+          if (!mounted.current) return false;
+          accept(result.settings, result.version);
+          // The theme just saved held every change before this one as well.
+          unsaved.current = unsaved.current.slice(unsaved.current.indexOf(write) + 1);
+          // A later control may already be previewing another queued value. The
+          // older response advances authoritative version/settings, but it must
+          // not visually roll that newer choice back while its own write waits.
+          if (draftRef.current === next) showDraft(result.settings, result.settings);
+          setStatus("ready");
+          setError(undefined);
+          return true;
+        } catch (cause) {
+          if (!mounted.current) return false;
+          if (cause instanceof ThemeClientFailure && cause.category === "conflict") {
+            // Another window saved first. This change goes onto what it saved.
+            const newest = await client.bootstrap().catch(() => undefined);
+            if (!mounted.current) return false;
+            if (newest !== undefined) {
+              readings.current += 1;
+              accept(newest.settings, newest.version);
+              putOnNewest();
+              if (attempt < SAVE_ATTEMPTS) continue;
+            }
+            setStatus("conflict");
+            setError(
+              "This change is shown here but not saved, because another window changed these settings at the same time. Make it again to save it.",
+            );
+            return false;
+          }
           // Refused without the field too, so the choice itself is at fault. A save
           // carries the whole theme: left in the draft, a refused choice would have
           // every later one refused with it.
+          const saved = savedRef.current;
           if (
             cause instanceof ThemeClientFailure &&
             cause.category === "invalid" &&
             withoutRemembered(next) !== next &&
-            draftRef.current === next
+            draftRef.current === next &&
+            saved !== undefined
           ) {
-            draftRef.current = savedRef.current;
-            setDraft(savedRef.current);
+            unsaved.current = [];
+            showDraft(saved, saved);
           }
           setStatus("unavailable");
           setError(
             cause instanceof Error ? cause.message : "Appearance settings could not be applied.",
           );
+          return false;
         }
-        return false;
       }
     },
-    [client, load],
+    [accept, client, showDraft],
   );
 
   const applyExact = useCallback(
-    async (next: ThemeSettings) => {
-      if (draftRef.current === undefined) return false;
+    async (next: ThemeSettings, whole = false) => {
+      const from = draftFrom.current;
+      if (from === undefined) return false;
+      const write: ThemeWrite = { ...from, next, whole };
+      unsaved.current = [...unsaved.current, write];
+      draftFrom.current = { ...from, before: next };
       // Queued behind whatever is already in flight, so this write expects the
       // version that one produced rather than the version this render saw.
-      const startedAt = conflicts.current;
       const started = queue.current;
-      const write = started
-        .catch(() => undefined)
-        .then(async () => (conflicts.current === startedAt ? await send(next) : false));
-      queue.current = write;
-      return await write;
+      const sent = started.catch(() => undefined).then(() => send(write));
+      queue.current = sent;
+      return await sent;
     },
     [send],
   );
@@ -235,18 +280,17 @@ export function useThemeController(options: {
 
   const cancel = useCallback(() => {
     if (settings === undefined) return;
-    draftRef.current = settings;
-    setDraft(settings);
+    unsaved.current = [];
+    showDraft(settings, settings);
     setError(undefined);
     setStatus("ready");
-  }, [settings]);
+  }, [settings, showDraft]);
 
   const reset = useCallback(() => {
-    draftRef.current = DEFAULT_THEME_SETTINGS;
-    setDraft(DEFAULT_THEME_SETTINGS);
+    showDraft(DEFAULT_THEME_SETTINGS, DEFAULT_THEME_SETTINGS);
     setError(undefined);
-    void applyExact(DEFAULT_THEME_SETTINGS);
-  }, [applyExact]);
+    void applyExact(DEFAULT_THEME_SETTINGS, true);
+  }, [applyExact, showDraft]);
 
   const importJson = useCallback(
     (value: string, options?: { readonly photoIds?: ReadonlySet<string> }): ThemeImportOutcome => {
@@ -266,10 +310,9 @@ export function useThemeController(options: {
       }
       try {
         const { settings: imported, missing } = importThemeSettings(parsed, options);
-        draftRef.current = imported;
-        setDraft(imported);
+        showDraft(imported, imported);
         setError(undefined);
-        void applyExact(imported);
+        void applyExact(imported, true);
         return { status: "imported", missing };
       } catch (cause) {
         return {
@@ -278,7 +321,7 @@ export function useThemeController(options: {
         };
       }
     },
-    [applyExact],
+    [applyExact, showDraft],
   );
 
   const exportJson = useCallback(
@@ -329,4 +372,20 @@ function withoutRemembered(settings: ThemeSettings): ThemeSettings {
   if (settings.appBackground.remembered === undefined) return settings;
   const { remembered: _remembered, ...appBackground } = settings.appBackground;
   return { ...settings, appBackground };
+}
+
+/** The change on the newest theme. An accent and Mono are one choice kept in two fields. */
+function reapplyThemeChange(newest: ThemeSettings, change: ThemeWrite): ThemeSettings {
+  const { before, next } = change;
+  if (change.whole) return next;
+  const moved = { ...newest, ...reapplyChange(before, next, newest) };
+  if (before.style === next.style && sameValue(before.semanticOverrides, next.semanticOverrides)) {
+    return moved;
+  }
+  const { style: _style, ...rest } = moved;
+  return {
+    ...rest,
+    ...(next.style === undefined ? {} : { style: next.style }),
+    semanticOverrides: next.semanticOverrides,
+  };
 }

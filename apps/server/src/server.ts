@@ -771,7 +771,7 @@ export function startOctantServer(
       // Deferred: Work's running turns are wired later in this scope.
       runningFolderTurnAccess: (threadId) => runningFolderTurnAccess(threadId),
       // Deferred like the line above: the store is built with Work's request state.
-      answeredElsewhere: (threadId) => turnsAnsweredElsewhere.mark(threadId),
+      answeredElsewhere: (threadId, answerer) => turnsAnsweredElsewhere.mark(threadId, answerer),
       onWindowRevoked,
       browserAuthority,
       codeRepository,

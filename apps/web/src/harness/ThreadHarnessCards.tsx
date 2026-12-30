@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -47,7 +48,19 @@ export interface ThreadHarnessRead {
   readonly onRetryPending: (pending: boolean) => void;
   /** Says a part that shows the session is on screen; the returned function says it left. */
   readonly show: () => () => void;
+  /** Who goes on with a turn a restart cut off, when it is not this thread. */
+  readonly restartOwner: ThreadRestartOwner | undefined;
+  readonly setRestartOwner: (owner: ThreadRestartOwner | undefined) => void;
 }
+
+/**
+ * A workflow run that owns the turn a restart cut off: the person goes on from
+ * the run, so the thread offers no Resume of its own. `pending` while the host
+ * is still being asked, when a quick Resume could take the turn from its run.
+ */
+export type ThreadRestartOwner =
+  | { readonly status: "pending" }
+  | { readonly status: "owned"; readonly onOpenRun: () => void };
 
 const ThreadHarnessReadContext = createContext<ThreadHarnessRead | undefined>(undefined);
 
@@ -74,6 +87,7 @@ export function ThreadHarnessSession(props: ThreadHarnessSessionProps) {
     [props.queueClient, props.serverUrl, props.windowCapability],
   );
   const [retryPending, setRetryPending] = useState(false);
+  const [restartOwner, setRestartOwner] = useState<ThreadRestartOwner>();
   const [shown, setShown] = useState(0);
   const show = useCallback(() => {
     setShown((count) => count + 1);
@@ -109,8 +123,10 @@ export function ThreadHarnessSession(props: ThreadHarnessSessionProps) {
       queue,
       onRetryPending: setRetryPending,
       show,
+      restartOwner,
+      setRestartOwner,
     }),
-    [client, threadId, running, view, reload, queue, show],
+    [client, threadId, running, view, reload, queue, show, restartOwner],
   );
   return <ThreadHarnessReadContext value={read}>{props.children}</ThreadHarnessReadContext>;
 }
@@ -140,6 +156,20 @@ export function useThreadHarnessAsk(): AskPresentationState | undefined {
 }
 
 /**
+ * Tells the pane's session who owns the turn a restart cut off, so its notice
+ * and its lost approval offer that way on instead of Resume. `key` changes
+ * with the owner, as its action is made anew at each render.
+ */
+export function useThreadRestartOwner(owner: ThreadRestartOwner | undefined, key: string): void {
+  const set = useContext(ThreadHarnessReadContext)?.setRestartOwner;
+  useLayoutEffect(() => {
+    if (set === undefined || owner === undefined) return undefined;
+    set(owner);
+    return () => set(undefined);
+  }, [set, key]);
+}
+
+/**
  * What a harness thread keeps inside its composer, none of which asks: the
  * pill's message after a restart interrupted a turn, the questionnaires
  * already answered, and notes for the running lead, which the person writes.
@@ -151,6 +181,7 @@ export function ThreadHarnessNotes() {
     <>
       <ThreadHarnessRecovery
         client={read.client}
+        ownedElsewhere={read.restartOwner !== undefined}
         reload={read.reload}
         threadId={read.threadId}
         view={read.view}

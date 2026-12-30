@@ -273,6 +273,7 @@ import {
   CodeOperationService,
   CodeOperationServiceError,
   type CodeOperationAuthorityPort,
+  type CodeProjectReach,
   type CodeOperationEvidencePort,
   type CodeOperationExecuteOptions,
   type CodeOperationGitPort,
@@ -677,6 +678,8 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly windowAccess: {
     readonly canAccessProject: CodeOperationAuthorityPort["canAccessProject"];
+    /** What a list may name; absent, only what the window has open is listed. */
+    readonly canBrowseProject?: CodeOperationAuthorityPort["canBrowseProject"];
     /** Existing host authority read synchronously at fresh capture publication; absent means unavailable. */
     readonly currentProjectAccess?: CodeOperationAuthorityPort["currentProjectAccess"];
     /**
@@ -1733,8 +1736,13 @@ export interface CodeOperationRuntime {
   /**
    * Every approval and question a running turn is waiting on that this window
    * could answer through `execute`, under the same scope those answers pass.
+   * With `onUnopened`, also those in Projects it may browse but has not opened,
+   * each named to that callback, whose answers `execute` refuses.
    */
-  pendingRequests?(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>>;
+  pendingRequests?(
+    windowId: WindowId,
+    onUnopened?: (request: PendingRequest) => void,
+  ): Promise<ReadonlyArray<PendingRequest>>;
   /**
    * Passive, synchronous, side-effect-free lookup of live pending approvals and
    * questions for one thread. Never triggers second-opinion model calls.
@@ -1747,10 +1755,14 @@ export interface CodeOperationRuntime {
    * archive is one of the ways they end.
    */
   withdrawThreadAsks?(threadId: string): void;
-  /** Whether this window's `start-provider-turn` would pass its scope on the thread's checkout. */
+  /**
+   * Whether this window's `start-provider-turn` would pass its scope on the
+   * thread's checkout; with `browsed`, whether it would once the window opens it.
+   */
   admitsTurn?(
     windowId: WindowId,
     thread: Pick<ThreadWithCheckout, "id" | "checkoutId">,
+    projectReach?: CodeProjectReach,
   ): Promise<boolean>;
   /**
    * Whether the thread's running turn waits on an approval or a question that
@@ -1768,6 +1780,8 @@ export interface CodeOperationRuntime {
   }): boolean;
   /** What that turn asks: an approval stops it before any question it also asked. */
   turnAwaiting?(threadId: string): "approval" | "user-input" | undefined;
+  /** Whether archiving the thread withdraws everything that turn asks. */
+  turnAsksEndOnArchive?(threadId: string): boolean;
   /** Shows one Octant Shield decision on the thread's running turn. */
   recordShieldReview?(input: {
     readonly threadId: string;
@@ -2002,6 +2016,9 @@ export function createCodeOperationRuntime(
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
     canAccessProject: options.windowAccess.canAccessProject,
+    ...(options.windowAccess.canBrowseProject === undefined
+      ? {}
+      : { canBrowseProject: options.windowAccess.canBrowseProject }),
     ...(options.cleanedUpWorktree === undefined
       ? {}
       : { cleanedUpWorktree: options.cleanedUpWorktree }),
@@ -3473,11 +3490,12 @@ export function createCodeOperationRuntime(
     revokeTerminalStreams: (windowId) => service.revokeTerminalStreams(windowId),
     raiseHarnessQuestion: (input) => turns.raiseHarnessQuestion(input),
     withdrawHarnessQuestion: (input) => turns.withdrawHarnessQuestion(input),
-    pendingRequests: (windowId) => service.listPendingForWindow(windowId),
+    pendingRequests: (windowId, onUnopened) => service.listPendingForWindow(windowId, onUnopened),
     passivePendingRequestsForThread: (threadId) =>
       turns.pendingRequests().filter((request) => String(request.threadId) === threadId),
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
-    admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
+    admitsTurn: (windowId, thread, projectReach) =>
+      service.admitsTurn(windowId, thread, projectReach),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,
     hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) => {
       const active = ownership.active.get(threadId);
@@ -3498,6 +3516,7 @@ export function createCodeOperationRuntime(
       );
     },
     turnAwaiting: (threadId) => turns.awaiting(threadId),
+    turnAsksEndOnArchive: (threadId) => turns.asksEndOnArchive(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
     settleCutOffOperation: async (threadId, operationId, settle) =>
@@ -7247,6 +7266,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
+   * Whether every ask the running turn waits on is Octant's own, which
+   * archiving withdraws (`withdrawThreadAsks` and the harness's own stores). A
+   * provider's approval or question outlives the archive and Restore returns to it.
+   */
+  asksEndOnArchive(threadId: string): boolean {
+    if (this.awaiting(threadId) === undefined) return false;
+    const active = this.#ownership.active.get(threadId);
+    return (
+      active !== undefined &&
+      active.approvals.size === 0 &&
+      [...active.levelChanges.values()].every((change) => change.finishTool !== undefined) &&
+      [...active.questions].every((id) => active.harnessQuestions.has(id))
+    );
+  }
+
+  /**
    * The approvals and questions running turns in this process are parked on,
    * with the text and time the journal recorded when each was asked. Only a
    * live turn can deliver an answer: a journaled request whose turn died with
@@ -8775,6 +8810,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       (last.failure?.usageLimit !== undefined || turn.asks.length > 0)
     )
       return { status: "ended" };
+    const ownedElsewhere = this.#ownedElsewhere(threadId, operationId);
     if (!turn.launched) {
       // Never sent to its provider. A person's Stop that came first keeps
       // reading as theirs: the end is the one a stopped start records.
@@ -8791,7 +8827,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   kind: "provider-turn-state",
                   operationId,
                   state: "failed",
-                  failure: RESTART_UNLAUNCHED_FAILURE,
+                  failure: ownedElsewhere
+                    ? WORKFLOW_RESTART_UNLAUNCHED_FAILURE
+                    : RESTART_UNLAUNCHED_FAILURE,
                 },
           },
           journaledAs: "host",
@@ -8813,7 +8851,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const settled =
       options.agentGone === true
         ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
-        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+        : this.#interruptOwner(
+            threadId,
+            owner,
+            ownedElsewhere ? WORKFLOW_RESTART_FAILURE : RESTART_FAILURE,
+          );
     return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
@@ -11843,6 +11885,19 @@ const RESTART_FAILURE = {
   // A workflow reads a cut-off only from this cause, so no other interruption
   // of its turn reads as one.
   cause: "restart",
+} as const;
+
+/** The same two ends for a workflow step's turn, which its run goes on with, not a new message. */
+const WORKFLOW_RESTART_UNLAUNCHED_FAILURE = {
+  ...RESTART_UNLAUNCHED_FAILURE,
+  message:
+    "Octant restarted before this turn reached its provider, so its message was never sent. Continue it from its workflow run.",
+} as const;
+
+const WORKFLOW_RESTART_FAILURE = {
+  ...RESTART_FAILURE,
+  message:
+    "Octant restarted while this turn was running, so it did not finish. Continue it from its workflow run.",
 } as const;
 
 /**

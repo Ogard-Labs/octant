@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
+  answeredOnlyInThread,
   approvedOnlyInThread,
   isFindOnlyPendingRequest,
   pendingRequestChoices,
@@ -45,6 +46,7 @@ export function requestSlotAnswers(
   const inThread =
     state.deferred ||
     state.questionnaire ||
+    answeredOnlyInThread(request) ||
     isFindOnlyPendingRequest(request) ||
     approvedOnlyInThread(request) ||
     request.kind === "decision";

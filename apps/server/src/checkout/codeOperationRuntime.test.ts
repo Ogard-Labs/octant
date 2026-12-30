@@ -4329,6 +4329,12 @@ describe("CodeOperationRuntime", () => {
         await turn.call("tap", { x: 6, y: 6 });
         await turn.asked(2);
         expect(turn.sent).toEqual(["tap"]);
+        // Octant's own ask goes with the archive, so nothing is left to answer.
+        expect(turn.fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(true);
+        turn.fixture.runtime.withdrawThreadAsks?.(String(threadId));
+        await vi.waitFor(() =>
+          expect(turn.fixture.runtime.turnAwaiting?.(String(threadId))).toBeUndefined(),
+        );
       } finally {
         await turn.close();
       }
@@ -7659,6 +7665,8 @@ describe("CodeOperationRuntime", () => {
     });
     expect(result).toMatchObject({ kind: "provider-turn-state", failure: { category: "invalid" } });
     expect(fixture.runtime.turnAwaitsPerson?.(String(threadId))).toBe(true);
+    // The harness withdraws its own question when the thread is archived.
+    expect(fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(true);
     expect(answerQuestion).toHaveBeenCalledOnce();
     fixture.close();
   });
@@ -7698,6 +7706,10 @@ describe("CodeOperationRuntime", () => {
       const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 20);
       expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
     });
+    // A provider's own ask outlives an archive, so Restore returns to it.
+    expect(fixture.runtime.turnAsksEndOnArchive?.(String(threadId))).toBe(false);
+    fixture.runtime.withdrawThreadAsks?.(String(threadId));
+    expect(fixture.runtime.turnAwaiting?.(String(threadId))).toBe("approval");
     expect(
       fixture.runtime.raiseHarnessQuestion?.({
         threadId: String(threadId),
@@ -7737,6 +7749,31 @@ describe("CodeOperationRuntime", () => {
     // A window without this checkout Project's access is offered nothing.
     fixture.access.mockResolvedValue(false);
     expect(await fixture.runtime.pendingRequests?.(windowId)).toEqual([]);
+    // The person's own window may find them, and still answers neither.
+    const unopened = vi.fn();
+    expect(await fixture.runtime.pendingRequests?.(windowId, unopened)).toEqual(listed);
+    expect(unopened.mock.calls).toEqual(listed.map((request) => [request]));
+    await expect(
+      fixture.runtime.execute(
+        windowId,
+        {
+          kind: "answer-provider-input",
+          operationId: operationId(97),
+          threadId,
+          checkoutId,
+          requestId: question.answer.requestId,
+          response: fixture.response,
+        },
+        { initiator: "user" },
+      ),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    // Nor does it find what waits in a Project no window may browse.
+    fixture.browse.mockReturnValue(false);
+    expect(await fixture.runtime.pendingRequests?.(windowId, unopened)).toEqual([]);
+    fixture.browse.mockReturnValue(true);
     fixture.access.mockResolvedValue(true);
 
     await expect(
@@ -19108,6 +19145,7 @@ function runtimeFixture(options: {
       observedAt: now,
     });
   const hostAccess = options.codeProjectAccess;
+  const browse = vi.fn((_projectId: string) => true);
   const access = vi.fn(async (accessWindowId: WindowId, projectId: string) => {
     const granted =
       hostAccess !== undefined
@@ -19299,6 +19337,7 @@ function runtimeFixture(options: {
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
     windowAccess: {
       canAccessProject: access,
+      canBrowseProject: browse,
       retainProjectAccess: (scope) => hostAccess?.retain(scope),
       currentProjectAccess: (scope, project) => {
         if (options.hunkCurrent !== undefined) return options.hunkCurrent();
@@ -19683,6 +19722,7 @@ function runtimeFixture(options: {
     runtime,
     feedback,
     access,
+    browse,
     prompt,
     response,
     evidenceValues,
@@ -20611,6 +20651,28 @@ const runningResult = (turn: CodeOperationId) => ({
 });
 
 describe("settling one operation a restart cut off", () => {
+  it("sends the person to the workflow run that owns the turn, not to a new message", async () => {
+    const launched = operationId(81);
+    const unlaunched = operationId(82);
+    const fixture = runtimeFixture({ operationOwnership: () => "owned" });
+    try {
+      journalTurn(fixture, launched, [turnStarted(fixture), runningResult(launched)]);
+      journalTurn(fixture, unlaunched, [turnStarted(fixture)]);
+      for (const id of [launched, unlaunched])
+        await fixture.runtime.settleCutOffOperation?.(String(threadId), String(id));
+
+      const owned = expect.stringMatching(/Continue it from its workflow run\.$/);
+      expect(journaledEvents(fixture, launched).at(-1)).toMatchObject({
+        failure: { cause: "restart", message: owned },
+      });
+      expect(journaledEvents(fixture, unlaunched).at(-1)).toMatchObject({
+        result: { failure: { message: owned } },
+      });
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("settling one cut-off operation leaves another operation on the thread and its open question unchanged", async () => {
     const fixture = runtimeFixture({});
     try {

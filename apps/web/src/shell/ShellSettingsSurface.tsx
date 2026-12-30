@@ -90,6 +90,7 @@ export interface ShellSettingsSurfaceProps {
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | void;
+  readonly readSettingsRefusal: () => string | undefined;
   readonly pendingDeepLink?: SettingsDeepLink;
   readonly providerController: ProviderController;
   readonly search: string;
@@ -208,6 +209,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           onResetNativeBounds={props.onResetNativeBounds}
           onSearchChange={props.onSearchChange}
           onSettingsChange={props.onSettingsChange}
+          readSettingsRefusal={props.readSettingsRefusal}
           pendingDeepLink={props.pendingDeepLink}
           providerController={props.providerController}
           search={props.search}

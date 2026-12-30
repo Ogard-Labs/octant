@@ -2131,6 +2131,91 @@ describe("SettingsView", () => {
     expect(discoveryController.scan).toHaveBeenCalledTimes(1);
   });
 
+  it("says on the page that a change was not saved, until one is", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi
+      .fn<SettingsViewProps["onSettingsChange"]>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    let refusal: string | undefined = "This computer does not have that setting.";
+    renderSettings({
+      onSettingsChange,
+      readSettingsRefusal: () => refusal,
+      providerController: providerControllerFixture(),
+      discoveryController: discoveryControllerFixture(),
+      initialDeepLink: { section: "providers" },
+    });
+    const telemetry = await screen.findByRole("switch", {
+      name: "Let providers send their own telemetry",
+    });
+    await user.click(telemetry);
+    // Refused outright, the same change would be refused again.
+    expect(
+      await screen.findByText(
+        "Your last change here was not saved. This computer does not have that setting.",
+      ),
+    ).toBeVisible();
+    refusal = undefined;
+    await user.click(telemetry);
+    expect(
+      await screen.findByText("Your last change here was not saved. Make it again to save it."),
+    ).toBeVisible();
+    await user.click(telemetry);
+    await waitFor(() =>
+      expect(screen.queryByText(/Your last change here was not saved/)).toBeNull(),
+    );
+  });
+
+  it("opens the account a link names, with its Run as itself switch in view", async () => {
+    const account = (id: string, displayName: string) => ({
+      id,
+      displayName,
+      driverKind: "claude",
+      enabled: true,
+      configuration: {
+        kind: "claude-agent-sdk",
+        binaryPath: "/usr/local/bin/claude",
+        authentication: "subscription",
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const named = "70000000-0000-4000-8000-000000000098";
+    const instances = [
+      account("70000000-0000-4000-8000-000000000097", "Claude work"),
+      account(named, "Claude personal"),
+    ] as unknown as ReadonlyArray<ProviderInstance>;
+    renderSettings({
+      providerController: {
+        ...providerControllerFixture(),
+        instances,
+        readInstances: () => instances,
+        setProviderNativeSetup: vi.fn(async () => true),
+      } as unknown as ProviderController,
+      discoveryController: discoveryControllerFixture(),
+      initialDeepLink: decodeSettingsDeepLink({
+        section: "providers",
+        setting: `provider-${named}-native-setup`,
+      }),
+    });
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        `[data-setting-id="provider-${named}-native-setup"]`,
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+    // Every fold around the switch is open, and the other account stays closed.
+    for (let fold = row.closest("details"); fold !== null;) {
+      expect(fold.open).toBe(true);
+      fold = fold.parentElement?.closest("details") ?? null;
+    }
+    expect(screen.queryAllByRole("switch", { name: /as itself/ })).toHaveLength(1);
+  });
+
   it("checks every enabled installed provider when discovery is checked again", async () => {
     const user = userEvent.setup();
     const enabledId = "70000000-0000-4000-8000-000000000091" as never;

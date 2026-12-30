@@ -1215,6 +1215,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readCodeCheckout: persistence.readCodeCheckout,
         receipts: managedWorktreeReceipts,
         setReceipts: managedWorktreeSetReceipts,
+        readAgentRuns: () => persistence.agentRunProjection.snapshot().values(),
       });
     const diskCleanupRoutes = createDiskCleanupRouteHandler({
       scan: (signal) =>
@@ -1782,6 +1783,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
+          turnAsksEndOnArchive: (threadId) =>
+            codeOperationRuntime?.turnAsksEndOnArchive?.(threadId) === true,
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),

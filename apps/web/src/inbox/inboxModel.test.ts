@@ -15,7 +15,6 @@ import {
   assignedWorkState,
   buildInboxAttentionItems,
   groupInboxByProject,
-  inboxAttentionMeta,
   inboxFilterCounts,
   inboxThreadProjectId,
   inboxWaitingItems,
@@ -73,7 +72,7 @@ describe("buildInboxAttentionItems", () => {
     expect(items).toHaveLength(2);
   });
 
-  it("names the Project without splitting threads by host mode", () => {
+  it("carries each Project's name without splitting threads by host mode", () => {
     const signals = [
       signal({ threadId: "c1", source: "code", projectId: "code-project", title: "Release" }),
       signal({ threadId: "w1", source: "work", projectId: "work-project", title: "Minutes" }),
@@ -84,16 +83,9 @@ describe("buildInboxAttentionItems", () => {
       ["work-project", "Notes"],
       ["chat-project", "Ideas"],
     ]);
-    expect(buildInboxAttentionItems(signals, projectNames).map(inboxAttentionMeta)).toEqual([
-      "Input · Ideas",
-      "Input · Notes",
-      "Input · Octant",
-    ]);
-  });
-
-  it("uses just the reason when the Project is not known", () => {
-    const [item] = buildInboxAttentionItems([signal({ source: "code" })], new Map());
-    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe("Input");
+    expect(
+      buildInboxAttentionItems(signals, projectNames).map(({ projectName }) => projectName),
+    ).toEqual(["Ideas", "Notes", "Octant"]);
   });
 });
 

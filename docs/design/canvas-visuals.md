@@ -229,7 +229,9 @@ states the goal and the value keeps the reading ink.
 progress, status, chart, and table blocks on a grid. It names each placed block
 by id, so a block keeps one definition and its comments, and the grid is drawn
 where the dashboard sits with the placed blocks drawn there instead of at their
-own positions. The dashboard is a region named by its title. A one-line status
+own positions. The dashboard is a region named by its title. A cell's comment
+marker and pin stand across its top edge rather than past its side ([a card's
+controls](canvas.md#preview-and-placement-in-the-thread)). A one-line status
 or progress never stretches into an empty panel beside a taller chart. The grid
 answers its own width rather than the window's, because a Canvas in a dock
 column sits in a wide window: it draws the declared columns (one to four, four

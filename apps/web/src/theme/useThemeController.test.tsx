@@ -2,6 +2,7 @@ import { ThemeClientFailure, type ThemeClient } from "@octant/client-runtime/the
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { overridesForAccent } from "./accentSwatches";
 import { useThemeController } from "./useThemeController";
 
 /**
@@ -167,42 +168,184 @@ describe("useThemeController", () => {
     await act(async () => expect(await second).toBe(true));
   });
 
-  it("stands down a queued write once another window has won", async () => {
-    const seen: Array<string> = [];
+  /** A host other windows save to as well: `elsewhere` is such a save. */
+  function sharedClient() {
+    let saved: ThemeSettings = DEFAULT_THEME_SETTINGS;
+    let version = 1;
     const client = {
-      bootstrap: async () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 }),
-      execute: async (command: { settings: ThemeSettings }) => {
-        seen.push(command.settings.mode);
-        throw new ThemeClientFailure({
-          category: "conflict",
-          message: "Appearance changed elsewhere.",
-          expectedVersion: 1 as never,
-          actualVersion: 2 as never,
-        });
+      bootstrap: async () => ({ settings: saved, version }),
+      execute: async (command: { settings: ThemeSettings; expectedVersion: number }) => {
+        if (command.expectedVersion !== version) {
+          throw new ThemeClientFailure({
+            category: "conflict",
+            message: "Reload first.",
+            expectedVersion: 1 as never,
+            actualVersion: 2 as never,
+          });
+        }
+        saved = command.settings;
+        version += 1;
+        return { settings: saved, version };
       },
     } as unknown as ThemeClient;
-    const view = mount(client);
-    await waitFor(() => expect(view.result.current.status).toBe("ready"));
-
-    await act(async () => {
-      const first = view.result.current.applyPatch({ mode: "light" });
-      const second = view.result.current.applyPatch({ mode: "dark" });
-      expect(await first).toBe(false);
-      expect(await second).toBe(false);
-    });
-
-    // A write replaces the whole record, so re-sending the queued one against
-    // the reloaded version would put this window's stale values back.
-    expect(seen).toEqual(["light"]);
+    return {
+      client,
+      saved: () => saved,
+      elsewhere: (patch: Partial<ThemeSettings>) => {
+        saved = { ...saved, ...patch };
+        version += 1;
+      },
+    };
+  }
+  const withSize = (theme: ThemeSettings, size: number): ThemeSettings["typography"] => ({
+    ...theme.typography,
+    ui: { ...theme.typography.ui, size },
   });
 
-  it("says so when a choice is refused because another window changed the settings, and shows the saved value", async () => {
+  it("saves every change made here onto what another window saved meanwhile", async () => {
+    const host = sharedClient();
+    const view = mount(host.client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const { typography } = DEFAULT_THEME_SETTINGS;
+    host.elsewhere({
+      semanticOverrides: overridesForAccent([], "teal"),
+      typography: { ...typography, editor: { ...typography.editor, size: 20 } },
+    });
+
+    await act(async () => {
+      const first = view.result.current.applyPatch({
+        typography: withSize(DEFAULT_THEME_SETTINGS, 17),
+      });
+      const second = view.result.current.applyPatch({ mode: "dark" });
+      expect(await first).toBe(true);
+      expect(await second).toBe(true);
+    });
+
+    expect(host.saved().typography.ui.size).toBe(17);
+    expect(host.saved().typography.editor.size).toBe(20);
+    expect(host.saved().mode).toBe("dark");
+    expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+    expect(view.result.current.draft).toEqual(host.saved());
+    expect(view.result.current.error).toBeUndefined();
+  });
+
+  it("keeps another window's accent when a change is made while its save is being read", async () => {
+    const host = sharedClient();
+    let whileReading: (() => void) | undefined;
+    const client = {
+      ...host.client,
+      bootstrap: async () => {
+        const read = await host.client.bootstrap();
+        whileReading?.();
+        return read;
+      },
+    } as ThemeClient;
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    host.elsewhere({ semanticOverrides: overridesForAccent([], "teal") });
+
+    // As a field does when Enter saves it and leaving it saves it once more.
+    const typography = withSize(DEFAULT_THEME_SETTINGS, 17);
+    let again: Promise<boolean> | undefined;
+    whileReading = () => {
+      whileReading = undefined;
+      again = view.result.current.applyPatch({ typography });
+    };
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ typography })).toBe(true);
+      expect(await again).toBe(true);
+    });
+
+    expect(host.saved().typography.ui.size).toBe(17);
+    expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+    expect(view.result.current.draft).toEqual(host.saved());
+  });
+
+  it("saves the last choice when it goes back on one that is still being saved", async () => {
+    const host = sharedClient();
+    const view = mount(host.client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    host.elsewhere({ semanticOverrides: overridesForAccent([], "teal") });
+
+    // Undo pressed before the choice it undoes is saved.
+    await act(async () => {
+      const chosen = view.result.current.applyPatch({ mode: "light" });
+      const undone = view.result.current.applyPatch({ mode: DEFAULT_THEME_SETTINGS.mode });
+      expect(await chosen).toBe(true);
+      expect(await undone).toBe(true);
+    });
+
+    expect(host.saved().mode).toBe(DEFAULT_THEME_SETTINGS.mode);
+    expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+    expect(view.result.current.draft).toEqual(host.saved());
+  });
+
+  it("saves a choice the host could not be reached for with the next one, unless it was cancelled", async () => {
+    for (const cancelled of [false, true]) {
+      const host = sharedClient();
+      let reached = false;
+      const client = {
+        ...host.client,
+        execute: async (command: Parameters<ThemeClient["execute"]>[0]) => {
+          if (!reached) throw new Error("The host cannot be reached.");
+          return host.client.execute(command);
+        },
+      } as ThemeClient;
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "light" })).toBe(false);
+      });
+      if (cancelled) act(() => view.result.current.cancel());
+      reached = true;
+      host.elsewhere({ semanticOverrides: overridesForAccent([], "teal") });
+
+      await act(async () => {
+        const typography = withSize(DEFAULT_THEME_SETTINGS, 17);
+        expect(await view.result.current.applyPatch({ typography })).toBe(true);
+      });
+
+      expect(host.saved().mode).toBe(cancelled ? DEFAULT_THEME_SETTINGS.mode : "light");
+      expect(host.saved().typography.ui.size).toBe(17);
+      expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+      expect(view.result.current.draft).toEqual(host.saved());
+      view.unmount();
+    }
+  });
+
+  it("shows the accent chosen here when another window had turned Mono on", async () => {
+    const host = sharedClient();
+    const view = mount(host.client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    host.elsewhere({ style: "mono" });
+
+    await act(async () => {
+      const semanticOverrides = overridesForAccent([], "teal");
+      expect(await view.result.current.applyPatch({ semanticOverrides })).toBe(true);
+    });
+
+    expect(host.saved().style).toBeUndefined();
+    expect(host.saved().semanticOverrides).toEqual(overridesForAccent([], "teal"));
+  });
+
+  it("resets the whole theme, what another window saved meanwhile included", async () => {
+    const host = sharedClient();
+    const view = mount(host.client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    host.elsewhere({ mode: "dark" });
+
+    await act(async () => view.result.current.reset());
+
+    await waitFor(() => expect(host.saved()).toEqual(DEFAULT_THEME_SETTINGS));
+  });
+
+  it("says so and keeps the choice when other windows never let it be saved", async () => {
     const client = {
       bootstrap: async () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 }),
       execute: async () => {
         throw new ThemeClientFailure({
           category: "conflict",
-          message: "Appearance changed elsewhere.",
+          message: "Reload first.",
           expectedVersion: 1 as never,
           actualVersion: 2 as never,
         });
@@ -215,8 +358,8 @@ describe("useThemeController", () => {
       expect(await view.result.current.applyPatch({ mode: "light" })).toBe(false);
     });
 
-    await waitFor(() => expect(view.result.current.draft?.mode).toBe("system"));
-    expect(view.result.current.error).toBe("Appearance changed elsewhere.");
+    expect(view.result.current.draft?.mode).toBe("light");
+    expect(view.result.current.error).toMatch(/not saved, because another window/);
   });
 
   it("saves a background on an older host, which refuses what the grounds before it were left with", async () => {

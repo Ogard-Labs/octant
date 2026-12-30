@@ -129,6 +129,22 @@ describe("what a turn did", () => {
     ).toEqual(["stopped", "failed"]);
   });
 
+  it("reads a call that was denied as denied, with the reason and no time", () => {
+    const timing = { startedAt: "2026-11-25T08:00:00.000Z", endedAt: "2026-11-25T08:00:30.000Z" };
+    const steps = [
+      { kind: "tool", ...tool("Bash", "failed", "Denied, so it did not run."), timing },
+      {
+        kind: "tool",
+        ...tool("Edit", "failed", "Denied, so it did not run. Reason: Ask Sam first."),
+        timing,
+      },
+    ] as never;
+    expect(checkoutTurnActivity(code({ steps }), false).calls).toEqual([
+      { toolCallId: "Bash", name: "Bash", status: "denied", summary: "" },
+      { toolCallId: "Edit", name: "Edit", status: "denied", summary: "Ask Sam first." },
+    ]);
+  });
+
   it("reads a step Shield answered in Work as a review, in Shield's name", () => {
     const shield = { reviewer: "octant-shield", verdict: "deny", reason: "Outside the Project" };
     const activity = folderTurnActivity(

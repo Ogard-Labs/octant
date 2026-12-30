@@ -64,6 +64,8 @@ function shellActions() {
         _id: string,
       ): {
         title: string;
+        awaitingKind?: "approval" | "user-input";
+        askEndsOnArchive?: true;
         snooze?: { until: string; at: string };
         markedDone?: boolean;
         workDone?: boolean;
@@ -808,6 +810,55 @@ describe("Archive and Restore", () => {
       },
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("says when an archived thread was waiting for an answer, alone and in a selection", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockImplementation((_mode, id) => ({
+      title: "Rename the store",
+      ...(id === CODE_ID ? { awaitingKind: "user-input" as const } : {}),
+    }));
+    const { code, chat } = threadRestRowActions(shell);
+    code.onArchiveThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]?.detail).toBe(
+      "Rename the store was waiting for your answer. Restore it to answer.",
+    );
+    chat.onArchiveThread?.(CHAT_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    expect(shell.offered[1]?.detail).toBe("Rename the store");
+    runAsOneThreadRestBatch(() => {
+      code.onArchiveThread?.(CODE_ID);
+      chat.onArchiveThread?.(CHAT_ID);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(3));
+    expect(shell.offered[2]).toMatchObject({
+      title: "Archived 2",
+      detail: "One was waiting for your answer. Restore it to answer.",
+    });
+  });
+
+  it("says a question Octant asked was withdrawn, and promises no answer for it", async () => {
+    const shell = shellActions();
+    shell.threadRestRow.mockImplementation((_mode, id) => ({
+      title: "Rename the store",
+      awaitingKind: "approval" as const,
+      ...(id === CODE_ID ? { askEndsOnArchive: true as const } : {}),
+    }));
+    const { code, chat } = threadRestRowActions(shell);
+    code.onArchiveThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]?.detail).toBe(
+      "Rename the store was waiting for your answer. Its question was withdrawn.",
+    );
+    runAsOneThreadRestBatch(() => {
+      code.onArchiveThread?.(CODE_ID);
+      chat.onArchiveThread?.(CHAT_ID);
+    });
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    expect(shell.offered[1]?.detail).toBe(
+      "One was waiting for your answer. Restore it to answer. One had a question for you, which was withdrawn.",
+    );
   });
 
   it("leaves the way back to the thread's own composer when it archives the thread in front", async () => {

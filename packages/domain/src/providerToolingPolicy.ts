@@ -82,6 +82,78 @@ export function providerTerminalName(driverKind: string): string | undefined {
   return profile.interactiveArgs === undefined ? undefined : profile.name;
 }
 
+/**
+ * Whether a plugin ships inside the provider's own program. Claude Code lists
+ * those under a marketplace it calls `builtin`, and its uninstall command
+ * fails for them, so Octant does not offer to remove one.
+ */
+export function pluginComesWithProvider(
+  provider: ProviderToolingProvider,
+  marketplace: string | undefined,
+): boolean {
+  return provider === "claude" && marketplace === "builtin";
+}
+
+/** What a command was asked to do, as the words after "could not". */
+function toolingAction(kind: ProviderToolingCommandKind, name: string | undefined): string {
+  const named = (what: string) => (name === undefined ? `the ${what}` : `the ${what} ${name}`);
+  switch (kind) {
+    case "mcp-add-url":
+    case "mcp-add-stdio":
+      return `add ${named("MCP server")}`;
+    case "mcp-login":
+      return `sign in to ${name ?? "the MCP server"}`;
+    case "mcp-remove":
+      return `remove ${named("MCP server")}`;
+    case "marketplace-add":
+      return `add ${named("plugin marketplace")}`;
+    case "marketplace-remove":
+      return `remove ${named("plugin marketplace")}`;
+    case "plugin-install":
+      return `install ${named("plugin")}`;
+    case "plugin-uninstall":
+      return `remove ${named("plugin")}`;
+  }
+}
+
+/** Says which change did not happen and what the person can do about it. */
+export function providerToolingFailureMessage(input: {
+  readonly provider: ProviderToolingProvider;
+  readonly commandKind: ProviderToolingCommandKind;
+  readonly name?: string | undefined;
+  readonly startFailed: boolean;
+  readonly timedOut: boolean;
+  /** Whether the provider's own answer is shown beside this message. */
+  readonly answered: boolean;
+}): string {
+  const product = PROVIDER_NAME[input.provider];
+  if (input.startFailed) {
+    return `${product} could not be started, so nothing changed. Check that it is installed on this computer, then try again.`;
+  }
+  const action = toolingAction(input.commandKind, input.name);
+  if (input.timedOut) {
+    return `${product} took too long to ${action}, so Octant stopped it. Choose Refresh to see whether it changed anything before you try again.`;
+  }
+  return input.answered
+    ? `${product} could not ${action}. Open the output to see why, then try again.`
+    : `${product} could not ${action} and did not say why. Run the same command in a terminal to see more.`;
+}
+
+/** Says that a list could not be read and what the person can do about it. */
+export function providerToolingListFailureMessage(input: {
+  readonly provider: ProviderToolingProvider;
+  readonly startFailed: boolean;
+  readonly timedOut: boolean;
+}): string {
+  const product = PROVIDER_NAME[input.provider];
+  if (input.startFailed) {
+    return `${product} could not be started. Check that it is installed on this computer, then choose Refresh.`;
+  }
+  return input.timedOut
+    ? `${product} did not answer in time. Choose Refresh to ask again.`
+    : `${product} could not list these. Choose Refresh to ask again.`;
+}
+
 function refuse(
   reason: ProviderToolingRefusalCode,
   message: string,
@@ -465,6 +537,16 @@ function pluginCommand(
   if (request.marketplace !== undefined) {
     const issue = nameProblem(request.marketplace, "The marketplace name");
     if (issue !== undefined) return refuse("invalid-value", issue, "marketplace");
+  }
+  if (
+    request.kind === "plugin-uninstall" &&
+    pluginComesWithProvider(provider, request.marketplace)
+  ) {
+    return refuse(
+      "unsupported",
+      `${request.plugin} comes with ${product} and cannot be removed.`,
+      "plugin",
+    );
   }
   const selector =
     request.marketplace === undefined ? request.plugin : `${request.plugin}@${request.marketplace}`;

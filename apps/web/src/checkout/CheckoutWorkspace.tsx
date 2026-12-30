@@ -22,6 +22,7 @@ import "../styles/checkout-workspace.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
+  archivedComposerInput,
   archivedThreadNotice,
   useArchivedThreadRestore,
 } from "../composer/archivedThreadNotice";
@@ -281,7 +282,7 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
-import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
+import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
@@ -1452,6 +1453,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
       : undefined;
   const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
+  useThreadRestartOwner(
+    turnOwner.status === "loading"
+      ? { status: "pending" }
+      : openOwnedRun === undefined
+        ? undefined
+        : { status: "owned", onOpenRun: openOwnedRun },
+    turnOwner.status === "owned" ? `owned:${turnOwner.runId}` : turnOwner.status,
+  );
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
@@ -1711,8 +1720,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     onSnoozeAtReset: snoozeAtUsageReset,
                   }),
         });
+  // An approval the restart left behind says the same on its own card.
   const workflowCutOffNotice =
-    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+    cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
   // The host owns follow-ups while a turn or queue is active, and refuses a
@@ -3682,7 +3692,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       ? {}
                                       : { startedAt: message.startedAt })}
                                     step={runningStepTitle(activity)}
-                                    {...(message.failureReason === undefined
+                                    {...(message.failureReason === undefined || levelChanged
                                       ? {}
                                       : { reason: message.failureReason })}
                                   />
@@ -3822,6 +3832,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   {message.assistantTruncated === true ? (
                                     <p className="turn-activity__truncated">
                                       This reply was cut short: only its first parts are kept.
+                                    </p>
+                                  ) : null}
+                                  {/* The person's yes ended the turn, so its sentence
+                            follows the plan it answers. */}
+                                  {levelChanged && message.failureReason !== undefined ? (
+                                    <p className="turn-header__reason turn-header__reason--after">
+                                      {message.failureReason}
                                     </p>
                                   ) : null}
                                   {turnTasks.length === 0 ? null : (
@@ -4279,7 +4296,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {readOnly
+            {readOnly || archived
               ? null
               : props.controller.providerRequests.map((request) =>
                   request.kind === "approval" ? (
@@ -4795,6 +4812,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
+                {...archivedComposerInput(archived)}
                 ref={textareaRef}
                 value={draft}
               />
@@ -4992,6 +5010,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               ...[
                 archivedThreadNotice({
                   archived,
+                  awaitingAnswer: shownRequest !== undefined,
                   busy: archiveRestore.busy,
                   onRestore: restoreThread,
                 }),

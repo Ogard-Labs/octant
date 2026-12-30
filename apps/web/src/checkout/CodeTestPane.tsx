@@ -24,6 +24,7 @@ import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import {
   readTestOutput,
+  shownFailure,
   type TestFailureReading,
   type TestOutputReading,
 } from "./testOutputReading";
@@ -93,6 +94,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   const [activeRun, setActiveRun] = useState<ActiveTestRun>();
   const [evidence, setEvidence] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const [outputAt, setOutputAt] = useState<{ readonly name: string }>();
   const [asked, setAsked] = useState(false);
   // The ref rejects a second submission that arrives before React re-renders
   // the disabled button, which is what makes a double click unable to start two
@@ -106,6 +108,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     let active = true;
     setEvidence(undefined);
     setAsked(false);
+    setOutputAt(undefined);
     if (result?.evidence === undefined) return () => void (active = false);
     void props.client
       .operationContent(props.scope.threadId, result.operationId, result.evidence.contentId)
@@ -483,6 +486,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                     ? {}
                     : { onAskToFix: () => ask(fixRequest(failed, selected)) })}
                   {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
+                  onSeeOutput={() => setOutputAt({ name: failed.name })}
                   folder={selected?.cwd ?? "."}
                 />
               ))}
@@ -554,6 +558,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             open={
               reading.failed > reading.failures.length || (!passedWhole && reading.failed === 0)
             }
+            {...(outputAt === undefined ? {} : { at: outputAt })}
           >
             {printed}
           </TestOutput>
@@ -700,10 +705,12 @@ function TestFailure(props: {
   readonly folder: string;
   readonly onAskToFix?: () => void;
   readonly onOpenFile?: (relativePath: string) => void;
+  readonly onSeeOutput: () => void;
 }) {
   const { failure, onOpenFile } = props;
+  const shown = shownFailure(failure);
   const file = failure.file === undefined ? undefined : checkoutPath(props.folder, failure.file);
-  const compared = failure.expected !== undefined && failure.received !== undefined;
+  const compared = shown.expected !== undefined && shown.received !== undefined;
   return (
     <li>
       <div className="tool-row">
@@ -720,14 +727,17 @@ function TestFailure(props: {
       </div>
       {compared ? (
         <pre className="tool-well code-test-pane__compared">
-          <span>Expected</span> <ins>{failure.expected}</ins>
+          {shown.message === undefined ? null : <b>{shown.message}</b>}
+          <span>Expected</span> <ins>{shown.expected}</ins>
           {"\n"}
-          <span>Received</span> <del>{failure.received}</del>
+          <span>Received</span> <del>{shown.received}</del>
         </pre>
-      ) : failure.message === undefined ? null : (
-        <pre className="tool-well">{failure.message}</pre>
+      ) : shown.message === undefined ? null : (
+        <pre className="tool-well">{shown.message}</pre>
       )}
-      {props.onAskToFix === undefined && (onOpenFile === undefined || file === undefined) ? null : (
+      {props.onAskToFix === undefined &&
+      (onOpenFile === undefined || file === undefined) &&
+      !shown.cut ? null : (
         <div className="code-test-pane__failure-actions">
           {props.onAskToFix === undefined ? null : (
             <OctantButton onClick={props.onAskToFix} size="sm" type="button" variant="secondary">
@@ -739,15 +749,39 @@ function TestFailure(props: {
               Open file
             </OctantButton>
           )}
+          {shown.cut ? (
+            <OctantButton onClick={props.onSeeOutput} size="sm" type="button" variant="ghost">
+              See all in Output
+            </OctantButton>
+          ) : null}
         </div>
       )}
     </li>
   );
 }
 
-/** What the runner printed, whole, behind its name. */
-function TestOutput(props: { readonly open: boolean; readonly children: string }) {
+/** What the runner printed, whole, behind its name, or open at one failure. */
+function TestOutput(props: {
+  readonly open: boolean;
+  /** The failure to show; a new object asks again. */
+  readonly at?: { readonly name: string };
+  readonly children: string;
+}) {
+  const { at } = props;
   const [open, setOpen] = useState(props.open);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const place = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (at === undefined) return;
+    setOpen(true);
+    toggle.current?.focus({ preventScroll: true });
+  }, [at]);
+  useEffect(() => {
+    if (open && at !== undefined) place.current?.scrollIntoView?.({ block: "start" });
+  }, [at, open]);
+  // A runner names a failure again, with its values, in the list it ends on.
+  const named = at === undefined ? -1 : props.children.lastIndexOf(at.name);
+  const from = named === -1 ? 0 : props.children.lastIndexOf("\n", named) + 1;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section aria-label="Output" className="tool-part">
@@ -755,13 +789,19 @@ function TestOutput(props: { readonly open: boolean; readonly children: string }
         aria-expanded={open}
         className="code-test-pane__output-toggle"
         onClick={() => setOpen(!open)}
+        ref={toggle}
         type="button"
         variant="bare"
       >
         Output
         <Chevron aria-hidden="true" size={12} />
       </OctantButton>
-      {open ? <pre className="tool-well">{props.children}</pre> : null}
+      {open ? (
+        <pre className="tool-well">
+          {props.children.slice(0, from)}
+          <span ref={place}>{props.children.slice(from)}</span>
+        </pre>
+      ) : null}
     </section>
   );
 }
@@ -780,13 +820,13 @@ function checkoutPath(folder: string, file: string): string {
 function fixRequest(failure: TestFailureReading, definition: CodeRepositoryTestDefinition): string {
   const where =
     failure.file === undefined ? "" : ` in ${checkoutPath(definition.cwd, failure.file)}`;
+  const shown = shownFailure(failure);
   const compared =
-    failure.expected !== undefined && failure.received !== undefined
-      ? ` It expected ${failure.expected} and received ${failure.received}.`
-      : failure.message === undefined
-        ? ""
-        : ` It says: ${failure.message}`;
-  return `Fix the failing test "${failure.name}"${where}.${compared} Run \`${definition.argv.join(" ")}\` to check it.`;
+    shown.expected === undefined || shown.received === undefined
+      ? ""
+      : ` It expected ${shown.expected} and received ${shown.received}.`;
+  const said = shown.message === undefined ? "" : ` It says: ${shown.message}`;
+  return `Fix the failing test "${failure.name}"${where}.${said}${compared} Run \`${definition.argv.join(" ")}\` to check it.`;
 }
 
 /**

@@ -15,6 +15,7 @@ export function ThreadHarnessAsks() {
       <ThreadHarnessApproval
         client={read.client}
         reload={read.reload}
+        restartOwner={read.restartOwner}
         threadId={read.threadId}
         view={read.view}
       />

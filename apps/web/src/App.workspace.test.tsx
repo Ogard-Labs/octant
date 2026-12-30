@@ -52,6 +52,7 @@ import { type ThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
+import { PANEL_TOOL_OPENED_EVENT } from "./shell/environmentCardHost";
 import type { MenuBarTask, OctantHostBridge } from "./shell/hostBridge";
 import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
@@ -6256,7 +6257,11 @@ describe("App", () => {
       await screen.findByRole("complementary", { name: "Side panel" }),
       "Environment",
     );
+    // Where Environment covers the panel, as it does on a page, this closes it.
+    const panelToolOpened = vi.fn();
+    window.addEventListener(PANEL_TOOL_OPENED_EVENT, panelToolOpened, { once: true });
     await user.click(await screen.findByRole("button", { name: /^Changes, .*Open Review$/ }));
+    expect(panelToolOpened).toHaveBeenCalledOnce();
 
     const dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");

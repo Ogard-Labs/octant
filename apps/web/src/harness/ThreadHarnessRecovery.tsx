@@ -35,7 +35,8 @@ export async function resumeAfterRestart(
  * A turn a host restart interrupted with nothing waiting on the person: a
  * message in the thread's pill, not a card that asks, with the Resume that
  * continues it. When the turn had an approval waiting, that approval's card in
- * the stack above the composer offers the Resume instead.
+ * the stack above the composer offers the Resume instead. A turn a workflow
+ * run owns is continued from the run, so the thread says that in its place.
  */
 export function ThreadHarnessRecovery(props: {
   readonly client: Pick<NativeHarnessClient, "command">;
@@ -43,6 +44,8 @@ export function ThreadHarnessRecovery(props: {
   /** The thread's session as `ThreadHarnessSession` last read it. */
   readonly view: NativeHarnessSessionView | null | undefined;
   readonly reload: () => Promise<unknown>;
+  /** A workflow run owns the turn, or the host is still being asked. */
+  readonly ownedElsewhere?: boolean;
 }) {
   const { client, threadId, view, reload } = props;
   const [busy, setBusy] = useState(false);
@@ -64,7 +67,8 @@ export function ThreadHarnessRecovery(props: {
     view !== null &&
     view !== undefined &&
     view.session.status === "recovery-required" &&
-    leadApproval(view) === undefined
+    leadApproval(view) === undefined &&
+    props.ownedElsewhere !== true
       ? view
       : undefined;
   useComposerNoticeSink(

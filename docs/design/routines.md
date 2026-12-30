@@ -760,7 +760,8 @@ host that could miss the handoff evidence.
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
   source would not bind create nothing, and the tool returns the refusal
   kind. `octant_routines` `update` takes the same five for a webhook routine
-  and saves them with no re-arm (maintainer decision, 2026-12-07). It names
+  and saves them with no re-arm (maintainer decision, 2026-12-07), once the
+  person allows it as they do a new one (below). It names
   nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
   authority. A Chat thread in a Chat Project is offered it only for a
@@ -792,27 +793,30 @@ host that could miss the handoff evidence.
   the provider's own `bind` checks the values and the connection, so a
   repository the account cannot read is refused before anything is created
   (maintainer decision, 2026-12-09: the host learns no source's vocabulary,
-  and no provider is wired into the routine tools). Plan refuses it. Under
-  Strict, or where the turn's level cannot be read, it asks at every level,
-  Full access included, showing the source, every filter, the level and the
-  whole prompt; otherwise it is created with no card, active, or paused at Full
-  access when the person's Settings keep agent routines paused there
-  (maintainer decision, 2026-12-07). Rationale: the routine stores the
-  creating turn's level, so a level the host cannot read cannot be checked,
-  and the card keeps the hard line that authority is checked on the host before
-  any side effect. Whether the person asked, and whether the thread read
+  and no provider is wired into the routine tools). Plan refuses it. It
+  asks at every level, Strict or not, showing the source, every filter, the
+  level and the whole prompt, and an allowed one starts active, or paused at
+  Full access when the person's Settings keep agent routines paused there. A
+  new `webhook` routine asks the same way, and also names its endpoint.
+  The hard line the card keeps: something outside Octant starts these runs, so
+  only the person sets up what may, and an agent's word that they asked is not
+  their yes. The host makes no endpoint and checks no source before the answer.
+  A turn that is not the host's own person's, or that a device paired below
+  Full access answered in, is refused before the card and told where to ask
+  from; a device they paired at Full access is that person. Whether the person asked, and whether the thread read
   outside content, change nothing. The host creates the routine as the turn's
   window principal with the thread as its origin. It stores the creating
   turn's level, never the Project opt-in or the merge choice. `octant_routines`
   `update` may change that routine's `source` and `filters` (which replace the
-  whole set) under the same rule, and asks as any other edit does when the
-  routine's runs take a level above the turn's; each such change re-arms the
+  whole set) under the same rule: a card at every level, and the same turns
+  refused, before the card and again as it saves. Each such change re-arms the
   source as the person's Review and Re-arm does: refused while a run is
   active, held items skipped, the allowance restored, and a fresh quiet
   baseline.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
-  `requestedByPerson` and the host creates it at once, with no card, as the
+  `requestedByPerson` and the host creates it at once, with no card unless
+  something outside Octant starts it (above), as the
   turn's window principal and through the same draft and create path a
   confirmed card takes, so the Project, mode, and authority are the thread's
   live facts and never the agent's. Outside Strict it is created **active**, at
@@ -835,8 +839,9 @@ host that could miss the handoff evidence.
   **In its own thread.** An agent's `interval` or `weekly` routine runs in its
   own thread unless it passes `inThread: false`, and a `webhook` routine runs
   in new threads unless it passes `inThread: true` (maintainer decision,
-  2026-12-07). Such a routine is created at once, active and with no card, at
-  every level, in Chat too, with two exceptions: a turn in Plan is refused,
+  2026-12-07). Such a routine, unless a webhook starts it (above), is created
+  at once, active and with no card, at every level, in Chat too, with two
+  exceptions: a turn in Plan is refused,
   and under Strict it waits on the card as any suggestion does. A Work or Code
   turn whose level cannot be read also waits on the card, since the routine
   would store no level and follow whatever level its thread is raised to. The host

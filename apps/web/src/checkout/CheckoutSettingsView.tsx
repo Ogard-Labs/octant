@@ -62,7 +62,8 @@ export interface CheckoutSettingsUpdate {
   readonly autoReviewer?: AutoReviewer;
   /** Null returns Octant Shield to each thread's own provider. */
   readonly shieldModel?: ShieldModelChoice | null;
-  readonly externalEditor?: NonNullable<CheckoutSettings["externalEditor"]>;
+  /** Null removes the editor; absent keeps it. */
+  readonly externalEditor?: NonNullable<CheckoutSettings["externalEditor"]> | null;
   readonly requireGitRepository?: boolean;
   readonly defaultDiffLayout?: CodeDiffLayout;
   readonly bundledLanguageServer?: boolean;
@@ -197,8 +198,6 @@ interface CheckoutSettingsDraft {
   readonly permissionMode: PermissionMode;
   readonly requireGitRepository: boolean;
   readonly defaultDiffLayout: CodeDiffLayout;
-  readonly executable: string;
-  readonly argumentsText: string;
 }
 
 export interface CheckoutSettingsViewProps {
@@ -506,19 +505,11 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       readonly windowsTerminalShell?: WindowsTerminalShell;
     },
   ) {
-    const draft: CheckoutSettingsDraft = {
-      permissionMode,
-      requireGitRepository,
-      defaultDiffLayout,
-      executable,
-      argumentsText,
-      ...change,
-    };
-    const arguments_ = draft.argumentsText
+    const arguments_ = argumentsText
       .split("\n")
       .map((argument) => argument.trim())
       .filter((argument) => argument.length > 0);
-    const trimmedExecutable = draft.executable.trim();
+    const trimmedExecutable = executable.trim();
     if (trimmedExecutable !== "" && !trimmedExecutable.startsWith("/")) {
       restoreUnsavedPicks(change);
       setFeedback({
@@ -539,22 +530,28 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
     }
     let updated = false;
     try {
-      const access = threadAccessOf(draft.permissionMode);
+      const access =
+        change.permissionMode === undefined ? undefined : threadAccessOf(change.permissionMode);
       updated = await props.onUpdate({
         ...(change.defaultModel === undefined ? {} : { defaultModel: change.defaultModel }),
-        defaultExecutionPolicy: access.executionPolicy,
+        // Only an Access change carries a new level. Any other names the level
+        // the host holds, not one picked here that is still being saved.
+        defaultExecutionPolicy:
+          access?.executionPolicy ?? hostSettings.current.defaultExecutionPolicy,
         defaultPermissionPersistence: hostSettings.current.defaultPermissionPersistence,
-        // The host keeps what it stored when a change leaves these out, so
-        // only an Access change carries them.
-        ...(change.permissionMode === undefined ? {} : { defaultAutoApprove: access.autoApprove }),
+        ...(access === undefined ? {} : { defaultAutoApprove: access.autoApprove }),
         ...(change.autoReviewer === undefined ? {} : { autoReviewer: change.autoReviewer }),
         ...(change.strictPreference === undefined
           ? {}
           : { defaultStrict: change.strictPreference }),
-        requireGitRepository: draft.requireGitRepository,
-        defaultDiffLayout: draft.defaultDiffLayout,
-        // The host keeps the stored switch when a change leaves it out, so
-        // only the change that flips it carries it.
+        // The host keeps what it stored when a change leaves these out, so
+        // only the change that makes a choice carries it.
+        ...(change.requireGitRepository === undefined
+          ? {}
+          : { requireGitRepository: change.requireGitRepository }),
+        ...(change.defaultDiffLayout === undefined
+          ? {}
+          : { defaultDiffLayout: change.defaultDiffLayout }),
         ...(change.bundledLanguageServer === undefined
           ? {}
           : { bundledLanguageServer: change.bundledLanguageServer }),
@@ -581,7 +578,9 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
           ? {}
           : { windowsTerminalShell: change.windowsTerminalShell }),
         ...(trimmedExecutable === ""
-          ? {}
+          ? hostSettings.current.externalEditor === undefined
+            ? {}
+            : { externalEditor: null }
           : {
               externalEditor: {
                 executable: trimmedExecutable,
@@ -797,14 +796,13 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         </SettingsSection>
         <CodeToolchainsSettings
           focusedSetting={props.focusedSetting}
-          onUpdate={async (codeToolchains) => {
-            const access = threadAccessOf(permissionMode);
-            return await props.onUpdate({
-              defaultExecutionPolicy: access.executionPolicy,
+          onUpdate={async (codeToolchains) =>
+            await props.onUpdate({
+              defaultExecutionPolicy: hostSettings.current.defaultExecutionPolicy,
               defaultPermissionPersistence: hostSettings.current.defaultPermissionPersistence,
               codeToolchains,
-            });
-          }}
+            })
+          }
           readInventory={props.readCodeToolchains}
           settings={props.settings.codeToolchains}
         />

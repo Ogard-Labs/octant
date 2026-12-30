@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "./automation/turnsAnsweredElsewhere";
 import { encodeCheckoutFailure } from "@octant/contracts/thread-responses";
 import {
   THREAD_COMMAND_PATH,
@@ -304,6 +305,7 @@ import {
   principalIsDirectlyPaired,
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
+  principalAnswererKind,
 } from "./clientPrincipal";
 import {
   authenticateRoutePrincipal,
@@ -836,7 +838,7 @@ export interface CheckoutThreadRouteDependencies {
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers its approval or question, before the turn takes it.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
   readonly proposeFindingLesson?: (
     windowId: WindowId,
     finding: CodeReviewFinding,
@@ -1684,7 +1686,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             (operation.kind === "answer-provider-approval" ||
               operation.kind === "answer-provider-input")
           ) {
-            dependencies.answeredElsewhere?.(String(operation.threadId));
+            dependencies.answeredElsewhere?.(
+              String(operation.threadId),
+              principalAnswererKind(principalContext.principal),
+            );
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(

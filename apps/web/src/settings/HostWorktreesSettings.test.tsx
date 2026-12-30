@@ -109,6 +109,26 @@ describe("HostWorktreesSettings", () => {
     expect(await screen.findByText("Removed 1 worktree.")).toBeVisible();
   });
 
+  it("names each worktree that stayed after removing several, and why", async () => {
+    const user = userEvent.setup();
+    const { fake } = client([
+      {
+        kind: "host-worktree-refused",
+        reason: "dirty",
+        message: "The worktree has uncommitted or untracked changes.",
+      },
+    ]);
+    render(<HostWorktreesSettings client={fake} />);
+    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone…" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove worktrees" }));
+    expect(
+      await screen.findByText(
+        "Removed 0 worktrees; 1 stayed. gone: The worktree has uncommitted or untracked changes.",
+      ),
+    ).toBeVisible();
+  });
+
   it("reports transport errors during bulk removal separately from worktrees needing a look", async () => {
     const user = userEvent.setup();
     const { fake, removeWorktree } = client([]);

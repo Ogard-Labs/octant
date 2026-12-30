@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
@@ -176,7 +177,7 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
     /** The level a folder thread's running turn holds; wired later, read per call. */
     readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Marks a thread's running turn as answered from outside a local window; wired later. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
   };
 
 export function wireComputerUse(deps: ComputerUseDependencies) {

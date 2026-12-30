@@ -651,7 +651,8 @@ describe("boardRuntimeActivityFromTurnsAndSignals", () => {
       expect(approval).toMatchObject({ executing: false, awaitingInput: true });
       // The same wait, named for what the person is asked: the sidebar marks
       // it and the board files it alike, and only the words differ.
-      expect(approval).toEqual({ ...question, awaitingKind: "approval" });
+      // Only the agent's own ask is withdrawn when the thread is archived.
+      expect(approval).toEqual({ ...question, awaitingKind: "approval", askEndsOnArchive: true });
 
       const board = await service({
         threads: [
@@ -682,7 +683,8 @@ describe("boardRuntimeActivityFromTurnsAndSignals", () => {
     });
     // The same wait with the same words: the sidebar and the Inbox say the
     // thread is waiting for an answer, and the board files it under Waiting.
-    expect(leadQuestion).toEqual(question);
+    // Only the agent's own ask is withdrawn when the thread is archived.
+    expect(leadQuestion).toEqual({ ...question, askEndsOnArchive: true });
     expect(leadQuestion).toMatchObject({
       executing: false,
       awaitingInput: true,

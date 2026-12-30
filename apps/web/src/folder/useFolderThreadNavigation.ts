@@ -48,6 +48,7 @@ export function buildFolderThreadNavigation(
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
     readonly awaitingKind?: "approval" | "user-input" | undefined;
+    readonly askEndsOnArchive?: true | undefined;
     readonly followUpDue?: WorkStatusDatedItem | undefined;
     readonly turnStartedAt?: string | undefined;
     readonly liveStep?: ThreadLiveStep | undefined;
@@ -132,6 +133,7 @@ export function buildFolderThreadNavigation(
             ),
           }),
       ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
+      ...(live?.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
       ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
       ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
       ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),

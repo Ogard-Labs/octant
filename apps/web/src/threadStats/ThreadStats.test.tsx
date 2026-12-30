@@ -424,7 +424,7 @@ describe("the figures in a thread's Thread info panel", () => {
       </Harness>,
     );
 
-    const panel = container.querySelector(".thread-info__panel") as HTMLElement;
+    const panel = container.querySelector(".thread-info__rows") as HTMLElement;
     const block = within(panel).getByTestId("thread-stats-block");
     // Under the panel's title the figures lead.
     expect(panel.children[0]).toHaveTextContent("Thread info");

@@ -87,6 +87,8 @@ describe("server-reported task access details", () => {
     await user.keyboard("{Enter}");
     const panel = await screen.findByRole("region", { name: "Thread access details" });
     expect(panel).toHaveFocus();
+    // It is read in the panel's own scroll; a second box inside it cut the text off.
+    expect(panel.className).not.toMatch(/overflow|max-h/);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Thread access details" })).toBeNull();
     expect(trigger).toHaveFocus();

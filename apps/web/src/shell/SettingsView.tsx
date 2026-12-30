@@ -59,6 +59,7 @@ import { ProviderRuntimeSettings } from "../settings/ComputerPreferences";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
 import { glassOffNote } from "./useShellPresentation";
+import { nativeSetupRowId } from "../providers/ProviderNativeSetupSetting";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { ProviderDiscoverySection } from "../providers/ProviderDiscoverySection";
 import { ProviderCatalogView } from "../providers/catalog/ProviderCatalogView";
@@ -68,6 +69,7 @@ import {
 } from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -360,6 +362,8 @@ export interface SettingsViewProps {
   readonly onSearchChange: (value: string) => void;
   /** May resolve to whether the host accepted the patch; a void result is read as accepted. */
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | boolean | void;
+  /** Why the host refused the last change outright; undefined when it may be made again. */
+  readonly readSettingsRefusal?: () => string | undefined;
   readonly search: string;
   readonly settings: ShellSettings;
   readonly sidebarVibrancySupported: boolean;
@@ -553,11 +557,11 @@ function isDrawn(column: HTMLElement | null): boolean {
 /** The name a setting has in search, on whichever page holds it. */
 function settingLabel(
   sections: ReadonlyArray<SettingsSectionEntry>,
-  settingId: string | undefined,
+  settingId: SettingsSettingId | undefined,
 ): string | undefined {
   if (settingId === undefined) return undefined;
   for (const section of sections) {
-    const found = section.settings.find((setting) => String(setting.id) === settingId);
+    const found = findSetting(section, settingId);
     if (found !== undefined) return found.label;
   }
   return undefined;
@@ -687,12 +691,30 @@ export function SettingsView(props: SettingsViewProps) {
   // Handlers keep one identity across renders so a section that lists
   // `onSettingsChange` as an effect dependency does not re-run on every save.
   const latestSettingsChange = useRef(props.onSettingsChange);
+  const readRefusal = useRef(props.readSettingsRefusal);
+  const shownPage = useRef(route.activeSection);
   useEffect(() => {
     latestSettingsChange.current = props.onSettingsChange;
-  }, [props.onSettingsChange]);
+    readRefusal.current = props.readSettingsRefusal;
+    shownPage.current = route.activeSection;
+  }, [props.onSettingsChange, props.readSettingsRefusal, route.activeSection]);
+  // The page whose last change the host did not take, and why when it refused it.
+  const [unsaved, setUnsaved] = useState<{
+    readonly page: SettingsSectionId;
+    readonly refusal: string | undefined;
+  }>();
   const onSettingsChange = useCallback(
-    (patch: Partial<ShellSettings>): SettingsWriteResult =>
-      acknowledge(latestSettingsChange.current(patch)),
+    (patch: Partial<ShellSettings>): SettingsWriteResult => {
+      const page = shownPage.current;
+      const written = latestSettingsChange.current(patch);
+      if (!(written instanceof Promise)) return acknowledge(written);
+      return acknowledge(
+        written.then((accepted) => {
+          setUnsaved(accepted ? undefined : { page, refusal: readRefusal.current?.() });
+          return accepted;
+        }),
+      );
+    },
     [acknowledge],
   );
   const sourceThemeController = props.themeController;
@@ -1099,6 +1121,12 @@ export function SettingsView(props: SettingsViewProps) {
                   settingId={route.focusedSetting}
                 />
               )}
+              {hasQuery || unsaved?.page !== route.activeSection ? null : (
+                <OctantAlert className="settings-view__error" tone="danger">
+                  Your last change here was not saved.{" "}
+                  {unsaved.refusal ?? "Make it again to save it."}
+                </OctantAlert>
+              )}
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
                 {hasQuery ? (
                   <SettingsSearchResults
@@ -1255,6 +1283,12 @@ const OWN_COMPUTER_AGENT_SETTINGS: ReadonlySet<string> = new Set([
   "agent-in-thread-routines-card",
 ]);
 
+function namesProviderAccount(id: string): boolean {
+  const page = findSection(octantSettingsRegistry, "providers");
+  const setting = page === undefined ? undefined : findSetting(page, settingId(id));
+  return setting !== undefined && String(setting.id) !== id;
+}
+
 /** A link to a row a paired computer's page lacks goes to this computer's page. */
 function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean {
   switch (section) {
@@ -1272,7 +1306,8 @@ function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean 
         !OWN_COMPUTER_AGENT_SETTINGS.has(id)
       );
     case "providers":
-      return id !== "opencode-managed-update";
+      // A row that names an account is about an account on this computer.
+      return id !== "opencode-managed-update" && !namesProviderAccount(id);
     default:
       return section === "navigator" || section === "compaction";
   }
@@ -3119,7 +3154,7 @@ function ClaudeAndCodexSection({
           onOpenRunAsItself={(accountId) =>
             onApplyDeepLink({
               section: "providers",
-              setting: `provider-${accountId}-native-setup`,
+              setting: settingId(nativeSetupRowId(accountId)),
             })
           }
         />

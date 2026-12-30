@@ -183,10 +183,13 @@ export function RemoteNavigatorSettings(
   const onCodeUpdate = useCallback(
     async (input: CheckoutSettingsUpdate): Promise<boolean> => {
       if (checkoutSettings === undefined) return false;
+      // The host drops the editor when an update leaves it out.
+      const { externalEditor = checkoutSettings.externalEditor, ...change } = input;
       const result = await checkoutThreadClient.execute({
         kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: checkoutSettings.version,
-        ...input,
+        ...change,
+        ...(externalEditor == null ? {} : { externalEditor }),
       });
       if (result.kind !== "settings-updated") return false;
       setCheckoutSettings(result.settings);

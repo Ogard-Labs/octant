@@ -370,6 +370,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       onResetNativeBounds={controller.resetNativeBounds}
       onSearchChange={controller.setSettingsSearch}
       onSettingsChange={controller.updateSettings}
+      readSettingsRefusal={controller.readSettingsRefusal}
       {...(controller.pendingSettingsDeepLink === undefined
         ? {}
         : { pendingDeepLink: controller.pendingSettingsDeepLink })}

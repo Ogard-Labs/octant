@@ -419,6 +419,10 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const [awaitingKindByThread, setAwaitingKindByThread] = useState<
     ReadonlyMap<string, "approval" | "user-input">
   >(new Map());
+  // Threads whose ask archiving withdraws, as the host reports it.
+  const [asksEndingOnArchive, setAsksEndingOnArchive] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [limitedByThread, setLimitedByThread] = useState<ReadonlyMap<string, ThreadUsageLimited>>(
     () => new Map(),
   );
@@ -575,6 +579,19 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         if (current.get(key) === awaiting) continue;
         if (awaiting === undefined) next.delete(key);
         else next.set(key, awaiting);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setAsksEndingOnArchive((current) => {
+      let changed = false;
+      const next = new Set(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const ends = thread.askEndsOnArchive === true;
+        if (current.has(key) === ends) continue;
+        if (ends) next.add(key);
+        else next.delete(key);
         changed = true;
       }
       return changed ? next : current;
@@ -1226,6 +1243,9 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         items.push({
           ...(executingByThread.get(String(thread.id)) === true ? { executing: true } : {}),
           ...(awaitingKind === undefined ? {} : { awaitingInput: true, awaitingKind }),
+          ...(asksEndingOnArchive.has(String(thread.id))
+            ? { askEndsOnArchive: true as const }
+            : {}),
           ...liveTurnByThread.get(String(thread.id)),
           ...(limitedByThread.has(String(thread.id))
             ? { limited: limitedByThread.get(String(thread.id)) }
@@ -1269,6 +1289,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       readState.stateOf(item.threadId).markedUnread ? { ...item, unread: true } : item,
     );
   }, [
+    asksEndingOnArchive,
     awaitingKindByThread,
     bootstrap,
     sidebarThreads,

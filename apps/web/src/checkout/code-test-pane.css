@@ -65,6 +65,20 @@
   border-bottom: 0;
 }
 
+/* The two values hang from one edge, so a value of several lines stays apart
+   from the word that names it. */
+.code-test-pane__compared {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 1ch;
+}
+
+/* The test's own words, over the values. */
+.code-test-pane__compared > b {
+  grid-column: 1 / -1;
+  font-weight: inherit;
+}
+
 .code-test-pane__compared :is(ins, del) {
   font-weight: var(--oct-weight-medium);
   text-decoration: none;

@@ -277,6 +277,7 @@ export const MOBILE_COPY = {
   toolStatusDone: t("Done"),
   toolStatusFailed: t("Failed"),
   toolStatusStopped: t("Stopped"),
+  toolStatusDenied: t("Denied"),
   threadViewReturn: t("Conversation"),
   searchMessages: t("In threads"),
   searchToolOutput: t("Tool output"),

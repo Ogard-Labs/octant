@@ -182,9 +182,15 @@ export class PendingRequestService {
       scopeId: windowId,
       ...(principal === undefined ? {} : { principal }),
     };
+    const unopened = new Set<PendingRequest>();
     const history: DecisionHistoryRead | undefined =
       readsDecisions && actsAsHostPerson(readerKind)
         ? {
+            // The person's own window finds what waits in every Project its
+            // sidebar lists; a paired device already reaches them all.
+            ...(readerKind === "local-window"
+              ? { onUnopened: (request: PendingRequest) => void unopened.add(request) }
+              : {}),
             history: this.#history,
             suggestions: [],
             ...(threadId === undefined ? {} : { threadId }),
@@ -270,10 +276,18 @@ export class PendingRequestService {
           left.requestedAt.localeCompare(right.requestedAt) ||
           requestKey(left).localeCompare(requestKey(right)),
       );
+    const listed = oldestFirst.slice(0, MAX_PENDING_REQUESTS);
+    const answerInThread = listed.flatMap((request) =>
+      unopened.has(request) && (request.kind === "question" || request.kind === "decision")
+        ? [deferralKeyOf(request)]
+        : [],
+    );
     return decodePendingRequestList({
-      requests: oldestFirst.slice(0, MAX_PENDING_REQUESTS).map((request) => {
+      requests: listed.map((full) => {
+        const request = unopened.has(full) ? withoutAnswers(full) : full;
         const review =
-          request.kind === "decision" && !request.historical
+          // A second opinion is asked once the window opens the Project.
+          request.kind === "decision" && !request.historical && !unopened.has(full)
             ? this.#sources.reviews?.reviewFor(deferralKeyOf(request), request)
             : undefined;
         const reviewed = review === undefined ? request : { ...request, review };
@@ -282,7 +296,8 @@ export class PendingRequestService {
           this.#sources.deferrals === undefined
         )
           return reviewed;
-        const deferralKey = deferralKeyOf(request);
+        // From the whole request, so a snooze holds when the window opens it.
+        const deferralKey = deferralKeyOf(full);
         return { ...reviewed, deferralKey, ...deferred(deferralKey) };
       }),
       truncated:
@@ -298,6 +313,7 @@ export class PendingRequestService {
           }),
       // Absent when nothing waits, so the list reads as it did before asks.
       ...(asks.length === 0 ? {} : { asks: asks.slice(0, MAX_PENDING_REQUESTS) }),
+      ...(answerInThread.length === 0 ? {} : { answerInThread }),
       ...(this.#sources.offerHostRun === undefined
         ? {}
         : { offerHostRun: this.#sources.offerHostRun }),
@@ -316,6 +332,22 @@ function requestKey(request: PendingRequest): string {
         ? `${request.kind}:${request.text}`
         : JSON.stringify(request.answer);
   return `${request.mode}:${String(request.threadId)}:${handle}`;
+}
+
+/**
+ * A request in a Project the window has not opened, without what lets a list
+ * answer it. The answer commands refuse it there, so the row opens the thread.
+ */
+function withoutAnswers(request: PendingRequest): PendingRequest {
+  if (request.kind === "question") return { ...request, options: [] };
+  if (request.kind !== "approval" || request.mode !== THREAD_ROUTE.checkout) return request;
+  const {
+    answers: _answers,
+    approves: _approves,
+    canRememberForProject: _remember,
+    ...found
+  } = request;
+  return found;
 }
 
 function deferralKeyOf(request: PendingRequest): string {

@@ -27,6 +27,11 @@ export interface CheckoutTurnDecisionSources {
    * decision is offered only where its answer could land.
    */
   readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
+  /** Whether it would, once the window opens the thread. */
+  readonly admitsTurnOnceOpened?: (
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+  ) => Promise<boolean>;
   readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
   readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   /**
@@ -86,10 +91,29 @@ export class CheckoutTurnDecisions {
         thread.lifecycle !== "active" ||
         thread.completedAt !== undefined ||
         thread.markedDoneAt !== undefined ||
-        thread.snooze !== undefined ||
-        !(await this.#sources.admitsTurn(windowId, thread))
+        thread.snooze !== undefined
       )
         continue;
+      if (!(await this.#sources.admitsTurn(windowId, thread))) {
+        // Only what waits now, from the reply the sidebar already read; earlier
+        // choices are read once the window opens the Project.
+        const open = history.onUnopened === undefined ? undefined : this.forThread(thread);
+        if (
+          open === undefined ||
+          (await this.#sources.admitsTurnOnceOpened?.(windowId, thread)) !== true
+        )
+          continue;
+        const row = codeDecisionRow(
+          thread,
+          open.operationId,
+          open.endedAt,
+          open.decision,
+          open.askedBy,
+        );
+        pending.push(row);
+        history.onUnopened?.(row);
+        continue;
+      }
       const rows = this.historyForThread(thread, history);
       for (const row of rows) pending.push(row);
     }

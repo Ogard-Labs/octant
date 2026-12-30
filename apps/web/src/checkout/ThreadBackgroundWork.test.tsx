@@ -575,12 +575,12 @@ describe("the unified waiting row", () => {
     "33333333-3333-4333-8333-333333333333",
   ] as const;
 
-  function workingAgent(id: string, task: string) {
+  function workingAgent(id: string, task: string, status = "running") {
     return {
       kind: "managed",
       id,
       task,
-      status: "running",
+      status,
       startedAt: "2026-11-26T09:05:00.000Z",
       stoppable: true,
     };
@@ -603,6 +603,13 @@ describe("the unified waiting row", () => {
       role: "research",
       task: `Task ${runId}`,
       lifecycleStatus,
+      ...(lifecycleStatus === "waiting"
+        ? {
+            recoveryReason: "provider-capacity-saturated",
+            heldBeforeStart: true as const,
+            startsByItself: true as const,
+          }
+        : {}),
       executionKind: "octant-managed",
       usageQuality: "provider-reported",
       resultAcknowledgement: { required: false, acknowledged: false },
@@ -662,6 +669,68 @@ describe("the unified waiting row", () => {
     expect(agentsAlone).toBeTruthy();
     expect(agentsAlone).not.toBe(command);
     expect(both).toBe(command);
+  });
+
+  it("says of a waiting agent that it waits, and why, in the pill and the dialog", async () => {
+    const user = userEvent.setup();
+    const waits = waitsClient(() =>
+      unifiedWaits({
+        subagents: [
+          workingAgent(agentIds[0], "Audit"),
+          workingAgent(agentIds[1], "Migrate", "waiting"),
+        ],
+      }),
+    );
+    const agents = paneAgents(
+      { [agentIds[0]]: "running", [agentIds[1]]: "waiting" },
+      async () => true,
+    );
+    render(rowWithAgents(waits, agents));
+    const region = await screen.findByRole("region", { name: "Background work" });
+    expect(region).toHaveTextContent("Waiting on 2 agents 1 working, 1 waiting");
+    await user.click(within(region).getByRole("button", { name: /Show background work details$/ }));
+    const details = await screen.findByRole("dialog", { name: "Background work" });
+    const [working, waitingRow] = within(details).getAllByRole("listitem");
+    expect(working).toHaveTextContent("AuditManaged agentWorking");
+    expect(waitingRow).toHaveTextContent(
+      "MigrateWaiting for a free place. It starts by itself.Waiting",
+    );
+  });
+
+  it("counts a listed waiting agent as listed when it asks to stop them all", async () => {
+    const user = userEvent.setup();
+    const waits = waitsClient(() =>
+      unifiedWaits({
+        subagents: [
+          workingAgent(agentIds[0], "Audit", "waiting"),
+          workingAgent(agentIds[1], "Migrate", "waiting"),
+        ],
+      }),
+    );
+    const confirmWith = async (statuses: Readonly<Record<string, string>>, count: number) => {
+      const view = render(
+        rowWithAgents(
+          waits,
+          paneAgents(statuses, async () => true),
+        ),
+      );
+      await user.click(
+        await screen.findByRole("button", { name: /Show background work details$/ }),
+      );
+      const details = await screen.findByRole("dialog", { name: "Background work" });
+      await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
+      const confirm = await screen.findByRole("dialog", {
+        name: `Stop ${String(count)} agents?`,
+      });
+      const words = confirm.textContent;
+      view.unmount();
+      return words;
+    };
+    const listed = { [agentIds[0]]: "waiting", [agentIds[1]]: "waiting" };
+    expect(await confirmWith(listed, 2)).not.toContain("not listed here");
+    expect(await confirmWith({ ...listed, [agentIds[2]]: "waiting" }, 3)).toContain(
+      "That includes 1 that is waiting and not listed here.",
+    );
   });
 
   it("asks once before it stops every agent, the waiting one the list leaves out included", async () => {

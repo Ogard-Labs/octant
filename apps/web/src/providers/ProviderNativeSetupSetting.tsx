@@ -33,6 +33,11 @@ const FEATURE_NAMES: Readonly<Record<ProviderNativeSetupFeature, string>> = {
   projectCode: "a trusted Project’s own code",
 };
 
+/** The row of one account's "Run as itself" switch, for a link that leads to it. */
+export function nativeSetupRowId(accountId: string): string {
+  return `provider-${accountId}-native-setup`;
+}
+
 /**
  * The person's switch for one key provider account running as it does in its
  * own app: its own subagents, web tools, skills, and home configuration. On by
@@ -46,7 +51,7 @@ const FEATURE_NAMES: Readonly<Record<ProviderNativeSetupFeature, string>> = {
 export function ProviderNativeSetupSetting(props: ProviderNativeSetupSettingProps) {
   const hostPlatform = useHostPlatform();
   const name = keyProviderLabel(props.instance.driverKind);
-  const settingId = `provider-${props.instance.id}-native-setup`;
+  const settingId = nativeSetupRowId(props.instance.id);
   const unsupported = unsupportedFeatures(props.observed?.capabilities);
   const folderlessThreadBoundaryClause =
     hostPlatform !== "win32"

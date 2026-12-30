@@ -3022,7 +3022,7 @@ describe("browser page offer routes", () => {
         expectedActor,
       );
       // The device's answer marks the turn it fed, so its finish-wait keeps the card.
-      expect(answeredElsewhere).toHaveBeenCalledWith(String(threadId));
+      expect(answeredElsewhere).toHaveBeenCalledWith(String(threadId), "host-person");
 
       expect((await fromPaired("/api/browser/page-offer/release", command))?.status).toBe(200);
       expect(pageOffers.release).toHaveBeenLastCalledWith(windowId, command, expectedActor);

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { FolderThreadClientFailure } from "@octant/client-runtime/folder-thread-client";
 import { useFolderSettings } from "./useFolderSettings";
 
 const settings = {
@@ -116,5 +117,26 @@ describe("useFolderSettings", () => {
     await act(async () => {
       finish({ kind: "settings-updated", settings: { ...settings, version: 4 } });
     });
+  });
+
+  it("puts a change on what another window saved first, instead of dropping it", async () => {
+    const theirs = { ...settings, defaultAccess: "plan", version: 4 };
+    const work = client();
+    work.bootstrap.mockResolvedValueOnce({ settings }).mockResolvedValue({ settings: theirs });
+    work.execute.mockRejectedValueOnce(new FolderThreadClientFailure("Reload first.", 409));
+    work.execute.mockResolvedValueOnce({
+      kind: "settings-updated",
+      settings: { ...theirs, defaultStrict: true, version: 5 },
+    });
+    const { result } = renderHook(() => useFolderSettings(work));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => {
+      expect(await result.current.update({ defaultStrict: true })).toBe(true);
+    });
+    expect(work.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedVersion: 4, defaultAccess: "plan", defaultStrict: true }),
+    );
+    expect(result.current.settings?.version).toBe(5);
+    expect(result.current.message).toBeUndefined();
   });
 });

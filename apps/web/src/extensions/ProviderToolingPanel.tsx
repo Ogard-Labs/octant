@@ -8,7 +8,7 @@ import type {
   ProviderToolingSection,
   ProviderToolingSectionKind,
 } from "@octant/contracts";
-import { PROVIDER_TOOLING_NOTES } from "@octant/domain";
+import { pluginComesWithProvider, PROVIDER_TOOLING_NOTES } from "@octant/domain";
 import {
   useCallback,
   useEffect,
@@ -555,6 +555,7 @@ function ConfiguredSection(props: {
             key={section.kind}
             onReviewCommand={props.onReviewCommand}
             product={props.product}
+            provider={loaded.listing.provider}
             section={section}
           />
         ))
@@ -565,6 +566,7 @@ function ConfiguredSection(props: {
 
 function SectionList(props: {
   readonly section: ProviderToolingSection;
+  readonly provider: ProviderToolingListing["provider"];
   readonly product: string;
   readonly busy: boolean;
   readonly onReviewCommand: (
@@ -610,6 +612,8 @@ function SectionList(props: {
             key={`${entry.name}-${entry.marketplace ?? ""}-${index}`}
             kind={section.kind}
             onReviewCommand={props.onReviewCommand}
+            product={props.product}
+            provider={props.provider}
           />
         ))
       )}
@@ -619,6 +623,8 @@ function SectionList(props: {
 
 function EntryRow(props: {
   readonly entry: ProviderToolingEntry;
+  readonly provider: ProviderToolingListing["provider"];
+  readonly product: string;
   readonly kind: ProviderToolingSectionKind;
   readonly busy: boolean;
   readonly onReviewCommand: (
@@ -628,8 +634,14 @@ function EntryRow(props: {
   ) => void;
 }) {
   const { entry } = props;
+  const shipped =
+    props.kind === "plugins" && pluginComesWithProvider(props.provider, entry.marketplace);
   const detail = [
-    entry.marketplace === undefined ? undefined : `From ${entry.marketplace}`,
+    shipped
+      ? `Comes with ${props.product}`
+      : entry.marketplace === undefined
+        ? undefined
+        : `From ${entry.marketplace}`,
     entry.detail,
     entry.oauth === "signed-in" ? "Signed in" : undefined,
     entry.scope === undefined ? undefined : `Scope: ${entry.scope}`,
@@ -672,18 +684,24 @@ function EntryRow(props: {
           Sign in
         </OctantButton>
       ) : null}
-      <OctantButton
-        aria-label={`Remove ${entry.name}`}
-        disabled={props.busy}
-        onClick={(event) =>
-          props.onReviewCommand(request, { name: entry.name, what: "remove" }, event.currentTarget)
-        }
-        size="sm"
-        type="button"
-        variant="secondary"
-      >
-        Remove…
-      </OctantButton>
+      {shipped ? null : (
+        <OctantButton
+          aria-label={`Remove ${entry.name}`}
+          disabled={props.busy}
+          onClick={(event) =>
+            props.onReviewCommand(
+              request,
+              { name: entry.name, what: "remove" },
+              event.currentTarget,
+            )
+          }
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Remove…
+        </OctantButton>
+      )}
     </SettingRow>
   );
 }

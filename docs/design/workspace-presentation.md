@@ -933,8 +933,8 @@ Where it stands:
    the tool column can then temporarily give back width. It never borrows from another thread
    pane. Without the room, a pinned Environment floats as in item 2 until there
    is. A workspace with no thread pane of its own shows Environment in the
-   tool column, under the panel's bar, whose tabs stay in reach; choosing one
-   closes Environment. A native Browser page leaves the window while hidden
+   tool column, under the panel's bar, whose tabs stay in reach; choosing one,
+   or opening a tool from a row of Environment, closes Environment. A native Browser page leaves the window while hidden
    and reattaches to the same running page.
 4. Without a second column, it is the narrow side panel's sheet
    ([Side panel tabs](#side-panel-tabs)), above the thread's

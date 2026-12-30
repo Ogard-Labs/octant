@@ -155,7 +155,7 @@ describe("computer-use lifecycle routes", () => {
     });
     expect(runtime.decide).not.toHaveBeenCalled();
     // The device's answer marks the turn, so its finish-wait keeps the card.
-    expect(answeredElsewhere).toHaveBeenCalledWith(String(scope.threadId));
+    expect(answeredElsewhere).toHaveBeenCalledWith(String(scope.threadId), "host-person");
 
     for (const admittedBy of ["hub-roster", undefined] as const) {
       expect(

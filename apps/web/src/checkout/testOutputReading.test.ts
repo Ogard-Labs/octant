@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readTestOutput } from "./testOutputReading";
+import { readTestOutput, shownFailure } from "./testOutputReading";
 
 describe("reading a test run's output", () => {
   it("reads Vitest's counts, passed files and the two values a failure compared", () => {
@@ -85,7 +85,13 @@ describe("reading a test run's output", () => {
       passed: 2,
       failed: 1,
       duration: "0.12s",
-      failures: [{ name: "test_rounds", file: "tests/test_total.py" }],
+      failures: [
+        {
+          name: "test_rounds",
+          file: "tests/test_total.py",
+          message: "AssertionError: assert 3 == 4",
+        },
+      ],
     });
   });
 
@@ -176,5 +182,166 @@ describe("reading a test run's output", () => {
     expect(readTestOutput(bun.join("\n"))?.passedTests).toEqual([
       { name: "total > adds", duration: "0.20ms" },
     ]);
+  });
+
+  const nodeFailure = (name: string, ...error: ReadonlyArray<string>) => [
+    "",
+    "test at test/notes.test.js:4:1",
+    `✖ ${name} (1.2ms)`,
+    ...error.map((line) => `  ${line}`),
+  ];
+  const nodeFields = (values: ReadonlyArray<string>, operator: string, generated = true) => [
+    "    at TestContext.<anonymous> (file:///work/test/notes.test.js:5:30)",
+    "    at Test.run (node:internal/test_runner/test:1402:25) {",
+    `  generatedMessage: ${String(generated)},`,
+    "  code: 'ERR_ASSERTION',",
+    ...values.map((value) => `  ${value}`),
+    `  operator: '${operator}',`,
+    "  diff: 'simple'",
+    "}",
+  ];
+  const node = (...failures: ReadonlyArray<ReadonlyArray<string>>) =>
+    readTestOutput(
+      ["ℹ pass 1", `ℹ fail ${String(failures.length)}`, "", "✖ failing tests:"]
+        .concat(...failures)
+        .join("\n"),
+    )?.failures;
+
+  it("reads the two values Node's own assert compared", () => {
+    const equal = "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:";
+    expect(
+      node(
+        nodeFailure(
+          "numbers",
+          equal,
+          "",
+          "1 !== 2",
+          "",
+          ...nodeFields(["actual: 1,", "expected: 2,"], "strictEqual"),
+        ),
+        nodeFailure(
+          "strings",
+          equal,
+          "+ actual - expected",
+          "",
+          "+ 'Newest note'",
+          "- 'Oldest note'",
+          "",
+          ...nodeFields(["actual: 'Newest note',", "expected: 'Oldest note',"], "strictEqual"),
+        ),
+        nodeFailure(
+          "its own words",
+          "AssertionError [ERR_ASSERTION]: the newest note comes first",
+          "",
+          "1 !== 2",
+          "",
+          ...nodeFields(["actual: 1,", "expected: 2,"], "strictEqual", false),
+        ),
+      ),
+    ).toMatchObject([
+      { name: "numbers", expected: "2", received: "1" },
+      { name: "strings", expected: "'Oldest note'", received: "'Newest note'" },
+      { expected: "2", received: "1", message: "the newest note comes first" },
+    ]);
+  });
+
+  it("reads Node's values from a report written to a pipe", () => {
+    const output = [
+      "not ok 1 - numbers",
+      "  ---",
+      "  location: '/work/test/notes.test.js:2:1'",
+      "  error: |-",
+      "    Expected values to be strictly equal:",
+      "    ",
+      "    1 !== 2",
+      "    ",
+      "  code: 'ERR_ASSERTION'",
+      "  name: 'AssertionError'",
+      "  expected: 2",
+      "  actual: 1",
+      "  operator: 'strictEqual'",
+      "  ...",
+      "not ok 2 - throws",
+      "  ---",
+      "  error: |-",
+      "    Missing expected exception.",
+      "  code: 'ERR_ASSERTION'",
+      "  ...",
+      "# pass 1",
+      "# fail 2",
+    ];
+    expect(readTestOutput(output.join("\n"))?.failures).toMatchObject([
+      { name: "numbers", line: 2, expected: "2", received: "1" },
+      { name: "throws", message: "Missing expected exception." },
+    ]);
+  });
+
+  it("shows the lines that differ in a large value, and says it is not all", () => {
+    const [failure] =
+      node(
+        nodeFailure(
+          "large",
+          "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:",
+          "+ actual - expected",
+          "",
+          "  [",
+          "    39,",
+          "+   40,",
+          "-   0,",
+          "  ]",
+          "",
+          ...nodeFields(
+            ["actual: [", "  39, 40", "],", "expected: [", "  39, 0", "],"],
+            "deepStrictEqual",
+          ),
+        ),
+      ) ?? [];
+    expect(failure).toMatchObject({ expected: "0", received: "40" });
+    expect(failure === undefined ? undefined : shownFailure(failure).cut).toBe(true);
+  });
+
+  it("keeps the whole message where a failure holds no two values", () => {
+    expect(
+      node(
+        nodeFailure(
+          "is true",
+          "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:",
+          "",
+          "  assert.ok(notes.length > 0)",
+          "",
+          ...nodeFields(["actual: false,", "expected: true,"], "=="),
+        ),
+        nodeFailure(
+          "differs",
+          'AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to: 1',
+          ...nodeFields(["actual: 1,", "expected: 1,"], "notStrictEqual"),
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message:
+          "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert.ok(notes.length > 0)",
+      }),
+      expect.objectContaining({
+        message: 'AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to: 1',
+      }),
+    ]);
+  });
+
+  it("cuts two long values around the place where they part", () => {
+    const start = "a".repeat(600);
+    const shown = shownFailure({
+      name: "long",
+      expected: `${start}x${start}`,
+      received: `${start}y`,
+    });
+    expect(shown.expected).toMatch(/^…a{40}xa+…$/u);
+    expect(shown.received).toMatch(/^…a{40}y$/u);
+    expect(shown.cut).toBe(true);
+    expect(shownFailure({ name: "short", expected: "1", received: "2" })).toEqual({
+      expected: "1",
+      received: "2",
+      cut: false,
+    });
   });
 });

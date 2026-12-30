@@ -49,6 +49,7 @@ import { AccountSignIn, ProviderComputerNameContext, signsInWithOwnCli } from ".
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
 import { ClaudeCodeModeSetting } from "./ClaudeCodeModeSetting";
 import {
+  nativeSetupRowId,
   ProviderNativeSetupSetting,
   ProviderOwnMemorySetting,
   type ProviderNativeSetupSettingProps,
@@ -68,6 +69,7 @@ import {
   SettingsAddRow,
   SettingsEmptyRow,
   SettingsFold,
+  SettingsLinkedSetting,
   SettingsSection,
   SettingsStateWord,
   type SettingsStateTone,
@@ -987,6 +989,14 @@ function ProviderRow(props: ProviderRowProps) {
     // comes to need attention would stand open beside the one a person opened.
     onRowOpened(props.instance.id, false);
   }, [needsAttention, onRowOpened, props.instance.id]);
+  // A link to this account's switch opens the account; the switch then opens
+  // the fold it is in and takes the focus.
+  const linkedHere = useContext(SettingsLinkedSetting) === nativeSetupRowId(props.instance.id);
+  useEffect(() => {
+    if (!linkedHere) return;
+    setDetailsOpen(true);
+    onRowOpened(props.instance.id, true);
+  }, [linkedHere, onRowOpened, props.instance.id]);
   // One row is open at a time. Several open rows, each with its models and
   // actions, were most of what made this page many screens tall.
   const { openedRowId } = props;

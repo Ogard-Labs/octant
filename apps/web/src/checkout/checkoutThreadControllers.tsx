@@ -430,7 +430,9 @@ export function useShownCheckoutThreadController(
 
 /**
  * Reads live provider requests for every open checkout thread so attention signals
- * can surface background approvals, not just the thread in front.
+ * can surface background approvals, not just the thread in front. An archived
+ * thread's question is left out: the host takes no answer to it until Restore,
+ * which brings it back here.
  */
 export function useOpenCheckoutThreadProviderRequests(
   controllers: CheckoutThreadControllers,
@@ -456,7 +458,9 @@ export function useOpenCheckoutThreadProviderRequests(
       ReadonlyArray<CheckoutThreadController["providerRequests"][number]>
     > = {};
     for (const threadId of threadIds) {
-      const requests = controllers.get(threadId)?.providerRequests ?? [];
+      const controller = controllers.get(threadId);
+      if (controller?.activeView?.thread.lifecycle === "archived") continue;
+      const requests = controller?.providerRequests ?? [];
       if (requests.length > 0) {
         next[String(threadId)] = requests;
       }

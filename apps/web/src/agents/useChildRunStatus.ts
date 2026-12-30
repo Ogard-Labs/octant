@@ -7,7 +7,11 @@ import type { AgentObservedChild, AgentRunParentThreadId } from "@octant/contrac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
-import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
+import {
+  useRequestChanges,
+  useRequestRereadMs,
+  useThreadActivityRevision,
+} from "../polling/ThreadActivityRevisions";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
 import {
   buildChildRunStatusSummary,
@@ -130,11 +134,12 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
   const observations = current?.observations ?? NO_OBSERVATIONS;
   const observationsTruncated = current?.observationsTruncated === true;
   // Children that exist can finish or report at any second; a parent with
-  // none can only gain one from a turn's tool, so it re-reads slowly.
+  // none can only gain one from a turn's tool, so it re-reads slowly and on
+  // the host's notice that a thread's agents changed.
   const refreshMs =
     options.refreshMs ?? (entries.length + observations.length > 0 ? 1_000 : 30_000);
   const rereadMs = useRequestRereadMs(Math.max(10, refreshMs));
-  const changes = useRequestChanges();
+  const changes = (useRequestChanges() ?? 0) + (useThreadActivityRevision("threadFollowUps") ?? 0);
   const changesRead = useRef(changes);
   const readAfterChange = useRef<(() => void) | undefined>(undefined);
   const status: ChildRunStatusReadState =

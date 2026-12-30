@@ -498,7 +498,13 @@ describe("provider tooling service", () => {
     const { service, records } = make();
     const plan = await planned(service, CODEX_ID, { kind: "mcp-remove", name: "files" });
     const result = await service.apply(LOCAL, { planId: plan.planId, digest: plan.digest });
-    expect(result).toMatchObject({ status: "failed", exitCode: 3, timedOut: false });
+    expect(result).toMatchObject({
+      status: "failed",
+      exitCode: 3,
+      timedOut: false,
+      message:
+        "Codex could not remove the MCP server files. Open the output to see why, then try again.",
+    });
     expect(records[0]).toMatchObject({ outcome: "failed", commandKind: "mcp-remove" });
   });
 

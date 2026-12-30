@@ -176,6 +176,7 @@ const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   defaultAutoApprove: true,
+  externalEditor: { executable: "/usr/local/bin/code", arguments: ["--goto", "{file}"] },
   updatedAt: "2026-07-19T12:00:00.000Z",
 } as const;
 const folderSettings = {
@@ -282,7 +283,7 @@ describe("the Project and default levels on the phone", () => {
     },
   );
 
-  it("sets Code's default to Full access against the settings version it read", async () => {
+  it("sets Code's default to Full access and keeps the external editor the host holds", async () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     const result = await changeMobileDefaultLevel({
       transport,
@@ -300,6 +301,7 @@ describe("the Project and default levels on the phone", () => {
           defaultExecutionPolicy: "full-access",
           defaultPermissionPersistence: "current-session",
           defaultAutoApprove: false,
+          externalEditor: checkoutSettings.externalEditor,
         },
       },
     ]);

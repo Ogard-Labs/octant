@@ -205,6 +205,7 @@ describe("mapOpenCodeEvent", () => {
           action: "edit",
           resources: ["private-resource-must-not-cross"],
           metadata: { privateMetadata: "must-not-cross" },
+          source: { type: "tool", messageID: "message-2", callID: "call-2" },
         },
       }),
       expected: {
@@ -212,6 +213,7 @@ describe("mapOpenCodeEvent", () => {
         requestId: "permission-2",
         action: "edit",
         description: "Approval is required for this action.",
+        toolCallId: "call-2",
       },
     },
     {

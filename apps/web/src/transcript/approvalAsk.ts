@@ -34,7 +34,15 @@ export function approvalAsk(
   const line = call.replace(/\s+/g, " ");
   const characters = Array.from(line);
   const long = characters.length > HEAD_CALL_CHARACTERS;
-  if (call === "") return { summary: text, ...(row === undefined ? {} : { command: row }) };
+  if (call === "") {
+    // Octant's own ask may put a question on its first line and what the
+    // question covers on the lines under it: those stand in the well, whole.
+    const [asked = "", ...under] = text.split("\n");
+    const covered = under.join("\n").trim();
+    return asked.trimEnd().endsWith("?") && covered !== ""
+      ? { summary: asked.trimEnd(), question: asked.trimEnd(), command: covered }
+      : { summary: text, ...(row === undefined ? {} : { command: row }) };
+  }
   const shown = long
     ? `${characters
         .slice(0, HEAD_CALL_CHARACTERS - 1)

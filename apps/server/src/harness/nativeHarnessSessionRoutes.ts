@@ -1,4 +1,9 @@
-import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrincipal";
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
+import {
+  principalActsAsHostPerson,
+  principalAnswererKind,
+  type ClientPrincipal,
+} from "../clientPrincipal";
 import {
   type EventActor,
   type HarnessQuestionFile,
@@ -122,7 +127,7 @@ export interface NativeHarnessSessionRouteDependencies {
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers, decides or steers it, before the turn takes it.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
   /** The person's steering note was queued for the thread's running turn. */
   readonly onPersonWrote?: (threadId: string) => void;
 }
@@ -377,7 +382,8 @@ export function createNativeHarnessSessionRouteHandler(
           403,
           origin,
         );
-      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
+      if (person.kind !== "local-window")
+        dependencies.answeredElsewhere?.(threadId, principalAnswererKind(principal));
       const outcome = dependencies.decideApproval?.({
         threadId,
         approvalId: String(decision.approvalId),
@@ -435,7 +441,8 @@ export function createNativeHarnessSessionRouteHandler(
       } catch {
         return failure("Native harness steering note is invalid.", 400, origin);
       }
-      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
+      if (person.kind !== "local-window")
+        dependencies.answeredElsewhere?.(threadId, principalAnswererKind(principal));
       const outcome = dependencies.steer?.({ threadId, command, actor }) ?? "no-session";
       if (typeof outcome === "object") {
         return json(
@@ -502,7 +509,8 @@ export function createNativeHarnessSessionRouteHandler(
           403,
           origin,
         );
-      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
+      if (person.kind !== "local-window")
+        dependencies.answeredElsewhere?.(threadId, principalAnswererKind(principal));
       const outcome = dependencies.answerQuestion?.({
         threadId,
         questionId: String(answer.questionId),

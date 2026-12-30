@@ -408,6 +408,37 @@ describe("useChildRunStatus", () => {
     await waitFor(() => expect(parentSummary).toHaveBeenCalledTimes(3));
   });
 
+  it("reads again when the host says the thread's agents changed, also after a refused read", async () => {
+    const parentSummary = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("403"))
+      .mockResolvedValueOnce({ parentThreadId, entries: [] })
+      .mockResolvedValue({ parentThreadId, entries: [summaryEntry("a", "waiting")] });
+    const client = stubClient({ parentSummary });
+    const inAPane = (notices: number) => (
+      <ThreadActivityRevisionsProvider
+        value={{
+          browserCaptures: 0,
+          toolApprovals: 0,
+          threadFollowUps: notices,
+          threadMessageQueue: 0,
+        }}
+      >
+        <Harness client={client} parentThreadId={parentThreadId} />
+      </ThreadActivityRevisionsProvider>
+    );
+    const { rerender } = render(inAPane(0));
+    await waitFor(() => expect(screen.getByLabelText("reconnecting")).toHaveTextContent("stale"));
+    expect(screen.getByLabelText("status")).toHaveTextContent("loading");
+
+    rerender(inAPane(1));
+    await waitFor(() => expect(screen.getByLabelText("status")).toHaveTextContent("ready"));
+    expect(screen.getByLabelText("entries")).toBeEmptyDOMElement();
+
+    rerender(inAPane(2));
+    await waitFor(() => expect(screen.getByLabelText("entries")).toHaveTextContent("a"));
+  });
+
   it("offers nothing to stop when no client is reachable", async () => {
     function NoClient() {
       const status = useChildRunStatus({ parentThreadId });

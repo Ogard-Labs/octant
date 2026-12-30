@@ -90,7 +90,16 @@ and very wide windows.
 
 A saved edit is marked on the row that changed, for two seconds and without
 moving anything. A screen reader hears "Saved", and a change with no row of its
-own says it over the page's title. Selecting a result or opening a setting
+own says it over the page's title. Changes are saved in the order they are made,
+and the last one holds, also when it goes back on one that is still being saved.
+When another window saved these settings
+first, the change made here goes onto what it saved, one setting at a time, and
+neither is undone. Fields that make one choice, such as an access level or a
+model on its account, go together. A list whose entries have no id counts as one
+setting, and what was taken out of a list in either window stays out. A change
+that still cannot be saved says so in words: with the host's reason when it
+refused the change, or to make it again when another window or a lost connection
+was in the way. Selecting a result or opening a setting
 directly clears the search, so the destination is visible, and focus goes to the
 row, or to the page's title where a page was picked. Usage keeps its own
 full-window view.
@@ -1837,8 +1846,9 @@ view](thread-view.md#cleaned-up-worktree)).
 **Worktrees on this computer** says when the host last scanned ("Not scanned
 since Octant started" until then) and how many it found, with **Scan** and, when
 any qualify, **Remove N merged or gone…**, which asks once in the destructive
-role (ignored files go with each folder), then removes each and reports how many
-stayed because they need a look. Worktrees are grouped by repository; each row
+role (ignored files go with each folder), then removes each and says how many
+stayed, then names up to five of them, each with why it stayed. Worktrees are
+grouped by repository; each row
 says the branch (or "Detached HEAD"), its state (Folder is gone, Locked by Git,
 Merged or pushed, or Has commits only here), size, when it was last used and its
 folder, with **Remove…** (**Forget…** when the folder is gone; disabled when

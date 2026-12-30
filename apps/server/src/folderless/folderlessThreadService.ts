@@ -2157,6 +2157,7 @@ export class FolderlessThreadService {
           executing: false,
           awaitingInput: true as const,
           awaitingKind: "approval" as const,
+          askEndsOnArchive: true as const,
         });
       }
       // A turn parked on a question is owed by the person in the same
