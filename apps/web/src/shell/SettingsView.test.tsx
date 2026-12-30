@@ -1694,7 +1694,7 @@ describe("SettingsView", () => {
     app.unmount();
 
     renderSettings(NOTIFICATIONS_PAGE);
-    expect(screen.getByText(/^To set up phone notifications/)).toBeVisible();
+    expect(screen.getByText(/^Turn these on in the Octant app on the computer/)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Open Computers & devices" }),
     ).not.toBeInTheDocument();

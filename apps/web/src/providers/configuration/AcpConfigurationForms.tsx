@@ -11,6 +11,7 @@ import { formatAntigravitySignInCommand, formatIsolatedAcpSignInCommand } from "
 import { useRef, useState, type RefObject } from "react";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { SettingRow } from "../../settings/primitives";
 import { emptyTransientCredential, transientCredential } from "../ProviderSettingsCredentials";
@@ -327,9 +328,10 @@ export function AcpAgentConfigurationForm(props: {
             scope="host"
             settingId={`provider-${props.instance.id}-sign-in`}
           >
-            <OctantInput
+            <OctantTextarea
               aria-label={`Account sign-in command for ${props.instance.displayName}`}
-              className="settings-view__text-input"
+              className="provider-command-field"
+              rows={1}
               id={`provider-${props.instance.id}-sign-in-control`}
               onFocus={(event) => event.currentTarget.select()}
               readOnly

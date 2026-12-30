@@ -1258,6 +1258,26 @@
   justify-content: flex-end;
 }
 
+/* A path or a command is longer than a name, and its end is what tells two
+   accounts apart. A path has the room its short label leaves; a command, only
+   read and copied, is as tall as it needs. */
+.prov-details
+  .provider-details__section--configuration
+  :is(input[name="binaryPath"], .provider-card__rename-actions:has(> input[name="binaryPath"])) {
+  width: min(100%, calc(2.4 * var(--oct-settings-control)));
+}
+
+.settings-view textarea.provider-command-field {
+  width: calc(1.6 * var(--oct-settings-control));
+  min-height: 0;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+  field-sizing: content;
+  resize: none;
+}
+
 /* Configure's name and the provider's own fields are two forms but one run
    of rows: the section's gap between them opened a blank under the name that
    no other row has. A row's label keeps the row label's ink there, though the
