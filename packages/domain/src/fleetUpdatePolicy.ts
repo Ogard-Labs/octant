@@ -15,7 +15,6 @@ export const FLEET_UPDATE_SKIP_REASONS = [
   "check-unavailable",
   "connecting",
   "no-permission",
-  "pair-to-update",
   "ring-no-headless-build",
   "remote-desktop-not-yet-supported",
   "manual-update-required",
@@ -32,7 +31,6 @@ const SKIP_MESSAGES: Readonly<Record<FleetUpdateSkipReason, string>> = {
   "check-unavailable": "Octant could not check updates on this computer.",
   connecting: "Still connecting to this computer.",
   "no-permission": "This device does not have permission to update this computer.",
-  "pair-to-update": "Pair this computer to update it.",
   "ring-no-headless-build": "Its release ring publishes no headless build.",
   "remote-desktop-not-yet-supported": "Update on that machine.",
   "manual-update-required": MANUAL_HOST_UPDATE_MESSAGE,
@@ -155,7 +153,6 @@ export interface FleetUpdateHostInventory {
   readonly kind: "local" | "remote";
   readonly isHeadless?: boolean;
   readonly connectionState: FleetUpdateHostConnectionState;
-  readonly through?: "hub";
   /** True for the local desktop host, or a remote host whose own person paired this device at Full. */
   readonly actsAsHostPerson: boolean;
   readonly currentVersion?: string;
@@ -477,8 +474,8 @@ export function planFleetUpdate(
       continue;
     }
 
-    // Over-SSH headless servers are updated by this hub over SSH even when the
-    // federated connection is absent or introduced through the hub roster.
+    // Over-SSH headless servers are updated by this computer over SSH even when
+    // the federated connection is absent.
     const isSshMember = host.octant.kind === "ssh-member";
     const connSkip =
       host.kind === "remote" ? connectionSkipReason(host.connectionState) : undefined;
@@ -490,11 +487,7 @@ export function planFleetUpdate(
     if (host.kind === "remote" && !isSshMember) {
       const wholeSkip: FleetUpdateSkipReason | undefined =
         (recoverableIncompatible ? undefined : connSkip) ??
-        (host.through === "hub"
-          ? "pair-to-update"
-          : !host.actsAsHostPerson
-            ? "no-permission"
-            : undefined);
+        (host.actsAsHostPerson ? undefined : "no-permission");
       if (wholeSkip !== undefined) {
         // A work mismatch must not hide a more specific management refusal.
         const detail =
@@ -522,20 +515,15 @@ export function planFleetUpdate(
     }
 
     const canUpdateProviders =
-      host.kind === "local" ||
-      (connSkip === undefined && host.through !== "hub" && host.actsAsHostPerson);
+      host.kind === "local" || (connSkip === undefined && host.actsAsHostPerson);
     const outdatedProviders = canUpdateProviders
       ? host.providers.filter((provider) => provider.supportsCliUpdate && provider.outdated)
       : [];
     const providerNote =
       !canUpdateProviders && isSshMember
-        ? host.through === "hub"
-          ? "Pair this computer directly to update its provider CLIs."
-          : connSkip !== undefined
-            ? undefined
-            : !host.actsAsHostPerson
-              ? "This device does not have permission to update provider CLIs on this computer."
-              : undefined
+        ? connSkip !== undefined || host.actsAsHostPerson
+          ? undefined
+          : "This device does not have permission to update provider CLIs on this computer."
         : undefined;
 
     for (const provider of outdatedProviders) {

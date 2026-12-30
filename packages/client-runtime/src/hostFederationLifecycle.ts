@@ -75,10 +75,6 @@ export interface FederatedHostLifecycleSnapshot {
   readonly origin?: string;
   /** The host's `serverBuildVersion` from its verified signed hello, when read. */
   readonly serverBuildVersion?: string;
-  /** `hub` for a member the hub introduced this device to, which holds it to its Act item. */
-  readonly through?: "hub";
-  /** `hub` for the hub itself among the computers the hub introduced this device to. */
-  readonly role?: "hub";
   readonly state: FederatedHostLifecycleState;
   /** Shared HostHealth vocabulary (`ready` → `healthy`). */
   readonly health: HostHealth;
@@ -188,7 +184,8 @@ export interface HostFederationLifecycle {
   ) => Promise<HostFederationRevokeResult>;
   /**
    * Remove a remote host locally without host-side revoke. Never removes
-   * the local host.
+   * the local host. With a key named, removes only a computer a group
+   * introduced that is still saved under that key.
    */
   readonly removeLocal: (
     hostId: HostId | string,
@@ -362,8 +359,6 @@ function snapshotFrom(input: {
     ...(input.serverBuildVersion !== undefined
       ? { serverBuildVersion: input.serverBuildVersion }
       : {}),
-    ...(input.registration.through === undefined ? {} : { through: input.registration.through }),
-    ...(input.registration.role === undefined ? {} : { role: input.registration.role }),
     state,
     health: mapLifecycleStateToHostHealth(state),
     ...(reason !== undefined ? { reason } : {}),

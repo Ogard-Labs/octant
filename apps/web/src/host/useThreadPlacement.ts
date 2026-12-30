@@ -131,7 +131,7 @@ export function useThreadPlacement(
       const changes: Record<string, number> = {};
       for (const host of lifecycle.list()) {
         const id = String(host.hostId);
-        if (!ids.has(id) || host.through === "hub") continue;
+        if (!ids.has(id)) continue;
         const ready = host.state === "ready";
         if (learn && (ready || host.state === "stale" || host.state === "unavailable")) {
           const value = learnAvailability(history.current[id] ?? 1, ready);
@@ -185,7 +185,7 @@ export function useThreadPlacement(
     };
   }, [federation, resources, preferences]);
 
-  const computers = federation?.lifecycle.list().filter((host) => host.through !== "hub") ?? [];
+  const computers = federation?.lifecycle.list() ?? [];
   const projects = localProjects.filter(isCode);
   function choose(project: CheckoutProject, manual?: string, availableHere = true) {
     if (!preferences.enabled || !federation) return undefined;
@@ -194,7 +194,6 @@ export function useThreadPlacement(
     for (const host of federation.lifecycle.list()) {
       const hostId = String(host.hostId);
       if (
-        host.through === "hub" ||
         host.state !== "ready" ||
         !federation.lifecycle.mutationDecision(hostId, THREAD_REMOTE_ACTION.createCheckout).allowed
       )

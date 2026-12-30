@@ -6,11 +6,7 @@ import HubVisitorLinksSection from "./HubVisitorLinksSection";
 
 const NOW = Date.parse("2026-11-27T10:00:00.000Z");
 
-function renderSection(options: {
-  readonly hubOn: boolean;
-  readonly member: boolean;
-  readonly threadTitles?: ReadonlyMap<string, string>;
-}) {
+function renderSection(options: { readonly threadTitles?: ReadonlyMap<string, string> } = {}) {
   const calls: Array<{ operation: HubAdministrationOperation; body: unknown }> = [];
   const request = vi.fn(async (operation: HubAdministrationOperation, sent?: unknown) => {
     calls.push({ operation, body: sent });
@@ -34,8 +30,6 @@ function renderSection(options: {
           published: false,
         },
       }}
-      hubOn={options.hubOn}
-      member={options.member}
       now={() => NOW}
       onChanged={vi.fn(async () => undefined)}
       request={request}
@@ -46,34 +40,28 @@ function renderSection(options: {
 }
 
 describe("HubVisitorLinksSection", () => {
-  it("turns the hub's visitor links on from the hub's window", async () => {
+  it("turns visitor links on", async () => {
     const user = userEvent.setup();
-    const { calls } = renderSection({ hubOn: true, member: false });
+    const { calls } = renderSection();
     await user.click(screen.getByRole("switch", { name: "Visitor links" }));
     expect(calls).toEqual([{ operation: "visitors", body: { enabled: true } }]);
     expect(
-      await screen.findByText(
-        "Visitor links are on. A member's link opens only once that member shares a thread.",
-      ),
+      await screen.findByText("Visitor links are on. Only threads you share can be opened."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Visitor links" })).not.toBeInTheDocument();
   });
 
-  it("lists a member's shared threads by kind, and says when the hub has not taken them yet", () => {
-    renderSection({ hubOn: false, member: true });
-    expect(screen.queryByRole("switch", { name: "Visitor links" })).not.toBeInTheDocument();
+  it("lists the shared threads, and says when the public entrance does not have them yet", () => {
+    renderSection();
     expect(screen.getByText("Thread abcdef12")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "The hub has not taken the latest links yet; this computer tries again shortly.",
+        "The public entrance does not have the latest links yet; this computer tries again shortly.",
       ),
     ).toBeInTheDocument();
   });
 
   it("names a shared thread by its title, in the row and in Stop sharing", () => {
     renderSection({
-      hubOn: false,
-      member: true,
       threadTitles: new Map([["chat:abcdef123456", "Plan the launch"]]),
     });
     expect(screen.getByText("Plan the launch")).toBeInTheDocument();

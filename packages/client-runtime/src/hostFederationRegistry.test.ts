@@ -79,7 +79,7 @@ describe("ClientHostRegistry (Post-preview B1)", () => {
     expect(credentialHandlesAreIndependent(studio?.credential, laptop?.credential)).toBe(true);
   });
 
-  it("keeps a direct pairing when an earlier introduction finishes twice across restarts", async () => {
+  it("keeps a direct pairing when a group introduction it replaced is withdrawn later", async () => {
     const storage = createInMemoryClientHostRegistryStorage();
     const registry = createClientHostRegistry(storage);
     const introduced = remoteHost({
@@ -97,12 +97,9 @@ describe("ClientHostRegistry (Post-preview B1)", () => {
       credential: { keyId: "direct", credentialGeneration: 1, hostKeyFingerprint: "a".repeat(64) },
     });
     await registry.upsertRemote(direct);
-    for (let i = 0; i < 2; i++) {
-      const restarted = createClientHostRegistry(storage);
-      expect(await restarted.upsertRemote(introduced, "old")).toBe("superseded");
-      expect(await restarted.removeRemote(HOST_A, "old")).toBeUndefined();
-      expect(await restarted.get(HOST_A)).toEqual(direct);
-    }
+    const restarted = createClientHostRegistry(storage);
+    expect(await restarted.removeRemote(HOST_A, "old")).toBeUndefined();
+    expect(await restarted.get(HOST_A)).toEqual(direct);
   });
 
   it("rejects upsert that would join the same credential keyId across hosts", async () => {

@@ -46,7 +46,6 @@ function sshHeadlessHost(
     kind: "remote",
     isHeadless: true,
     connectionState: "ready",
-    through: "hub",
     actsAsHostPerson: false,
     currentVersion: "0.1.0",
     octant: {
@@ -214,16 +213,6 @@ describe("fleetUpdatePolicy", () => {
         providers: [],
       },
       {
-        hostId: "h-hub-guest",
-        displayName: "Hub Member",
-        kind: "remote",
-        connectionState: "ready",
-        through: "hub",
-        actsAsHostPerson: false,
-        octant: { kind: "standalone-headless", currentVersion: "0.1.0" },
-        providers: [],
-      },
-      {
         hostId: "h-preview-ring",
         displayName: "Preview Server",
         kind: "remote",
@@ -287,8 +276,6 @@ describe("fleetUpdatePolicy", () => {
     expect(byId.get("h-offline")?.skipReason).toBe("offline");
     expect(byId.get("h-connecting")?.skipReason).toBe("connecting");
     expect(byId.get("h-no-perm")?.skipReason).toBe("no-permission");
-    expect(byId.get("h-hub-guest")?.skipReason).toBe("pair-to-update");
-    expect(byId.get("h-hub-guest")?.skipMessage).toBe("Pair this computer to update it.");
     expect(byId.get("h-preview-ring")?.skipReason).toBe("ring-no-headless-build");
     expect(byId.get("h-desktop")?.skipReason).toBe("remote-desktop-not-yet-supported");
     expect(byId.get("h-desktop")?.skipMessage).toBe("Update on that machine.");

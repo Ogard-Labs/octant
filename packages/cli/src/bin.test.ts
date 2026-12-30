@@ -100,8 +100,8 @@ describe("server lifecycle CLI output", () => {
       );
       expect(writes.join("")).toContain("octant public on [--funnel");
       expect(writes.join("")).toContain("octant public visitor share");
-      expect(writes.join("")).toContain("octant hub --help");
-      expect(writes.join("")).not.toContain("octant hub enable");
+      expect(writes.join("")).toContain("octant hub certificate");
+      expect(writes.join("")).not.toMatch(/octant hub (?!certificate)/);
       expect(writes.join("")).not.toContain("octant plugin ");
       expect(writes.join("")).toContain("  octant mcp\n");
       writes.length = 0;
@@ -110,15 +110,13 @@ describe("server lifecycle CLI output", () => {
       expect(await runCli(["plugin", "check", "."], desktopIdentity("stable"))).toBe(1);
       writes.length = 0;
       expect(await runCli(["hub", "--help"], desktopIdentity("stable"))).toBe(0);
-      expect(writes.join("")).toContain("octant hub leave");
-      expect(writes.join("")).toContain("octant hub status");
-      expect(writes.join("")).not.toMatch(/hub (enable|join|promote|stand-in join-code)/);
+      expect(writes.join("")).toContain("octant public on");
     } finally {
       stdout.mockRestore();
     }
   });
 
-  it("directs former group setup commands to pairing before opening a computer", async () => {
+  it("directs former group commands to pairing before opening a computer", async () => {
     const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       for (const args of [
@@ -127,6 +125,9 @@ describe("server lifecycle CLI output", () => {
         ["hub", "join-code"],
         ["hub", "promote", "--confirm"],
         ["hub", "read-threads", "project"],
+        ["hub", "status"],
+        ["hub", "leave"],
+        ["hub", "disable", "--remove-service"],
       ]) {
         expect(await runCli(args, desktopIdentity("stable"))).toBe(1);
         expect(err).toHaveBeenLastCalledWith(expect.stringContaining("octant pair"));
@@ -276,8 +277,6 @@ describe("octant-nightly", { timeout: 180_000 }, () => {
         ["server", "run"],
         ["server", "install", "--artifact", home, "--pair"],
         ["web", "--dev", "--no-open"],
-        ["hub", "enable", "--install-service"],
-        ["hub", "disable", "--remove-service"],
       ]) {
         const refused = await runNightly(administers, home);
         expect(refused.code).toBe(1);
@@ -355,7 +354,7 @@ describe("the CLI on Windows", () => {
       ["server", "start", "--pair"],
       ["web", "--dev"],
       ["web", "--port", "4000"],
-      ["hub", "enable"],
+      ["hub", "certificate"],
     ])
       expect(refusal(...argv)).toMatch(/not available on Windows yet/);
   });

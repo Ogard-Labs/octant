@@ -121,7 +121,7 @@ export type PullRequestReviewSettingAuthorization =
 /**
  * Every pull request reviewer setting (Project, thread override, or per-PR
  * opt-in) may only be changed from a local window or a device the host's own
- * person paired. Hub-introduced and restricted devices are refused.
+ * person paired. Unproved and restricted devices are refused.
  */
 export function authorizePullRequestReviewSettingChange(
   principalKind: PrincipalKind,

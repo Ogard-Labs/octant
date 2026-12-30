@@ -184,7 +184,7 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
   "usage.spend-ceiling.read",
   // Signing a connector in or out, and a connector's own operations (a Linear
   // issue created, say): changes made through a connector the host already
-  // has, which a device the hub introduced may confirm. Not a read.
+  // has, which an unproved device may confirm. Not a read.
   "integration.command",
 ]);
 
@@ -275,7 +275,7 @@ const LOCAL_HOST_ACTIONS = new Set([
   "host.service.restart",
   // Asking this host to check and apply a newer signed release of Octant.
   // Only the host's own person (a local window or a person-paired Full device)
-  // may request it; lower access levels, hub-introduced devices, agents, and
+  // may request it; lower access levels, unproved devices, agents, and
   // peers are refused.
   "host.service.update",
   "host.service.enable",
@@ -321,7 +321,7 @@ export function actsAsHostPerson(principalKind: PrincipalKind): boolean {
  * The class a device is judged by, from the host's own record of it: who let
  * it on and, for a device the person paired, the level they chose. Only a
  * person-approved device at Full (or with no level recorded, as every pairing
- * before levels) is the person; a hub-introduced device stays restricted
+ * before levels) is the person; an unproved device stays restricted
  * whatever level a record might carry.
  */
 export function admittedDeviceAuthorityKind(device: {

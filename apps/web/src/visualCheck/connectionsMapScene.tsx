@@ -22,7 +22,6 @@ const COMPUTERS: MachineConnectionMapInput = {
   local: {
     hostId: "local",
     displayName: "Ada's laptop",
-    role: "standalone",
     listenerOrigin: TAILNET(10),
   },
   registry: [
@@ -40,7 +39,6 @@ const COMPUTERS: MachineConnectionMapInput = {
     }),
     computer(15, "Old laptop", { origins: [TAILNET(15)], connect: "offline" }, "stale"),
   ],
-  roster: [],
 };
 
 /** The connections map in the column the Settings window gives a page. */

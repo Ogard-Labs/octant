@@ -1,5 +1,5 @@
 import { ReviewTestSkips } from "./NewTestSkipNotice";
-import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
+import type { PullRequestReviewClient } from "@octant/client-runtime";
 import {
   type CodeCheckoutId,
   type CodeOperationResult,
@@ -72,7 +72,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestMergeOutcome>;
   readonly onRefresh?: () => void;
   readonly onRedraftDescription?: (scope: {
     readonly threadId: ThreadId;
@@ -93,11 +93,11 @@ export interface ProjectPullRequestReviewPaneProps {
     enabled: boolean,
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly onAutoFix?: (
     enabled: boolean,
     threadId: ThreadId,
-  ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly onSendLineNotes?: (
     threadId: ThreadId,
     message: string,
@@ -166,9 +166,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
   const [mergeMethod, setMergeMethod] = useState<CodeProjectPullRequestMergeMethod>("squash");
   const [mergeConfirmationOpen, setMergeConfirmationOpen] = useState(false);
   const [mergePending, setMergePending] = useState(false);
-  const [mergeOutcome, setMergeOutcome] = useState<
-    CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven
-  >();
+  const [mergeOutcome, setMergeOutcome] = useState<CodeProjectPullRequestMergeOutcome>();
   const [stackResult, setStackResult] = useState<StackMergeResult>();
   const stackResultLine = useRef<HTMLParagraphElement>(null);
   const stale = (section: CodeProjectPullRequestDetailSection) =>

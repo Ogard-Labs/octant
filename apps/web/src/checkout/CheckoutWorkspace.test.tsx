@@ -1730,7 +1730,7 @@ describe("CheckoutWorkspace", () => {
       });
     });
 
-    it("gives a device the hub introduced the sentence without the button", () => {
+    it("gives an unproved device the sentence without the button", () => {
       render(
         <CheckoutWorkspace
           controller={withCleanup()}
@@ -1872,7 +1872,7 @@ describe("CheckoutWorkspace", () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument();
     });
 
-    it("gives a device the hub introduced no button even when a session client exists", () => {
+    it("gives an unproved device no button even when a session client exists", () => {
       render(
         <CheckoutWorkspace
           controller={withCleanup()}

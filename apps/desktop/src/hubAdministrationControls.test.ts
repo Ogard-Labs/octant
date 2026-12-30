@@ -5,7 +5,7 @@ import {
 } from "./hubAdministrationControls";
 
 const MEMBER_ID = "77777777-7777-4777-8777-777777777777";
-const ALERT_ID = "88888888-8888-4888-8888-888888888888";
+const OFFER_ID = "88888888-8888-4888-8888-888888888888";
 
 function runtime(respond: (url: string, init: RequestInit | undefined) => Response) {
   const calls: Array<{ readonly url: string; readonly init: RequestInit | undefined }> = [];
@@ -27,15 +27,15 @@ function runtime(respond: (url: string, init: RequestInit | undefined) => Respon
 describe("hub administration controls", () => {
   it("sends a valid operation to its fixed route with this window's authority and hands back a refusal as an answer", async () => {
     const { calls, runtime: controls } = runtime(() =>
-      Response.json({ status: "refused", kind: "not-a-member" }, { status: 409 }),
+      Response.json({ status: "refused", kind: "unknown-offer" }, { status: 409 }),
     );
     expect(
-      await sendHubAdministrationOperation(controls, "remove", { memberId: MEMBER_ID }),
-    ).toEqual({ status: 409, body: { status: "refused", kind: "not-a-member" } });
+      await sendHubAdministrationOperation(controls, "provision-apply", { offerId: OFFER_ID }),
+    ).toEqual({ status: 409, body: { status: "refused", kind: "unknown-offer" } });
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/members/remove");
+    expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/provision/apply");
     expect(calls[0]?.init?.method).toBe("POST");
-    expect(calls[0]?.init?.body).toBe(JSON.stringify({ memberId: MEMBER_ID }));
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ offerId: OFFER_ID }));
     expect(calls[0]?.init?.headers).toEqual({
       "x-octant-desktop-secret": "bridge-secret",
       "x-octant-window-capability": "A".repeat(43),
@@ -43,18 +43,18 @@ describe("hub administration controls", () => {
     });
   });
 
-  it("reads the hub status with a GET and no body", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ hub: {}, spoke: {} }));
+  it("reads the status with a GET and no body", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ publicEntrance: {} }));
     expect(await sendHubAdministrationOperation(controls, "status", undefined)).toEqual({
       status: 200,
-      body: { hub: {}, spoke: {} },
+      body: { publicEntrance: {} },
     });
     expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/status");
     expect(calls[0]?.init?.method).toBe("GET");
     expect(calls[0]?.init?.body).toBeUndefined();
   });
 
-  it("reads combined hub member usage with a GET and no body", async () => {
+  it("reads the linked computers' usage with a GET and no body", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ members: [] }));
     expect(await sendHubAdministrationOperation(controls, "usage", undefined)).toEqual({
       status: 200,
@@ -86,27 +86,6 @@ describe("hub administration controls", () => {
     expect(calls[1]?.init?.method).toBe("GET");
   });
 
-  it("finishes a join with or without the unlock public key, and refuses anything else in the body", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "joined" }));
-    await sendHubAdministrationOperation(controls, "join-finish", undefined);
-    await sendHubAdministrationOperation(controls, "join-finish", { unlockPublicKey: "a_b-c" });
-    expect(calls.map((call) => call.init?.body)).toEqual([
-      undefined,
-      '{"unlockPublicKey":"a_b-c"}',
-    ]);
-
-    for (const body of [
-      { unlockPublicKey: "not base64url!" },
-      { unlockPublicKey: "a", x: 1 },
-      {},
-    ]) {
-      expect(await sendHubAdministrationOperation(controls, "join-finish", body)).toMatchObject({
-        status: 400,
-      });
-    }
-    expect(calls).toHaveLength(2);
-  });
-
   it("refuses an operation it does not name or a path in its place, sending nothing", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({}));
     for (const operation of ["../desktop/remote/pairing-tickets", "__proto__", "toString", 7]) {
@@ -121,16 +100,12 @@ describe("hub administration controls", () => {
   it("refuses a body that fails its schema, sending nothing", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({}));
     const refused: ReadonlyArray<readonly [string, unknown]> = [
-      ["remove", { memberId: "not-a-uuid" }],
-      ["remove", { memberId: MEMBER_ID, extra: true }],
-      ["join-code", { owner: "yes" }],
-      ["join-code", undefined],
-      ["join", { code: 7 }],
-      ["join", { code: "x".repeat(4_097) }],
-      ["grant", { items: ["shell"], actProjects: [] }],
-      ["grant", { items: ["status"], actProjects: ["99999999-9999-4999-8999-999999999999"] }],
-      ["enable", { anything: true }],
-      ["leave", {}],
+      ["provision-dismiss", { offerId: "not-a-uuid" }],
+      ["provision-dismiss", { offerId: OFFER_ID, extra: true }],
+      ["provision-dismiss", undefined],
+      ["public", { enabled: "yes" }],
+      ["status", { anything: true }],
+      ["usage", {}],
     ];
     for (const [operation, body] of refused) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
@@ -138,84 +113,6 @@ describe("hub administration controls", () => {
       });
     }
     expect(calls).toEqual([]);
-  });
-
-  it("sends each owner operation to its fixed route with the decoded body", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "changed" }));
-    const added = {
-      owners: [
-        {
-          memberId: MEMBER_ID,
-          identityKeyFingerprint: "a".repeat(64),
-          unlockKeyFingerprint: "b".repeat(64),
-        },
-      ],
-    };
-    const sent: ReadonlyArray<readonly [string, unknown, string]> = [
-      ["owners-add", added, "/api/desktop/hub/owners/add"],
-      ["owners-remove", { memberId: MEMBER_ID }, "/api/desktop/hub/owners/remove"],
-      [
-        "owners-unlock-requirement",
-        { memberId: MEMBER_ID, required: true },
-        "/api/desktop/hub/owners/unlock-requirement",
-      ],
-      ["confirm-new-members", { enabled: true }, "/api/desktop/hub/confirm-new-members"],
-      ["paired-merge-unlock", { enabled: true }, "/api/desktop/hub/paired-merge-unlock"],
-      [
-        "owner-approval-answer-unlock",
-        { enabled: true },
-        "/api/desktop/hub/owner-approval-answer-unlock",
-      ],
-      ["confirm-member", { memberId: MEMBER_ID }, "/api/desktop/hub/members/confirm"],
-      ["alert-dismiss", { alertId: ALERT_ID }, "/api/desktop/hub/alerts/dismiss"],
-      ["alert-remove", { alertId: ALERT_ID }, "/api/desktop/hub/alerts/remove"],
-    ];
-    for (const [operation, body, path] of sent) {
-      await sendHubAdministrationOperation(controls, operation, body);
-      expect(calls.at(-1)?.url).toBe(`http://127.0.0.1:4317${path}`);
-      expect(calls.at(-1)?.init?.method).toBe("POST");
-      expect(calls.at(-1)?.init?.body).toBe(JSON.stringify(body));
-    }
-    expect(calls).toHaveLength(sent.length);
-  });
-
-  it("sends the standby order and the promotion only with their decoded bodies", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "ordered" }));
-
-    await sendHubAdministrationOperation(controls, "standby-order", { memberIds: [MEMBER_ID] });
-    await sendHubAdministrationOperation(controls, "promote", { confirmed: true });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/standby-order",
-      "http://127.0.0.1:4317/api/desktop/hub/promote",
-    ]);
-
-    for (const [operation, body] of [
-      ["standby-order", { memberIds: [MEMBER_ID, MEMBER_ID] }],
-      ["standby-order", { memberIds: ["not-a-uuid"] }],
-      ["standby-order", undefined],
-      ["promote", {}],
-      ["promote", { confirmed: false }],
-      ["promote", undefined],
-    ] as const) {
-      expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
-        status: 400,
-      });
-    }
-    expect(calls).toHaveLength(2);
-  });
-
-  it("sends the push switch only with its decoded body", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "changed" }));
-
-    await sendHubAdministrationOperation(controls, "push", { enabled: true });
-    expect(calls.map((call) => call.url)).toEqual(["http://127.0.0.1:4317/api/desktop/hub/push"]);
-
-    for (const body of [{}, { enabled: "yes" }, { enabled: true, extra: 1 }, undefined]) {
-      expect(await sendHubAdministrationOperation(controls, "push", body)).toMatchObject({
-        status: 400,
-      });
-    }
-    expect(calls).toHaveLength(1);
   });
 
   it("sends the device relay switch and one device's choice only with their decoded bodies", async () => {
@@ -241,20 +138,6 @@ describe("hub administration controls", () => {
       });
     }
     expect(calls).toHaveLength(2);
-  });
-
-  it("sends a standby's choice to serve the public entrance only with its decoded body", async () => {
-    const { calls, runtime: controls } = runtime(() =>
-      Response.json({ status: "changed", enabled: true }),
-    );
-    await sendHubAdministrationOperation(controls, "public-standby", { enabled: true });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/public/standby",
-    ]);
-    expect(
-      await sendHubAdministrationOperation(controls, "public-standby", { enabled: "on" }),
-    ).toMatchObject({ status: 400 });
-    expect(calls).toHaveLength(1);
   });
 
   it("forwards a pasted Stripe secret only with a body that names one endpoint and the secret", async () => {
@@ -396,20 +279,18 @@ describe("hub administration controls", () => {
       expectedDigest: `sha256:${"a".repeat(64)}`,
     };
 
-    await sendHubAdministrationOperation(controls, "provision-offer", { offer });
-    await sendHubAdministrationOperation(controls, "provision-auto-apply", {
-      kind: "plugin",
-      enabled: true,
+    await sendHubAdministrationOperation(controls, "provision-offer", {
+      offer,
+      computerId: MEMBER_ID,
     });
+    await sendHubAdministrationOperation(controls, "provision-apply", { offerId: OFFER_ID });
     expect(calls.map((call) => call.url)).toEqual([
       "http://127.0.0.1:4317/api/desktop/hub/provision/offers",
-      "http://127.0.0.1:4317/api/desktop/hub/provision/auto-apply",
+      "http://127.0.0.1:4317/api/desktop/hub/provision/apply",
     ]);
 
     for (const [operation, body] of [
-      ["provision-offer", { offer: { ...offer, apiKey: "x" } }],
-      ["provision-offer", {}],
-      ["provision-auto-apply", { kind: "routine", enabled: true }],
+      ["provision-offer", { offer: { ...offer, apiKey: "x" }, computerId: MEMBER_ID }],
       ["provision-apply", { offerId: "not-an-id" }],
       ["provision", { enabled: "yes" }],
     ] as const) {
@@ -448,7 +329,7 @@ describe("hub administration controls", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("refuses retired thread-move, handover, delegation, and visitor-comment operations without calling the host", async () => {
+  it("refuses retired thread-move, handover, delegation, visitor-comment and group operations without calling the host", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "ok" }));
     const thread = { mode: "code", threadId: "77777777-7777-4777-8777-777777777777" };
     const destinationMemberId = "11111111-1111-4111-8111-111111111111";
@@ -461,87 +342,20 @@ describe("hub administration controls", () => {
       ["thread-move-start", { thread, destinationMemberId, timing: "now" }],
       ["shutdown-listing", undefined],
       ["handovers-list", undefined],
+      ["enable", undefined],
+      ["join-code", { owner: false }],
+      ["join", { code: "code" }],
+      ["grant", { items: [], actProjects: [] }],
+      ["leave", undefined],
+      ["promote", { confirmed: true }],
+      ["owners-remove", { memberId: MEMBER_ID }],
+      ["window-guest", {}],
     ] as const) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
         status: 400,
       });
     }
     expect(calls).toEqual([]);
-  });
-
-  it("sends the wake switch and the hardware address only with their decoded bodies", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "changed" }));
-
-    await sendHubAdministrationOperation(controls, "wake", { enabled: true });
-    await sendHubAdministrationOperation(controls, "wake-hardware-address", {
-      address: "aa:bb:cc:00:11:22",
-    });
-    await sendHubAdministrationOperation(controls, "wake-hardware-address", { address: null });
-    expect(calls.map((call) => call.url)).toEqual([
-      "http://127.0.0.1:4317/api/desktop/hub/wake",
-      "http://127.0.0.1:4317/api/desktop/hub/wake/hardware-address",
-      "http://127.0.0.1:4317/api/desktop/hub/wake/hardware-address",
-    ]);
-
-    for (const [operation, body] of [
-      ["wake", {}],
-      ["wake", { enabled: "yes" }],
-      ["wake", { enabled: true, extra: 1 }],
-      ["wake", undefined],
-      ["wake-hardware-address", {}],
-      ["wake-hardware-address", { address: 7 }],
-    ] as const) {
-      expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
-        status: 400,
-      });
-    }
-    expect(calls).toHaveLength(3);
-  });
-
-  it("refuses an owner request that fails its schema, sending nothing", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({}));
-    const owner = {
-      memberId: MEMBER_ID,
-      identityKeyFingerprint: "a".repeat(64),
-      unlockKeyFingerprint: "b".repeat(64),
-    };
-    const refused: ReadonlyArray<readonly [string, unknown]> = [
-      ["owners-add", { owners: [] }],
-      ["owners-add", { owners: [{ ...owner, unlockKeyFingerprint: "not a digest" }] }],
-      ["owners-add", { owners: [{ ...owner, unlockPublicKey: "MFkw" }] }],
-      ["owners-add", { owners: [{ ...owner, role: "hub" }] }],
-      ["owners-add", { owners: [owner], extra: true }],
-      ["owners-add", undefined],
-      ["owners-remove", { memberId: "not-a-uuid" }],
-      ["owners-remove", { memberId: MEMBER_ID, force: true }],
-      ["owners-unlock-requirement", { memberId: MEMBER_ID }],
-      ["owners-unlock-requirement", { memberId: MEMBER_ID, required: "yes" }],
-      ["confirm-new-members", { enabled: "yes" }],
-      ["confirm-new-members", {}],
-      ["paired-merge-unlock", { enabled: "on" }],
-      ["owner-approval-answer-unlock", { enabled: "on" }],
-      ["confirm-member", { memberId: MEMBER_ID, signature: "x" }],
-      ["alert-dismiss", { alertId: "not-a-uuid" }],
-      ["alert-remove", { alertId: ALERT_ID, memberId: MEMBER_ID }],
-    ];
-    for (const [operation, body] of refused) {
-      expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
-        status: 400,
-      });
-    }
-    expect(calls).toEqual([]);
-  });
-
-  it("sends the decoded grant, not the window's own object", async () => {
-    const { calls, runtime: controls } = runtime(() => Response.json({ status: "granted" }));
-    await sendHubAdministrationOperation(controls, "grant", {
-      items: ["roster", "introduce"],
-      actProjects: [],
-    });
-    expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/grant");
-    expect(calls[0]?.init?.body).toBe(
-      JSON.stringify({ items: ["roster", "introduce"], actProjects: [] }),
-    );
   });
 
   it("carries Octant Connect commands, and never a request to open a connection", async () => {

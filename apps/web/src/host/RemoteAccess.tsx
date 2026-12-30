@@ -639,7 +639,6 @@ export function RemoteAccess({
       newDeviceAlerts === undefined ? null : (
         <NewDeviceAlerts
           client={newDeviceAlerts}
-          kinds={["paired-device"]}
           onRemoveDevice={async (deviceId) => {
             await bridge.revokeRemoteDevice(deviceId);
             await refreshInventory();
@@ -702,7 +701,7 @@ export function RemoteAccess({
           settingId={`paired-device-${device.deviceId}`}
         >
           <div className="host-settings__controls">
-            {/* A device the hub introduced has no level of its own. */}
+            {/* An unproved device has no level of its own. */}
             {device.accessLevel === undefined ? null : (
               <OctantSelectField
                 aria-label={`Access for ${nameOf(device)}`}

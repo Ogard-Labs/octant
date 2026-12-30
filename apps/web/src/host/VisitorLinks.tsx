@@ -23,8 +23,8 @@ export interface VisitorLink {
 export interface VisitorsView {
   readonly links: ReadonlyArray<VisitorLink>;
   readonly published: boolean;
-  /** The hub's own switch and counts, on the hub only. */
-  readonly hub?: { readonly enabled: boolean; readonly grants: number; readonly streams: number };
+  /** The public entrance's switch for these links, and how many are open now. */
+  readonly hub?: { readonly enabled: boolean; readonly streams: number };
 }
 
 export function readVisitors(value: unknown): VisitorsView | undefined {
@@ -33,7 +33,6 @@ export function readVisitors(value: unknown): VisitorsView | undefined {
   if (!Array.isArray(links)) return undefined;
   const hub = field(value, "hub");
   const enabled = field(hub, "enabled");
-  const grants = field(hub, "grants");
   const streams = field(hub, "streams");
   return {
     links: links.flatMap((entry: unknown) => {
@@ -55,7 +54,6 @@ export function readVisitors(value: unknown): VisitorsView | undefined {
       ? {
           hub: {
             enabled,
-            grants: typeof grants === "number" ? grants : 0,
             streams: typeof streams === "number" ? streams : 0,
           },
         }
@@ -147,7 +145,7 @@ export function VisitorLinkList(props: {
       )}
       {view.published ? null : (
         <p className="setrow-hint">
-          The hub has not taken the latest links yet; this computer tries again shortly.
+          The public entrance does not have the latest links yet; this computer tries again shortly.
         </p>
       )}
     </>

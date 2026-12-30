@@ -291,8 +291,8 @@ describe("RemoteWorkspace", () => {
     await waitFor(() => expect(code.thread).toHaveBeenCalled());
   });
 
-  it("offers a device only the hub introduced the Code start form for the Projects its host lists, and none without them", async () => {
-    // The host lists such a device only the checkout Projects the member's Act item names.
+  it("offers an unproved device the Code start form for the Projects its host lists, and none without them", async () => {
+    // An older host may still list such a device some of its checkout Projects.
     const actProject = {
       id: "30000000-0000-4000-8000-000000000021",
       type: "code",
@@ -1403,7 +1403,7 @@ describe("RemoteWorkspace", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("shows a Watching bar with Connect to reply and no composer when a hub-introduced window opens a thread outside Act", async () => {
+  it("shows a Watching bar with Connect to reply and no composer when an unproved window opens a thread outside Act", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const onConnectToReply = vi.fn();
     const restrictedClients = {
@@ -2911,7 +2911,7 @@ describe("RemoteWorkspace", () => {
     );
     unmount();
 
-    // Restricted / hub-introduced and Read-only sessions never see the Terminal tool.
+    // Restricted / unproved and Read-only sessions never see the Terminal tool.
     for (const props of [
       { actsAsHostPerson: false, readOnly: false },
       { actsAsHostPerson: true, readOnly: true },

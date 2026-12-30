@@ -35,11 +35,6 @@ import {
   validateExtensionPopupRequest,
   type ExtensionPopupRequest,
 } from "./browserExtensionPopupRequest";
-import type {
-  OwnerUnlockChallenge,
-  OwnerUnlockKeyOutcome,
-  OwnerUnlockRefusal,
-} from "./ownerUnlockKeychain";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { CodeApprovalId, CodeOperationApprovalRequest } from "@octant/contracts";
 import type { CodeOperationApprovalPalette } from "./codeOperationApprovalView";
@@ -104,8 +99,6 @@ import type {
   PairedComputerIdentity,
   PairedComputerRelaySignature,
   PairedComputerRelaySigningRequest,
-  HubWindowIntroductionOutcome,
-  HubWindowIntroductionRequest,
   PrivateListenerControlFailureCode,
   PrivateListenerEnableRequest,
   PrivateListenerPublicStatus,
@@ -192,39 +185,6 @@ const GLASS_REFUSAL_REASONS: ReadonlyArray<GlassRefusalReason> = [
   "thermal-pressure",
 ];
 type DeepLinkListener = (event: unknown, target: unknown) => void;
-
-const OWNER_UNLOCK_REFUSALS: ReadonlySet<string> = new Set([
-  "unavailable",
-  "no-key",
-  "cancelled",
-  "not-an-owner-unlock",
-  "failed",
-]);
-
-/** Passes on only the public key, a signature, or a named refusal; nothing else crosses. */
-function decodeOwnerUnlockOutcome(value: unknown): OwnerUnlockKeyOutcome<{
-  readonly publicKey?: string;
-  readonly signature?: string;
-}> {
-  if (typeof value === "object" && value !== null) {
-    const record = value as Readonly<Record<string, unknown>>;
-    if (record.status === "done") {
-      return {
-        status: "done",
-        ...(typeof record.publicKey === "string" ? { publicKey: record.publicKey } : {}),
-        ...(typeof record.signature === "string" ? { signature: record.signature } : {}),
-      };
-    }
-    if (
-      record.status === "refused" &&
-      typeof record.kind === "string" &&
-      OWNER_UNLOCK_REFUSALS.has(record.kind)
-    ) {
-      return { status: "refused", kind: record.kind as OwnerUnlockRefusal };
-    }
-  }
-  return { status: "refused", kind: "failed" };
-}
 
 export type RemoteServerPageBridgeOutcome =
   | { readonly kind: "opened"; readonly notice?: string }
@@ -681,14 +641,6 @@ export interface OctantHostBridge {
       readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
     }
   >;
-  /**
-   * Asks this computer's host to have its hub list this window as a guest, and
-   * returns the members the window may then reach directly. Main records those
-   * members' pins from the host's own answer; the window names none.
-   */
-  readonly introduceWindowToHub?: (
-    request: HubWindowIntroductionRequest,
-  ) => Promise<HubWindowIntroductionOutcome>;
   /**
    * Has one of the person's own computers add this app through Octant Connect,
    * under a key this window made for it. Main keeps that computer's pin from
@@ -2028,7 +1980,7 @@ export function createHostBridge(
             // operation table because its body decoders pull in npm modules a
             // sandboxed preload cannot require.
             if (typeof operation !== "string") {
-              throw new TypeError("Invalid hub request.");
+              throw new TypeError("Invalid request.");
             }
             const answer = (await ipc.invoke(
               IPC_CHANNELS.hubAdministrationRequest,
@@ -2039,30 +1991,10 @@ export function createHostBridge(
               readonly body?: unknown;
             } | null;
             if (typeof answer?.status !== "number") {
-              throw new Error("Octant hub controls are unavailable.");
+              throw new Error("Octant could not reach this computer’s settings.");
             }
             return { status: answer.status, body: answer.body };
           },
-          // A Mac owner device's unlock key. The bridge can make the key (its public
-          // half comes back), sign one owner unlock challenge, and forget the key.
-          // It cannot return the private key or sign any other text.
-          ownerUnlockMakeKey: async () =>
-            decodeOwnerUnlockOutcome(await ipc.invoke(IPC_CHANNELS.ownerUnlockMake)),
-          ownerUnlockSign: async (challenge: OwnerUnlockChallenge) =>
-            decodeOwnerUnlockOutcome(
-              await ipc.invoke(IPC_CHANNELS.ownerUnlockSign, {
-                challengeId: challenge.challengeId,
-                nonce: challenge.nonce,
-                hostMemberId: challenge.hostMemberId,
-                ownerMemberId: challenge.ownerMemberId,
-                method: challenge.method,
-                path: challenge.path,
-                bodyHash: challenge.bodyHash,
-                expiresAt: challenge.expiresAt,
-              }),
-            ),
-          ownerUnlockForgetKey: async () =>
-            decodeOwnerUnlockOutcome(await ipc.invoke(IPC_CHANNELS.ownerUnlockForget)),
           getPrivateListenerStatus: async () =>
             decodePrivateListenerStatus(await ipc.invoke(IPC_CHANNELS.privateListenerStatus)),
           enablePrivateListener: async (request: PrivateListenerEnableRequest) => {
@@ -2192,14 +2124,6 @@ export function createHostBridge(
               hostId: request.hostId,
               devicePublicKey: request.devicePublicKey,
             }),
-          introduceWindowToHub: async (request: HubWindowIntroductionRequest) =>
-            decodeHubWindowIntroductionOutcome(
-              await ipc.invoke(IPC_CHANNELS.pairedComputerIntroduceToHub, {
-                memberId: request.memberId,
-                devicePublicKey: request.devicePublicKey,
-                deviceLabel: request.deviceLabel,
-              }),
-            ),
         }),
   });
 }
@@ -2229,7 +2153,6 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "settlePairedComputer",
   "requestPairedComputer",
   "setPairedComputerRouteOrder",
-  "introduceWindowToHub",
   "addComputerThroughConnect",
   "updateRemoteServerPreview",
   "openSshHostSessionBrowser",
@@ -2243,9 +2166,6 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "agentAccessRequest",
   "providerDeviceSignIn",
   "requestQuit",
-  "ownerUnlockMakeKey",
-  "ownerUnlockSign",
-  "ownerUnlockForgetKey",
   "getPrivateListenerStatus",
   "enablePrivateListener",
   "restartPrivateListener",
@@ -2400,51 +2320,6 @@ function pairedComputerRequestOf(request: PairedComputerRequest): PairedComputer
     ...(headers === undefined ? {} : { headers: { ...headers } }),
     ...(body === undefined ? {} : { body }),
   };
-}
-
-function decodeHubWindowIntroductionOutcome(value: unknown): HubWindowIntroductionOutcome {
-  if (typeof value === "object" && value !== null) {
-    const outcome = value as Record<string, unknown>;
-    if (outcome.membership === "none" || outcome.membership === "unavailable") {
-      return Object.freeze({ membership: outcome.membership });
-    }
-    const { introduction, hubMemberId, members } = outcome;
-    if (
-      outcome.membership === "member" &&
-      (introduction === "introduced" ||
-        introduction === "unchanged" ||
-        introduction === "refused" ||
-        introduction === "hub-unreachable") &&
-      typeof hubMemberId === "string" &&
-      Array.isArray(members)
-    ) {
-      return Object.freeze({
-        membership: "member",
-        introduction,
-        hubMemberId,
-        members: Object.freeze(
-          members.map((entry: unknown) => {
-            const member = (typeof entry === "object" && entry !== null ? entry : {}) as Record<
-              string,
-              unknown
-            >;
-            const { memberId, name, origin, pin, identityKeyFingerprint } = member;
-            if (
-              typeof memberId !== "string" ||
-              typeof name !== "string" ||
-              typeof origin !== "string" ||
-              typeof pin !== "string" ||
-              typeof identityKeyFingerprint !== "string"
-            ) {
-              throw new Error("Octant returned an invalid hub member.");
-            }
-            return Object.freeze({ memberId, name, origin, pin, identityKeyFingerprint });
-          }),
-        ),
-      });
-    }
-  }
-  throw new Error("Octant returned an invalid hub answer.");
 }
 
 const PAIRED_COMPUTER_FAILURE_STAGES: ReadonlySet<string> = new Set([

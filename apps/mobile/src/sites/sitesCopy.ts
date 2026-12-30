@@ -44,7 +44,7 @@ export const SITES_COPY = {
   revoked: (host: string) =>
     t`${host} no longer lets this phone open sites. Check this phone in Settings there.`,
   notDirect: (host: string) =>
-    t`Can't reach ${host} directly. A site opens only on the same network or over Tailscale, not through Octant Connect or a hub.`,
+    t`Can't reach ${host} directly. A site opens only on the same network or over Tailscale, not through Octant Connect or a relay.`,
   hostBusy: (host: string) =>
     t`${host} is busy with other requests from this phone. Try again in a moment.`,
 

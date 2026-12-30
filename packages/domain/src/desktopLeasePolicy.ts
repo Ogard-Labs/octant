@@ -48,7 +48,7 @@ export const DESKTOP_LEASE_SETTINGS_DEFAULTS: DesktopLeaseSettings = {
  * Only the host's own person changes the lease settings: at a local window,
  * or on a device that person paired (maintainer decision, 2026-11-13). An
  * agent never does, in any posture, so no turn can stop its own billed
- * desktops asking or raise how many it holds; a device the hub introduced
+ * desktops asking or raise how many it holds; an unproved device
  * does not either. The monthly cap stays with a local window.
  */
 export function desktopLeaseSettingsChangeAllowed(

@@ -272,7 +272,7 @@ describe("remote access policy", () => {
       expect(authorizePrincipalAction({ principalKind: "person-paired-device", action })).toEqual({
         kind: "allow",
       });
-      // A hub-introduced device and an agent grant keep the restricted class.
+      // An unproved device and an agent grant keep the restricted class.
       expect(authorizePrincipalAction({ principalKind: "remote-device", action })).toEqual({
         kind: "deny",
         reason: "local-host-required",
@@ -323,7 +323,7 @@ describe("remote access policy", () => {
     ]) {
       expect(decide("full", action)).toBe("allow");
     }
-    // Approve and steer is what a device the hub introduced may do.
+    // Approve and steer is what an unproved device may do.
     expect(decide("approve-and-steer", "chat.send-turn")).toBe("allow");
     expect(decide("approve-and-steer", "extension.tool-call.answer-once")).toBe("allow");
     expect(decide("approve-and-steer", "provider.credentials.write")).toBe("deny");
@@ -359,7 +359,7 @@ describe("remote access policy", () => {
     }
   });
 
-  it("keeps a device the hub introduced, or one with no level, as it was", () => {
+  it("keeps an unproved device, or one with no level, as it was", () => {
     expect(admittedDeviceAuthorityKind({ admittedBy: "host-person" })).toBe("person-paired-device");
     expect(admittedDeviceAuthorityKind({ admittedBy: "hub-roster" })).toBe("remote-device");
     expect(admittedDeviceAuthorityKind({})).toBe("remote-device");

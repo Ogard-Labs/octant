@@ -64,7 +64,7 @@ export interface ThreadTurnActionsInput {
   readonly checkoutThread: ThreadWithCheckout | undefined;
   /**
    * Confirms a Code operation (such as an in-place file rewind below Full
-   * access) on this phone. Absent on Read only and hub-introduced sessions.
+   * access) on this phone. Absent on Read only and unproved sessions.
    */
   readonly confirmCodeOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)

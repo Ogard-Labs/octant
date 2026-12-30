@@ -1,8 +1,4 @@
-import type {
-  CheckoutThreadClient,
-  OwnerUnlockNotGiven,
-  PullRequestReviewClient,
-} from "@octant/client-runtime";
+import type { CheckoutThreadClient, PullRequestReviewClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
@@ -99,7 +95,7 @@ export function mergeProjectPullRequestFor(
 ): (
   method: CodeProjectPullRequestMergeMethod,
   headSha: string,
-) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven> {
+) => Promise<CodeProjectPullRequestMergeOutcome> {
   return (method, headSha) => {
     const merge = checkoutThreadClient.mergeProjectPullRequest;
     if (merge === undefined || headSha === "") {

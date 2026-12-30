@@ -14,7 +14,7 @@ import type { DiagnosticEvidencePacket, DiagnosticFailureDomain } from "@octant/
  * by. Only a local authenticated user (`local-window`) or a device the host's
  * own person paired and that acts as that person (`person-paired-device`;
  * maintainer decision, 2026-11-12) may generate an evidence packet. Any other
- * remote device (restricted, hub-introduced, an agent grant), a provider
+ * remote device (restricted, unproved, an agent grant), a provider
  * process, an automation/agent run, and an extension must all fail closed.
  */
 export type DiagnosticsExportActorKind =

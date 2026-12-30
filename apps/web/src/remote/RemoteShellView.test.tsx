@@ -1548,7 +1548,7 @@ describe("RemoteShellView", () => {
       "an approve-and-steer",
       { actsAsHostPerson: false, accessLevel: "approve-and-steer" as const },
     ],
-    ["a hub-introduced", { actsAsHostPerson: false, accessLevel: undefined }],
+    ["an unproved", { actsAsHostPerson: false, accessLevel: undefined }],
   ])(
     "offers %s session no diagnostics and never asks the host for one",
     async (_name, standing) => {

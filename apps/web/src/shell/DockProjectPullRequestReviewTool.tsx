@@ -3,7 +3,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
+import type { PullRequestReviewClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestActionCommand,
   CodeProjectPullRequestActionContext,
@@ -72,14 +72,14 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
-  ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestMergeOutcome>;
   /** The cached snapshot the stack is read from; it asks the forge for nothing. */
   readonly loadPullRequests?: (
     query: CodeProjectPullRequestQuery,
   ) => Promise<CodeProjectPullRequestView>;
   readonly mergeStack?: (
     command: CodeProjectPullRequestStackMergeCommand,
-  ) => Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestStackMergeOutcome>;
   readonly rebaseStack?: (
     command: CodeProjectPullRequestStackRebaseCommand,
   ) => Promise<CodeProjectPullRequestStackRebaseOutcome>;
@@ -95,7 +95,7 @@ export interface DockProjectPullRequestReviewToolProps {
   ) => Promise<CodeProjectPullRequestSwitchesView>;
   readonly setMergeWhenReady?: (
     command: CodeProjectPullRequestMergeWhenReadyCommand,
-  ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly setAutoFix?: (
     command: CodeProjectPullRequestAutoFixCommand,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
@@ -517,8 +517,8 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
   }, [detailView, forge, number, projectId, repositoryName, repositoryOwner]);
 
   async function applySwitch(
-    run: () => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>,
-  ): Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven> {
+    run: () => Promise<CodeProjectPullRequestSwitchOutcome>,
+  ): Promise<CodeProjectPullRequestSwitchOutcome> {
     try {
       const outcome = await run();
       if (outcome.status === "applied") setSwitches(outcome.view);

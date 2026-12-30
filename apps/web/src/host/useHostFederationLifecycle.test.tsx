@@ -2,7 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeHostId } from "@octant/contracts/host";
 import { createClientHostRegistry } from "@octant/client-runtime/host-federation-registry";
-import type { HubComputersBridge, PairedComputersBridge } from "../shell/hostBridge";
+import type { PairedComputersBridge } from "../shell/hostBridge";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
 import { useHostFederationLifecycle } from "./useHostFederationLifecycle";
 
@@ -116,38 +116,8 @@ describe("the main window's view of computers paired through Other computers", (
   });
 });
 
-describe("the main window on a hub member", () => {
-  it.each([
-    { hub: { enabled: false }, spoke: { membership: "none" } },
-    { hub: { enabled: true } },
-    { spoke: { membership: "member" } },
-  ])("keeps a directly paired window independent of legacy membership %j", async (body) => {
-    await pairedHostRecord("key-1");
-    const dismissed = "octant.client.hub-window-dismissed.v1";
-    localStorage.setItem(dismissed, JSON.stringify([HOST]));
-    const introduceWindowToHub = vi.fn<HubComputersBridge["introduceWindowToHub"]>(async () => ({
-      membership: "none",
-    }));
-    const hubAdministrationRequest = vi.fn(async () => ({
-      status: 200,
-      body,
-    }));
-    const { result } = renderHook(() =>
-      useHostFederationLifecycle({
-        forgetPairedComputer: vi.fn(),
-        requestPairedComputer: vi.fn(),
-        introduceWindowToHub,
-        hubAdministrationRequest,
-      }),
-    );
-    await waitFor(() => expect(result.current).toBeDefined());
-    expect(hubAdministrationRequest).not.toHaveBeenCalled();
-    expect(introduceWindowToHub).not.toHaveBeenCalled();
-    expect(await result.current?.registry.get(HOST)).toMatchObject({ displayName: "Studio Mac" });
-    expect(localStorage.getItem(dismissed)).toBe(JSON.stringify([HOST]));
-  });
-
-  it("asks its host to introduce it with a key of its own, and lets a hub computer go when its host is in no hub", async () => {
+describe("the main window of a computer that was in a group", () => {
+  it("never lists a computer only the group introduced, and forgets it with its key and pin", async () => {
     await createClientHostRegistry(createBrowserHostRegistryStorage()).upsertRemote({
       hostId: decodeHostId(HOST),
       kind: "remote",
@@ -163,23 +133,17 @@ describe("the main window on a hub member", () => {
         listenerTrust: { current: { kind: "pinned", pin: "sha256-pinned" } },
       },
     });
-    const introduceWindowToHub = vi.fn<HubComputersBridge["introduceWindowToHub"]>(async () => ({
-      membership: "none",
-    }));
+    const requestPairedComputer = vi.fn();
     const forgetPairedComputer = vi.fn(async () => ({ status: "forgotten" as const }));
     const { result } = renderHook(() =>
-      useHostFederationLifecycle({
-        forgetPairedComputer,
-        requestPairedComputer: vi.fn(),
-        introduceWindowToHub,
-      }),
+      useHostFederationLifecycle({ forgetPairedComputer, requestPairedComputer }),
     );
 
-    await waitFor(() => expect(introduceWindowToHub).toHaveBeenCalledOnce());
-    const [asked] = introduceWindowToHub.mock.calls[0] ?? [];
-    expect(asked).toMatchObject({ deviceLabel: "Octant desktop window" });
-    expect(asked?.devicePublicKey).toMatch(/^[A-Za-z0-9_-]+$/);
+    await waitFor(() => expect(result.current).toBeDefined());
+    const names = result.current?.lifecycle.toHostIdentities().map((host) => host.displayName);
+    expect(names).not.toContain("Studio");
     await waitFor(async () => expect(await result.current?.registry.get(HOST)).toBeUndefined());
     expect(forgetPairedComputer).toHaveBeenCalledWith(ORIGIN);
+    expect(requestPairedComputer).not.toHaveBeenCalled();
   });
 });

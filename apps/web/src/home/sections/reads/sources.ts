@@ -280,12 +280,6 @@ export interface LocalServersReadSource {
    * cannot; the host refuses a device its own person did not pair.
    */
   readonly forwardPort?: (service: RunningService) => Promise<RemoteForwardOutcome>;
-  /**
-   * Set where that computer admitted this device because the hub introduced
-   * it: it forwards only a running server of a thread, so a row without one
-   * offers no Forward port. That computer still checks its Act item.
-   */
-  readonly forwardsThreadServersOnly?: true;
 }
 
 export type HostResourceRead =

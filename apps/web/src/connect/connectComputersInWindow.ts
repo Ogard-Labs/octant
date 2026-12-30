@@ -52,7 +52,7 @@ function make({ bridge, connect, stack }: ConnectComputersInWindowInput): Connec
       return {
         origin: host.origin,
         keyId: host.credential.keyId,
-        // One a hub introduced is that hub's guest there, not the person's own.
+        // One an old group introduced was let in as a guest, not as the person's own.
         refused:
           host.through === "hub" || (now?.state === "unauthorized" && REFUSED.has(now.reasonCode)),
         connected: now?.state === "ready",

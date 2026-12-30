@@ -11,7 +11,6 @@ import {
   forgetPairedComputer,
   addComputerThroughConnect,
   installPairedComputerIpcHandlers,
-  introduceWindowToHub,
   PAIRED_COMPUTER_CHANNELS,
   pairFromPairingCode,
   PairedComputerPins,
@@ -344,7 +343,6 @@ describe("pairing with another computer from its code", () => {
       IPC_CHANNELS.pairedComputerForget,
       IPC_CHANNELS.pairedComputerSettle,
       IPC_CHANNELS.pairedComputerRequest,
-      IPC_CHANNELS.pairedComputerIntroduceToHub,
       IPC_CHANNELS.pairedComputerRouteOrder,
       IPC_CHANNELS.pairedComputerAddThroughConnect,
       IPC_CHANNELS.pairedComputerRelaySigned,
@@ -777,113 +775,27 @@ describe("the connections that wait for another request", () => {
     pins.recordAdded(added);
     expect(closed).toHaveBeenCalledOnce();
   });
-
-  it("end when the computer leaves the ones this window is introduced to", () => {
-    const pins = freshPins();
-    const other = "https://100.101.102.104:8443";
-    const member = (origin: string, hostId: string) => ({
-      origin,
-      displayName: "Laptop",
-      pin: "sha256-a",
-      hostId,
-    });
-    const stays = member(ORIGIN, HOST_ID);
-    pins.replaceHubMembers([stays, member(other, "22222222-2222-4222-8222-222222222222")]);
-    const kept = waits(pins, ORIGIN);
-    const closed = waits(pins, other);
-    pins.replaceHubMembers([stays]);
-    expect(closed).toHaveBeenCalledOnce();
-    expect(kept).not.toHaveBeenCalled();
-  });
 });
 
-describe("a window's introduction to its hub", () => {
-  const member = (origin: string, name: string) => ({
-    memberId: "22222222-2222-4222-8222-222222222222",
-    name,
-    origin,
-    pin: `sha256-${"A".repeat(43)}`,
-    identityKeyFingerprint: "a".repeat(64),
-  });
-  const answered = (body: unknown) => async () => ({ status: 200, body });
-
-  it("pins only the members the host names, keeps a computer paired directly, and drops a member the host stops naming", async () => {
+describe("a computer an older version kept because a group introduced it", () => {
+  it("is neither listed nor reached, and a computer paired directly keeps its pin", () => {
     const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
-    const pins = new PairedComputerPins(path);
-    pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: "sha256-direct" });
-    const hubMember = "https://100.101.102.104:8443";
-
-    const outcome = await introduceWindowToHub({
-      request: { memberId: "x", devicePublicKey: "y", deviceLabel: "z" },
-      pins,
-      send: answered({
-        membership: "member",
-        introduction: "introduced",
-        hubMemberId: HOST_ID,
-        members: [member(hubMember, "Mini PC"), member(ORIGIN, "Studio Mac")],
+    const introduced = "https://100.101.102.104:8443";
+    writeFileSync(
+      path,
+      JSON.stringify({
+        computers: [
+          { origin: ORIGIN, displayName: "Studio Mac", pin: "sha256-direct" },
+          { origin: introduced, displayName: "Mini PC", pin: "sha256-member", throughHub: true },
+        ],
       }),
-    });
+    );
 
-    expect(outcome).toMatchObject({ membership: "member", introduction: "introduced" });
-    expect(pins.isThroughHub(hubMember)).toBe(true);
-    expect(pins.pinFor(hubMember)).toBe(`sha256-${"A".repeat(43)}`);
-    // The computer the person paired keeps its own pin and stays theirs.
-    expect(pins.isThroughHub(ORIGIN)).toBe(false);
-    expect(pins.pinFor(ORIGIN)).toBe("sha256-direct");
-    expect(pins.list()).toEqual([{ origin: ORIGIN, displayName: "Studio Mac" }]);
-    expect(new PairedComputerPins(path).isThroughHub(hubMember)).toBe(true);
-
-    await introduceWindowToHub({
-      request: {},
-      pins,
-      send: answered({ membership: "none" }),
-    });
-    expect(pins.pinFor(hubMember)).toBeUndefined();
-    expect(pins.pinFor(ORIGIN)).toBe("sha256-direct");
-  });
-
-  it("a member named again keeps the routes it named while its key and host stay the same", () => {
-    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
     const pins = new PairedComputerPins(path);
-    const hubMember = "https://100.101.102.104:8443";
-    const lan = "https://192.168.1.40:8443";
-    const named = {
-      origin: hubMember,
-      displayName: "Mini PC",
-      pin: "sha256-member",
-      hostId: HOST_ID,
-    };
-    pins.replaceHubMembers([named]);
-    pins.rememberRoutes(hubMember, [hubMember, lan]);
 
-    pins.replaceHubMembers([named]);
-    expect(pins.routesFor(lan)).toEqual([hubMember, lan]);
-    expect(new PairedComputerPins(path).pinFor(lan)).toBe("sha256-member");
-
-    // A new key at that origin is another pairing: the old routes do not carry over.
-    pins.replaceHubMembers([{ ...named, pin: "sha256-replaced" }]);
-    expect(pins.routesFor(hubMember)).toEqual([hubMember]);
-    expect(pins.pinFor(lan)).toBeUndefined();
-  });
-
-  it("keeps the pins it holds when the host cannot be asked or answers something unreadable", async () => {
-    const pins = freshPins();
-    const hubMember = "https://100.101.102.104:8443";
-    pins.replaceHubMembers([
-      { origin: hubMember, displayName: "Mini PC", pin: "sha256-member", hostId: HOST_ID },
-    ]);
-
-    for (const send of [
-      async () => ({ status: 503, body: {} }),
-      answered({ membership: "member", members: "everyone" }),
-      async () => {
-        throw new Error("host down");
-      },
-    ]) {
-      expect(await introduceWindowToHub({ request: {}, pins, send })).toEqual({
-        membership: "unavailable",
-      });
-    }
-    expect(pins.pinFor(hubMember)).toBe("sha256-member");
+    expect(pins.list()).toEqual([{ origin: ORIGIN, displayName: "Studio Mac" }]);
+    expect(pins.pinFor(ORIGIN)).toBe("sha256-direct");
+    expect(pins.pinFor(introduced)).toBeUndefined();
+    expect(pins.isPaired({ origin: introduced })).toBe(false);
   });
 });

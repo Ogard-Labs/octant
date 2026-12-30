@@ -21,13 +21,11 @@ import { SettingsPageTabs } from "../settings/SettingsPageTabs";
 import { SHIELD_SERVERS_INTRO } from "../settings/ShieldServersSettings";
 import type {
   HubAdministrationBridge,
-  OwnerUnlockBridge,
   PairedComputersBridge,
   RemoteAccessAdministrationBridge,
 } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { AccessActivitySection, type AccessActivitySettings } from "./AccessActivitySection";
-import { BrowserHubSection } from "./BrowserHubSection";
 import {
   FederatedHostsLifecyclePanel,
   useLifecycleSnapshots,
@@ -50,20 +48,16 @@ import { ThreadPlacementContext } from "./useThreadPlacement";
  */
 export interface ComputersSettingsProps {
   readonly focusedSetting?: string | undefined;
-  /** A client window that Octant manages: devices and hubs are set up in the Octant app. */
+  /** A client window that Octant manages: devices are set up in the Octant app. */
   readonly managedInOctant?: boolean | undefined;
   /** This computer's own remote access; absent in a paired browser. */
   readonly administration?: RemoteAccessAdministrationBridge | undefined;
-  /** The hub role and hub membership; absent unless this is a local window. */
+  /** The loopback administration of computer links and Octant Connect; absent unless this is a local window. */
   readonly hub?: HubAdministrationBridge | undefined;
-  /** This Mac's unlock key, made when joining a hub as an owner; absent outside the desktop app. */
-  readonly ownerUnlock?: OwnerUnlockBridge | undefined;
   /** Pairing this desktop app with another computer; absent outside the desktop app. */
   readonly pairedComputers?: PairedComputersBridge | undefined;
   /** The computers a browser is connected to, which has no list of its own pairings. */
   readonly connectedComputers?: HostFederationLifecycle | undefined;
-  /** This computer's checkout and folder Projects by id, which the hub grant's Act item can name. */
-  readonly projectNames?: ReadonlyMap<string, string> | undefined;
   readonly settings: Pick<ShellSettings, "pairedDeviceLifetime" | "userProfile">;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly newDeviceAlerts?: RemoteAccessOptions["newDeviceAlerts"];
@@ -117,11 +111,9 @@ function OnThisComputer(
   props: PageProps & { readonly administration: RemoteAccessAdministrationBridge },
 ) {
   const { focusedSetting, hub, now, pairedComputers } = props;
-  const [pairingTargetName, setPairingTargetName] = useState<string>();
   const [searchRequests, setSearchRequests] = useState(0);
-  const startPairing = (name: string | undefined) => {
-    setPairingTargetName(name);
-    if (name === undefined) setSearchRequests((before) => before + 1);
+  const startPairing = () => {
+    setSearchRequests((before) => before + 1);
     const code = document.querySelector<HTMLElement>(
       '[data-setting-id="paired-computers-code"] input',
     );
@@ -145,11 +137,7 @@ function OnThisComputer(
     pairedComputers === undefined ? (
       page(remote, connect, undefined)
     ) : (
-      <PairedComputersParts
-        bridge={pairedComputers}
-        searchRequests={searchRequests}
-        {...(pairingTargetName === undefined ? {} : { pairingTargetName })}
-      >
+      <PairedComputersParts bridge={pairedComputers} searchRequests={searchRequests}>
         {(computers) => page(remote, connect, computers)}
       </PairedComputersParts>
     );
@@ -192,22 +180,20 @@ function Layout(
     readonly remote: RemoteAccessParts;
     readonly connect: OctantConnectParts | undefined;
     readonly computers: PairedComputerParts | undefined;
-    /** Names the computer to pair with, or looks for the ones on the tailnet. */
-    readonly onStartPairing: ((name: string | undefined) => void) | undefined;
+    /** Looks for the computers on the tailnet and leads to the pairing code field. */
+    readonly onStartPairing: (() => void) | undefined;
   },
 ) {
-  const { administration, computers, connect, focusedSetting, hub, remote, servers } = props;
+  const { computers, connect, focusedSetting, hub, remote, servers } = props;
   const list = useRef<HTMLDivElement>(null);
   useRevealedFocus(list, focusedSetting === "computers-list");
   const [linkRevision, setLinkRevision] = useState(0);
-  const [hubRevision, setHubRevision] = useState(0);
   const paired = (remote.pairedDevices ?? 0) + (computers?.count ?? 0);
   const listed = connect?.list?.count ?? 0;
   const nameOfPaired = computers?.nameOfHost ?? NOT_PAIRED;
   const known =
     remote.pairedDevices !== undefined &&
     (computers === undefined || computers.count !== undefined);
-  const { onStartPairing } = props;
   return (
     <section
       aria-label="Computers & devices"
@@ -281,28 +267,14 @@ function Layout(
                   <MachineConnectionsMap
                     connectReach={connect?.list?.reach}
                     hub={hub}
-                    hubRevision={hubRevision}
                     listenerStatus={remote.status}
                     onLinksChanged={() => setLinkRevision((before) => before + 1)}
                     pairedAt={computers?.pairedAt}
-                    onStartDirectPairing={
-                      onStartPairing === undefined
-                        ? undefined
-                        : (node) => onStartPairing(node?.displayName)
-                    }
+                    onStartDirectPairing={props.onStartPairing}
                   />
                 )}
                 {hub === undefined ? null : (
-                  <HubSettingsSection
-                    hub={hub}
-                    linkRevision={linkRevision}
-                    onHubStatusChanged={() => setHubRevision((before) => before + 1)}
-                    pairing={administration}
-                    {...(props.ownerUnlock === undefined ? {} : { ownerUnlock: props.ownerUnlock })}
-                    {...(props.projectNames === undefined
-                      ? {}
-                      : { projectNames: props.projectNames })}
-                  />
+                  <HubSettingsSection hub={hub} linkRevision={linkRevision} />
                 )}
               </>
             ),
@@ -392,8 +364,8 @@ function FromElsewhere(props: PageProps) {
     >
       {managedInOctant === true ? (
         <p className="settings-managed-in-octant">
-          Managed in Octant. Remote access, paired computers, Octant Connect and hubs are set up in
-          the Octant app.
+          Managed in Octant. Remote access, paired computers and Octant Connect are set up in the
+          Octant app.
         </p>
       ) : null}
       <SettingsPageTabs
@@ -422,7 +394,6 @@ function FromElsewhere(props: PageProps) {
                     ) : (
                       <UntilPaired lifecycle={connectedComputers}>{props.guide}</UntilPaired>
                     )}
-                    <BrowserHubSection hubAdministration={props.hub} />
                   </>
                 )}
                 <ServerSetUp servers={servers} />

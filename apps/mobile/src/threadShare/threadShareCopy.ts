@@ -49,7 +49,8 @@ export const THREAD_SHARE_COPY = {
   copyFailed: t("It could not be copied. Select it instead."),
   share: t("Share…"),
   done: t("Done"),
-  notTaken: (host: string) => t`The hub has not taken the link yet; ${host} tries again shortly.`,
+  notTaken: (host: string) =>
+    t`The public entrance does not have the link yet; ${host} tries again shortly.`,
   shared: t("Shared with a visitor"),
   nothingShared: t("Nothing is shared with a visitor."),
   readOnly: t("Read only"),
@@ -65,7 +66,7 @@ export const THREAD_SHARE_COPY = {
     "no-hub": (host: string) =>
       t`${host} has no public entrance, so a visitor could not open a link. Set it up on that computer in Settings under Public entrance.`,
     "not-allowed": (host: string) =>
-      t`Visitor links are off for ${host}. Turn them on in Settings under Public entrance, on that computer or its hub.`,
+      t`Visitor links are off for ${host}. Turn them on in Settings under Public entrance, on that computer.`,
     "no-address": (host: string) =>
       t`${host} does not know its public address yet, so it can only make a link’s path.`,
   },
