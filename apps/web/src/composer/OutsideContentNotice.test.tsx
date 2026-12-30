@@ -176,23 +176,30 @@ describe("outside content notice", () => {
     expect(environmentRow()).toBeInTheDocument();
   });
 
-  it("offers Keep asking as the outlined way out beside a solid Clear mark, and Cancel at Full access where the mark asks nothing", async () => {
+  it("fills Keep asking beside an outlined Clear mark while the mark asks, and fills Clear mark at Full access where it asks nothing", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const dialog = await openReview();
     expect(within(dialog).getByRole("button", { name: "Keep asking" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "solid",
     );
     expect(within(dialog).getByRole("button", { name: "Clear mark" })).toHaveAttribute(
       "data-variant",
-      "solid",
+      "outline",
     );
     await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     setFullAccess(true);
     const atFullAccess = await openReview();
-    expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
+    expect(within(atFullAccess).getByRole("button", { name: "Clear mark" })).toHaveAttribute(
+      "data-variant",
+      "solid",
+    );
     expect(within(atFullAccess).queryByRole("button", { name: "Keep asking" })).toBeNull();
     expect(atFullAccess).toHaveAccessibleDescription(
       "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
@@ -207,7 +214,7 @@ describe("outside content notice", () => {
       within(dialog).getByRole("list", { name: "Outside content this thread read" }),
     ).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
-    const consequence = within(dialog).getByText(/Clearing the mark confirms/);
+    const consequence = within(dialog).getByText(/Clearing confirms/);
     const warning = within(dialog).getByText(/can try to steer the agent/);
     // Why the content matters and what the mark is come before the list and the buttons.
     expect(warning.compareDocumentPosition(rows[0] as HTMLElement)).toBe(
@@ -231,7 +238,7 @@ describe("outside content notice", () => {
       "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. Until you clear the mark, some of Octant's own tools ask again before they act.",
     );
     expect(dialog).toHaveTextContent(
-      "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",
+      "Clearing confirms you've reviewed it. What the model read stays read, and new outside content marks the thread again.",
     );
     expect(within(dialog).getByRole("button", { name: "Clear mark" })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Keep asking" })).toBeEnabled();

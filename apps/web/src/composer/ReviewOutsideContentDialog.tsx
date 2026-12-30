@@ -142,8 +142,8 @@ export function ReviewOutsideContentDialog(
           </ul>
         </div>
         <p className="outside-content-dialog__note">
-          Clearing the mark confirms you&apos;ve reviewed this content. It doesn&apos;t undo what
-          the model read, and new outside content will mark the thread again.
+          Clearing confirms you&apos;ve reviewed it. What the model read stays read, and new outside
+          content marks the thread again.
         </p>
         {props.busy ? (
           <p className="outside-content-review__reason" role="status">
@@ -167,7 +167,8 @@ export function ReviewOutsideContentDialog(
           onClick={props.onClose}
           ref={cancel}
           type="button"
-          variant="outline"
+          // The step that keeps the questions is the filled one while they are asked.
+          variant={props.effective ? "solid" : "outline"}
         >
           {/* "Keep asking" is true only while the mark asks something; at Full
               access, reached from the Environment row, it asks nothing outside
@@ -179,7 +180,7 @@ export function ReviewOutsideContentDialog(
           disabled={pending || props.busy}
           onClick={() => void clear()}
           type="button"
-          variant="solid"
+          variant={props.effective ? "outline" : "solid"}
         >
           Clear mark
         </OctantButton>
