@@ -8433,6 +8433,35 @@ describe("CheckoutThreadService managed thread creation", () => {
     }
   });
 
+  it("makes no worktree for a thread the host no longer wants, and takes back one it made", async () => {
+    for (const unwantedFrom of [1, 2]) {
+      const port = mockCreationPort();
+      const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+      let reads = 0;
+      await expect(
+        fixture.service.execute(ids.window, managedCommand, undefined, {
+          creationRefusal: () => {
+            reads += 1;
+            return reads >= unwantedFrom ? "The scope changed." : undefined;
+          },
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unauthorized", message: "The scope changed." },
+      });
+      expect(port.commit).toHaveBeenCalledTimes(unwantedFrom - 1);
+      expect(port.cleanup).toHaveBeenCalledTimes(unwantedFrom - 1);
+      const events = vi
+        .mocked(fixture.persistence.journal.append)
+        .mock.calls.flatMap(([append]) =>
+          append.events.map((event: { eventName: string }) => event.eventName),
+        );
+      expect(events).not.toContain("thread.created@1");
+      expect(events).toEqual(
+        unwantedFrom === 1 ? [] : ["checkout.observed@1", "checkout.removed@1"],
+      );
+    }
+  });
+
   it("reports the source and checkout stages while the host carries them out", async () => {
     const progress = vi.fn();
     const port = mockCreationPort({

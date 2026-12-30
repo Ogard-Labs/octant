@@ -26,6 +26,7 @@ import {
   type CoordinatorFallbackOutcome,
   type CoordinatorFallbackReview,
   type CoordinatorStartInput,
+  type CoordinatorStartingChoice,
   type CoordinatorChoices,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerEscalationInput,
@@ -39,6 +40,7 @@ import {
   type NativeHarnessSlotCandidate,
   type Project,
   type ProjectId,
+  type ProjectWorkingFolderId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -64,8 +66,11 @@ import {
   coordinatorNoticeFor,
   coordinatorProjectClosed,
   coordinatorRuleProjects,
+  coordinatorScopeProjects,
+  coordinatorSpansProjects,
   coordinatorStartingFor,
   crossProjectThreadsOpen,
+  decideCoordinatorDestination,
   decideCoordinatorStart,
   decideMessageWake,
   describeWorkerCandidateRejection,
@@ -83,6 +88,7 @@ import {
   requestedWorkerRole,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
+  resolveWorktreeSettingsForProject,
   summarizeEarlierSpend,
   validateCoordinatorAfter,
   validateCoordinatorProposalConfig,
@@ -97,6 +103,7 @@ import {
   workerRoleAbove,
   workerRolesConfigured,
   folderThreadAccessOfPosture,
+  type CoordinatorDestinationDecision,
   type CoordinatorDoneWhenEvaluation,
   type CoordinatorDoneWhenPullRequestFact,
   type CoordinatorDoneWhenScheduleState,
@@ -130,6 +137,7 @@ import {
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender, workerWake } from "../messageSender/messageSender";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
+import { projectDeliveryTarget } from "../checkout/projectDeliveryTarget";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
@@ -290,6 +298,8 @@ export interface CoordinatorServicePorts {
       readonly coordinatorFlow?: string;
       /** Recorded sibling worker prerequisites this worker waited on or started after. */
       readonly coordinatorAfter?: ReadonlyArray<ThreadId>;
+      /** Why the worker is no longer wanted, read again as its thread is recorded. */
+      readonly creationRefusal?: () => string | undefined;
     },
   ) => Promise<CheckoutThreadCommandResult>;
   /**
@@ -615,6 +625,12 @@ export function continuedOnFallbackPrompt(input: {
 }): string {
   const why = input.stop === "usage-limit" ? "hit its usage limit" : "was unavailable";
   return `Octant moved this thread from ${input.from} (${input.fromAccount}) to ${input.to} (${input.toAccount}) because ${input.from} ${why}; your role's fallback list allows this. Inspect the saved conversation and any work already performed, then continue where you left off. Do not blindly repeat operations that may already have taken effect. Ask again for any approval or answer still needed.`;
+}
+
+/** A Project, and a folder chosen in it, a worker may start in. */
+interface WorkerPlace {
+  readonly projectId: ProjectId;
+  readonly folderId?: ProjectWorkingFolderId | undefined;
 }
 
 /** The model a start resolved: from the roles, or the call's own (no roles configured). */
@@ -1488,14 +1504,14 @@ export class CoordinatorService {
       if (
         dispatchingStagedStartId === undefined &&
         proposal?.plannerThreadId === caller.id &&
-        proposal.projectId === caller.projectId
+        this.#workProjects(caller).some((id) => String(id) === String(proposal.projectId))
       ) {
         return proposal.status === "confirmed"
           ? {
               result: {
                 status: "started",
                 title: proposal.title,
-                reference: `${proposal.createdThreadId}@${caller.projectId}`,
+                reference: `${proposal.createdThreadId}@${proposal.projectId}`,
               },
               isError: false,
             }
@@ -1504,7 +1520,7 @@ export class CoordinatorService {
                 result: {
                   status: "queued",
                   stagedStartId: proposal.stagedStartId,
-                  waitingFor: proposal.waitingFor.map((id) => `${id}@${caller.projectId}`),
+                  waitingFor: this.#references(proposal.waitingFor, proposal.projectId),
                 },
                 isError: false,
               }
@@ -1518,7 +1534,7 @@ export class CoordinatorService {
           : this.#openStagedFor(input.callerThreadId).find(
               (entry) =>
                 entry.assignmentId === input.assignmentId &&
-                entry.projectId === String(caller.projectId),
+                this.#workProjects(caller).some((id) => String(id) === entry.projectId),
             );
       if (queued !== undefined) {
         const pendingIds = queued.after.filter((id) => {
@@ -1533,8 +1549,9 @@ export class CoordinatorService {
           result: {
             status: "queued",
             stagedStartId: queued.stagedStartId,
-            waitingFor: (pendingIds.length > 0 ? pendingIds : queued.after).map(
-              (id) => `${id}@${String(caller.projectId)}`,
+            waitingFor: this.#references(
+              pendingIds.length > 0 ? pendingIds : queued.after,
+              queued.projectId,
             ),
           },
           isError: false,
@@ -1543,6 +1560,7 @@ export class CoordinatorService {
     }
     const settings = this.#ports.readSettings();
     const now = this.#ports.now();
+    const destinationId = call.projectId ?? caller?.projectId;
     const workers = caller === undefined ? [] : this.#openWorkers(caller);
     const otherOpenStaged = this.#openStagedFor(input.callerThreadId).filter(
       (entry) => entry.stagedStartId !== dispatchingStagedStartId,
@@ -1581,11 +1599,7 @@ export class CoordinatorService {
                 caller.coordinatorThreadId === undefined && this.#isPlanner(caller),
             },
       profileAllowsStart: input.profileAllowsStart,
-      starting: coordinatorStartingFor({
-        settings: settings?.coordinatorStarting,
-        overrides: settings?.coordinatorStartingByProject,
-        projectId: caller === undefined ? "" : String(caller.projectId),
-      }),
+      starting: this.#startingFor(settings, [caller?.projectId, destinationId]),
       // Queued starts hold a place so the coordinator cannot start more than
       // the limit while they wait. An approved start that is ready needs only
       // a free place among the running workers. Counting the others waiting
@@ -1604,12 +1618,30 @@ export class CoordinatorService {
     // Narrowed by the decision: a refused caller never reaches here.
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
     const effectiveLevel: ProviderExecutionPolicy = approvedExecutionPolicy ?? decision.level;
-    const project = this.#ports.readProject(caller.projectId);
-    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
+    const home = this.#ports.readProject(caller.projectId);
+    if (home?.type !== THREAD_ROUTE.checkout || home.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Project is not active.");
     }
+    const place = { projectId: call.projectId ?? caller.projectId, folderId: call.workingFolderId };
+    const destination = this.#decideDestination(caller, place, []);
+    if (destination.status !== "ok") return this.#destinationRefusal(place, destination);
+    const project = this.#ports.readProject(place.projectId);
+    if (project?.type !== THREAD_ROUTE.checkout || project.lifecycle !== "active") {
+      return refusedAnswer("unavailable", "The destination Project is not active.");
+    }
+    const elsewhere = [call.reviews, call.baseFromDependency === true ? call.after?.[0] : undefined]
+      .map((reference) =>
+        reference === undefined ? undefined : this.#ownWorker(caller, reference)?.projectId,
+      )
+      .find((id) => id !== undefined && String(id) !== String(place.projectId));
+    if (elsewhere !== undefined) {
+      return refusedAnswer(
+        "policy",
+        "reviews and baseFromDependency need a worker in the Project the new worker starts in.",
+      );
+    }
     const named = this.#flowNamed(call, {
-      projectId: String(caller.projectId),
+      projectId: String(place.projectId),
       settings,
       linked: input.linked !== undefined,
       coordinatorOff: this.#choicesInForce(caller)?.reviewFlows === "off",
@@ -1632,11 +1664,12 @@ export class CoordinatorService {
         call.needsImages === true ||
         call.risk !== undefined ||
         call.after !== undefined ||
-        call.baseFromDependency === true
+        call.baseFromDependency === true ||
+        call.workingFolderId !== undefined
       )
         return refusedAnswer(
           "policy",
-          "A linked worker does not use this computer's local model roles or local after dependencies. Omit task, size, role, model, retries, reviews, risk, needsImages, why, after and baseFromDependency (you may pass providerInstanceId, modelId, reasoning and options for the target computer).",
+          "A linked worker does not use this computer's local model roles or local after dependencies. Omit task, size, role, model, retries, reviews, risk, needsImages, why, after, baseFromDependency and workingFolderId (you may pass providerInstanceId, modelId, reasoning and options for the target computer).",
         );
       if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
         return refusedAnswer("policy", "Name a provider and a model together, or neither.");
@@ -1687,7 +1720,7 @@ export class CoordinatorService {
         ...(call.options === undefined ? {} : { options: call.options }),
       });
     }
-    const roles = this.#rolesFor(caller);
+    const roles = this.#rolesFor(caller, place.projectId);
     let resolved: ResolvedWorkerModel;
     let request: WorkerChoiceRequest | undefined;
     let asksFirst = false;
@@ -1723,7 +1756,7 @@ export class CoordinatorService {
         (reviewedWorker === undefined
           ? undefined
           : this.#ports.candidateFacts?.(project, reviewedWorker).providerKind);
-      const fact = this.#ports.candidateFacts?.(project, {
+      const fact = this.#candidateFact(caller, project, {
         providerInstanceId: dispatchingStagedItem.approvedProviderInstanceId,
         modelId: dispatchingStagedItem.approvedModelId,
       });
@@ -1928,6 +1961,8 @@ export class CoordinatorService {
         resolved = { ...resolved, modelOptionValues: resolvedOpt.modelOptionValues };
       }
     }
+    const shared = this.#decideDestination(caller, place, [resolved]);
+    if (shared.status !== "ok") return this.#destinationRefusal(place, shared);
     const willPropose = !approvedQueuedProposal && (decision.status === "propose" || asksFirst);
     const afterDecision = this.#evaluateAfter(caller, call, {
       allowPendingProposals: willPropose || dispatchingStagedItem !== undefined,
@@ -1935,6 +1970,10 @@ export class CoordinatorService {
     });
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
+    }
+    const waits = afterDecision.status === "wait";
+    if (String(place.projectId) !== String(caller.projectId) && (willPropose || waits)) {
+      return refusedAnswer("unavailable", "Work in another Project cannot wait to start yet.");
     }
     if (willPropose) {
       this.#ports.counts.recordStart(input.callerThreadId, now);
@@ -2002,7 +2041,7 @@ export class CoordinatorService {
           result: {
             status: "queued",
             stagedStartId: dispatchingStagedItem.stagedStartId,
-            waitingFor: afterDecision.pendingIds.map((id) => `${id}@${String(caller.projectId)}`),
+            waitingFor: this.#references(afterDecision.pendingIds, place.projectId),
           },
           isError: false,
         };
@@ -2028,18 +2067,13 @@ export class CoordinatorService {
         result: {
           status: "queued",
           stagedStartId,
-          waitingFor: afterDecision.pendingIds.map((id) => `${id}@${String(caller.projectId)}`),
+          waitingFor: this.#references(afterDecision.pendingIds, place.projectId),
         },
         isError: false,
       };
     }
-    const spendCheck = this.#ports.spendCeilingAvailable?.({
-      projectId: caller.projectId,
-      threadId: caller.id,
-    });
-    if (spendCheck !== undefined && !spendCheck.ok) {
-      return refusedAnswer("policy", spendCheck.message);
-    }
+    const overspent = this.#spendRefusal(caller, place.projectId);
+    if (overspent !== undefined) return refusedAnswer("policy", overspent);
     if (!approvedQueuedProposal) this.#ports.counts.recordStart(input.callerThreadId, now);
     return await this.#createWorker(
       input.windowId,
@@ -2054,7 +2088,131 @@ export class CoordinatorService {
       flow?.name,
       afterDecision.baseBranch,
       afterDecision.dependencyIds,
+      destination.entryId,
     );
+  }
+
+  /** Each id with the Project its thread is in; one with no thread yet stands beside the start. */
+  #references(ids: ReadonlyArray<string>, beside: string): ReadonlyArray<string> {
+    return ids.map((id) => `${id}@${String(this.#ports.readThread(id)?.projectId ?? beside)}`);
+  }
+
+  /** Work starts unasked only where every Project it touches says so. */
+  #startingFor(
+    settings: CheckoutSettings | undefined,
+    projectIds: ReadonlyArray<ProjectId | undefined>,
+  ): CoordinatorStartingChoice {
+    return projectIds.every(
+      (projectId) =>
+        coordinatorStartingFor({
+          settings: settings?.coordinatorStarting,
+          overrides: settings?.coordinatorStartingByProject,
+          projectId: String(projectId ?? ""),
+        }) === "start-without-asking",
+    )
+      ? "start-without-asking"
+      : "propose-for-approval";
+  }
+
+  /** Why the spend ceiling stops new work, at home or where the work goes. */
+  #spendRefusal(coordinator: ThreadWithCheckout, destinationId: ProjectId): string | undefined {
+    for (const projectId of new Set([coordinator.projectId, destinationId])) {
+      const spend = this.#ports.spendCeilingAvailable?.({ projectId, threadId: coordinator.id });
+      if (spend !== undefined && !spend.ok) return spend.message;
+    }
+    return undefined;
+  }
+
+  /** Whether the person's scope lets new work on this model go there now. */
+  #decideDestination(
+    coordinator: ThreadWithCheckout,
+    place: WorkerPlace,
+    models: ReadonlyArray<CoordinatorScopeModel>,
+  ): CoordinatorDestinationDecision {
+    return decideCoordinatorDestination({
+      place: coordinator,
+      projectId: String(place.projectId),
+      folderId: place.folderId === undefined ? undefined : String(place.folderId),
+      // With no scope the home Project's own checks decide, as they always did.
+      destination:
+        coordinator.coordinatorScope === undefined
+          ? undefined
+          : this.#scopeProjectFacts(place.projectId),
+      ruleProjectIds: this.#ruleProjects(coordinator),
+      models: [modelOf(coordinator), ...models],
+      admits: (projectId, model) => this.#projectAdmits(projectId, model),
+    });
+  }
+
+  #destinationRefusal(
+    place: WorkerPlace,
+    decision: Exclude<CoordinatorDestinationDecision, { readonly status: "ok" }>,
+  ): ToolAnswer {
+    const message = this.#destinationMessage(place, decision);
+    if (decision.status === "out-of-scope") return refusedAnswer("policy", message);
+    return refusedAnswer(
+      decision.status === "closed" && decision.reason === "provider-rule"
+        ? "model-not-eligible"
+        : "unavailable",
+      message,
+    );
+  }
+
+  #destinationMessage(
+    place: WorkerPlace,
+    decision: Exclude<CoordinatorDestinationDecision, { readonly status: "ok" }>,
+  ): string {
+    switch (decision.status) {
+      case "out-of-scope":
+        return place.folderId === undefined
+          ? "That Project is not in this coordinator's scope. Only the person can add it."
+          : "That folder is not in this coordinator's scope. Only the person can add it.";
+      case "folder-gone":
+        return "That folder is no longer approved in its Project. The person can choose another.";
+      case "closed":
+        switch (decision.reason) {
+          case "project-unavailable":
+            return "That Project is archived or gone, so nothing starts there.";
+          case "agents-off":
+            return "That Project keeps agents in other Projects out, so nothing starts there.";
+          case "provider-rule":
+            return this.#providerRuleMessage(decision.projectId);
+        }
+    }
+  }
+
+  /**
+   * Why a worker being made may no longer be recorded: the person changed the
+   * scope, closed the Project or stopped the coordinator while its worktree
+   * was made. Read as the thread is recorded, so whichever is recorded first
+   * holds.
+   */
+  #creationRefusal(input: {
+    readonly coordinatorId: string;
+    readonly place: WorkerPlace;
+    readonly entryId: string | undefined;
+    readonly model: CoordinatorScopeModel;
+    readonly unasked: boolean;
+  }): string | undefined {
+    const coordinator = this.#ports.readThread(input.coordinatorId);
+    if (coordinator === undefined) return "The coordinator is gone.";
+    const away = String(input.place.projectId) !== String(coordinator.projectId);
+    if (away && (!this.#readsAsCoordinator(coordinator) || this.#isCoordinatorDone(coordinator))) {
+      return "The coordinator stopped before the worker was made.";
+    }
+    const decision = this.#decideDestination(coordinator, input.place, [input.model]);
+    if (decision.status !== "ok") return this.#destinationMessage(input.place, decision);
+    if (!away) return undefined;
+    if (decision.entryId !== input.entryId) {
+      return "The person removed that Project from the scope before the worker was made.";
+    }
+    return input.unasked &&
+      this.#startingFor(this.#ports.readSettings(), [
+        coordinator.projectId,
+        input.place.projectId,
+      ]) !== "start-without-asking"
+      ? "Starting workers there needs the person's approval now."
+      : undefined;
   }
 
   /**
@@ -2131,7 +2289,7 @@ export class CoordinatorService {
     }
     // The request's own filters stay: a review stays off the reviewed
     // provider, and work that needs images stays on a model that reads them.
-    const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), {
+    const choice = chooseWorkerModel(roles, this.#choiceFacts(caller, project, roles), {
       task: filters.reviewedProviderKind === undefined ? "feature" : "review",
       size: "normal",
       role: "builder",
@@ -2250,7 +2408,7 @@ export class CoordinatorService {
         providerInstanceId: resolvedProviderId as ProviderInstanceId,
         modelId: call.modelId as ProviderModelId,
       };
-      const choiceFacts = this.#choiceFacts(project, roles);
+      const choiceFacts = this.#choiceFacts(caller, project, roles);
       const fact = this.#ports.candidateFacts?.(project, candidateRef);
       if (fact !== undefined) {
         if (fact.notReady === "model-not-offered") {
@@ -2433,13 +2591,17 @@ export class CoordinatorService {
       ...(call.why === undefined ? {} : { why: call.why }),
       ...(flowBuildRole === undefined ? {} : { flowBuildRole }),
     };
-    const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), request);
+    const choice = chooseWorkerModel(roles, this.#choiceFacts(caller, project, roles), request);
     if (choice.kind === "refused") {
       return {
         status: "refused",
         answer: refusedAnswer(
           choice.reason,
-          [choice.message, ...this.#verdictLines(project, choice.perCandidate), card()].join("\n"),
+          [
+            choice.message,
+            ...this.#verdictLines(caller, project, choice.perCandidate),
+            card(),
+          ].join("\n"),
         ),
       };
     }
@@ -2487,9 +2649,30 @@ export class CoordinatorService {
     };
   }
 
-  #choiceFacts(project: Project, roles: WorkerRoles, unavailable: ReadonlyArray<string> = []) {
+  /**
+   * What the host knows of one model for a worker in this Project. In an
+   * assignment that spans Projects every one of them must allow it.
+   */
+  #candidateFact(
+    coordinator: ThreadWithCheckout,
+    project: Project,
+    model: WorkerModelRef,
+  ): CoordinatorCandidateFacts | undefined {
+    const known = this.#ports.candidateFacts?.(project, model);
+    return known?.allowed === true &&
+      this.#ruleProjects(coordinator).some((projectId) => !this.#projectAdmits(projectId, model))
+      ? { ...known, allowed: false }
+      : known;
+  }
+
+  #choiceFacts(
+    coordinator: ThreadWithCheckout,
+    project: Project,
+    roles: WorkerRoles,
+    unavailable: ReadonlyArray<string> = [],
+  ) {
     const facts = (candidate: NativeHarnessSlotCandidate): CoordinatorCandidateFacts => {
-      const known = this.#ports.candidateFacts?.(project, candidate) ?? {
+      const known = this.#candidateFact(coordinator, project, candidate) ?? {
         label: String(candidate.modelId),
         providerKind: String(candidate.providerInstanceId),
         providerName: String(candidate.providerInstanceId),
@@ -2516,6 +2699,7 @@ export class CoordinatorService {
   }
 
   #verdictLines(
+    coordinator: ThreadWithCheckout,
     project: Project,
     verdicts: ReadonlyArray<WorkerCandidateVerdict>,
   ): ReadonlyArray<string> {
@@ -2523,7 +2707,7 @@ export class CoordinatorService {
       (verdict) =>
         `- ${WORKER_ROLE_NAMES[verdict.role]}: ${describeWorkerCandidateRejection(
           verdict,
-          this.#choiceFacts(project, { host: { slots: [], jobSlots: [] } }).candidate(
+          this.#choiceFacts(coordinator, project, { host: { slots: [], jobSlots: [] } }).candidate(
             verdict.candidate,
           ),
         )}`,
@@ -2612,7 +2796,7 @@ export class CoordinatorService {
     roles: WorkerRoles,
   ): ReadonlyArray<string> {
     const handles = workerModelHandles(roles);
-    const facts = this.#choiceFacts(project, roles).candidate;
+    const facts = this.#choiceFacts(coordinator, project, roles).candidate;
     const handleOf = (model: WorkerModelRef) =>
       handles.find((entry) => candidateKey(entry.candidate) === candidateKey(model))?.handle;
     const describe = (candidate: NativeHarnessSlotCandidate, withHandle: boolean) => {
@@ -2755,9 +2939,7 @@ export class CoordinatorService {
             "Queued staged starts (waiting on after dependencies):",
             ...staged.map(
               (item) =>
-                `- ${item.stagedStartId}: waiting on ${item.after
-                  .map((id) => `${id}@${item.projectId}`)
-                  .join(", ")}${item.baseFromDependency === true ? " (baseFromDependency)" : ""}`,
+                `- ${item.stagedStartId}: waiting on ${this.#references(item.after, item.projectId).join(", ")}${item.baseFromDependency === true ? " (baseFromDependency)" : ""}`,
             ),
           ];
     const rosterAlerts = this.#rosterAlerts.get(threadId) ?? [];
@@ -2772,6 +2954,7 @@ export class CoordinatorService {
       strict
         ? "This turn is read-only under Strict: start workers with octant_threads start and message them with send."
         : "You coordinate workers in this Project: start them with octant_threads start and message them with send.",
+      ...this.#destinationLines(coordinator),
       ...(isProjectConv
         ? [
             "This is the lasting Project conversation. Answer questions inline. Start one worker for each distinct executable task. For revisions, read your existing workers and send the change to its worker. Give each confirmed worker’s title and reference. If approval is pending, say so.",
@@ -2822,6 +3005,35 @@ export class CoordinatorService {
       ...this.#playbookLinesFor(coordinator),
       ...this.#roleCardFor(coordinator),
     ].join("\n");
+  }
+
+  /** Where a coordinator that may work outside its main checkout can send work now. */
+  #destinationLines(coordinator: ThreadWithCheckout): ReadonlyArray<string> {
+    if (coordinator.coordinatorScope === undefined) return [];
+    const folders = coordinator.coordinatorScope.folders ?? [];
+    if (!coordinatorSpansProjects(coordinator) && folders.length === 0) return [];
+    return [
+      "Where the person lets you start workers (start takes projectId for another Project and workingFolderId for a folder):",
+      ...coordinatorScopeProjects(coordinator).flatMap((id) => {
+        const projectId = id as ProjectId;
+        const project = this.#ports.readProject(projectId);
+        const home = id === String(coordinator.projectId);
+        const open = this.#decideDestination(coordinator, { projectId }, []);
+        if (project?.type !== THREAD_ROUTE.checkout || open.status !== "ok") {
+          return [`- ${id}: closed to you now`];
+        }
+        const approved = approvedWorkingFolderChoices(project);
+        return [
+          `- ${id}: ${project.name}${home ? " (this Project)" : ""}`,
+          ...folders.flatMap((chosen) => {
+            const folder = approved.find((entry) => String(entry.id) === String(chosen.folderId));
+            return folder === undefined || String(chosen.projectId) !== id
+              ? []
+              : [`  - folder ${String(folder.id)}: ${folder.label}`];
+          }),
+        ];
+      }),
+    ];
   }
 
   /**
@@ -3354,7 +3566,7 @@ export class CoordinatorService {
   }
 
   async #createWorker(
-    windowId: WindowId,
+    callerWindowId: WindowId,
     caller: ThreadWithCheckout,
     project: Project,
     call: CoordinatorStartInput,
@@ -3369,8 +3581,15 @@ export class CoordinatorService {
     sourceBranchOverride?: string,
     /** Host-recorded sibling worker prerequisites this worker started after. */
     dependencyIds?: ReadonlyArray<string>,
+    /** The scope entry the start was let through on, in another Project. */
+    entryId?: string,
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
+    const destinationId = call.projectId ?? caller.projectId;
+    const away = String(destinationId) !== String(caller.projectId);
+    // The scope the person recorded lets work into the other Project, whatever
+    // the window the coordinator's turn came from shows.
+    const windowId = away ? (this.#ports.hostDispatchWindowId ?? callerWindowId) : callerWindowId;
     let workerId: ThreadId;
     let recordedSourceBranch = caller.deliveryTarget.proposedBaseBranch;
     try {
@@ -3378,7 +3597,7 @@ export class CoordinatorService {
         windowId,
         decodeCheckoutThreadCommand({
           kind: "prepare-code-project-checkout",
-          projectId: caller.projectId,
+          projectId: destinationId,
         }),
         {},
       );
@@ -3386,7 +3605,10 @@ export class CoordinatorService {
         return refusedAnswer("unavailable", "The Project's checkout could not be prepared.");
       }
       const threadId = assignmentId ?? this.#ports.uuid();
-      const prefix = this.#ports.readSettings()?.worktrees?.branchPrefix;
+      const worktrees = this.#ports.readSettings()?.worktrees;
+      const prefix = away
+        ? resolveWorktreeSettingsForProject(worktrees, destinationId).branchPrefix
+        : worktrees?.branchPrefix;
       // A branch or tag named like the person's prefix blocks every name below
       // it, so a chosen prefix is checked against the names that exist.
       const names =
@@ -3397,15 +3619,18 @@ export class CoordinatorService {
                 windowId,
                 decodeCheckoutThreadCommand({
                   kind: "list-code-worktree-branch-names",
-                  projectId: caller.projectId,
+                  projectId: destinationId,
                 }),
                 {},
               )
               .catch(() => undefined);
       // A worker starts from the base branch on a branch of its own, like any
       // new worktree task; the coordinator's own open outcome proposal stays
-      // with the coordinator.
-      const { proposedOutcome: _proposal, ...deliveryTarget } = caller.deliveryTarget;
+      // with the coordinator. In another Project the base is that Project's own.
+      const confirmedAt = decodeUtcTimestamp(new Date(this.#ports.now()).toISOString());
+      const { proposedOutcome: _proposal, ...deliveryTarget } = away
+        ? projectDeliveryTarget(project, prepared.checkout.head, confirmedAt)
+        : caller.deliveryTarget;
       // A detached Project checkout records HEAD as its intent and pins the
       // actual commit as its base. A branch whose name resembles an OID keeps
       // its own branch intent and is still resolved through refs/heads.
@@ -3419,7 +3644,8 @@ export class CoordinatorService {
       const command = decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
-        projectId: caller.projectId,
+        projectId: destinationId,
+        ...(call.workingFolderId === undefined ? {} : { workingFolderId: call.workingFolderId }),
         bindingRevisionId: prepared.bindingRevisionId,
         title: call.title,
         providerInstanceId: resolved.providerInstanceId,
@@ -3447,7 +3673,7 @@ export class CoordinatorService {
             existingBranches:
               names?.kind === "worktree-branch-names-listed" ? names.names : undefined,
           }),
-          confirmedAt: new Date(this.#ports.now()).toISOString(),
+          confirmedAt,
         },
         sourceBranch,
         ...(detachedBase && sourceBranchOverride === undefined
@@ -3478,6 +3704,18 @@ export class CoordinatorService {
         ...(coordinatorAfter === undefined || coordinatorAfter.length === 0
           ? {}
           : { coordinatorAfter }),
+        ...(caller.coordinatorScope === undefined
+          ? {}
+          : {
+              creationRefusal: () =>
+                this.#creationRefusal({
+                  coordinatorId: String(caller.id),
+                  place: { projectId: destinationId, folderId: call.workingFolderId },
+                  entryId,
+                  model: resolved,
+                  unasked: dispatchMode === "automatic",
+                }),
+            }),
         ...(marked
           ? {
               inheritedMark: {
@@ -3505,7 +3743,7 @@ export class CoordinatorService {
           assignmentId: assignmentId ?? String(workerId),
           workerThreadId: workerId,
           title: call.title.slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH),
-          destinationProjectId: caller.projectId,
+          destinationProjectId: destinationId,
           destinationProjectName: (project.name || "Project").slice(0, 160),
           checkoutKind: "managed-worktree",
           ...(recordedSourceBranch === undefined || recordedSourceBranch.trim() === ""
@@ -3534,7 +3772,7 @@ export class CoordinatorService {
           : "The host could not create the worker thread.",
       );
     }
-    const reference = `${String(workerId)}@${String(caller.projectId)}`;
+    const reference = `${String(workerId)}@${String(destinationId)}`;
     const turn = await this.#ports
       .startHostTurn(workerId, call.prompt, coordinatorSender(caller))
       .catch(
@@ -3812,7 +4050,7 @@ export class CoordinatorService {
       return;
     }
     const tried = [...watch.tried, `${failedProvider}:${String(worker.modelId)}`];
-    const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles, tried), {
+    const choice = chooseWorkerModel(roles, this.#choiceFacts(coordinator, project, roles, tried), {
       ...watch.request,
       // The named model is the one that failed; the next start walks the role.
       model: undefined,
@@ -3928,8 +4166,8 @@ export class CoordinatorService {
           String(candidate.providerInstanceId) === String(choice.candidate.providerInstanceId) &&
           String(candidate.modelId) === String(choice.candidate.modelId),
       );
-    const liveChoiceFacts = this.#choiceFacts(liveProject, liveRoles, tried);
-    const candidateFact = this.#ports.candidateFacts?.(liveProject, choice.candidate);
+    const liveChoiceFacts = this.#choiceFacts(liveCoordinator, liveProject, liveRoles, tried);
+    const candidateFact = this.#candidateFact(liveCoordinator, liveProject, choice.candidate);
     const imagesSatisfied =
       watch.request.needsImages !== true ||
       candidateFact === undefined ||
@@ -4272,7 +4510,9 @@ export class CoordinatorService {
       `${String(review.failedProviderInstanceId)}:${String(review.failedModelId)}`,
     ];
     const choiceFacts =
-      liveRoles === undefined ? undefined : this.#choiceFacts(project, liveRoles, tried);
+      liveRoles === undefined
+        ? undefined
+        : this.#choiceFacts(coordinator, project, liveRoles, tried);
     const imagesSatisfied =
       meta.watch.request.needsImages !== true ||
       candidateFact === undefined ||
@@ -5623,7 +5863,7 @@ export class CoordinatorService {
     // left, the plan-usage reading), since some limits are per model.
     const next = nextWorkerFallback(
       roles,
-      this.#choiceFacts(project, roles, [candidateKey(worker)]),
+      this.#choiceFacts(coordinator, project, roles, [candidateKey(worker)]),
       { current: worker, choice },
     );
     if (next.kind !== "continue") return "stays";
@@ -6120,7 +6360,7 @@ export class CoordinatorService {
       return;
     }
     const reviewedKind = this.#ports.candidateFacts?.(project, worker).providerKind;
-    const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), {
+    const choice = chooseWorkerModel(roles, this.#choiceFacts(coordinator, project, roles), {
       task: "review",
       size: "normal",
       ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
@@ -6792,8 +7032,11 @@ export class CoordinatorService {
    * worker it started: Settings', the Project's own choice, and the
    * coordinator's own in force for the thread, which is read first.
    */
-  #rolesFor(thread: ThreadWithCheckout): WorkerRoles | undefined {
-    const roles = this.#ports.readRoles?.(thread.projectId);
+  #rolesFor(
+    thread: ThreadWithCheckout,
+    projectId: ProjectId = thread.projectId,
+  ): WorkerRoles | undefined {
+    const roles = this.#ports.readRoles?.(projectId);
     if (roles === undefined) return undefined;
     const coordinator = this.#choicesInForce(thread)?.modelRoles;
     return coordinator === undefined ? roles : { ...roles, coordinator };

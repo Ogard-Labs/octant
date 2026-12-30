@@ -101,6 +101,8 @@ export interface AcrossProjectsHarness {
     readonly context: Record<string, unknown>;
   }>;
   readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
+  /** Runs while a worker's worktree is made, before its thread is recorded. */
+  whileCreating: (() => void) | undefined;
   settings: CheckoutSettings | undefined;
   clock: number;
   readonly close: () => void;
@@ -137,7 +139,8 @@ export function acrossProjects(
   const refusedModels = new Set<string>();
   const executed: AcrossProjectsHarness["executed"] = [];
   const hostTurns: AcrossProjectsHarness["hostTurns"] = [];
-  const self: { settings: CheckoutSettings | undefined; clock: number } = {
+  const self: Pick<AcrossProjectsHarness, "whileCreating" | "settings" | "clock"> = {
+    whileCreating: undefined,
     settings: undefined,
     clock: Date.parse(NOW),
   };
@@ -165,14 +168,29 @@ export function acrossProjects(
         return {
           kind: "checkout-prepared",
           bindingRevisionId: project.bindingHistory[0]?.revisionId,
+          checkout: {
+            head: {
+              kind: "branch",
+              name: `trunk-${String(command.projectId).slice(-1)}`,
+              oid: "a".repeat(40),
+            },
+          },
         } as never;
       }
       if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+        self.whileCreating?.();
+        const refusal = context.creationRefusal?.();
+        if (refusal !== undefined) throw new Error(refusal);
         threads.set(
           String(command.threadId),
           checkoutThread(String(command.threadId), {
             projectId: command.projectId,
             coordinatorThreadId: context.coordinatorThreadId,
+            ...(context.coordinatorChoice === undefined
+              ? {}
+              : { coordinatorChoice: context.coordinatorChoice }),
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
             executionPolicy: command.executionPolicy,
             deliveryTarget: command.deliveryTarget,
           }),

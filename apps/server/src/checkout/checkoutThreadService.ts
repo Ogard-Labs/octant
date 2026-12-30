@@ -376,6 +376,7 @@ import {
   type ImportedThreadContinuationRefusal,
 } from "./importedCodeWorktree";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { projectDeliveryTarget } from "./projectDeliveryTarget";
 import {
   INHERITED_MARK_REFUSAL,
   journalWithInheritedMark,
@@ -1020,6 +1021,12 @@ export interface CheckoutThreadServiceExecutionContext {
   readonly inheritedMark?: InheritedExternalContentMark;
   /** Host observer, called before the first worktree or thread-creation mutation. */
   readonly onCreationBoundary?: () => void;
+  /**
+   * Why the host no longer wants the thread a managed creation is making, read
+   * just before its worktree is made and again as the thread is recorded. A
+   * reason stops the creation and takes back what it made.
+   */
+  readonly creationRefusal?: () => string | undefined;
   readonly onWorktreeProgress?: (progress: CodeWorktreeCreationProgress) => void;
   /**
    * The files a thread moved here from another computer starts from: the
@@ -3723,8 +3730,6 @@ export class CheckoutThreadService {
     });
     if (prepared.kind !== "checkout-prepared")
       throw this.#failure("unavailable", "The Project checkout is unavailable.");
-    const head = prepared.checkout.head;
-    const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
     const timestamp = decodeTimestamp(this.#clock());
     const posture = threadAccessOf(
       input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
@@ -3744,14 +3749,7 @@ export class CheckoutThreadService {
           executionPolicy: posture.executionPolicy,
           ...(posture.autoApprove ? { autoApprove: true } : {}),
           permissionPersistence: settings.defaultPermissionPersistence,
-          deliveryTarget: {
-            branchIntent: head.kind === "detached" ? "HEAD" : base,
-            proposedBaseBranch: base,
-            remoteName: "origin",
-            proposedBaseRepository: `local/${project.name}`,
-            outcomeKind: "local-implementation",
-            confirmedAt: timestamp,
-          },
+          deliveryTarget: projectDeliveryTarget(project, prepared.checkout.head, timestamp),
           createdAt: timestamp,
         }),
       ),
@@ -3941,8 +3939,6 @@ export class CheckoutThreadService {
     });
     const settings = this.#persistence.readCheckoutSettings()?.settings ?? this.#defaultSettings();
     const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
-    const head = matched.head;
-    const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
     const threadId = decodeThreadWithCheckout(
       createThread({
         id: decodeThreadId(this.#uuid()),
@@ -3955,14 +3951,7 @@ export class CheckoutThreadService {
         executionPolicy: posture.executionPolicy,
         ...(posture.autoApprove ? { autoApprove: true } : {}),
         permissionPersistence: settings.defaultPermissionPersistence,
-        deliveryTarget: {
-          branchIntent: head.kind === "detached" ? "HEAD" : base,
-          proposedBaseBranch: base,
-          remoteName: "origin",
-          proposedBaseRepository: `local/${project.name}`,
-          outcomeKind: "local-implementation",
-          confirmedAt: timestamp,
-        },
+        deliveryTarget: projectDeliveryTarget(project, matched.head, timestamp),
         createdAt: timestamp,
       }),
     );
@@ -5460,6 +5449,10 @@ export class CheckoutThreadService {
     executionContext: CheckoutThreadServiceExecutionContext | undefined,
   ): Promise<CheckoutThreadCommandResult> {
     const actor = executionContext?.actor;
+    const requireWanted = () => {
+      const refusal = executionContext?.creationRefusal?.();
+      if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+    };
     if (this.#managedThreadCreation === undefined) {
       throw this.#failure("unavailable", "Managed worktree creation is unavailable.");
     }
@@ -5663,6 +5656,7 @@ export class CheckoutThreadService {
       // Commit creates the worktree (the only mutation) and confirms the HEAD.
       const checkoutStarted = performance.now();
       progress?.({ phase: "checkout", sourceMs });
+      requireWanted();
       executionContext?.onCreationBoundary?.();
       const committed = await this.#managedThreadCreation.commit(
         creationInput,
@@ -5775,6 +5769,7 @@ export class CheckoutThreadService {
             thread.id,
             inheritedMark ?? terminalSession?.mark,
             () => {
+              requireWanted();
               this.#append(
                 "thread.checkout",
                 thread.id,

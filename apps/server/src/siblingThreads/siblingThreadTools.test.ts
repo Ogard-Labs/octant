@@ -1521,6 +1521,26 @@ describe("starting workers through the threads tool", () => {
     expect(starts).toHaveLength(2);
   });
 
+  it("reads a Project named alone as one on this computer", async () => {
+    const starts: unknown[] = [];
+    const coordinator = {
+      levelOf: () => "approval-gated" as const,
+      start: async ({
+        fields,
+        linked,
+      }: {
+        readonly fields: unknown;
+        readonly linked?: unknown;
+      }) => {
+        starts.push({ fields, linked });
+        return { result: { status: "started" }, isError: false };
+      },
+    };
+    const call = { operation: "start", title: "Fix", prompt: "Fix it.", projectId: projectB };
+    expect((await harness({ coordinator }).call(call)).isError).toBe(false);
+    expect(starts).toEqual([{ fields: call, linked: undefined }]);
+  });
+
   it("replays a provider tool call as the same assignment and distinguishes subsequent calls and turns", async () => {
     const fixture = harness({
       coordinator: {

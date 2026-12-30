@@ -266,8 +266,26 @@ home Project alone, as every coordinator did before scopes existed.
   home workers included, before the coordinator may send that worker anything.
   The hard line is that nothing leaves unless the person sent it or chose where
   it goes, and what one worker learns can reach another through their
-  coordinator. It holds with Strict off. A coordinator in one Project keeps that
-  Project's rule alone.
+  coordinator. It holds with Strict off. The host reads the rule as a worker is
+  started, at home too, and again as its thread is recorded. The role card shows
+  a model that any of these Projects refuses as not allowed. A coordinator in one
+  Project keeps that Project's rule alone.
+- **Where new work may go.** `start` takes a Project and a folder only from the
+  scope. The roster lists them, and names no closed Project. Work goes there
+  unasked only while the home Project and the destination both start workers
+  without asking. Both Projects' spend ceilings must have room. The worker
+  follows the destination's model roles, review flow switch, highest level and
+  Strict, and never starts above the coordinator's level. Its base branch and
+  remote come from the destination's own checkout, and the host refuses either
+  one from the caller. A review, and a branch taken from another worker, stay in
+  that worker's Project.
+- **A last look.** The host checks the destination again just before it makes the
+  worktree, and again in the step that records the worker. If the person removed
+  the Project, removed and added it again, closed it or stopped the coordinator
+  meanwhile, the host takes the worktree back and records no worker. A
+  destination that fails is never swapped for another. The hard line is that
+  nothing leaves unless the person sent it or chose where it goes, so this holds
+  with Strict off.
 - **After Stop coordinating.** A former worker in another Project and its former
   coordinator can no longer reach each other, whatever their windows show, and
   a request the worker left open goes to the person. The hard line is that only
@@ -308,10 +326,12 @@ checkout choices below apply to local workers.
   ([Choosing the worker's model](#choosing-the-workers-model)). With no roles
   set up, the call may name a provider and model as before, and `role` and
   `model` are refused. A call for work that changes files may also name
-  `flow`, a [review flow](#a-workers-review-flow) by its name. The model
-  supplies no Project, path, checkout, or window.
+  `flow`, a [review flow](#a-workers-review-flow) by its name. A coordinator
+  whose person gave it more places may name a Project and an extra folder from
+  [its scope](#projects-and-folders). The model supplies no path, checkout, or
+  window.
 - **What it creates.** An ordinary Code thread in the coordinator's own
-  Project, through the ordinary Code creation command, on a new managed worktree
+  Project, or in the Project in scope the call names, through the ordinary Code creation command, on a new managed worktree
   from the Project's main directory at its committed revision. The worker's
   opening prompt is its first message, sent through the normal first-message
   path. Its first turn has the `agent` initiator with the kind

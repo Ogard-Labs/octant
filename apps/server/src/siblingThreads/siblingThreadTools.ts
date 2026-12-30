@@ -1103,7 +1103,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   move: "move suggests moving this thread: reason, optional member (id) or computerName (no @), suggestContinuation if requested. Finish your turn. The person confirms.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
-  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  start: `start creates a worker thread in this Project, or in another one your roster lists (projectId), as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
   escalate: `escalate asks for a decision you cannot make yourself, from a worker thread: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters, written so it can be answered without reading this thread), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Your coordinator is woken with it. The person is asked too: at once for blocked and needs-decision, and for the others when the coordinator does not answer. The answer arrives as a message in this thread, so end your turn when nothing is left to do without it. It grants nothing: an approval still waits for the person.`,
 };
 
@@ -1301,7 +1301,16 @@ export function threadsToolDefinition(
                 format: "uuid",
                 description: "Computer id from list. For start, also give projectId.",
               },
-              projectId: { type: "string", format: "uuid" },
+              projectId: {
+                type: "string",
+                format: "uuid",
+                ...(mode === THREAD_ROUTE.checkout
+                  ? {
+                      description:
+                        "For start: with member, a Project there. Alone, a Project from the places your roster lists on this computer.",
+                    }
+                  : {}),
+              },
               targets: {
                 type: "array",
                 minItems: 1,
@@ -1368,6 +1377,10 @@ export function threadsToolDefinition(
                   type: "string",
                   maxLength: MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
                   description: "For start: the worker's first message.",
+                },
+                workingFolderId: {
+                  type: "string",
+                  description: "For start: a folder your roster lists, where the worker begins.",
                 },
                 task: {
                   type: "string",
@@ -2631,7 +2644,17 @@ export function createThreadsTools(input: {
         }
         const { member, projectId, targets, ...worker } = fields;
         let linked: LinkedPlacement | undefined;
-        if (member !== undefined || projectId !== undefined || targets !== undefined) {
+        // A Project named alone is one on this computer, in the scope the
+        // person gave a Code coordinator.
+        const onThisComputer =
+          input.mode === THREAD_ROUTE.checkout &&
+          projectId !== undefined &&
+          member === undefined &&
+          targets === undefined;
+        if (
+          !onThisComputer &&
+          (member !== undefined || projectId !== undefined || targets !== undefined)
+        ) {
           const level = coordinatorLevel();
           const current = () =>
             !restricted &&
@@ -2672,7 +2695,7 @@ export function createThreadsTools(input: {
               }),
           callerThreadId: String(callerThreadId),
           windowId: input.windowId,
-          fields: worker,
+          fields: onThisComputer ? { ...worker, projectId } : worker,
           ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),

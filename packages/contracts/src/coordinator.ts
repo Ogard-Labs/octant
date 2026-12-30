@@ -325,6 +325,10 @@ export type CoordinatorModelOptions = typeof CoordinatorModelOptions.Type;
 /** What a coordinator's agent passes to `start`; the host supplies everything else. */
 export const CoordinatorStartInput = Schema.Struct({
   operation: Schema.Literal("start"),
+  /** Another Project in the coordinator's scope; absent is its home Project. */
+  projectId: Schema.optional(ProjectId),
+  /** An extra folder the person chose in the scope, where the worker begins. */
+  workingFolderId: Schema.optional(ProjectWorkingFolderId),
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_COORDINATOR_WORKER_TITLE_LENGTH),
