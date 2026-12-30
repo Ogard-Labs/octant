@@ -238,7 +238,11 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         }
       } catch {
         if (loadTokenRef.current !== token) return;
-        if (!silent || loadedTargetKeyRef.current !== key) {
+        if (
+          !silent ||
+          loadedTargetKeyRef.current !== key ||
+          (target.kind === "share" && target.versionId !== undefined)
+        ) {
           setDefinition(undefined);
           setVersionId(undefined);
           setLoadedTarget(undefined);
@@ -865,7 +869,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
 
   const selectVersion = async (nextVersionId: CanvasVersionId | undefined) => {
     if (nextVersionId === selectedVersionId) {
-      if (!isActiveTargetLoaded && shares !== undefined) {
+      if ((!isActiveTargetLoaded || loadError !== undefined) && shares !== undefined) {
         void loadPage(shares, activeTarget);
       }
       return;

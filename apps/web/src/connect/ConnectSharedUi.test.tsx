@@ -678,6 +678,7 @@ describe("Connect shared artifacts UI", () => {
     fireEvent.click(await screen.findByRole("button", { name: /v1 · Quarterly Plan \(draft\)/ }));
 
     const restoreViewed = await screen.findByRole("button", { name: "Restore this version" });
+    await waitFor(() => expect(restoreViewed).toBeEnabled());
     fireEvent.click(restoreViewed);
 
     await waitFor(() => expect(edits).toHaveLength(1));
@@ -2530,6 +2531,107 @@ describe("Connect shared artifacts UI", () => {
           (e) => e.edit.kind === "restore" && e.edit.command.targetVersionId === VERSION_1,
         ),
       ).toBe(true),
+    );
+  });
+
+  it("clears loaded historical state and allows retrying when a silent historical refresh fails", async () => {
+    let failV1 = false;
+    let changedAt = "2026-12-29T12:00:00.000Z";
+    const statusFor = () =>
+      emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "edit",
+            changedAt: decodeUtcTimestamp(changedAt),
+            standing: { kind: "in-step" },
+          },
+        ],
+      });
+
+    const { hub, setStatus } = makeSharesHub({
+      status: statusFor(),
+      pageGet: (target) => {
+        if (target.kind === "share" && target.versionId === VERSION_1) {
+          if (failV1) throw new Error("Silent refresh failed");
+          return {
+            outcome: {
+              kind: "ready",
+              version: sampleVersion("Quarterly Plan (draft)", "Earlier v1 content", {
+                versionId: VERSION_1,
+                sequence: 1,
+              }),
+            },
+            meta: {
+              title: "Quarterly Plan (draft)",
+              share: SHARE_ID,
+              may: "edit",
+              standing: { kind: "in-step" },
+              from: { name: "Anna", address: "anna@example.org" },
+              passedOver: [],
+            },
+          };
+        }
+        return {
+          outcome: {
+            kind: "ready",
+            version: sampleVersion("Quarterly Plan", "Current v2 content", {
+              versionId: VERSION_2,
+              sequence: 2,
+            }),
+          },
+          meta: {
+            title: "Quarterly Plan",
+            share: SHARE_ID,
+            may: "edit",
+            standing: { kind: "in-step" },
+            from: { name: "Anna", address: "anna@example.org" },
+            passedOver: [],
+          },
+        };
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    expect(await screen.findByText("Current v2 content", {}, { timeout: 5_000 })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const olderEntry = await screen.findByRole("button", {
+      name: /v1 · Quarterly Plan \(draft\)/,
+    });
+    fireEvent.click(olderEntry);
+    expect(await screen.findByText("Earlier v1 content")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Restore this version" })).toBeEnabled(),
+    );
+
+    // Trigger a silent background refresh that throws while viewing v1.
+    failV1 = true;
+    changedAt = "2026-12-29T12:05:00.000Z";
+    setStatus(statusFor());
+    await connectSharesOf(hub).refresh();
+
+    expect(await screen.findByText("Could not load this shared artifact.")).toBeVisible();
+    expect(screen.queryByText("Earlier v1 content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Restore this version" })).toBeDisabled();
+
+    // Reselecting v1 in History retries the load and re-enables Restore once v1 succeeds.
+    failV1 = false;
+    fireEvent.click(olderEntry);
+    expect(await screen.findByText("Earlier v1 content")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Restore this version" })).toBeEnabled(),
     );
   });
 });
