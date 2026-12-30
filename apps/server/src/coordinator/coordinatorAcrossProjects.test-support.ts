@@ -589,14 +589,15 @@ export function acrossProjectsWithPlanner(
         ? {}
         : { managedThreadCreation, workingDirectories: {} }),
       coordinatorChangePlan: (
-        _window: WindowId,
+        window: WindowId,
         coordinator: ThreadWithCheckout,
         change: CoordinatorChange,
       ) =>
         service.planChange({
           coordinator,
           change,
-          canRead: (id) => base.projects.get(String(id))?.lifecycle === "active",
+          canRead: (id) =>
+            base.projects.get(String(id))?.lifecycle === "active" && canAccessProject(window, id),
         }),
       coordinatorDirectionRefusal: (coordinator: ThreadWithCheckout, thread: ThreadWithCheckout) =>
         service.directionRefusal(coordinator, thread),

@@ -1203,6 +1203,7 @@ describe("Code routes", () => {
   });
 
   it.each([
+    { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places: { projectIds: [], folders: [] } },
     { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change: { kind: "stop" } },
     { kind: THREAD_COMMAND.checkout.previewDirection, threadIds: [threadId] },
     {
@@ -1212,7 +1213,31 @@ describe("Code routes", () => {
     },
     { kind: THREAD_COMMAND.checkout.handBack },
   ])("lets only the host's person send $kind", async (command) => {
-    const { execute, send } = coordinatorSender(command);
+    const execute = vi.fn(async () => ({ kind: "thread-updated" }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
+    const send = (device?: object) => {
+      const sent = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...command, threadId, expectedVersion: 1 }),
+      });
+      if (device === undefined) return route(sent);
+      bindPrincipalRouteContext(sent, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000942" as never,
+          ...device,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return route(sent);
+    };
     for (const device of [
       {},
       { admittedBy: "hub-roster" },
@@ -1225,26 +1250,6 @@ describe("Code routes", () => {
     expect(execute).not.toHaveBeenCalled();
     expect((await send())?.status).toBe(200);
     expect((await send({ admittedBy: "host-person" }))?.status).toBe(200);
-  });
-
-  it.each([
-    { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places: { projectIds: [], folders: [] } },
-    {
-      kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
-      change: { kind: "scope", places: { projectIds: [], folders: [] } },
-    },
-  ])("takes $kind of a scope from a local window alone", async (command) => {
-    const { execute, send } = coordinatorSender(command);
-    for (const device of [
-      {},
-      { admittedBy: "host-person" },
-      { admittedBy: "host-person", accessLevel: "read-only" },
-      { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN },
-    ]) {
-      expect((await send(device))?.status).toBe(403);
-    }
-    expect(execute).not.toHaveBeenCalled();
-    expect((await send())?.status).toBe(200);
   });
 
   it("lets only the host's person decide a coordinator's proposal", async () => {
@@ -6611,37 +6616,6 @@ function request(path: string, init: RequestInit = {}): Request {
     headers.set("x-octant-window-capability", capability);
   }
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
-}
-
-/** Sends one command from a local window, or from the remote device described. */
-function coordinatorSender(command: object) {
-  const execute = vi.fn(async () => ({ kind: "thread-updated" }));
-  const route = routeFixture({ execute });
-  const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
-  const send = (device?: object) => {
-    const sent = request("/api/code/commands", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...command, threadId, expectedVersion: 1 }),
-    });
-    if (device !== undefined) {
-      bindPrincipalRouteContext(sent, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: remoteDeviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.invalid",
-          protocolVersion: 1,
-          capabilityDigest: "b".repeat(64),
-          sessionId: "00000000-0000-4000-8000-000000000942" as never,
-          ...device,
-        }),
-        scopeId: remoteDeviceId as never,
-      });
-    }
-    return route(sent);
-  };
-  return { execute, send };
 }
 
 function routeFixture(

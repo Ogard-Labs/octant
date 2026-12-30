@@ -88,12 +88,11 @@ unanswered request until the person answers it.
   `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
+  `set-code-thread-coordinator-scope`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
   `set-code-thread-coordinator-wake`), a stale version is refused, and the Code
   commands route refuses all of them from anything but a local window or a device
-  the host's own person paired. `set-code-thread-coordinator-scope` is the
-  exception. The host takes it from a local window alone
-  ([Projects and folders](#projects-and-folders)). A new thread's creation command may not carry
+  the host's own person paired. A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
 - **Several per Project.** A Code Project may have as many coordinators at
@@ -228,13 +227,13 @@ home Project alone, as every coordinator did before scopes existed.
   the last 32 Projects a person removed. Each added Project and folder carries an entry id
   that is new every time it is added. A new thread's creation command may not carry the
   field, and an older client drops it when it reads the thread.
-- **Who changes it.** Only the host's person changes the scope, at a window on
-  this computer. An agent, a routine, a peer and every remote device are
-  refused, a device paired at Full included, for the save and for its preview.
-  The hard line is that the scope is the one act that opens a path between
-  Projects, so only the person at this computer takes it. This holds with
-  Strict off. A device paired at Full may still stop the coordinator, coordinate
-  a thread and hand one back, because none of those opens a new path.
+- **Who changes it.** Only the host's person changes the scope, from a local
+  window or a device they paired at Full. An agent, a routine or a peer cannot.
+  The hard line is that only the person chooses where a coordinator's work
+  reaches, so this holds with Strict off. Whoever sends a change adds only what
+  they may see. A Project or folder they may not see is refused in the words used
+  for one that does not exist, and a refusal names no such Project and no model
+  of a worker there.
 - **Saving it.** `set-code-thread-coordinator-scope` names the whole scope and
   replaces the stored one under the thread's expected version. The host writes
   the entry ids, the dates and the list of removed Projects. A Project can be
@@ -451,9 +450,7 @@ home Project alone, as every coordinator did before scopes existed.
   **Use Builder instead**, from a local window, or a device paired at Full, that
   reaches the coordinator's home Project while the proposal's destination stands
   in the scope. They may decline it from there whatever the destination, also
-  after **Stop coordinating**, because declining starts nothing. A device paired
-  at Full may decide a proposal this way, but only a local window changes the
-  scope. When the person approves, the host then
+  after **Stop coordinating**, because declining starts nothing. When the person approves, the host then
   sends the worker its first message, and the answer says whether it was sent.
   It says not sent only when no turn began. A worker the host made and could not
   start, or whose first message the host never got to before it stopped, shows

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { createHash } from "node:crypto";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
@@ -6924,7 +6925,10 @@ export class CoordinatorService {
         return "A folder can be chosen only with its Project.";
       }
       if (heldFolders.has(String(folderId))) continue;
-      const approved = this.#scopeProjectFacts(projectId)?.approvedFolderIds ?? [];
+      // A folder of a Project the sender may not read is refused as one that is not there.
+      const approved = canRead(projectId)
+        ? (this.#scopeProjectFacts(projectId)?.approvedFolderIds ?? [])
+        : [];
       if (!approved.includes(String(folderId))) {
         return "That folder is not approved in its Project.";
       }
@@ -6938,16 +6942,31 @@ export class CoordinatorService {
     ) {
       return "A worker is starting now. Try again in a moment.";
     }
+    const users = [coordinator, ...openWorkers, ...this.#putUnder(coordinator)];
     const refusal = coordinatorModelRefusal({
       projectIds: coordinatorRuleProjects(
         { ...coordinator, coordinatorScope: scope },
         openWorkers.map((worker) => String(worker.projectId)),
       ),
-      models: [coordinator, ...openWorkers, ...this.#putUnder(coordinator)].map(modelOf),
+      models: users.map(modelOf),
       admits: (projectId, model) => this.#projectAdmits(projectId, model),
     });
     if (refusal === undefined) return undefined;
-    const name = this.#ports.readProject(refusal.projectId as ProjectId)?.name ?? "A Project";
+    // The Project that refuses may be one the coordinator already works in, and
+    // the model one a worker there runs on. The sender hears of neither unless
+    // they may read that Project.
+    const refusing = refusal.projectId as ProjectId;
+    const name =
+      (canRead(refusing) ? this.#ports.readProject(refusing)?.name : undefined) ??
+      "a Project this coordinator works in";
+    const shown = users.some(
+      (thread) =>
+        isDeepStrictEqual(modelOf(thread), refusal.model) &&
+        (thread === coordinator || canRead(thread.projectId)),
+    );
+    if (!shown) {
+      return `The provider rule of ${name} does not allow a model that one of this coordinator's threads uses. Every model must be allowed in all of its Projects.`;
+    }
     const home = this.#ports.readProject(coordinator.projectId);
     const modelId = String(refusal.model.modelId);
     const label =

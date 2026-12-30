@@ -110,9 +110,9 @@ const kinds = (effects: ReadonlyArray<{ readonly kind: string }>) =>
   effects.map(({ kind }) => kind).sort();
 
 describe("saving where a coordinator works", () => {
-  it("takes no scope from a device, and a preview of Stop still", async () => {
-    const h = host(null);
-    const send = (command: Record<string, unknown>) =>
+  describe("from a device the person paired at Full", () => {
+    /** Sends as that device, which sees no more than its own reach. */
+    const send = (h: Host, command: Record<string, unknown>) =>
       h.threadService.execute(
         windowId,
         {
@@ -123,20 +123,82 @@ describe("saving where a coordinator works", () => {
         undefined,
         { actor: { kind: "remote-device", actorId: DEVICE, deviceId: DEVICE } } as never,
       );
-    const places = { projectIds: [AWAY], folders: [] };
-    for (const command of [
-      { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places },
-      {
-        kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
-        change: { kind: "scope", places },
-      },
-    ]) {
-      await expect(send(command)).rejects.toMatchObject({ failure: { category: "unauthorized" } });
-    }
-    expect(scopeOf(h)).toBeUndefined();
-    await send({
-      kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
-      change: { kind: "stop" },
+    const save = (h: Host, places: object) =>
+      send(h, { kind: THREAD_COMMAND.checkout.setCoordinatorScope, places });
+    const reasonOf = (sent: Promise<unknown>) =>
+      sent.then(
+        () => undefined,
+        (error: { failure?: { message?: string } }) => error.failure?.message,
+      );
+    const withDocs = codeProject(AWAY, {
+      name: "Hidden work",
+      extraFolders: [{ canonicalRoot: "/repos/2/docs", addedAt: NOW }],
+    });
+    const docs = {
+      projectId: AWAY,
+      folderId: String(approvedWorkingFolderId(withDocs as never, "/repos/2/docs")),
+    };
+
+    it("saves it as a local window does", async () => {
+      const h = host(null);
+      await save(h, places([AWAY]));
+      expect(scopeOf(h)?.projects.map(({ projectId }) => String(projectId))).toEqual([AWAY]);
+    });
+
+    it("hears nothing of a Project it cannot see, whether that Project exists or not", async () => {
+      const unknown = "10000000-0000-4000-8000-0000000000ff";
+      for (const closed of [{}, { crossProjectThreadReads: "disabled" }]) {
+        const h = host(null);
+        h.base.projects.set(AWAY, codeProject(AWAY, { name: "Hidden work", ...closed }));
+        h.shown.delete(AWAY);
+        const said = await reasonOf(save(h, places([AWAY])));
+        expect(said).toBe("Choose an active Code Project on this computer.");
+        expect(await reasonOf(save(h, places([unknown])))).toBe(said);
+        const change = { kind: "scope", places: places([AWAY], [docs]) };
+        expect(
+          await reasonOf(
+            send(h, { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change }),
+          ),
+        ).toBe(said);
+        expect(scopeOf(h)).toBeUndefined();
+      }
+    });
+
+    it("adds no folder of a Project it cannot see, though the scope holds that Project", async () => {
+      const h = host();
+      h.base.projects.set(AWAY, withDocs);
+      const add = () => reasonOf(save(h, places([AWAY], [docs])));
+      h.shown.delete(AWAY);
+      const said = await add();
+      expect(said).toBe("That folder is not approved in its Project.");
+      expect(
+        await reasonOf(
+          save(h, places([AWAY], [{ ...docs, folderId: `folder_${"e".repeat(64)}` }])),
+        ),
+      ).toBe(said);
+      expect(scopeOf(h)?.folders ?? []).toEqual([]);
+      h.shown.add(AWAY);
+      expect(await add()).toBeUndefined();
+      expect(scopeOf(h)?.folders).toHaveLength(1);
+    });
+
+    it("hears no name of a Project it cannot see whose rule refuses a model", async () => {
+      const h = host();
+      h.base.projects.set(AWAY, codeProject(AWAY, { name: "Hidden work" }));
+      h.base.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+      const add = () => reasonOf(save(h, places([AWAY, ELSEWHERE])));
+      expect(await add()).toContain("The provider rule of Hidden work does not allow");
+      h.shown.delete(AWAY);
+      expect(await add()).toContain(
+        "The provider rule of a Project this coordinator works in does not allow Model A,",
+      );
+      // Nor the model of a worker it cannot see.
+      h.base.refusedModels.clear();
+      h.base.refusedModels.add(`${ELSEWHERE} ${PROVIDER}:model-hidden`);
+      change(h, AWAY_WORKER, { modelId: "model-hidden" });
+      const said = await add();
+      expect(said).toContain("a model that one of this coordinator's threads uses");
+      expect(said).not.toMatch(/hidden/i);
     });
   });
 

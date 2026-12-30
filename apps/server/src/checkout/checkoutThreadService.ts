@@ -13,7 +13,6 @@ import type { RepositoryAgentAction } from "./threadRepositoryTools";
 import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
 import { askedInWindow, type ThreadModelRule } from "../threadModelRule";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
-import { changesCoordinatorScope, COORDINATOR_SCOPE_LOCAL_ONLY } from "./coordinatorScopeAuthority";
 import { projectConversationId } from "./projectConversationBinding";
 import {
   executeThreadRepositoryCommand,
@@ -4487,10 +4486,6 @@ export class CheckoutThreadService {
           actor?.kind === "system")
       ) {
         throw this.#failure("unauthorized", "Only a person can change where a coordinator works.");
-      }
-      // The scope opens a path between Projects, so no remote device sets it.
-      if (actor?.kind === "remote-device" && changesCoordinatorScope(command)) {
-        throw this.#failure("unauthorized", COORDINATOR_SCOPE_LOCAL_ONLY);
       }
       if (
         (command.kind === THREAD_COMMAND.checkout.previewDirection ||
