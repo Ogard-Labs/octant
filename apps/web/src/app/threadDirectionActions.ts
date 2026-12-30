@@ -21,6 +21,8 @@ export function threadDirectionActions(input: {
   readonly handBack: (threadIds: ReadonlyArray<ThreadId>) => void;
 } {
   const { controller, say } = input;
+  const read = (threadId: string) =>
+    controller.bootstrap?.threads.find(({ id }) => String(id) === threadId);
   const act = () => ({
     client: controller,
     sequence: nextThreadRestChange(),
@@ -28,7 +30,8 @@ export function threadDirectionActions(input: {
     titleOf: (threadId: string) =>
       controller.bootstrap?.projectConversationIds?.some((id) => String(id) === threadId) === true
         ? PROJECT_CONVERSATION_TITLE
-        : controller.bootstrap?.threads.find(({ id }) => String(id) === threadId)?.title,
+        : read(threadId)?.title,
+    directionOf: (threadId: string) => read(threadId)?.coordinatorDirection?.directionId,
   });
   return {
     coordinate: async ({ coordinatorId, version, threads, wake }) => {

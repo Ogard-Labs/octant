@@ -27,6 +27,8 @@ interface Act {
   /** The person's change, counted when they made it. */
   readonly sequence: number;
   readonly titleOf: (threadId: string) => string | undefined;
+  /** The direction a thread read as having when the person pressed. */
+  readonly directionOf?: (threadId: string) => string | undefined;
   readonly say: (notice: WindowNotice) => void;
 }
 
@@ -123,8 +125,16 @@ async function handBackNow(act: Act, threadIds: ReadonlyArray<ThreadId>): Promis
       ? shown.done
       : [];
   const before = undoable();
-  // A second press on the same button came after the first one did it.
-  const asked = threadIds.filter((id) => !before.some(({ threadId }) => threadId === id));
+  // A second press on the same button came after the first one did it. A thread
+  // that reads as directed again since then is handed back like any other.
+  const asked = threadIds.filter((id) => {
+    const handed = before.find(({ threadId }) => threadId === id);
+    const reads = act.directionOf?.(String(id));
+    return (
+      handed === undefined ||
+      (reads !== undefined && reads !== String(handed.direction.directionId))
+    );
+  });
   const done: Array<HandedBack> = [];
   const refused: Array<Refused> = [];
   for (const threadId of asked) {
@@ -142,7 +152,8 @@ async function handBackNow(act: Act, threadIds: ReadonlyArray<ThreadId>): Promis
     });
   }
   if (done.length === 0) return;
-  const all = [...undoable(), ...done];
+  const again = new Set(done.map(({ threadId }) => threadId));
+  const all = [...undoable().filter(({ threadId }) => !again.has(threadId)), ...done];
   shown = { sequence: act.sequence, done: all };
   threadRestUndoStore.offer({
     sequence: act.sequence,
