@@ -273,6 +273,29 @@ describe("AgentsCenter", () => {
     expect(screen.getByRole("button", { name: summary.task })).toHaveFocus();
   });
 
+  it("closes the details on Escape after a click on their words, and after Filter was used", async () => {
+    const user = userEvent.setup();
+    render(<AgentsCenter client={createClient()} />);
+    const row = await screen.findByRole("button", { name: summary.task });
+    const details = () => screen.queryByRole("region", { name: "Agent run details" });
+
+    await user.click(row);
+    await user.click(details() as HTMLElement);
+    expect(document.body).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(details()).toBeNull();
+
+    await user.click(row);
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Active" }));
+    await user.keyboard("{Escape}");
+    // The first Escape belongs to the menu.
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(details()).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(details()).toBeNull();
+  });
+
   it("does not offer steering on a completed run", async () => {
     const item = { ...summary, lifecycleStatus: "completed" as const };
     render(

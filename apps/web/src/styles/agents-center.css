@@ -138,9 +138,17 @@
   overflow: auto;
 }
 
+/* A drawing narrower than the page stands in its middle. */
 .agents-center-graph {
   position: relative;
   min-height: 12rem;
+  margin-inline: auto;
+}
+
+.agents-center-graph__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
 }
 
 /* The lines take the border's colour here, not on the graph: the cards' words

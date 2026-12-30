@@ -2927,8 +2927,10 @@ pill above the composer's box (maintainer decisions, 2026-11-26 and 2026-12-26):
 spinner while a task runs, the Agents mark when it waits on agents alone, else a
 clock, then what the thread is doing ("Waiting", "Waiting on 1 wake-up, 1 agent",
 "Running 2 tasks"). A single entry is named after the state, "Waiting Watching pull
-request #372"; several are only counted, and pressing the pill opens **Details**, which
-names each. One inline action ends the pill when it is unambiguous. Four kinds of
+request #372"; an agent's entry is only its task, so there the state names what
+is waited on ("Waiting on 1 agent Check the costs"), and never reads as if the
+agent itself waits. Several are only counted, and pressing the pill opens
+**Details**, which names each. One inline action ends the pill when it is unambiguous. Four kinds of
 entry show:
 
 - **Live tasks** (Work and Code): background work the thread's last turn

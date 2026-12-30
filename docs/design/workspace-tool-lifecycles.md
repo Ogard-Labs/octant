@@ -939,7 +939,9 @@ agent collects its result. The tool opens with how the agents stand ("3 working,
 Waiting and Finished, and last the session itself: its model, turns and usage,
 its network rules, its task list, its routing and its advisor. Routing says a
 job left on the thread's own model as "Implementer: this thread's model", and a
-line that repeats once, with its count. The agents are what a person opens it
+line that repeats once, with its count. The session's state is a chip only while
+there is something to report: a session with no turn running shows none, since
+its agents may still work. The agents are what a person opens it
 for, and the numbers are what they read least. A row is one button of two lines:
 the status mark, the task and how long it has run, and under them what the agent
 is doing, or what it found, then the model. The task has the first line to
@@ -971,7 +973,8 @@ role, and the state in words, which reads "Waiting on N" while the host holds
 the run for N unfinished runs. The task takes up to three lines, and the model and
 the state wrap to a second line rather than being cut. A card opens the page a row opens, and Back returns
 to the graph. Runs with no links between them wrap onto more
-rows in a narrow dock; a linked row wider than the dock scrolls sideways.
+rows in a narrow dock, and a line under them says that none waits for another,
+so the missing arrows are explained; a linked row wider than the dock scrolls sideways.
 Provider-observed children have no such links and stay a list above the graph.
 The host names a run another run waits for only when the window may read that
 run. A row opens

@@ -3489,10 +3489,14 @@ says that they cover the threads open in this window. Runs stand in three parts,
 Working, Waiting and Ended. When any row offers Acknowledge, every row keeps that
 button's place, so the columns before it line up. A run's Open thread shows while the pointer or focus is on its row and
 always on touch, in the age's place; pressing the row still opens the run's
-detail (maintainer request, 2026-11-16). The detail stands apart from the list by
+detail (maintainer request, 2026-11-16). In Graph a card carries its run's state
+as the list does, mark and word; a thread over several runs is up to two cards
+wide, so its title is whole; and a drawing narrower than the page stands in its
+middle. The detail stands apart from the list by
 a line and room, with its state and why it waits or stopped under the title, then
 its actions, a note to a running agent, and its facts. Escape closes it and puts
-focus back on the run, unless a note is being written. What an action was refused
+focus back on the run, also after a click on its words or on the page around it,
+unless a note is being written. What an action was refused
 names the run. There a live run has **Stop run…**,
 which asks first in the
 [shared confirm](../../DESIGN.md#octantconfirmdialog): "Stop “Summarize the

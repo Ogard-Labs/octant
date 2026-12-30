@@ -477,9 +477,13 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         actions={
           paused ? undefined : (
             <>
-              <OctantStatusChip tone={statusTone(view.session.status)}>
-                {nativeHarnessStatusLabel(view.session.status)}
-              </OctantStatusChip>
+              {/* Idle is nothing to report, and beside agents at work it
+                  read as if nothing ran. */}
+              {view.session.status === "idle" ? null : (
+                <OctantStatusChip tone={statusTone(view.session.status)}>
+                  {nativeHarnessStatusLabel(view.session.status)}
+                </OctantStatusChip>
+              )}
               {pause}
             </>
           )

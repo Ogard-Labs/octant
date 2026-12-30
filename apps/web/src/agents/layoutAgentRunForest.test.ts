@@ -3,6 +3,8 @@ import { buildAgentRunForest } from "@octant/domain";
 import { forestRun } from "./agentRunForest.fixture";
 import {
   AGENT_RUN_GRAPH_MARGIN,
+  AGENT_RUN_GRAPH_RUN_CARD_WIDTH,
+  AGENT_RUN_GRAPH_THREAD_CARD_MAX_WIDTH,
   layoutAgentRunForest,
   runGraphId,
   threadGraphId,
@@ -55,6 +57,22 @@ describe("layoutAgentRunForest", () => {
       ),
     ).toBe(true);
     expect(threadBox?.id).toBe(threadGraphId(String(lead.parentThreadId)));
+  });
+
+  it("widens a thread's card over several runs, up to two of them, so its title has room", () => {
+    const run = (digit: string) =>
+      forestRun({ runId: `${digit}1111111-1111-4111-8111-111111111111`, task: `Run ${digit}` });
+    const threadCard = (digits: ReadonlyArray<string>) => {
+      const layout = layoutAgentRunForest(buildAgentRunForest(digits.map(run)));
+      const box = layout.boxes.find(({ kind }) => kind === "thread");
+      const edge = layout.edges[0];
+      return { width: box?.width, middle: (box?.x ?? 0) + (box?.width ?? 0) / 2, from: edge?.x1 };
+    };
+    expect(threadCard(["1"]).width).toBe(AGENT_RUN_GRAPH_RUN_CARD_WIDTH);
+    const three = threadCard(["1", "2", "3"]);
+    expect(three.width).toBe(AGENT_RUN_GRAPH_THREAD_CARD_MAX_WIDTH);
+    // The lines still leave from its middle.
+    expect(three.from).toBe(three.middle);
   });
 
   it("places sibling parent threads side by side", () => {
