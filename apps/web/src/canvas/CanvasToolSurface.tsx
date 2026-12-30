@@ -102,6 +102,23 @@ export function CanvasToolSurface(props: CanvasToolSurfaceProps) {
     };
   };
 
+  // A pick opens the comments beside the document, which moves its text while
+  // the pointer rests: the outline follows the part it names.
+  const outlined = target !== undefined;
+  const measure = useRef(outlineOf);
+  measure.current = outlineOf;
+  useEffect(() => {
+    const page = content.current;
+    if (!outlined || page === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const element = hovered.current;
+      if (element?.isConnected === true)
+        setTarget(measure.current(element.getBoundingClientRect()));
+    });
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [outlined]);
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.stopPropagation();
