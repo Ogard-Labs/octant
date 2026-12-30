@@ -286,6 +286,14 @@ home Project alone, as every coordinator did before scopes existed.
   the base branch and remote from the Project and ignores what the approving
   client sent for them. The worker always gets a worktree of its own there. An
   approval the host refuses leaves the proposal undecided.
+- **Work that waits.** A start may name `after` workers in any of its
+  coordinator's Projects. A worker in a closed Project reads as unfinished, so
+  nothing starts on what happened there until the Project opens. A queued start
+  whose own Project is closed waits, says why and goes out once it opens. Each
+  queued start keeps the entry id its Project had in the scope. When that entry
+  is gone, a start the coordinator queued on its own ends with a reason, and a
+  start a person approved is held for them. Only a person's act drops work a
+  person approved.
 - **A last look.** The host checks the destination again just before it makes the
   worktree, and again in the step that records the worker. If the person removed
   the Project, removed and added it again, closed it or stopped the coordinator

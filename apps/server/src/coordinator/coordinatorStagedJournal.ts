@@ -52,7 +52,10 @@ const BoundedText = (max: number) =>
 
 export const CoordinatorStagedStartQueued = Schema.Struct({
   stagedStartId: Schema.String.check(Schema.isGUID()),
+  /** Where the worker goes: the coordinator's own Project, or one in its scope. */
   projectId: Id,
+  /** The scope entry the work was queued under, in another Project. */
+  scopeEntryId: Schema.optional(Id),
   windowId: Id,
   after: Schema.Array(Id).check(
     Schema.isMinLength(1),
@@ -126,6 +129,7 @@ export interface QueuedCoordinatorStart {
   readonly stagedStartId: string;
   readonly coordinatorThreadId: string;
   readonly projectId: string;
+  readonly scopeEntryId?: string;
   readonly windowId: string;
   readonly after: ReadonlyArray<string>;
   readonly baseFromDependency?: true;
@@ -288,6 +292,7 @@ export function createCoordinatorStagedStartJournal(options: {
             stagedStartId: item.stagedStartId,
             coordinatorThreadId: frame.aggregateId,
             projectId: item.projectId,
+            ...(item.scopeEntryId === undefined ? {} : { scopeEntryId: item.scopeEntryId }),
             windowId: item.windowId,
             after: item.after,
             ...(item.baseFromDependency === undefined
