@@ -4,7 +4,6 @@ import {
   AGENT_GRANT_LEVELS,
   AGENT_GRANT_MODES,
   AGENT_GRANT_OPT_IN_TOOLS,
-  AGENT_GRANT_TOOLS,
   AgentAccessResult,
   DEFAULT_AGENT_GRANT_LIMITS,
   decodeHostAnswer,
@@ -19,6 +18,11 @@ import {
   type AgentGrantView,
 } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import {
+  DEFAULT_AGENT_TOOLS,
+  READ_ONLY_AGENT_TOOLS,
+  isReadOnlyAgentGrant,
+} from "@octant/domain/agent-grant-tools";
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { useFullAccessWarning } from "../checkout/FullAccessWarning";
 import { failureMessage } from "../lib/failureMessage";
@@ -58,8 +62,6 @@ const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[numb
   archive_thread: "Let it archive and restore its threads",
   set_thread_model: "Let it change the model of its threads",
 };
-const isOptInTool = (tool: AgentGrantTool) =>
-  (AGENT_GRANT_OPT_IN_TOOLS as ReadonlyArray<string>).includes(tool);
 const LAST_SOURCE_LABELS: Readonly<Record<NonNullable<AgentGrantView["lastSourceClass"]>, string>> =
   {
     loopback: "on this computer",
@@ -655,11 +657,15 @@ function GrantForm(props: {
   // choice: the warning is the one the machine's own default shows, once.
   const fullAccessWarning = useFullAccessWarning("machine");
   const [threads, setThreads] = useState<"own" | "project">(scope?.threads ?? "own");
-  // Each opt-in tool starts unticked in a new grant; editing a grant shows the
-  // tools it already has.
-  const [optIn, setOptIn] = useState<ReadonlyArray<AgentGrantTool>>(
-    AGENT_GRANT_OPT_IN_TOOLS.filter((tool) => scope?.tools.includes(tool) === true),
-  );
+  // A grant may have been made with any subset of tools. Editing its name or
+  // visibility must never restore tools omitted by the original grant.
+  const initialTools = scope?.tools ?? DEFAULT_AGENT_TOOLS;
+  const initiallyReadOnly = isReadOnlyAgentGrant(initialTools);
+  const [tools, setTools] = useState<readonly AgentGrantTool[]>(initialTools);
+  const [readOnly, setReadOnly] = useState(initiallyReadOnly);
+  const grantedTools = readOnly
+    ? tools.filter((tool) => READ_ONLY_AGENT_TOOLS.includes(tool))
+    : tools;
   const [direct, setDirect] = useState(scope?.direct ?? false);
   const [days, setDays] = useState("30");
   const [daysLeft, setDaysLeft] = useState(false);
@@ -687,9 +693,11 @@ function GrantForm(props: {
         ? "Choose a thread scope."
         : needsProject && projects.length === 0
           ? "Choose a Project for general or folder threads."
-          : props.initial === undefined && !daysValid
-            ? "Fix the number of days."
-            : undefined;
+          : grantedTools.length === 0
+            ? "This grant has no reading tools. Make a new read-only grant."
+            : props.initial === undefined && !daysValid
+              ? "Fix the number of days."
+              : undefined;
   const valid = heldReason === undefined;
   const title =
     props.initial === undefined ? "New agent grant" : `Change ${props.initial.grant.name}`;
@@ -724,9 +732,9 @@ function GrantForm(props: {
             scope: {
               projects: projects.map((projectId) => decodeProjectId(projectId)),
               modes,
-              highestLevel: level,
+              highestLevel: readOnly && !initiallyReadOnly ? "ask-first" : level,
               threads,
-              tools: AGENT_GRANT_TOOLS.filter((tool) => optIn.includes(tool) || !isOptInTool(tool)),
+              tools: grantedTools,
               ...(scope?.models === undefined ? {} : { models: scope.models }),
               limits: scope?.limits ?? DEFAULT_AGENT_GRANT_LIMITS,
               direct,
@@ -800,25 +808,47 @@ function GrantForm(props: {
               ))}
             </fieldset>
           </div>
+          <label className="host-settings__controls">
+            <OctantCheckbox
+              checked={readOnly}
+              onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                if (!checked && initiallyReadOnly && isReadOnlyAgentGrant(tools)) {
+                  setTools([...tools, "start_work", "send_message", "stop_turn"]);
+                  setLevel("ask-first");
+                }
+                setReadOnly(checked);
+              }}
+            />
+            Read only
+          </label>
           <div className="agent-grant-form__pair">
-            <OctantField>
-              <OctantFieldLabel htmlFor={`${id}-level`}>Highest access level</OctantFieldLabel>
-              <OctantSelectField
-                id={`${id}-level`}
-                onValueChange={(value) => {
-                  const next = AGENT_GRANT_LEVELS.find((entry) => entry === value);
-                  if (next !== undefined) fullAccessWarning.guard(next, () => setLevel(next));
-                }}
-                options={AGENT_GRANT_LEVELS.map((entry) => ({
-                  id: entry,
-                  label: accessLevelName(entry),
-                }))}
-                value={level}
-              />
-            </OctantField>
+            {readOnly ? (
+              <p className="oct-meta">
+                {threads === "own"
+                  ? "To follow existing work, choose Every thread in its Projects."
+                  : "The agent can follow work, but cannot start or change it."}
+              </p>
+            ) : (
+              <OctantField>
+                <OctantFieldLabel htmlFor={`${id}-level`}>Highest access level</OctantFieldLabel>
+                <OctantSelectField
+                  id={`${id}-level`}
+                  onValueChange={(value) => {
+                    const next = AGENT_GRANT_LEVELS.find((entry) => entry === value);
+                    if (next !== undefined) fullAccessWarning.guard(next, () => setLevel(next));
+                  }}
+                  options={AGENT_GRANT_LEVELS.map((entry) => ({
+                    id: entry,
+                    label: accessLevelName(entry),
+                  }))}
+                  value={level}
+                />
+              </OctantField>
+            )}
             <OctantField>
               <OctantFieldLabel htmlFor={`${id}-threads`}>
-                Threads it may read and continue
+                {readOnly ? "Threads it may read" : "Threads it may read and continue"}
               </OctantFieldLabel>
               <OctantSelectField
                 id={`${id}-threads`}
@@ -834,15 +864,19 @@ function GrantForm(props: {
           {fullAccessWarning.dialog}
           <fieldset className="settings-form-dialog__choices">
             <legend>It may also</legend>
-            {AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
-              <label className="host-settings__controls" key={tool}>
-                <OctantCheckbox
-                  checked={optIn.includes(tool)}
-                  onChange={(event) => setOptIn(toggle(optIn, tool, event.currentTarget.checked))}
-                />
-                {OPT_IN_TOOL_LABELS[tool]}
-              </label>
-            ))}
+            {readOnly
+              ? null
+              : AGENT_GRANT_OPT_IN_TOOLS.map((tool) => (
+                  <label className="host-settings__controls" key={tool}>
+                    <OctantCheckbox
+                      checked={tools.includes(tool)}
+                      onChange={(event) =>
+                        setTools(toggle(tools, tool, event.currentTarget.checked))
+                      }
+                    />
+                    {OPT_IN_TOOL_LABELS[tool]}
+                  </label>
+                ))}
             <label className="host-settings__controls">
               <OctantCheckbox
                 checked={direct}
@@ -984,7 +1018,9 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
       : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
     `${grant.scope.modes.map((mode) => THREAD_SCOPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
-    `up to ${accessLevelName(grant.scope.highestLevel)}`,
+    isReadOnlyAgentGrant(grant.scope.tools)
+      ? "read only"
+      : `up to ${accessLevelName(grant.scope.highestLevel)}`,
     grant.scope.threads === "own" ? "only its own threads" : "every thread in its Projects",
     grant.state === "revoked"
       ? undefined

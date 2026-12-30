@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-grant-tools": "./src/agentGrantTools.ts",
     "./agent-mentions": "./src/agentMentions.ts",
     "./thread-move-prompt": "./src/threadMovePrompt.ts",
     "./worktree-move-refusal": "./src/worktreeMoveRefusal.ts",
