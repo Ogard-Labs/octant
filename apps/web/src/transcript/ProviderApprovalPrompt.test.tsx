@@ -202,10 +202,25 @@ describe("provider approval prompt", () => {
       expect(screen.getByRole("button", { name: "Approve plan · Auto" })).toBeVisible();
       expect(
         screen.getByText(
-          "If you approve, the agent stops here. It can start on the plan from your next message, at Auto.",
+          "If you approve, planning ends and the agent carries out the plan at Auto.",
         ),
       ).toBeVisible();
     }
+  });
+
+  it("says an approved plan waits for the next message where the thread is Strict", () => {
+    render(
+      <ProviderApprovalPrompt
+        levelChange={{ to: "auto", strict: true }}
+        onAnswer={vi.fn()}
+        summary="Claude finished planning."
+      />,
+    );
+    expect(
+      screen.getByText(
+        "If you approve, planning ends. The agent carries out the plan at Auto from your next message.",
+      ),
+    ).toBeVisible();
   });
 
   it("offers a reason only where the ask says so", async () => {

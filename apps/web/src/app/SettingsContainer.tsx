@@ -11,6 +11,7 @@ import type { FolderlessThreadController } from "../folderless/useFolderlessThre
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { useProjectController } from "../projects/useProjectController";
+import { openProjectsSentence } from "../projects/openProjectsSentence";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import type { useDiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
@@ -464,6 +465,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}
       usageClient={usageClient}
+      usageScope={openProjectsSentence("Requests and turns", allProjects, workspace)}
       checkoutProjects={checkoutProjects}
       onOpenUsageSubject={openUsageSubject}
       onOpenWorkflowHistory={props.onOpenWorkflowHistory}

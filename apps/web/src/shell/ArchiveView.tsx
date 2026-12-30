@@ -33,6 +33,8 @@ export interface ArchiveViewProps extends ArchiveReaders {
    */
   readonly onRestoreThread?: (entry: ArchivedThreadEntry, onUndone: () => void) => Promise<boolean>;
   readonly projects: ReadonlyArray<ArchiveProject>;
+  /** Changes when a thread leaves or joins the lists, so the newest page is read again. */
+  readonly revision?: string;
   /** The Projects the person archived, whose threads left the sidebar with them. */
   readonly archivedProjects?: ReadonlyArray<ArchiveProject>;
   /** Brings an archived Project back; the row leaves once the host accepted it. */
@@ -68,7 +70,7 @@ export function ArchiveView(props: ArchiveViewProps) {
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [search, setSearch] = useState("");
   const now = useMinuteTick().getTime();
-  const archive = useArchivedThreads(props);
+  const archive = useArchivedThreads(props, props.revision);
   // Rows the host restored leave the page until their Undo archives them
   // again; the rest wait on their answer.
   const [restored, setRestored] = useState<ReadonlySet<string>>(() => new Set());

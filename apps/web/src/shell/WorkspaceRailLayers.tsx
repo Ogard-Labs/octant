@@ -151,6 +151,7 @@ export interface WorkspaceRailLayersProps {
   readonly archiveCheckoutThreadClient?: ArchiveViewProps["checkoutThreadClient"];
   readonly archiveFolderThreadClient?: ArchiveViewProps["folderArchiveClient"];
   readonly archiveProjects?: ReadonlyArray<ArchiveProject>;
+  readonly archiveRevision?: string;
   readonly archivedProjects?: ReadonlyArray<ArchiveProject>;
   readonly onRestoreArchivedProject?: ArchiveViewProps["onRestoreProject"];
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
@@ -415,6 +416,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { onRestoreThread: props.onRestoreArchivedThread })}
               projects={props.archiveProjects}
+              {...(props.archiveRevision === undefined ? {} : { revision: props.archiveRevision })}
               {...(props.archivedProjects === undefined
                 ? {}
                 : { archivedProjects: props.archivedProjects })}

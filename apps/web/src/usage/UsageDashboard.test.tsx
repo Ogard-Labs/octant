@@ -340,6 +340,22 @@ describe("UsageDashboard", () => {
     expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
+  it("names the Projects it covers instead of saying that nothing was recorded", async () => {
+    const scope = "Requests are not counted here, because this window has no Project open.";
+    render(
+      <UsageDashboard
+        client={createMockClient(emptyResponse())}
+        scope={scope}
+        showHeading={false}
+      />,
+    );
+    expect(
+      await screen.findByText("No usage from the Projects open in this window."),
+    ).toBeVisible();
+    expect(screen.getByText(scope)).toBeVisible();
+    expect(screen.queryByText(/No usage recorded yet/)).toBeNull();
+  });
+
   it("shows an empty state when no records match", async () => {
     const client = createMockClient(emptyResponse());
     render(<UsageDashboard client={client} />);

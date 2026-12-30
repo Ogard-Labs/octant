@@ -45,6 +45,8 @@ export interface TurnDiagnosticsWorkspaceProps {
   readonly client: Pick<UsageClient, "diagnostics"> & Partial<Pick<UsageClient, "hostHealth">>;
   readonly providers?: ReadonlyArray<ProviderInstance>;
   readonly sourceControl?: ReactNode;
+  /** Which Projects the turns come from, when not from them all. */
+  readonly scope?: string | undefined;
   readonly onBack?: () => void;
   /** Opens the thread a troubled turn belongs to. */
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
@@ -385,6 +387,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           title="Turn health"
         />
       )}
+
+      {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
 
       {/* One row of selects under the toolbar, each named by its value; labels
           above full-width selects made a form of four filters. */}

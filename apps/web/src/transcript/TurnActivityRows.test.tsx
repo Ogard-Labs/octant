@@ -1160,6 +1160,29 @@ describe("a run of reads and searches", () => {
     expect(disclosure("Read 2 files, searched 1 time, done").open).toBe(true);
   });
 
+  it("names a folded file whose name has spaces, and no result that is not a file", () => {
+    const read = (id: string, summary: string) =>
+      ({ kind: "tool", id, toolName: "Read", state: "completed", summary }) as const;
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [
+            read("a", "Risks.md"),
+            read("b", "Read: Launch plan.md"),
+            { ...read("c", "Read the file"), argument: "Meeting notes.md" },
+            read("d", "Opened the file notes.md"),
+          ],
+        }}
+        running={false}
+        settled
+      />,
+    );
+    expect(screen.getByRole("button", { name: /4 tool calls/ })).toHaveAccessibleDescription(
+      "Risks.md, Launch plan.md +1",
+    );
+  });
+
   it("counts what the settled turn did in the fold's summary", () => {
     render(<TurnActivityRows activity={looks} running={false} settled />);
     expect(

@@ -2688,6 +2688,56 @@ describe("CheckoutComposerAdapter interactions", () => {
     );
   });
 
+  it("names the folder's own branch for This checkout after another was picked for a worktree", async () => {
+    const projectId = "00000000-0000-0000-0000-000000000009";
+    const onCreateThread = vi.fn();
+    const execute = vi.fn(
+      async (command: { readonly kind: string; readonly projectId: string }) => {
+        if (command.kind !== "list-code-worktree-refs") return undefined;
+        return {
+          kind: "worktree-refs-listed",
+          projectId: command.projectId,
+          refs: [
+            { name: "main", kind: "local", isCurrent: true },
+            { name: "feature/tags", kind: "local" },
+          ],
+        };
+      },
+    );
+    const user = userEvent.setup();
+    const { baseBranch: _seed, ...unseeded } = defaultProps;
+    render(
+      <CheckoutComposerAdapter
+        {...unseeded}
+        branchName="feature/tags"
+        execute={execute as never}
+        onCreateThread={onCreateThread}
+        projectId={projectId as never}
+      />,
+    );
+    await user.click(whereChip());
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: /This checkout/ })).toHaveTextContent("On main"),
+    );
+    expect(screen.getByRole("radio", { name: /New worktree/ })).toHaveTextContent(
+      "from feature/tags",
+    );
+    await user.click(screen.getByRole("radio", { name: /This checkout/ }));
+    expect(whereChip()).toHaveTextContent("main");
+    expect(whereChip()).not.toHaveTextContent("feature/tags");
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByLabelText("First message"), "Count the tags");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(onCreateThread).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workspace: "current-checkout",
+          deliveryTarget: expect.objectContaining({ proposedBaseBranch: "main" }),
+        }),
+      ),
+    );
+  });
+
   it("opens the Start from picker on a draft asked for another branch even when the default is this checkout", async () => {
     const projectId = "00000000-0000-0000-0000-000000000009";
     const execute = vi.fn(async (command: { kind: string; projectId?: string }) => {

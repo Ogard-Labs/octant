@@ -112,22 +112,26 @@ function setup(
     },
   );
   const onOpenRunAsItself = vi.fn();
-  render(
+  const client = {
+    list: list as never,
+    plan: plan as never,
+    apply: apply as never,
+    cancel: cancel as never,
+    planReadOnly: planReadOnly as never,
+    setPlanReadOnly: setPlanReadOnly as never,
+  };
+  const panel = () => (
     <ProviderToolingPanel
-      accounts={options.accounts ?? [CLAUDE]}
-      client={{
-        list: list as never,
-        plan: plan as never,
-        apply: apply as never,
-        cancel: cancel as never,
-        planReadOnly: planReadOnly as never,
-        setPlanReadOnly: setPlanReadOnly as never,
-      }}
+      // A new object each time, as Settings hands them over.
+      accounts={(options.accounts ?? [CLAUDE]).map((account) => ({ ...account }))}
+      client={client}
       localHost={options.localHost ?? true}
       onOpenRunAsItself={onOpenRunAsItself}
-    />,
+    />
   );
+  const { rerender } = render(panel());
   return {
+    drawAgain: () => rerender(panel()),
     list,
     plan,
     apply,
@@ -317,6 +321,24 @@ describe("ProviderToolingPanel", () => {
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText("The command")).toBeNull();
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("keeps a question open, and the list as read, when Settings draws the page again", async () => {
+    const { user, list, drawAgain } = setup({
+      list: listing([
+        section("mcp-servers"),
+        section("plugins", { entries: [{ name: "hello", marketplace: "market" }] }),
+        section("marketplaces"),
+      ]),
+      plan: planFor("claude plugin uninstall hello@market", { commandKind: "plugin-uninstall" }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Remove hello" }));
+    const question = await screen.findByRole("dialog", { name: "Remove hello?" });
+    await within(question).findByLabelText("The command");
+    drawAgain();
+    expect(screen.getByRole("dialog", { name: "Remove hello?" })).toBeVisible();
+    expect(within(question).getByLabelText("The command")).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it("asks about a listed plugin in a dialog over its row, and gives the focus back", async () => {

@@ -203,9 +203,9 @@ describe("the workers pill", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual([
-      "AuditSonnet 5.5Needs you",
-      "MigrateSonnet 5.52 of 5 · Running the tests",
-      "DocsSonnet 5.5Working",
+      "AuditNeeds youSonnet 5.5",
+      "Migrate2 of 5 · Running the testsSonnet 5.5",
+      "DocsWorkingSonnet 5.5",
     ]);
     await user.click(
       within(list).getByRole("button", {

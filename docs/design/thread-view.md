@@ -3021,8 +3021,10 @@ message it plans and changes nothing.", with **Keep working** first and **Switch
 asks to leave Plan, the card is named **Approve the plan** and asks "Start on
 this plan?": the plan in the card's quiet monospace well under the sentence,
 keyboard-focusable and scrolling inside the card past 18rem so the answers stay
-in reach, then "If you approve, the agent stops here. It can start on the plan
-from your next message, at" the level it returns to, with **Keep planning**
+in reach, then "If you approve, planning ends and the agent carries out the plan
+at" the level it returns to. A Strict thread starts no turn by itself, so
+there the card says the agent carries it out "from your next message". The
+answers are **Keep planning**
 first and **Approve plan ·** that level last. The Inbox and other lists show
 the same question, never the runtime's tool name. The rules are in
 [Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).

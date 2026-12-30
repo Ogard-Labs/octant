@@ -30,6 +30,7 @@ import {
   ProcessConfinementError,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
+import { gitShimExtraRules } from "../process/gitSeatbeltLaunch";
 import type { OsNetworkEgress } from "../process/threadEgressPolicy";
 import { nothingLeftToSignal } from "../process/processGroupRunningMember";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -669,6 +670,9 @@ export class TerminalProcessPort {
         // would otherwise reach every sibling through that ancestor. Deny the
         // base for writes too; the own-directory grant below re-allows it.
         additionalDenyWritePaths: [this.#dependencies.shellStateDirectory],
+        // Without these two links `/usr/bin/git`, `make` and `cc` cannot find
+        // the developer tools a person chose, and say none are installed.
+        extraRules: gitShimExtraRules(this.#dependencies.platform),
         // shellDirectory alone (e.g. /bin, /usr/local/bin) is enough for the
         // shell's own read needs; `allowFileReadStar` already grants the rest.
         // A second level up used to be included too, but for shells installed

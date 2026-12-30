@@ -1239,16 +1239,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   ).length;
   // Read before the early returns below, which would otherwise change the hook
   // order. The transcript draws the inline Canvases and the card list the rest.
+  const threadStrict =
+    view?.thread.strict ??
+    (view?.thread.fullAccessSandbox === true && view.thread.executionPolicy === "full-access"
+      ? true
+      : props.strictDefault === true);
   const projectTrustNotice = useProjectTrustNotice({
     mode: THREAD_ROUTE.checkout,
     threadId: String(props.threadId),
     projectId: view?.thread.projectId,
     providerInstanceId: view?.thread.providerInstanceId,
-    strict:
-      view?.thread.strict ??
-      (view?.thread.fullAccessSandbox === true && view.thread.executionPolicy === "full-access"
-        ? true
-        : props.strictDefault === true),
+    strict: threadStrict,
   });
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
@@ -4303,6 +4304,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             levelChange: {
                               ...request.levelChange,
                               reviewed: thread.autoApprove === true,
+                              strict: threadStrict,
                             },
                           })}
                       reason={approvalReason(permissionModeOf(thread))}

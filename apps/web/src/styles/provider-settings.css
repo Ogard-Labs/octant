@@ -428,7 +428,7 @@
 .endpoint-add {
   --octant-dialog-part-margin: 0px;
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: 760px;
+  --octant-dialog-height: 900px;
   display: grid;
   gap: var(--oct-space-3);
 }

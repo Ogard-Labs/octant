@@ -419,6 +419,9 @@ describe("ExtensionsSettingsView — Skills surface", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show details for Writing helper" }));
     expect(screen.getByText("On.")).toBeVisible();
     expect(screen.getAllByText(/Bundled/)).toHaveLength(1);
+    expect(screen.getByText("Comes with Octant")).toBeInTheDocument();
+    expect(screen.queryByText("Reviewed by you")).not.toBeInTheDocument();
+    expect(screen.queryByText("Trusted by you")).not.toBeInTheDocument();
   });
 
   it("keeps enabling disabled while runtime cleanup is pending, but allows disabling desired-on skills", async () => {

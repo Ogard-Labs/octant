@@ -120,7 +120,13 @@ function FirstSendNotice({
     <>
       <OctantToast
         lasting
-        title={`First message · ${threadId.slice(0, 8)}`}
+        title={
+          accepted
+            ? "First message sent"
+            : unknown
+              ? "First message may not be sent"
+              : "First message not sent"
+        }
         detail={
           error ??
           (unknown

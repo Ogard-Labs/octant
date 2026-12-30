@@ -2533,6 +2533,9 @@ request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** shows how turns went. Spending and Requests stay separate.
+Requests and Turn health cover the Projects open in the window. When that is not
+all of them, one line under the tabs names those they cover, or says that none is
+open, and an empty Requests page never says that nothing was recorded.
 Their totals are never added. Spending opens on Tokens when no model used in the
 period has a price Octant knows, and says once that the cost is unknown: opened on
 Cost it was a page of "Unavailable" over figures it had. A measure the person

@@ -229,12 +229,14 @@ function ActiveWorker(props: {
       >
         <StatusMark state={state} />
         <span className="agent-list-row__name">{row.title}</span>
-        <span className="agent-list-row__model">{row.modelLabel}</span>
-        <span
-          className="agent-list-row__latest"
-          data-tone={row.state === "needs-you" ? "held" : undefined}
-        >
-          {said}
+        <span className="agent-list-row__under">
+          <span
+            className="agent-list-row__latest"
+            data-tone={row.state === "needs-you" ? "held" : undefined}
+          >
+            {said}
+          </span>
+          <span className="agent-list-row__model">{row.modelLabel}</span>
         </span>
       </OctantButton>
     </div>

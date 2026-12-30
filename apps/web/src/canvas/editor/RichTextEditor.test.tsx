@@ -87,6 +87,20 @@ describe("RichTextEditor", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it("puts the hint back, never an empty text, when what was typed over it is deleted", async () => {
+    const HINT = "Start writing here";
+    const { content, onChange } = setup("", { placeholder: HINT });
+    const write = async (text: string, saved: string) => {
+      content.innerHTML = `<p>${text === "" ? "<br>" : text}</p>`;
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(saved));
+    };
+    await write("Budget", "Budget");
+    await write("", HINT);
+    expect(onChange).not.toHaveBeenCalledWith("");
+    expect(content).toHaveAttribute("data-placeholder", HINT);
+    expect(screen.queryByText(/Empty text is not saved/)).toBeNull();
+  });
+
   it("draws a task's box as a checkbox beside its text, and ticks the task with it", async () => {
     const { content, onChange } = setup("- [ ] Draft\n- [x] Sent");
     const [first, second] = within(content).getAllByRole("checkbox", { name: "Checklist item" });

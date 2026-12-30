@@ -57,6 +57,8 @@ interface LevelChange {
   readonly plan?: string;
   /** The thread keeps its reviewer, so an approval-gated level is Auto. */
   readonly reviewed?: boolean;
+  /** The thread is Strict, so an approved plan waits for the person's next message. */
+  readonly strict?: boolean;
 }
 
 function useApprovalAction() {
@@ -392,7 +394,9 @@ function LevelChangePrompt(props: {
       detail={
         entering
           ? "If you switch, the agent stops here. From your next message it plans and changes nothing."
-          : `If you approve, the agent stops here. It can start on the plan from your next message, at ${level}.`
+          : props.levelChange.strict === true
+            ? `If you approve, planning ends. The agent carries out the plan at ${level} from your next message.`
+            : `If you approve, planning ends and the agent carries out the plan at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
       kind="permission"
