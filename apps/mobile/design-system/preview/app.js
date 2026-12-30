@@ -958,7 +958,7 @@ function composerHTML(key, { hint, label, tools, stop = false, offline = false, 
   <div class="composer${offline ? " offline" : ""}">
     ${over}${offline ? "" : attachChipsHTML(key)}
     <div class="field">
-      <button class="cbtn" data-dead="Add attachment" aria-label="Add attachment"${off}>${I("plus", "s20")}</button>
+      <button class="cbtn attach" data-dead="Add attachment" aria-label="Add attachment"${off}>${I("plus", "s20")}</button>
       <button class="cbtn" data-dead="Insert prompt, snippet or reference" aria-label="Insert prompt, snippet or reference"${off}>${I("a-large-small", "s20")}</button>
       <input class="msg-input" type="text" aria-label="${esc(label)}" placeholder="${esc(hint)}" autocomplete="off"${off}>
       <span class="ctools">${tools}</span>

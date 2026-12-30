@@ -1321,6 +1321,10 @@ textarea {
   display: block;
   fill: currentColor;
 }
+/* Nothing is attached while a turn runs. */
+.field:has(.sendbtn.stop) .attach {
+  display: none;
+}
 /* The words get a row of their own where the controls leave them no room. */
 @container (width < 472px) {
   .field {
