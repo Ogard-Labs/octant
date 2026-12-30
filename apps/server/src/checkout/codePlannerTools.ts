@@ -84,6 +84,7 @@ export async function readPlannerBoard(
         title: card.title,
         status: card.status,
         statusReason: card.statusReason,
+        ...(card.waitingForAgents === true ? { waitingForAgents: true } : {}),
         executing: card.executing,
         changedFiles: card.changedFiles,
         linkedPullRequest: card.linkedPullRequest,

@@ -3219,6 +3219,12 @@ export const CodeBoardCard = Schema.Struct({
   title: boundedNonEmptyText(512),
   status: CodeBoardStatus,
   statusReason: CodeBoardStatusReason,
+  /**
+   * The turn ended, but an agent the thread started still works, so it waits
+   * and is not finished. The reason stays one an older client knows; without
+   * this field that client files the thread as it did before.
+   */
+  waitingForAgents: Schema.optional(Schema.Literal(true)),
   outcomeKind: CodeDeliveryOutcomeKind,
   deliverySatisfaction: CheckoutThreadDeliverySatisfaction,
   providerInstanceId: ProviderInstanceId,

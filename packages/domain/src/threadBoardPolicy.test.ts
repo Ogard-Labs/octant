@@ -126,7 +126,11 @@ describe("deriveThreadBoardStatus", () => {
         ...statusInput({ deliverySatisfaction }),
         agentsWorking: true,
       });
-      expect(derived).toEqual({ status: "waiting", reason: "agents-working" });
+      expect(derived).toEqual({
+        status: "waiting",
+        reason: "delivery-waiting",
+        waitingForAgents: true,
+      });
       expect(threadBoardGroup(derived)).toBe("waiting");
     }
     // A question for the person, or a turn that stopped short, still comes first.

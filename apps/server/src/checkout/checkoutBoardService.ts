@@ -527,6 +527,7 @@ function buildCard(
     title: entry.thread.title,
     status: derivation.status,
     statusReason: derivation.reason,
+    ...(derivation.waitingForAgents === true ? { waitingForAgents: true as const } : {}),
     outcomeKind: metadata.outcomeKind,
     deliverySatisfaction,
     providerInstanceId: entry.thread.providerInstanceId,

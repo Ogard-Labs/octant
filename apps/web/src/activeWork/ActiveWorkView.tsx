@@ -292,7 +292,8 @@ export function ActiveWorkRowItem(props: {
       {threadRowShortAge(at, props.now)}
     </time>
   );
-  const reason = props.asks ?? threadBoardReasonBesideGroup(row.board.reason);
+  const reason =
+    props.asks ?? threadBoardReasonBesideGroup(row.board.reason, row.board.waitingForAgents);
   if (props.marked !== true) return listRow();
   const body = (
     <>
