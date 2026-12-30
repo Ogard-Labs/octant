@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mayDirectThreads } from "@octant/domain";
+import { coordinatableThreads } from "../checkout/threadDirection";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   resolveSidebarRowDropZone,
@@ -20,7 +22,14 @@ const ROW = { mode: "code", threadId: "build" } as const;
 const rect = (top: number, height: number) => ({ left: 0, top, width: 240, height });
 
 describe("a thread dropped on a coordinator's row", () => {
-  const thread = { ...ROW, projectId: "p", coordinatable: true } as const;
+  // Marked as the window marks them, from the host's own records.
+  const lead = { id: "lead", projectId: "p", lifecycle: "active", coordinator: true };
+  const listed = [lead, { id: "build", projectId: "p", lifecycle: "active" }];
+  const thread = {
+    ...ROW,
+    projectId: "p",
+    coordinatable: coordinatableThreads({ threads: listed as never }, new Set()).has("build"),
+  } as const;
   const row = (id: string, project: string, top: number) => {
     const element = document.createElement("button");
     Object.assign(element.dataset, coordinatorDropData(id, project));
@@ -36,6 +45,7 @@ describe("a thread dropped on a coordinator's row", () => {
       mode: "code",
       title: "Lead",
       coordinator: true,
+      takesThreads: mayDirectThreads(lead as never),
     } as ThreadNavigationItem);
     return {
       coordinatorDrop: mark["data-coordinator-drop"],
@@ -86,7 +96,7 @@ describe("a thread dropped on a coordinator's row", () => {
     );
   });
 
-  it("marks coordinators and Project conversations alone as such a place", () => {
+  it("marks a coordinator at work alone as such a place", () => {
     const item = {
       threadId: "t",
       projectId: "p",
@@ -94,9 +104,12 @@ describe("a thread dropped on a coordinator's row", () => {
       title: "T",
     } as ThreadNavigationItem;
     expect(coordinatorDropTarget(item)).toEqual({});
-    expect(coordinatorDropTarget({ ...item, coordinator: true, planner: true })).toEqual({});
-    expect(coordinatorDropTarget({ ...item, coordinator: true, mode: "work" })).toEqual({});
-    expect(coordinatorDropTarget({ ...item, projectConversation: true })).toMatchObject({
+    // Marked Done, or its Project's planner: a drop goes to the shelf or group around it.
+    expect(coordinatorDropTarget({ ...item, coordinator: true })).toEqual({});
+    expect(
+      coordinatorDropTarget({ ...item, coordinator: true, takesThreads: true, mode: "work" }),
+    ).toEqual({});
+    expect(coordinatorDropTarget({ ...item, takesThreads: true })).toMatchObject({
       "data-coordinator-drop": "t",
     });
   });

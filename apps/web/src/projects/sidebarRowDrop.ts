@@ -45,7 +45,7 @@ export interface SidebarRowDropState {
 }
 
 /**
- * Marks a coordinator's row as a place an ordinary thread of its Project can be
+ * Marks the row of a coordinator at work as a place an ordinary thread of its Project can be
  * dropped on. The row may take a drop for a group as well, so this is a mark of
  * its own.
  */
@@ -56,8 +56,7 @@ export function coordinatorDropTarget(thread: ThreadNavigationItem): {
   return thread.mode === THREAD_ROUTE.checkout &&
     thread.projectId !== undefined &&
     thread.projectConversationShortcut !== true &&
-    (thread.projectConversation === true ||
-      (thread.coordinator === true && thread.planner !== true))
+    thread.takesThreads === true
     ? {
         "data-coordinator-drop": thread.threadId,
         "data-coordinator-drop-project": thread.projectId,

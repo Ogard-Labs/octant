@@ -185,6 +185,9 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() => expect(result.current.bootstrap).toBeDefined());
     const row = () => result.current.navigation.find((thread) => thread.threadId === ids.thread);
     expect(row()).toMatchObject({ coordinatable: true });
+    const leads = () =>
+      result.current.navigation.filter((thread) => thread.takesThreads).map((t) => t.threadId);
+    expect(leads()).toEqual([lead.id]);
 
     await act(async () => {
       expect(await result.current.previewThreadDirection(lead.id, [ids.thread])).toEqual({

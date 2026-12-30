@@ -77,7 +77,7 @@ const row = (
 function PanelScene() {
   return (
     <div style={{ display: "flex", height: "100vh", justifyContent: "space-between" }}>
-      <div style={{ padding: 16 }}>
+      <div style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", padding: "16px 0" }}>
         <WorkerOfStrip coordinatorTitle="Release 1.4" directed onBack={noop} />
       </div>
       <CoordinatorWorkersPanel
@@ -89,6 +89,14 @@ function PanelScene() {
           rows: [
             row(13, "Which currency should refunds use?", "needs-you", { directed: true }),
             row(12, "Move the importer to streams", "working", { directed: true }),
+            row(15, "Fix the sign-in link", "in-review", {
+              directed: true,
+              pullRequest: {
+                identity: { number: 4821 },
+                state: "open",
+                checks: "passing",
+              } as NonNullable<CoordinatorWorkerRow["pullRequest"]>,
+            }),
             row(21, "Check the upgrade path", "working"),
           ],
           onOpenWorker: noop,

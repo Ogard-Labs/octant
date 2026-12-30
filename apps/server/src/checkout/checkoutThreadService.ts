@@ -6816,19 +6816,29 @@ export class CheckoutThreadService {
     this.#requireDirectingThread(current);
     if (command.wake) this.#requireWakeGrant(current);
     const updatedAt = decodeTimestamp(this.#clock());
-    const directed = command.threads.map(({ threadId, expectedVersion }) => {
+    const changed: Array<ThreadId> = [];
+    const reviewed = command.threads.flatMap(({ threadId, expectedVersion }) => {
       const thread = this.#persistence.readThreadWithCheckout(threadId);
       if (
-        thread === undefined ||
-        thread.version !== expectedVersion ||
-        this.#directionRefusal(current, thread) !== undefined
-      ) {
-        throw this.#failure(
-          "stale",
-          "One of these threads cannot be coordinated any more. Review them again.",
-        );
-      }
-      return threadWithRoleChanges(
+        thread !== undefined &&
+        thread.version === expectedVersion &&
+        this.#directionRefusal(current, thread) === undefined
+      )
+        return [thread];
+      changed.push(threadId);
+      return [];
+    });
+    if (changed.length > 0) {
+      throw this.#failure(
+        "stale",
+        changed.length === 1
+          ? "One of these threads changed. Review them again."
+          : `${String(changed.length)} of these threads changed. Review them again.`,
+        changed,
+      );
+    }
+    const directed = reviewed.map((thread) =>
+      threadWithRoleChanges(
         thread,
         {
           coordinatorDirection: {
@@ -6838,9 +6848,9 @@ export class CheckoutThreadService {
             ...(command.wake ? { wake: true as const } : {}),
           },
         },
-        { version: expectedVersion + 1, updatedAt },
-      );
-    });
+        { version: thread.version + 1, updatedAt },
+      ),
+    );
     this.#inUnit(() => {
       for (const thread of directed) {
         this.#append(
@@ -10693,8 +10703,15 @@ export class CheckoutThreadService {
   #failure(
     category: CheckoutThreadFailure["category"],
     message: string,
+    threadIds?: ReadonlyArray<ThreadId>,
   ): CheckoutThreadServiceError {
-    return new CheckoutThreadServiceError(decodeCheckoutThreadFailure({ category, message }));
+    return new CheckoutThreadServiceError(
+      decodeCheckoutThreadFailure({
+        category,
+        message,
+        ...(threadIds === undefined ? {} : { threadIds }),
+      }),
+    );
   }
 }
 

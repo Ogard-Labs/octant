@@ -356,6 +356,8 @@ export interface ThreadNavigationItem {
   readonly directionWake?: boolean;
   /** Code only: an ordinary thread with a coordinator in its Project, so Coordinate is offered. */
   readonly coordinatable?: boolean;
+  /** Code only: a coordinator at work, so a thread of its Project can be put under it. */
+  readonly takesThreads?: boolean;
   /**
    * Internal sidebar hint for an unlisted attention worker: names the Project
    * whose `hiddenProjectWorkers` bucket counted this worker (permanent Project

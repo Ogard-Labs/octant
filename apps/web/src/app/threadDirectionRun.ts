@@ -5,7 +5,10 @@ import {
 } from "@octant/contracts";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type {
+  CheckoutThreadController,
+  ThreadsDirectedRefusal,
+} from "../checkout/useCheckoutThreadController";
 import { couldNot, type WindowNotice } from "../shell/windowNotice";
 import { threadRestUndoStore } from "./threadRestUndoStore";
 
@@ -35,6 +38,20 @@ const count = (threads: ReadonlyArray<unknown>): string =>
 
 const named = (act: Act, threadId: string): string => act.titleOf(threadId) ?? "A thread";
 
+interface Refused {
+  readonly threadId: ThreadId;
+  readonly why: string;
+}
+
+/** Each reason once, with the threads it was given for. */
+function refusals(act: Act, refused: ReadonlyArray<Refused>): string {
+  const byReason = new Map<string, Array<string>>();
+  for (const { threadId, why } of refused) {
+    byReason.set(why, [...(byReason.get(why) ?? []), named(act, String(threadId))]);
+  }
+  return [...byReason].map(([why, titles]) => `${titles.join(", ")}: ${why}`).join(" ");
+}
+
 /** Puts the reviewed threads under the coordinator. Returns why the host refused, if it did. */
 export async function coordinateThreads(
   act: Act,
@@ -46,9 +63,14 @@ export async function coordinateThreads(
     }>;
     readonly wake: boolean;
   },
-): Promise<string | undefined> {
+): Promise<ThreadsDirectedRefusal | undefined> {
   const outcome = await act.client.directThreads(input.coordinator, input.threads, input.wake);
-  if (outcome.status === "refused") return outcome.message;
+  if (outcome.status === "refused") {
+    return {
+      message: outcome.message,
+      ...(outcome.threadIds === undefined ? {} : { threadIds: outcome.threadIds }),
+    };
+  }
   const directed = outcome.threads.flatMap((thread) =>
     thread.coordinatorDirection === undefined
       ? []
@@ -60,14 +82,13 @@ export async function coordinateThreads(
     detail: directed.map(({ id }) => named(act, String(id))).join(", "),
     undo: () => {
       void (async () => {
-        const refused: Array<string> = [];
+        const refused: Array<Refused> = [];
         for (const { id, directionId } of directed) {
           if (threadRestUndoStore.retired(act.sequence)) return;
           const answer = await act.client.handBackThread(id, directionId);
-          if (answer.status === "refused")
-            refused.push(`${named(act, String(id))}: ${answer.message}`);
+          if (answer.status === "refused") refused.push({ threadId: id, why: answer.message });
         }
-        if (refused.length > 0) act.say(couldNot(`undo ${COORDINATE}`, refused.join(" ")));
+        if (refused.length > 0) act.say(couldNot(`undo ${COORDINATE}`, refusals(act, refused)));
       })();
     },
   });
@@ -80,31 +101,54 @@ interface HandedBack {
   readonly version: AggregateVersion;
 }
 
-/** Hands each thread back by itself, and says once what was done and what was refused. */
-export async function handThreadsBack(act: Act, threadIds: ReadonlyArray<ThreadId>): Promise<void> {
+/** The handback whose Undo is on screen, so the next one keeps it. */
+let shown: { readonly sequence: number; readonly done: ReadonlyArray<HandedBack> } | undefined;
+let queue: Promise<void> = Promise.resolve();
+
+/**
+ * Hands each thread back by itself, one request of the person after another,
+ * and says once what was done. One Undo shows at a time, so the Undo of a
+ * handback that follows another covers both. What was refused stays on screen
+ * until the person closes it.
+ */
+export function handThreadsBack(act: Act, threadIds: ReadonlyArray<ThreadId>): Promise<void> {
+  const next = queue.then(() => handBackNow(act, threadIds));
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+async function handBackNow(act: Act, threadIds: ReadonlyArray<ThreadId>): Promise<void> {
+  const undoable = () =>
+    shown !== undefined && threadRestUndoStore.current()?.sequence === shown.sequence
+      ? shown.done
+      : [];
+  const before = undoable();
+  // A second press on the same button came after the first one did it.
+  const asked = threadIds.filter((id) => !before.some(({ threadId }) => threadId === id));
   const done: Array<HandedBack> = [];
-  const refused: Array<string> = [];
-  for (const threadId of threadIds) {
+  const refused: Array<Refused> = [];
+  for (const threadId of asked) {
     if (threadRestUndoStore.retired(act.sequence)) return;
     const answer = await act.client.handBackThread(threadId);
     if (answer.status === "ok") {
       done.push({ threadId, direction: answer.direction, version: answer.version });
-    } else refused.push(`${named(act, String(threadId))}: ${answer.message}`);
+    } else refused.push({ threadId, why: answer.message });
   }
-  if (done.length === 0) {
-    if (refused.length > 0) act.say(couldNot(`${HAND_BACK} ${count(refused)}`, refused.join(" ")));
-    return;
+  if (refused.length > 0) {
+    act.say({
+      title: `Couldn't ${HAND_BACK} ${count(refused)}`,
+      detail: refusals(act, refused),
+      tone: "danger",
+    });
   }
+  if (done.length === 0) return;
+  const all = [...undoable(), ...done];
+  shown = { sequence: act.sequence, done: all };
   threadRestUndoStore.offer({
     sequence: act.sequence,
-    title: `Handed back ${count(done)}${
-      refused.length === 0 ? "" : ` · ${String(refused.length)} refused`
-    }`,
-    detail:
-      refused.length > 0
-        ? refused.join(" ")
-        : done.map(({ threadId }) => named(act, String(threadId))).join(", "),
-    undo: () => void directAgain(act, done),
+    title: `Handed back ${count(all)}`,
+    detail: all.map(({ threadId }) => named(act, String(threadId))).join(", "),
+    undo: () => void directAgain(act, all),
   });
 }
 
@@ -114,7 +158,7 @@ export async function handThreadsBack(act: Act, threadIds: ReadonlyArray<ThreadI
  * returns only where the host still allows it.
  */
 async function directAgain(act: Act, handedBack: ReadonlyArray<HandedBack>): Promise<void> {
-  const refused: Array<string> = [];
+  const refused: Array<Refused> = [];
   const asleep: Array<string> = [];
   // One request takes a limited number, and Hand back takes any.
   const groups = new Map<string, Array<HandedBack>>();
@@ -130,8 +174,7 @@ async function directAgain(act: Act, handedBack: ReadonlyArray<HandedBack>): Pro
     const [first] = entries;
     if (first === undefined || threadRestUndoStore.retired(act.sequence)) return;
     const { coordinatorThreadId: coordinatorId } = first.direction;
-    const refuse = (entry: HandedBack, why: string) =>
-      refused.push(`${named(act, String(entry.threadId))}: ${why}`);
+    const refuse = ({ threadId }: HandedBack, why: string) => refused.push({ threadId, why });
     const preview = await act.client.previewThreadDirection(
       coordinatorId,
       entries.map(({ threadId }) => threadId),
@@ -160,12 +203,16 @@ async function directAgain(act: Act, handedBack: ReadonlyArray<HandedBack>): Pro
       asleep.push(...standing.map(({ threadId }) => named(act, String(threadId))));
     }
   }
-  if (refused.length > 0) act.say(couldNot(`undo ${HAND_BACK}`, refused.join(" ")));
-  else if (asleep.length > 0) {
-    act.say({
-      title: "Directed again, without waking",
-      detail: `${asleep.join(", ")}: the coordinator no longer wakes when a message arrives, so neither side wakes the other.`,
-      leavesWithPage: true,
-    });
+  const without = "Directed again, without waking";
+  const why = `${asleep.join(", ")}: the coordinator no longer wakes when a message arrives, so neither side wakes the other.`;
+  if (refused.length > 0) {
+    act.say(
+      couldNot(
+        `undo ${HAND_BACK}`,
+        `${refusals(act, refused)}${asleep.length === 0 ? "" : ` ${without}. ${why}`}`,
+      ),
+    );
+  } else if (asleep.length > 0) {
+    act.say({ title: without, detail: why, leavesWithPage: true });
   }
 }

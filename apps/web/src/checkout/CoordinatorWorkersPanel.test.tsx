@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
@@ -87,6 +87,37 @@ describe("the coordinator's Workers panel", () => {
     row("d1", "settled"),
     row("d2", "settled"),
   ];
+
+  it("keeps a row handed back in its place, so a second press takes no other one", () => {
+    const onHandBack = vi.fn();
+    const all = ["one", "two", "three"].map((id) => row(id, "idle", { directed: true }));
+    const panel = (left: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{ rows: left, onOpenWorker: vi.fn(), onHandBack }}
+      />
+    );
+    const { rerender } = render(panel(all));
+    const places = () =>
+      screen.getAllByRole("listitem").map((item) => within(item).getAllByRole("button")[0]);
+    const button = (id: string) => screen.getByRole("button", { name: `Hand back Worker ${id}` });
+    const press = (id: string) => fireEvent.click(button(id), { detail: 1 });
+    press("one");
+    rerender(panel(all.slice(1)));
+    expect(places()).toHaveLength(3);
+    expect(places()[0]).toHaveTextContent("Handed back");
+    expect(button("one")).toBeDisabled();
+    press("one");
+    press("two");
+    rerender(panel(all.slice(2)));
+    expect(onHandBack.mock.calls).toEqual([["one"], ["two"]]);
+    expect(places()[1]).toHaveTextContent("Worker two");
+    // Once the pointer is elsewhere nothing can be hit by mistake.
+    fireEvent.pointerLeave(screen.getByRole("complementary", { name: "Workers of Backlog" }));
+    expect(places()).toHaveLength(1);
+  });
 
   it("hands back only a thread a person put there, and combines no branch of it", async () => {
     const onHandBack = vi.fn();
@@ -952,7 +983,7 @@ describe("branch combination preview from Workers panel", () => {
     );
     const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
     const row = (name: RegExp) => within(panel).findByRole("button", { name });
-    expect(await row(/Assignment closed/)).toHaveTextContent("Will work in Another Project");
+    expect(await row(/Assignment closed/)).toHaveTextContent("Will work in another Project");
     expect(await row(/Assignment open/)).toHaveTextContent("Will work in Website");
     expect(await row(/Assignment home/)).not.toHaveTextContent("Will work in");
     expect(document.body.innerHTML).not.toContain("Secret merger");

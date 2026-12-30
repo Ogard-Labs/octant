@@ -605,7 +605,9 @@ history and never changes.
   eligible or says why it is not, and it changes nothing. A save names the
   version of each thread and of the coordinator that the person saw. The host
   reads all of them again in the same step as the write, refuses a changed
-  version, and takes all or none.
+  version, and takes all or none. A refusal names the threads it was for, and the
+  review marks them. The review stays open until the host answers, and when the
+  last coordinator goes meanwhile it says so.
 - **Where a person chooses it.** **Coordinate…** is in a thread's menus, in the
   menu of a selection of threads, and answers a thread dropped on a
   coordinator. Each opens the same review and grants nothing by itself. A drop
@@ -648,7 +650,11 @@ history and never changes.
   change what threads in one Project may already do with each other. An Undo of it
   is a new direction with a new id and every check again, at the version the
   thread had when it was handed back. A thread that changed since stays as it
-  is. The wake permission returns only if the review still allows it, and the
+  is. One Undo shows at a time, so the Undo of a handback that follows another
+  covers both. What a handback was refused for stays on screen until the person
+  closes it. In the Workers panel a row handed back with the pointer keeps its
+  place until the pointer leaves the panel, so the next press takes no other
+  row. The wake permission returns only if the review still allows it, and the
   person is told when it does not. The Undo of **Coordinate** hands back the
   directions that save made and no later one.
 - **When the coordinator ends.** **Stop coordinating**, Archive and Done on the

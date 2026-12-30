@@ -580,6 +580,11 @@ describe("App", () => {
         since: ordinary.createdAt,
       },
     });
+    const second = decodeThreadWithCheckout({
+      ...ordinary,
+      id: "20000000-0000-4000-8000-0000000009c2",
+      title: "Second piece",
+    });
     let listed = ordinary;
     const sent: Array<Record<string, unknown>> = [];
     const execute = async (command: { readonly kind: string }) => {
@@ -608,10 +613,10 @@ describe("App", () => {
           {
             ...base,
             execute,
-            bootstrap: async () => ({ ...initial, threads: [listed, lead] }),
+            bootstrap: async () => ({ ...initial, threads: [listed, second, lead] }),
             navigation: async () => ({
               ...(await base.navigation()),
-              threads: [listed, lead],
+              threads: [listed, second, lead],
             }),
           } as never
         }
@@ -658,6 +663,17 @@ describe("App", () => {
       }),
     );
     await waitFor(() => expect(row()).not.toHaveAccessibleName(/Release lead/));
+
+    // Two selected rows go to the same review, from the selection's own menu.
+    const other = screen.getByRole("button", { name: /^Second piece/ });
+    fireEvent.click(row(), { metaKey: true });
+    fireEvent.click(other, { metaKey: true });
+    fireEvent.contextMenu(other);
+    const selected = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+    fireEvent.click(await within(selected).findByRole("menuitem", { name: "Coordinate…" }));
+    expect(await screen.findByRole("dialog", { name: "Coordinate 2 threads?" })).toHaveTextContent(
+      "Second piece",
+    );
   }, 30_000);
 
   it("lists a coordinator under Across Projects once the host records other Projects for it", async () => {

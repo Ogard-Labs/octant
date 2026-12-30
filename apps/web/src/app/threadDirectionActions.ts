@@ -1,7 +1,10 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { PROJECT_CONVERSATION_TITLE } from "../checkout/threadDirection";
-import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type {
+  CheckoutThreadController,
+  ThreadsDirectedRefusal,
+} from "../checkout/useCheckoutThreadController";
 import type { ThreadDirectionChoice } from "../projects/ThreadDirectionDialog";
 import { couldNotLoadNotice, type WindowNotice } from "../shell/windowNotice";
 import type { ThreadDirectionClient } from "./threadDirectionRun";
@@ -12,7 +15,9 @@ export function threadDirectionActions(input: {
   readonly controller: ThreadDirectionClient & Pick<CheckoutThreadController, "bootstrap">;
   readonly say: (notice: WindowNotice) => void;
 }): {
-  readonly coordinate: (choice: ThreadDirectionChoice) => Promise<string | undefined>;
+  readonly coordinate: (
+    choice: ThreadDirectionChoice,
+  ) => Promise<ThreadsDirectedRefusal | undefined>;
   readonly handBack: (threadIds: ReadonlyArray<ThreadId>) => void;
 } {
   const { controller, say } = input;

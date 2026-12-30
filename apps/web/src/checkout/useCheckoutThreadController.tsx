@@ -72,7 +72,7 @@ import {
   type ProviderContextBreakdown,
 } from "@octant/contracts";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
-import { prependEarlierTurns } from "@octant/domain";
+import { mayDirectThreads, prependEarlierTurns } from "@octant/domain";
 import { stoppedByPerson, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { waitForReconnect } from "../lib/waitForReconnect";
@@ -231,9 +231,14 @@ export type ThreadDirectionPreview =
       "version" | "wake" | "threads"
     >)
   | HostRefusal;
+/** Why a save was refused, and which of its threads it was refused for. */
+export interface ThreadsDirectedRefusal {
+  readonly message: string;
+  readonly threadIds?: ReadonlyArray<ThreadId>;
+}
 export type ThreadsDirectedOutcome =
   | { readonly status: "ok"; readonly threads: ReadonlyArray<ThreadWithCheckout> }
-  | HostRefusal;
+  | ({ readonly status: "refused" } & ThreadsDirectedRefusal);
 /** The direction that ended, and the version an Undo of it starts from. */
 export type ThreadHandedBackOutcome =
   | {
@@ -387,6 +392,7 @@ export interface CheckoutThreadNavigationItem {
   readonly directionWake?: true;
   /** An ordinary thread with a coordinator in its Project, so Coordinate is offered. */
   readonly coordinatable?: true;
+  readonly takesThreads?: true;
   /** Mode of the owning coordinator; defaults to Code when same-mode. */
   readonly coordinatorMode?: ThreadRoute;
   /** How the host chose a worker's model from the roles. */
@@ -1264,7 +1270,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   const streamAbort = useRef<AbortController | undefined>(undefined);
   const activeThreadId = useRef(options.activeThreadId);
   const lastExecuteError = useRef<
-    { category: CheckoutThreadFailure["category"]; message: string } | undefined
+    Pick<CheckoutThreadFailure, "category" | "message" | "threadIds"> | undefined
   >(undefined);
 
   /**
@@ -3316,6 +3322,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
                   coordinatorMode: thread.coordinatorMode ?? THREAD_ROUTE.checkout,
                 }),
             ...(coordinatable.has(String(thread.id)) ? { coordinatable: true as const } : {}),
+            ...(mayDirectThreads(thread) && !planner ? { takesThreads: true as const } : {}),
             ...(thread.coordinatorDirection === undefined
               ? {}
               : {
@@ -4227,9 +4234,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     ): Promise<ThreadsDirectedOutcome> => {
       const request = directCheckoutThreads(reviewed, threads, wake);
       const result = await execute(request);
-      return result?.kind === "threads-directed"
-        ? { status: "ok", threads: result.threads }
-        : { status: "refused", message: restRefusalWords(request, lastExecuteError.current) };
+      if (result?.kind === "threads-directed") return { status: "ok", threads: result.threads };
+      const failure = lastExecuteError.current;
+      return {
+        status: "refused",
+        message: restRefusalWords(request, failure),
+        ...(failure?.threadIds === undefined ? {} : { threadIds: failure.threadIds }),
+      };
     },
     [execute],
   );

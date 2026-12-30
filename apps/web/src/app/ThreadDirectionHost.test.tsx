@@ -67,9 +67,9 @@ describe("the Coordinate review of this computer's threads", () => {
     expect(previewThreadDirection).not.toHaveBeenCalled();
   });
 
-  it("closes when no coordinator is left to choose", async () => {
+  it("stays and says so when no coordinator is left to choose", async () => {
     const { onClose } = setup([row("01", "Login")], [id("01")]);
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText(/No coordinator is left that can take/)).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

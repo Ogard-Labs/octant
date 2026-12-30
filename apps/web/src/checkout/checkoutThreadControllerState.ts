@@ -443,7 +443,7 @@ export function worthAskingAgain(error: unknown): boolean {
 
 export function checkoutThreadFailure(
   error: unknown,
-): Pick<CheckoutThreadFailure, "category" | "message"> {
+): Pick<CheckoutThreadFailure, "category" | "message" | "threadIds"> {
   if (
     typeof error === "object" &&
     error !== null &&
@@ -455,6 +455,9 @@ export function checkoutThreadFailure(
     return {
       category: error.category as CheckoutThreadFailure["category"],
       message: error.message,
+      ...("threadIds" in error && Array.isArray(error.threadIds)
+        ? { threadIds: error.threadIds as CheckoutThreadFailure["threadIds"] }
+        : {}),
     };
   }
   return { category: "disconnected", message: "The thread service is unavailable." };

@@ -116,9 +116,11 @@ function WorkerRow(props: {
   readonly headingId: string;
   readonly now: number;
   readonly waitingReason?: string | undefined;
+  /** It was handed back here a moment ago and only keeps its place. */
+  readonly handedBack: boolean;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
-  readonly onHandBack?: ((threadId: string) => void) | undefined;
+  readonly onHandBack?: ((threadId: string, byPointer: boolean) => void) | undefined;
 }) {
   const { row } = props;
   const handBack = row.directed === true ? props.onHandBack : undefined;
@@ -162,7 +164,6 @@ function WorkerRow(props: {
               {row.projectName}
             </span>
           )}
-          {row.directed === true ? <span>Added by you</span> : null}
           <span
             className="coordinator-workers-panel__model"
             data-fact="model"
@@ -183,7 +184,22 @@ function WorkerRow(props: {
             </span>
           )}
           {row.updatedAt === undefined ? null : (
-            <span title={row.updatedAt}>{relativeTimeLabel(row.updatedAt, props.now)}</span>
+            <span
+              className="coordinator-workers-panel__model"
+              data-fact="time"
+              title={row.updatedAt}
+            >
+              {relativeTimeLabel(row.updatedAt, props.now)}
+            </span>
+          )}
+          {/* Last on the line, since it is the first to give way. */}
+          {row.directed !== true ? null : (
+            <span
+              className="coordinator-workers-panel__model"
+              data-fact={props.handedBack ? "handed-back" : "added"}
+            >
+              {props.handedBack ? "Handed back" : "Added by you"}
+            </span>
           )}
         </span>
       </OctantButton>
@@ -199,7 +215,8 @@ function WorkerRow(props: {
       {handBack === undefined ? null : (
         <OctantButton
           aria-label={`Hand back ${row.title}`}
-          onClick={() => handBack(row.threadId)}
+          disabled={props.handedBack}
+          onClick={(event) => handBack(row.threadId, event.detail > 0)}
           size="sm"
           type="button"
           variant="ghost"
@@ -211,19 +228,39 @@ function WorkerRow(props: {
   );
 }
 
+/** A row the person handed back with the pointer, and where it stood. */
+interface HeldRow {
+  readonly row: CoordinatorWorkerRow;
+  readonly index: number;
+}
+
+/** The section's rows, with those just handed back still in their places. */
+function withHeld(
+  rows: ReadonlyArray<CoordinatorWorkerRow>,
+  held: ReadonlyArray<HeldRow>,
+): ReadonlyArray<CoordinatorWorkerRow> {
+  const placed = [...rows];
+  for (const { index, row } of [...held].sort((a, b) => a.index - b.index)) {
+    placed.splice(index, 0, row);
+  }
+  return placed;
+}
+
 function Section(props: {
   readonly state: CoordinatorWorkerState;
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly held: ReadonlyArray<HeldRow>;
   readonly now: number;
   readonly waitingByThreadId?: ReadonlyMap<string, string> | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
-  readonly onHandBack?: ((threadId: string) => void) | undefined;
+  readonly onHandBack?: ((threadId: string, byPointer: boolean) => void) | undefined;
 }) {
   const headingId = useId();
   const folded = props.state === "settled";
   const [shown, setShown] = useState(!folded);
-  if (props.rows.length === 0) return null;
+  const drawn = withHeld(props.rows, props.held);
+  if (drawn.length === 0) return null;
   const presentation = WORKER_STATE_PRESENTATION[props.state];
   return (
     <section aria-label={presentation.label} className="coordinator-workers-panel__section">
@@ -233,8 +270,9 @@ function Section(props: {
       </h3>
       {shown ? (
         <ul>
-          {props.rows.map((row) => (
+          {drawn.map((row) => (
             <WorkerRow
+              handedBack={props.held.some((item) => item.row === row)}
               headingId={headingId}
               key={row.threadId}
               now={props.now}
@@ -286,6 +324,26 @@ export default function CoordinatorWorkersPanel(props: {
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
+  // A row handed back keeps its place until the pointer leaves the panel. The
+  // one below would move up under it and take the next press.
+  const [handedBack, setHandedBack] = useState<ReadonlyArray<HeldRow>>([]);
+  const held = handedBack.filter(
+    (item) => !props.source.rows.some(({ threadId }) => threadId === item.row.threadId),
+  );
+  const handBack = (threadId: string, byPointer: boolean) => {
+    const row = props.source.rows.find((candidate) => candidate.threadId === threadId);
+    if (byPointer && row !== undefined) {
+      const index = withHeld(
+        props.source.rows.filter(({ state: of }) => of === row.state),
+        held.filter((item) => item.row.state === row.state),
+      ).indexOf(row);
+      setHandedBack((current) => [
+        ...current.filter((item) => item.row.threadId !== threadId),
+        { row, index },
+      ]);
+    }
+    props.source.onHandBack?.(threadId);
+  };
   const hasGraph = props.graphContext !== undefined;
   const { homeProjectId } = props.source;
   const activeView = hasGraph ? state.view : "list";
@@ -342,7 +400,7 @@ export default function CoordinatorWorkersPanel(props: {
             : {
                 projectName:
                   node.destination.restricted === true
-                    ? "Another Project"
+                    ? "another Project"
                     : node.destination.projectName,
               }),
         });
@@ -372,6 +430,7 @@ export default function CoordinatorWorkersPanel(props: {
       className="coordinator-workers-panel"
       data-full-pane={hasGraph && state.fullPane ? "true" : undefined}
       data-view={activeView}
+      onPointerLeave={() => setHandedBack([])}
     >
       <header className="coordinator-workers-panel__header">
         {hasGraph ? (
@@ -530,7 +589,9 @@ export default function CoordinatorWorkersPanel(props: {
         />
       ) : (
         <>
-          {props.source.rows.length === 0 && pendingWaitingNodes.length === 0 ? (
+          {props.source.rows.length === 0 &&
+          held.length === 0 &&
+          pendingWaitingNodes.length === 0 ? (
             <p className="coordinator-workers-panel__empty">
               No workers yet. Ask the coordinator to start some.
             </p>
@@ -592,7 +653,8 @@ export default function CoordinatorWorkersPanel(props: {
             <Section
               key={sectionState}
               now={now}
-              onHandBack={props.source.onHandBack}
+              held={held.filter(({ row }) => row.state === sectionState)}
+              onHandBack={props.source.onHandBack === undefined ? undefined : handBack}
               onOpen={props.source.onOpenWorker}
               onSelectPullRequest={props.onSelectPullRequest}
               rows={props.source.rows.filter((row) => row.state === sectionState)}

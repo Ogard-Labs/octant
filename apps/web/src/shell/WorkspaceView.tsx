@@ -1839,7 +1839,7 @@ function coordinatorWorkersSourceFor(
             ...row,
             projectName:
               props.projects.find(({ id }) => String(id) === String(row.projectId))?.name ??
-              "Another Project",
+              "another Project",
           },
     ),
     homeProjectId: String(coordinator.projectId),

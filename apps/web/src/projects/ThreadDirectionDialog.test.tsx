@@ -3,7 +3,10 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ThreadDirectionPreview } from "../checkout/useCheckoutThreadController";
+import type {
+  ThreadDirectionPreview,
+  ThreadsDirectedRefusal,
+} from "../checkout/useCheckoutThreadController";
 import { ThreadDirectionDialog } from "./ThreadDirectionDialog";
 
 afterEach(cleanup);
@@ -32,7 +35,7 @@ function setup(input: Partial<Parameters<typeof ThreadDirectionDialog>[0]> = {})
     threads: THREADS,
     destinations: DESTINATIONS,
     preview: vi.fn(async () => ready()),
-    onCoordinate: vi.fn(async (): Promise<string | undefined> => undefined),
+    onCoordinate: vi.fn(async (): Promise<ThreadsDirectedRefusal | undefined> => undefined),
     onClose: vi.fn(),
     ...input,
   };
@@ -111,15 +114,21 @@ describe("the Coordinate review", () => {
     );
   });
 
-  it("reviews again after a refusal, with the reason on screen", async () => {
+  it("reviews again after a refusal, with the reason and the thread it was for on screen", async () => {
     const user = userEvent.setup();
     const { onClose, preview } = setup({
-      onCoordinate: async () => "One of these threads cannot be coordinated any more.",
+      onCoordinate: async () => ({
+        message: "One of these threads changed. Review them again.",
+        threadIds: [ONE],
+      }),
     });
     await waitFor(() => expect(confirm()).toBeEnabled());
     await user.click(confirm());
-    expect(await screen.findByText(/cannot be coordinated any more/)).toBeVisible();
+    expect(await screen.findByText(/One of these threads changed/)).toBeVisible();
     await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/^Changed since you reviewed it\. Waiting for you/),
+    ).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -151,5 +160,27 @@ describe("the Coordinate review", () => {
     relist({ destinations: DESTINATIONS.slice(0, 1) });
     expect(await screen.findByText(/takes on no threads now/)).toBeVisible();
     expect(confirm()).toBeDisabled();
+    const list = screen.getByRole("list", { name: "Threads" });
+    expect(list).toHaveAttribute("aria-busy", "false");
+    expect(list).not.toHaveTextContent("Checking…");
+  });
+
+  it("stays until the host answers a save, whatever is pressed and whoever leaves the list", async () => {
+    const user = userEvent.setup();
+    let answer: (refusal: ThreadsDirectedRefusal) => void = () => undefined;
+    const { onClose, relist } = setup({
+      onCoordinate: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await user.click(confirm());
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    relist({ destinations: DESTINATIONS.slice(1) });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => answer({ message: "This coordinator changed." }));
+    expect(screen.getByText(/This coordinator changed/)).toBeVisible();
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

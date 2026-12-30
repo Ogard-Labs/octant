@@ -2279,7 +2279,7 @@ describe("WorkspaceView coordinator composer", () => {
     expect(onHandBack).toHaveBeenCalledExactlyOnceWith(["40000000-0000-4000-8000-0000000000ad"]);
     // The window does not know the other worker's Project, so it says no more.
     expect(within(panel).getByRole("button", { name: /Fix the site/ })).toHaveTextContent(
-      "Works in Another Project",
+      "Works in another Project",
     );
     expect(within(panel).getByRole("button", { name: /Fix the parser/ })).not.toHaveTextContent(
       "Works in",

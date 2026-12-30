@@ -97,7 +97,7 @@ describe("putting an existing thread under a coordinator", () => {
   it("puts all of them under it or none", async () => {
     const h = host(null);
     await expect(direct(h, [FIRST, HOME_WORKER])).rejects.toMatchObject({
-      failure: { category: "stale" },
+      failure: { category: "stale", threadIds: [HOME_WORKER] },
     });
     expect(directionOf(h, FIRST)).toBeUndefined();
     await direct(h, [FIRST, SECOND]);

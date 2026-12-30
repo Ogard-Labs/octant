@@ -88,11 +88,16 @@ describe("Coordinate and its Undo", () => {
 
   it("says why the host refused and offers no Undo", async () => {
     const { act } = setup({
-      directThreads: async () => ({ status: "refused", message: "Review them again." }),
+      directThreads: async () => ({
+        status: "refused",
+        message: "Review them again.",
+        threadIds: ["b" as ThreadId],
+      }),
     });
-    expect(await coordinateThreads(act, { coordinator: REVIEWED, threads, wake: false })).toBe(
-      "Review them again.",
-    );
+    expect(await coordinateThreads(act, { coordinator: REVIEWED, threads, wake: false })).toEqual({
+      message: "Review them again.",
+      threadIds: ["b"],
+    });
     expect(threadRestUndoStore.current()).toBe(undefined);
   });
 });
@@ -103,9 +108,16 @@ describe("Hand back and its Undo", () => {
     client.handBackThread.mockResolvedValueOnce({ status: "refused", message: "Not directed." });
     await handThreadsBack(act, ["b", "a"] as unknown as ReadonlyArray<ThreadId>);
     expect(threadRestUndoStore.current()).toMatchObject({
-      title: "Handed back the thread · 1 refused",
-      detail: "Docs: Not directed.",
+      title: "Handed back the thread",
+      detail: "Login",
     });
+    // The Undo passes in seconds; what was refused stays until it is closed.
+    expect(say).toHaveBeenCalledExactlyOnceWith({
+      title: "Couldn't hand back the thread",
+      detail: "Docs: Not directed.",
+      tone: "danger",
+    });
+    say.mockClear();
     threadRestUndoStore.current()?.undo();
     await settled();
     expect(client.previewThreadDirection).toHaveBeenCalledExactlyOnceWith(LEAD, ["a"]);
@@ -152,6 +164,49 @@ describe("Hand back and its Undo", () => {
     expect(say).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ title: "Directed again, without waking" }),
     );
+  });
+
+  it("covers a handback that follows another with the one Undo, and a second press with none", async () => {
+    const { act, client, say } = setup();
+    await Promise.all([
+      handThreadsBack(act, ["a" as ThreadId]),
+      handThreadsBack({ ...act, sequence: nextThreadRestChange() }, ["b" as ThreadId]),
+      handThreadsBack({ ...act, sequence: nextThreadRestChange() }, ["b" as ThreadId]),
+    ]);
+    expect(client.handBackThread.mock.calls).toEqual([["a"], ["b"]]);
+    expect(threadRestUndoStore.current()).toMatchObject({
+      title: "Handed back 2 threads",
+      detail: "Login, Docs",
+    });
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    expect(client.previewThreadDirection).toHaveBeenCalledExactlyOnceWith(LEAD, ["a", "b"]);
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("gives a reason once for all the threads of a group, and says who no longer wakes", async () => {
+    const { act, client, say } = setup();
+    const many = Array.from({ length: 51 }, (_, index) => `t${String(index)}` as ThreadId);
+    client.previewThreadDirection
+      .mockImplementationOnce(async () => ({ status: "refused", message: "Not now." }) as never)
+      .mockImplementationOnce(async (_lead, ids) => ({
+        status: "ready",
+        version: 7 as never,
+        wake: "switched-off" as never,
+        threads: ids.map((threadId) => ({
+          status: "eligible",
+          threadId,
+          version: 8 as never,
+          state: "idle",
+        })),
+      }));
+    await handThreadsBack(act, many);
+    threadRestUndoStore.current()?.undo();
+    await settled();
+    const { detail } = say.mock.calls[0]?.[0] as { detail: string };
+    expect(say).toHaveBeenCalledOnce();
+    expect(detail.match(/Not now\./g)).toHaveLength(1);
+    expect(detail).toMatch(/Directed again, without waking\. A thread: /);
   });
 
   it("leaves a thread that changed since the handback as it is", async () => {

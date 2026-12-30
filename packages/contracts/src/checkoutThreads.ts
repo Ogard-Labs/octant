@@ -1844,6 +1844,10 @@ export const CheckoutThreadFailure = Schema.Struct({
    * reads as one.
    */
   cause: Schema.optional(Schema.Literals(["restart", "spend-ceiling"])),
+  /** The threads a save of several was refused for, so the person sees which. */
+  threadIds: Schema.optional(
+    Schema.Array(ThreadId).check(Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS)),
+  ),
 });
 export type CheckoutThreadFailure = typeof CheckoutThreadFailure.Type;
 

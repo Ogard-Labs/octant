@@ -1,9 +1,12 @@
 import { MAX_COORDINATOR_DIRECTION_THREADS } from "@octant/contracts";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { directionDestinations } from "../checkout/threadDirection";
-import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type {
+  CheckoutThreadController,
+  ThreadsDirectedRefusal,
+} from "../checkout/useCheckoutThreadController";
 import type { ThreadDirectionChoice } from "../projects/ThreadDirectionDialog";
 import { ThreadDirectionDialog } from "../shell/deferredSurfaces";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
@@ -14,12 +17,17 @@ export interface ThreadDirectionRequest {
   readonly coordinatorId?: ThreadId;
 }
 
-/** The Coordinate review for threads of this computer. */
+/**
+ * The Coordinate review for threads of this computer. When the last
+ * coordinator goes while it is open, it stays and says so.
+ */
 export function ThreadDirectionHost(props: {
   readonly request: ThreadDirectionRequest;
   readonly controller: Pick<CheckoutThreadController, "bootstrap" | "previewThreadDirection">;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly onCoordinate: (choice: ThreadDirectionChoice) => Promise<string | undefined>;
+  readonly onCoordinate: (
+    choice: ThreadDirectionChoice,
+  ) => Promise<ThreadsDirectedRefusal | undefined>;
   readonly onClose: () => void;
 }) {
   const { controller, onClose, request } = props;
@@ -49,11 +57,6 @@ export function ThreadDirectionHost(props: {
       return { id, label: several && project !== undefined ? `${title} · ${project}` : title };
     });
   }, [listed, projectIds, props.projects]);
-  const none = destinations.length === 0;
-  useEffect(() => {
-    if (none) onClose();
-  }, [none, onClose]);
-  if (none) return null;
   return (
     <DockModuleBoundary onClose={onClose}>
       <Suspense fallback={null}>

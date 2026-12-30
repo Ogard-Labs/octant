@@ -7885,6 +7885,7 @@ function LaunchedShell(
             ...workerLineage(thread.coordinatorThreadId, thread.coordinatorMode),
             ...threadDirector(thread, codeCoordinatorTitles),
             ...(thread.coordinatable === true ? { coordinatable: true } : {}),
+            ...(thread.takesThreads === true ? { takesThreads: true } : {}),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),

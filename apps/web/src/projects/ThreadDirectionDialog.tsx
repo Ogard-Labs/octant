@@ -1,7 +1,10 @@
 import type { AggregateVersion, CoordinatorDirectionRefusal } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { ThreadDirectionPreview } from "../checkout/useCheckoutThreadController";
+import type {
+  ThreadDirectionPreview,
+  ThreadsDirectedRefusal,
+} from "../checkout/useCheckoutThreadController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -57,7 +60,9 @@ export function ThreadDirectionDialog(props: {
   readonly destination?: string;
   readonly preview: (coordinatorId: string) => Promise<ThreadDirectionPreview>;
   /** Resolves with why the host refused, and with nothing once it is done. */
-  readonly onCoordinate: (choice: ThreadDirectionChoice) => Promise<string | undefined>;
+  readonly onCoordinate: (
+    choice: ThreadDirectionChoice,
+  ) => Promise<ThreadsDirectedRefusal | undefined>;
   readonly onClose: () => void;
 }) {
   const [chosen, setChosen] = useState(props.destination);
@@ -72,7 +77,7 @@ export function ThreadDirectionDialog(props: {
   }>();
   const [wake, setWake] = useState(false);
   const [pending, setPending] = useState(false);
-  const [refusal, setRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<ThreadsDirectedRefusal>();
   const titleId = useId();
   const detailId = useId();
   const wakeId = useId();
@@ -81,6 +86,8 @@ export function ThreadDirectionDialog(props: {
   const { preview } = props;
   const previewNow = useRef(preview);
   previewNow.current = preview;
+  const coordinatorNow = useRef(coordinatorId);
+  coordinatorNow.current = coordinatorId;
 
   const check = useCallback(async (of: string) => {
     asked.current += 1;
@@ -107,15 +114,21 @@ export function ThreadDirectionDialog(props: {
       : [],
   );
   const wakes = ready?.wake === "available";
-  const problem = refusal ?? (answer?.status === "refused" ? answer.message : undefined);
+  const problem = refusal?.message ?? (answer?.status === "refused" ? answer.message : undefined);
+  const checking = coordinatorId !== undefined && answer === undefined;
 
   const standing = (threadId: ThreadId): { readonly words: string; readonly stays: boolean } => {
     const entry = ready?.threads.find((candidate) => candidate.threadId === threadId);
     if (entry === undefined) {
-      return { words: answer === undefined ? "Checking…" : "Not checked", stays: true };
+      return { words: checking ? "Checking…" : "Not checked", stays: true };
     }
+    // The save that failed was for this thread: another change of it came first.
+    const changed = refusal?.threadIds?.includes(threadId) === true;
     return entry.status === "eligible"
-      ? { words: STATE_WORDS[entry.state], stays: false }
+      ? {
+          words: `${changed ? "Changed since you reviewed it. " : ""}${STATE_WORDS[entry.state]}`,
+          stays: false,
+        }
       : { words: `Stays as it is. ${DIRECTION_REFUSAL_WORDS[entry.reason]}`, stays: true };
   };
 
@@ -123,7 +136,7 @@ export function ThreadDirectionDialog(props: {
     if (coordinatorId === undefined || ready === undefined || eligible.length === 0) return;
     setPending(true);
     setRefusal(undefined);
-    const turn = asked.current;
+    // Cancel and Escape wait meanwhile, so the person always sees the answer.
     const refused = await props
       .onCoordinate({
         coordinatorId,
@@ -131,16 +144,17 @@ export function ThreadDirectionDialog(props: {
         threads: eligible,
         wake: wake && wakes,
       })
-      .catch(() => NO_ANSWER);
-    // Cancel was pressed meanwhile, and what opened since is not this one's to close.
-    if (turn !== asked.current) return;
+      .catch(() => ({ message: NO_ANSWER }));
     setPending(false);
     if (refused === undefined) {
       props.onClose();
       return;
     }
     setRefusal(refused);
-    void check(coordinatorId);
+    if (coordinatorNow.current !== undefined) void check(coordinatorNow.current);
+  };
+  const close = () => {
+    if (!pending) props.onClose();
   };
 
   const one = props.threads.length === 1;
@@ -151,7 +165,7 @@ export function ThreadDirectionDialog(props: {
       initialFocus={title}
       label="Coordinate"
       labelledBy={titleId}
-      onClose={props.onClose}
+      onClose={close}
       open
     >
       <OctantDialogHeader
@@ -177,7 +191,7 @@ export function ThreadDirectionDialog(props: {
         />
       </div>
       <ul
-        aria-busy={answer === undefined}
+        aria-busy={checking}
         aria-label="Threads"
         className="thread-direction-dialog__threads scroll-fade"
         ref={scrollFadeRef}
@@ -199,7 +213,10 @@ export function ThreadDirectionDialog(props: {
       <div aria-live="polite" className="thread-direction-dialog__follows">
         {coordinatorId === undefined || problem !== undefined ? (
           <OctantAlert layout="row" tone="danger">
-            {problem ?? "This coordinator takes on no threads now."}{" "}
+            {problem ??
+              (props.destinations.length === 0
+                ? "No coordinator is left that can take these threads."
+                : "This coordinator takes on no threads now.")}{" "}
             {coordinatorId === undefined || answer?.status !== "refused" ? null : (
               <OctantButton
                 onClick={() => {
@@ -244,7 +261,7 @@ export function ThreadDirectionDialog(props: {
         </span>
       </label>
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton disabled={pending} onClick={close} type="button" variant="outline">
           Cancel
         </OctantButton>
         <OctantButton
