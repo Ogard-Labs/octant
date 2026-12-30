@@ -370,7 +370,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               arrange={arrange}
               emptySentence={
                 octants && read === "recent-threads"
-                  ? "Your latest threads show here when neither Home nor the sidebar lists any."
+                  ? "Your latest threads show here when Home is empty and the sidebar is hidden."
                   : HOME_READ_EMPTY_SENTENCES[read]
               }
               {...(strip && props.timeframe !== undefined

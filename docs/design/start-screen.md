@@ -630,7 +630,8 @@ exist than the five a section lists. A row leads with a 16px mark of its state,
 or of its Project where it has no state to show, and holds one line at 46px
 (the title, then its Project and its age or number at the end) or two at 60px
 where a line under the title says what is asked or what came of it, both before
-Density's step. No row wears a chip. Home has no frosted or glass surface
+Density's step. What is asked takes a second line when one does not hold it, and
+its row grows by that line. No row wears a chip. Home has no frosted or glass surface
 (maintainer decision, 2026-12-03).
 
 **When something is missing.**
@@ -741,14 +742,14 @@ connected adds no row. The heading counts requests, not threads. Refresh Home
 asks the host again, and the rows drawn stay until it answers.
 
 A request is a two-line row like the others: the mark of what is asked in the
-amber that waits on the person, the thread's title over one
-line that names the Project and says what is asked (several questions asked at
+amber that waits on the person, the thread's title over at most two
+lines that name the Project and say what is asked (several questions asked at
 once say the first and how many follow, never their headers alone), and at most two answers at
 the row's end: **Deny** in the quiet fill and **Allow once** in the accent, or
 a question's two short choices. The title opens the thread. A worker's line ends with
 "Worker of {coordinator}". Anything a row cannot hold whole (more choices, a
 decision's options, a reply, a waiting subagent, an agent's own harness
-approval, a question that asks for a secret, a line the row has to cut) offers **Answer…**, which opens the thread; a
+approval, a question that asks for a secret, words that two lines have to cut) offers **Answer…**, which opens the thread; a
 decision's line is its question, and choosing among its options happens there
 or in the Inbox. A refusal, or how the request left, takes the line's place, and
 a row answered while the pointer or focus is on the section keeps its place
@@ -835,7 +836,7 @@ projection, most recently moved first. Home and the New thread footer
 count the same running threads across the enabled kinds. A run joins a
 running thread only when both its kind and thread id match. The host's
 Code board supplies activity and plan details only for Code rows. A row
-is one line: the accent dot the sidebar's working row has, the title, then the
+is one line: the turning arc the sidebar's working row has, the title, then the
 Project and a time at its end. What the thread does now is the row's tooltip
 and its text for screen readers, and is the most live thing the host knows, in this order: the running turn's own step
 in the words the sidebar's row says it in ("Running bun run test", "Editing
@@ -868,13 +869,12 @@ latest first: a turn that ended and that the person has not opened since
 ([what Finished means](workspace.md#what-finished-means); maintainer decision,
 2026-12-23). It is the sidebar's own rule over the same rows, Chat threads and
 threads with No Project included, whichever thread is under Home, so a thread is
-on Home exactly when its row in the sidebar says Finished, and the two counts
-are equal. One the person pinned says it under **Pinned**. Opening a thread takes its row off Home as it leaves
+on Home exactly when its row in the sidebar says Finished. One the person pinned says it under **Pinned**. Opening a thread takes its row off Home as it leaves
 the sidebar's group. Before them stand the threads whose row in the sidebar says
 **Failed**, latest first, with that mark and that word on their line, and the
 sentence under Home's title counts them on their own ("one failed and three
-finished since you looked"). The number beside the heading counts the finished
-ones alone. They stay until another turn runs or the thread is
+finished since you looked"). The number beside the heading counts every row
+under it, those that failed too. They stay until another turn runs or the thread is
 settled, as in the sidebar. The Board and the Inbox ask another question, whether the
 thread is settled, and say so in their heading. This heading opens the Inbox,
 where the threads that failed and those the Board lists as Finished stand, opened or not.
@@ -1001,8 +1001,11 @@ read (**Your GitHub account** or **Recorded by Octant**) are the line's tooltip
 and its text for screen readers. A count with records behind it is one button
 over the whole line and opens a drill-down dialog listing the records (at most
 25 a page against the frozen snapshot); a run is named by its
-thread and says when it was, its Project, that an agent did it and how it ended,
-never an id, and opens the thread; a pull request
+thread and says when it was, its Project and that an agent did it, and how it
+ended while the list holds runs that ended in different ways,
+never an id, and opens the thread; a record's time is the time of day today, the
+day and the time before that, and the year only in another year, with the whole
+date in its tooltip; a pull request
 or issue opens its GitHub page. The comparison is given only when the read is
 complete. Runs always read Octant's journal; the choice of source, in the
 section's arrange menu (History from), applies to the three delivery counts. A

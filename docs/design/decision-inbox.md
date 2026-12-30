@@ -85,7 +85,8 @@ across all threads, alongside other requests for attention.
 **Open** holds structured requests in the panel. Inbox groups those requests
 by Project. Give each decision a thread icon and a prominent thread title
 above its question, even when another card is open. Keep the same label on
-suggestions and paired requests. A Project heading applies to the whole group,
+suggestions and paired requests, where the title leads and the question reads as
+its detail. A Project heading applies to the whole group,
 so the active card need not repeat it. Keep the full title available on hover.
 The panel stands beside its own thread, so its cards name neither the thread nor
 the Project, and open with how long they have waited. Its first line counts what
@@ -96,7 +97,10 @@ suggestions and snoozed ones included. Beside a thread each is a card.
 
 A set of questions shows its first question whole, then how many there are and
 what each is about, and offers **Answer…**, which opens the thread. Its answers
-and **Snooze** stand on one line, the answer first. A panel with nothing to show says
+and **Snooze** stand on one line, the answer first. A request that is decided in its
+thread offers **Review request**, in the same solid fill as **Answer…** and **Allow
+once**. How long a request has waited stands beside a small clock, whose tooltip
+says "Waiting" and the time. A panel with nothing to show says
 "Nothing waits for you" as the other tools' empty panels do.
 
 On the active card show the question and numbered choices together. The age,

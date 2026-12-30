@@ -12,6 +12,7 @@ export function homeRowOf(row: HomeListRow): HomeRow {
     title: row.title,
     project: row.project,
     meta: row.meta,
+    ...(row.doing === undefined ? {} : { doing: row.doing }),
     ...(row.at === undefined ? {} : { at: row.at }),
     ...(row.trailing === undefined ? {} : { chip: row.trailing }),
     ...(row.trailingGlyph === undefined ? {} : { chipGlyph: row.trailingGlyph }),

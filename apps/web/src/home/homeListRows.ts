@@ -84,7 +84,8 @@ export function workingNowListRow(
     label: THREAD_STATUS_PRESENTATION.working.label,
     title: row.title,
     project: row.project,
-    meta: [row.project?.name ?? "", row.step ?? "", row.host ?? ""],
+    meta: [row.project?.name ?? "", row.host ?? ""],
+    ...(row.step === undefined ? {} : { doing: row.step }),
     ...(since === undefined
       ? {}
       : { since: { shown: since.shown, spoken: `${since.spoken} ${since.shown}` } }),

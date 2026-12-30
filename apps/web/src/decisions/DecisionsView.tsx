@@ -600,7 +600,7 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
         <Clock aria-hidden="true" size={16} />
         {elapsedLabel(suggestion.requestedAt, decisions.now)}
       </div>
-      <h3 className="oct-row-label">{plainPassage(suggestion.text)}</h3>
+      <h3 className="oct-row-detail">{plainPassage(suggestion.text)}</h3>
       {context ? <p className="oct-row-detail">{plainPassage(context)}</p> : null}
       {deferred ? (
         <p className="oct-meta">
