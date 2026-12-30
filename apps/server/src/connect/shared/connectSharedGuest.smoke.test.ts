@@ -2335,4 +2335,448 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
       "artifact-elsewhere",
     );
   }, 20_000);
+
+  it("preserves unrelated owner edits on delayed readmission after preserve-work and keeps baseless drafts manual", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Two Blocks", {
+      shows: [paragraph("b1", "Block 1 original"), paragraph("b2", "Block 2 original")],
+    });
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask1 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask1.invitation,
+      answer: ask1.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(got.outcome.version.canvasId);
+    const seq = got.outcome.version.sequence;
+
+    // Anna independently edits Block 2 and begins anew without Ben (simulating `no-card`),
+    // while Ben had an unsaved edit to Block 1 that gets saved via `preserve-work`.
+    await anna.has.write("Two Blocks", {
+      canvasId,
+      shows: [paragraph("b1", "Block 1 original"), paragraph("b2", "Block 2 edited by Anna")],
+    });
+    await anna.passes(70_000);
+    await anna.looks();
+    await ben.looks();
+
+    const { list } = await anna.does({ kind: "list", share });
+    // Downgrade Ben to view-only before preserve-work so preserve-work captures Ben's Block 1 edit.
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(cid, seq, [
+        paragraph("t1", "Two Blocks"),
+        paragraph("b1", "Block 1 edited by Ben"),
+        paragraph("b2", "Block 2 original"),
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+    expect(preserved.workId).toBeDefined();
+
+    // Anna begins anew (simulating `no-card` so old share closes without Ben), then reinvites Ben.
+    anna.instead.add = async (request) => {
+      if (
+        request.share !== share &&
+        request.entries.some(
+          (entry) => (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+        )
+      ) {
+        return { status: "not-taken", why: "no-card" };
+      }
+      return await anna.service.add(request);
+    };
+    const { list: list2 } = await anna.does({ kind: "list", share });
+    const reviewed2 = [
+      {
+        share,
+        people: (list2?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed: reviewed2 });
+    delete anna.instead.add;
+    const nextShare = begun.begunAnew?.[0]?.next;
+    expect(nextShare).toBeDefined();
+    await ben.looks();
+
+    // Reinvite Ben into `nextShare` with edit rights: 3-way merge MUST preserve BOTH edits!
+    const invite = await anna.does({
+      kind: "share",
+      canvasId: canvasId as typeof got.outcome.version.canvasId,
+      may: "edit",
+      name: "Anna",
+    });
+    await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask2 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask2.invitation,
+      answer: ask2.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toEqual({
+      t1: "Two Blocks",
+      b1: "Block 1 edited by Ben",
+      b2: "Block 2 edited by Anna",
+    });
+
+    // Now verify a baseless kept work (no trustworthy base) stays in Kept work and NEVER overwrites Anna's edits!
+    const { readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { openSqlite } = await import("../../persistence/sqlitePort");
+
+    // Anna makes another edit to b2 and begins anew without Ben (after Ben creates a preserved work
+    // whose stored `base` is absent, simulating a legacy/unprovable kept work).
+    const gotNext = await ben.shares.pageGet({
+      kind: "share",
+      share: nextShare as typeof share,
+    });
+    if (gotNext.outcome.kind !== "ready") throw new Error("expected ready");
+    await anna.has.write("Two Blocks", {
+      canvasId,
+      shows: [paragraph("b1", "Block 1 edited by Ben"), paragraph("b2", "Block 2 Anna v3")],
+    });
+    await anna.passes(70_000);
+    await anna.looks();
+
+    // Downgrade Ben, preserve work with a non-matching sequence so no trustworthy base exists.
+    const { list: listNext } = await anna.does({
+      kind: "list",
+      share: nextShare as typeof share,
+    });
+    const benNext = listNext?.people.find((p) => p.own !== true);
+    if (benNext === undefined) throw new Error("expected Ben in nextShare");
+    await anna.does({
+      kind: "change-right",
+      share: nextShare as typeof share,
+      person: benNext.person,
+      may: "view",
+    });
+    await ben.looks();
+    const baseless = await ben.shares.pageEdit(nextShare as typeof share, {
+      kind: "preserve-work",
+      command: docEdit(String(gotNext.outcome.version.canvasId), 999, [
+        paragraph("b1", "Ben baseless edit"),
+        paragraph("b2", "Block 2 stale text"),
+      ]).command,
+    });
+    expect(baseless.result.kind).toBe("accepted");
+    // Confirm the saved SQLite work row has no `base`.
+    const shareRoot = join(ben.has.folder, "connect-shares");
+    const dbPath = join(shareRoot, readdirSync(shareRoot)[0]!, "shares.sqlite");
+    const sqlite = openSqlite(dbPath);
+    try {
+      const row = sqlite
+        .prepare("SELECT kept FROM work WHERE work_id = ?")
+        .get(baseless.workId!) as { readonly kept: string } | undefined;
+      expect(JSON.parse(row!.kept).base).toBeUndefined();
+    } finally {
+      sqlite.close();
+    }
+
+    // Begin anew again without Ben, then reinvite Ben: baseless work must stay in Kept work,
+    // and Anna's Block 2 v3 edit must remain completely untouched!
+    anna.instead.add = async (request) => {
+      if (
+        request.share !== nextShare &&
+        request.entries.some(
+          (entry) => (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+        )
+      ) {
+        return { status: "not-taken", why: "no-card" };
+      }
+      return await anna.service.add(request);
+    };
+    const { list: listNext2 } = await anna.does({
+      kind: "list",
+      share: nextShare as typeof share,
+    });
+    const reviewedNext = [
+      {
+        share: nextShare as typeof share,
+        people: (listNext2?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    const begun2 = await anna.does({
+      kind: "begin-anew",
+      shares: [nextShare as typeof share],
+      reviewed: reviewedNext,
+    });
+    delete anna.instead.add;
+    const thirdShare = begun2.begunAnew?.[0]?.next;
+    expect(thirdShare).toBeDefined();
+    await ben.looks();
+
+    const invite2 = await anna.does({
+      kind: "share",
+      canvasId: canvasId as typeof got.outcome.version.canvasId,
+      may: "edit",
+      name: "Anna",
+    });
+    await ben.does({ kind: "ask", pasted: invite2.code!, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask3 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask3.invitation,
+      answer: ask3.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await ben.passes(70_000);
+    await anna.looks();
+
+    // Baseless work stayed in Kept work for manual recovery, and Anna's Block 2 v3 was NOT reverted!
+    expect(ben.status.work?.some((w) => w.workId === baseless.workId)).toBe(true);
+    expect(texts(anna.head(canvasId).definition)).toEqual({
+      t1: "Two Blocks",
+      b1: "Block 1 edited by Ben",
+      b2: "Block 2 Anna v3",
+    });
+  }, 25_000);
+
+  it("sweeps expired 30-day kept drafts before delayed carry-over and never publishes superseded drafts", async () => {
+    // Part A: Expired draft (31 days old) must be swept BEFORE carry-over runs.
+    {
+      const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+      await anna.passes(70_000);
+      await ben.passes(70_000);
+
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      await ben.shares.pageEdit(
+        share,
+        docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", "Expired 31-day draft"),
+        ]),
+      );
+
+      // Begin anew without Ben (`no-card`) so Ben's draft moves to 30-day Kept work.
+      const { list } = await anna.does({ kind: "list", share });
+      const reviewed = [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+      anna.instead.add = async (request) => {
+        if (
+          request.share !== share &&
+          request.entries.some(
+            (entry) =>
+              (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+          )
+        ) {
+          return { status: "not-taken", why: "no-card" };
+        }
+        return await anna.service.add(request);
+      };
+      const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+      delete anna.instead.add;
+      const nextShare = begun.begunAnew?.[0]?.next;
+      expect(nextShare).toBeDefined();
+      await ben.looks();
+      expect(ben.status.work?.some((w) => w.share === share)).toBe(true);
+
+      // Reinvite Ben as view-only first (kept work stays parked while view-only).
+      const invite = await anna.does({
+        kind: "share",
+        canvasId: canvasId as typeof got.outcome.version.canvasId,
+        may: "view",
+        name: "Anna",
+      });
+      await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+      await anna.looks();
+      const ask = anna.status.asks[0]!;
+      await anna.does({
+        kind: "let-in",
+        invitation: ask.invitation,
+        answer: ask.answer,
+        may: "view",
+        hasCompared: false,
+      });
+      await ben.looks();
+      expect(ben.status.work?.some((w) => w.share === share)).toBe(true);
+
+      // Age Ben's kept work by 31 days in SQLite, restart Ben, and restore edit access:
+      // the expired draft must be swept BEFORE carry-over and NEVER reach Anna!
+      const { readdirSync } = await import("node:fs");
+      const { join } = await import("node:path");
+      const { openSqlite } = await import("../../persistence/sqlitePort");
+      const expiredIso = new Date(Date.now() - 31 * 24 * 60 * 60 * 1_000).toISOString();
+      await ben.restarts(() => {
+        const shareRoot = join(ben.has.folder, "connect-shares");
+        const dbPath = join(shareRoot, readdirSync(shareRoot)[0]!, "shares.sqlite");
+        const sqlite = openSqlite(dbPath);
+        try {
+          const rows = sqlite.prepare("SELECT work_id, kept FROM work").all() as ReadonlyArray<{
+            readonly work_id: string;
+            readonly kept: string;
+          }>;
+          for (const row of rows) {
+            const parsed = JSON.parse(row.kept) as { keptAt: string };
+            parsed.keptAt = expiredIso;
+            sqlite
+              .prepare("UPDATE work SET kept = ? WHERE work_id = ?")
+              .run(JSON.stringify(parsed), row.work_id);
+          }
+        } finally {
+          sqlite.close();
+        }
+      });
+
+      const { list: nextList } = await anna.does({
+        kind: "list",
+        share: nextShare as typeof share,
+      });
+      const benPerson = nextList?.people.find((p) => p.own !== true);
+      if (benPerson === undefined) throw new Error("expected Ben in nextShare");
+      await anna.does({
+        kind: "change-right",
+        share: nextShare as typeof share,
+        person: benPerson.person,
+        may: "edit",
+      });
+      await ben.looks();
+      await ben.passes(70_000);
+      await anna.looks();
+      expect(ben.status.work ?? []).toEqual([]);
+      expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+    }
+
+    // Part B: With two saved drafts where the newest already matches the successor,
+    // clearing the newest must NOT cause the older superseded draft to auto-publish!
+    {
+      const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+      await anna.passes(70_000);
+      await ben.passes(70_000);
+
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      const cid = String(got.outcome.version.canvasId);
+      const seq = got.outcome.version.sequence;
+
+      // Downgrade Ben so we can save two kept drafts: first an older obsolete draft, then a newer draft matching Anna's successor.
+      const { list } = await anna.does({ kind: "list", share });
+      const benPerson = list?.people.find((p) => p.own !== true);
+      if (benPerson === undefined) throw new Error("expected Ben");
+      await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+      await ben.looks();
+
+      const older = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(cid, seq, [paragraph("t1", "Older obsolete draft")]).command,
+      });
+      expect(older.result.kind).toBe("accepted");
+
+      await ben.passes(5_000);
+      const newer = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(cid, seq, [paragraph("t1", "Lighthouse")]).command,
+      });
+      expect(newer.result.kind).toBe("accepted");
+      expect(ben.status.work?.filter((w) => w.share === share)).toHaveLength(2);
+
+      // Anna begins anew without Ben (`no-card`) keeping "Lighthouse", then reinvites Ben with edit rights.
+      anna.instead.add = async (request) => {
+        if (
+          request.share !== share &&
+          request.entries.some(
+            (entry) =>
+              (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+          )
+        ) {
+          return { status: "not-taken", why: "no-card" };
+        }
+        return await anna.service.add(request);
+      };
+      const { list: list2 } = await anna.does({ kind: "list", share });
+      const reviewed = [
+        {
+          share,
+          people: (list2?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+      const begun = await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+      delete anna.instead.add;
+      expect(begun.begunAnew?.[0]?.next).toBeDefined();
+      await ben.looks();
+
+      const invite = await anna.does({
+        kind: "share",
+        canvasId: canvasId as typeof got.outcome.version.canvasId,
+        may: "edit",
+        name: "Anna",
+      });
+      await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+      await anna.looks();
+      const ask = anna.status.asks[0]!;
+      await anna.does({
+        kind: "let-in",
+        invitation: ask.invitation,
+        answer: ask.answer,
+        may: "edit",
+        hasCompared: false,
+      });
+
+      // First reconcile carries the newer matching draft, tend() drops it cleanly, and subsequent
+      // reconciles/restarts MUST NOT carry or publish the older obsolete draft!
+      await ben.looks();
+      await ben.passes(70_000);
+      await ben.looks();
+      await ben.passes(70_000);
+      await anna.looks();
+      expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
+      expect(ben.status.work?.some((w) => w.workId === older.workId)).toBe(true);
+      expect(ben.status.work?.some((w) => w.workId === newer.workId)).toBe(false);
+    }
+  }, 25_000);
 });

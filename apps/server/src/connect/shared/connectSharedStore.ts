@@ -127,6 +127,8 @@ export interface SharedGuestKept {
     readonly place: number;
     readonly sequence: number;
   };
+  /** Predecessor share ID for which carry-over into this successor book has already been handled. */
+  readonly carriedFrom?: string;
 }
 
 /** What a person wrote on this computer, kept for 30 days after a share ended or moved on. */
@@ -142,6 +144,8 @@ export interface SharedKeptWork {
   readonly shows: ReadonlyArray<SharedKeptShown>;
   /** Base artifact at the time an unsent draft began, preserved for 3-way carry-over after delayed readmission. */
   readonly base?: ConnectSharedArtifact;
+  /** Local draft sequence at promotion time so an in-flight preserve-work matches its exact base. */
+  readonly draftSequence?: number;
   /** Predecessor book place of a sent version, preserved for post-fork carry-over after delayed readmission. */
   readonly sentPlace?: number;
 }

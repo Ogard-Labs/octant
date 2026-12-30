@@ -210,6 +210,22 @@ export class SharedSync {
     this.#computer.sweep(listed, this.#options);
   }
 
+  /** Notes that this person asked Connect to leave a share (pending the owner's signed `end`). */
+  markLeaving(share: string): void {
+    const current = this.#there.get(share);
+    if (current?.head !== undefined) {
+      this.#there.set(share, { ...current, head: { ...current.head, leaving: true } });
+    }
+    if (this.#state !== undefined) {
+      this.#state = {
+        ...this.#state,
+        shares: this.#state.shares.map((head) =>
+          head.share === share ? { ...head, leaving: true } : head,
+        ),
+      };
+    }
+  }
+
   /** Goes by the newest list, and by what its person's computers state there. */
   async #readList(
     held: ConnectCircle,

@@ -218,6 +218,16 @@ export const sharedDraftVersionId = (share: string, revision: number): CanvasVer
 export const sharedWorkVersionId = (workId: string): CanvasVersionId =>
   sharedIdOf(sharedDigestOf(`octant/share-work/v1|${workId}`)) as CanvasVersionId;
 
+function compactGuestKept(next: SharedGuestKept): SharedGuestKept | undefined {
+  return next.draft === undefined &&
+    next.lastSent === undefined &&
+    next.both === undefined &&
+    next.floor === undefined &&
+    next.carriedFrom === undefined
+    ? undefined
+    : next;
+}
+
 interface ResolvedContent {
   readonly share: string;
   readonly canvasId: CanvasId;
@@ -270,6 +280,13 @@ export class SharedGuest {
     const atIso = new Date(at).toISOString();
     let carriedAny = false;
 
+    // 0. Sweep expired 30-day kept work FIRST so expired drafts can never be carried over.
+    for (const work of store.works.values()) {
+      if (at - Date.parse(work.keptAt) >= SHARED_END_COUNTS_MS) {
+        store.deleteWork(work.workId);
+      }
+    }
+
     // 1a. Immediate carry-over when old and successor books coexist on this computer.
     for (const oldKept of computer.shares.values()) {
       const nextShare = oldKept.book.closed?.next;
@@ -277,6 +294,7 @@ export class SharedGuest {
       const nextKept = computer.share(nextShare);
       const after = nextKept?.book.after;
       if (nextKept === undefined || after?.share !== oldKept.book.share) continue;
+      if (nextKept.guest?.carriedFrom === after.share) continue;
       const nextPerson = computer.personIn(nextKept);
       if (
         nextPerson === undefined ||
@@ -294,6 +312,7 @@ export class SharedGuest {
     for (const nextKept of computer.shares.values()) {
       const after = nextKept.book.after;
       if (after === undefined || nextKept.isMet !== true || nextKept.end !== undefined) continue;
+      if (nextKept.guest?.carriedFrom === after.share) continue;
       const nextPerson = computer.personIn(nextKept);
       if (
         nextPerson === undefined ||
@@ -310,17 +329,36 @@ export class SharedGuest {
         continue;
       }
       const candidates = [...store.works.values()]
-        .filter((work) => work.share === after.share)
-        .toSorted((a, b) => Date.parse(b.writtenAt) - Date.parse(a.writtenAt));
+        .filter(
+          (work) =>
+            work.share === after.share && at - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS,
+        )
+        .reverse()
+        .toSorted((a, b) => {
+          const byWritten = Date.parse(b.writtenAt) - Date.parse(a.writtenAt);
+          if (byWritten !== 0) return byWritten;
+          return Date.parse(b.keptAt) - Date.parse(a.keptAt);
+        });
+      const newestUnsent = candidates.find((each) => each.kind === "unsent");
       const work =
-        candidates.find((each) => each.kind === "unsent") ??
+        newestUnsent ??
         candidates.find((each) => each.kind === "sent" && (each.sentPlace ?? 0) > after.place);
-      if (work !== undefined && this.#carryWorkToNext(work, nextKept, after.place)) {
-        carriedAny = true;
+      if (work !== undefined) {
+        const outcome = this.#carryWorkToNext(work, nextKept, after.place);
+        if (outcome === "carried") {
+          carriedAny = true;
+        } else if (outcome === "manual-only") {
+          // Leave the work in Kept work for manual recovery and mark carry-over handled so
+          // older superseded drafts from the predecessor can never auto-publish instead.
+          computer.setGuest(nextKept.book.share, {
+            ...nextKept.guest,
+            carriedFrom: after.share,
+          });
+        }
       }
     }
 
-    // 2. Promote draft / lastSent to 30-day kept work when a share ends, loses edit, or rolls past 50.
+    // 2. Promote draft / lastSent to 30-day kept work when a share ends, leaves, loses edit, or rolls past 50.
     for (const kept of computer.shares.values()) {
       const guest = kept.guest;
       if (guest === undefined) continue;
@@ -328,7 +366,11 @@ export class SharedGuest {
       const { share } = book;
       const { head, trouble } = sync.there(share);
       const isOver =
-        end !== undefined || head?.stopped === true || trouble === "over" || trouble === "gone";
+        end !== undefined ||
+        head?.stopped === true ||
+        head?.leaving === true ||
+        trouble === "over" ||
+        trouble === "gone";
       const person = computer.personIn(kept);
       const may = person === undefined ? undefined : book.people[person]?.may;
       const lostEdit = may !== "edit" && may !== "own";
@@ -346,6 +388,7 @@ export class SharedGuest {
           artifact: nextDraft.artifact,
           shows: nextDraft.shows,
           base: nextDraft.base,
+          draftSequence: nextDraft.sequence,
         });
         nextDraft = undefined;
       }
@@ -369,35 +412,25 @@ export class SharedGuest {
       if (
         nextDraft !== guest.draft ||
         nextLastSent !== guest.lastSent ||
-        (isOver && guest.floor !== undefined)
+        (isOver &&
+          (guest.floor !== undefined ||
+            guest.both !== undefined ||
+            guest.carriedFrom !== undefined))
       ) {
         const nextFloor = isOver ? undefined : guest.floor;
+        const nextCarriedFrom = isOver ? undefined : guest.carriedFrom;
         const next: SharedGuestKept = {
           ...(nextDraft === undefined ? {} : { draft: nextDraft }),
           ...(nextLastSent === undefined ? {} : { lastSent: nextLastSent }),
           ...(guest.both === undefined || isOver ? {} : { both: guest.both }),
           ...(nextFloor === undefined ? {} : { floor: nextFloor }),
+          ...(nextCarriedFrom === undefined ? {} : { carriedFrom: nextCarriedFrom }),
         };
-        computer.setGuest(
-          share,
-          next.draft === undefined &&
-            next.lastSent === undefined &&
-            next.both === undefined &&
-            next.floor === undefined
-            ? undefined
-            : next,
-        );
+        computer.setGuest(share, compactGuestKept(next));
       }
       if (isOver) {
         this.#rests.delete(share);
         this.#problems.delete(share);
-      }
-    }
-
-    // 3. Sweep 30-day kept work once its retention window passes.
-    for (const work of store.works.values()) {
-      if (at - Date.parse(work.keptAt) >= SHARED_END_COUNTS_MS) {
-        store.deleteWork(work.workId);
       }
     }
     return carriedAny;
@@ -428,12 +461,7 @@ export class SharedGuest {
     const kept = computer.share(share);
     if (kept?.guest?.both === undefined) return;
     const { both: _both, ...rest } = kept.guest;
-    computer.setGuest(
-      share,
-      rest.draft === undefined && rest.lastSent === undefined && rest.floor === undefined
-        ? undefined
-        : rest,
-    );
+    computer.setGuest(share, compactGuestKept(rest));
   }
 
   /** When this guest's pending draft is due to be sent, if at all. */
@@ -563,12 +591,7 @@ export class SharedGuest {
             ? {}
             : { both: { versionId: sharedEntryVersionId(currentEntry), ...pendingBoth } }),
         };
-        computer.setGuest(
-          share,
-          next.lastSent === undefined && next.both === undefined && next.floor === undefined
-            ? undefined
-            : next,
-        );
+        computer.setGuest(share, compactGuestKept(next));
         this.#problems.delete(share);
         return { state: "sent" };
       }
@@ -606,6 +629,7 @@ export class SharedGuest {
         added !== undefined && nextFloorSeq > added.place
           ? { entry: added.entry, place: added.place, sequence: nextFloorSeq }
           : updated?.guest?.floor;
+      const carriedFrom = updated?.guest?.carriedFrom ?? kept.guest?.carriedFrom;
       const nextGuest: SharedGuestKept = {
         ...(added === undefined
           ? {}
@@ -623,8 +647,9 @@ export class SharedGuest {
         ...(pendingBoth === undefined || added === undefined
           ? {}
           : { both: { versionId: sharedEntryVersionId(added.entry), ...pendingBoth } }),
+        ...(carriedFrom === undefined ? {} : { carriedFrom }),
       };
-      computer.setGuest(share, nextGuest);
+      computer.setGuest(share, compactGuestKept(nextGuest));
       this.#problems.delete(share);
       return { state: "sent" };
     }
@@ -1256,7 +1281,12 @@ export class SharedGuest {
       autoPinnedBytes: existingDraft?.autoPinnedBytes ?? 0,
     };
     const { both: _clearBoth, ...restGuest } = kept.guest ?? {};
-    computer.setGuest(share, { ...restGuest, draft });
+    const carriedFrom = restGuest.carriedFrom ?? kept.book.after?.share;
+    computer.setGuest(share, {
+      ...restGuest,
+      ...(carriedFrom === undefined ? {} : { carriedFrom }),
+      draft,
+    });
     if (this.#problems.get(share) === "artifact-too-large") {
       this.#problems.delete(share);
       this.#rests.delete(share);
@@ -1682,11 +1712,21 @@ export class SharedGuest {
     }
 
     let beforeArtifact: ConnectSharedArtifact | undefined;
+    let baseArtifact: ConnectSharedArtifact | undefined;
     let baseSequence = 1;
     const availableShows = new Map<string, SharedKeptShown>();
     let from:
       | { readonly name?: string | undefined; readonly address?: string | undefined }
       | undefined;
+
+    const expectedSequence = command.expectedSequence;
+    const matchingWork = [...store.works.values()].findLast(
+      (entry) =>
+        entry.share === share &&
+        entry.kind === "unsent" &&
+        entry.draftSequence !== undefined &&
+        entry.draftSequence === expectedSequence,
+    );
 
     if (kept !== undefined && kept.isMet === true) {
       from = people.who(kept, SHARED_OWNER);
@@ -1694,6 +1734,9 @@ export class SharedGuest {
       if (standing.kind === "stands") {
         beforeArtifact = standing.text.artifact;
         baseSequence = standing.text.at.place;
+        if (standing.text.at.place === expectedSequence) {
+          baseArtifact = standing.text.artifact;
+        }
         for (const shown of keptShowsFrom(kept.book, standing.text.shows.values())) {
           availableShows.set(shown.name, shown);
         }
@@ -1701,17 +1744,42 @@ export class SharedGuest {
       if (kept.guest?.draft !== undefined) {
         beforeArtifact = kept.guest.draft.artifact;
         baseSequence = kept.guest.draft.sequence;
+        baseArtifact =
+          kept.guest.draft.sequence === expectedSequence ? kept.guest.draft.base : undefined;
         for (const shown of kept.guest.draft.shows) availableShows.set(shown.name, shown);
-      } else if (beforeArtifact === undefined && kept.guest?.lastSent !== undefined) {
-        beforeArtifact = kept.guest.lastSent.artifact;
-        baseSequence = kept.guest.lastSent.place;
-        for (const shown of kept.guest.lastSent.shows) availableShows.set(shown.name, shown);
+      } else if (matchingWork !== undefined) {
+        beforeArtifact = matchingWork.artifact;
+        baseSequence = expectedSequence;
+        baseArtifact = matchingWork.base;
+        for (const shown of matchingWork.shows) availableShows.set(shown.name, shown);
+      } else if (baseArtifact === undefined) {
+        const exactVersion = (kept.end?.before ?? kept.book).versions.find(
+          (version) => version.place === expectedSequence,
+        );
+        const exactRead =
+          exactVersion === undefined ? undefined : computer.version(kept, exactVersion);
+        if (exactVersion !== undefined && exactRead?.kind === "good") {
+          beforeArtifact = exactRead.text.artifact;
+          baseArtifact = exactRead.text.artifact;
+          baseSequence = exactVersion.place;
+          for (const shown of keptShowsFrom(kept.book, exactRead.text.shows.values())) {
+            availableShows.set(shown.name, shown);
+          }
+        } else if (beforeArtifact === undefined && kept.guest?.lastSent !== undefined) {
+          beforeArtifact = kept.guest.lastSent.artifact;
+          baseSequence = kept.guest.lastSent.place;
+          for (const shown of kept.guest.lastSent.shows) availableShows.set(shown.name, shown);
+        }
       }
     }
-    if (beforeArtifact === undefined && existingWork !== undefined) {
-      beforeArtifact = existingWork.artifact;
-      from ??= existingWork.from;
-      for (const shown of existingWork.shows) availableShows.set(shown.name, shown);
+    if (beforeArtifact === undefined && (matchingWork ?? existingWork) !== undefined) {
+      const sourceWork = matchingWork ?? existingWork;
+      if (sourceWork !== undefined) {
+        beforeArtifact = sourceWork.artifact;
+        if (sourceWork === matchingWork) baseArtifact = sourceWork.base;
+        from ??= sourceWork.from;
+        for (const shown of sourceWork.shows) availableShows.set(shown.name, shown);
+      }
     }
     if (beforeArtifact === undefined) {
       return denied("unavailable", "This shared artifact could not be read.");
@@ -1769,6 +1837,7 @@ export class SharedGuest {
       keptAt: nowIso,
       artifact: checked.artifact,
       shows: checked.shows,
+      ...(baseArtifact === undefined ? {} : { base: baseArtifact }),
     });
     return {
       result: {
@@ -2162,8 +2231,6 @@ export class SharedGuest {
     const oldGuest = oldKept.guest;
     if (oldGuest === undefined || nextKept.guest?.draft !== undefined) return false;
     const nextShare = nextKept.book.share;
-    const nextStanding = computer.standing(nextKept).standing;
-    const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
     const nowMs = goesAt();
     const carriedSequence =
       Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
@@ -2173,6 +2240,7 @@ export class SharedGuest {
       const carried = this.#remapCarriedToNext(nextKept, draft.shows, draft.base, draft.artifact);
       computer.setGuest(nextShare, {
         ...nextKept.guest,
+        carriedFrom: oldKept.book.share,
         draft: {
           snapshotId: randomUUID(),
           revision: 1,
@@ -2188,12 +2256,7 @@ export class SharedGuest {
         },
       });
       const { draft: _moved, ...rest } = oldGuest;
-      computer.setGuest(
-        oldKept.book.share,
-        rest.lastSent === undefined && rest.both === undefined && rest.floor === undefined
-          ? undefined
-          : rest,
-      );
+      computer.setGuest(oldKept.book.share, compactGuestKept(rest));
       return true;
     }
 
@@ -2204,10 +2267,8 @@ export class SharedGuest {
       );
       const forkRead =
         forkVersion === undefined ? undefined : computer.version(oldKept, forkVersion);
-      const baseArtifact =
-        forkRead?.kind === "good"
-          ? forkRead.text.artifact
-          : (nextBase?.artifact ?? lastSent.artifact);
+      if (forkRead?.kind !== "good") return false;
+      const baseArtifact = forkRead.text.artifact;
       const carried = this.#remapCarriedToNext(
         nextKept,
         lastSent.shows,
@@ -2216,6 +2277,7 @@ export class SharedGuest {
       );
       computer.setGuest(nextShare, {
         ...nextKept.guest,
+        carriedFrom: oldKept.book.share,
         draft: {
           snapshotId: randomUUID(),
           revision: 1,
@@ -2231,41 +2293,54 @@ export class SharedGuest {
         },
       });
       const { lastSent: _moved, ...rest } = oldGuest;
-      computer.setGuest(
-        oldKept.book.share,
-        rest.draft === undefined && rest.both === undefined && rest.floor === undefined
-          ? undefined
-          : rest,
-      );
+      computer.setGuest(oldKept.book.share, compactGuestKept(rest));
       return true;
     }
     return false;
   }
 
-  #carryWorkToNext(work: SharedKeptWork, nextKept: KeptShare, afterPlace: number): boolean {
+  #carryWorkToNext(
+    work: SharedKeptWork,
+    nextKept: KeptShare,
+    afterPlace: number,
+  ): "carried" | "waits" | "manual-only" {
     const { computer, goesAt, store } = this.#options;
-    if (nextKept.guest?.draft !== undefined) return false;
+    if (nextKept.guest?.draft !== undefined) return "waits";
     const nextShare = nextKept.book.share;
-    const nextStanding = computer.standing(nextKept).standing;
-    const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
-    const oldKept = computer.share(work.share);
-    const forkVersion =
-      oldKept === undefined
-        ? undefined
-        : (oldKept.end?.before ?? oldKept.book).versions.findLast((v) => v.place <= afterPlace);
-    const forkRead =
-      oldKept === undefined || forkVersion === undefined
-        ? undefined
-        : computer.version(oldKept, forkVersion);
-    const baseArtifact =
-      work.base ??
-      (forkRead?.kind === "good" ? forkRead.text.artifact : (nextBase?.artifact ?? work.artifact));
+    let baseArtifact: ConnectSharedArtifact | undefined;
+    if (work.kind === "unsent") {
+      baseArtifact = work.base;
+      if (baseArtifact === undefined) return "manual-only";
+    } else {
+      const oldKept = computer.share(work.share);
+      const forkVersion =
+        oldKept === undefined
+          ? undefined
+          : (oldKept.end?.before ?? oldKept.book).versions.findLast((v) => v.place <= afterPlace);
+      const forkRead =
+        oldKept === undefined || forkVersion === undefined
+          ? undefined
+          : computer.version(oldKept, forkVersion);
+      if (forkRead?.kind === "good") {
+        baseArtifact = forkRead.text.artifact;
+      } else if (
+        oldKept !== undefined &&
+        oldKept.end === undefined &&
+        forkVersion !== undefined &&
+        !computer.hasText(work.share, forkVersion)
+      ) {
+        return "waits";
+      } else {
+        return "manual-only";
+      }
+    }
     const carried = this.#remapCarriedToNext(nextKept, work.shows, baseArtifact, work.artifact);
     const nowMs = goesAt();
     const carriedSequence =
       Math.max(nextKept.book.versions.at(-1)?.place ?? 0, nextKept.guest?.floor?.sequence ?? 0) + 1;
     computer.setGuest(nextShare, {
       ...nextKept.guest,
+      carriedFrom: work.share,
       draft: {
         snapshotId: randomUUID(),
         revision: 1,
@@ -2281,7 +2356,7 @@ export class SharedGuest {
       },
     });
     store.deleteWork(work.workId);
-    return true;
+    return "carried";
   }
 
   #saveWork(input: {
@@ -2293,15 +2368,17 @@ export class SharedGuest {
     readonly artifact: ConnectSharedArtifact;
     readonly shows: ReadonlyArray<SharedKeptShown>;
     readonly base?: ConnectSharedArtifact;
+    readonly draftSequence?: number;
     readonly sentPlace?: number;
   }): string {
     const { store } = this.#options;
-    // Deduplicate if the exact same share/kind/writtenAt was already saved.
+    // Deduplicate if the exact same share/kind/writtenAt/content was already saved.
     for (const existing of store.works.values()) {
       if (
         existing.share === input.share &&
         existing.kind === input.kind &&
-        existing.writtenAt === input.writtenAt
+        existing.writtenAt === input.writtenAt &&
+        sameConnectShared(existing.artifact, input.artifact)
       ) {
         return existing.workId;
       }
@@ -2320,6 +2397,7 @@ export class SharedGuest {
       artifact: input.artifact,
       shows: input.shows,
       ...(input.base === undefined ? {} : { base: input.base }),
+      ...(input.draftSequence === undefined ? {} : { draftSequence: input.draftSequence }),
       ...(input.sentPlace === undefined ? {} : { sentPlace: input.sentPlace }),
     });
     return workId;

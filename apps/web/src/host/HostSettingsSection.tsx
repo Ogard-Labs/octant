@@ -914,7 +914,11 @@ function ThreadRetention({
     bridge?.managedInOctant === true ? undefined : hubAdministrationOf(bridge),
     { for: "notice" },
   );
-  const ownedWithPeople = (connectShares?.status?.own ?? []).filter((item) => item.people > 0);
+  const allOwned = connectShares?.status?.own ?? [];
+  const ownedWithPeople = allOwned.filter((item) => item.people > 0);
+  const hasUnverifiedRemoteOwn =
+    allOwned.some((item) => item.canvasId === undefined || item.standing.kind === "waits-for") ||
+    (connectShares?.status?.strangers?.length ?? 0) > 0;
   const affectedSharedOwn = ownedWithPeople.filter((item) => {
     if (selectedScope === undefined) return false;
     if (selectedScope.kind === "host") return item.canvasId !== undefined;
@@ -931,7 +935,9 @@ function ThreadRetention({
   });
   const sharedArtifactsCount = affectedSharedOwn.length;
   const allOwnedAffected =
-    selectedScope?.kind === "host" && sharedArtifactsCount === ownedWithPeople.length;
+    selectedScope?.kind === "host" &&
+    !hasUnverifiedRemoteOwn &&
+    sharedArtifactsCount === ownedWithPeople.length;
   const sharedPeopleUnique =
     sharedArtifactsCount === 1
       ? affectedSharedOwn[0]?.people

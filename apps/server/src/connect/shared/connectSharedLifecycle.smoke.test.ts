@@ -315,4 +315,106 @@ describe("Connect shared artifacts lifecycle rules", () => {
     expect(removed.status).toBe("ok");
     expect(share).toBeDefined();
   }, 15_000);
+
+  it("handles held-share guest departure consistently across explicit leave and leaving({all:true}) under the unsigned-deletion rule", async () => {
+    const { readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { openSqlite } = await import("../../persistence/sqlitePort");
+
+    const countsOf = (folder: string) => {
+      const root = join(folder, "connect-shares");
+      const dbPath = join(root, readdirSync(root)[0]!, "shares.sqlite");
+      const sqlite = openSqlite(dbPath);
+      try {
+        const texts =
+          (
+            sqlite.prepare("SELECT count(*) AS count FROM texts").get() as
+              | { readonly count: number }
+              | undefined
+          )?.count ?? 0;
+        const keys =
+          (
+            sqlite
+              .prepare("SELECT count(*) AS count FROM secrets WHERE name LIKE 'key/%'")
+              .get() as { readonly count: number } | undefined
+          )?.count ?? 0;
+        return { texts, keys };
+      } finally {
+        sqlite.close();
+      }
+    };
+
+    const runHeldLeave = async (mode: "explicit-leave" | "leaving-all") => {
+      const at = await sharingService();
+      const anna = await SharingHost.signedIn(at, "Anna");
+      const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+      const written = await anna.has.write("Held Artifact");
+      const canvasId = String(written.canvasId);
+      const { code, share } = await gives(anna, canvasId, "edit");
+      await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+      await anna.looks();
+      const asker = anna.status.asks[0]!;
+      await anna.does({
+        kind: "let-in",
+        invitation: asker.invitation,
+        answer: asker.answer,
+        may: "edit",
+        hasCompared: false,
+      });
+      await ben.looks();
+      await anna.passes(70_000);
+      await ben.passes(70_000);
+
+      // Ben creates an unsent local draft before the share becomes held.
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+      await ben.shares.pageEdit(
+        share,
+        docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", `Unsent draft before ${mode}`),
+        ]),
+      );
+      expect(ben.status.others[0]?.unsent).toBe(true);
+
+      // Simulate a restored held head on Connect for this share.
+      ben.instead.state = async () => {
+        const reply = await ben.service.state();
+        if (reply.status !== "ok") return reply;
+        return {
+          status: "ok",
+          value: {
+            ...reply.value,
+            shares: reply.value.shares.map((head) =>
+              head.share === share ? { ...head, held: true as const } : head,
+            ),
+          },
+        };
+      };
+      await ben.looks();
+
+      if (mode === "explicit-leave") {
+        await ben.does({ kind: "leave", share });
+      } else {
+        const outcome = await ben.shares.leaving({ all: true });
+        expect(outcome).toEqual({ status: "ready", closed: 0, left: 1 });
+      }
+
+      // Consistent across BOTH paths:
+      // 1. Unsent draft is immediately promoted to 30-day Kept work.
+      expect(ben.status.work?.some((w) => w.share === share && w.kind === "unsent")).toBe(true);
+      // 2. Under the unsigned-deletion rule, encrypted version & wrapped key remain until the owner signs end/close.
+      const pending = countsOf(ben.has.folder);
+      expect(pending.texts).toBeGreaterThan(0);
+      expect(pending.keys).toBeGreaterThan(0);
+
+      // Once Anna signs `end`/`close` on the book and Ben syncs, local encrypted version & wrapped key are swept!
+      delete ben.instead.state;
+      await anna.looks();
+      await ben.looks();
+      expect(countsOf(ben.has.folder)).toEqual({ texts: 0, keys: 0 });
+    };
+
+    await runHeldLeave("explicit-leave");
+    await runHeldLeave("leaving-all");
+  }, 20_000);
 });

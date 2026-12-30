@@ -1027,7 +1027,7 @@ export class ConnectSharedService {
       let remainingOwn = 0;
       let remainingOthers = 0;
       let firstWhy: ConnectSharedHostRefusalKind | undefined;
-      const endedShares: string[] = [];
+      const signedEndedShares: string[] = [];
 
       // Order successors before predecessors across arbitrary chains (e.g. C -> B -> A) and
       // never close a predecessor if any open successor failed to close or remains open.
@@ -1051,10 +1051,10 @@ export class ConnectSharedService {
           continue;
         }
         const stop = await endShare(engine, share, kind);
-        const isEnded =
-          stop === undefined && (kind === "left" || computer.share(share)?.end !== undefined);
+        const signedEnd = computer.share(share)?.end !== undefined;
+        const isEnded = stop === undefined && (kind === "left" || signedEnd);
         if (isEnded) {
-          endedShares.push(share);
+          if (signedEnd) signedEndedShares.push(share);
           if (kind === "close") closed += 1;
           else left += 1;
         } else {
@@ -1081,7 +1081,7 @@ export class ConnectSharedService {
         }
         const stopOutcome = await engine.client.stop(share);
         if (stopOutcome.status === "done") {
-          endedShares.push(share);
+          if (!isOwner) engine.sync.markLeaving(share);
           if (isOwner) closed += 1;
           else left += 1;
         } else {
@@ -1091,11 +1091,12 @@ export class ConnectSharedService {
         }
       }
 
-      // Reconcile kept work and sweep ended shares right away so leaving a share during
-      // sign-out never leaves encrypted versions or wrapped share keys behind locally.
+      // Reconcile kept work right away (including unsigned held-share departures so unsent
+      // drafts become 30-day Kept work), then sweep and empty only shares with a signed end
+      // so unsigned departures follow the unsigned-deletion rule consistently.
       engine.guest.reconcile();
       engine.sync.sweep();
-      for (const share of endedShares) {
+      for (const share of signedEndedShares) {
         computer.emptyEnded(share, engine.guest.shownDigests(share));
       }
       for (const share of ready.opened.looks.keys()) {
@@ -1583,6 +1584,8 @@ export class ConnectSharedService {
     if (ready === undefined) return "share-over";
     const stop = await run(ready.engine);
     await this.#read();
+    ready.engine.guest.reconcile();
+    ready.engine.sync.sweep();
     this.#take("send");
     return stop === undefined ? {} : refusalOf(stop);
   }
@@ -2660,7 +2663,10 @@ async function endShare(
       const outcome = await client.stop(share);
       if (outcome.status !== "done") return outcome;
       // The owner hears of it, and signs that this person is out.
-      if (kind === "left") return undefined;
+      if (kind === "left") {
+        sync.markLeaving(share);
+        return undefined;
+      }
     }
     sync.sayHere(share, says);
     return undefined;
