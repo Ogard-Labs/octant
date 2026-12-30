@@ -283,6 +283,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
       findingMap.set(finding.id, finding);
   }
   const findings = [...findingMap.values()];
+  const openCount = findings.filter((finding) => finding.state === "open").length;
 
   const commentAt =
     props.comment ??
@@ -441,14 +442,16 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
       {findings.length === 0 ? null : (
         <header className="code-review-pane__header">
           <h2>Findings</h2>
-          <span>{findings.length}</span>
+          <span>{openCount === 0 ? "None open" : `${openCount.toLocaleString("en")} open`}</span>
         </header>
       )}
       {findings.length === 0 ? null : (
         <ul className="code-review-pane__findings">
           {findings.map((finding) => {
             const assessment = props.assessments?.find((item) => item.finding.id === finding.id);
-            const staleAnchor = assessment?.anchorState === "outdated";
+            const open = finding.state === "open";
+            // Only an open finding is still weighed against the code.
+            const staleAnchor = open && assessment?.anchorState === "outdated";
             const provenanceText = findingProvenanceText(finding);
             return (
               <li key={finding.id}>
@@ -478,7 +481,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                     <OctantBadge variant="secondary">Agent review</OctantBadge>
                   ) : null}
                   {staleAnchor ? (
-                    <OctantStatusChip tone="neutral">Stale anchor</OctantStatusChip>
+                    <OctantStatusChip tone="neutral">Code changed since</OctantStatusChip>
                   ) : null}
                 </div>
                 <strong>{finding.summary}</strong>
@@ -495,12 +498,14 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                     ? ` · turn capture ${finding.anchor.revision.version}`
                     : ""}
                 </span>
-                <p>
-                  {assessment?.explanation ??
-                    (finding.anchor === undefined
-                      ? "Legacy finding: original comparison revision unrecorded."
-                      : null)}
-                </p>
+                {open ? (
+                  <p>
+                    {assessment?.explanation ??
+                      (finding.anchor === undefined
+                        ? "Legacy finding: original comparison revision unrecorded."
+                        : null)}
+                  </p>
+                ) : null}
                 {finding.state === "open" &&
                 props.repoLessonNotes === true &&
                 lessonNote?.findingId === finding.id ? (
@@ -553,7 +558,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
           })}
         </ul>
       )}
-      {props.onPrepareCorrection === undefined || findings.length === 0 ? null : (
+      {props.onPrepareCorrection === undefined || openCount === 0 ? null : (
         <OctantButton
           type="button"
           size="sm"
@@ -573,7 +578,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
           Prepare correction draft
         </OctantButton>
       )}
-      {findings.length === 0 ? null : (
+      {openCount === 0 ? null : (
         <p>
           Findings stay open until you review the resulting changes and resolve or dismiss them
           yourself.

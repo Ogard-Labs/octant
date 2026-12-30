@@ -3244,13 +3244,15 @@ history), the branch as a compact select and a Refresh icon button; one 28px
 status line follows ("13 commits · main"). A semantic commit table owns
 its vertical scroller and virtualizes fixed-height 40px rows of two columns: the
 graph, whose first lane starts on the pane's 12px inset, and the commit as two
-lines, the subject cut with an ellipsis over one meta line (refs, author, date,
-SHA; a pane under 360px keeps the refs and the date). Long refs give way before
+lines, the subject cut with an ellipsis over one meta line (refs as small outlined
+labels, author, date, SHA; a pane under 360px keeps the refs and the date). Long refs give way before
 the author, date and SHA, and the branches Octant makes for its own work are not
-listed among a row's refs. The whole row opens the commit. Three stacked rows of controls took 190px before the first commit, and
+listed among a row's refs, nor is a remote's own pointer to its default branch. The whole row opens the commit. Three stacked rows of controls took 190px before the first commit, and
 a subject was clipped mid-word (measured 2026-11-15).
 
-A row opens an immutable commit comparison inside Review. Back restores the
+A row opens an immutable commit comparison inside Review. It reads the subject first,
+then the author, the date and the SHA, then what changed and against which parent; the
+layout and Ignore whitespace stand in one toolbar over the diff. Back restores the
 history list and keyboard focus; search, branch choice, and loaded pages stay
 within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
@@ -3274,17 +3276,19 @@ a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29)
 A status line at least the bar's height follows: "N files changed · +a −d" at the left, then
 "· N new files not shown" when Git counts new files the diff leaves out (Git
 and Environment count them, so the line says so rather than disagreeing), and, at
-the right, the recorded checks ("No tests run") and the finding count ("No
-findings") as quiet meta text with icons, then an info icon whose tooltip carries
+the right, the recorded checks ("No tests run") and the findings still open ("No
+open findings"; a resolved or dismissed comment asks for nothing more) as quiet meta
+text with icons, then an info icon whose tooltip carries
 the scope sentences (checkout changes only; extra Project folders are not
 included; local only, GitHub review mutation unavailable). No paragraph states
-an empty result: a "Findings" header with its count appears only when findings
-exist. In the side panel a lone changed file is named once, in its sticky
+an empty result: a "Findings" header with how many are open appears only when findings
+exist. A finding says that the code changed since only when its own file did, and only
+while it is open. In the side panel a lone changed file is named once, in its sticky
 header, with no list row above it saying the same. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
-squeezed the diff). In both the list and diff headings the folder gives way
+squeezed the diff), also in Side by side, which shows one file at a time. In both the list and diff headings the folder gives way
 first, cut from its start ("…composer/"), and leaves the row when only a few
 letters of it would fit. If the name alone is too long, its
 ending stays visible, including suffixes such as `.test.tsx`. The list keeps
@@ -3302,7 +3306,7 @@ row needs about that much, and between 400 and 500px Discard wrapped alone.
 Where the marks do not fit beside the counts they take a second status line
 with their words; nothing is cut and no mark folds to a bare glyph (in the
 360px sheet the counts were cut and the marks read as unnamed icons,
-2026-12-18). A file's header ends with its own "…" menu: Continue on phone
+2026-12-18). **Commit** stays at the end of the first line. A file's header ends with its own "…" menu: Continue on phone
 waits there at every width, and below 500px Attribute lines joins it, so the
 change, Open and Discard keep one row under the path (Discard was left alone
 on a second row in the sheet). The header's buttons (Open, Attribute lines,
@@ -3315,8 +3319,10 @@ added line read about twice as heavy as a removed one in the light theme, and at
 13% in dark an added line stood hardly apart from the ground. In unified diffs adjacent
 removed and added lines in the same hunk pair in order. Stronger emphasis
 marks changed tokens within each pair, retaining the signs, line numbers and
-original text. Unified diffs below 520px
-wrap long lines, preserving indentation and the original line numbers. Every
+original text. Code wears the colours it has in Files, in Unified as in Side by side.
+Long lines wrap at every width, preserving indentation and the original line numbers.
+Between two parts of a file a line says how many unchanged lines are left out, in both
+layouts. Every
 visual line in Review, a commit and a pull request's diff uses the same leading,
 `--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line

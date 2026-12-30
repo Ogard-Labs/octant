@@ -1,3 +1,4 @@
+import { ChevronLeft } from "../ui/icons";
 import { DiffStat } from "../ui/DiffStat";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
@@ -19,6 +20,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const MonacoDiffAdapter = lazy(() =>
@@ -90,11 +92,10 @@ export function CommitDetail(props: {
     <section className="git-history__detail" aria-label="Commit details">
       <div className="git-history__toolbar">
         <OctantButton variant="ghost" size="sm" ref={back} onClick={props.onBack}>
+          <ChevronLeft aria-hidden="true" size={16} />
           Back to history
         </OctantButton>
-        <code title={props.oid}>{props.oid.slice(0, 10)}</code>
       </div>
-      <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
       {message === undefined ? null : (
         <OctantAlert
           className="git-history__notice"
@@ -104,57 +105,73 @@ export function CommitDetail(props: {
           {message}
         </OctantAlert>
       )}
+      {detail === undefined ? null : (
+        <header className="git-history__commit-header">
+          <h2>{detail.commit.subject}</h2>
+          <p>
+            {detail.commit.author} ·{" "}
+            <time dateTime={detail.commit.authoredAt}>
+              {new Date(detail.commit.authoredAt).toLocaleString(interfaceLocale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>{" "}
+            · <code title={props.oid}>{props.oid.slice(0, 10)}</code>
+          </p>
+          {detail.message.trim() === detail.commit.subject ? null : (
+            <OctantCollapsible className="git-history__message" summary="Commit message">
+              <pre>
+                {detail.message.startsWith(detail.commit.subject)
+                  ? detail.message.slice(detail.commit.subject.length).trimStart()
+                  : detail.message}
+              </pre>
+            </OctantCollapsible>
+          )}
+          <p>
+            {detail.files.toLocaleString("en")}{" "}
+            {detail.files === 1 ? "changed file" : "changed files"}{" "}
+            <DiffStat additions={detail.insertions} deletions={detail.deletions} />
+            {detail.commit.parents.length > 1
+              ? null
+              : detail.parent === null
+                ? " · First commit"
+                : ` · Compared with ${detail.parent.slice(0, 10)}`}
+          </p>
+          {detail.commit.parents.length > 1 ? (
+            <OctantSelectField
+              aria-label="Compare with parent"
+              value={String(parent)}
+              onValueChange={(value) => setParent(Number(value))}
+              options={detail.commit.parents.map((oid, index) => ({
+                id: String(index),
+                label: `Parent ${index + 1} · ${oid.slice(0, 7)}`,
+              }))}
+            />
+          ) : null}
+        </header>
+      )}
+      {/* How the comparison is drawn, right over it: above the title these
+          came before the commit's own name. */}
+      <div className="git-history__toolbar">
+        <OctantToggleGroup
+          aria-label="Diff layout"
+          value={[layout]}
+          onValueChange={(values) => {
+            const value = values[0];
+            if (value) setLayout(value);
+          }}
+        >
+          <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
+          <OctantToggleGroupItem value="split">Side by side</OctantToggleGroupItem>
+        </OctantToggleGroup>
+        <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
+      </div>
       {detail === undefined ? (
         message === undefined ? (
           <OctantEmpty state="loading" title="Loading commit" />
         ) : null
       ) : (
         <>
-          <header className="git-history__commit-header">
-            <h2>{detail.commit.subject}</h2>
-            <p>
-              {detail.commit.author} ·{" "}
-              <time dateTime={detail.commit.authoredAt}>
-                {new Date(detail.commit.authoredAt).toLocaleString()}
-              </time>
-            </p>
-            {detail.message.trim() === detail.commit.subject ? null : (
-              <OctantCollapsible className="git-history__message" summary="Commit message">
-                <pre>
-                  {detail.message.startsWith(detail.commit.subject)
-                    ? detail.message.slice(detail.commit.subject.length).trimStart()
-                    : detail.message}
-                </pre>
-              </OctantCollapsible>
-            )}
-            <p>
-              {detail.files.toLocaleString("en")}{" "}
-              {detail.files === 1 ? "changed file" : "changed files"}{" "}
-              <span className="git-history__additions">
-                +{detail.insertions.toLocaleString("en")}
-              </span>{" "}
-              <span className="git-history__deletions">
-                −{detail.deletions.toLocaleString("en")}
-              </span>
-            </p>
-            {detail.commit.parents.length > 1 ? (
-              <OctantSelectField
-                aria-label="Compare with parent"
-                value={String(parent)}
-                onValueChange={(value) => setParent(Number(value))}
-                options={detail.commit.parents.map((oid, index) => ({
-                  id: String(index),
-                  label: `Parent ${index + 1} · ${oid.slice(0, 7)}`,
-                }))}
-              />
-            ) : (
-              <p>
-                {detail.parent === null
-                  ? "First commit"
-                  : `Compared with ${detail.parent.slice(0, 10)}`}
-              </p>
-            )}
-          </header>
           {detail.truncated ? (
             <p className="git-history__notice" role="note">
               This commit exceeds the preview limit. The diff or message is incomplete; totals
@@ -165,19 +182,6 @@ export function CommitDetail(props: {
             <p className="git-history__notice">No file changes against this parent.</p>
           ) : (
             <>
-              <div className="git-history__toolbar">
-                <OctantToggleGroup
-                  aria-label="Diff layout"
-                  value={[layout]}
-                  onValueChange={(values) => {
-                    const value = values[0];
-                    if (value) setLayout(value);
-                  }}
-                >
-                  <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="split">Side by side</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </div>
               {layout === "unified" ? (
                 <div className="git-history__diffs">
                   {files.map((file, index) => (
