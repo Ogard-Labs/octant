@@ -113,6 +113,7 @@ import {
 import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import { threadWithActiveTurnPosture } from "../checkout/codeOperationRuntime";
 import { createPersonSteering } from "../messageQueue/deviceSteering";
+import { createScopedSteering } from "../coordinator/scopedSteering";
 import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createThreadMessageQueueAuthority } from "../messageQueue/threadMessageQueueAuthority";
@@ -4034,6 +4035,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       attachments: queueAttachments,
       steering: {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
+        takesOrigin: createScopedSteering({
+          runningTurn: (threadId) => codeActiveTurns.get(threadId),
+          readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+        }),
         admit: createPersonSteering({
           isLocalWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
           isPairedDevice: isPairedDeviceScope,

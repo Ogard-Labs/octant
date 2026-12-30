@@ -9,6 +9,7 @@ import {
   AWAY_WORKER,
   codeProject,
   COORDINATOR,
+  endTurn,
   HOME,
   HOME_WORKER,
   NOW,
@@ -190,10 +191,14 @@ describe("automatic review across Projects", () => {
     h.settings = { coordinatorStarting: "start-without-asking", ...settings } as CheckoutSettings;
     return h;
   };
-  const finish = async (h: AcrossProjectsHarness, worker: string) => {
+  const finish = async (
+    h: AcrossProjectsHarness,
+    worker: string,
+    origin: Parameters<typeof endTurn>[2] = { from: {} },
+  ) => {
     h.states.set(worker, "working");
     await h.service.sweep();
-    h.states.set(worker, "idle");
+    endTurn(h, worker, origin);
     await h.service.sweep();
   };
   const made = (h: AcrossProjectsHarness) =>
@@ -238,11 +243,24 @@ describe("automatic review across Projects", () => {
     expect(made(kept)).toEqual([AWAY]);
   });
 
+  it("starts none in another Project for a turn without the scope, and one at home as before", async () => {
+    const lost = { deviceId: "10000000-0000-4000-8000-0000000000d1" };
+    for (const from of [undefined, lost]) {
+      const h = reviewing({ coordinatorAutoReview: true });
+      h.loweredDevices.add(lost.deviceId);
+      await finish(h, AWAY_WORKER, { from });
+      await h.service.sweep();
+      expect(h.executed).toEqual([]);
+      await finish(h, HOME_WORKER, { from });
+      expect(made(h)).toEqual([HOME]);
+    }
+  });
+
   it("waits while the Project is closed and starts once it opens", async () => {
     const h = reviewing(onAway);
     h.states.set(AWAY_WORKER, "working");
     await h.service.sweep();
-    h.states.set(AWAY_WORKER, "idle");
+    endTurn(h, AWAY_WORKER);
     h.projects.set(AWAY, codeProject(AWAY, { crossProjectThreadReads: "disabled" }));
     await h.service.sweep();
     expect(made(h)).toEqual([]);

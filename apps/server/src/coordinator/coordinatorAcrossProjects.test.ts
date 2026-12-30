@@ -373,8 +373,8 @@ describe("the model of a coordinator that spans Projects, and of its workers", (
     h.refusedModels.add(`${AWAY} ${PROVIDER}:model-c`);
     for (const id of [COORDINATOR, HOME_WORKER, AWAY_WORKER]) {
       expect(h.service.assignmentModelRefusal(id)).toBeUndefined();
-      expect(h.service.assignmentModelRefusal(id, model("model-b"))).toContain("Project 1");
-      expect(h.service.assignmentModelRefusal(id, model("model-c"))).toContain("Project 2");
+      expect(h.service.assignmentModelRefusal(id, model("model-b"))?.named).toContain("Project 1");
+      expect(h.service.assignmentModelRefusal(id, model("model-c"))?.named).toContain("Project 2");
     }
   });
 
@@ -384,9 +384,9 @@ describe("the model of a coordinator that spans Projects, and of its workers", (
     const set = (id: string, fields: Record<string, unknown>) =>
       h.threads.set(id, { ...h.threads.get(id), ...fields } as never);
     set(AWAY_WORKER, { modelId: "model-b" });
-    expect(h.service.assignmentModelRefusal(AWAY_WORKER)).toContain("Project 1");
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER)?.named).toContain("Project 1");
     set(COORDINATOR, { markedDoneAt: NOW });
-    expect(h.service.assignmentModelRefusal(AWAY_WORKER)).toContain("Project 1");
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER)?.named).toContain("Project 1");
   });
 
   it("still holds a finished worker in a Project the person took out", () => {
@@ -396,7 +396,9 @@ describe("the model of a coordinator that spans Projects, and of its workers", (
       ...h.threads.get(AWAY_WORKER),
       completedAt: NOW,
     } as never);
-    expect(h.service.assignmentModelRefusal(AWAY_WORKER, model("model-b"))).toContain("Project 1");
+    expect(h.service.assignmentModelRefusal(AWAY_WORKER, model("model-b"))?.named).toContain(
+      "Project 1",
+    );
   });
 
   it("is the ordinary Project's own choice with no scope, after Stop and for other threads", () => {

@@ -1,4 +1,4 @@
-import type { ThreadModelRule } from "./threadModelRule";
+import { askedInWindow, type ThreadModelRule } from "./threadModelRule";
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -119,7 +119,11 @@ export class ThreadHandOffService {
       );
     }
 
-    const refusal = this.#provider.modelRule(String(request.threadId), bundle.provenance);
+    const refusal = this.#provider.modelRule(
+      String(request.threadId),
+      bundle.provenance,
+      askedInWindow(windowId),
+    );
     if (refusal !== undefined) return refused("provider-unavailable", refusal.message);
 
     const controller = new AbortController();

@@ -65,6 +65,7 @@ async function queue(
       ...fields,
     },
     profileAllowsStart: true,
+    scopeOrigin: {},
   });
   if (!approved) {
     expect(answer.result).toMatchObject({

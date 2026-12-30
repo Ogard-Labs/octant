@@ -11,7 +11,7 @@ import {
 import { basename } from "node:path";
 import type { RepositoryAgentAction } from "./threadRepositoryTools";
 import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
-import type { ThreadModelRule } from "../threadModelRule";
+import { askedInWindow, type ThreadModelRule } from "../threadModelRule";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import { projectConversationId } from "./projectConversationBinding";
 import {
@@ -4683,10 +4683,11 @@ export class CheckoutThreadService {
           },
         );
       }
-      const refusal = this.#modelRule?.(String(current.id), {
-        providerInstanceId: command.providerInstanceId,
-        modelId: command.modelId,
-      });
+      const refusal = this.#modelRule?.(
+        String(current.id),
+        { providerInstanceId: command.providerInstanceId, modelId: command.modelId },
+        askedInWindow(authenticatedWindowId, executionContext),
+      );
       if (refusal !== undefined) throw this.#failure("unauthorized", refusal.message);
     }
     // The choice takes effect when the next turn launches its provider; a

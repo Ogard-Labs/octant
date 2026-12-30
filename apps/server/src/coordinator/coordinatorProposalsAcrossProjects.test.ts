@@ -59,6 +59,7 @@ async function propose(h: Host, fields: Record<string, unknown> = {}) {
       ...fields,
     },
     profileAllowsStart: true,
+    scopeOrigin: {},
   });
   expect(answer).toMatchObject({ isError: false, result: { status: "proposed" } });
   return (answer.result as { proposalId: string }).proposalId;
@@ -824,6 +825,7 @@ describe("a proposal for work in another Project", () => {
             windowId,
             fields: { operation: "start", title: "More", prompt: "More." },
             profileAllowsStart: true,
+            scopeOrigin: {},
           });
         }
         return { status: "started", operationId: `turn-${String(threadId)}` };
@@ -1567,6 +1569,7 @@ describe("a proposal for work in another Project", () => {
       windowId,
       fields: { operation: "start", title: "Fix it", prompt: "Fix.", projectId: AWAY },
       profileAllowsStart: true,
+      scopeOrigin: {},
     });
     expect(answer).toMatchObject({
       isError: true,
@@ -1608,6 +1611,7 @@ describe("a proposal for work in another Project", () => {
           baseFromDependency: true,
         },
         profileAllowsStart: true,
+        scopeOrigin: {},
       });
     expect(await from(HOME)).toMatchObject({ result: { reason: "policy" } });
     const same = await from(AWAY);

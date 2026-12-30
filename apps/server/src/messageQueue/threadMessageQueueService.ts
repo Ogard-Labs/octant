@@ -501,15 +501,14 @@ export class ThreadMessageQueueService {
               ...state,
               items: state.items.map((value) => {
                 if (value !== item) return value;
-                // An editor who holds no scope may have written the words, so
-                // the message no longer carries the scope of who queued it.
+                // The editor may have written the words, so the message holds
+                // no more than the lesser of them and who queued it.
                 const { coordinatorScopeOrigin: queuedWith, ...edited } = value;
+                const holds = sharedScopeOrigin([queuedWith, origin]);
                 return {
                   ...edited,
                   revision: decodeAggregateVersion(value.revision + 1),
-                  ...(queuedWith === undefined || origin === undefined
-                    ? {}
-                    : { coordinatorScopeOrigin: queuedWith }),
+                  ...(holds === undefined ? {} : { coordinatorScopeOrigin: holds }),
                 };
               }),
             },
@@ -903,8 +902,7 @@ export class ThreadMessageQueueService {
     if (inspection.status === "busy") {
       // A message the person chose to queue waits for the next turn; one
       // sent to steer behind it (⌘↩ under Queue) still goes into this one.
-      if (head.waitsForNextTurn !== true)
-        this.#steer(scope, head.messageId, content, auth.windowId);
+      if (head.waitsForNextTurn !== true) this.#steer(scope, head, content, auth.windowId);
       else await this.#steerFirstSteerable(scope, 0);
       return;
     }
@@ -1001,7 +999,7 @@ export class ThreadMessageQueueService {
     });
     if (this.#disposed || !this.#authorized.has(next.messageId)) return;
     if (inspection.status !== "busy" || inspection.binding !== content.binding) return;
-    this.#steer(scope, next.messageId, content, auth.windowId);
+    this.#steer(scope, next, content, auth.windowId);
   }
   /**
    * Hands one message to the turn already running, where its runtime steers.
@@ -1019,10 +1017,11 @@ export class ThreadMessageQueueService {
    */
   #steer(
     scope: ThreadMessageQueueScope,
-    messageId: ThreadQueueMessageId,
+    item: QueueState["items"][number],
     content: QueueContent,
     windowId: WindowId,
   ): void {
+    const { messageId, coordinatorScopeOrigin } = item;
     const steer = this.#port.steer;
     if (steer === undefined || this.#unsteerable.has(messageId) || this.#steering.has(messageId))
       return;
@@ -1041,6 +1040,7 @@ export class ThreadMessageQueueService {
           payload: content.payload,
           ...(content.sender === undefined ? {} : { sender: content.sender }),
           windowId,
+          coordinatorScopeOrigin,
           asking,
         });
       } catch {

@@ -1,5 +1,13 @@
-import type { Project, ProviderInstanceId, ProviderModelId, Thread } from "@octant/contracts";
+import type {
+  Project,
+  ProjectId,
+  ProviderInstanceId,
+  ProviderModelId,
+  Thread,
+  WindowId,
+} from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isRoutineHostScope } from "./routineHostScope";
 
 /** A model that would read a thread, on the account that runs it. */
 export interface ThreadModel {
@@ -8,7 +16,10 @@ export interface ThreadModel {
 }
 
 export interface ThreadModelRefusal {
-  /** The first rule that refuses, in words: the thread's own Project's, else its coordinator's. */
+  /**
+   * The first rule that refuses, in words: the thread's own Project's, else its
+   * coordinator's. It names another Project only to a person who may see it.
+   */
   readonly message: string;
   /**
    * Why the Projects its coordinator spans refuse, named also when the
@@ -25,6 +36,8 @@ export interface ThreadModelRefusal {
 export type ThreadModelRule = (
   threadId: string,
   model: ThreadModel,
+  /** The window the answer is shown in, where a person asked themselves (`askedInWindow`). */
+  shownIn?: WindowId,
 ) => ThreadModelRefusal | undefined;
 
 /** What the rule reads from services built after it. */
@@ -33,13 +46,40 @@ export interface ThreadModelRuleSlot {
   assignment?: (
     threadId: string,
     model: { readonly providerInstanceId: string; readonly modelId: string },
-  ) => string | undefined;
+  ) => { readonly projectId: ProjectId; readonly named: string } | undefined;
+  /** Whether a person at this window may see that Project, and so read its name. */
+  showsProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
   /** A Project on a server keeps no provider rule. Its runtime admits only the Octant Harness. */
   isServerProject?: (projectId: string) => boolean;
 }
 
 export const PROJECT_MODEL_REFUSAL =
   "This provider or model is not allowed by this Project's provider policy.";
+
+/** Says no Project's name: who reads it may be an agent that is told of none. */
+export const ASSIGNMENT_MODEL_REFUSAL =
+  "A Project this coordinator works in does not allow this model. Every model of a coordinator that spans Projects must be allowed in all of them.";
+
+/**
+ * The window of a person who acts there themselves. An agent acts through the
+ * window its turn came from, and the host through one of its own.
+ */
+export function askedInWindow(
+  windowId: WindowId,
+  by: {
+    readonly sender?: unknown;
+    readonly coordinatorScopeOrigin?: unknown;
+    readonly routineRun?: unknown;
+  } = {},
+): WindowId | undefined {
+  return isRoutineHostScope(windowId) ||
+    by.sender !== undefined ||
+    by.routineRun !== undefined ||
+    // Named by who starts it for a turn of its own, also when it names none.
+    "coordinatorScopeOrigin" in by
+    ? undefined
+    : windowId;
+}
 
 /**
  * Joins the provider rule of the thread's own Project with the rule of the
@@ -69,11 +109,17 @@ export function createThreadModelRule(deps: {
       deps.projectAllows(project, model.providerInstanceId, model.modelId)
     );
   };
-  return (threadId, model) => {
-    const assignment = deps.slot.assignment?.(threadId, {
+  return (threadId, model, shownIn) => {
+    const refusing = deps.slot.assignment?.(threadId, {
       providerInstanceId: String(model.providerInstanceId),
       modelId: String(model.modelId),
     });
+    const assignment =
+      refusing === undefined
+        ? undefined
+        : shownIn !== undefined && deps.slot.showsProject?.(shownIn, refusing.projectId) === true
+          ? refusing.named
+          : ASSIGNMENT_MODEL_REFUSAL;
     const message = ownProjectAllows(threadId, model) ? assignment : PROJECT_MODEL_REFUSAL;
     if (message === undefined) return undefined;
     return assignment === undefined ? { message } : { message, assignment };

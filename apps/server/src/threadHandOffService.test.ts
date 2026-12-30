@@ -82,7 +82,7 @@ function setup(input: {
   const service = new ThreadHandOffService({
     exports: { exportThread: exportThread as never },
     provider: {
-      modelRule: (threadId, model) => input.modelRule?.(threadId, model),
+      modelRule: (...asked) => input.modelRule?.(...asked),
       readiness: () => ("readiness" in input ? input.readiness : "ready"),
       complete,
     },
@@ -174,7 +174,7 @@ describe("handing off a thread", () => {
       reason: "provider-unavailable",
       message,
     });
-    expect(modelRule).toHaveBeenCalledWith(threadId, exported.provenance);
+    expect(modelRule).toHaveBeenCalledWith(threadId, exported.provenance, windowId);
     expect(complete).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
   });

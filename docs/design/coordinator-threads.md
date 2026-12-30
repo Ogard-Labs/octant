@@ -293,6 +293,25 @@ home Project alone, as every coordinator did before scopes existed.
   - A turn the host runs again keeps the origin of the one it stands in for, which
     covers a usage limit that resets, a restart and a queue let go after one. A
     person who presses Resume on a held queue takes its messages over.
+  - A person who edits a queued message, or steers or resumes a helper, can only
+    lower the origin it had. The words are then from both, so it holds the least
+    of the two.
+  - A worker a person moves to a fallback model starts again with the standing
+    of the person who approved the move.
+- **Joining a running turn.** A steered message acts with all the turn has. In a
+  coordinator with a scope and in its workers, a message joins the running turn
+  only when its own origin holds at least as much as the turn's. Otherwise it
+  waits and gets a turn of its own with its own origin. The running turn is never
+  lowered for a message, or any thread could take the scope from a coordinator in
+  the middle of its work. The hard line is that only the person chooses where a
+  coordinator's work reaches, so this holds with Strict off. In other threads no
+  act depends on the origin, and steering works as before.
+- **When a device loses Full access.** The host asks whether the origin still
+  stands before it makes anything in another Project, and again after the
+  worktree is made. A start the coordinator queued on its own is cancelled with
+  the reason. Work a person approved from that device goes back on hold with the
+  reason, for the person to decide again. No automatic review starts in another
+  Project after a change whose origin no longer stands.
 - **Which turns never hold it.** Work with no recorded origin holds no scope. That
   covers a turn from a device below Full, from a revoked or unproved device, from
   an outside agent on a grant or from another computer's agent. It covers a
@@ -313,9 +332,16 @@ home Project alone, as every coordinator did before scopes existed.
   recipient's own. The roster names no worker, queued start, news or Done when
   item of another Project to it, gives no count of them and leaves them out of
   its track record of models. A change it could not be told of wakes nobody. News
-  it was not told waits for the next turn that holds the scope. The hard line for both rules is
+  it was not told waits for the next turn that holds the scope. A worker of
+  another Project that it names in `after`, `retries` or `reviews` is answered
+  exactly like an id that does not exist. The hard line for these rules is
   that only the person chooses where a coordinator's work reaches, so they hold
   with Strict off.
+- **Who reads the name of a refusing Project.** When a Project in the assignment
+  refuses a model, a person at a window that may see that Project reads its name.
+  An agent, or a turn without the scope, reads only that a Project this
+  coordinator works in does not allow the model. The draft of a commit or pull
+  request follows the same model rule as a turn.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
   in the home Project, in a Project in scope, and in a Project removed while the
   worker was there. A worker a person moved to any other Project does not, and the

@@ -13007,6 +13007,58 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("drafts no Git text on a model the thread's rule refuses, and opens no session", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const sent: string[] = [];
+    const answering: ProviderConnection = {
+      ...connection,
+      send: (input) =>
+        Effect.sync(() => {
+          sent.push(input.prompt);
+          const base = {
+            instanceId: thread().providerInstanceId,
+            sessionId: input.sessionId,
+            correlationId: operationId(900) as never,
+            occurredAt: now,
+          };
+          Effect.runSync(
+            Queue.offerAll(queue, [
+              { ...base, sequence: 1, kind: "text-delta", text: "Tidy the loader" },
+              { ...base, sequence: 2, kind: "completed" },
+            ] as unknown as ReadonlyArray<ProviderRuntimeEvent>),
+          );
+        }),
+    };
+    let refuses = true;
+    const modelRule = vi.fn(() => (refuses ? { message: "Refused." } : undefined));
+    const fixture = runtimeFixture({
+      provider: providerDriver(answering),
+      modelRule,
+      gitObservation: readyGitObservation([]),
+      gitReadDiff: async () => ({
+        status: "ready",
+        paths: ["src/staged.ts"],
+        diff: { text: "+scoped", byteLength: 7, truncated: false },
+      }),
+    });
+    const draft = (id: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "draft-git-text",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        purpose: "commit-message",
+      });
+    await expect(draft(41)).resolves.toMatchObject({ state: "unavailable" });
+    expect(modelRule).toHaveBeenCalledWith(String(threadId), expect.anything());
+    expect(sent).toEqual([]);
+    refuses = false;
+    await expect(draft(42)).resolves.toMatchObject({ state: "completed" });
+    expect(sent).toHaveLength(1);
+    fixture.close();
+  });
+
   it("passes literal paths to the checkout and serves a large filtered patch as operation evidence", async () => {
     const patch = "x".repeat(262_144);
     const gitObservationAt = vi.fn(() => ({

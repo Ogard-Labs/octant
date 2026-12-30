@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -139,6 +140,14 @@ export interface ThreadMessageQueuePortDependencies {
       scope: ThreadMessageQueueScope,
       windowId: WindowId,
     ) => SteeringAdmission | undefined;
+    /**
+     * Whether the running turn takes a message of this origin
+     * (`createScopedSteering`). One it does not take waits for its own turn.
+     */
+    readonly takesOrigin?: (
+      threadId: string,
+      origin: CoordinatorScopeOrigin | undefined,
+    ) => boolean;
     /** Records the message on the running turn once the runtime took it. */
     readonly recordSteered: (input: {
       readonly scope: ThreadMessageQueueScope;
@@ -525,7 +534,7 @@ export function createThreadMessageQueuePort(
   const steer: ThreadMessageQueueModePort["steer"] =
     steering === undefined
       ? undefined
-      : async ({ scope, messageId, payload, sender, windowId, asking }) => {
+      : async ({ scope, messageId, payload, sender, windowId, coordinatorScopeOrigin, asking }) => {
           // Every mode steers under the same checks (maintainer decision, 2026-12-13).
           if (scope.mode !== payload.mode) return "unavailable";
           if (!senderStands(sender, scope.threadId)) return "unavailable";
@@ -548,6 +557,8 @@ export function createThreadMessageQueuePort(
             steerTurn === undefined ||
             String(live.providerInstanceId) !== String(facts.thread.providerInstanceId)
           )
+            return "unavailable";
+          if (steering.takesOrigin?.(String(scope.threadId), coordinatorScopeOrigin) === false)
             return "unavailable";
           // Last, since it may hold the running turn to a device's limits.
           const admission = steering.admit(scope, windowId);

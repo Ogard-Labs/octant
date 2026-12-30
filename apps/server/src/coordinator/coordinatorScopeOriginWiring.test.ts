@@ -27,6 +27,7 @@ vi.mock("../checkout/checkoutThreadService", recording("CheckoutThreadService"))
 vi.mock("../checkout/codeOperationRuntime", recording("createCodeOperationRuntime"));
 vi.mock("../playbook/playbookService", recording("PlaybookService"));
 vi.mock("../messageQueue/threadMessageQueueService", recording("ThreadMessageQueueService"));
+vi.mock("../messageQueue/threadMessageQueuePorts", recording("createThreadMessageQueuePort"));
 vi.mock("../siblingThreads/siblingThreadTools", recording("createThreadsTools"));
 vi.mock("../siblingThreads/hostSiblingThreadSource", recording("hostSiblingThreadSource"));
 vi.mock("../siblingThreads/threadLifecycleService", recording("createCheckoutThreadLifecyclePort"));
@@ -149,6 +150,35 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
       });
     },
   );
+
+  it("keeps a message that holds less out of a coordinator's running turn", () => {
+    const { takesOrigin } = wired.inputs.get("createThreadMessageQueuePort").steering;
+    const { activeTurns } = wired.inputs.get("createCodeOperationRuntime");
+    activeTurns.set(COORDINATOR, { coordinatorScopeOrigin: {} });
+    activeTurns.set(OUTSIDE, { coordinatorScopeOrigin: {} });
+    try {
+      expect(takesOrigin(COORDINATOR, undefined)).toBe(false);
+      expect(takesOrigin(COORDINATOR, {})).toBe(true);
+      expect(takesOrigin(OUTSIDE, undefined)).toBe(true);
+    } finally {
+      activeTurns.clear();
+    }
+  });
+
+  it("names a Project in a model refusal only for a window that shows it", () => {
+    const { modelRule } = wired.inputs.get("createCodeOperationRuntime");
+    const service = wired.results.get("CoordinatorService");
+    const refuses = vi
+      .spyOn(service, "assignmentModelRefusal")
+      .mockReturnValue({ projectId: AWAY, named: "Named." } as never);
+    const model = { providerInstanceId: PROVIDER, modelId: "model-a" };
+    expect(modelRule(COORDINATOR, model)?.assignment).toContain("A Project this coordinator");
+    // This window shows no Project here. The host's own scope reaches them all,
+    // and stands in for a window that does.
+    expect(modelRule(COORDINATOR, model, windowId)?.assignment).not.toBe("Named.");
+    expect(modelRule(COORDINATOR, model, ROUTINE_HOST_SCOPE_ID)?.assignment).toBe("Named.");
+    refuses.mockRestore();
+  });
 
   it("asks the journal, not the runtime, whether a worker has a turn", () => {
     const { turnOnRecord } = wired.inputs.get("CoordinatorService");

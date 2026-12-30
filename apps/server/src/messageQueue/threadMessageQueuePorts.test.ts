@@ -1731,7 +1731,7 @@ describe("a message sent while the thread's turn runs", () => {
   });
   const scope = { mode: "work", threadId } as const;
   const sessionId = decodeProviderSessionId("92000000-0000-4000-8000-000000000020");
-  function steering(steer: ProviderConnection["steer"]) {
+  function steering(steer: ProviderConnection["steer"], takesOrigin?: () => boolean) {
     const { deps } = setup();
     const declined = vi.fn();
     const record =
@@ -1750,6 +1750,7 @@ describe("a message sent while the thread's turn runs", () => {
                 takesSteeredResults: true,
               }
             : undefined,
+        ...(takesOrigin === undefined ? {} : { takesOrigin }),
         admit: (_scope, id) => (String(id) === String(windowId) ? { declined } : undefined),
         recordSteered: record,
       },
@@ -1774,11 +1775,23 @@ describe("a message sent while the thread's turn runs", () => {
         messageId,
         windowId: from,
         payload: decodeThreadMessageQueuePayload({ mode: "work", prompt, ...extra }),
+        coordinatorScopeOrigin: { deviceId: "one" },
         asking,
       });
     };
     return { send, record, asking, declined };
   }
+
+  it("waits for its own turn when the running one holds more of a coordinator's scope", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    const takes = vi.fn(() => false);
+    const { send, record, asking } = steering(steer, takes);
+    expect(await send("Start one in the other Project.")).toBe("unavailable");
+    expect(takes).toHaveBeenCalledWith(String(threadId), { deviceId: "one" });
+    for (const effect of [steer, record, asking]) expect(effect).not.toHaveBeenCalled();
+    takes.mockReturnValue(true);
+    expect(await send("Start one in the other Project.")).toBe("steered");
+  });
 
   it("goes into the running turn as the person's note and is recorded on that turn", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));

@@ -81,6 +81,7 @@ const start = async (h: Host, asking: boolean, title: string, fields: Record<str
     windowId,
     fields: { operation: "start", title, prompt: "Do it.", ...fields },
     profileAllowsStart: true,
+    scopeOrigin: {},
   });
   expect(answer.isError).toBeFalsy();
   return answer.result as { proposalId: string; stagedStartId: string };

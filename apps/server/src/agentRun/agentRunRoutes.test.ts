@@ -199,6 +199,7 @@ function createHandler(
     readonly coordinatorWorkerReadable?: AgentRunRouteDependencies["coordinatorWorkerReadable"];
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
+    readonly scopeOriginOfWindow?: AgentRunRouteDependencies["scopeOriginOfWindow"];
     readonly drainRefusal?: () => string | undefined;
     readonly shieldReviewsHelper?: AgentRunRouteDependencies["shieldReviewsHelper"];
     /** The parent's live grant and whether it runs at Auto, read on every check. */
@@ -410,6 +411,9 @@ function createHandler(
     ...(options.readObservations === undefined
       ? {}
       : { readObservations: options.readObservations }),
+    ...(options.scopeOriginOfWindow === undefined
+      ? {}
+      : { scopeOriginOfWindow: options.scopeOriginOfWindow }),
     ...(options.liveTurnConnection === undefined
       ? {}
       : { liveTurnConnection: options.liveTurnConnection }),
@@ -2723,6 +2727,64 @@ describe("agentRunRoutes", () => {
     expect(stale?.status).toBe(409);
     expect(persistence.getById(run.id)?.lifecycleStatus).toBe("running");
   });
+
+  it.each([
+    ["the person", {}],
+    ["a device at Full", { deviceId: "10000000-0000-4000-8000-0000000000d1" }],
+    ["a device below Full", undefined],
+  ])(
+    "holds a helper to what %s holds before their words reach it, by steer and by resume",
+    async (_name, origin) => {
+      const order: string[] = [];
+      const scopeOriginOfWindow = vi.fn(() => origin);
+      const { handler, token, persistence, create } = createHandler({
+        scopeOriginOfWindow,
+        processes: {
+          start: () => undefined,
+          stop: async () => undefined,
+          steer: async () => {
+            order.push("steer");
+            return "steered";
+          },
+          resume: () => void order.push("resume"),
+        } as never,
+      });
+      const lower = vi
+        .spyOn(persistence, "lowerScopeOrigin")
+        .mockImplementation(() => void order.push("lower"));
+      const send = async (action: string, run: AgentRun) =>
+        await handler(
+          new Request(`http://127.0.0.1/api/agent-runs/${action}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-octant-window-capability": token },
+            body: JSON.stringify({ runId: run.id, expectedVersion: run.version, message: "Go." }),
+          }),
+        );
+      const run = await startedRun(create);
+      const running = persistence.applyCommand({
+        kind: "mark-agent-run-running",
+        runId: run.id,
+        expectedVersion: run.version,
+      });
+      if (running.kind !== "run-updated") throw new Error("Expected a running child");
+      await send("steer", running.run);
+      expect(order).toEqual(["lower", "steer"]);
+      expect(lower).toHaveBeenLastCalledWith(run.id, origin);
+
+      order.length = 0;
+      const waiting = persistence.applyCommand({
+        kind: "wait-agent-run",
+        runId: run.id,
+        expectedVersion: persistence.getById(run.id)!.version,
+        recoveryReason: "provider-unavailable",
+      });
+      if (waiting.kind !== "run-updated") throw new Error("Expected a waiting child");
+      await send("resume", waiting.run);
+      expect(order).toEqual(["lower", "resume"]);
+      expect(lower).toHaveBeenLastCalledWith(run.id, origin);
+      expect(scopeOriginOfWindow).toHaveBeenCalledWith(windowId);
+    },
+  );
 
   it("retries a failed child at the expected version", async () => {
     const { handler, token, persistence, create } = createHandler();

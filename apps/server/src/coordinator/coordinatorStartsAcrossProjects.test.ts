@@ -44,6 +44,7 @@ const start = (h: AcrossProjectsHarness, fields: Record<string, unknown> = {}, i
     windowId,
     fields: { operation: "start", title: "Fix it", prompt: "Fix the build.", ...fields },
     profileAllowsStart: true,
+    scopeOrigin: {},
     ...(id === undefined ? {} : { assignmentId: id }),
   });
 const creations = (h: AcrossProjectsHarness) =>
@@ -177,6 +178,29 @@ describe("starting a worker in another Project", () => {
       result: { reason: "unavailable" },
     });
     expect(h.executed).toEqual([]);
+  });
+
+  it("names the Project that refuses the model only to a turn with the scope", async () => {
+    const h = harness();
+    h.refusedModels.add(`${AWAY} ${PROVIDER}:model-b`);
+    const told = async (scopeOrigin?: object, fields = {}) =>
+      JSON.stringify(
+        await h.service.start({
+          callerThreadId: COORDINATOR,
+          windowId,
+          fields: { operation: "start", title: "Fix it", prompt: "Fix it.", ...fields },
+          profileAllowsStart: true,
+          scopeOrigin,
+        } as never),
+      );
+    const other = { providerInstanceId: PROVIDER, modelId: "model-b" };
+    expect(await told({}, other)).toContain("The provider rule of Project 2");
+    expect(await told(undefined, other)).not.toContain("Project 2");
+    h.refusedModels.add(`${AWAY} ${PROVIDER}:model-a`);
+    expect(await told({})).toContain("The provider rule of Project 2");
+    const unnamed = await told();
+    expect(unnamed).toContain("A Project this coordinator works in does not allow this model.");
+    expect(unnamed).not.toContain("Project 2");
   });
 
   it("holds every model to the provider rule of every Project, at home too", async () => {
@@ -375,7 +399,7 @@ describe("a worker a person moved to another Project", () => {
 
 describe("a replacement model for a worker in another Project", () => {
   const MODEL = (modelId: string) => ({ hostId: windowId, providerInstanceId: PROVIDER, modelId });
-  const offered = async () => {
+  const offered = async (moved: "moved" | "refused" = "refused") => {
     const asked: string[] = [];
     let failed = false;
     const moves: string[] = [];
@@ -402,9 +426,11 @@ describe("a replacement model for a worker in another Project", () => {
         ...(failed && String(modelId) === "model-a" ? { notReady: "provider-down" as const } : {}),
       }),
       firstTurnFailedBeforeWork: () => failed,
-      moveWorkerToModel: async (_worker, candidate) => {
+      moveWorkerToModel: async (mover, candidate) => {
         moves.push(String(candidate.modelId));
-        return "refused";
+        if (moved === "moved")
+          h.threads.set(String(mover.id), { ...mover, modelId: candidate.modelId } as never);
+        return moved;
       },
     });
     const answer = await start(h, { projectId: AWAY, task: "feature", size: "normal" });
@@ -415,7 +441,11 @@ describe("a replacement model for a worker in another Project", () => {
     await h.service.sweep();
     return { h, asked, moves, worker: decodeThreadId(worker) };
   };
-  const approve = (h: AcrossProjectsHarness, canAct?: (projectId: unknown) => boolean) => {
+  const approve = (
+    h: AcrossProjectsHarness,
+    canAct?: (projectId: unknown) => boolean,
+    decidedFrom?: typeof windowId,
+  ) => {
     const [review] = h.service.fallbackReviewsOf(COORDINATOR);
     if (review === undefined) throw new Error("No replacement was offered.");
     return h.service.resolveFallbackReview(
@@ -427,8 +457,24 @@ describe("a replacement model for a worker in another Project", () => {
       } as never,
       undefined,
       canAct,
+      decidedFrom,
     );
   };
+
+  it.each([
+    ["a local window", {}],
+    ["a device paired at Full", { deviceId: String(windowId) }],
+    ["a device below Full", undefined],
+  ])("starts the worker again with the origin of %s that decided it", async (_from, origin) => {
+    const { h, moves, worker } = await offered("moved");
+    h.windowOrigins.set(String(windowId), origin);
+    const before = h.hostTurns.length;
+    await approve(h, undefined, windowId);
+    expect(moves).toEqual(["model-b"]);
+    expect(h.hostTurns.slice(before)).toEqual([
+      expect.objectContaining({ threadId: String(worker), scopeOrigin: origin }),
+    ]);
+  });
 
   it("reads the roles of the Project the worker goes to", async () => {
     expect(new Set((await offered()).asked)).toEqual(new Set([AWAY]));

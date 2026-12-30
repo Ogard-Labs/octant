@@ -2166,6 +2166,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ),
     standingAnswers: threadStandingAnswers,
   };
+  const scopeOriginOfWindow = (windowId: string) =>
+    coordinatorScopeOriginOf(decodeWindowId(windowId), {
+      registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+      isPairedDeviceScope,
+      isRestrictedDeviceScope,
+    });
   // The one agent a person starts by hand, from a side-task offer of a
   // thread, through that thread's own gates.
   const sideTaskAgents = createSideTaskAgents({
@@ -2173,12 +2179,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     gatesFor: (scope) => ({
       ...agentRunDelegationGates(agentRunDelegationHost, scope),
       // The person started it, from this window or device.
-      coordinatorScopeOrigin: () =>
-        coordinatorScopeOriginOf(decodeWindowId(scope.windowId), {
-          registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
-          isPairedDeviceScope,
-          isRestrictedDeviceScope,
-        }),
+      coordinatorScopeOrigin: () => scopeOriginOfWindow(scope.windowId),
     }),
     orchestration: agentRunOrchestration,
     runs: agentRunPersistence,
@@ -2428,6 +2429,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // The routes are built where they are dispatched, with the Canvas snapshot
   // the Canvas area provides.
   const agentRunRouteDependencies: Omit<AgentRunRouteDependencies, "snapshotCanvas"> = {
+    scopeOriginOfWindow,
     liveTurnConnection: (threadId) => liveTurns.connection(threadId),
     readObservations: ({ parentThreadId }) => {
       const thread = readAgentThread(persistence, parentThreadId);

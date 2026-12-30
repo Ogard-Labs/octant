@@ -167,6 +167,7 @@ import {
   type LinkedWorkerChange,
   type LinkedWorkerPort,
 } from "./linkedWorkers";
+import { ASSIGNMENT_MODEL_REFUSAL } from "../threadModelRule";
 import { clampBoundedText, optionalBoundedText } from "./boundedText";
 import type { CoordinatorCounts } from "./coordinatorCountStore";
 import { END_TURN_GUIDANCE } from "./coordinatorGuidance";
@@ -587,6 +588,8 @@ function isOwnWorker(
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const REMOVED_REASON = "You removed this place from the coordinator before the work started.";
+const LOST_ORIGIN_REASON =
+  "The device this work came from no longer has Full access, so it starts nothing in another Project.";
 const STOPPED_REASON = "You stopped the coordinator before the work started.";
 const DONE_REASON = "The coordinator was marked Done before the work started.";
 const ARCHIVED_REASON = "The coordinator was archived before the work started.";
@@ -1592,6 +1595,23 @@ export class CoordinatorService {
     return entry === undefined ? undefined : String(entry.proposal.projectId);
   }
 
+  /**
+   * Whether this names work of the coordinator in a Project other than its
+   * home, also a worker a person moved to one outside the scope since.
+   */
+  #namesWorkElsewhere(coordinator: ThreadWithCheckout, reference: string): boolean {
+    if (coordinator.coordinatorScope === undefined) return false;
+    const id = reference.split("@")[0] ?? reference;
+    const staged = this.#historyStagedFor(String(coordinator.id)).find(
+      (item) => item.stagedStartId === id || item.assignmentId === id,
+    );
+    const worker = [id, staged?.workerThreadId]
+      .map((threadId) => (threadId === undefined ? undefined : this.#ports.readThread(threadId)))
+      .find((thread) => String(thread?.coordinatorThreadId) === String(coordinator.id));
+    const projectId = worker?.projectId ?? this.#projectOfWork(coordinator, reference);
+    return projectId !== undefined && String(projectId) !== String(coordinator.projectId);
+  }
+
   /** The proposals this coordinator made, wherever their work was to go. */
   #ownProposals(coordinator: ThreadWithCheckout) {
     return this.#workProjects(coordinator).flatMap((projectId) =>
@@ -1798,7 +1818,10 @@ export class CoordinatorService {
     }
     const place = { projectId: call.projectId ?? caller.projectId, folderId: call.workingFolderId };
     const destination = this.#decideDestination(caller, place, []);
-    if (destination.status !== "ok") return this.#destinationRefusal(place, destination);
+    // A turn without the scope hears of no work in another Project. Work it
+    // names there is answered like an id nobody has.
+    const hidesAway = dispatchingStagedItem === undefined && input.scopeOrigin === undefined;
+    if (destination.status !== "ok") return this.#destinationRefusal(place, destination, hidesAway);
     if (dispatchingStagedItem !== undefined) {
       const readded = this.#entryChanged(dispatchingStagedItem, destination.entryId);
       if (readded !== undefined) return refusedAnswer("unavailable", readded);
@@ -1809,7 +1832,9 @@ export class CoordinatorService {
     }
     const elsewhere = [call.reviews, call.baseFromDependency === true ? call.after?.[0] : undefined]
       .map((reference) =>
-        reference === undefined ? undefined : this.#projectOfWork(caller, reference),
+        reference === undefined || (hidesAway && this.#namesWorkElsewhere(caller, reference))
+          ? undefined
+          : this.#projectOfWork(caller, reference),
       )
       .find((id) => id !== undefined && String(id) !== String(place.projectId));
     if (elsewhere !== undefined) {
@@ -2141,11 +2166,12 @@ export class CoordinatorService {
       }
     }
     const shared = this.#decideDestination(caller, place, [resolved]);
-    if (shared.status !== "ok") return this.#destinationRefusal(place, shared);
+    if (shared.status !== "ok") return this.#destinationRefusal(place, shared, hidesAway);
     const willPropose = !approvedQueuedProposal && (decision.status === "propose" || asksFirst);
     const afterDecision = this.#evaluateAfter(caller, call, {
       allowPendingProposals: willPropose || dispatchingStagedItem !== undefined,
       queuedStart: dispatchingStagedItem !== undefined,
+      hidesAway,
     });
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
@@ -2164,7 +2190,7 @@ export class CoordinatorService {
             "The coordinator stopped before the work was proposed.",
           );
         const still = this.#decideDestination(live, place, [resolved]);
-        if (still.status !== "ok") return this.#destinationRefusal(place, still);
+        if (still.status !== "ok") return this.#destinationRefusal(place, still, hidesAway);
         if (still.entryId !== destination.entryId) {
           return refusedAnswer(
             "unavailable",
@@ -2816,8 +2842,10 @@ export class CoordinatorService {
   #destinationRefusal(
     place: WorkerPlace,
     decision: Exclude<CoordinatorDestinationDecision, { readonly status: "ok" }>,
+    /** The turn does not hold the scope, so it hears no other Project's name. */
+    namesNone: boolean,
   ): ToolAnswer {
-    const message = this.#destinationMessage(place, decision);
+    const message = this.#destinationMessage(place, decision, namesNone);
     if (decision.status === "out-of-scope") return refusedAnswer("policy", message);
     return refusedAnswer(
       decision.status === "closed" && decision.reason === "provider-rule"
@@ -2830,6 +2858,7 @@ export class CoordinatorService {
   #destinationMessage(
     place: WorkerPlace,
     decision: Exclude<CoordinatorDestinationDecision, { readonly status: "ok" }>,
+    namesNone = false,
   ): string {
     switch (decision.status) {
       case "out-of-scope":
@@ -2845,7 +2874,9 @@ export class CoordinatorService {
           case "agents-off":
             return "That Project keeps agents in other Projects out, so nothing starts there.";
           case "provider-rule":
-            return this.#providerRuleMessage(decision.projectId);
+            return namesNone
+              ? ASSIGNMENT_MODEL_REFUSAL
+              : this.#providerRuleMessage(decision.projectId);
         }
     }
   }
@@ -2863,6 +2894,10 @@ export class CoordinatorService {
     readonly model: CoordinatorScopeModel;
     readonly unasked: boolean;
     readonly work: WorkBeingMade | undefined;
+    /** Where the work came from, when a turn or a queued start makes the worker. */
+    readonly origin?: CoordinatorScopeOrigin | undefined;
+    /** An agent's turn without the scope is told the reason. */
+    readonly namesNone?: boolean;
   }): string | undefined {
     if (input.work?.overtaken !== undefined) return input.work.overtaken;
     const coordinator = this.#ports.readThread(input.coordinatorId);
@@ -2872,11 +2907,13 @@ export class CoordinatorService {
       return "The coordinator stopped before the worker was made.";
     }
     const decision = this.#decideDestination(coordinator, input.place, [input.model]);
-    if (decision.status !== "ok") return this.#destinationMessage(input.place, decision);
+    if (decision.status !== "ok")
+      return this.#destinationMessage(input.place, decision, input.namesNone);
     if (decision.entryId !== input.entryId) {
       return "The person removed that place from the scope before the worker was made.";
     }
     if (!away) return undefined;
+    if (input.origin !== undefined && !this.#originStands(input.origin)) return LOST_ORIGIN_REASON;
     return input.unasked &&
       this.#startingFor(this.#ports.readSettings(), [
         coordinator.projectId,
@@ -3002,14 +3039,18 @@ export class CoordinatorService {
       }
     | { readonly status: "refused"; readonly answer: ToolAnswer } {
     const card = () => this.#roleCard(caller, project, roles, holdsScope).join("\n");
-    const retried = call.retries === undefined ? undefined : this.#ownWorker(caller, call.retries);
+    const named = (reference: string | undefined) =>
+      reference === undefined || (!holdsScope && this.#namesWorkElsewhere(caller, reference))
+        ? undefined
+        : this.#ownWorker(caller, reference);
+    const retried = named(call.retries);
     if (call.retries !== undefined && retried === undefined) {
       return {
         status: "refused",
         answer: refusedAnswer("policy", "retries names no worker this coordinator started."),
       };
     }
-    const reviewed = call.reviews === undefined ? undefined : this.#ownWorker(caller, call.reviews);
+    const reviewed = named(call.reviews);
     if (call.reviews !== undefined && reviewed === undefined) {
       return {
         status: "refused",
@@ -3454,7 +3495,10 @@ export class CoordinatorService {
    * Projects or one of its workers. A thread's history goes to its new model on
    * the next turn, so the host asks before every turn as well as on a change.
    */
-  assignmentModelRefusal(threadId: string, model?: CoordinatorScopeModel): string | undefined {
+  assignmentModelRefusal(
+    threadId: string,
+    model?: CoordinatorScopeModel,
+  ): { readonly projectId: ProjectId; readonly named: string } | undefined {
     const thread = this.#ports.readThread(threadId);
     if (thread === undefined) return undefined;
     const starter =
@@ -3484,7 +3528,12 @@ export class CoordinatorService {
       models: [model ?? modelOf(thread)],
       admits: (projectId, candidate) => this.#projectAdmits(projectId, candidate),
     });
-    return refusal === undefined ? undefined : this.#providerRuleMessage(refusal.projectId);
+    return refusal === undefined
+      ? undefined
+      : {
+          projectId: refusal.projectId as ProjectId,
+          named: this.#providerRuleMessage(refusal.projectId),
+        };
   }
 
   /** Names the Project whose provider rule stops a model in an assignment that spans Projects. */
@@ -4540,6 +4589,8 @@ export class CoordinatorService {
                   model: resolved,
                   unasked: dispatchMode === "automatic",
                   work,
+                  origin: scopeOrigin,
+                  namesNone: queued === undefined && scopeOrigin === undefined,
                 }),
             }),
         ...(marked
@@ -7141,8 +7192,13 @@ export class CoordinatorService {
     return (
       notice === undefined ||
       String(this.#ports.readThread(worker)?.projectId) === String(coordinator.projectId) ||
-      (scopeOrigin !== undefined && this.#ports.scopeOriginStands?.(scopeOrigin) === true)
+      this.#originStands(scopeOrigin)
     );
+  }
+
+  /** Whether work of this origin holds the scope now. Its device may have lost Full since. */
+  #originStands(origin: CoordinatorScopeOrigin | undefined): boolean {
+    return origin !== undefined && this.#ports.scopeOriginStands?.(origin) === true;
   }
 
   /**
@@ -7591,7 +7647,11 @@ export class CoordinatorService {
     // is closed waits for it to open.
     const place = this.#doneWhenPlace(coordinator, worker);
     if (place === "closed") return;
-    if (place !== undefined) {
+    // Nor does the host start one there for a change no turn or person with the
+    // scope caused, as it starts no other work there.
+    const scopeOrigin = this.#originOfChange(worker, this.#workerActivity(worker).turnId);
+    const away = String(worker.projectId) !== String(coordinator.projectId);
+    if (place !== undefined || (away && !this.#originStands(scopeOrigin))) {
       this.#pendingAutoReviewWorkers.delete(workerId);
       return;
     }
@@ -7685,7 +7745,7 @@ export class CoordinatorService {
         ...(projectId === String(coordinator.projectId) ? {} : { projectId }),
       },
       profileAllowsStart: true,
-      scopeOrigin: this.#originOfChange(worker, this.#workerActivity(worker).turnId),
+      scopeOrigin,
     });
     if (!answer.isError) {
       this.#autoReviewedWorkers.add(workerId);
@@ -7883,14 +7943,21 @@ export class CoordinatorService {
         ? []
         : [{ providerInstanceId: item.approvedProviderInstanceId, modelId: item.approvedModelId }],
     );
+    const lost =
+      item.projectId !== String(coordinator.projectId) &&
+      !this.#originStands(this.#originOfStaged(item));
     const reason =
-      decision.status === "ok"
-        ? this.#entryChanged(item, decision.entryId)
-        : this.#destinationMessage(place, decision);
+      decision.status === "out-of-scope" || decision.status === "folder-gone"
+        ? this.#destinationMessage(place, decision)
+        : lost
+          ? LOST_ORIGIN_REASON
+          : decision.status === "ok"
+            ? this.#entryChanged(item, decision.entryId)
+            : this.#destinationMessage(place, decision);
     if (reason === undefined) return undefined;
     return {
       kind:
-        decision.status === "closed"
+        decision.status === "closed" && !lost
           ? "wait"
           : item.approvedFromProposal === true
             ? "return"
@@ -7973,6 +8040,8 @@ export class CoordinatorService {
        * A name the host no longer finds was therefore removed since.
        */
       readonly queuedStart?: boolean;
+      /** The turn does not hold the scope, so work in another Project reads as unknown. */
+      readonly hidesAway?: boolean;
     },
   ) {
     const ownWorkers = new Map<string, CoordinatorAfterWorkerFact>();
@@ -8090,6 +8159,10 @@ export class CoordinatorService {
     }
     for (const reference of call.after ?? []) {
       const id = reference.split("@")[0] ?? reference;
+      if (options?.hidesAway === true && this.#namesWorkElsewhere(caller, id)) {
+        ownWorkers.delete(id);
+        continue;
+      }
       if (ownWorkers.has(id)) continue;
       const thread = this.#ports.readThread(id);
       if (thread !== undefined && thread.coordinatorThreadId === caller.id) {

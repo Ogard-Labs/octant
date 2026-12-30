@@ -5196,10 +5196,23 @@ describe("CheckoutThreadService commands", () => {
         modelId: "model-b",
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
-    expect(modelRule).toHaveBeenCalledWith(ids.thread, {
-      providerInstanceId: ids.provider,
-      modelId: "model-b",
-    });
+    const asked = { providerInstanceId: ids.provider, modelId: "model-b" };
+    expect(modelRule).toHaveBeenLastCalledWith(ids.thread, asked, ids.window);
+    // An agent's turn acts through a window and is shown nothing there.
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        {
+          kind: THREAD_COMMAND.checkout.changeProvider,
+          threadId: ids.thread,
+          expectedVersion: 1,
+          ...asked,
+        },
+        undefined,
+        { coordinatorScopeOrigin: {} },
+      ),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(modelRule).toHaveBeenLastCalledWith(ids.thread, asked, undefined);
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 

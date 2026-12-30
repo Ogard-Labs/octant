@@ -129,6 +129,8 @@ export interface ThreadMessageQueueModePort {
     /** Passed on to the record of the steered message. */
     readonly sender?: MessageSender;
     readonly windowId: WindowId;
+    /** What the message holds of a coordinator's scope. Absent when it holds nothing. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
     /**
      * Called once every check passed and the running turn's runtime is about
      * to be asked, so the queue shows the message as being sent only then,

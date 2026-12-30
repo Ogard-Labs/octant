@@ -1,7 +1,7 @@
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
-import type { ThreadModelRule } from "../threadModelRule";
+import { askedInWindow, type ThreadModelRule } from "../threadModelRule";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
@@ -2766,7 +2766,9 @@ export class CodeOperationService {
     }
 
     const modelRefusal =
-      command.kind === "start-provider-turn" ? this.#modelRefusal(scope.thread) : undefined;
+      command.kind === "start-provider-turn"
+        ? this.#modelRefusal(scope.thread, askedInWindow(windowId, options))
+        : undefined;
     if (modelRefusal !== undefined) {
       return this.#failed(command.operationId, "unauthorized", modelRefusal);
     }
@@ -3369,8 +3371,8 @@ export class CodeOperationService {
   }
 
   /** Why the thread's model may not take a turn now, by its own Project or its coordinator's. */
-  #modelRefusal(thread: ThreadWithCheckout): string | undefined {
-    return this.#options.modelRule?.(String(thread.id), thread)?.message;
+  #modelRefusal(thread: ThreadWithCheckout, shownIn?: WindowId): string | undefined {
+    return this.#options.modelRule?.(String(thread.id), thread, shownIn)?.message;
   }
 
   /**

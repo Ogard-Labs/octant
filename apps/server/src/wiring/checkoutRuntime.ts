@@ -4969,6 +4969,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       coordinatorService.coordinatorReach(callerId, targetId);
     deps.threadModelRuleSlot.assignment = (threadId, model) =>
       coordinatorService.assignmentModelRefusal(threadId, model);
+    deps.threadModelRuleSlot.showsProject = canAccessCheckoutProject;
     coordinatorWorkersHolder.scopeOriginStands = scopeOriginStands;
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);

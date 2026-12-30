@@ -1,3 +1,4 @@
+import { askedInWindow } from "../threadModelRule";
 import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import {
@@ -3344,7 +3345,11 @@ export function createCodeOperationRuntime(
         const modelRefusal =
           thread === undefined
             ? undefined
-            : options.modelRule?.(String(thread.id), thread)?.message;
+            : options.modelRule?.(
+                String(thread.id),
+                thread,
+                askedInWindow(windowId, executeOptions),
+              )?.message;
         if (modelRefusal !== undefined) {
           throw new CheckoutThreadServiceError(
             decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),
@@ -12523,6 +12528,8 @@ async function draftDeliveryText(
   );
   if (scoped.status !== "ready" || scoped.paths.length === 0) return { status: "unavailable" };
   if (scoped.diff.text.trim().length === 0) return { status: "unavailable" };
+  if (options.modelRule?.(String(input.thread.id), input.thread) !== undefined)
+    return { status: "unavailable" };
   const instance = options.readProviderInstance?.(input.thread.providerInstanceId);
   if (personalSignInRefusals(instance)?.refusesBackgroundModelCalls !== undefined)
     return { status: "unavailable" };

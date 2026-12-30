@@ -3173,6 +3173,23 @@ describe("CodeOperationService", () => {
     expect(fixture.events.append).not.toHaveBeenCalled();
   });
 
+  it("lets the refusal name a Project only to a person at their window, not to an agent", async () => {
+    const modelRule = vi.fn((_id: string, _model: unknown, shownIn?: unknown) => {
+      const message = shownIn === ids.window ? "Named." : "Not named.";
+      return { message, assignment: message };
+    });
+    const fixture = providerTurnFixture({ modelRule });
+    const agent = { kind: "thread", threadId: ids.thread, textAt: { start: 0, end: 1 } } as const;
+    for (const [options, message] of [
+      [undefined, "Named."],
+      [{ sender: agent }, "Not named."],
+      [{ coordinatorScopeOrigin: undefined, coordinatorHostTurn: true }, "Not named."],
+    ] as const)
+      await expect(
+        fixture.service.execute(ids.window, startProviderTurn, options as never),
+      ).resolves.toMatchObject({ failure: { message } });
+  });
+
   it("does not take up a stale turn again on a model a coordinator's other Project refuses", async () => {
     const message = "The provider rule of Project 2 does not allow this model.";
     let refuses = false;

@@ -88,6 +88,8 @@ describe("every path that sends a coordinator's text to a model, as the host wir
     ...(
       [
         ["a turn", "createCodeOperationRuntime"],
+        // The Code runtime drafts them itself, under the rule it is given.
+        ["the draft of a commit or pull request", "createCodeOperationRuntime"],
         ["a change of the model", "CheckoutThreadService"],
         ["compaction", "SessionCompactionService"],
         ["the title", "createThreadTitleGenerator"],
