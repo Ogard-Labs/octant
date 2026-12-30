@@ -2777,6 +2777,167 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
       expect(texts(anna.head(canvasId).definition)).toEqual({ t1: "Lighthouse" });
       expect(ben.status.work?.some((w) => w.workId === older.workId)).toBe(true);
       expect(ben.status.work?.some((w) => w.workId === newer.workId)).toBe(false);
+
+      // Even if the successor later receives an unsigned stop or pending departure (`stopped` / `leaving`),
+      // `carriedFrom` stays intact and the obsolete predecessor draft must NEVER be moved into successor Kept work!
+      const nextShareId = begun.begunAnew?.[0]?.next!;
+      for (const flag of ["stopped", "leaving"] as const) {
+        ben.instead.state = async () => {
+          const reply = await ben.service.state();
+          if (reply.status !== "ok") return reply;
+          return {
+            status: "ok",
+            value: {
+              ...reply.value,
+              shares: reply.value.shares.map((head) =>
+                head.share === nextShareId ? { ...head, [flag]: true as const } : head,
+              ),
+            },
+          };
+        };
+        await ben.looks();
+        await ben.looks();
+        expect(ben.status.work?.some((w) => w.share === nextShareId)).toBe(false);
+        expect(ben.status.work?.some((w) => w.workId === older.workId)).toBe(true);
+      }
+      delete ben.instead.state;
     }
+  }, 25_000);
+
+  it("maps synthetic guest sequences via floor during preserve-work so delayed readmission never uses a colliding later book place as base", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Floor Collision", {
+      shows: [paragraph("b1", "Block 1 v1"), paragraph("b2", "Block 2 v1")],
+    });
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask1 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask1.invitation,
+      answer: ask1.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await anna.passes(70_000);
+    await ben.passes(70_000);
+
+    // Ben makes 3 consecutive local edits before sending -> synthetic sequence rises above book place,
+    // establishing a guest floor (`sequence > place`).
+    const got0 = await ben.shares.pageGet({ kind: "share", share });
+    if (got0.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(got0.outcome.version.canvasId);
+    let seq = got0.outcome.version.sequence;
+    for (const label of ["Draft 1", "Draft 2", "Draft 3"]) {
+      const edit = await ben.shares.pageEdit(
+        share,
+        docEdit(cid, seq, [
+          paragraph("t1", "Floor Collision"),
+          paragraph("b1", label),
+          paragraph("b2", "Block 2 v1"),
+        ]),
+      );
+      if (edit.result.kind !== "accepted" || !("sequence" in edit.result)) {
+        throw new Error("expected accepted");
+      }
+      seq = edit.result.sequence;
+    }
+    // Send Ben's version so book place < synthetic sequence (`floor` is established).
+    await ben.passes(70_000);
+    await ben.looks();
+    await anna.looks();
+
+    // Read Ben's guest-visible version (which carries the shifted synthetic sequence `shiftedSeq`).
+    const gotAfterSend = await ben.shares.pageGet({ kind: "share", share });
+    if (gotAfterSend.outcome.kind !== "ready") throw new Error("expected ready");
+    const shiftedSeq = gotAfterSend.outcome.version.sequence;
+
+    // Anna publishes an unrelated edit to Block 2 whose raw book `place` collides with `shiftedSeq`!
+    // (Publish enough owner edits if needed so a book version lands at `place === shiftedSeq`.)
+    await anna.has.write("Floor Collision", {
+      canvasId,
+      shows: [paragraph("b1", "Draft 3"), paragraph("b2", "Block 2 updated by Anna")],
+    });
+    await anna.passes(70_000);
+    await anna.looks();
+
+    // Downgrade Ben to view-only and sync so Anna's version is standing on Ben's computer.
+    const { list } = await anna.does({ kind: "list", share });
+    const benPerson = list?.people.find((p) => p.own !== true);
+    if (benPerson === undefined) throw new Error("expected Ben");
+    await anna.does({ kind: "change-right", share, person: benPerson.person, may: "view" });
+    await ben.looks();
+
+    // Ben's editor was showing `shiftedSeq` and calls `preserve-work` with an edit to Block 1 only.
+    const preserved = await ben.shares.pageEdit(share, {
+      kind: "preserve-work",
+      command: docEdit(cid, shiftedSeq, [
+        paragraph("t1", "Floor Collision"),
+        paragraph("b1", "Block 1 preserved by Ben"),
+        paragraph("b2", "Block 2 v1"),
+      ]).command,
+    });
+    expect(preserved.result.kind).toBe("accepted");
+
+    // Anna begins anew without Ben (`no-card`) and then reinvites Ben with edit rights.
+    anna.instead.add = async (request) => {
+      if (
+        request.share !== share &&
+        request.entries.some(
+          (entry) => (JSON.parse(entry.text) as { says?: { kind?: string } }).says?.kind === "give",
+        )
+      ) {
+        return { status: "not-taken", why: "no-card" };
+      }
+      return await anna.service.add(request);
+    };
+    const { list: list2 } = await anna.does({ kind: "list", share });
+    const reviewed = [
+      {
+        share,
+        people: (list2?.people ?? [])
+          .filter((p) => p.own !== true && p.may !== "own")
+          .map((p) => ({
+            person: p.person,
+            may: p.may as "view" | "edit",
+            cards: [...p.cards],
+          })),
+      },
+    ];
+    await anna.does({ kind: "begin-anew", shares: [share], reviewed });
+    delete anna.instead.add;
+    await ben.looks();
+
+    const invite = await anna.does({
+      kind: "share",
+      canvasId: canvasId as typeof got0.outcome.version.canvasId,
+      may: "edit",
+      name: "Anna",
+    });
+    await ben.does({ kind: "ask", pasted: invite.code!, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask2 = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask2.invitation,
+      answer: ask2.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await ben.looks();
+    await ben.passes(70_000);
+    await anna.looks();
+
+    // Anna's unrelated Block 2 edit MUST NOT be reverted, and Ben's Block 1 edit merges cleanly!
+    expect(texts(anna.head(canvasId).definition)).toEqual({
+      t1: "Floor Collision",
+      b1: "Block 1 preserved by Ben",
+      b2: "Block 2 updated by Anna",
+    });
   }, 25_000);
 });

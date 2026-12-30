@@ -197,7 +197,9 @@ function troubleOf(
   // A restored service behind this computer's local book reports `held: true` with `trouble: "other"`.
   if (head?.held === true) return { kind: "held" };
   if (trouble === "other") return { kind: "wrong" };
-  if (trouble !== undefined || head?.stopped === true) return { kind: "gone" };
+  if (trouble !== undefined || head?.stopped === true || head?.leaving === true) {
+    return { kind: "gone" };
+  }
   return undefined;
 }
 

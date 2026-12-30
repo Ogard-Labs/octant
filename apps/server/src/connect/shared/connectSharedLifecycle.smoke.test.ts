@@ -402,7 +402,22 @@ describe("Connect shared artifacts lifecycle rules", () => {
       // Consistent across BOTH paths:
       // 1. Unsent draft is immediately promoted to 30-day Kept work.
       expect(ben.status.work?.some((w) => w.share === share && w.kind === "unsent")).toBe(true);
-      // 2. Under the unsigned-deletion rule, encrypted version & wrapped key remain until the owner signs end/close.
+      // 2. Pending departure blocks direct edits and allows preserve-work cleanly.
+      const blockedDirect = await ben.shares.pageEdit(
+        share,
+        docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", "Direct edit while leaving must fail"),
+        ]),
+      );
+      expect(blockedDirect.result.kind).toBe("denied");
+      const allowedPreserve = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", `Preserved while leaving (${mode})`),
+        ]).command,
+      });
+      expect(allowedPreserve.result.kind).toBe("accepted");
+      // 3. Under the unsigned-deletion rule, encrypted version & wrapped key remain until the owner signs end/close.
       const pending = countsOf(ben.has.folder);
       expect(pending.texts).toBeGreaterThan(0);
       expect(pending.keys).toBeGreaterThan(0);
@@ -416,5 +431,49 @@ describe("Connect shared artifacts lifecycle rules", () => {
 
     await runHeldLeave("explicit-leave");
     await runHeldLeave("leaving-all");
-  }, 20_000);
+
+    // Also verify `head.leaving === true` on a non-held share blocks direct editing and allows preserve-work.
+    {
+      const at = await sharingService();
+      const anna = await SharingHost.signedIn(at, "Anna");
+      const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+      const written = await anna.has.write("Pending Leave");
+      const canvasId = String(written.canvasId);
+      const { code, share } = await gives(anna, canvasId, "edit");
+      await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+      await anna.looks();
+      const asker = anna.status.asks[0]!;
+      await anna.does({
+        kind: "let-in",
+        invitation: asker.invitation,
+        answer: asker.answer,
+        may: "edit",
+        hasCompared: false,
+      });
+      await ben.looks();
+      const got = await ben.shares.pageGet({ kind: "share", share });
+      if (got.outcome.kind !== "ready") throw new Error("expected ready");
+
+      // Unsigned ask-out on a non-held share (`head.leaving === true`, `head.held !== true`).
+      expect(await ben.service.stop(share)).toMatchObject({ status: "done" });
+      await ben.looks();
+      expect(ben.status.others).toEqual([]);
+
+      const direct = await ben.shares.pageEdit(
+        share,
+        docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", "Should be denied while leaving"),
+        ]),
+      );
+      expect(direct.result.kind).toBe("denied");
+
+      const preserved = await ben.shares.pageEdit(share, {
+        kind: "preserve-work",
+        command: docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+          paragraph("t1", "Preserved during non-held pending departure"),
+        ]).command,
+      });
+      expect(preserved.result.kind).toBe("accepted");
+    }
+  }, 25_000);
 });

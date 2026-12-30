@@ -295,11 +295,16 @@ export class SharedGuest {
       const after = nextKept?.book.after;
       if (nextKept === undefined || after?.share !== oldKept.book.share) continue;
       if (nextKept.guest?.carriedFrom === after.share) continue;
+      const nextThere = sync.there(nextShare);
       const nextPerson = computer.personIn(nextKept);
       if (
         nextPerson === undefined ||
         nextPerson === SHARED_OWNER ||
         nextKept.end !== undefined ||
+        nextThere.head?.stopped === true ||
+        nextThere.head?.leaving === true ||
+        nextThere.trouble === "over" ||
+        nextThere.trouble === "gone" ||
         nextKept.book.people[nextPerson]?.may !== "edit"
       ) {
         continue;
@@ -313,6 +318,15 @@ export class SharedGuest {
       const after = nextKept.book.after;
       if (after === undefined || nextKept.isMet !== true || nextKept.end !== undefined) continue;
       if (nextKept.guest?.carriedFrom === after.share) continue;
+      const nextThere = sync.there(nextKept.book.share);
+      if (
+        nextThere.head?.stopped === true ||
+        nextThere.head?.leaving === true ||
+        nextThere.trouble === "over" ||
+        nextThere.trouble === "gone"
+      ) {
+        continue;
+      }
       const nextPerson = computer.personIn(nextKept);
       if (
         nextPerson === undefined ||
@@ -412,19 +426,16 @@ export class SharedGuest {
       if (
         nextDraft !== guest.draft ||
         nextLastSent !== guest.lastSent ||
-        (isOver &&
-          (guest.floor !== undefined ||
-            guest.both !== undefined ||
-            guest.carriedFrom !== undefined))
+        (isOver && guest.both !== undefined)
       ) {
-        const nextFloor = isOver ? undefined : guest.floor;
-        const nextCarriedFrom = isOver ? undefined : guest.carriedFrom;
+        // Keep `floor` (so post-end preserve-work never collides synthetic sequences with book places)
+        // and `carriedFrom` (so superseded predecessor drafts never resurface after unsigned stop/leave).
         const next: SharedGuestKept = {
           ...(nextDraft === undefined ? {} : { draft: nextDraft }),
           ...(nextLastSent === undefined ? {} : { lastSent: nextLastSent }),
           ...(guest.both === undefined || isOver ? {} : { both: guest.both }),
-          ...(nextFloor === undefined ? {} : { floor: nextFloor }),
-          ...(nextCarriedFrom === undefined ? {} : { carriedFrom: nextCarriedFrom }),
+          ...(guest.floor === undefined ? {} : { floor: guest.floor }),
+          ...(guest.carriedFrom === undefined ? {} : { carriedFrom: guest.carriedFrom }),
         };
         computer.setGuest(share, compactGuestKept(next));
       }
@@ -473,7 +484,14 @@ export class SharedGuest {
     const person = computer.personIn(kept);
     if (person === undefined || kept.book.people[person]?.may !== "edit") return undefined;
     const { head, trouble } = sync.there(share);
-    if (trouble !== undefined || head?.held === true || head?.stopped === true) return undefined;
+    if (
+      trouble !== undefined ||
+      head?.held === true ||
+      head?.stopped === true ||
+      head?.leaving === true
+    ) {
+      return undefined;
+    }
     const due = Math.min(draft.last + QUIET_MS, draft.since + LATEST_MS);
     return Math.max(due, this.#pacedAt(kept));
   }
@@ -492,7 +510,12 @@ export class SharedGuest {
         return { state: "idle" };
       }
       const { head, trouble } = sync.there(share);
-      if (trouble !== undefined || head?.held === true || head?.stopped === true) {
+      if (
+        trouble !== undefined ||
+        head?.held === true ||
+        head?.stopped === true ||
+        head?.leaving === true
+      ) {
         return { state: "idle" };
       }
       const rest = this.#rests.get(share);
@@ -975,7 +998,7 @@ export class SharedGuest {
     if (trouble === "later") {
       return denied("unavailable", "Update Octant before editing this shared artifact.");
     }
-    if (trouble !== undefined || head?.stopped === true) {
+    if (trouble !== undefined || head?.stopped === true || head?.leaving === true) {
       return denied("unavailable", "This shared artifact is no longer kept at the service.");
     }
     if (head?.held === true) {
@@ -1354,7 +1377,7 @@ export class SharedGuest {
     const kept = computer.share(share);
     if (kept === undefined || kept.end !== undefined || kept.isMet !== true) return "nothing";
     const { head, trouble } = sync.there(share);
-    if (trouble !== undefined || head?.stopped === true) return "nothing";
+    if (trouble !== undefined || head?.stopped === true || head?.leaving === true) return "nothing";
 
     const snapshots: ReadonlyArray<
       | {
@@ -1705,6 +1728,7 @@ export class SharedGuest {
         kept.book.people[person]?.may === "edit" &&
         trouble === undefined &&
         head?.stopped !== true &&
+        head?.leaving !== true &&
         head?.held !== true;
       if (canStillEdit) {
         return denied("malformed-request", "This shared artifact can still be edited directly.");
@@ -1733,10 +1757,7 @@ export class SharedGuest {
       const standing = computer.standing(kept).standing;
       if (standing.kind === "stands") {
         beforeArtifact = standing.text.artifact;
-        baseSequence = standing.text.at.place;
-        if (standing.text.at.place === expectedSequence) {
-          baseArtifact = standing.text.artifact;
-        }
+        baseSequence = this.#sequenceOf(kept, standing.text.at);
         for (const shown of keptShowsFrom(kept.book, standing.text.shows.values())) {
           availableShows.set(shown.name, shown);
         }
@@ -1752,16 +1773,22 @@ export class SharedGuest {
         baseSequence = expectedSequence;
         baseArtifact = matchingWork.base;
         for (const shown of matchingWork.shows) availableShows.set(shown.name, shown);
-      } else if (baseArtifact === undefined) {
-        const exactVersion = (kept.end?.before ?? kept.book).versions.find(
-          (version) => version.place === expectedSequence,
+      } else {
+        // Resolve the guest-visible book version via `#sequenceOf`, refusing versions below an
+        // established synthetic sequence floor where an earlier shift could make the sequence ambiguous.
+        const floor = kept.guest?.floor;
+        const matches = (kept.end?.before ?? kept.book).versions.filter(
+          (version) =>
+            (floor === undefined || version.place >= floor.place) &&
+            this.#sequenceOf(kept, version) === expectedSequence,
         );
+        const exactVersion = matches.length === 1 ? matches[0] : undefined;
         const exactRead =
           exactVersion === undefined ? undefined : computer.version(kept, exactVersion);
         if (exactVersion !== undefined && exactRead?.kind === "good") {
           beforeArtifact = exactRead.text.artifact;
           baseArtifact = exactRead.text.artifact;
-          baseSequence = exactVersion.place;
+          baseSequence = expectedSequence;
           for (const shown of keptShowsFrom(kept.book, exactRead.text.shows.values())) {
             availableShows.set(shown.name, shown);
           }
@@ -2168,7 +2195,9 @@ export class SharedGuest {
     if (kept.end !== undefined) return { kind: "gone" };
     if (head?.held === true) return { kind: "held" };
     if (trouble === "other") return { kind: "wrong" };
-    if (trouble !== undefined || head?.stopped === true) return { kind: "gone" };
+    if (trouble !== undefined || head?.stopped === true || head?.leaving === true) {
+      return { kind: "gone" };
+    }
     if (!computer.hasPresentKey(kept)) return { kind: "no-key" };
     if (computer.standing(kept).standing.kind === "later") return { kind: "later" };
     const problem = this.#problems.get(share);
