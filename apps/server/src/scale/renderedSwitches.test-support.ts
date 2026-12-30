@@ -206,6 +206,19 @@ export async function measureRenderedSwitches(input: {
       30_000,
       "Machine change stream did not open before rendered switches",
     );
+    // Let the initial active pane finish rendering before starting the first
+    // warmup switch so cold startup hydration does not expire the switch trace.
+    await page.waitForFunction(
+      () => {
+        const pane = document.querySelector(".workspace-pane[data-active='true']");
+        if (!pane || pane.querySelector("[aria-busy='true']")) return false;
+        const row = pane.querySelector("[data-transcript-row]");
+        const composer = pane.querySelector(".composer-input:not([disabled]):not([readonly])");
+        return Boolean(row && composer);
+      },
+      undefined,
+      { timeout: 60_000 },
+    );
     console.log(
       "Initial setup dismissed and machine change stream open. Measuring seeded Code rows.",
     );
