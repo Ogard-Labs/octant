@@ -136,6 +136,8 @@ function setup(options?: {
   readonly isPerson?: boolean;
   readonly active?: boolean;
   readonly runName?: (entry: AgentRunParentSummaryEntry) => string;
+  /** The managed run waits, and the host does or does not start it by itself. */
+  readonly waitingRun?: { readonly startsByItself: boolean };
 }) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
@@ -218,7 +220,7 @@ function setup(options?: {
                 parentThreadId: decodeAgentRunParentThreadId(String(checkoutThreadId)),
                 role: "worker" as never,
                 task: "Verify the build",
-                lifecycleStatus: "running",
+                lifecycleStatus: options?.waitingRun === undefined ? "running" : "waiting",
                 executionKind: "octant-managed",
                 usageQuality: "unknown" as never,
                 route: {
@@ -244,6 +246,7 @@ function setup(options?: {
               ? providerExecutionRun
               : undefined,
       canStopRun: () => true,
+      waitsOnItsOwn: () => () => options?.waitingRun?.startsByItself === true,
       stopRun,
       workingManagedSinceByParent: (mode) =>
         mode === "code"
@@ -341,6 +344,20 @@ describe("unified thread waits routes and service", () => {
     expect(workBody.wakeups.map((w) => w.id)).toEqual([String(wakeupId)]);
   });
 
+  it("counts an agent that waits for a free place, and no other waiting agent", async () => {
+    for (const startsByItself of [true, false]) {
+      const { handle } = setup({ waitingRun: { startsByItself } });
+      const response = await handle(readReq("code", String(checkoutThreadId)));
+      if (response === undefined) throw new Error("The route did not answer.");
+      const body = (await response.json()) as {
+        readonly subagents: ReadonlyArray<{ readonly kind: string; readonly status: string }>;
+      };
+      expect(
+        body.subagents.filter((row) => row.kind === "managed").map((row) => row.status),
+      ).toEqual(startsByItself ? ["waiting"] : []);
+    }
+  });
+
   it("names a managed agent started from a side task by the offer's title, and any other by its task", async () => {
     const managedRowTask = async (runName?: (entry: AgentRunParentSummaryEntry) => string) => {
       const { handle } = setup(runName === undefined ? {} : { runName });
@@ -421,6 +438,10 @@ describe("unified thread waits routes and service", () => {
       const waiting = service.threadsWaitingSince(mode, [wakeupOnlyThread, subagentOnlyThread]);
       expect(waiting.get(wakeupOnlyThread)).toBe("2026-11-26T09:40:00.000Z");
       expect(waiting.get(subagentOnlyThread)).toBe("2026-11-26T09:45:00.000Z");
+      // Only the agent holds its thread back from Finished; a wake-up does not.
+      expect(service.threadsWithAgentsAtWork(mode, [wakeupOnlyThread, subagentOnlyThread])).toEqual(
+        new Set([subagentOnlyThread]),
+      );
       for (const id of [wakeupOnlyThread, subagentOnlyThread]) {
         expect(
           resolveSidebarThreadStatus({

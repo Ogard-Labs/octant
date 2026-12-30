@@ -2593,6 +2593,12 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
    * Carried only beside `waitingSince`, and absent from an older host.
    */
   waitingForCoordinator: Schema.optional(Schema.Literal(true)),
+  /**
+   * An agent the thread started still works or will start by itself, so its
+   * ended turn is no finished one either. Carried only beside `waitingSince`,
+   * and absent from an older host.
+   */
+  waitingForAgents: Schema.optional(Schema.Literal(true)),
   /** The latest turn's start and latest step while it runs; absent otherwise. */
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */

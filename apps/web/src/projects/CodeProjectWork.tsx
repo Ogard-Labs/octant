@@ -328,7 +328,8 @@ export function CodeProjectWork(props: {
     const newest = reports.find((candidate) => candidate.workerId === report.workerId);
     if (report.state === "completed" && worker?.executing !== true && newest === report) {
       if (worker?.awaitingInput === true) return WORKER_STATE_PRESENTATION["needs-you"];
-      if (worker?.waitingForCoordinator === true) return RUN_STATUS_PRESENTATION.waiting;
+      if (worker?.waitingForCoordinator === true || worker?.waitingForAgents === true)
+        return RUN_STATUS_PRESENTATION.waiting;
     }
     return RUN_STATUS_PRESENTATION[report.state];
   };

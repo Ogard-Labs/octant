@@ -1134,6 +1134,8 @@ export interface CheckoutThreadServiceOptions {
    * history read. Live tasks, wake-ups and other waits always contribute.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
+  /** The threads among these whose own agents still work or will start by themselves. */
+  readonly threadsWithAgentsAtWork?: (threadIds: ReadonlyArray<string>) => ReadonlySet<string>;
   readonly withNavigationSummaries?: <T>(
     read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
     activity: ReadonlyArray<CheckoutThreadActivity>,
@@ -1946,6 +1948,7 @@ export class CheckoutThreadService {
   readonly #withNavigationSummaries: NonNullable<
     CheckoutThreadServiceOptions["withNavigationSummaries"]
   >;
+  readonly #threadsWithAgentsAtWork: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
   readonly #threadsWaitingSince:
     | ((threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>)
     | undefined;
@@ -2046,6 +2049,7 @@ export class CheckoutThreadService {
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
     this.#threadsWaitingSince = options.threadsWaitingSince;
+    this.#threadsWithAgentsAtWork = options.threadsWithAgentsAtWork;
     this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
@@ -2906,6 +2910,9 @@ export class CheckoutThreadService {
       },
       activity,
     );
+    // Only a thread that waits can wait on its agents.
+    const agentsAtWork =
+      waits === undefined ? undefined : this.#threadsWithAgentsAtWork?.([...waits.keys()]);
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
     // One read of each table for the whole list: a read per row took 85 ms
@@ -2986,6 +2993,7 @@ export class CheckoutThreadService {
         row.waitingSince = waitingSince;
         if (this.#workerRequestWait?.(String(thread.id))?.on === "coordinator")
           row.waitingForCoordinator = true;
+        if (agentsAtWork?.has(String(thread.id)) === true) row.waitingForAgents = true;
       }
       if (runningTerminalCount > 0) row.runningTerminalCount = runningTerminalCount;
       if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;

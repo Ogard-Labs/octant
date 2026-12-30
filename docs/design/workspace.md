@@ -1323,9 +1323,14 @@ time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
 person reads it. A worker that asked its coordinator and has no answer yet waits
-too, and is the exception: its turn ended without its work being done, so it
+too, and is an exception: its turn ended without its work being done, so it
 reads Waiting and never Finished
-([Worker escalation](coordinator-threads.md#worker-escalation)). `@octant/contracts`
+([Worker escalation](coordinator-threads.md#worker-escalation)). A thread whose
+own agent still works, or will start by itself (one that waits for a free place
+under the subagent limit, for example), is the other one, for the same reason:
+the host says so beside `waitingSince`, and the sidebar, the Board, Home, Agents,
+Active work, the Inbox and the phone all read Waiting until the last agent is
+back. A watch or a wake-up does not hold a thread back in this way. `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the
@@ -3835,7 +3840,8 @@ When the person selects computers, it reads, lists and names only those
   Working, Finished, Waiting and Paused,
   newest first, and say the Board's own state: the same derivation, the same
   marks and counts, and beside a title only what its group leaves out (what it
-  asks, that it was cut off, that it is catching up). A heading with no row is
+  asks, that it was cut off, that it is catching up, that it waits for its
+  agents). A heading with no row is
   not drawn. A
   heading's count stands 8px after its name, as a Home section's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row

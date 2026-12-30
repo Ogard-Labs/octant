@@ -1224,13 +1224,20 @@ describe("CheckoutThreadService reads", () => {
           [String(waiting.id), "2026-11-25T10:00:00.000Z"],
           [String(settled.id), "2026-11-25T10:00:00.000Z"],
         ]),
+      threadsWithAgentsAtWork: (threadIds) => new Set(threadIds.map(String)),
     });
 
     const idle = await fixture.service.navigation(ids.window);
     // A pull-request wait stays live even when this thread has no issue or child history.
     expect(issuesFor.mock.calls).toHaveLength(2);
     expect(issuesFor).not.toHaveBeenCalledWith(waiting.id, waiting);
-    expect(idle.runtime[0]).toMatchObject({ waitingSince: "2026-11-25T10:00:00.000Z" });
+    expect(idle.runtime[0]).toMatchObject({
+      waitingSince: "2026-11-25T10:00:00.000Z",
+      waitingForAgents: true,
+    });
+    expect(
+      idle.runtime.find((row) => String(row.threadId) === String(settled.id)),
+    ).not.toHaveProperty("waitingForAgents");
     expect(idle.runtime[1]).not.toHaveProperty("waitingSince");
     // Settled, its watch has not read it as gone yet, but it waits on nothing.
     expect(
@@ -11375,6 +11382,7 @@ function serviceFixture(
     readonly liveTurns?: CheckoutThreadServiceOptions["liveTurns"];
     readonly awaitsHarnessApproval?: CheckoutThreadServiceOptions["awaitsHarnessApproval"];
     readonly threadsWaitingSince?: CheckoutThreadServiceOptions["threadsWaitingSince"];
+    readonly threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
@@ -11601,6 +11609,9 @@ function serviceFixture(
     ...(options.threadsWaitingSince === undefined
       ? {}
       : { threadsWaitingSince: options.threadsWaitingSince }),
+    ...(options.threadsWithAgentsAtWork === undefined
+      ? {}
+      : { threadsWithAgentsAtWork: options.threadsWithAgentsAtWork }),
     ...(options.withNavigationSummaries === undefined
       ? {}
       : { withNavigationSummaries: options.withNavigationSummaries }),

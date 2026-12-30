@@ -12,6 +12,7 @@ export type ThreadBoardReason =
   | "decision-pending"
   | "interrupted"
   | "recovering"
+  | "agents-working"
   | "delivery-waiting"
   | "idle-unmet-delivery";
 
@@ -95,6 +96,11 @@ export interface ThreadBoardStatusInput {
    * no decision is open.
    */
   readonly decisionPending?: boolean;
+  /**
+   * No turn runs, but an agent the thread started still works or will start by
+   * itself. Absent means none does.
+   */
+  readonly agentsWorking?: boolean;
 }
 
 /**
@@ -115,6 +121,10 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
   }
   if (input.interrupted) {
     return { status: "waiting", reason: "interrupted" };
+  }
+  // The turn ended, the work did not: its agents have not come back yet.
+  if (input.agentsWorking === true) {
+    return { status: "waiting", reason: "agents-working" };
   }
   if (input.deliverySatisfaction === "done") {
     return { status: "done", reason: "delivery-satisfied" };
@@ -138,6 +148,7 @@ export function threadBoardGroup(derivation: ThreadBoardDerivation): ThreadBoard
     case "delivery-waiting":
       return "finished";
     case "recovering":
+    case "agents-working":
       return "waiting";
     case "interrupted":
     case "idle-unmet-delivery":

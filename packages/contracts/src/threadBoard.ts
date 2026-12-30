@@ -21,6 +21,7 @@ export const ThreadBoardReason = Schema.Literals([
   "decision-pending",
   "interrupted",
   "recovering",
+  "agents-working",
   "delivery-waiting",
   "idle-unmet-delivery",
 ]);
