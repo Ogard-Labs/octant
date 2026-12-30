@@ -76,6 +76,8 @@ export type AgentMessageEndpointResolver = (
 export interface AgentMessageRecipient {
   readonly threadId: AgentMessageEndpointId;
   readonly runId?: AgentMessageEndpointId;
+  /** The Project the sender's reference named; refused when it is not the recipient's own. */
+  readonly projectId?: string;
 }
 
 /**
@@ -94,6 +96,11 @@ export interface AgentMessageSendRequest {
   readonly senderRunId?: AgentMessageEndpointId;
   readonly recipients: ReadonlyArray<AgentMessageRecipient>;
   readonly body: string;
+  /**
+   * Whether the turn that sends it holds the scope a person gave its
+   * coordinator. Without it no scope joins two Projects.
+   */
+  readonly holdsCoordinatorScope?: true;
   readonly refusalBudget?: AgentMessageRefusalBudget;
 }
 
@@ -528,7 +535,7 @@ export class AgentMessageService {
     correlationId: string,
     recipient: AgentMessageRecipient,
   ): Promise<AgentMessageSendOutcome> {
-    const refusal = this.#decide(request, recipient.threadId);
+    const refusal = this.#decide(request, recipient);
     if (refusal !== undefined) {
       await this.#journalEarlyRefusal(request, messageId, correlationId, refusal.reason, recipient);
       return {
@@ -570,6 +577,9 @@ export class AgentMessageService {
             contentReference: stored.contentReference,
             byteLength: stored.byteLength,
           },
+          ...(request.holdsCoordinatorScope === true
+            ? { holdsCoordinatorScope: true as const }
+            : {}),
           occurredAt: admittedAt,
         },
         String(messageId),
@@ -598,7 +608,7 @@ export class AgentMessageService {
 
   #decide(
     request: AgentMessageSendRequest,
-    recipientThreadId: AgentMessageEndpointId,
+    { threadId: recipientThreadId, projectId: namedProjectId }: AgentMessageRecipient,
   ):
     | {
         readonly status: "refused";
@@ -611,6 +621,7 @@ export class AgentMessageService {
     const reach = this.#coordinatorReach(String(request.senderThreadId), String(recipientThreadId));
     if (
       reach === "closed" ||
+      (namedProjectId !== undefined && namedProjectId !== recipientEndpoint?.projectId) ||
       outsideMessageScope(String(request.senderThreadId), senderEndpoint, recipientEndpoint)
     ) {
       return { status: "refused", reason: "unauthorized", message: AGENT_MESSAGE_UNREACHABLE };
@@ -640,7 +651,7 @@ export class AgentMessageService {
             },
       bodyByteLength: new TextEncoder().encode(request.body).length,
       recipientCount: request.recipients.length,
-      coordinated: reach !== undefined,
+      coordinated: reach !== undefined && request.holdsCoordinatorScope === true,
     });
     return decision.status === "refused" ? decision : undefined;
   }
@@ -681,7 +692,7 @@ export class AgentMessageService {
       recipientMode: recipientEndpoint.mode,
       senderOpenModes: this.#openModes,
       recipientTerminal: recipientEndpoint.terminal,
-      coordinated: reach !== undefined,
+      coordinated: reach !== undefined && record.holdsCoordinatorScope === true,
     });
     return decision.status === "refused" ? decision : undefined;
   }

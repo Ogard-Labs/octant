@@ -59,6 +59,10 @@ export function createAgentMessageOperations(input: {
   readonly senderProjectId: () => string | undefined;
   /** Whether the reference names the sender's own worker or coordinator in another Project. */
   readonly coordinated?: (threadId: string, projectId: string) => boolean;
+  /** The Project a thread really stands in, where this turn can look it up. */
+  readonly projectOf?: (threadId: string) => string | undefined;
+  /** Whether this turn holds the scope a person gave its coordinator. */
+  readonly holdsCoordinatorScope?: () => boolean;
 }) {
   const refusalBudget = createRefusalBudget();
   const senderThreadId = decodeAgentMessageEndpointId(input.senderThreadId);
@@ -126,6 +130,7 @@ export function createAgentMessageOperations(input: {
       const resolved: Array<{
         readonly reference: string;
         readonly threadId: AgentMessageEndpointId;
+        readonly projectId: string;
         readonly inProject: boolean;
       }> = [];
       for (const reference of recipients) {
@@ -136,11 +141,14 @@ export function createAgentMessageOperations(input: {
             "Every recipient must be a `<thread id>@<project id>` reference from list.",
           );
         }
+        const actual = input.projectOf?.(String(named.threadId));
         resolved.push({
           reference: String(reference),
           threadId: decodeAgentMessageEndpointId(named.threadId),
+          projectId: String(named.projectId),
           inProject:
             projectId !== undefined &&
+            (actual === undefined || actual === String(named.projectId)) &&
             (named.projectId === projectId ||
               input.coordinated?.(String(named.threadId), String(named.projectId)) === true),
         });
@@ -186,8 +194,14 @@ export function createAgentMessageOperations(input: {
       try {
         const sent = await input.service.send({
           senderThreadId,
-          recipients: resolved.map((recipient) => ({ threadId: recipient.threadId })),
+          recipients: resolved.map(({ threadId, projectId: named }) => ({
+            threadId,
+            projectId: named,
+          })),
           body: message,
+          ...(input.holdsCoordinatorScope?.() === true
+            ? { holdsCoordinatorScope: true as const }
+            : {}),
           refusalBudget,
         });
         for (const outcome of sent) {

@@ -140,6 +140,8 @@ function harness(
     states: new Map<string, "working" | "idle">(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
+    /** Whose scope each host turn was started with. */
+    hostTurnScopes: [] as unknown[],
   };
   const ports: CoordinatorServicePorts = {
     readThread: (id) => threads.get(id),
@@ -182,7 +184,8 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt, { worker }) => {
+    startHostTurn: async (threadId, prompt, { worker }, scope) => {
+      self.hostTurnScopes.push(scope);
       if (self.refuseHostTurns !== undefined) {
         hostTurns.push({ threadId: String(threadId), prompt });
         return { status: "refused", message: self.refuseHostTurns };
@@ -933,6 +936,8 @@ describe("continuing a running worker on its role's fallback", () => {
   it("moves a worker that hit its usage limit mid-run to the next model and continues with one host turn", async () => {
     const h = running(standardRoles);
     expect(await stopNow(h, WORKER, "usage-limit")).toBe("continued");
+    // The turn goes on for whoever started the one that stopped.
+    expect(h.hostTurnScopes[0]).toEqual({ asTurn: "stopped-turn" });
     expect(h.moves).toEqual([
       {
         workerId: WORKER,

@@ -1,3 +1,4 @@
+import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
 import { checkoutTurnParked } from "../messageQueue/threadMessageQueuePorts";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
@@ -1548,7 +1549,7 @@ export function continueCheckoutTurns(
     settleCutOffOperation: (threadId, operationId) =>
       codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId) ??
       Promise.resolve({ status: "read-failed" }),
-    dispatch: async (thread, continuation, prompt) => {
+    dispatch: async (thread, continuation, prompt, cutOffOperationId) => {
       if (
         routeCheckoutThreadService.stageEvidence === undefined ||
         routeCheckoutThreadService.executeOperation === undefined
@@ -1570,7 +1571,14 @@ export function continueCheckoutTurns(
             sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
             prompt: staged,
           },
-          { coordinatorHostTurn: true, sender: { kind: "wake" } },
+          {
+            coordinatorHostTurn: true,
+            sender: { kind: "wake" },
+            coordinatorScopeOrigin: readCoordinatorScopeOrigin(
+              persistence.journal,
+              cutOffOperationId,
+            ),
+          },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")

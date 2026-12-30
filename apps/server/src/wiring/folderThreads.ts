@@ -28,7 +28,7 @@ import {
 } from "../scriptedWorkflows/scriptedWorkflowTools";
 import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
 import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
-import { turnScopeCurrent, turnScopeTools } from "../turnScope";
+import { coordinatorScopeOriginOf, turnScopeCurrent, turnScopeTools } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
@@ -4102,6 +4102,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // A device the host's own person paired manages the queue as a window
       // does; any other device keeps to its own messages.
       isRestrictedDevice: isRestrictedDeviceScope,
+      coordinatorScopeOriginOf: (scopeId) =>
+        coordinatorScopeOriginOf(scopeId, {
+          registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+          isPairedDeviceScope,
+          isRestrictedDeviceScope,
+        }),
       onSteeringChanged: () => machineChangeFeed.publish(["thread-message-queue"]),
       deviceActor: (scopeId) =>
         isPairedDeviceScope(scopeId)

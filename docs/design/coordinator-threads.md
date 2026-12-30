@@ -262,14 +262,30 @@ home Project alone, as every coordinator did before scopes existed.
   once.
 - **What it grants.** Scope says where the coordinator may send work. It grants
   no access.
-- **Which turns hold it.** The scope works for a turn from a local window, from a
-  device paired at Full and for one the host itself started. A turn from a
-  device below Full, from a device that has not proved itself or from an outside
-  agent on a grant gains nothing from it. Through the scope such a turn reads,
-  messages and starts nothing in another Project. Its roster leaves those
-  workers out, and a worker's request made in one goes to the person. The hard
-  line is that only the person chooses where a coordinator's work reaches, so
-  this holds with Strict off.
+- **Which turns hold it.** A turn holds the scope by where it came from, never by
+  the id it runs under. It holds it when a person started it at a local window or
+  from a device paired at Full. It holds it too when the host starts it for the
+  coordination itself: a worker's start or revision, a wake for a worker's change,
+  message or request, and a wake for the queue, a playbook run or an unmet Done
+  when item. The host records the origin with the turn's start. A turn the host
+  runs again keeps the origin of the one it stands in for, which covers a usage
+  limit that resets, a move to a fallback model, a restart and a queue let go
+  after one. A person who presses Resume on a held queue takes its messages over.
+  A device's turn loses the scope when the device loses Full access. These turns
+  hold no scope: one from a device below Full, from a revoked or unproved device,
+  from an outside agent on a grant or from another computer's agent, a routine's
+  run whoever presses Run now, a turn that delivers a helper's result, and any
+  turn with no recorded origin. An agent can write a routine, which is why its
+  run never holds it.
+- **What a turn without it gets.** Through the scope such a turn reads, messages
+  and starts nothing in another Project, and a worker's request made in one goes
+  to the person. The mailbox itself refuses its message between two Projects,
+  and it refuses every message whose reference names another Project than the
+  recipient's own. The roster names no worker, queued start, news or Done when
+  item of another Project to it, and gives no count of them. News it was not told
+  waits for the next turn that holds the scope. The hard line for both rules is
+  that only the person chooses where a coordinator's work reaches, so they hold
+  with Strict off.
 - **Which workers belong to it.** A worker the coordinator started belongs to it
   in the home Project, in a Project in scope, and in a Project removed while the
   worker was there. A worker a person moved to any other Project does not, and the

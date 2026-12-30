@@ -58,7 +58,7 @@ import {
   ProviderSessionId,
 } from "./providers";
 import { Questionnaire } from "./questionnaire";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ReviewDecision, ToolOutsideContentMark } from "./shield";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { StrictKeptProtections } from "./strictNotice";
@@ -87,6 +87,16 @@ const OperationStateEvent = Schema.Struct({
    */
   nativeAnchor: Schema.optional(ProviderNativeAnchor),
 });
+
+/**
+ * Where a turn of a coordinator or its worker came from, kept only when that
+ * lets it act across the Projects a person joined for the coordinator: a local
+ * window, the host's own wake for that work, or the paired device named here,
+ * which must still be paired at Full. Absent, the turn does not hold the scope,
+ * so a host that runs it again or releases it later gives it nothing more.
+ */
+export const CoordinatorScopeOrigin = Schema.Struct({ deviceId: Schema.optional(GuidString) });
+export type CoordinatorScopeOrigin = typeof CoordinatorScopeOrigin.Type;
 
 const ConversationTurnStartedEvent = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
@@ -159,6 +169,7 @@ const ConversationTurnStartedEvent = Schema.Struct({
   delivery: Schema.optional(ThreadDeliveryMark),
   /** Who sent the message, as the host knew it at the start; the person when absent. */
   sender: Schema.optional(MessageSender),
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
 
 const ContentEvent = Schema.Struct({

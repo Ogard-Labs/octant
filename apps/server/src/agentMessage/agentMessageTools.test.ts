@@ -57,6 +57,7 @@ function fixture(
     readonly mode?: "work" | "code";
     /** What joins the sender to a thread in another Project. */
     readonly reach?: SiblingThreadSnapshot["coordinatorReach"];
+    readonly holdsCoordinatorScope?: boolean;
   } = {},
 ) {
   let posture: ProviderExecutionPolicy = options.posture ?? "approval-gated";
@@ -92,6 +93,7 @@ function fixture(
           : source.thread(threadId),
     },
     callerThreadId: senderThreadId,
+    holdsCoordinatorScope: () => options.holdsCoordinatorScope !== false,
     toolConstraints: options.toolConstraints ?? [],
     profileDisplayName: "Reviewer",
     readPosture: () => posture,
@@ -121,7 +123,16 @@ describe("messaging a coordinator or worker in another Project", () => {
   it.each(["directs", "answers"] as const)("sends to one the scope joins: %s", async (reach) => {
     const { tools, sendMessage } = fixture({ reach });
     expect((await tools.execute(send({ recipients: [away] }))).isError).not.toBe(true);
-    expect(sendMessage.mock.calls[0]?.[0].recipients).toMatchObject([{ threadId: awayThreadId }]);
+    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+      recipients: [{ threadId: awayThreadId, projectId: otherProjectId }],
+      holdsCoordinatorScope: true,
+    });
+  });
+
+  it("tells the mailbox when the turn does not hold the scope", async () => {
+    const { tools, sendMessage } = fixture({ holdsCoordinatorScope: false });
+    await tools.execute(send());
+    expect(sendMessage.mock.calls[0]?.[0]).not.toHaveProperty("holdsCoordinatorScope");
   });
 
   it("refuses one the scope does not join, and one named with the wrong Project", async () => {
@@ -129,6 +140,7 @@ describe("messaging a coordinator or worker in another Project", () => {
       [undefined, away],
       ["closed", away],
       ["directs", `${awayThreadId}@d0000000-0000-4000-8000-000000000001`],
+      ["directs", `${awayThreadId}@${String(projectId)}`],
     ] as const) {
       const { tools, sendMessage } = fixture(reach === undefined ? {} : { reach });
       const answer = await tools.execute(send({ recipients: [named] }));
@@ -274,8 +286,9 @@ describe("messaging through the threads tool", () => {
     expect(outcome.result).toEqual([expect.objectContaining({ status: "sent", recipient })]);
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
       senderThreadId,
-      recipients: [{ threadId: recipientThreadId }],
+      recipients: [{ threadId: recipientThreadId, projectId: String(projectId) }],
       body: "Handoff.",
+      holdsCoordinatorScope: true,
       refusalBudget: expect.anything(),
     });
   });

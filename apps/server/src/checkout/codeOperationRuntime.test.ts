@@ -21591,6 +21591,55 @@ it("offers messaging in the threads tool to a checkout turn and withholds it fro
   expect(plan).not.toContain("send");
 });
 
+it("tells a turn's threads tool where a turn of the host's came from, and nothing when it named nothing", async () => {
+  const told = async (origin: { readonly deviceId?: string } | undefined, operation: number) => {
+    const seen: unknown[] = [];
+    const fixture = runtimeFixture({
+      provider: providerDriver(
+        providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>())),
+      ),
+      supportsAppManagedTools: true,
+      threads: ({
+        windowId: turnWindowId,
+        thread: caller,
+        readPosture,
+        coordinatorScopeOrigin,
+      }) => {
+        seen.push(coordinatorScopeOrigin);
+        return createThreadsTools({
+          mode: "code",
+          windowId: turnWindowId,
+          service: { answer: async () => Promise.reject(new Error("unused")) },
+          source: noSiblings,
+          callerThreadId: String(caller.id),
+          toolConstraints: [],
+          profileDisplayName: "the bound profile",
+          readPosture,
+        });
+      },
+    });
+    fixture.setThread(decodeThreadWithCheckout({ ...thread(), coordinator: true }));
+    await fixture.runtime.execute(
+      ROUTINE_HOST_SCOPE_ID,
+      {
+        kind: "start-provider-turn",
+        operationId: operationId(operation),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { coordinatorHostTurn: true, coordinatorScopeOrigin: origin },
+    );
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    fixture.close();
+    return seen;
+  };
+  const device = { deviceId: String(windowId) };
+  for (const origin of await told(device, 85)) expect(origin).toEqual(device);
+  for (const origin of await told(undefined, 86)) expect(origin).toBeUndefined();
+});
+
 describe("language reads on checkout turns", () => {
   const authority = decodeToolActionAuthority({
     hostId: "90000000-0000-4000-8000-000000000001",

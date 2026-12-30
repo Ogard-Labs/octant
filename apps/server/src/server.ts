@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   THREAD_PROTOCOL,
@@ -1492,6 +1493,7 @@ export function startOctantServer(
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
           sender?: MessageSender,
+          origin?: CoordinatorScopeOrigin,
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
@@ -2315,8 +2317,8 @@ export function startOctantServer(
     folderThreadReadsSlot.current = folderThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
-      execute: (targetWindowId, command, sender) =>
-        threadMessageQueue.execute(targetWindowId, command, sender),
+      execute: (targetWindowId, command, sender, origin) =>
+        threadMessageQueue.execute(targetWindowId, command, sender, origin),
     };
     threadWaitsService = new ThreadWaitsService({
       hostStartedAt,

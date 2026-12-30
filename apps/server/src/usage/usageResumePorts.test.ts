@@ -219,6 +219,7 @@ function checkoutTurnStartedFrame(
     readonly executionPolicy?: string;
     readonly autoApprove?: boolean | string;
     readonly sender?: MessageSender;
+    readonly coordinatorScopeOrigin?: { readonly deviceId?: string };
   },
   starter: "system" | "local-user" = "system",
 ): EventEnvelope {
@@ -691,6 +692,33 @@ describe("usage-resume ports", () => {
       expect.objectContaining({ kind: "start-provider-turn" }),
       expect.objectContaining({ sender }),
     );
+  });
+
+  it("resends a checkout turn with the origin its start recorded, and with none when it recorded none", async () => {
+    const device = { deviceId: "83000000-0000-4000-8000-000000000021" };
+    for (const recorded of [{}, device, undefined]) {
+      const executeOperation = vi.fn(async (..._call: ReadonlyArray<unknown>) => ({
+        kind: "provider-turn-state" as const,
+        operationId: decodeCodeOperationId(ids.turn),
+        state: "running" as const,
+      }));
+      const ports = createUsageResumePorts(
+        dependencies({
+          journal: checkoutTurnJournal(
+            checkoutTurnStartedFrame(
+              recorded === undefined ? {} : { coordinatorScopeOrigin: recorded },
+            ),
+          ),
+          code: resumableCode(executeOperation),
+        }),
+      );
+      expect(await ports.code.dispatch(record())).toEqual({ kind: "dispatched" });
+      const [scopeId, , options] = executeOperation.mock.calls[0] ?? [];
+      expect(scopeId).toBe(ROUTINE_HOST_SCOPE_ID);
+      expect(
+        (options as { readonly coordinatorScopeOrigin?: unknown }).coordinatorScopeOrigin,
+      ).toEqual(recorded);
+    }
   });
 
   it("continues a held checkout turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {

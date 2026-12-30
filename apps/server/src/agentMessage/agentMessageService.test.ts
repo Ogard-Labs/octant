@@ -135,11 +135,62 @@ describe("the agent message delivery service", () => {
         senderThreadId,
         recipients: [{ threadId: recipientThreadId }],
         body: handoff,
+        holdsCoordinatorScope: true,
       });
       expect(sent?.status).toBe("sent");
       expect(await service.carryIntoTurn(String(recipientThreadId))).toHaveLength(1);
     },
   );
+
+  it("refuses a message between two Projects from a turn that does not hold the scope", async () => {
+    const { service, endpoints, names } = fixture({ coordinatorReach: () => "directs" });
+    endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
+    const [sent] = await service.send({
+      senderThreadId,
+      recipients: [{ threadId: recipientThreadId }],
+      body: handoff,
+    });
+    expect(sent).toMatchObject({ status: "refused", message: AGENT_MESSAGE_UNREACHABLE });
+    expect(names()).not.toContain("agent.message-sent@1");
+  });
+
+  it("refuses such a turn's waiting message once its recipient moved to another Project, also after a restart", async () => {
+    for (const holdsCoordinatorScope of [false, true]) {
+      const { service, endpoints, events, root } = fixture({ coordinatorReach: () => "directs" });
+      await service.send({
+        senderThreadId,
+        recipients: [{ threadId: recipientThreadId }],
+        body: handoff,
+        ...(holdsCoordinatorScope ? { holdsCoordinatorScope } : {}),
+      });
+      endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
+      const projection = new AgentMessageProjection();
+      for (const { payload } of events) projection.apply(payload as never);
+      const restarted = fixture({ coordinatorReach: () => "directs", projection, root });
+      restarted.endpoints.set(String(recipientThreadId), inProject(PROJECT_B));
+      expect(await restarted.service.carryIntoTurn(String(recipientThreadId))).toHaveLength(
+        holdsCoordinatorScope ? 1 : 0,
+      );
+    }
+  });
+
+  it("refuses a message whose reference named another Project than the recipient's own", async () => {
+    const { service, names } = fixture();
+    const send = (projectId: string) =>
+      service.send({
+        senderThreadId,
+        recipients: [{ threadId: recipientThreadId, projectId }],
+        body: handoff,
+        holdsCoordinatorScope: true,
+      });
+    expect((await send(PROJECT_B))[0]).toMatchObject({
+      status: "refused",
+      reason: "unauthorized",
+      message: AGENT_MESSAGE_UNREACHABLE,
+    });
+    expect(names()).not.toContain("agent.message-sent@1");
+    expect((await send(PROJECT_A))[0]?.status).toBe("sent");
+  });
 
   it("refuses a message that waited while the scope that joined its two Projects ended", async () => {
     let reach: "directs" | "closed" = "directs";
@@ -150,6 +201,7 @@ describe("the agent message delivery service", () => {
         senderThreadId,
         recipients: [{ threadId: recipientThreadId }],
         body: handoff,
+        holdsCoordinatorScope: true,
       });
     await send();
     reach = "closed";

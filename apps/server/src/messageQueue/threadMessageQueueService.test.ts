@@ -77,6 +77,7 @@ function fixture(
   path?: string,
   questions?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["questions"],
   admitPrompt?: ComposerPromptAdmit,
+  coordinatorScopeOriginOf?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["coordinatorScopeOriginOf"],
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -102,6 +103,7 @@ function fixture(
     onSteeringChanged: steeringChanged,
     ...(questions === undefined ? {} : { questions }),
     ...(admitPrompt === undefined ? {} : { admitPrompt }),
+    ...(coordinatorScopeOriginOf === undefined ? {} : { coordinatorScopeOriginOf }),
   });
   return {
     connection,
@@ -2096,6 +2098,98 @@ describe("queue after a failure or a restart", () => {
     await twice.service.tick();
     expect(twice.p.admit).not.toHaveBeenCalled();
     expect((await snapshot(twice.service)).holdReason).toBe("host-restart");
+  });
+
+  describe("where a coordinator's queued message came from", () => {
+    const restricted = Schema.decodeUnknownSync(WindowId)(randomUUID());
+    const fullDevice = Schema.decodeUnknownSync(WindowId)(randomUUID());
+    const originOf = (scopeId: WindowId) =>
+      scopeId === windowId
+        ? {}
+        : scopeId === fullDevice
+          ? { deviceId: String(fullDevice) }
+          : undefined;
+    const queue = (p = port(), path?: string) => fixture(p, path, undefined, undefined, originOf);
+    async function afterRestart(f: ReturnType<typeof queue>) {
+      f.close();
+      const reopened = queue(port(), f.database);
+      await reopened.service.recover();
+      return reopened;
+    }
+    const letGo = (f: ReturnType<typeof queue>) =>
+      releaseQueueBehindRestartContinuation(f.service, {
+        scopeId: ROUTINE_HOST_SCOPE_ID,
+        threadId: String(scope.threadId),
+        mode: "chat",
+      });
+    const sent = (f: ReturnType<typeof queue>) => f.p.admit.mock.calls[0]?.[0];
+
+    it.each([
+      ["a restricted device's as holding nothing", restricted, undefined],
+      ["the person's as theirs", windowId, {}],
+      ["a device's paired at Full as that device's", fullDevice, { deviceId: String(fullDevice) }],
+    ])(
+      "lets the queue go after a restart with %s, under the host's id",
+      async (_name, queuedBy, origin) => {
+        const f = queue();
+        await f.service.execute(queuedBy, enqueue());
+        const reopened = await afterRestart(f);
+        await letGo(reopened);
+        await reopened.service.tick(scope);
+        expect(reopened.p.admit).toHaveBeenCalledOnce();
+        expect(String(sent(reopened)?.windowId)).toBe(String(ROUTINE_HOST_SCOPE_ID));
+        expect(sent(reopened)?.coordinatorScopeOrigin).toEqual(origin);
+      },
+    );
+
+    it("gives a restricted device's message to the person who presses Resume, and never the other way", async () => {
+      const f = queue();
+      await f.service.execute(restricted, enqueue());
+      const reopened = await afterRestart(f);
+      await reopened.service.execute(
+        windowId,
+        command("resume", (await snapshot(reopened.service)).version),
+      );
+      await reopened.service.tick(scope);
+      expect(sent(reopened)?.coordinatorScopeOrigin).toEqual({});
+
+      const g = queue();
+      await g.service.execute(windowId, enqueue());
+      const again = await afterRestart(g);
+      await again.service.execute(
+        restricted,
+        command("resume", (await snapshot(again.service)).version),
+      );
+      await again.service.tick(scope);
+      expect(sent(again)?.payload.prompt).toBe("private prompt");
+      expect(sent(again)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("drops the person's origin once a device below Full changed the message", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const message = enqueue();
+      await f.service.execute(windowId, message);
+      const edited = await f.service.execute(
+        restricted,
+        command("edit", 1, {
+          messageId: message.messageId,
+          prompt: "Other words",
+        }),
+      );
+      expect(edited.status).toBe("applied");
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)?.payload.prompt).toBe("Other words");
+      expect(sent(f)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("never shows the origin to who reads the queue", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      await f.service.execute(windowId, enqueue());
+      expect(JSON.stringify(await snapshot(f.service))).not.toContain("coordinatorScopeOrigin");
+    });
   });
 
   it("holds on a second restart in a row and on a failure that follows a restart", async () => {

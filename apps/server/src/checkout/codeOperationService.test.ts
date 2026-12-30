@@ -3168,6 +3168,128 @@ describe("CodeOperationService", () => {
     expect(fixture.events.append).not.toHaveBeenCalled();
   });
 
+  it("does not take up a stale turn again on a model a coordinator's other Project refuses", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    let refuses = false;
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      assignmentModelRefusal: () => (refuses ? message : undefined),
+    });
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      state: "running",
+    });
+    // The same start again takes the turn up when nothing stands in its way.
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      state: "running",
+    });
+    expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+    refuses = true;
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized", message },
+    });
+    expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+  });
+
+  describe("where a coordinator's turn came from", () => {
+    const device = { deviceId: String(ids.window) };
+    const coordinator = () => decodeThreadWithCheckout({ ...thread(), coordinator: true });
+    const originFixture = (
+      origin: { readonly deviceId?: string } | undefined,
+      options: Parameters<typeof providerTurnFixture>[0] = {},
+    ) => {
+      const roster = vi.fn(() => undefined);
+      return {
+        roster,
+        ...providerTurnFixture({
+          recordEvents: true,
+          thread: coordinator(),
+          coordinatorScopeOriginOf: () => origin,
+          coordinatorContext: roster,
+          ...options,
+        }),
+      };
+    };
+    const recorded = (fixture: ReturnType<typeof originFixture>) =>
+      fixture.events.append.mock.calls
+        .map(([call]) => call.event)
+        .find((event) => event.kind === "conversation-turn-started")?.coordinatorScopeOrigin;
+
+    it("is recorded with the start, and told to the runtime and the roster", async () => {
+      for (const origin of [{}, device, undefined]) {
+        const fixture = originFixture(origin);
+        await fixture.service.execute(ids.window, startProviderTurn);
+        expect(recorded(fixture)).toEqual(origin);
+        expect(fixture.turns.start.mock.calls[0]?.[0].coordinatorScopeOrigin).toEqual(origin);
+        expect(fixture.roster).toHaveBeenCalledExactlyOnceWith(String(ids.thread), origin);
+      }
+    });
+
+    it("is nothing for a turn the host starts and names no origin for", async () => {
+      const unnamed = originFixture({});
+      await unnamed.service.execute(ROUTINE_HOST_SCOPE_ID, startProviderTurn, {
+        coordinatorHostTurn: true,
+      });
+      expect(unnamed.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(unnamed)).toBeUndefined();
+
+      const named = originFixture(undefined);
+      await named.service.execute(ROUTINE_HOST_SCOPE_ID, startProviderTurn, {
+        coordinatorHostTurn: true,
+        coordinatorScopeOrigin: device,
+      });
+      expect(recorded(named)).toEqual(device);
+    });
+
+    it("is never what a caller names under any scope but the host's", async () => {
+      const fixture = originFixture(undefined);
+      await fixture.service.execute(ids.window, startProviderTurn, { coordinatorScopeOrigin: {} });
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("is nothing for a routine's run, whoever pressed Run now", async () => {
+      const fixture = originFixture({});
+      await fixture.service.execute(ids.window, startProviderTurn, {
+        routineRun: { runId: "42424242-4242-4242-8242-424242424242" } as never,
+        coordinatorScopeOrigin: {},
+      });
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("is not recorded for a thread with no coordinator of its own", async () => {
+      const fixture = originFixture({}, { thread: thread() });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("stays what the first start recorded when the turn is taken up again", async () => {
+      let origin: { readonly deviceId?: string } | undefined = undefined;
+      const fixture = originFixture(undefined, { coordinatorScopeOriginOf: () => origin });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      // A person asks for the same start again: the turn stays the device's.
+      origin = {};
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+      expect(fixture.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toBeUndefined();
+
+      let holds = true;
+      const mine = originFixture(undefined, {
+        coordinatorScopeOriginOf: () => (holds ? {} : undefined),
+      });
+      await mine.service.execute(ids.window, startProviderTurn);
+      await mine.service.execute(ids.window, startProviderTurn);
+      expect(mine.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toEqual({});
+      // And a device that holds nothing takes the person's turn up without it.
+      holds = false;
+      await mine.service.execute(ids.window, startProviderTurn);
+      expect(mine.turns.start).toHaveBeenCalledTimes(3);
+      expect(mine.turns.start.mock.calls[2]?.[0].coordinatorScopeOrigin).toBeUndefined();
+    });
+  });
+
   it("runs only a definition the server discovered for the checkout", async () => {
     const discovered = {
       id: "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd",
@@ -5734,6 +5856,7 @@ function providerTurnFixture(
       | "confirmAgentMessagesDelivered"
       | "isCoordinatorThread"
       | "coordinatorContext"
+      | "coordinatorScopeOriginOf"
       | "threadStrict"
       | "takeProductFeedbackForTurn"
       | "holdsServerThread"

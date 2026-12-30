@@ -90,6 +90,11 @@ export const AgentMessageSent = Schema.Struct({
   recipientThreadId: AgentMessageEndpointId,
   recipientRunId: Schema.optional(AgentMessageEndpointId),
   bodyReference: AgentMessageBodyReference,
+  /**
+   * The turn that sent it held the scope a person gave its coordinator, so the
+   * message may stand between two Projects that scope joins. Absent, it may not.
+   */
+  holdsCoordinatorScope: Schema.optional(Schema.Literal(true)),
   occurredAt: Schema.String,
 });
 export type AgentMessageSent = typeof AgentMessageSent.Type;

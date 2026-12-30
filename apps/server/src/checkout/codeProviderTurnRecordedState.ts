@@ -4,7 +4,10 @@ import type {
   CodeOperationEventFrame,
   MessageSender,
 } from "@octant/contracts";
-import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import {
+  decodeCodeOperationEventFrame,
+  type CoordinatorScopeOrigin,
+} from "@octant/contracts/code-operation-events";
 import {
   hasImageJobInTurnSpan,
   hasRefusedSentMessages,
@@ -227,6 +230,29 @@ export function readCodeProviderTurnQuietFacts(
     ...(scanned.lastSequence === undefined ? {} : { lastSequence: scanned.lastSequence }),
     quietSignals: scanned.quietSignals,
   };
+}
+
+/**
+ * Where a turn came from, as its start recorded it. A host that runs the turn
+ * again passes this on, so its own id gives the turn no scope it did not hold.
+ * A start that recorded nothing, or cannot be read, held none.
+ */
+export function readCoordinatorScopeOrigin(
+  journal: Pick<Journal, "replayAggregate">,
+  operationId: string,
+): CoordinatorScopeOrigin | undefined {
+  const first = journal.replayAggregate({
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
+    aggregateId: operationId,
+    afterVersion: 0,
+    limit: 256,
+  });
+  for (const committed of first) {
+    if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
+    const { event } = decodeCodeOperationEventFrame(committed.payload);
+    if (event.kind === "conversation-turn-started") return event.coordinatorScopeOrigin;
+  }
+  return undefined;
 }
 
 /**

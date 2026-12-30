@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadRouteForStream } from "../persistence/threadIdentity";
 import { randomUUID } from "node:crypto";
@@ -72,6 +73,8 @@ export interface ThreadMessageQueueServiceOptions {
    * is journaled with `actor`.
    */
   readonly deviceActor?: (scopeId: WindowId) => EventActor | undefined;
+  /** Where a message queued under a scope comes from, when that holds a coordinator's scope. */
+  readonly coordinatorScopeOriginOf?: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined;
   /**
    * Told that a message started or stopped waiting on a running turn's
    * runtime. That is host memory, not a journaled change, so without this a
@@ -104,6 +107,7 @@ export class ThreadMessageQueueService {
   readonly #clock: () => string;
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
   readonly #deviceActor: (scopeId: WindowId) => EventActor | undefined;
+  readonly #coordinatorScopeOriginOf: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined;
   readonly #onSteeringChanged: () => void;
   readonly #admitPrompt: ComposerPromptAdmit | undefined;
   readonly #locks = new Map<string, Promise<void>>();
@@ -141,6 +145,7 @@ export class ThreadMessageQueueService {
     this.#questions = options.questions;
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
     this.#deviceActor = options.deviceActor ?? (() => undefined);
+    this.#coordinatorScopeOriginOf = options.coordinatorScopeOriginOf ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
     this.#admitPrompt = options.admitPrompt;
   }
@@ -254,6 +259,8 @@ export class ThreadMessageQueueService {
      * when the message is sent; no command carries it.
      */
     sentBy?: MessageSender,
+    /** Named by a caller inside the host that queues under the host's own scope. */
+    hostOrigin?: CoordinatorScopeOrigin,
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -286,6 +293,9 @@ export class ThreadMessageQueueService {
         ? recorded.sender
         : messageSenderAfterEdit(recorded.sender, promptOf(command), promptOf(admitted.command));
     command = admitted.command;
+    const origin = isRoutineHostScope(windowId)
+      ? hostOrigin
+      : this.#coordinatorScopeOriginOf(windowId);
     return this.#serial(command.scope, async () => {
       const refused = (
         reason: ThreadMessageQueueRefusalReason,
@@ -408,6 +418,7 @@ export class ThreadMessageQueueService {
                 revision: decodeAggregateVersion(1),
                 createdAt: decodeTime(this.#clock()),
                 queuedBy: windowId,
+                ...(origin === undefined ? {} : { coordinatorScopeOrigin: origin }),
                 ...(command.timing === "next-turn" ? { waitsForNextTurn: true as const } : {}),
               },
             ],
@@ -481,11 +492,19 @@ export class ThreadMessageQueueService {
           const outcome = this.#store.write(
             {
               ...state,
-              items: state.items.map((value) =>
-                value === item
-                  ? { ...value, revision: decodeAggregateVersion(value.revision + 1) }
-                  : value,
-              ),
+              items: state.items.map((value) => {
+                if (value !== item) return value;
+                // An editor who holds no scope may have written the words, so
+                // the message no longer carries the scope of who queued it.
+                const { coordinatorScopeOrigin: queuedWith, ...edited } = value;
+                return {
+                  ...edited,
+                  revision: decodeAggregateVersion(value.revision + 1),
+                  ...(queuedWith === undefined || origin === undefined
+                    ? {}
+                    : { coordinatorScopeOrigin: queuedWith }),
+                };
+              }),
             },
             { command, ...actor, content: updated },
           );
@@ -611,7 +630,11 @@ export class ThreadMessageQueueService {
               {
                 ...withoutHold,
                 paused: false,
-                items: state.items.map((item) => ({ ...item, queuedBy: windowId })),
+                items: state.items.map(({ coordinatorScopeOrigin: _origin, ...item }) => ({
+                  ...item,
+                  queuedBy: windowId,
+                  ...(origin === undefined ? {} : { coordinatorScopeOrigin: origin }),
+                })),
               },
           { command, ...actor },
         );
@@ -903,6 +926,9 @@ export class ThreadMessageQueueService {
       admission = await this.#port.admit({
         ...content,
         ...(codeOperationId === undefined ? {} : { codeOperationId }),
+        ...(head.coordinatorScopeOrigin === undefined
+          ? {}
+          : { coordinatorScopeOrigin: head.coordinatorScopeOrigin }),
         windowId: auth.windowId,
         signal: controller.signal,
       });

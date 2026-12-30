@@ -677,6 +677,7 @@ describe("queued turn admission", () => {
           messageId,
           ...(mode === "code" ? { codeOperationId } : {}),
           binding: inspection.binding,
+          coordinatorScopeOrigin: { deviceId: String(windowId) },
           payload: {
             mode,
             prompt: "Continue",
@@ -739,6 +740,8 @@ describe("queued turn admission", () => {
           expect.objectContaining({
             admissionCurrent: expect.any(Function),
             typedByPerson: true,
+            // The host may send it under its own id, so the turn is told whose it is.
+            coordinatorScopeOrigin: { deviceId: String(windowId) },
           }),
         );
         const event = (sequence: number, payload: unknown) =>

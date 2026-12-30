@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   THREAD_ROUTE,
@@ -1029,6 +1030,8 @@ export interface CodeOperationRuntimeOptions {
   readonly threads?: (input: {
     readonly operationId: string;
     readonly windowId: WindowId;
+    /** Where the turn came from, when that lets it hold its coordinator's scope. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     readonly thread: ThreadWithCheckout;
     readonly readPosture: () => ThreadWithCheckout["executionPolicy"];
     /**
@@ -1498,6 +1501,7 @@ export interface CodeOperationRuntimeOptions {
   readonly carryAgentMessages?: CodeOperationServiceOptions["carryAgentMessages"];
   readonly isCoordinatorThread?: CodeOperationServiceOptions["isCoordinatorThread"];
   readonly coordinatorContext?: CodeOperationServiceOptions["coordinatorContext"];
+  readonly coordinatorScopeOriginOf?: CodeOperationServiceOptions["coordinatorScopeOriginOf"];
   /** Records that a provider has accepted the turn carrying those messages. */
   readonly confirmAgentMessagesDelivered?: CodeOperationServiceOptions["confirmAgentMessagesDelivered"];
   /**
@@ -2424,6 +2428,9 @@ export function createCodeOperationRuntime(
     ...(options.coordinatorContext === undefined
       ? {}
       : { coordinatorContext: options.coordinatorContext }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
     ...(options.carryAgentMessages === undefined
       ? {}
       : { carryAgentMessages: options.carryAgentMessages }),
@@ -4687,6 +4694,8 @@ interface ActiveTurn {
    * continuations (never routines, peer-member actions or PR review wakes).
    */
   readonly coordinatorHostTurn?: true;
+  /** Where the turn came from, when that lets it hold its coordinator's scope. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
   /**
    * Set when the dispatcher started this turn at the level its routine was
    * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
@@ -6161,6 +6170,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.coordinatorHostTurn === true && input.routineRun === undefined
         ? { coordinatorHostTurn: true as const }
         : {}),
+      ...(input.coordinatorScopeOrigin === undefined
+        ? {}
+        : { coordinatorScopeOrigin: input.coordinatorScopeOrigin }),
       ...(input.routineRun !== undefined && command.executionPolicy !== undefined
         ? { routineLevel: true as const }
         : {}),
@@ -9561,6 +9573,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#options.threads?.({
           operationId: String(active.operationId),
           windowId: active.windowId,
+          ...(active.coordinatorScopeOrigin === undefined
+            ? {}
+            : { coordinatorScopeOrigin: active.coordinatorScopeOrigin }),
           thread: active.thread,
           readPosture: () =>
             activeTurnLevel(

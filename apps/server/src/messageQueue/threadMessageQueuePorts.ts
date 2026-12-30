@@ -781,7 +781,14 @@ export function createThreadMessageQueuePort(
             checkoutId: thread.checkoutId,
             prompt,
           }),
-          { admissionCurrent, ...typed, ...sentBy },
+          {
+            admissionCurrent,
+            ...typed,
+            ...sentBy,
+            ...(input.coordinatorScopeOrigin === undefined
+              ? {}
+              : { coordinatorScopeOrigin: input.coordinatorScopeOrigin }),
+          },
         );
         if (
           (result.kind === "provider-turn-state" || result.kind === "operation-failed") &&

@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type {
   MessageSender,
   ThreadMessageQueueCommand,
@@ -99,6 +100,8 @@ export interface ThreadMessageQueueModePort {
     readonly payload: ThreadMessageQueuePayload;
     /** Passed on to the turn, which records it. */
     readonly sender?: MessageSender;
+    /** Where the message came from, which a turn under the host's own id reads. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     readonly binding: string;
     readonly windowId: WindowId;
     readonly privateContextJson?: string;

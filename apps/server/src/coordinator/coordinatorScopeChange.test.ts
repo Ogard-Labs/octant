@@ -719,3 +719,118 @@ describe("Stop coordinating with work in other Projects", () => {
     expect(h.base.hostTurns).toEqual([]);
   });
 });
+
+describe("the roster of a turn that does not hold the scope", () => {
+  const rosterOf = (h: Host, holdsScope: boolean) =>
+    h.coordinator().contextFor(COORDINATOR, { holdsScope }) ?? "";
+  const busyCoordinator = (h: Host) => h.base.states.set(COORDINATOR, "working");
+
+  it("names a queued start at home and none that touches another Project", async () => {
+    const h = host();
+    const queued = (projectId: string, after: string) =>
+      start(h, false, "Work", { projectId, after: [after] });
+    const home = await queued(HOME, HOME_WORKER);
+    const behindAway = await queued(HOME, AWAY_WORKER);
+    const away = await queued(AWAY, HOME_WORKER);
+
+    const outside = rosterOf(h, false);
+    expect(outside).toContain(`- ${home.stagedStartId}: waiting on ${HOME_WORKER}@${HOME}`);
+    for (const hidden of [behindAway.stagedStartId, away.stagedStartId, AWAY, AWAY_WORKER]) {
+      expect(outside).not.toContain(hidden);
+      expect(rosterOf(h, true)).toContain(hidden);
+    }
+  });
+
+  it("says nothing of queued starts, workers or closed Projects when all of them are elsewhere", async () => {
+    const h = host();
+    h.base.threads.delete(HOME_WORKER);
+    await start(h, false, "Work", { projectId: AWAY, after: [AWAY_WORKER] });
+    const outside = rosterOf(h, false);
+    // The same words as a coordinator that has nothing elsewhere gets.
+    const alone = host(null);
+    alone.base.threads.delete(HOME_WORKER);
+    alone.base.threads.delete(AWAY_WORKER);
+    expect(outside).toBe(rosterOf(alone, false));
+    expect(outside).toContain("You have no workers yet.");
+  });
+
+  it("keeps the news of a start in another Project for the person's next turn", async () => {
+    const h = host();
+    const home = await start(h, false, "Work", { projectId: HOME, after: [HOME_WORKER] });
+    const away = await start(h, false, "Work", { projectId: AWAY, after: [HOME_WORKER] });
+    busyCoordinator(h);
+    change(h, HOME_WORKER, { completedAt: NOW });
+    await h.coordinator().sweep();
+    expect(creations(h).toSorted()).toEqual([HOME, AWAY].toSorted());
+
+    const outside = rosterOf(h, false);
+    expect(outside).toContain(`staged start ${home.stagedStartId} dispatched`);
+    expect(outside).not.toContain(away.stagedStartId);
+    expect(outside).not.toContain(AWAY);
+    const person = rosterOf(h, true);
+    expect(person).toContain(`staged start ${away.stagedStartId} dispatched`);
+    expect(person).not.toContain(`staged start ${home.stagedStartId} dispatched`);
+    expect(rosterOf(h, true)).not.toContain("dispatched");
+  });
+
+  it("keeps why a start at home failed, which may name another Project, for the person's next turn", async () => {
+    const h = host();
+    const { stagedStartId } = await start(h, false, "Work", {
+      projectId: HOME,
+      after: [HOME_WORKER],
+    });
+    busyCoordinator(h);
+    h.base.whileCreating = () => {
+      throw new Error("The provider rule of Project 2 does not allow this model.");
+    };
+    change(h, HOME_WORKER, { completedAt: NOW });
+    await h.coordinator().sweep();
+    expect(rosterOf(h, false)).not.toContain(stagedStartId);
+    expect(rosterOf(h, true)).toContain(`staged start ${stagedStartId} refused on dispatch`);
+  });
+
+  it("names a Done when item at home and none in another Project", async () => {
+    const h = host();
+    await h.person({
+      kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
+      doneWhen: {
+        items: [
+          { kind: "thread-done", threadId: AWAY_WORKER },
+          { kind: "thread-done", threadId: HOME_WORKER },
+          {
+            kind: "pull-request-merged",
+            repositoryOwner: "octant",
+            repositoryName: "elsewhere",
+            number: 7,
+          },
+        ],
+      },
+    });
+    busyCoordinator(h);
+    await h.coordinator().sweep();
+    const outside = rosterOf(h, false);
+    expect(outside).toContain(`thread ${HOME_WORKER} is not settled`);
+    expect(outside).not.toContain(AWAY_WORKER);
+    // Whose pull request it is, is not on record, so it is not named either.
+    expect(outside).not.toContain("elsewhere");
+    const person = rosterOf(h, true);
+    for (const named of [HOME_WORKER, AWAY_WORKER, "octant/elsewhere#7"])
+      expect(person).toContain(named);
+    change(h, HOME_WORKER, { projectId: AWAY });
+    expect(rosterOf(h, false)).not.toContain("Done-when items");
+  });
+
+  it("names no coordinator of another Project whose worker is in this one", () => {
+    const h = host(undefined, { isProjectConversation: () => true });
+    const directed = "20000000-0000-4000-8000-0000000000aa";
+    h.base.threads.set(directed, {
+      ...h.base.threads.get(HOME_WORKER),
+      id: directed,
+      coordinatorThreadId: AWAY_WORKER,
+    } as never);
+    change(h, AWAY_WORKER, { coordinatorThreadId: undefined, coordinator: true });
+    const outside = rosterOf(h, false);
+    expect(outside).toContain(directed);
+    expect(outside).not.toContain(AWAY_WORKER);
+  });
+});

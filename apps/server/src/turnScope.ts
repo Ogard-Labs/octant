@@ -1,4 +1,5 @@
-import type { WindowId } from "@octant/contracts";
+import { decodeWindowId, type WindowId } from "@octant/contracts";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { HTML_VISUAL_TOOL_NAME, SUBMIT_OUTPUT_TOOL_NAME } from "@octant/plugin-host/platform-tools";
 import { isRoutineHostScope } from "./routineHostScope";
 
@@ -41,16 +42,38 @@ export function turnScopeTools(
     (startedInWindow && toolName !== undefined && HOST_SCOPE_PLATFORM_TOOLS.has(toolName));
 }
 
+/** The origin of a turn the host starts for a coordinator's own work. */
+export const HOST_COORDINATION_ORIGIN: CoordinatorScopeOrigin = {};
+
 /**
- * Whether a turn acts with the scope a person gave its coordinator. A turn the
- * person started in a window keeps it when that window closes, and so do the
- * host's own turns. A device paired below Full, an unproved or revoked one and
- * an outside agent on a grant, whose scope is no device's, never hold it: the
- * ordinary rule between Projects decides for them.
+ * The origin a turn started under this scope is recorded with, or nothing when
+ * it does not hold the scope a person gave its coordinator. A device paired
+ * below Full, an unproved or revoked one and an outside agent on a grant, whose
+ * scope is no device's, never hold it. The host's own scope says nothing about
+ * who a turn is for, so whoever starts one there names its origin.
  */
-export function turnHoldsCoordinatorScope(scopeId: WindowId, facts: TurnScopeFacts): () => boolean {
-  const startedInWindow = facts.registeredWindowIds().some((id) => String(id) === String(scopeId));
-  return () => startedInWindow || turnScopeCurrent(scopeId, facts);
+export function coordinatorScopeOriginOf(
+  scopeId: WindowId,
+  facts: TurnScopeFacts,
+): CoordinatorScopeOrigin | undefined {
+  if (isRoutineHostScope(scopeId) || !turnScopeCurrent(scopeId, facts)) return undefined;
+  return facts.isPairedDeviceScope(scopeId) ? { deviceId: String(scopeId) } : {};
+}
+
+/**
+ * Whether a turn acts with the scope a person gave its coordinator, by where it
+ * came from and never by the id it runs under. A turn started in a window keeps
+ * it when that window closes. A device's turn keeps it while the device stays
+ * paired at Full, also when the host runs that turn again.
+ */
+export function turnHoldsCoordinatorScope(
+  origin: CoordinatorScopeOrigin | undefined,
+  facts: TurnScopeFacts,
+): boolean {
+  if (origin === undefined) return false;
+  if (origin.deviceId === undefined) return true;
+  const device = decodeWindowId(origin.deviceId);
+  return facts.isPairedDeviceScope(device) && !facts.isRestrictedDeviceScope(device);
 }
 
 /**

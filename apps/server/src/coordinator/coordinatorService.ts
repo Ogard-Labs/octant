@@ -30,6 +30,7 @@ import {
   type CoordinatorScope,
   type CoordinatorDoneWhen,
   type CoordinatorDoneWhenConditionEvidence,
+  type CoordinatorDoneWhenItem,
   type CoordinatorFallbackCommand,
   type CoordinatorFallbackOutcome,
   type CoordinatorFallbackReview,
@@ -370,6 +371,12 @@ export interface CoordinatorServicePorts {
     threadId: ThreadId,
     prompt: string,
     sender: MessageSender,
+    /**
+     * Whether the turn holds the scope that joins the coordinator and its
+     * workers: `held` for the coordination's own work, and as the named turn
+     * did for one that goes on in its place.
+     */
+    scope?: "held" | { readonly asTurn: string },
   ) => Promise<
     | { readonly status: "started"; readonly operationId: string }
     | { readonly status: "refused"; readonly message: string }
@@ -514,6 +521,22 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
 
 /** A change a coordinator is to be woken for; a linked worker's has no notice. */
+/** One line of news for the coordinator's next turn. */
+interface RosterAlert {
+  readonly line: string;
+  /** It names another Project, or may, so a turn without the scope does not hear it. */
+  readonly elsewhere: boolean;
+}
+
+interface UnmetDoneWhenItem {
+  readonly item: CoordinatorDoneWhenItem;
+  readonly line: string;
+}
+
+type DoneWhenEvaluation = CoordinatorDoneWhenEvaluation & {
+  readonly items: ReadonlyArray<UnmetDoneWhenItem>;
+};
+
 interface OwedWorkerWake {
   readonly worker: string;
   /** The hop count of the turn that caused the change. */
@@ -784,7 +807,7 @@ export class CoordinatorService {
   /** Satisfied condition keys persisted to the wake journal, so restarts never re-arm them. */
   readonly #persistedSatisfied = new Map<string, string>();
   /** Latest unmet done-when item summaries per coordinator, for its next turn context. */
-  readonly #doneWhenUnmet = new Map<string, ReadonlyArray<string>>();
+  readonly #doneWhenUnmet = new Map<string, ReadonlyArray<UnmetDoneWhenItem>>();
   /** Guards against overlapping async done-when checks for the same coordinator. */
   readonly #checkingDoneWhen = new Set<string>();
   readonly #inMemoryStaged = new Map<string, QueuedCoordinatorStart>();
@@ -844,7 +867,7 @@ export class CoordinatorService {
     { readonly review: CoordinatorFallbackReview; readonly movedFrom: FallbackMovedFrom }
   >();
   /** Host-written lines each coordinator's next turn reads once. */
-  readonly #rosterAlerts = new Map<string, Array<string>>();
+  readonly #rosterAlerts = new Map<string, Array<RosterAlert>>();
   /** Workers whose request is being handed over, so no sweep judges it halfway. */
   readonly #escalating = new Set<string>();
   /** Requests a wake was already tried for in this host's life. */
@@ -1201,11 +1224,10 @@ export class CoordinatorService {
     if (coordinator === undefined || !this.#noticeInReach(workerThreadId, coordinator)) return;
     // The coordinator may still find the request in its mailbox, so its next
     // turn is told that the person already answered.
-    const alerts = this.#rosterAlerts.get(coordinatorThreadId) ?? [];
-    alerts.push(
-      `- ${workerThreadId}@${escalation.projectId} escalated (${kind}) and the person answered it`,
-    );
-    this.#rosterAlerts.set(coordinatorThreadId, alerts);
+    this.#alertRoster(coordinatorThreadId, {
+      line: `- ${workerThreadId}@${escalation.projectId} escalated (${kind}) and the person answered it`,
+      elsewhere: escalation.projectId !== String(coordinator.projectId),
+    });
   }
 
   /** Why an open request can no longer be answered, from its two threads as they are now. */
@@ -2357,6 +2379,7 @@ export class CoordinatorService {
       workerId,
       proposal.intent,
       coordinatorSender(coordinator),
+      "held",
     );
     if (turn.status !== "started") return false;
     this.#ports.counts.recordHostTurn(String(workerId), { operationId: turn.operationId, hop });
@@ -3347,10 +3370,14 @@ export class CoordinatorService {
     const coordinator = this.#ports.readThread(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
     const isProjectConv = this.#ports.isProjectConversation?.(coordinator) === true;
+    // A turn without the scope hears of its own Project and of no other, not
+    // even that there is something it does not hear of.
+    const holdsScope = turn.holdsScope !== false;
+    const hears = (worker: ThreadWithCheckout) =>
+      holdsScope || String(worker.projectId) === String(coordinator.projectId);
     const tells = (worker: ThreadWithCheckout) =>
-      this.#workerInReach(coordinator, worker) &&
-      (turn.holdsScope !== false || String(worker.projectId) === String(coordinator.projectId));
-    const roster = this.#rosterOf(coordinator);
+      this.#workerInReach(coordinator, worker) && hears(worker);
+    const roster = this.#rosterOf(coordinator).filter(hears);
     const workers = roster.filter(tells);
     const outOfReach = roster.length - workers.length;
     const listedWorkers = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS);
@@ -3406,7 +3433,9 @@ export class CoordinatorService {
         }
         return `- ${reference} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)}${evidence} at ${notice.at}`;
       });
-    const staged = this.#openStagedFor(threadId);
+    const staged = this.#openStagedFor(threadId).filter(
+      (item) => holdsScope || !this.#stagedElsewhere(item),
+    );
     const stagedRows =
       staged.length === 0
         ? []
@@ -3417,11 +3446,17 @@ export class CoordinatorService {
                 `- ${item.stagedStartId}: waiting on ${this.#references(item.after, item.projectId).join(", ")}${item.baseFromDependency === true ? " (baseFromDependency)" : ""}`,
             ),
           ];
-    const rosterAlerts = this.#rosterAlerts.get(threadId) ?? [];
-    this.#rosterAlerts.delete(threadId);
+    const alerts = this.#rosterAlerts.get(threadId) ?? [];
+    const kept = holdsScope ? [] : alerts.filter(({ elsewhere }) => elsewhere);
+    if (kept.length === 0) this.#rosterAlerts.delete(threadId);
+    else this.#rosterAlerts.set(threadId, kept);
+    const rosterAlerts = alerts.filter((alert) => !kept.includes(alert)).map(({ line }) => line);
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
-        ? this.#doneWhenUnmet.get(threadId)
+        ? this.#doneWhenUnmet
+            .get(threadId)
+            ?.filter(({ item }) => holdsScope || this.#doneWhenItemAtHome(coordinator, item))
+            .map(({ line }) => line)
         : undefined;
     const strict = this.#ports.isStrict?.(threadId) !== false;
     return [
@@ -3429,7 +3464,7 @@ export class CoordinatorService {
       strict
         ? "This turn is read-only under Strict: start workers with octant_threads start and message them with send."
         : "You coordinate workers in this Project: start them with octant_threads start and message them with send.",
-      ...(turn.holdsScope === false ? [] : this.#destinationLines(coordinator)),
+      ...(holdsScope ? this.#destinationLines(coordinator) : []),
       ...(isProjectConv
         ? [
             "This is the lasting Project conversation. Answer questions inline. Start one worker for each distinct executable task. For revisions, read your existing workers and send the change to its worker. Give each confirmed worker’s title and reference. If approval is pending, say so.",
@@ -3480,6 +3515,47 @@ export class CoordinatorService {
       ...this.#playbookLinesFor(coordinator),
       ...this.#roleCardFor(coordinator),
     ].join("\n");
+  }
+
+  #alertRoster(coordinatorId: string, alert: RosterAlert): void {
+    this.#rosterAlerts.set(coordinatorId, [
+      ...(this.#rosterAlerts.get(coordinatorId) ?? []),
+      alert,
+    ]);
+  }
+
+  /** Whether a queued start makes a worker in another Project, or waits for one there. */
+  #stagedElsewhere(item: QueuedCoordinatorStart): boolean {
+    const home = String(this.#ports.readThread(item.coordinatorThreadId)?.projectId);
+    return [
+      item.projectId,
+      ...item.after.map((id) => String(this.#ports.readThread(id)?.projectId ?? item.projectId)),
+    ].some((projectId) => projectId !== home);
+  }
+
+  /**
+   * As `#stagedElsewhere`, for a line that also says why the start failed. A
+   * rule of any Project in the scope can stop a start at home, and the reason
+   * names that Project.
+   */
+  #stagedReasonElsewhere(item: QueuedCoordinatorStart): boolean {
+    return (
+      this.#ports.readThread(item.coordinatorThreadId)?.coordinatorScope !== undefined ||
+      this.#stagedElsewhere(item)
+    );
+  }
+
+  /**
+   * Whether a Done when item is known to be about the coordinator's own
+   * Project. A pull request says so only through the worker that opened it.
+   */
+  #doneWhenItemAtHome(coordinator: ThreadWithCheckout, item: CoordinatorDoneWhenItem): boolean {
+    if (coordinator.coordinatorScope === undefined) return true;
+    const about =
+      item.kind === "thread-done"
+        ? this.#ports.readThread(String(item.threadId))
+        : this.#matchingWorkerPullRequest(coordinator, item)?.worker;
+    return about !== undefined && String(about.projectId) === String(coordinator.projectId);
   }
 
   /** Where a coordinator that may work outside its main checkout can send work now. */
@@ -3794,7 +3870,7 @@ export class CoordinatorService {
   async #evaluateDoneWhen(
     coordinator: ThreadWithCheckout,
     condition: CoordinatorDoneWhen,
-  ): Promise<CoordinatorDoneWhenEvaluation> {
+  ): Promise<DoneWhenEvaluation> {
     const prRequests = new Map<
       string,
       {
@@ -3937,7 +4013,14 @@ export class CoordinatorService {
         threadFacts.set(id, done ? "done" : "not-done");
       }
     }
-    return evaluateCoordinatorDoneWhen(condition, { pullRequests, threads: threadFacts });
+    const facts = { pullRequests, threads: threadFacts };
+    return {
+      ...evaluateCoordinatorDoneWhen(condition, facts),
+      items: condition.items.flatMap((item) => {
+        const one = evaluateCoordinatorDoneWhen({ ...condition, items: [item] }, facts);
+        return one.status === "met" ? [] : one.unmet.map((line) => ({ item, line }));
+      }),
+    };
   }
 
   /**
@@ -4025,7 +4108,7 @@ export class CoordinatorService {
           this.#markPersistedDoneWhenSatisfied(coordinatorId, conditionKey);
           continue;
         }
-        this.#doneWhenUnmet.set(coordinatorId, evaluation.unmet);
+        this.#doneWhenUnmet.set(coordinatorId, evaluation.items);
         await this.#maybeWake(coordinatorId, coordinatorId, this.#hopFrom(coordinatorId), {
           kind: "done-when",
           unmet: evaluation.unmet,
@@ -4278,7 +4361,7 @@ export class CoordinatorService {
     }
     const reference = `${String(workerId)}@${String(destinationId)}`;
     const turn = await this.#ports
-      .startHostTurn(workerId, call.prompt, coordinatorSender(caller))
+      .startHostTurn(workerId, call.prompt, coordinatorSender(caller), "held")
       .catch(
         (error: unknown) =>
           ({
@@ -4755,7 +4838,7 @@ export class CoordinatorService {
       return;
     }
     const turn = await this.#ports
-      .startHostTurn(liveWorker.id, watch.prompt, coordinatorSender(liveCoordinator))
+      .startHostTurn(liveWorker.id, watch.prompt, coordinatorSender(liveCoordinator), "held")
       .catch(
         (error: unknown) =>
           ({
@@ -5282,7 +5365,12 @@ export class CoordinatorService {
         activeCoordinator = postCheck.coordinator;
       }
       const turn = await this.#ports
-        .startHostTurn(activeWorker.id, meta.watch.prompt, coordinatorSender(activeCoordinator))
+        .startHostTurn(
+          activeWorker.id,
+          meta.watch.prompt,
+          coordinatorSender(activeCoordinator),
+          "held",
+        )
         .catch(
           (error: unknown) =>
             ({
@@ -6702,7 +6790,12 @@ export class CoordinatorService {
       toAccount,
       stop,
     });
-    const turn = await this.#ports.startHostTurn(worker.id, prompt, { kind: "wake" });
+    const turn = await this.#ports.startHostTurn(
+      worker.id,
+      prompt,
+      { kind: "wake" },
+      { asTurn: operationId },
+    );
     if (turn.status === "started") {
       this.#ports.counts.recordHostTurn(workerId, {
         operationId: turn.operationId,
@@ -6837,6 +6930,17 @@ export class CoordinatorService {
     });
   }
 
+  /** Whether one of the two threads is the other's own worker now. */
+  #joinedByScope(oneId: string, otherId: string): boolean {
+    const one = this.#ports.readThread(oneId);
+    const other = this.#ports.readThread(otherId);
+    if (one === undefined || other === undefined) return false;
+    return (
+      (isOwnWorker(one, other) && this.#readsAsCoordinator(other)) ||
+      (isOwnWorker(other, one) && this.#readsAsCoordinator(one))
+    );
+  }
+
   async #startWakeTurn(
     recipientId: ThreadId,
     wakeId: string,
@@ -6867,6 +6971,11 @@ export class CoordinatorService {
         cause === "message"
           ? { kind: "wake", threadId: senderId, textNotKept: true }
           : { kind: "wake", ...(about.worker === undefined ? {} : { worker: about.worker }) },
+        // A message from a thread that is no worker of its wakes a coordinator
+        // too, but such a turn is not its own work and holds no scope.
+        cause !== "message" || this.#joinedByScope(senderId, String(recipientId))
+          ? "held"
+          : undefined,
       );
     } catch (error) {
       this.#ports.wakes?.settled(String(recipientId), { wakeId, outcome: "dropped" });
@@ -6998,12 +7107,12 @@ export class CoordinatorService {
         defaults: this.#ports.messageWakeDefaults?.(),
       });
       if (freshDecision.status !== "wake") {
-        this.#doneWhenUnmet.set(wake.threadId, evaluation.unmet);
+        this.#doneWhenUnmet.set(wake.threadId, evaluation.items);
         this.#ports.wakes?.settled(wake.threadId, { wakeId: wake.wakeId, outcome: "dropped" });
         return { kind: "superseded" };
       }
       unmetForTurn = evaluation.unmet;
-      this.#doneWhenUnmet.set(wake.threadId, evaluation.unmet);
+      this.#doneWhenUnmet.set(wake.threadId, evaluation.items);
     }
     const turn = await this.#startWakeTurn(
       recipient.id,
@@ -7707,9 +7816,10 @@ export class CoordinatorService {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
           reason: decision.message,
         });
-        const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
-        alerts.push(`- staged start ${item.stagedStartId} blocked: ${decision.message}`);
-        this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+        this.#alertRoster(item.coordinatorThreadId, {
+          line: `- staged start ${item.stagedStartId} blocked: ${decision.message}`,
+          elsewhere: this.#stagedReasonElsewhere(item),
+        });
         await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
           kind: "notice",
           playbook: true,
@@ -7759,7 +7869,6 @@ export class CoordinatorService {
           },
           item,
         );
-        const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
         // The person's change ended this start and settled it as they saved.
         if (work.overtaken !== undefined) continue;
         if (
@@ -7829,8 +7938,10 @@ export class CoordinatorService {
           this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
             reason,
           });
-          alerts.push(`- staged start ${item.stagedStartId} refused on dispatch: ${reason}`);
-          this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+          this.#alertRoster(item.coordinatorThreadId, {
+            line: `- staged start ${item.stagedStartId} refused on dispatch: ${reason}`,
+            elsewhere: this.#stagedReasonElsewhere(item),
+          });
           await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
             kind: "notice",
             playbook: true,
@@ -7930,19 +8041,21 @@ export class CoordinatorService {
         this.#ports.onError?.("Could not record a queued proposal as started.", error);
       }
     }
-    const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
     if (!firstTurnMissing) {
       if (reference === undefined) return;
-      alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
-      this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+      this.#alertRoster(item.coordinatorThreadId, {
+        line: `- staged start ${item.stagedStartId} dispatched as ${reference}`,
+        elsewhere: this.#stagedElsewhere(item),
+      });
       return;
     }
-    alerts.push(
-      reference === undefined
-        ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
-        : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
-    );
-    this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
+    this.#alertRoster(item.coordinatorThreadId, {
+      line:
+        reference === undefined
+          ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
+          : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
+      elsewhere: this.#stagedReasonElsewhere(item),
+    });
     await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
       kind: "notice",
       playbook: true,
@@ -7999,9 +8112,15 @@ export class CoordinatorService {
         !isOtherCoordinator &&
         (state === "working" || state === "waiting-for-person" || hasActivePullRequest);
       if (!isOtherWorker && !isActiveStandalone) continue;
-      const ownerPart = isOtherWorker
-        ? `, coordinator ${String(thread.coordinatorThreadId)}@${String(coordinator.projectId)}`
-        : ", standalone";
+      const director =
+        thread.coordinatorThreadId === undefined
+          ? undefined
+          : this.#ports.readThread(String(thread.coordinatorThreadId));
+      const ownerPart = !isOtherWorker
+        ? ", standalone"
+        : director !== undefined && String(director.projectId) !== String(coordinator.projectId)
+          ? ", another coordinator's worker"
+          : `, coordinator ${String(thread.coordinatorThreadId)}@${String(coordinator.projectId)}`;
       visible.push({
         thread,
         line: `- ${String(thread.id)}@${String(coordinator.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${ownerPart}${evidenceText} (updated ${thread.updatedAt})`,

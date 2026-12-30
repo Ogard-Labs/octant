@@ -37,6 +37,8 @@ export interface AgentMessageRecord {
   readonly recipientRunId?: AgentMessageEndpointId;
   readonly bodyReference: AgentMessageBodyReference;
   readonly expiresAt?: string;
+  /** Whether the turn that sent it held its coordinator's scope. */
+  readonly holdsCoordinatorScope?: true;
   readonly state: AgentMessageState;
   readonly refuseReason?: AgentMessageRefuseReason;
   /** When the record last moved. */
@@ -105,6 +107,9 @@ export class AgentMessageProjection {
         recipientThreadId: sent.recipientThreadId,
         ...(sent.recipientRunId === undefined ? {} : { recipientRunId: sent.recipientRunId }),
         bodyReference: sent.bodyReference,
+        ...(sent.holdsCoordinatorScope === undefined
+          ? {}
+          : { holdsCoordinatorScope: sent.holdsCoordinatorScope }),
         ...(sent.expiresAt === undefined ? {} : { expiresAt: sent.expiresAt }),
         state: "in-flight",
         occurredAt: sent.occurredAt,

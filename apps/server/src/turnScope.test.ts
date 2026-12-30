@@ -10,6 +10,8 @@ import {
 import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import {
+  coordinatorScopeOriginOf,
+  HOST_COORDINATION_ORIGIN,
   platformToolOfferedUnderScope,
   turnHoldsCoordinatorScope,
   turnScopeCurrent,
@@ -31,31 +33,43 @@ function facts(registered: ReadonlyArray<WindowId>) {
 
 describe("whether a turn holds the scope a person gave its coordinator", () => {
   const outsideAgent = decodeWindowId("30000000-0000-4000-8000-000000000001");
-  it("is the person's own turn, a device's paired at Full, or the host's", () => {
-    for (const scope of [window, fullDevice, ROUTINE_HOST_SCOPE_ID])
-      expect(turnHoldsCoordinatorScope(scope, facts([window]))()).toBe(true);
+  const holds = (scopeId: WindowId, live = facts([window])) =>
+    turnHoldsCoordinatorScope(coordinatorScopeOriginOf(scopeId, live), live);
+
+  it("is the person's own turn, a device's paired at Full, or the host's own wake", () => {
+    for (const scope of [window, fullDevice]) expect(holds(scope)).toBe(true);
+    expect(turnHoldsCoordinatorScope(HOST_COORDINATION_ORIGIN, facts([window]))).toBe(true);
   });
 
   it("is never a restricted device's, a revoked device's or an outside agent's", () => {
-    for (const scope of [restrictedDevice, outsideAgent])
-      expect(turnHoldsCoordinatorScope(scope, facts([window]))()).toBe(false);
+    for (const scope of [restrictedDevice, outsideAgent]) expect(holds(scope)).toBe(false);
+  });
+
+  it("is nothing the host's id gives by itself, nor a turn that names no origin", () => {
+    expect(coordinatorScopeOriginOf(ROUTINE_HOST_SCOPE_ID, facts([window]))).toBeUndefined();
+    expect(holds(ROUTINE_HOST_SCOPE_ID)).toBe(false);
+    expect(turnHoldsCoordinatorScope(undefined, facts([window]))).toBe(false);
   });
 
   it("stays with a window's turn that outlives the window, and ends with a device's Full access", () => {
     let open: ReadonlyArray<WindowId> = [window];
     let restricted = false;
+    let paired = true;
     const live = {
       registeredWindowIds: () => open,
-      isPairedDeviceScope: (scopeId: WindowId) => String(scopeId) === String(fullDevice),
+      isPairedDeviceScope: (scopeId: WindowId) => paired && String(scopeId) === String(fullDevice),
       isRestrictedDeviceScope: () => restricted,
     };
-    const windowTurn = turnHoldsCoordinatorScope(window, live);
-    const deviceTurn = turnHoldsCoordinatorScope(fullDevice, live);
-    expect(deviceTurn()).toBe(true);
+    const fromWindow = coordinatorScopeOriginOf(window, live);
+    const fromDevice = coordinatorScopeOriginOf(fullDevice, live);
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(true);
     open = [];
     restricted = true;
-    expect(windowTurn()).toBe(true);
-    expect(deviceTurn()).toBe(false);
+    expect(turnHoldsCoordinatorScope(fromWindow, live)).toBe(true);
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(false);
+    restricted = false;
+    paired = false;
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(false);
   });
 });
 

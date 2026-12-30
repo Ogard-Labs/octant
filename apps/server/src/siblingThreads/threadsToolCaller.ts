@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type {
   ThreadWithCheckout,
   ProviderExecutionPolicy,
@@ -68,6 +69,11 @@ export interface CheckoutThreadsToolCaller extends ThreadsToolCaller<ThreadWithC
     readonly planner?: CodePlannerToolPort;
     readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
   };
+  /**
+   * Where the turn came from, when that lets it hold its coordinator's scope.
+   * A helper names none, so it reads by the ordinary rule between Projects.
+   */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
 }
 
 export type FolderThreadsToolsFor = (caller: FolderThreadsToolCaller) => AppManagedToolSet;

@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import path from "node:path";
@@ -67,6 +68,8 @@ export type ThreadActionsForCaller = (input: {
   readonly callerProviderInstanceId: ProviderInstanceId;
   readonly askApproval?: AskPerson;
   readonly outsideCaller?: OutsideCaller;
+  /** The origin of a turn this caller starts or queues under the host's own scope. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
 }) => ThreadLifecycleToolPort | undefined;
 
 /**

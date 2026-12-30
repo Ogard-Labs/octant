@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
@@ -1406,6 +1407,8 @@ export interface CodeOperationTurnPort {
      * wakes).
      */
     readonly coordinatorHostTurn?: true;
+    /** Where the turn came from, when that lets it hold its coordinator's scope. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     /**
      * Set when what started this turn holds it without Auto (a held turn's
      * usage-limit continuation, or a recovered start, that ran without it):
@@ -1671,6 +1674,13 @@ export interface CodeOperationExecuteOptions {
    * wakes). Host-only: the wire command cannot carry it.
    */
   readonly coordinatorHostTurn?: true;
+  /**
+   * Named by whoever starts a turn under the host's own scope: where the turn
+   * really came from, as recorded, when that lets it hold its coordinator's
+   * scope. Read for no other scope, whose origin the host works out itself.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
   /**
    * The synchronous final check of a claimed start, read after the Stop check
    * at its result append: false refuses the start, so nothing is dispatched.
@@ -2096,7 +2106,12 @@ export interface CodeOperationServiceOptions {
    * or `undefined` for any other thread. Facts only, no agent-written text,
    * so carrying it marks nothing.
    */
-  readonly coordinatorContext?: (threadId: string, windowId: WindowId) => string | undefined;
+  readonly coordinatorContext?: (
+    threadId: string,
+    origin: CoordinatorScopeOrigin | undefined,
+  ) => string | undefined;
+  /** The origin a turn started under a window's or a device's scope is recorded with. */
+  readonly coordinatorScopeOriginOf?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
   readonly carryAgentMessages?: (
     threadId: string,
   ) => Promise<ReadonlyArray<{ readonly messageId: string; readonly text: string }>>;
@@ -2718,6 +2733,11 @@ export class CodeOperationService {
             options.admissionCurrent,
             options.routineRun,
             options.coordinatorHostTurn === true && options.routineRun === undefined,
+            // The turn's first start decided whose it is. Who asks to recover it
+            // may hold less, and never adds to it.
+            this.#coordinatorScopeOrigin(windowId, scope.thread, options) === undefined
+              ? undefined
+              : recordedCoordinatorScopeOrigin(replay.frames),
           ),
         );
       }
@@ -2765,6 +2785,7 @@ export class CodeOperationService {
       ...(options.limitRecovery === true || resends !== undefined ? { resent: true } : {}),
     });
 
+    const scopeOrigin = this.#coordinatorScopeOrigin(windowId, scope.thread, options);
     let result: CodeOperationResult;
     let resultCursor = replay.nextCursor;
     /** A Stop journaled this start's result while it was still preparing. */
@@ -3160,6 +3181,7 @@ export class CodeOperationService {
                       ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
                       ...(turnSender === undefined ? {} : { sender: turnSender }),
+                      ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
                       ...(starting.attachments.length === 0
                         ? {}
                         : { attachments: starting.attachments }),
@@ -3206,6 +3228,7 @@ export class CodeOperationService {
                         options.pushesNamedHead === true && initiator === "agent",
                         options.coordinatorHostTurn === true && options.routineRun === undefined,
                         options.recordAuthorityRefusal,
+                        scopeOrigin,
                       );
               } catch (error) {
                 const category =
@@ -3364,6 +3387,7 @@ export class CodeOperationService {
     admissionCurrent?: () => boolean,
     routineRun?: CodeRoutineRun,
     coordinatorHostTurn = false,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     // A stale turn can be resumed long after the Project's provider policy
     // changed, and this path starts a real provider session. The policy admits
@@ -3424,6 +3448,8 @@ export class CodeOperationService {
         undefined,
         recordedTurnAutoApprove(frames) === false,
         coordinatorHostTurn && routineRun === undefined,
+        undefined,
+        scopeOrigin,
       );
       // Stopped before the runtime took it on: whatever the preparation then
       // answered (the admission refusal, or a failure of its own), the start
@@ -5657,6 +5683,7 @@ export class CodeOperationService {
     pushesNamedHead = false,
     coordinatorHostTurn = false,
     recordAuthorityRefusal?: () => void,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -6605,6 +6632,7 @@ export class CodeOperationService {
           withoutAuto,
           coordinatorHostTurn && routineRun === undefined,
           recordAuthorityRefusal,
+          scopeOrigin,
         );
       case "answer-provider-input":
         return this.#providerInput(
@@ -9027,6 +9055,23 @@ export class CodeOperationService {
     );
   }
 
+  /**
+   * Where a turn of a coordinator or its worker came from, or nothing when it
+   * holds no scope. A routine's prompt can be an agent's, so its run holds none
+   * whoever pressed Run now.
+   */
+  #coordinatorScopeOrigin(
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+    options: Pick<CodeOperationExecuteOptions, "coordinatorScopeOrigin" | "routineRun">,
+  ): CoordinatorScopeOrigin | undefined {
+    if (options.routineRun !== undefined) return undefined;
+    if (thread.coordinator !== true && thread.coordinatorThreadId === undefined) return undefined;
+    return isRoutineHostScope(windowId)
+      ? options.coordinatorScopeOrigin
+      : this.#options.coordinatorScopeOriginOf?.(windowId);
+  }
+
   async #providerTurn(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
     windowId: WindowId,
@@ -9044,6 +9089,7 @@ export class CodeOperationService {
     withoutAuto = false,
     coordinatorHostTurn = false,
     recordAuthorityRefusal?: () => void,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -9424,7 +9470,7 @@ export class CodeOperationService {
       this.#options.carryAgentMessages?.(String(thread.id)) ?? Promise.resolve([])
     ).catch(() => []);
     for (const message of agentMessages) context.push({ kind: "user-message", text: message.text });
-    const roster = this.#options.coordinatorContext?.(String(thread.id), windowId);
+    const roster = this.#options.coordinatorContext?.(String(thread.id), scopeOrigin);
     if (roster !== undefined) context.push({ kind: "user-message", text: roster });
     // Only the host-vouched local person send carries their chosen notes.
     // Child results, usage recovery, and replay recovery are not that intent.
@@ -9498,6 +9544,7 @@ export class CodeOperationService {
       ...(coordinatorHostTurn && routineRun === undefined
         ? { coordinatorHostTurn: true as const }
         : {}),
+      ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
       // A message is delivered when a provider has it, not when the turn was
       // taken on: the runtime launches after this call returns, and a host
       // that stopped in between would have journaled a delivery, dropped the
@@ -10539,6 +10586,15 @@ function heldTurnAutoApprove(
     ownLevel !== thread.executionPolicy ||
     turnAuto !== (thread.autoApprove === true);
   return held ? { autoApprove: turnAuto } : {};
+}
+
+function recordedCoordinatorScopeOrigin(
+  frames: ReadonlyArray<CodeOperationEventFrame>,
+): CoordinatorScopeOrigin | undefined {
+  for (const { event } of frames) {
+    if (event.kind === "conversation-turn-started") return event.coordinatorScopeOrigin;
+  }
+  return undefined;
 }
 
 function recordedTurnAutoApprove(

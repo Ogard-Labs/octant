@@ -1825,6 +1825,11 @@ export function createThreadsTools(input: {
               String(target.projectId) === projectId
             );
           },
+          projectOf: (threadId) => {
+            const target = input.source.thread(decodeSiblingThreadId(threadId));
+            return target?.projectId === undefined ? undefined : String(target.projectId);
+          },
+          holdsCoordinatorScope,
         });
   /** Why this turn may not message now, or `undefined` when it may. */
   const messagingRefusal = (): string | undefined => {
