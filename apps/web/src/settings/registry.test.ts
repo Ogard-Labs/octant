@@ -479,6 +479,27 @@ describe("resolveDeepLink", () => {
     expect(resolved?.settingId).toBeUndefined();
   });
 
+  it("keeps the account a link names on a row every provider account has", () => {
+    const registry = createSettingsRegistry({
+      sections: [
+        {
+          id: "providers",
+          label: "Providers & Models",
+          scope: "host",
+          keywords: "",
+          settings: [
+            { id: "provider-native-setup", label: "Run as itself", description: "", keywords: "" },
+          ],
+        },
+      ],
+    } as never);
+    const resolve = (setting: string) =>
+      resolveDeepLink(registry, ALL_CAPABLE, { section: "providers", setting } as never)?.settingId;
+    expect(resolve("provider-7000-native-setup")).toBe("provider-7000-native-setup");
+    expect(resolve("provider-native-setup")).toBe("provider-native-setup");
+    expect(resolve("provider-7000-something-else")).toBeUndefined();
+  });
+
   it("returns undefined when the section id is not in the registry", () => {
     const registry = buildRegistry();
     const link = { section: "skills" as SettingsSectionId };

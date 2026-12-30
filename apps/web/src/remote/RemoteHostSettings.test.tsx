@@ -14,6 +14,7 @@ import {
 } from "@octant/contracts/replica-entry";
 import { defaultShellSettings } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { cloneElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
@@ -403,6 +404,21 @@ describe("RemoteHostSettings", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(downloadsSwitch).toHaveAttribute("aria-checked", "true"));
     expect(await screen.findByText("Recurring downloads")).toBeVisible();
+  });
+
+  it("opens the account whose Run as itself switch Claude and Codex leads to", async () => {
+    const user = userEvent.setup();
+    const { settings } = pairedProviderSettings();
+    render(cloneElement(settings, { reachable: new Set(["provider-setup", "extension-install"]) }));
+    await user.click(screen.getByRole("button", { name: "Claude and Codex" }));
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByRole("button", { name: "Open account settings" }));
+    await act(() => vi.dynamicImportSettled());
+    const toggle = await screen.findByRole("switch", { name: /as itself/ });
+    expect(toggle.closest("details")?.open ?? true).toBe(true);
+    await waitFor(() =>
+      expect(toggle.closest("[data-setting-id]")?.contains(document.activeElement)).toBe(true),
+    );
   });
 
   it("hides Providers and Permissions when the session is restricted or not host-person", () => {
