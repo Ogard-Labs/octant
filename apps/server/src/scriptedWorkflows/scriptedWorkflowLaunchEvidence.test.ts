@@ -19,6 +19,7 @@ import {
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import { changeProjectLifecycle } from "@octant/domain/project-policy";
 import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { OutlivingSessions } from "../providers/outlivingSessions";
 import { ProviderService } from "../providers/providerService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { FolderTurnService, FolderTurnServiceError } from "../folder/folderTurnService";
@@ -999,6 +1000,29 @@ describe("a crash around the provider request", () => {
     expect(eventsNamed(after, reached.runId, "launch-claimed")).toHaveLength(1);
     expect(runOf(after, reached.runId).pause?.payload.reason).toBe("cut-off");
   }, 120_000);
+
+  it("a turn whose agent is closed while the host still writes is left for the restart, not recorded as failed", async () => {
+    const host = await realHost();
+    const held = heldReply();
+    host.provider.respond = () => held.reply;
+    const { runId } = await startAgent(host, "[fx:slow-stop]");
+    await vi.waitFor(() => expect(host.provider.requests).toHaveLength(1), WAIT);
+    const { requestId } = firstClaim(host, runId);
+    // Closing the agents ends their turns a moment later, usually on a journal
+    // that has closed too. Waiting there lets each turn end while it is open.
+    const closeAgents = OutlivingSessions.prototype.close;
+    vi.spyOn(OutlivingSessions.prototype, "close").mockImplementation(async function (
+      this: OutlivingSessions,
+    ) {
+      await closeAgents.call(this);
+      await settled(300);
+    });
+    await crash(host);
+    held.release({ kind: "text", text: "Too late." });
+
+    expect(host.turn(requestId)?.failure?.cause).toBe("restart");
+    expect(runOf(host, runId).pause?.payload.reason).toBe("cut-off");
+  }, 90_000);
 });
 
 describe("which of two events wins", () => {

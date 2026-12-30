@@ -1625,6 +1625,7 @@ export class FolderlessThreadService {
   readonly #sideTaskReports?: FolderlessThreadServiceOptions["sideTaskReports"];
   readonly #helperQuestions?: FolderlessThreadServiceOptions["helperQuestions"];
   readonly #turns = new TurnOwnership<ThreadId, FolderlessAttempt["id"]>();
+  #heldForShutdown = false;
   readonly #threadAdmissions = new Map<string, Promise<void>>();
 
   constructor(options: FolderlessThreadServiceOptions) {
@@ -3085,6 +3086,14 @@ export class FolderlessThreadService {
         });
       }
     }
+  }
+
+  /**
+   * From now on an attempt that fails or is interrupted is one the stopping
+   * host cut off by closing its agent, and is left for the next start.
+   */
+  holdForShutdown(): void {
+    this.#heldForShutdown = true;
   }
 
   /**
@@ -9238,6 +9247,16 @@ export class FolderlessThreadService {
       terminalFailure?: ProviderFailure | FolderlessThreadFailure,
       providerOriginated = false,
     ) => {
+      // The stopping host cut this turn off by closing its agent. The attempt
+      // stays as a crash leaves it, so the next start continues it, or finds
+      // the question it was waiting on.
+      if (
+        this.#heldForShutdown &&
+        (attempt.outcome === "interrupted" || attempt.outcome === "failed")
+      ) {
+        journalAppendedBatch();
+        return;
+      }
       const version = readAggregateVersion(
         this.#persistence.connection,
         "thread.text",

@@ -4747,6 +4747,9 @@ export function startOctantServer(
       }).pipe(Effect.onError(() => Effect.promise(() => cloudSessions.service.close()))),
       (server) =>
         Effect.promise(async () => {
+          // First, before anything a running turn needs is closed under it.
+          folderTurnService.holdForShutdown();
+          folderlessThreadService.holdForShutdown();
           hostResourceBudget.dispose();
           hostAutoUpdateScheduler?.dispose();
           await sshHostSessions.dispose();
